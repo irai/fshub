@@ -1,4 +1,4 @@
-package fshub
+package comms
 
 import (
 	"testing"

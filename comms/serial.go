@@ -1,11 +1,16 @@
-package fshub
+package comms
 
 import (
+	"errors"
 	"fmt"
 	"io"
 
 	"github.com/tarm/serial"
 )
+
+var ErrMsgTooShort error = errors.New("message too short")
+var ErrMsgTooLong error = errors.New("message too long")
+var ErrMsgInvalid error = errors.New("message invalid")
 
 const (
 	BeginMsg = 0xAA

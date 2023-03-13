@@ -1,19 +1,17 @@
-package fshub
+package main
 
 import (
 	"errors"
 	"fmt"
 	"io"
 	"time"
-)
 
-var ErrMsgTooShort error = errors.New("message too short")
-var ErrMsgTooLong error = errors.New("message too long")
-var ErrMsgInvalid error = errors.New("message invalid")
+	"github.com/irai/fshub/comms"
+)
 
 func main() {
 	for {
-		comm, err := OpenSerialPort("/dev/ttyACM0")
+		comm, err := comms.OpenSerialPort("/dev/ttyACM0")
 		if err != nil {
 			fmt.Println(err)
 			time.Sleep(time.Second * 10)
@@ -31,7 +29,7 @@ func main() {
 				fmt.Println(err)
 				break
 			}
-			if err := ProcessMsg(msg[:n]); err != nil {
+			if err := comms.ProcessMsg(msg[:n]); err != nil {
 				fmt.Println(err)
 				break
 			}

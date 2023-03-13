@@ -1,4 +1,4 @@
-package fshub
+package comms
 
 // Arduino keyboard constants
 const (

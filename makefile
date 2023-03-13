@@ -13,7 +13,6 @@ test:
  
 deploy:	build
 	scp ${BINARY_NAME} ${UID}@${TEST_SERVER}:${DIR}/${BINARY_NAME}
-	#ssh pi@${TEST_SERVER}  'sudo -S systemctl restart netfilter'
  
 clean:
 	go clean
