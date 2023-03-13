@@ -24,8 +24,6 @@ type Button []byte
 func (b Button) Type() byte     { return b[0] }
 func (b Button) ID() byte       { return b[1] }
 func (b Button) Value() byte    { return b[2] }
-func (b Button) Filler() byte   { return b[3] }
-func (b Button) Checksum() byte { return b[4] }
 func (b Button) IsValid() error { return nil }
 
 type Pot []byte
@@ -34,8 +32,6 @@ func (b Pot) IsValid() error { return nil }
 func (b Pot) Type() byte     { return b[0] }
 func (b Pot) ID() byte       { return b[1] }
 func (b Pot) Value() uint16  { return uint16(b[2])<<8 + uint16(b[3]) }
-func (b Pot) Filler() byte   { return 0xff }
-func (b Pot) Checksum() byte { return b[4] }
 
 type Switch []byte
 
@@ -43,8 +39,6 @@ func (b Switch) IsValid() error { return nil }
 func (b Switch) Type() byte     { return b[0] }
 func (b Switch) ID() byte       { return b[1] }
 func (b Switch) Value() byte    { return b[2] }
-func (b Switch) Filler() byte   { return b[3] }
-func (b Switch) Checksum() byte { return b[4] }
 
 type Rotary []byte
 
@@ -52,8 +46,6 @@ func (b Rotary) IsValid() error { return nil }
 func (b Rotary) Type() byte     { return b[0] }
 func (b Rotary) ID() byte       { return b[1] }
 func (b Rotary) Value() int8    { return int8(b[2]) }
-func (b Rotary) Filler() byte   { return b[3] }
-func (b Rotary) Checksum() byte { return b[4] }
 
 type Sync []byte
 
@@ -63,11 +55,7 @@ func (b Sync) IsValid() error {
 	}
 	return nil
 }
-func (b Sync) Type() byte    { return b[0] }
-func (b Sync) Filler1() byte { return b[1] }
-func (b Sync) Filler2() byte { return b[2] }
-func (b Sync) Filler3() byte { return b[3] }
-func (b Sync) Filler4() byte { return b[4] }
+func (b Sync) Type() byte { return b[0] }
 
 var SyncMsg = []byte{SYNC, 0xff, 0xfa, 0xfb, 0xf1}
 
