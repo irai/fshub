@@ -1,5 +1,5 @@
 BINARY_NAME=fshub
-TEST_SERVER=192.168.0.116
+TEST_SERVER=192.168.1.116
 UID=pi
 DIR=/home/pi/bin
  
@@ -12,7 +12,7 @@ test:
 	go test -v ./...
  
 deploy:	build
-	scp ${BINARY_NAME} ${UID}@${TEST_SERVER}:${DIR}/bin/${BINARY_NAME}
+	scp ${BINARY_NAME} ${UID}@${TEST_SERVER}:${DIR}/${BINARY_NAME}
 	#ssh pi@${TEST_SERVER}  'sudo -S systemctl restart netfilter'
  
 clean:

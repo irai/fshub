@@ -1,44 +1,41 @@
-package main
+package fshub
 
 import (
+	"errors"
 	"fmt"
-	"log"
-
-	"github.com/tarm/serial"
+	"io"
+	"time"
 )
 
+var ErrMsgTooShort error = errors.New("message too short")
+var ErrMsgInvalid error = errors.New("message invalid")
+
 func main() {
-	config := &serial.Config{
-		Name:        "/dev/ttyAMA0",
-		Baud:        115200,
-		ReadTimeout: 1,
-		Size:        8,
-	}
-
-	stream, err := serial.OpenPort(config)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	buf := make([]byte, 1024)
-
 	for {
-		n, err := stream.Read(buf)
+		comm, err := OpenSerialPort("/dev/ttyACM0")
 		if err != nil {
-			log.Fatal(err)
+			fmt.Println(err)
+			time.Sleep(time.Second * 10)
+			continue
 		}
-		s := string(buf[:n])
-		fmt.Println(s)
+
+		msg := [32]byte{}
+		for {
+			n, err := comm.Read(msg[:])
+			if err != nil {
+				if errors.Is(err, io.EOF) { // usb disconnected
+					fmt.Println("usb disconnected")
+					break
+				}
+				fmt.Println(err)
+				break
+			}
+			if err := ProcessMsg(msg[:n]); err != nil {
+				fmt.Println(err)
+				break
+			}
+		}
+
+		comm.Close()
 	}
 }
-
-/**
-
-scanner := bufio.NewScanner(stream)
-for scanner.Scan() {
-	fmt.Println(scanner.Text()) // Println will add back the final '\n'
-}
-if err := scanner.Err(); err != nil {
-	log.Fatal(err)
-}
-**/
