@@ -2,7 +2,6 @@ package comms
 
 import (
 	"bytes"
-	"fmt"
 )
 
 const MSG_SIZE = 5
@@ -21,31 +20,31 @@ const (
 
 type Button []byte
 
-func (b Button) Type() byte     { return b[0] }
-func (b Button) ID() byte       { return b[1] }
-func (b Button) Value() byte    { return b[2] }
 func (b Button) IsValid() error { return nil }
+func (b Button) Type() int      { return int(b[0]) }
+func (b Button) ID() int        { return int(b[1]) }
+func (b Button) Value() int     { return int(b[2]) }
 
 type Pot []byte
 
 func (b Pot) IsValid() error { return nil }
-func (b Pot) Type() byte     { return b[0] }
-func (b Pot) ID() byte       { return b[1] }
-func (b Pot) Value() uint16  { return uint16(b[2])<<8 + uint16(b[3]) }
+func (b Pot) Type() int      { return int(b[0]) }
+func (b Pot) ID() int        { return int(b[1]) }
+func (b Pot) Value() int     { return int(uint16(b[2])<<8 + uint16(b[3])) }
 
 type Switch []byte
 
 func (b Switch) IsValid() error { return nil }
-func (b Switch) Type() byte     { return b[0] }
-func (b Switch) ID() byte       { return b[1] }
-func (b Switch) Value() byte    { return b[2] }
+func (b Switch) Type() int      { return int(b[0]) }
+func (b Switch) ID() int        { return int(b[1]) }
+func (b Switch) Value() int     { return int(b[2]) }
 
 type Rotary []byte
 
 func (b Rotary) IsValid() error { return nil }
-func (b Rotary) Type() byte     { return b[0] }
-func (b Rotary) ID() byte       { return b[1] }
-func (b Rotary) Value() int8    { return int8(b[2]) }
+func (b Rotary) Type() int      { return int(b[0]) }
+func (b Rotary) ID() int        { return int(b[1]) }
+func (b Rotary) Value() int     { return int(b[2]) }
 
 type Sync []byte
 
@@ -58,66 +57,3 @@ func (b Sync) IsValid() error {
 func (b Sync) Type() byte { return b[0] }
 
 var SyncMsg = []byte{SYNC, 0xff, 0xfa, 0xfb, 0xf1}
-
-func ProcessMsg(buf []byte) error {
-	if len(buf) < MSG_SIZE {
-		return ErrMsgTooShort
-	}
-	switch MsgType(buf[0]) {
-	case CONFIG:
-
-	case BUTTON:
-		msg := Button(buf)
-		if err := msg.IsValid(); err != nil {
-			return err
-		}
-		return msg.Process()
-
-	case SWITCH:
-		msg := Switch(buf)
-		if err := msg.IsValid(); err != nil {
-			return err
-		}
-		return msg.Process()
-
-	case POT:
-		msg := Pot(buf)
-		if err := msg.IsValid(); err != nil {
-			return err
-		}
-		return msg.Process()
-
-	case ROTARY:
-		msg := Rotary(buf)
-		if err := msg.IsValid(); err != nil {
-			return err
-		}
-		return msg.Process()
-
-	case SYNC:
-		msg := Sync(buf)
-		if err := msg.IsValid(); err != nil {
-			return err
-		}
-	}
-
-	return nil
-
-}
-
-func (p Button) Process() error {
-	fmt.Println("got button ", p)
-	return nil
-}
-func (p Pot) Process() error {
-	fmt.Println("got pot ", p)
-	return nil
-}
-func (p Switch) Process() error {
-	fmt.Println("got switch ", p)
-	return nil
-}
-func (p Rotary) Process() error {
-	fmt.Println("got rotary ", p)
-	return nil
-}

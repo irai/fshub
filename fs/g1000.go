@@ -1,0 +1,69 @@
+package fs
+
+type G1000 struct {
+	k *Keyboard
+}
+
+func NewG1000(k *Keyboard) *G1000 {
+	return &G1000{k: k}
+}
+
+// { "com 1/2 switch", 1, { &com1StbSwapKeys, &com1StbSwapKeys, &com1StbSwapKeys, &com1StbSwapKeys }, 0, 0, 0, 1 },
+// { "set heading bug", 11, { &setHeadingBugKeys, NULL, &setHeadingBugKeys, NULL }, 0, 0, 0, 1 },
+// { "set altitude", 16, { &setHeadingBugKeys, NULL, &setHeadingBugKeys, NULL }, 0, 0, 0, 1 },
+// { "swap com stdby", 26, { &com1StbSwapKeys, NULL, NULL, NULL }, 0, 0, 0, 1 }
+func (s *G1000) ProcessButton(id int, value int) error {
+	switch id {
+	case 1:
+		return s.k.FSCom1Swap()
+	case 11:
+		return s.k.FSSetHeadingBug()
+	// case 16: return s.k.FSSetAltitude()
+	case 26:
+		return s.k.FSCom1Swap()
+	}
+	return nil
+}
+
+func (s *G1000) ProcessSwitch(id int, value int) error {
+	return nil
+}
+func (s *G1000) ProcessPot(id int, value int) error {
+	return nil
+}
+
+// { "com freq", &focusFrequency, 27, &com1StbFreqUpKeys, 0, &com1StbFreqDownKeys, 1, &com1StbSwapKeys, 0, 0, 0 },
+// { "com freq dec", &focusFrequencyDec, 7, &com1StbFreqDecUpKeys, 8, &com1StbFreqDecDownKeys, 1, NULL, 0, 0, 0 },
+// { "heading bug", &focusReset, 9, &incHeadingBugKeys, 10, &decHeadingBugKeys, 11, &setHeadingBugKeys, 0, 0, 0 },
+// { "altitude", &focusReset, 12, &increaseAltKeys, 13, &decreaseAltKeys, 16, NULL, 0, 0, 0 },
+// { "altitude dec", &focusReset, 14, &increaseAltKeys, 15, &decreaseAltKeys, 16, NULL, 0, 0, 0 }
+func (s *G1000) ProcessRotary(id int, value int) error {
+	switch id {
+	case 27, 0:
+		if value > 1 {
+			return s.k.FSCom1IncFreq()
+		}
+		return s.k.FSCom1DecFreq()
+	case 7, 8:
+		if value > 1 {
+			return s.k.FSCom1IncDecimalFreq()
+		}
+		return s.k.FSCom1DecDecimalFreq()
+	case 9, 10:
+		if value > 1 {
+			return s.k.FSIncHeadingBug()
+		}
+		return s.k.FSDecHeadingBug()
+	case 12, 13:
+		if value > 1 {
+			return s.k.FSIncAltitude()
+		}
+		return s.k.FSDecAltitude()
+	case 14, 15:
+		if value > 1 {
+			return s.k.FSIncAltitude()
+		}
+		return s.k.FSDecAltitude()
+	}
+	return nil
+}
