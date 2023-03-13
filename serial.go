@@ -47,32 +47,66 @@ func (c *Serial) Write(b []byte) error {
 	return nil
 }
 
-func findMarker(b []byte, mark byte) int {
-	for i := 0; i < len(b); i++ {
+func findMarker(b []byte, start int, end int, mark byte) (int, bool) {
+	for i := start; i < end; i++ {
 		if b[i] == mark {
-			return i
+			return i, true
 		}
 	}
-	return -1
+	return 0, false
 }
 
 func (c *Serial) Read(b []byte) (n int, err error) {
+
+	tail := 0
+	ok := false
+	for {
+		if tail, ok = findMarker(c.buffer[:], c.head, c.count, EndMsg); ok {
+			break
+		}
+		if n, err = c.Port.Read(c.buffer[c.count:]); err != nil {
+			return 0, err
+		}
+		c.count = c.count + n
+		if c.count >= len(c.buffer) {
+			c.head = 0
+			c.count = 0
+			return 0, ErrMsgTooLong
+		}
+	}
+
+	n = tail - c.head - 1
+	head := 0
+	if head, ok = findMarker(c.buffer[:], c.head, c.count, BeginMsg); !ok || head != c.head || n < 0 {
+		n = copy(b, c.buffer[c.head:tail+1])
+		c.head = tail + 1
+		return n, ErrMsgInvalid
+	}
+
+	if n > 0 {
+		n = copy(b, c.buffer[head+1:tail])
+	}
+	c.head = tail + 1
+	return n, nil
+}
+
+/*
 	for {
 		n = 0
 		// process bytes in buffer before reading from serial
 		if c.head < c.count {
 			if c.buffer[c.head] != BeginMsg {
+				n = findMarker(c.buffer[c.head:c.count], BeginMsg)
+				copy(b, c.buffer[c.head:c.head+n])
+				c.head = c.head + n
 				return c.count, ErrMsgInvalid
 			}
 			c.head++
-			tail := -1
+			tail = -1
 			for i := c.head; i < c.count; i++ {
 				if c.buffer[i] == EndMsg {
 					tail = i
 					break
-				}
-				if c.buffer[i] == BeginMsg {
-					return c.count, ErrMsgInvalid
 				}
 				n++
 			}
@@ -81,21 +115,27 @@ func (c *Serial) Read(b []byte) (n int, err error) {
 					n = copy(b, c.buffer[c.head:tail])
 				}
 				c.head = c.head + n + 1
-				if c.head >= c.count { // reset buffer if we consumed all bytes
-					c.count = 0
-					c.head = 0
-				}
 				return n, nil
 			}
 		}
 
+		// in case the buffer is full and no Begin/End markers
+		if c.count >= len(c.buffer) {
+			c.count = 0
+			c.head = 0
+			return 0, ErrMsgTooLong
+		}
+		if c.head >= c.count { // reset buffer if we consumed all bytes
+			c.count = 0
+			c.head = 0
+		}
 		if n, err = c.Port.Read(c.buffer[c.count:]); err != nil {
 			return 0, err
 		}
 		c.count = c.count + n
-		fmt.Println("count ", c.count)
 	}
 }
+*/
 
 func (c *Serial) Close() error {
 	return c.port.Close() // close() the serial , not interface

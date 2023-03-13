@@ -8,6 +8,7 @@ import (
 )
 
 var ErrMsgTooShort error = errors.New("message too short")
+var ErrMsgTooLong error = errors.New("message too long")
 var ErrMsgInvalid error = errors.New("message invalid")
 
 func main() {
