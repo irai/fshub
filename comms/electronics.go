@@ -8,13 +8,15 @@ const (
 	SWITCH            = 2
 	POT               = 3
 	ROTARY            = 4
+	PANEL             = 5
 	SYNC              = 254 // reserved for additional messages
 	EXTENSION         = 255 // reserved for additional messages
 )
 
 const (
-	HIGH = 1
-	LOW  = 0
+	HIGH         = 1
+	LOW          = 0
+	PROTOVERSION = 1 // electronics protocol version
 )
 
 type Button []byte
@@ -45,11 +47,18 @@ func (b Rotary) Type() int      { return int(b[0]) }
 func (b Rotary) ID() int        { return int(b[1]) }
 func (b Rotary) Value() int     { return int(b[2]) }
 
+type Panel []byte
+
+func (b Panel) IsValid() error    { return nil }
+func (b Panel) Type() int         { return int(b[0]) }
+func (b Panel) ProtoVersion() int { return int(b[1]) } // identify the electronics version
+func (b Panel) Name() []byte      { return b[2:] }
+
 type Sync []byte
 
 func (b Sync) IsValid() error {
 	return nil
 }
-func (b Sync) Type() byte { return b[0] }
 
-var SyncMsg = []byte{SYNC, 0xff, 0xfa, 0xfb, 0xf1}
+func (b Sync) Type() byte { return b[0] }
+func (b Sync) Code() byte { return b[1] }

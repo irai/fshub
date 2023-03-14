@@ -14,6 +14,7 @@ type G1000 struct {
 func NewG1000(k *Keyboard) *G1000 {
 	return &G1000{Name: "G1000", k: k}
 }
+
 func (g *G1000) ProcessMsg(buf []byte) error {
 	switch comms.MsgType(buf[0]) {
 	case comms.CONFIG:
