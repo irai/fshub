@@ -1,5 +1,7 @@
 package fs
 
+import "fmt"
+
 type G1000 struct {
 	k *Keyboard
 }
@@ -13,6 +15,7 @@ func NewG1000(k *Keyboard) *G1000 {
 // { "set altitude", 16, { &setHeadingBugKeys, NULL, &setHeadingBugKeys, NULL }, 0, 0, 0, 1 },
 // { "swap com stdby", 26, { &com1StbSwapKeys, NULL, NULL, NULL }, 0, 0, 0, 1 }
 func (s *G1000) ProcessButton(id int, value int) error {
+	fmt.Printf("button id=%d value=%d\n", id, value)
 	switch id {
 	case 1:
 		return s.k.FSCom1Swap()
@@ -26,9 +29,11 @@ func (s *G1000) ProcessButton(id int, value int) error {
 }
 
 func (s *G1000) ProcessSwitch(id int, value int) error {
+	fmt.Printf("switch id=%d value=%d\n", id, value)
 	return nil
 }
 func (s *G1000) ProcessPot(id int, value int) error {
+	fmt.Printf("pot    id=%d value=%d\n", id, value)
 	return nil
 }
 
@@ -38,6 +43,7 @@ func (s *G1000) ProcessPot(id int, value int) error {
 // { "altitude", &focusReset, 12, &increaseAltKeys, 13, &decreaseAltKeys, 16, NULL, 0, 0, 0 },
 // { "altitude dec", &focusReset, 14, &increaseAltKeys, 15, &decreaseAltKeys, 16, NULL, 0, 0, 0 }
 func (s *G1000) ProcessRotary(id int, value int) error {
+	fmt.Printf("rotary id=%d value=%d\n", id, value)
 	switch id {
 	case 27, 0:
 		if value > 1 {

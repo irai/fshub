@@ -1,15 +1,23 @@
 package fs
 
+import (
+	"io"
+)
+
 type Keyboard struct {
-	active string
+	serial io.ReadWriter
+	active string // last active key in FS
 }
 
-func NewKeyboard() *Keyboard {
-	return &Keyboard{}
+func NewKeyboard(f io.ReadWriter) *Keyboard {
+	return &Keyboard{
+		serial: f,
+	}
 }
 
 func (k *Keyboard) Send(b []byte) error {
-	return nil
+	_, err := k.serial.Write(b)
+	return err
 }
 
 func (k *Keyboard) FSAlternatorOn() error {

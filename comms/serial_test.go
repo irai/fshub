@@ -42,7 +42,7 @@ func TestSerial_Read(t *testing.T) {
 		{name: "EOF", args: args{b: []byte{}}, wantN: 0, wantErr: true},
 		{name: "normal frame", args: args{b: []byte{BeginMsg, 2, 100, 200}}, wantN: 2, wantErr: false},
 		{name: "invalid frame : no header", args: args{b: bigArray(1024)}, wantN: 0, wantErr: true},
-		// {name: "invalid frame : read the rest", args: args{b: []byte{}}, wantN: 0, wantErr: true},
+		{name: "invalid frame : read the rest", args: args{b: []byte{}}, wantN: 0, wantErr: true},
 		{name: "normal frame", args: args{b: []byte{BeginMsg, 2, 100, 200}}, wantN: 2, wantErr: false},
 	}
 	c := &Serial{

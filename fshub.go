@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -47,34 +48,22 @@ func processG1000Msg(buf []byte, g *fs.G1000) error {
 		if err := msg.IsValid(); err != nil {
 			return err
 		}
+	default:
+		fmt.Printf("ignore msg=%v\n", buf)
 	}
 
 	return nil
 }
 
-func processButton(p comms.Button) error {
-	fmt.Println("got button ", p)
-	return nil
+type FlightSimulator struct {
+	keyboard *fs.Keyboard
+	g1000    *fs.G1000
 }
-func processPOT(p comms.Pot) error {
-	fmt.Println("got pot ", p)
-	return nil
-}
-func processSwitch(p comms.Switch) error {
-	fmt.Println("got switch ", p)
-	return nil
-}
-func processRotary(p comms.Rotary) error {
-	fmt.Println("got rotary ", p)
-	return nil
-}
-
-var keyboard *fs.Keyboard
-var g1000Handler *fs.G1000
 
 func main() {
-	keyboard = fs.NewKeyboard()
-	g1000Handler = &fs.G1000{}
+	h := FlightSimulator{}
+	h.keyboard = fs.NewKeyboard(bytes.NewBuffer(nil))
+	h.g1000 = fs.NewG1000(h.keyboard)
 
 	for {
 		comm, err := comms.OpenSerialPort("/dev/ttyACM0")
@@ -95,7 +84,7 @@ func main() {
 				fmt.Println(err)
 				break
 			}
-			if err := processG1000Msg(msg[:n], g1000Handler); err != nil {
+			if err := processG1000Msg(msg[:n], h.g1000); err != nil {
 				fmt.Println(err)
 				break
 			}

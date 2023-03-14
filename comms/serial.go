@@ -70,9 +70,11 @@ func (c *Serial) Read(b []byte) (n int, err error) {
 			if marker != c.head { // error if frame does not start with marker
 				n = copy(b, c.buffer[c.head:marker])
 				c.head = marker
+				fmt.Printf("invalid coun=%d head=%d %v\n", c.count, c.head, b[:n])
+
 				return n, ErrMsgInvalid
 			}
-			if marker+1 < c.count {
+			if marker+1 < c.count { // do we have a len field?
 				n = int(c.buffer[marker+1])
 				if marker+2+n <= c.count {
 					break
@@ -96,8 +98,13 @@ func (c *Serial) Read(b []byte) (n int, err error) {
 
 	if n > 0 {
 		n = copy(b, c.buffer[marker+2:marker+2+n])
+		// fmt.Printf("new msg count=%d head=%d %v\n", c.count, c.head, b[0:n])
 	}
 	c.head = marker + 2 + n
+	if c.head >= c.count { // reset buffer offset if empty
+		c.count = 0
+		c.head = 0
+	}
 	return n, nil
 }
 
