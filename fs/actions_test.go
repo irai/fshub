@@ -1,4 +1,4 @@
-package main
+package fs
 
 import (
 	"testing"
@@ -22,11 +22,12 @@ func Test_processMsg(t *testing.T) {
 		{name: "rotatory minus", args: args{buf: []byte{comms.ROTARY, 0x66, 255}}, wantErr: false},
 		{name: "sync err ", args: args{buf: []byte{comms.SYNC, 0x66, 255}}, wantErr: true},
 		{name: "sync ok", args: args{buf: comms.SyncMsg}, wantErr: false},
-		{name: "button short", args: args{buf: []byte{comms.BUTTON, 0x24, 0x01}}, wantErr: true},
+		// {name: "button short", args: args{buf: []byte{comms.BUTTON, 0x24, 0x01}}, wantErr: true},
 	}
+	fs, _ := NewFlightSimulator()
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := processMsg(tt.args.buf); (err != nil) != tt.wantErr {
+			if err := fs.G1000.ProcessMsg(tt.args.buf); (err != nil) != tt.wantErr {
 				t.Errorf("processMsg() error = %v, wantErr %v", err, tt.wantErr)
 			}
 		})

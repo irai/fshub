@@ -1,8 +1,28 @@
 package fs
 
 import (
+	"bytes"
+	"errors"
 	"io"
 )
+
+var (
+	ErrPinNotMapped = errors.New("pin not mapped")
+)
+
+type FlightSimulator struct {
+	Keyboard  *Keyboard
+	G1000     *G1000
+	TestPanel *TestPanel
+}
+
+func NewFlightSimulator() (*FlightSimulator, error) {
+	h := FlightSimulator{}
+	h.Keyboard = NewKeyboard(bytes.NewBuffer(nil))
+	h.G1000 = NewG1000(h.Keyboard)
+	h.TestPanel = NewTestPanel(h.Keyboard)
+	return &h, nil
+}
 
 type Keyboard struct {
 	serial io.ReadWriter

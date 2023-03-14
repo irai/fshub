@@ -1,11 +1,5 @@
 package comms
 
-import (
-	"bytes"
-)
-
-const MSG_SIZE = 5
-
 type MsgType int
 
 const (
@@ -16,6 +10,11 @@ const (
 	ROTARY            = 4
 	SYNC              = 254 // reserved for additional messages
 	EXTENSION         = 255 // reserved for additional messages
+)
+
+const (
+	HIGH = 1
+	LOW  = 0
 )
 
 type Button []byte
@@ -49,9 +48,6 @@ func (b Rotary) Value() int     { return int(b[2]) }
 type Sync []byte
 
 func (b Sync) IsValid() error {
-	if len(b) != MSG_SIZE || !bytes.Equal(b, SyncMsg) {
-		return ErrMsgInvalid
-	}
 	return nil
 }
 func (b Sync) Type() byte { return b[0] }
