@@ -46,9 +46,10 @@ func OpenSerialPort(name string) (comm *Serial, err error) {
 }
 
 func (c *Serial) Write(b []byte) error {
+	fmt.Println("writing message ", b)
 	c.Port.Write([]byte{BeginMsg})
+	c.Port.Write([]byte{byte(len(b))})
 	c.Port.Write(b)
-	c.Port.Write([]byte{EndMsg})
 	return nil
 }
 

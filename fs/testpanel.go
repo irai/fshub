@@ -15,7 +15,7 @@ func NewTestPanel(k *Keyboard) *TestPanel {
 	return &TestPanel{Name: "TestPanel", k: k}
 }
 
-func (g *TestPanel) ProcessMsg(buf []byte) error {
+func (h *TestPanel) ProcessMsg(buf []byte) error {
 	switch comms.MsgType(buf[0]) {
 	case comms.CONFIG:
 
@@ -24,28 +24,37 @@ func (g *TestPanel) ProcessMsg(buf []byte) error {
 		if err := msg.IsValid(); err != nil {
 			return err
 		}
-		return g.processButton(msg.ID(), msg.Value())
+		return h.processButton(msg.ID(), msg.Value())
 
 	case comms.SWITCH:
 		msg := comms.Switch(buf)
 		if err := msg.IsValid(); err != nil {
 			return err
 		}
-		return g.processSwitch(msg.ID(), msg.Value())
+		return h.processSwitch(msg.ID(), msg.Value())
 
 	case comms.POT:
 		msg := comms.Pot(buf)
 		if err := msg.IsValid(); err != nil {
 			return err
 		}
-		return g.processPot(msg.ID(), msg.Value())
+		return h.processPot(msg.ID(), msg.Value())
 
 	case comms.ROTARY:
 		msg := comms.Rotary(buf)
 		if err := msg.IsValid(); err != nil {
 			return err
 		}
-		return g.ProcessRotary(msg.ID(), msg.Value())
+		return h.ProcessRotary(msg.ID(), msg.Value())
+
+	case comms.PANEL:
+		msg := comms.Panel(buf)
+		if err := msg.IsValid(); err != nil {
+			return err
+		}
+		h.Name = string(msg.Name())
+		fmt.Printf("received panel name=%v\n", h.Name)
+		return nil
 
 	case comms.SYNC:
 		msg := comms.Sync(buf)

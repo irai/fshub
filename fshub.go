@@ -21,6 +21,9 @@ func main() {
 			continue
 		}
 
+		// request panel id
+		comm.Write([]byte{comms.PANEL})
+
 		msg := [32]byte{}
 		for {
 			n, err := comm.Read(msg[:])
@@ -40,6 +43,7 @@ func main() {
 			// }
 		}
 
+		fmt.Println("closing comm")
 		comm.Close()
 	}
 }
