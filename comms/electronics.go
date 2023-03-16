@@ -3,14 +3,15 @@ package comms
 type MsgType int
 
 const (
-	CONFIG    MsgType = 0
-	BUTTON            = 1
-	SWITCH            = 2
-	POT               = 3
-	ROTARY            = 4
-	PANEL             = 5
-	SYNC              = 254 // reserved for additional messages
-	EXTENSION         = 255 // reserved for additional messages
+	CONFIG     MsgType = 0
+	BUTTON             = 1
+	SWITCH             = 2
+	POT                = 3
+	ROTARY             = 4
+	PANEL              = 5
+	KEYSTROKES         = 6
+	SYNC               = 254 // reserved for additional messages
+	EXTENSION          = 255 // reserved for additional messages
 )
 
 const (

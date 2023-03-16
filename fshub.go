@@ -21,6 +21,11 @@ func main() {
 			continue
 		}
 
+		h.Keyboard = fs.NewKeyboard(comm)
+
+		comm.Write([]byte{0x05})
+		comm.Port.Write([]byte{0xAA, 0x1, 0x05, 0xAA, 0x00, 0xAA, 0xAA})
+
 		// request panel id
 		comm.Write([]byte{comms.PANEL})
 
@@ -32,11 +37,14 @@ func main() {
 					fmt.Println("usb disconnected")
 					break
 				}
-				fmt.Println(err)
+				if errors.Is(err, comms.ErrMsgInvalid) {
+					continue
+				}
+				fmt.Println("error reading serial port", err)
 				break
 			}
 			if err := h.TestPanel.ProcessMsg(msg[:n]); err != nil {
-				fmt.Println(err)
+				fmt.Println("error processing msg", err)
 			}
 			// if err := h.G1000.ProcessMsg(msg[:n]); err != nil {
 			// fmt.Println(err)

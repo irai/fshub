@@ -8,11 +8,11 @@ import (
 
 type G1000 struct {
 	Name string
-	k    *Keyboard
+	fs   *FlightSimulator
 }
 
-func NewG1000(k *Keyboard) *G1000 {
-	return &G1000{Name: "G1000", k: k}
+func NewG1000(fs *FlightSimulator) *G1000 {
+	return &G1000{Name: "G1000", fs: fs}
 }
 
 func (g *G1000) ProcessMsg(buf []byte) error {
@@ -67,12 +67,12 @@ func (s *G1000) processButton(id int, value int) error {
 	fmt.Printf("%s button id=%d value=%d\n", s.Name, id, value)
 	switch id {
 	case 1:
-		return s.k.FSCom1Swap()
+		return s.fs.Keyboard.FSCom1Swap()
 	case 11:
-		return s.k.FSSetHeadingBug()
-	// case 16: return s.k.FSSetAltitude()
+		return s.fs.Keyboard.FSSetHeadingBug()
+	// case 16: return s.fs.Keyboard.FSSetAltitude()
 	case 26:
-		return s.k.FSCom1Swap()
+		return s.fs.Keyboard.FSCom1Swap()
 	}
 	return fmt.Errorf("button id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
 }
@@ -96,29 +96,29 @@ func (s *G1000) processRotary(id int, value int) error {
 	switch id {
 	case 27, 0:
 		if value > 1 {
-			return s.k.FSCom1IncFreq()
+			return s.fs.Keyboard.FSCom1IncFreq()
 		}
-		return s.k.FSCom1DecFreq()
+		return s.fs.Keyboard.FSCom1DecFreq()
 	case 7, 8:
 		if value > 1 {
-			return s.k.FSCom1IncDecimalFreq()
+			return s.fs.Keyboard.FSCom1IncDecimalFreq()
 		}
-		return s.k.FSCom1DecDecimalFreq()
+		return s.fs.Keyboard.FSCom1DecDecimalFreq()
 	case 9, 10:
 		if value > 1 {
-			return s.k.FSIncHeadingBug()
+			return s.fs.Keyboard.FSIncHeadingBug()
 		}
-		return s.k.FSDecHeadingBug()
+		return s.fs.Keyboard.FSDecHeadingBug()
 	case 12, 13:
 		if value > 1 {
-			return s.k.FSIncAltitude()
+			return s.fs.Keyboard.FSIncAltitude()
 		}
-		return s.k.FSDecAltitude()
+		return s.fs.Keyboard.FSDecAltitude()
 	case 14, 15:
 		if value > 1 {
-			return s.k.FSIncAltitude()
+			return s.fs.Keyboard.FSIncAltitude()
 		}
-		return s.k.FSDecAltitude()
+		return s.fs.Keyboard.FSDecAltitude()
 	}
 	return fmt.Errorf("rotary id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
 }

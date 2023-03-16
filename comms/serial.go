@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/tarm/serial"
 )
@@ -46,10 +47,13 @@ func OpenSerialPort(name string) (comm *Serial, err error) {
 }
 
 func (c *Serial) Write(b []byte) error {
-	fmt.Println("writing message ", b)
-	c.Port.Write([]byte{BeginMsg})
-	c.Port.Write([]byte{byte(len(b))})
-	c.Port.Write(b)
+	var buf = make([]byte, len(b)+2)
+	buf[0] = BeginMsg
+	buf[1] = byte(len(b))
+	copy(buf[2:], b)
+	fmt.Println("writing message ", buf)
+	c.port.Write(buf)
+	c.port.Flush()
 	return nil
 }
 
@@ -71,7 +75,11 @@ func (c *Serial) Read(b []byte) (n int, err error) {
 			if marker != c.head { // error if frame does not start with marker
 				n = copy(b, c.buffer[c.head:marker])
 				c.head = marker
-				fmt.Printf("invalid coun=%d head=%d %v\n", c.count, c.head, b[:n])
+				for _, s := range strings.Split(string(b[:n]), "\n") {
+					if s != "" {
+						fmt.Printf("arduino rx: '%s' bytes=%v\n", s[:len(s)-1], []byte(s))
+					}
+				}
 
 				return n, ErrMsgInvalid
 			}

@@ -1,9 +1,9 @@
 package fs
 
 import (
-	"bytes"
 	"errors"
-	"io"
+
+	"github.com/irai/fshub/comms"
 )
 
 var (
@@ -18,25 +18,25 @@ type FlightSimulator struct {
 
 func NewFlightSimulator() (*FlightSimulator, error) {
 	h := FlightSimulator{}
-	h.Keyboard = NewKeyboard(bytes.NewBuffer(nil))
-	h.G1000 = NewG1000(h.Keyboard)
-	h.TestPanel = NewTestPanel(h.Keyboard)
+	// h.Keyboard = NewKeyboard(bytes.NewBuffer(nil))
+	h.G1000 = NewG1000(&h)
+	h.TestPanel = NewTestPanel(&h)
 	return &h, nil
 }
 
 type Keyboard struct {
-	serial io.ReadWriter
+	serial *comms.Serial
 	active string // last active key in FS
 }
 
-func NewKeyboard(f io.ReadWriter) *Keyboard {
+func NewKeyboard(f *comms.Serial) *Keyboard {
 	return &Keyboard{
 		serial: f,
 	}
 }
 
 func (k *Keyboard) Send(b []byte) error {
-	_, err := k.serial.Write(b)
+	err := k.serial.Write(append([]byte{comms.KEYSTROKES}, b...))
 	return err
 }
 

@@ -8,11 +8,11 @@ import (
 
 type TestPanel struct {
 	Name string
-	k    *Keyboard
+	fs   *FlightSimulator
 }
 
-func NewTestPanel(k *Keyboard) *TestPanel {
-	return &TestPanel{Name: "TestPanel", k: k}
+func NewTestPanel(fs *FlightSimulator) *TestPanel {
+	return &TestPanel{Name: "TestPanel", fs: fs}
 }
 
 func (h *TestPanel) ProcessMsg(buf []byte) error {
@@ -76,7 +76,7 @@ func (s *TestPanel) processButton(id int, value int) error {
 	fmt.Printf("%s button id=%d value=%d\n", s.Name, id, value)
 	switch id {
 	case 13:
-		return s.k.FSCom1Swap()
+		return s.fs.Keyboard.FSCom1Swap()
 	}
 	return fmt.Errorf("button id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
 }
@@ -86,7 +86,7 @@ func (s *TestPanel) processSwitch(id int, value int) error {
 	switch id {
 	case 2:
 		if value == comms.HIGH {
-			return s.k.FSCom1Swap()
+			return s.fs.Keyboard.FSCom1Swap()
 		}
 		return nil
 	default:
@@ -98,9 +98,9 @@ func (s *TestPanel) processPot(id int, value int) error {
 	switch id {
 	case 56:
 		if value >= 500 {
-			return s.k.FSCom1IncFreq()
+			return s.fs.Keyboard.FSCom1IncFreq()
 		}
-		return s.k.FSCom1DecFreq()
+		return s.fs.Keyboard.FSCom1DecFreq()
 	}
 	return fmt.Errorf("pot id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
 }
