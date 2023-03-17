@@ -1,17 +1,17 @@
 package comms
 
-type MsgType int
+type MsgType byte
 
 const (
 	CONFIG     MsgType = 0
-	BUTTON             = 1
-	SWITCH             = 2
-	POT                = 3
-	ROTARY             = 4
-	PANEL              = 5
-	KEYSTROKES         = 6
-	SYNC               = 254 // reserved for additional messages
-	EXTENSION          = 255 // reserved for additional messages
+	BUTTON     MsgType = 1
+	SWITCH     MsgType = 2
+	POT        MsgType = 3
+	ROTARY     MsgType = 4
+	PANEL      MsgType = 5
+	KEYSTROKES MsgType = 6
+	SYNC       MsgType = 254 // reserved for additional messages
+	EXTENSION  MsgType = 255 // reserved for additional messages
 )
 
 const (

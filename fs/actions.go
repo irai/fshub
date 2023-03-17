@@ -2,6 +2,7 @@ package fs
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/irai/fshub/comms"
 )
@@ -36,7 +37,7 @@ func NewKeyboard(f *comms.Serial) *Keyboard {
 }
 
 func (k *Keyboard) Send(b []byte) error {
-	err := k.serial.Write(append([]byte{comms.KEYSTROKES}, b...))
+	err := k.serial.Write(append([]byte{byte(comms.KEYSTROKES)}, b...))
 	return err
 }
 
@@ -91,11 +92,13 @@ func (k *Keyboard) setCom1DecimalActive() {
 	k.active = "com1dec"
 }
 func (k *Keyboard) FSCom1Swap() error {
+	fmt.Println("tx com1 swap")
 	var keys = []byte{KEY_LEFT_ALT, 'u'}
 	return k.Send(keys)
 }
 
 func (k *Keyboard) FSCom1DecDecimalFreq() error {
+	fmt.Println("tx com1 decrement decimal frequency")
 	k.setCom1DecimalActive()
 	var keys = []byte{KEY_LEFT_CTRL, KEYPAD_MINUS}
 	return k.Send(keys)

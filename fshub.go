@@ -23,13 +23,11 @@ func main() {
 
 		h.Keyboard = fs.NewKeyboard(comm)
 
+		// Request ID
 		comm.Write([]byte{0x05})
-		comm.Port.Write([]byte{0xAA, 0x1, 0x05, 0xAA, 0x00, 0xAA, 0xAA})
 
-		// request panel id
-		comm.Write([]byte{comms.PANEL})
+		msg := make([]byte, 1024)
 
-		msg := [32]byte{}
 		for {
 			n, err := comm.Read(msg[:])
 			if err != nil {

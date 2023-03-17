@@ -86,7 +86,7 @@ func (s *TestPanel) processSwitch(id int, value int) error {
 	switch id {
 	case 2:
 		if value == comms.HIGH {
-			return s.fs.Keyboard.FSCom1Swap()
+			return s.fs.Keyboard.FSCom1DecDecimalFreq()
 		}
 		return nil
 	default:

@@ -3,8 +3,8 @@ package comms
 import (
 	"errors"
 	"fmt"
-	"io"
 	"strings"
+	"time"
 
 	"github.com/tarm/serial"
 )
@@ -18,17 +18,29 @@ const (
 	EndMsg   = 0xBB
 )
 
+const (
+	stateMarker = iota
+	stateLen
+	stateData
+)
+
 type Serial struct {
-	Name   string
-	port   *serial.Port
-	Port   io.ReadWriter
-	buffer [1024]byte
-	count  int
-	head   int
+	Name string
+	Port *serial.Port
+	// Port    io.ReadWriter
+	buffer  []byte
+	dataLen int
+	state   int
+	timeout time.Time
+}
+
+func NewSerial() *Serial {
+	comm := &Serial{buffer: make([]byte, 0, 1024)}
+	return comm
 }
 
 func OpenSerialPort(name string) (comm *Serial, err error) {
-	comm = &Serial{Name: name}
+	comm = NewSerial()
 
 	config := &serial.Config{
 		Name: name,
@@ -38,10 +50,9 @@ func OpenSerialPort(name string) (comm *Serial, err error) {
 		Size: 8,
 	}
 
-	if comm.port, err = serial.OpenPort(config); err != nil {
+	if comm.Port, err = serial.OpenPort(config); err != nil {
 		return nil, fmt.Errorf("failed to open %s: %w", name, err)
 	}
-	comm.Port = comm.port
 
 	return comm, nil
 }
@@ -52,71 +63,89 @@ func (c *Serial) Write(b []byte) error {
 	buf[1] = byte(len(b))
 	copy(buf[2:], b)
 	fmt.Println("writing message ", buf)
-	c.port.Write(buf)
-	c.port.Flush()
+	if n, err := c.Port.Write(buf); n != len(buf) || err != nil {
+		fmt.Println("error writing serial", err)
+	}
+	c.Port.Flush()
 	return nil
 }
 
-func findMarker(b []byte, start int, end int, mark byte) (int, bool) {
-	// TODO: need to skip 0xAA in the data
-	for i := start; i < end; i++ {
-		if b[i] == mark {
-			return i, true
-		}
-	}
-	return 0, false
+func (h *Serial) resetBuffer(s string) (int, error) {
+	h.state = stateMarker
+	n := len(h.buffer)
+	h.buffer = h.buffer[:0]
+	h.timeout = time.Time{}
+	return n, fmt.Errorf("%s: %w", s, ErrMsgInvalid)
 }
 
-func (c *Serial) Read(b []byte) (n int, err error) {
-	var ok bool
-	marker := 0
+func (h *Serial) Read(b []byte) (n int, err error) {
+	// read a single char at the time
+	// TODO: optimise this with a buffered io
 	for {
-		if marker, ok = findMarker(c.buffer[:], c.head, c.count, BeginMsg); ok {
-			if marker != c.head { // error if frame does not start with marker
-				n = copy(b, c.buffer[c.head:marker])
-				c.head = marker
-				for _, s := range strings.Split(string(b[:n]), "\n") {
-					if s != "" {
-						fmt.Printf("arduino rx: '%s' bytes=%v\n", s[:len(s)-1], []byte(s))
-					}
-				}
+		var buf = []byte{0x00}
 
-				return n, ErrMsgInvalid
-			}
-			if marker+1 < c.count { // do we have a len field?
-				n = int(c.buffer[marker+1])
-				if marker+2+n <= c.count {
-					break
-				}
-			}
+		if !h.timeout.IsZero() && time.Now().After(h.timeout) {
+			return h.resetBuffer("rx timeout")
 		}
 
+		// read additional characters
 		// return error if buffer is full
 		// and we don't have a marker
-		if c.count >= len(c.buffer) {
-			c.head = 0
-			c.count = 0
-			return 0, ErrMsgTooLong
+		if len(h.buffer) >= cap(h.buffer) {
+			return h.resetBuffer("buffer full")
 		}
 
-		if n, err = c.Port.Read(c.buffer[c.count:]); err != nil {
+		n, err := h.Port.Read(buf[:])
+		if err != nil {
 			return 0, err
 		}
-		c.count = c.count + n
-	}
+		if n != 1 {
+			return h.resetBuffer("error in read")
+		}
 
-	if n > 0 {
-		n = copy(b, c.buffer[marker+2:marker+2+n])
-		// fmt.Printf("new msg count=%d head=%d %v\n", c.count, c.head, b[0:n])
+		switch h.state {
+		case stateMarker:
+			if buf[0] != BeginMsg {
+				h.buffer = append(h.buffer, buf...)
+				// return h.resetBuffer("invalid marker")
+				continue
+			}
+			if len(h.buffer) > 0 {
+				for _, s := range strings.Split(string(h.buffer), "\n") {
+					fmt.Printf("no header rx %s\n", s)
+				}
+			}
+			h.state = stateLen
+			h.timeout = time.Now().Add(time.Second * 3) // 3 seconds to rx msg
+			continue
+
+		case stateLen:
+			if buf[0] == 0 || buf[0] == 0xff {
+				return h.resetBuffer("invalid len")
+			}
+			if int(buf[0]) > cap(b) || int(buf[0]) > cap(h.buffer) {
+				return h.resetBuffer("invalid msg len")
+			}
+			h.dataLen = int(buf[0])
+			h.buffer = h.buffer[:0]
+			h.state = stateData
+			continue
+
+		default: // data
+			h.buffer = append(h.buffer, buf...)
+			if len(h.buffer) < h.dataLen {
+				continue
+			}
+
+			// return the full msg to the caller
+			n := copy(b, h.buffer)
+			h.state = stateMarker
+			h.buffer = h.buffer[:0]
+			return n, nil
+		}
 	}
-	c.head = marker + 2 + n
-	if c.head >= c.count { // reset buffer offset if empty
-		c.count = 0
-		c.head = 0
-	}
-	return n, nil
 }
 
 func (c *Serial) Close() error {
-	return c.port.Close() // close() the serial , not interface
+	return c.Port.Close() // close() the serial , not interface
 }
