@@ -1,8 +1,10 @@
 package comms
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -24,23 +26,47 @@ const (
 	stateData
 )
 
+type debugPort struct {
+	port io.ReadWriter
+}
+
+func DebugSerialPort() *Serial {
+	p := &debugPort{port: bytes.NewBuffer(nil)}
+	h := Serial{Name: "debug serial", Port: p}
+	return &h
+}
+
+func (h *debugPort) Write(b []byte) (int, error) {
+	fmt.Println("serial: writing ", b)
+	return h.port.Write(b)
+}
+
+func (h *debugPort) Read(b []byte) (n int, err error) {
+	fmt.Println("serial: reading ")
+	return h.port.Read(b)
+}
+func (h *debugPort) Close() error { return nil }
+
+// func NewSerial() *Serial {
+// comm := &Serial{buffer: make([]byte, 0, 1024)}
+// comm.Port = NewDebugPort()
+// return comm
+// }
+
 type Serial struct {
 	Name string
-	Port *serial.Port
-	// Port    io.ReadWriter
+	// Port  *serial.Port
+	Flags   byte
+	Port    io.ReadWriteCloser
 	buffer  []byte
 	dataLen int
 	state   int
 	timeout time.Time
 }
 
-func NewSerial() *Serial {
-	comm := &Serial{buffer: make([]byte, 0, 1024)}
-	return comm
-}
-
 func OpenSerialPort(name string) (comm *Serial, err error) {
-	comm = NewSerial()
+	comm = &Serial{buffer: make([]byte, 0, 1024)}
+	// comm = NewSerial()
 
 	config := &serial.Config{
 		Name: name,
@@ -62,11 +88,11 @@ func (c *Serial) Write(b []byte) error {
 	buf[0] = BeginMsg
 	buf[1] = byte(len(b))
 	copy(buf[2:], b)
-	fmt.Println("writing message ", buf)
+	// fmt.Println("writing message ", buf)
 	if n, err := c.Port.Write(buf); n != len(buf) || err != nil {
 		fmt.Println("error writing serial", err)
 	}
-	c.Port.Flush()
+	// c.Port.Flush()
 	return nil
 }
 
@@ -112,7 +138,10 @@ func (h *Serial) Read(b []byte) (n int, err error) {
 			}
 			if len(h.buffer) > 0 {
 				for _, s := range strings.Split(string(h.buffer), "\n") {
-					fmt.Printf("no header rx %s\n", s)
+					s = strings.Trim(s, "\n")
+					if len(s) > 0 {
+						fmt.Printf("arduino: %s\n", s)
+					}
 				}
 			}
 			h.state = stateLen

@@ -1,11 +1,6 @@
 package fs
 
-import (
-	"testing"
-
-	"github.com/irai/fshub/comms"
-)
-
+/*
 func Test_processMsg(t *testing.T) {
 	type args struct {
 		buf []byte
@@ -33,3 +28,5 @@ func Test_processMsg(t *testing.T) {
 		})
 	}
 }
+
+*/

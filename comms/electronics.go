@@ -1,5 +1,7 @@
 package comms
 
+import "fmt"
+
 type MsgType byte
 
 const (
@@ -50,10 +52,19 @@ func (b Rotary) Value() int     { return int(b[2]) }
 
 type Panel []byte
 
-func (b Panel) IsValid() error    { return nil }
+func (b Panel) IsValid() error {
+	if len(b) < 3 || int(b[2])+3 != len(b) {
+		return fmt.Errorf("invalid len=%d or buffer=%v: %w", len(b), b, ErrMsgInvalid)
+	}
+	return nil
+}
 func (b Panel) Type() int         { return int(b[0]) }
-func (b Panel) ProtoVersion() int { return int(b[1]) } // identify the electronics version
-func (b Panel) Name() []byte      { return b[2:] }
+func (b Panel) Flags() byte       { return b[1] }
+func (b Panel) ProtoVersion() int { return int(b[1] & 0b0000_0011) } // first two bits identify the protocol version
+func (b Panel) Reserved() int     { return int(b[1] & 0b0111_1000) } // reserved for future use
+func (b Panel) IsKeyboard() bool  { return b[1]&0x80 == 0x80 }       // most significatn bit indicates keyboard functionality
+func (b Panel) NameLen() []byte   { return b[2:] }
+func (b Panel) Name() string      { return string(b[3:]) }
 
 type Sync []byte
 

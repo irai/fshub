@@ -2,78 +2,28 @@ package fs
 
 import (
 	"fmt"
-
-	"github.com/irai/fshub/comms"
 )
 
 type TestPanel struct {
-	Name string
-	fs   *FlightSimulator
+	name     string
+	Flags    byte
+	fs       *FlightSimulator
+	keyboard bool // does the panel provide keyboard interface
 }
 
 func NewTestPanel(fs *FlightSimulator) *TestPanel {
-	return &TestPanel{Name: "TestPanel", fs: fs}
+	h := &TestPanel{name: "TestPanel", fs: fs}
+	fs.panels = append(fs.panels, h)
+	return h
 }
 
-func (h *TestPanel) ProcessMsg(buf []byte) error {
-	switch comms.MsgType(buf[0]) {
-	case comms.CONFIG:
+func (h *TestPanel) SetName(s string)   { h.name = s }
+func (h *TestPanel) Name() string       { return h.name }
+func (h *TestPanel) SetKeyboard(b bool) { h.keyboard = b }
+func (h *TestPanel) IsKeyboard() bool   { return h.keyboard }
 
-	case comms.BUTTON:
-		msg := comms.Button(buf)
-		if err := msg.IsValid(); err != nil {
-			return err
-		}
-		return h.processButton(msg.ID(), msg.Value())
-
-	case comms.SWITCH:
-		msg := comms.Switch(buf)
-		if err := msg.IsValid(); err != nil {
-			return err
-		}
-		return h.processSwitch(msg.ID(), msg.Value())
-
-	case comms.POT:
-		msg := comms.Pot(buf)
-		if err := msg.IsValid(); err != nil {
-			return err
-		}
-		return h.processPot(msg.ID(), msg.Value())
-
-	case comms.ROTARY:
-		msg := comms.Rotary(buf)
-		if err := msg.IsValid(); err != nil {
-			return err
-		}
-		return h.ProcessRotary(msg.ID(), msg.Value())
-
-	case comms.PANEL:
-		msg := comms.Panel(buf)
-		if err := msg.IsValid(); err != nil {
-			return err
-		}
-		h.Name = string(msg.Name())
-		fmt.Printf("received panel name=%v\n", h.Name)
-		return nil
-
-	case comms.SYNC:
-		msg := comms.Sync(buf)
-		if err := msg.IsValid(); err != nil {
-			return err
-		}
-	default:
-		fmt.Printf("ignore msg=%v\n", buf)
-	}
-
-	return nil
-}
-
-// { "com 1/2 switch", 1, { &com1StbSwapKeys, &com1StbSwapKeys, &com1StbSwapKeys, &com1StbSwapKeys }, 0, 0, 0, 1 },
-// { "set heading bug", 11, { &setHeadingBugKeys, NULL, &setHeadingBugKeys, NULL }, 0, 0, 0, 1 },
-// { "set altitude", 16, { &setHeadingBugKeys, NULL, &setHeadingBugKeys, NULL }, 0, 0, 0, 1 },
-// { "swap com stdby", 26, { &com1StbSwapKeys, NULL, NULL, NULL }, 0, 0, 0, 1 }
-func (s *TestPanel) processButton(id int, value int) error {
-	fmt.Printf("%s button id=%d value=%d\n", s.Name, id, value)
+func (s *TestPanel) ProcessButton(id int, value int) error {
+	fmt.Printf("%s button id=%d value=%d\n", s.Name(), id, value)
 	switch id {
 	case 13:
 		return s.fs.Keyboard.FSCom1Swap()
@@ -81,11 +31,11 @@ func (s *TestPanel) processButton(id int, value int) error {
 	return fmt.Errorf("button id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
 }
 
-func (s *TestPanel) processSwitch(id int, value int) error {
-	fmt.Printf("%s switch id=%d value=%d\n", s.Name, id, value)
+func (s *TestPanel) ProcessSwitch(id int, value int) error {
+	fmt.Printf("%s switch id=%d value=%d\n", s.Name(), id, value)
 	switch id {
 	case 2:
-		if value == comms.HIGH {
+		if value == ON {
 			return s.fs.Keyboard.FSCom1DecDecimalFreq()
 		}
 		return nil
@@ -93,8 +43,9 @@ func (s *TestPanel) processSwitch(id int, value int) error {
 	}
 	return fmt.Errorf("switch id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
 }
-func (s *TestPanel) processPot(id int, value int) error {
-	fmt.Printf("%s pot id=%d value=%d\n", s.Name, id, value)
+
+func (s *TestPanel) ProcessPot(id int, value int) error {
+	fmt.Printf("%s pot id=%d value=%d\n", s.Name(), id, value)
 	switch id {
 	case 56:
 		if value >= 500 {
@@ -111,6 +62,6 @@ func (s *TestPanel) processPot(id int, value int) error {
 // { "altitude", &focusReset, 12, &increaseAltKeys, 13, &decreaseAltKeys, 16, NULL, 0, 0, 0 },
 // { "altitude dec", &focusReset, 14, &increaseAltKeys, 15, &decreaseAltKeys, 16, NULL, 0, 0, 0 }
 func (s *TestPanel) ProcessRotary(id int, value int) error {
-	fmt.Printf("%s rotary id=%d value=%d\n", s.Name, id, value)
+	fmt.Printf("%s rotary id=%d value=%d\n", s.Name(), id, value)
 	return fmt.Errorf("rotary id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
 }
