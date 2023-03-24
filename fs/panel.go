@@ -6,12 +6,14 @@ import (
 	"github.com/irai/fshub/comms"
 )
 
+// Panel defines the common interface for all panels. Each panel
+// must be able to process the 4 types of electronic controls: Button, Switch, Pot and Rotary
 type Panel interface {
 	ProcessButton(id int, value int) error
 	ProcessSwitch(id int, value int) error
 	ProcessPot(id int, value int) error
 	ProcessRotary(id int, value int) error
-	SetName(string)
+	SetName(name string)
 	Name() string
 	SetKeyboard(bool)
 	IsKeyboard() bool
@@ -24,3 +26,23 @@ var (
 	ErrInvPanel     = errors.New("invalid panel identifier")
 	ErrPinNotMapped = errors.New("pin not mapped")
 )
+
+type DummyPanel struct {
+	fs         *FlightSimulator
+	name       string
+	isKeyboard bool
+}
+
+func (h *DummyPanel) ProcessButton(id int, value int) error { return nil }
+func (h *DummyPanel) ProcessSwitch(id int, value int) error { return nil }
+func (h *DummyPanel) ProcessPot(id int, value int) error    { return nil }
+func (h *DummyPanel) ProcessRotary(id int, value int) error { return nil }
+func (h *DummyPanel) SetName(name string)                   { h.name = name }
+func (h *DummyPanel) Name() string                          { return h.name }
+func (h *DummyPanel) SetKeyboard(b bool)                    { h.isKeyboard = b }
+func (h *DummyPanel) IsKeyboard() bool                      { return h.isKeyboard }
+
+func NewDummyPanel(fs *FlightSimulator) *DummyPanel {
+	h := DummyPanel{fs: fs}
+	return &h
+}

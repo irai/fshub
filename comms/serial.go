@@ -32,7 +32,7 @@ type debugPort struct {
 
 func DebugSerialPort() *Serial {
 	p := &debugPort{port: bytes.NewBuffer(nil)}
-	h := Serial{Name: "debug serial", Port: p}
+	h := Serial{Name: "debug serial", Port: p, buffer: make([]byte, 0, 1024)}
 	return &h
 }
 

@@ -1,7 +1,6 @@
 package comms
 
 import (
-	"bytes"
 	"io"
 	"testing"
 )
@@ -34,21 +33,24 @@ func TestSerial_Read(t *testing.T) {
 		{name: "second frame", args: args{b: []byte{}}, wantN: 1, wantErr: false},
 		{name: "third frame", args: args{b: []byte{}}, wantN: 2, wantErr: false},
 		{name: "invalid frame : too short", args: args{b: []byte{BeginMsg, 0x3, 0x01, 0x02, BeginMsg, 0x01, 0xcc, BeginMsg, 0x00}}, wantN: 3, wantErr: false},
-		{name: "broken frame", args: args{b: []byte{}}, wantN: 0, wantErr: true},
+		{name: "broken frame", args: args{b: []byte{}}, wantN: 2, wantErr: true},
 		{name: "empty frame", args: args{b: []byte{}}, wantN: 0, wantErr: true},
 		{name: "EOF", args: args{b: []byte{}}, wantN: 0, wantErr: true},
 		{name: "normal frame", args: args{b: []byte{BeginMsg, 2, 100, 200}}, wantN: 2, wantErr: false},
-		{name: "invalid frame : no header", args: args{b: bigArray(1024)}, wantN: 0, wantErr: true},
+		{name: "invalid frame : no header", args: args{b: bigArray(1024)}, wantN: 1024, wantErr: true},
 		{name: "invalid frame : read the rest", args: args{b: []byte{}}, wantN: 0, wantErr: true},
 		{name: "invalid frame : read the rest", args: args{b: []byte{}}, wantN: 0, wantErr: true},
 	}
-	c := NewSerial()
-	c.Port = bytes.NewBuffer(nil)
+	c := DebugSerialPort()
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			msg := [32]byte{}
-			c.Port.Write(tt.args.b)
+			if _, err := c.Port.Write(tt.args.b); err != nil {
+				t.Errorf("Serial.Write() error = %v", err)
+				return
+
+			}
 
 			n, err := c.Read(msg[:])
 			if (err != nil) != tt.wantErr {
