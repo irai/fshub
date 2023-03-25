@@ -65,7 +65,7 @@ type Serial struct {
 }
 
 func OpenSerialPort(name string) (comm *Serial, err error) {
-	comm = &Serial{buffer: make([]byte, 0, 1024)}
+	comm = &Serial{Name: name, buffer: make([]byte, 0, 1024)}
 	// comm = NewSerial()
 
 	config := &serial.Config{
@@ -88,7 +88,7 @@ func (c *Serial) Write(b []byte) error {
 	buf[0] = BeginMsg
 	buf[1] = byte(len(b))
 	copy(buf[2:], b)
-	// fmt.Println("writing message ", buf)
+	fmt.Println("writing message ", buf)
 	if n, err := c.Port.Write(buf); n != len(buf) || err != nil {
 		fmt.Println("error writing serial", err)
 	}
@@ -97,11 +97,23 @@ func (c *Serial) Write(b []byte) error {
 }
 
 func (h *Serial) resetBuffer(s string) (int, error) {
+	dumpBuffer(h.buffer)
 	h.state = stateMarker
 	n := len(h.buffer)
 	h.buffer = h.buffer[:0]
 	h.timeout = time.Time{}
 	return n, fmt.Errorf("%s: %w", s, ErrMsgInvalid)
+}
+
+func dumpBuffer(b []byte) {
+	if len(b) > 0 {
+		for _, s := range strings.Split(string(b), "\n") {
+			s = strings.Trim(s, "\n")
+			if len(s) > 0 {
+				fmt.Printf("arduino: %s\n", s)
+			}
+		}
+	}
 }
 
 func (h *Serial) Read(b []byte) (n int, err error) {
@@ -136,14 +148,7 @@ func (h *Serial) Read(b []byte) (n int, err error) {
 				// return h.resetBuffer("invalid marker")
 				continue
 			}
-			if len(h.buffer) > 0 {
-				for _, s := range strings.Split(string(h.buffer), "\n") {
-					s = strings.Trim(s, "\n")
-					if len(s) > 0 {
-						fmt.Printf("arduino: %s\n", s)
-					}
-				}
-			}
+			dumpBuffer(h.buffer)
 			h.state = stateLen
 			h.timeout = time.Now().Add(time.Second * 3) // 3 seconds to rx msg
 			continue

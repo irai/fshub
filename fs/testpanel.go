@@ -5,10 +5,9 @@ import (
 )
 
 type TestPanel struct {
-	name     string
-	Flags    byte
-	fs       *FlightSimulator
-	keyboard bool // does the panel provide keyboard interface
+	name  string
+	Flags byte
+	fs    *FlightSimulator
 }
 
 func NewTestPanel(fs *FlightSimulator) *TestPanel {
@@ -17,15 +16,14 @@ func NewTestPanel(fs *FlightSimulator) *TestPanel {
 	return h
 }
 
-func (h *TestPanel) SetName(s string)   { h.name = s }
-func (h *TestPanel) Name() string       { return h.name }
-func (h *TestPanel) SetKeyboard(b bool) { h.keyboard = b }
-func (h *TestPanel) IsKeyboard() bool   { return h.keyboard }
+func (h *TestPanel) SetName(s string) { h.name = s }
+func (h *TestPanel) Name() string     { return h.name }
+func (h *TestPanel) IsKeyboard() bool { return (h.Flags & 0x80) == 0x80 }
 
 func (s *TestPanel) ProcessButton(id int, value int) error {
 	fmt.Printf("%s button id=%d value=%d\n", s.Name(), id, value)
 	switch id {
-	case 13:
+	case 33:
 		return s.fs.Keyboard.FSCom1Swap()
 	}
 	return fmt.Errorf("button id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
@@ -34,7 +32,7 @@ func (s *TestPanel) ProcessButton(id int, value int) error {
 func (s *TestPanel) ProcessSwitch(id int, value int) error {
 	fmt.Printf("%s switch id=%d value=%d\n", s.Name(), id, value)
 	switch id {
-	case 2:
+	case 39:
 		if value == ON {
 			return s.fs.Keyboard.FSCom1DecDecimalFreq()
 		}
@@ -47,7 +45,7 @@ func (s *TestPanel) ProcessSwitch(id int, value int) error {
 func (s *TestPanel) ProcessPot(id int, value int) error {
 	fmt.Printf("%s pot id=%d value=%d\n", s.Name(), id, value)
 	switch id {
-	case 56:
+	case 16:
 		if value >= 500 {
 			return s.fs.Keyboard.FSCom1IncFreq()
 		}

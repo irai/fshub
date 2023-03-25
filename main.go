@@ -18,6 +18,7 @@ func reader(h *fs.FlightSimulator, dev string) error {
 			time.Sleep(time.Second * 10)
 			continue
 		}
+		fmt.Println("success opening serial", dev)
 
 		panel, err := getPanelID(h, comm)
 		if err != nil {
@@ -27,6 +28,7 @@ func reader(h *fs.FlightSimulator, dev string) error {
 		}
 
 		if panel.IsKeyboard() {
+			fmt.Println("got keyboard", dev)
 			h.AttachKeyboard(comm)
 		}
 
@@ -133,6 +135,7 @@ func processMsg(panel fs.Panel, buf []byte) error {
 		if err := msg.IsValid(); err != nil {
 			return err
 		}
+		fmt.Printf("ignore sync msg=%v\n", buf)
 	default:
 		fmt.Printf("ignore msg=%v\n", buf)
 	}
@@ -148,8 +151,8 @@ func main() {
 	h, _ := fs.NewFlightSimulator()
 
 	go reader(h, "/dev/ttyACM0")
-	go reader(h, "/dev/ttyACM1")
-	go reader(h, "/dev/ttyACM2")
+	go reader(h, "/dev/ttyS0")
+	go reader(h, "/dev/ttyAMA0")
 	go reader(h, "/dev/ttyACM4")
 
 	time.Sleep(time.Hour * 24)

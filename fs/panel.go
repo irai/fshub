@@ -15,7 +15,7 @@ type Panel interface {
 	ProcessRotary(id int, value int) error
 	SetName(name string)
 	Name() string
-	SetKeyboard(bool)
+	// SetKeyboard(bool)
 	IsKeyboard() bool
 }
 

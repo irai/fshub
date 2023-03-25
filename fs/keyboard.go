@@ -73,9 +73,10 @@ func (k *Keyboard) ServeKeys() error {
 			continue
 		}
 
-		fmt.Println("keyboard: seq=", s.Name)
+		t := append([]byte{byte(comms.KEYSTROKES)}, s.Seq...)
+		fmt.Println("keyboard: sending", k.serial.Name, s.Name, t)
 		now := time.Now()
-		k.serial.Write(append([]byte{byte(comms.KEYSTROKES)}, s.Seq...))
+		k.serial.Write(t)
 
 		d := time.Duration(keyPressDelay * time.Duration(len(s.Seq)))
 		if timeout.Before(now) {
