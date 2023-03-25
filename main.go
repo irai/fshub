@@ -67,14 +67,14 @@ func getPanelID(h *fs.FlightSimulator, comm *comms.Serial) (panel fs.Panel, err 
 			return panel, err
 		}
 		msg := comms.Panel(msg[:n])
-		fmt.Println("got panel ", msg)
 		if err := msg.IsValid(); err != nil {
 			fmt.Println("panel id invalid", err)
 			continue
 		}
+		fmt.Println("got panel ", msg.Name())
 
 		switch msg.Name() {
-		case "G1000":
+		case "G1000Panel":
 			p := fs.NewG1000(h)
 			p.Flags = msg.Flags()
 			return p, nil
@@ -151,6 +151,9 @@ func main() {
 	h, _ := fs.NewFlightSimulator()
 
 	go reader(h, "/dev/ttyACM0")
+	go reader(h, "/dev/ttyACM1")
+	go reader(h, "/dev/ttyACM2")
+	go reader(h, "/dev/ttyACM4")
 	go reader(h, "/dev/ttyS0")
 	go reader(h, "/dev/ttyAMA0")
 	go reader(h, "/dev/ttyACM4")

@@ -88,7 +88,7 @@ func (c *Serial) Write(b []byte) error {
 	buf[0] = BeginMsg
 	buf[1] = byte(len(b))
 	copy(buf[2:], b)
-	fmt.Println("writing message ", buf)
+	fmt.Println("writing message ", c.Name, buf)
 	if n, err := c.Port.Write(buf); n != len(buf) || err != nil {
 		fmt.Println("error writing serial", err)
 	}
