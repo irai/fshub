@@ -202,6 +202,37 @@ func (k *Keyboard) FSFlaps20() error {
 }
 
 func (k *Keyboard) FSFlapsRetract() error {
-	// var keys = []byte{KEY_F5}
 	return k.Push(&flapsRetractKeys)
+}
+
+func (k *Keyboard) FSMagsOff() error {
+	return k.Push(&magnetoOffKeys)
+}
+
+func (k *Keyboard) FSRightMagON() error {
+	return k.Push(&magnetoRightKeys)
+}
+func (k *Keyboard) FSLeftMagON() error {
+	return k.Push(&magnetoLeftKeys)
+}
+func (k *Keyboard) FSBothMags() error {
+	return k.Push(&magnetoBothKeys)
+}
+func (k *Keyboard) FSEngineStart() error {
+	return k.Push(&magnetoStartKeys)
+}
+func (k *Keyboard) FSParkBreakToggle() error {
+	return k.Push(&parkingBreakKeys)
+}
+func (k *Keyboard) FSFuelBothTanks() error {
+	return nil
+}
+func (k *Keyboard) FSFuelOff() error {
+	return k.Push(&fuelTankOff)
+}
+func (k *Keyboard) FSFuelLeftTank() error {
+	return k.Push(&fuelTankLeft)
+}
+func (k *Keyboard) FSFuelRightTank() error {
+	return k.Push(&fuelTankRight)
 }
