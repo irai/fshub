@@ -36,9 +36,12 @@ func (s *G1000) ProcessButton(id int, value int) error {
 		return s.fs.Keyboard.FSCom1Swap()
 	case 11:
 		return s.fs.Keyboard.FSSetHeadingBug()
-	// case 16: return s.fs.Keyboard.FSSetAltitude()
-	case 26:
-		return s.fs.Keyboard.FSCom1Swap()
+		// case 16: return s.fs.Keyboard.FSSetAltitude()
+	case 26: // push button
+		if value == ON {
+			return s.fs.Keyboard.FSCom1Swap()
+		}
+		return nil
 	}
 	return fmt.Errorf("button id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
 }
@@ -61,27 +64,27 @@ func (s *G1000) ProcessRotary(id int, value int) error {
 	fmt.Printf("%s rotary id=%d value=%d\n", s.Name(), id, value)
 	switch id {
 	case 27, 0:
-		if value > 1 {
+		if value > 0 {
 			return s.fs.Keyboard.FSCom1IncFreq()
 		}
 		return s.fs.Keyboard.FSCom1DecFreq()
 	case 7, 8:
-		if value > 1 {
+		if value > 0 {
 			return s.fs.Keyboard.FSCom1IncDecimalFreq()
 		}
 		return s.fs.Keyboard.FSCom1DecDecimalFreq()
 	case 9, 10:
-		if value > 1 {
+		if value > 0 {
 			return s.fs.Keyboard.FSIncHeadingBug()
 		}
 		return s.fs.Keyboard.FSDecHeadingBug()
 	case 12, 13:
-		if value > 1 {
+		if value > 0 {
 			return s.fs.Keyboard.FSIncAltitude()
 		}
 		return s.fs.Keyboard.FSDecAltitude()
 	case 14, 15:
-		if value > 1 {
+		if value > 0 {
 			return s.fs.Keyboard.FSIncAltitude()
 		}
 		return s.fs.Keyboard.FSDecAltitude()
