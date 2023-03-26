@@ -27,7 +27,7 @@ type Button []byte
 func (b Button) IsValid() error { return nil }
 func (b Button) Type() int      { return int(b[0]) }
 func (b Button) ID() int        { return int(b[1]) }
-func (b Button) Value() int     { return int(b[2]) }
+func (b Button) Value() int     { return int(b[2]) } // this conversion will ignore signed bytes
 
 type Pot []byte
 
@@ -41,14 +41,14 @@ type Switch []byte
 func (b Switch) IsValid() error { return nil }
 func (b Switch) Type() int      { return int(b[0]) }
 func (b Switch) ID() int        { return int(b[1]) }
-func (b Switch) Value() int     { return int(b[2]) }
+func (b Switch) Value() int     { return int(b[2]) } // this conversion will ignore signed bytes
 
 type Rotary []byte
 
 func (b Rotary) IsValid() error { return nil }
 func (b Rotary) Type() int      { return int(b[0]) }
 func (b Rotary) ID() int        { return int(b[1]) }
-func (b Rotary) Value() int     { return int(b[2]) }
+func (b Rotary) Value() int     { return int(int8(b[2])) } // keep the signed byte
 
 type Panel []byte
 
