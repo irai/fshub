@@ -62,8 +62,8 @@ func (k *Keyboard) Delete(name string) {
 }
 
 func (k *Keyboard) ServeKeys() error {
-	const maxSendAhead = time.Duration(time.Millisecond * 512)
-	const keyPressDelay = time.Duration(time.Millisecond * 30)
+	const maxSendAhead = time.Duration(time.Millisecond * 256)
+	const keyPressDelay = time.Duration(time.Millisecond * 16)
 	var timeout time.Time
 
 	for {
