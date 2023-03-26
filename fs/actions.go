@@ -113,7 +113,7 @@ var (
 	fuelPumpOnKeys      = KeySequence{Name: "", Seq: []byte{FS_KEY_RIGHT_CTRL, 'p'}} // custom key
 	fuelPumpOffKeys     = KeySequence{Name: "", Seq: []byte{FS_KEY_RIGHT_ALT, 'p'}}  // custom key
 	// fuelValveKeys           = KeySequence{Name: "", Seq: []byte{FS_KEY_LEFT_ALT, 'v'}}
-	fuelTankOff             = KeySequence{Name: "", Seq: []byte{FS_KEY_LEFT_ALT, 'v'}}
+	fuelTankOffToggle       = KeySequence{Name: "", Seq: []byte{FS_KEY_LEFT_ALT, 'v'}}
 	fuelTankLeft            = KeySequence{Name: "", Seq: []byte{FS_KEY_RIGHT_CTRL, 'o'}} // custom key
 	fuelTankRight           = KeySequence{Name: "", Seq: []byte{FS_KEY_RIGHT_ALT, 'o'}}  // custom key
 	taxiLightToggleh        = KeySequence{Name: "", Seq: []byte{FS_KEY_LEFT_ALT, 'j'}}

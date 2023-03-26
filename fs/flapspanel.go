@@ -84,7 +84,7 @@ func (s *FlapsPanel) ProcessSwitch(id int, value int) error {
 		if value == ON {
 			return s.fs.Keyboard.FSFuelOff()
 		}
-		return nil
+		return s.fs.Keyboard.FSFuelOn()
 	case 20:
 		if value == ON {
 			return s.fs.Keyboard.FSFuelLeftTank()

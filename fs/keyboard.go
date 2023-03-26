@@ -227,9 +227,15 @@ func (k *Keyboard) FSParkBreakToggle() error {
 func (k *Keyboard) FSFuelBothTanks() error {
 	return nil
 }
+
 func (k *Keyboard) FSFuelOff() error {
-	return k.Push(&fuelTankOff)
+	return k.Push(&fuelTankOffToggle)
 }
+
+func (k *Keyboard) FSFuelOn() error {
+	return k.Push(&fuelTankOffToggle)
+}
+
 func (k *Keyboard) FSFuelLeftTank() error {
 	return k.Push(&fuelTankLeft)
 }
