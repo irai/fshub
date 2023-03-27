@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"time"
 
 	"github.com/irai/fshub/comms"
@@ -89,13 +88,21 @@ func getPanelID(h *fs.FlightSimulator, comm *comms.Serial) (panel fs.Panel, err 
 			p.Flags = msg.Flags()
 			return p, nil
 
-		default:
+		case "TestPanel":
 			p := fs.NewTestPanel(h)
 			p.Flags = msg.Flags()
 			return p, nil
+
+		case "KeyboardPanel":
+			p := fs.NewDummyPanel(h)
+			p.Flags = msg.Flags()
+			return p, nil
+
+		default:
+			return panel, fs.ErrInvPanel
 		}
 	}
-	os.Exit(1)
+	// os.Exit(1)
 	return panel, fs.ErrInvPanel
 }
 

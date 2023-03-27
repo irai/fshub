@@ -94,7 +94,7 @@ var (
 	avionics          = KeySequence{Name: "avionics switch", Seq: []byte{FS_KEY_PAGE_UP}}
 	avionicsOnKeys    = KeySequence{Name: "avionics on", Seq: []byte{FS_KEY_RIGHT_CTRL, FS_KEY_PAGE_UP}} // custom Key
 	avionicsOffKeys   = KeySequence{Name: "avionics off", Seq: []byte{FS_KEY_RIGHT_ALT, FS_KEY_PAGE_UP}} // custom Key
-	atcKeys           = KeySequence{Name: "", Seq: []byte{FS_KEY_SCROLL_LOCK, FS_KEY_HOME}}
+	atcToggleKeys     = KeySequence{Name: "atc toggle", Seq: []byte{FS_KEY_SCROLL_LOCK, FS_KEY_HOME}}
 	gearDownKeys      = KeySequence{Name: "gear down", Seq: []byte{FS_KEY_LEFT_CTRL, 'g'}}
 	gearUpKeys        = KeySequence{Name: "gear up", Seq: []byte{FS_KEY_RIGHT_ALT, 'g'}}
 	carbHeatKeys      = KeySequence{Name: "", Seq: []byte{'h'}}
@@ -140,9 +140,9 @@ var (
 	trimDown                = KeySequence{Name: "trim down", Seq: []byte{FS_KEYPAD_7}}
 	trimUp                  = KeySequence{Name: "trim up", Seq: []byte{FS_KEYPAD_1}}
 	propellerHiKeys         = KeySequence{Name: "propeller max", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_F1}}
-	propellerLowKeys        = KeySequence{Name: "propeller max", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_F4}}
-	propellerIncreaseKeys   = KeySequence{Name: "propeller max", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_F3}}
-	propellerDecreaseKeys   = KeySequence{Name: "propeller max", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_F2}}
+	propellerLowKeys        = KeySequence{Name: "propeller min", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_F4}}
+	propellerIncreaseKeys   = KeySequence{Name: "propeller increase", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_F3}}
+	propellerDecreaseKeys   = KeySequence{Name: "propeller decrease", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_F2}}
 	parkingBreakKeys        = KeySequence{Name: "parking brake toggle", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEYPAD_PERIOD}}
 	magnetoStartKeys        = KeySequence{Name: "magnetos start", Seq: []byte{FS_KEY_LEFT_ALT, 'G'}}
 	magnetoLeftKeys         = KeySequence{Name: "magnetos left", Seq: []byte{FS_KEY_LEFT_ALT, 'S'}}

@@ -2,6 +2,7 @@ package fs
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/irai/fshub/comms"
 )
@@ -33,18 +34,20 @@ type pot struct {
 	step  int
 }
 
-func (p *pot) isMax() bool { return (1024 / p.step) == p.value }
+func (p *pot) isMax() bool { return (1000 / p.step) <= p.value } // 1000 maximum reading from debounced pot
 func (p *pot) isMin() bool { return p.value == 0 }
 
 // level value will update the pot with the new value based on the pot steps
 func (p *pot) levelValue(value int) int {
 	previous := p.value
-	p.value = previous / p.step
+	p.value = value / p.step
 	diff := p.value - previous
+	fmt.Println("level ", previous, value, diff)
 	return diff
 }
 
 type DummyPanel struct {
+	Flags      byte
 	fs         *FlightSimulator
 	name       string
 	isKeyboard bool

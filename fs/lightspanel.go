@@ -36,43 +36,51 @@ func (s *LightsPanel) ProcessButton(id int, value int) error {
 func (s *LightsPanel) ProcessSwitch(id int, value int) error {
 	fmt.Printf("%s switch id=%d value=%d\n", s.Name(), id, value)
 	switch id {
+	// NOTE: All switches are soldered the wrong way around
+	//       on my first box
 	case 32:
-		if value == ON {
+		if value == OFF {
 			return s.fs.Keyboard.FSStrobeLightOn()
 		}
 		return s.fs.Keyboard.FSStrobeLightOff()
 	case 34:
-		if value == ON {
+		if value == OFF {
 			return s.fs.Keyboard.FSNavLightOn()
 		}
 		return s.fs.Keyboard.FSNavLightOff()
 	case 36:
-		if value == ON {
+		if value == OFF {
 			return s.fs.Keyboard.FSTaxiLightOn()
 		}
 		return s.fs.Keyboard.FSTaxiLightOff()
 	case 38:
-		if value == ON {
+		if value == OFF {
 			return s.fs.Keyboard.FSLandingLightOn()
 		}
 		return s.fs.Keyboard.FSLandingLightOff()
 	case 40:
-		if value == ON {
+		if value == OFF {
 			return s.fs.Keyboard.FSBeaconLightOn()
 		}
 		return s.fs.Keyboard.FSBeaconLightOff()
 	case 42:
-		if value == ON {
+		if value == OFF {
 			return s.fs.Keyboard.FSPitotHeatOn()
 		}
 		return s.fs.Keyboard.FSPitotHeatOff()
 	case 44:
-		if value == ON {
+		if value == OFF {
 			return s.fs.Keyboard.FSFuelPumpOn()
 		}
 		return s.fs.Keyboard.FSFuelPumpOff()
 	case 7:
 		break
+
+	case 39:
+		if value == ON {
+			return s.fs.Keyboard.FSCarbyHeatOn()
+		}
+		return s.fs.Keyboard.FSCarbyHeatOff()
 	case 45:
 		if value == ON {
 			return s.fs.Keyboard.MasterBatteryOn()
@@ -83,29 +91,22 @@ func (s *LightsPanel) ProcessSwitch(id int, value int) error {
 			return s.fs.Keyboard.FSAvionicsOn()
 		}
 		return s.fs.Keyboard.FSAvionicsOff()
-	case 10:
+	case 41:
 		if value == ON {
 			return s.fs.Keyboard.FSGearUp()
 		}
 		return s.fs.Keyboard.FSGearDown()
-	case 11:
-		if value == ON {
-			return s.fs.Keyboard.FSCarbyHeatOn()
-		}
-		return s.fs.Keyboard.FSCarbyHeatOff()
-	case 12:
+	case 53:
 		if value == ON {
 			return s.fs.Keyboard.FSAtcOn()
 		}
 		return s.fs.Keyboard.FSAtcOff()
-	case 13:
-		break
 	}
 	return fmt.Errorf("switch id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
 }
 
 func (s *LightsPanel) ProcessPot(id int, value int) error {
-	fmt.Printf("%s pot  a id=%d value=%d\n", s.Name(), id, value)
+	fmt.Printf("%s pot    id=%d value=%d\n", s.Name(), id, value)
 	switch id {
 	case 57:
 		diff := s.throttlePot.levelValue(value)
@@ -124,10 +125,10 @@ func (s *LightsPanel) ProcessPot(id int, value int) error {
 		if diff == 0 {
 			return nil
 		}
-		if s.throttlePot.isMax() {
+		if s.mixturePot.isMax() {
 			return s.fs.Keyboard.FSSetMixtureMax()
 		}
-		if s.throttlePot.isMin() {
+		if s.mixturePot.isMin() {
 			return s.fs.Keyboard.FSSetMixtureMin()
 		}
 		return s.fs.Keyboard.FSSetMixture(diff)
@@ -136,10 +137,10 @@ func (s *LightsPanel) ProcessPot(id int, value int) error {
 		if diff == 0 {
 			return nil
 		}
-		if s.throttlePot.isMax() {
+		if s.pitchPot.isMax() {
 			return s.fs.Keyboard.FSSetPropellerPitchMax()
 		}
-		if s.throttlePot.isMin() {
+		if s.pitchPot.isMin() {
 			return s.fs.Keyboard.FSSetPropellerPitchMin()
 		}
 		return s.fs.Keyboard.FSSetPropellerPitch(diff)
