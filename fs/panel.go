@@ -27,6 +27,23 @@ var (
 	ErrPinNotMapped = errors.New("pin not mapped")
 )
 
+type pot struct {
+	name  string
+	value int
+	step  int
+}
+
+func (p *pot) isMax() bool { return (1024 / p.step) == p.value }
+func (p *pot) isMin() bool { return p.value == 0 }
+
+// level value will update the pot with the new value based on the pot steps
+func (p *pot) levelValue(value int) int {
+	previous := p.value
+	p.value = previous / p.step
+	diff := p.value - previous
+	return diff
+}
+
 type DummyPanel struct {
 	fs         *FlightSimulator
 	name       string
