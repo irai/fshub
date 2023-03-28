@@ -111,38 +111,51 @@ func (s *LightsPanel) ProcessPot(id int, value int) error {
 	switch id {
 	case 57:
 		diff := s.throttlePot.levelValue(value)
-		if diff == 0 {
-			return nil
-		}
 		if s.throttlePot.isMax() {
+			s.fs.Keyboard.Delete(throtleIncreaseKeys.Name)
+			s.fs.Keyboard.Delete(throtleDecreaseKeys.Name)
 			return s.fs.Keyboard.FSSetThrotleMax()
 		}
 		if s.throttlePot.isMin() {
+			s.fs.Keyboard.Delete(throtleIncreaseKeys.Name)
+			s.fs.Keyboard.Delete(throtleDecreaseKeys.Name)
 			return s.fs.Keyboard.FSSetThrotleMin()
+		}
+		if diff == 0 {
+			return nil
+		}
+		if diff > 2 {
+			for i := 0; i < diff-1; i++ {
+				s.fs.Keyboard.FSSetThrotle(diff)
+			}
+		} else if diff < -2 {
+			for i := diff + 1; i < 0; i++ {
+				s.fs.Keyboard.FSSetThrotle(diff)
+			}
 		}
 		return s.fs.Keyboard.FSSetThrotle(diff)
 	case 58:
 		diff := s.mixturePot.levelValue(value)
-		if diff == 0 {
-			return nil
-		}
 		if s.mixturePot.isMax() {
 			return s.fs.Keyboard.FSSetMixtureMax()
 		}
 		if s.mixturePot.isMin() {
 			return s.fs.Keyboard.FSSetMixtureMin()
 		}
-		return s.fs.Keyboard.FSSetMixture(diff)
-	case 59:
-		diff := s.pitchPot.levelValue(value)
 		if diff == 0 {
 			return nil
 		}
+		return s.fs.Keyboard.FSSetMixture(diff)
+	case 59:
+		diff := s.pitchPot.levelValue(value)
 		if s.pitchPot.isMax() {
 			return s.fs.Keyboard.FSSetPropellerPitchMax()
 		}
 		if s.pitchPot.isMin() {
 			return s.fs.Keyboard.FSSetPropellerPitchMin()
+		}
+		if diff == 0 {
+			return nil
 		}
 		return s.fs.Keyboard.FSSetPropellerPitch(diff)
 	}
@@ -154,9 +167,11 @@ func (s *LightsPanel) ProcessRotary(id int, value int) error {
 	fmt.Printf("%s rotary id=%d value=%d\n", s.Name(), id, value)
 	switch id {
 	case 6:
-		if value > 0 {
+		if value < 0 { // pins are inverted
+			s.fs.Keyboard.FSElevatorTrimUp()
 			return s.fs.Keyboard.FSElevatorTrimUp()
 		}
+		s.fs.Keyboard.ElevatorTrimDown()
 		return s.fs.Keyboard.ElevatorTrimDown()
 	}
 	return fmt.Errorf("rotary id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)

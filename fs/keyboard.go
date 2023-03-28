@@ -51,19 +51,21 @@ func (k *Keyboard) Pop() *KeySequence {
 func (k *Keyboard) Delete(name string) {
 	k.m.Lock()
 	defer k.m.Unlock()
-	for e := k.list.Front(); e != nil; e = e.Next() {
+	var next *list.Element
+	for e := k.list.Front(); e != nil; e = next {
+		next = e.Next()
 		s := e.Value.(*KeySequence)
 		if s.Name == name {
-			tmp := e.Next()
+			fmt.Println("deleting key ", name)
 			k.list.Remove(e)
-			e = tmp
 		}
 	}
+	fmt.Println("queue size after delete", k.list.Len())
 }
 
 func (k *Keyboard) ServeKeys() error {
-	const maxSendAhead = time.Duration(time.Millisecond * 256)
-	const keyPressDelay = time.Duration(time.Millisecond * 16)
+	const maxSendAhead = time.Duration(time.Millisecond * 65)
+	const keyPressDelay = time.Duration(time.Millisecond * 25)
 	var timeout time.Time
 
 	for {
@@ -342,10 +344,16 @@ func (k *Keyboard) FSSetThrotleMin() error {
 	return k.Push(&throtleCutKeys)
 }
 
+var debugThrottle int
+
 func (k *Keyboard) FSSetThrotle(value int) error {
 	if value > 0 {
+		debugThrottle++
+		fmt.Println("debug throttle increase", debugThrottle)
 		return k.Push(&throtleIncreaseKeys)
 	}
+	debugThrottle--
+	fmt.Println("debug throttle decrease", debugThrottle)
 	return k.Push(&throtleDecreaseKeys)
 }
 

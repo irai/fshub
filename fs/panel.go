@@ -41,8 +41,15 @@ func (p *pot) isMin() bool { return p.value == 0 }
 func (p *pot) levelValue(value int) int {
 	previous := p.value
 	p.value = value / p.step
-	diff := p.value - previous
-	fmt.Println("level ", previous, value, diff)
+	// if min or max; diff is zero.
+	// cannot sent any additional keys to FS
+	diff := 0
+	if p.isMin() || p.isMax() {
+		diff = 0
+	} else {
+		diff = p.value - previous
+	}
+	fmt.Println("panel level ", previous, p.value, diff)
 	return diff
 }
 
