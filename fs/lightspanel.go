@@ -100,7 +100,8 @@ func (s *LightsPanel) ProcessSwitch(id int, value int) error {
 		if value == ON {
 			return s.fs.Keyboard.FSAtcOn()
 		}
-		return s.fs.Keyboard.FSAtcOff()
+		// return s.fs.Keyboard.FSAtcOff()
+		return nil
 	}
 	return fmt.Errorf("switch id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
 }

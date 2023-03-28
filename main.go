@@ -94,7 +94,7 @@ func getPanelID(h *fs.FlightSimulator, comm *comms.Serial) (panel fs.Panel, err 
 			return p, nil
 
 		case "KeyboardPanel":
-			p := fs.NewDummyPanel(h)
+			p := fs.NewTestPanel(h)
 			p.Flags = msg.Flags()
 			return p, nil
 
