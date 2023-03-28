@@ -64,8 +64,8 @@ func (k *Keyboard) Delete(name string) {
 }
 
 func (k *Keyboard) ServeKeys() error {
-	const maxSendAhead = time.Duration(time.Millisecond * 65)
-	const keyPressDelay = time.Duration(time.Millisecond * 25)
+	const maxSendAhead = time.Duration(time.Millisecond * 32 * 3)
+	const keyPressDelay = time.Duration(time.Millisecond * 32) // arduino hold key pressed for 32 msec
 	var timeout time.Time
 
 	for {
@@ -80,7 +80,7 @@ func (k *Keyboard) ServeKeys() error {
 		now := time.Now()
 		k.serial.Write(t)
 
-		d := time.Duration(keyPressDelay * time.Duration(len(s.Seq)))
+		d := time.Duration((keyPressDelay * time.Duration(len(s.Seq))))
 		if timeout.Before(now) {
 			timeout = now.Add(d)
 			continue
