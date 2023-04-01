@@ -24,7 +24,7 @@ func (s *TestPanel) ProcessButton(id int, value int) error {
 	fmt.Printf("%s button id=%d value=%d\n", s.Name(), id, value)
 	switch id {
 	case 33:
-		return s.fs.Keyboard.FSCom1Swap()
+		return s.fs.Keyboard.FSComRadioSwap(&com1Active)
 	}
 	return fmt.Errorf("button id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
 }
@@ -34,7 +34,7 @@ func (s *TestPanel) ProcessSwitch(id int, value int) error {
 	switch id {
 	case 39:
 		if value == ON {
-			return s.fs.Keyboard.FSCom1DecDecimalFreq()
+			return s.fs.Keyboard.FSComRadioWholeDec(&com1Active)
 		}
 		return nil
 	default:
@@ -47,9 +47,9 @@ func (s *TestPanel) ProcessPot(id int, value int) error {
 	switch id {
 	case 16:
 		if value >= 500 {
-			return s.fs.Keyboard.FSCom1IncFreq()
+			return s.fs.Keyboard.FSComRadioFractInc(&com1Active)
 		}
-		return s.fs.Keyboard.FSCom1DecFreq()
+		return s.fs.Keyboard.FSComRadioFractDec(&com1Active)
 	}
 	return fmt.Errorf("pot id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
 }

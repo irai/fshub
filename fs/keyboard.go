@@ -11,7 +11,6 @@ import (
 
 type Keyboard struct {
 	serial *comms.Serial
-	active string // last active key in FS
 	list   *list.List
 	C      chan bool
 	m      sync.Mutex
@@ -135,46 +134,6 @@ func (k *Keyboard) FSIncAltitude() error {
 	return k.Push(&increaseAltKeys)
 }
 
-func (k *Keyboard) setCom1Active() {
-	if k.active == "com1" {
-		return
-	}
-	k.Push(&com1StbFreqFocusKeys)
-	k.active = "com1"
-}
-
-func (k *Keyboard) setCom1DecimalActive() {
-	if k.active == "com1dec" {
-		return
-	}
-	k.Push(&com1StbFreqDecFocusKeys)
-	k.active = "com1dec"
-}
-
-func (k *Keyboard) FSCom1Swap() error {
-	return k.Push(&com1StbSwapKeys)
-}
-
-func (k *Keyboard) FSCom1DecDecimalFreq() error {
-	k.setCom1DecimalActive()
-	return k.Push(&com1StbFreqDecDownKeys)
-}
-
-func (k *Keyboard) FSCom1IncDecimalFreq() error {
-	k.setCom1DecimalActive()
-	// var keys = []byte{KEY_LEFT_CTRL, KEYPAD_PLUS}
-	return k.Push(&com1StbFreqDecUpKeys)
-}
-func (k *Keyboard) FSCom1DecFreq() error {
-	k.setCom1Active()
-	// var keys = []byte{KEY_LEFT_CTRL, KEYPAD_MINUS}
-	return k.Push(&com1StbFreqDownKeys)
-}
-func (k *Keyboard) FSCom1IncFreq() error {
-	k.setCom1Active()
-	// var keys = []byte{KEY_LEFT_CTRL, KEYPAD_PLUS}
-	return k.Push(&com1StbFreqUpKeys)
-}
 func (k *Keyboard) FSFlapsFull() error {
 	// var keys = []byte{KEY_F8}
 	return k.Push(&flapsFullKeys)
@@ -392,4 +351,24 @@ func (k *Keyboard) FSElevatorTrimUp() error {
 }
 func (k *Keyboard) ElevatorTrimDown() error {
 	return k.Push(&trimDown)
+}
+
+func (k *Keyboard) FSComRadioSwap(radio *comRadioEvent) error {
+	return k.Push(radio.swap)
+}
+
+func (k *Keyboard) FSComRadioWholeDec(radio *comRadioEvent) error {
+	return k.Push(radio.wholeDec)
+}
+
+func (k *Keyboard) FSComRadioWholeInc(radio *comRadioEvent) error {
+	return k.Push(radio.wholeInc)
+}
+
+func (k *Keyboard) FSComRadioFractDec(radio *comRadioEvent) error {
+	return k.Push(radio.fractDec)
+}
+
+func (k *Keyboard) FSComRadioFractInc(radio *comRadioEvent) error {
+	return k.Push(radio.fractInc)
 }

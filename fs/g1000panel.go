@@ -6,16 +6,17 @@ import (
 )
 
 type G1000 struct {
-	name     string
-	Flags    byte
-	fs       *FlightSimulator
-	keyboard bool
+	name      string
+	Flags     byte
+	fs        *FlightSimulator
+	activeCom *comRadioEvent
+	keyboard  bool
 }
 
 var ErrPanelDescriptor = errors.New("missing or invalid panel descriptor")
 
 func NewG1000(fs *FlightSimulator) *G1000 {
-	h := &G1000{name: "G1000", fs: fs}
+	h := &G1000{name: "G1000", fs: fs, activeCom: &com1Active}
 	fs.panels = append(fs.panels, h)
 	return h
 }
@@ -25,6 +26,14 @@ func (h *G1000) Name() string       { return h.name }
 func (h *G1000) SetKeyboard(b bool) { h.keyboard = b }
 func (h *G1000) IsKeyboard() bool   { return h.keyboard }
 
+func (h *G1000) swapComRadio() {
+	if h.activeCom == &com1Active {
+		h.activeCom = &com2Active
+		return
+	}
+	h.activeCom = &com1Active
+}
+
 // { "com 1/2 switch", 1, { &com1StbSwapKeys, &com1StbSwapKeys, &com1StbSwapKeys, &com1StbSwapKeys }, 0, 0, 0, 1 },
 // { "set heading bug", 11, { &setHeadingBugKeys, NULL, &setHeadingBugKeys, NULL }, 0, 0, 0, 1 },
 // { "set altitude", 16, { &setHeadingBugKeys, NULL, &setHeadingBugKeys, NULL }, 0, 0, 0, 1 },
@@ -33,13 +42,16 @@ func (s *G1000) ProcessButton(id int, value int) error {
 	fmt.Printf("%s button id=%d value=%d\n", s.Name(), id, value)
 	switch id {
 	case 1:
-		return s.fs.Keyboard.FSCom1Swap()
+		if value == ON {
+			s.swapComRadio()
+		}
+		return nil
 	case 11:
 		return s.fs.Keyboard.FSSetHeadingBug()
 		// case 16: return s.fs.Keyboard.FSSetAltitude()
 	case 26: // push button
 		if value == ON {
-			return s.fs.Keyboard.FSCom1Swap()
+			return s.fs.Keyboard.FSComRadioSwap(s.activeCom)
 		}
 		return nil
 	}
@@ -63,16 +75,16 @@ func (s *G1000) ProcessPot(id int, value int) error {
 func (s *G1000) ProcessRotary(id int, value int) error {
 	fmt.Printf("%s rotary id=%d value=%d\n", s.Name(), id, value)
 	switch id {
-	case 27, 0:
-		if value > 0 {
-			return s.fs.Keyboard.FSCom1IncFreq()
-		}
-		return s.fs.Keyboard.FSCom1DecFreq()
 	case 7, 8:
 		if value > 0 {
-			return s.fs.Keyboard.FSCom1IncDecimalFreq()
+			return s.fs.Keyboard.FSComRadioFractInc(s.activeCom)
 		}
-		return s.fs.Keyboard.FSCom1DecDecimalFreq()
+		return s.fs.Keyboard.FSComRadioFractDec(s.activeCom)
+	case 27, 0:
+		if value > 0 {
+			return s.fs.Keyboard.FSComRadioWholeInc(s.activeCom)
+		}
+		return s.fs.Keyboard.FSComRadioWholeDec(s.activeCom)
 	case 9, 10:
 		if value > 0 {
 			return s.fs.Keyboard.FSIncHeadingBug()
