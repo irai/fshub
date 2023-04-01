@@ -4,10 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"time"
 
 	"github.com/irai/fshub/comms"
 	"github.com/irai/fshub/fs"
+	"golang.org/x/exp/slog"
 )
 
 func reader(h *fs.FlightSimulator, dev string) error {
@@ -17,7 +19,6 @@ func reader(h *fs.FlightSimulator, dev string) error {
 			time.Sleep(time.Second * 10)
 			continue
 		}
-		fmt.Println("success opening serial", dev)
 
 		panel, err := getPanelID(h, comm)
 		if err != nil {
@@ -25,9 +26,9 @@ func reader(h *fs.FlightSimulator, dev string) error {
 			comm.Close()
 			continue
 		}
+		slog.Info("new panel", "name", panel.Name(), "dev", comm.Name)
 
 		if panel.IsKeyboard() {
-			fmt.Println("got keyboard", dev)
 			h.AttachKeyboard(comm)
 		}
 
@@ -70,7 +71,6 @@ func getPanelID(h *fs.FlightSimulator, comm *comms.Serial) (panel fs.Panel, err 
 			fmt.Println("panel id invalid", err)
 			continue
 		}
-		fmt.Println("got panel ", msg.Name())
 
 		switch msg.Name() {
 		case "G1000Panel":
@@ -144,7 +144,6 @@ func processMsg(panel fs.Panel, buf []byte) error {
 			return err
 		}
 		panel.SetName(msg.Name())
-		fmt.Printf("received panel name=%v\n", panel.Name())
 		return nil
 
 	case comms.SYNC:
@@ -160,10 +159,12 @@ func processMsg(panel fs.Panel, buf []byte) error {
 	return nil
 }
 
-var readerChannel chan error
+var programLevel = new(slog.LevelVar) // Info by default
 
 func main() {
-	// readerChannel := make(chan reader)
+	log := slog.HandlerOptions{Level: programLevel}.NewTextHandler(os.Stderr)
+	slog.SetDefault(slog.New(log))
+	programLevel.Set(slog.LevelDebug)
 
 	h, _ := fs.NewFlightSimulator()
 
@@ -172,8 +173,7 @@ func main() {
 	go reader(h, "/dev/ttyACM2")
 	go reader(h, "/dev/ttyACM4")
 	go reader(h, "/dev/ttyS0")
-	go reader(h, "/dev/ttyAMA0")
-	go reader(h, "/dev/ttyACM4")
+	// go reader(h, "/dev/ttyAMA0")
 
 	time.Sleep(time.Hour * 24)
 

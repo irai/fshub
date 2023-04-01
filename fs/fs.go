@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/irai/fshub/comms"
+	"golang.org/x/exp/slog"
 )
 
 type FlightSimulator struct {
@@ -23,6 +24,7 @@ func NewFlightSimulator() (*FlightSimulator, error) {
 }
 
 func (h *FlightSimulator) AttachKeyboard(comm *comms.Serial) *Keyboard {
+	slog.Info("attaching keyboard", "dev", comm.Name)
 	h.Keyboard = NewKeyboard(comm)
 	go func() {
 		if err := h.Keyboard.ServeKeys(); err != nil {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tarm/serial"
+	"golang.org/x/exp/slog"
 )
 
 var ErrMsgTooShort error = errors.New("message too short")
@@ -88,7 +89,6 @@ func (c *Serial) Write(b []byte) error {
 	buf[0] = BeginMsg
 	buf[1] = byte(len(b))
 	copy(buf[2:], b)
-	fmt.Println("writing message ", c.Name, buf)
 	if n, err := c.Port.Write(buf); n != len(buf) || err != nil {
 		fmt.Println("error writing serial", err)
 	}
@@ -110,7 +110,7 @@ func dumpBuffer(b []byte) {
 		for _, s := range strings.Split(string(b), "\n") {
 			s = strings.Trim(s, "\n")
 			if len(s) > 0 {
-				fmt.Printf("arduino: %s\n", s)
+				slog.Info("arduino:", "msg", s)
 			}
 		}
 	}

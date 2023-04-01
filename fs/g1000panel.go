@@ -34,10 +34,6 @@ func (h *G1000) swapComRadio() {
 	h.activeCom = &com1Active
 }
 
-// { "com 1/2 switch", 1, { &com1StbSwapKeys, &com1StbSwapKeys, &com1StbSwapKeys, &com1StbSwapKeys }, 0, 0, 0, 1 },
-// { "set heading bug", 11, { &setHeadingBugKeys, NULL, &setHeadingBugKeys, NULL }, 0, 0, 0, 1 },
-// { "set altitude", 16, { &setHeadingBugKeys, NULL, &setHeadingBugKeys, NULL }, 0, 0, 0, 1 },
-// { "swap com stdby", 26, { &com1StbSwapKeys, NULL, NULL, NULL }, 0, 0, 0, 1 }
 func (s *G1000) ProcessButton(id int, value int) error {
 	fmt.Printf("%s button id=%d value=%d\n", s.Name(), id, value)
 	switch id {
@@ -62,6 +58,7 @@ func (s *G1000) ProcessSwitch(id int, value int) error {
 	fmt.Printf("%s switch id=%d value=%d\n", s.Name(), id, value)
 	return fmt.Errorf("switch id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
 }
+
 func (s *G1000) ProcessPot(id int, value int) error {
 	fmt.Printf("pot    id=%d value=%d\n", id, value)
 	return fmt.Errorf("pot id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)

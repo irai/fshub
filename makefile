@@ -12,7 +12,9 @@ test:
 	go test -v ./...
  
 deploy:	build
+	ssh ${UID}@${TEST_SERVER}  'sudo -S systemctl stop ${BINARY_NAME}'
 	scp ${BINARY_NAME} ${UID}@${TEST_SERVER}:${DIR}/${BINARY_NAME}
+	ssh ${UID}@${TEST_SERVER}  'sudo -S systemctl restart ${BINARY_NAME}'
  
 clean:
 	go clean

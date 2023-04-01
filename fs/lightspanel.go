@@ -2,6 +2,8 @@ package fs
 
 import (
 	"fmt"
+
+	"golang.org/x/exp/slog"
 )
 
 type LightsPanel struct {
@@ -34,7 +36,7 @@ func (s *LightsPanel) ProcessButton(id int, value int) error {
 }
 
 func (s *LightsPanel) ProcessSwitch(id int, value int) error {
-	fmt.Printf("%s switch id=%d value=%d\n", s.Name(), id, value)
+	slog.Debug(s.Name()+" switch", slog.Int("pin", id), slog.Int("value", value))
 	switch id {
 	// NOTE: All switches are soldered the wrong way around
 	//       on my first box
@@ -107,7 +109,7 @@ func (s *LightsPanel) ProcessSwitch(id int, value int) error {
 }
 
 func (s *LightsPanel) ProcessPot(id int, value int) error {
-	fmt.Printf("%s pot    id=%d value=%d\n", s.Name(), id, value)
+	slog.Debug(s.Name()+" pot", slog.Int("pin", id), slog.Int("value", value))
 	switch id {
 	case 57:
 		diff := s.throttlePot.levelValue(value)
@@ -164,7 +166,7 @@ func (s *LightsPanel) ProcessPot(id int, value int) error {
 }
 
 func (s *LightsPanel) ProcessRotary(id int, value int) error {
-	fmt.Printf("%s rotary id=%d value=%d\n", s.Name(), id, value)
+	slog.Debug(s.Name()+" rotary", slog.Int("pin", id), slog.Int("value", value))
 	switch id {
 	case 6:
 		if value < 0 { // pins are inverted

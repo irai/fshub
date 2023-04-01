@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/irai/fshub/comms"
+	"golang.org/x/exp/slog"
 )
 
 type Keyboard struct {
@@ -25,7 +26,7 @@ func NewKeyboard(f *comms.Serial) *Keyboard {
 }
 
 func (k *Keyboard) Push(seq *KeySequence) error {
-	fmt.Println("keyboard: push", seq)
+	slog.Debug("keyboard: push", "seq", seq)
 	k.m.Lock()
 	k.list.PushBack(seq)
 	k.m.Unlock()
@@ -41,7 +42,7 @@ func (k *Keyboard) Pop() *KeySequence {
 	if e := k.list.Front(); e != nil {
 		var seq *KeySequence = e.Value.(*KeySequence)
 		k.list.Remove(e)
-		fmt.Println("keyboard: pop", seq)
+		slog.Debug("keyboard: pop", "seq", seq)
 		return seq
 	}
 	return nil
@@ -75,7 +76,7 @@ func (k *Keyboard) ServeKeys() error {
 		}
 
 		t := append([]byte{byte(comms.KEYSTROKES)}, s.Seq...)
-		fmt.Println("keyboard: sending", k.serial.Name, s.Name, t)
+		slog.Debug("keyboard: sending keys", slog.String("port", k.serial.Name), slog.String("seq", s.Name), "keys", t)
 		now := time.Now()
 		k.serial.Write(t)
 
