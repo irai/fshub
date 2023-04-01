@@ -2,7 +2,6 @@ package fs
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/irai/fshub/comms"
 )
@@ -35,7 +34,7 @@ type pot struct {
 }
 
 func (p *pot) isMax() bool { return (1000 / p.step) <= p.value } // 1000 maximum reading from debounced pot
-func (p *pot) isMin() bool { return p.value == 0 }
+func (p *pot) isMin() bool { return p.value <= 1 }
 
 // level value will update the pot with the new value based on the pot steps
 func (p *pot) levelValue(value int) int {
@@ -49,7 +48,6 @@ func (p *pot) levelValue(value int) int {
 	} else {
 		diff = p.value - previous
 	}
-	fmt.Println("panel level ", previous, p.value, diff)
 	return diff
 }
 
