@@ -112,7 +112,7 @@ func (s *LightsPanel) ProcessPot(id int, value int) error {
 	slog.Debug(s.Name()+" pot", slog.Int("pin", id), slog.Int("value", value))
 	switch id {
 	case 57:
-		diff := s.throttlePot.levelValue(value)
+		diff, changed := s.throttlePot.levelValue(value)
 		if s.throttlePot.isMax() {
 			s.fs.Keyboard.Delete(throtleIncreaseKeys.Name)
 			s.fs.Keyboard.Delete(throtleDecreaseKeys.Name)
@@ -126,6 +126,12 @@ func (s *LightsPanel) ProcessPot(id int, value int) error {
 		if diff == 0 {
 			return nil
 		}
+		// changed direction - delete all keys
+		if changed {
+			slog.Debug("pot changed direction")
+			s.fs.Keyboard.Delete(throtleIncreaseKeys.Name)
+			s.fs.Keyboard.Delete(throtleDecreaseKeys.Name)
+		}
 		if diff > 2 {
 			for i := 0; i < diff-1; i++ {
 				s.fs.Keyboard.FSSetThrotle(diff)
@@ -137,7 +143,7 @@ func (s *LightsPanel) ProcessPot(id int, value int) error {
 		}
 		return s.fs.Keyboard.FSSetThrotle(diff)
 	case 58:
-		diff := s.mixturePot.levelValue(value)
+		diff, _ := s.mixturePot.levelValue(value)
 		if s.mixturePot.isMax() {
 			return s.fs.Keyboard.FSSetMixtureMax()
 		}
@@ -149,7 +155,7 @@ func (s *LightsPanel) ProcessPot(id int, value int) error {
 		}
 		return s.fs.Keyboard.FSSetMixture(diff)
 	case 59:
-		diff := s.pitchPot.levelValue(value)
+		diff, _ := s.pitchPot.levelValue(value)
 		if s.pitchPot.isMax() {
 			return s.fs.Keyboard.FSSetPropellerPitchMax()
 		}

@@ -27,17 +27,21 @@ var (
 	ErrPinNotMapped = errors.New("pin not mapped")
 )
 
+const Increment = 0
+const Decrement = 1
+
 type pot struct {
-	name  string
-	value int
-	step  int
+	name      string
+	value     int
+	step      int
+	direction int
 }
 
 func (p *pot) isMax() bool { return (1000 / p.step) <= p.value } // 1000 maximum reading from debounced pot
 func (p *pot) isMin() bool { return p.value <= 1 }
 
 // level value will update the pot with the new value based on the pot steps
-func (p *pot) levelValue(value int) int {
+func (p *pot) levelValue(value int) (int, bool) {
 	previous := p.value
 	p.value = value / p.step
 	// if min or max; diff is zero.
@@ -48,7 +52,17 @@ func (p *pot) levelValue(value int) int {
 	} else {
 		diff = p.value - previous
 	}
-	return diff
+
+	changed := false
+	// changed direction
+	if diff > 0 && p.direction != Increment {
+		p.direction = Increment
+		changed = true
+	} else if diff < 0 && p.direction != Decrement {
+		p.direction = Decrement
+		changed = true
+	}
+	return diff, changed
 }
 
 type DummyPanel struct {
