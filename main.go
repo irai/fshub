@@ -59,14 +59,14 @@ func reader(h *fs.FlightSimulator, dev string) error {
 }
 
 func getPanelID(h *fs.FlightSimulator, comm *comms.Serial) (panel fs.Panel, err error) {
-	var msg [128]byte
+	var buffer [128]byte
 	for i := 0; i < 128; i++ {
-		comm.Write([]byte{0x05})
-		n, err := comm.Read(msg[:])
+		comm.Write([]byte{comms.PANEL})
+		n, err := comm.Read(buffer[:])
 		if err != nil {
 			return panel, err
 		}
-		msg := comms.Panel(msg[:n])
+		msg := comms.Panel(buffer[:n])
 		if err := msg.IsValid(); err != nil {
 			fmt.Println("panel id invalid", err)
 			continue
@@ -107,7 +107,7 @@ func getPanelID(h *fs.FlightSimulator, comm *comms.Serial) (panel fs.Panel, err 
 }
 
 func processMsg(panel fs.Panel, buf []byte) error {
-	switch comms.MsgType(buf[0]) {
+	switch buf[0] {
 	case comms.CONFIG:
 
 	case comms.BUTTON:
@@ -146,12 +146,6 @@ func processMsg(panel fs.Panel, buf []byte) error {
 		panel.SetName(msg.Name())
 		return nil
 
-	case comms.SYNC:
-		msg := comms.Sync(buf)
-		if err := msg.IsValid(); err != nil {
-			return err
-		}
-		fmt.Printf("ignore sync msg=%v\n", buf)
 	default:
 		fmt.Printf("ignore msg=%v\n", buf)
 	}

@@ -86,15 +86,23 @@ func OpenSerialPort(name string) (comm *Serial, err error) {
 	return comm, nil
 }
 
+func (c *Serial) TxLogKeyboard(debug uint8) error {
+	return c.Write([]byte{LOG_LEVEL, 2, byte(debug)})
+}
+
+func (c *Serial) TxLogDebug(debug uint8) error {
+	return c.Write([]byte{LOG_LEVEL, 1, byte(debug)})
+}
+
 func (c *Serial) Write(b []byte) error {
 	var buf = make([]byte, len(b)+3)
 	buf[0] = BeginMsg
 	buf[1] = byte(len(b))
 	n := copy(buf[2:], b)
+	buf[2+n] = Checksum(buf[:2+n], crc8Table)
 	if n, err := c.Port.Write(buf); n != len(buf) || err != nil {
 		fmt.Println("error writing serial", err)
 	}
-	buf[2+n] = Checksum(buf[:2+n], crc8Table)
 	// c.Port.Flush()
 	return nil
 }
@@ -112,7 +120,7 @@ func dumpBuffer(b []byte) {
 		for _, s := range strings.Split(string(b), "\n") {
 			s = strings.Trim(s, "\n")
 			if len(s) > 0 {
-				slog.Info("arduino:", "msg", s)
+				slog.Info("arduino:" + s)
 			}
 		}
 	}
@@ -151,6 +159,8 @@ func (h *Serial) Read(b []byte) (n int, err error) {
 			}
 			dumpBuffer(h.buffer)
 			h.state = stateLen
+			h.buffer = h.buffer[:1] // reset buffer in case there is previous data
+			h.buffer[0] = BeginMsg
 			h.timeout = time.Now().Add(time.Second * 3) // 3 seconds to rx msg
 			continue
 
@@ -163,7 +173,6 @@ func (h *Serial) Read(b []byte) (n int, err error) {
 			}
 			h.dataLen = int(buf[0])
 			h.state = stateData
-			h.timeout = time.Now().Add(time.Second * 3) // 3 seconds to rx msg
 			continue
 
 		default: // data

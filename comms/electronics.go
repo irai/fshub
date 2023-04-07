@@ -2,18 +2,17 @@ package comms
 
 import "fmt"
 
-type MsgType byte
-
 const (
-	CONFIG     MsgType = 0
-	BUTTON     MsgType = 1
-	SWITCH     MsgType = 2
-	POT        MsgType = 3
-	ROTARY     MsgType = 4
-	PANEL      MsgType = 5
-	KEYSTROKES MsgType = 6
-	SYNC       MsgType = 254 // reserved for additional messages
-	EXTENSION  MsgType = 255 // reserved for additional messages
+	CONFIG     = 0
+	BUTTON     = 1
+	SWITCH     = 2
+	POT        = 3
+	ROTARY     = 4
+	PANEL      = 5
+	KEYSTROKES = 6
+	LOG_LEVEL  = 7
+	SYNC       = 254 // reserved for additional messages
+	EXTENSION  = 255 // reserved for additional messages
 )
 
 const (
@@ -53,24 +52,25 @@ func (b Rotary) Value() int     { return int(int8(b[2])) } // keep the signed by
 type Panel []byte
 
 func (b Panel) IsValid() error {
-	if len(b) < 3 || int(b[2])+3 != len(b) {
+	if len(b) < 4 {
 		return fmt.Errorf("invalid len=%d or buffer=%v: %w", len(b), b, ErrMsgInvalid)
+	}
+	if len(b) < 4+b.NameLen()+1 {
+		return fmt.Errorf("invalid namelen=%d or buffer=%v: %w", b.NameLen(), b, ErrMsgInvalid)
+	}
+	if len(b) < 4+b.NameLen()+1+b.NStats()*2 {
+		return fmt.Errorf("invalid statslen=%d or buffer=%v: %w", len(b), b.NStats(), ErrMsgInvalid)
 	}
 	return nil
 }
-func (b Panel) Type() int         { return int(b[0]) }
-func (b Panel) Flags() byte       { return b[1] }
-func (b Panel) ProtoVersion() int { return int(b[1] & 0b0000_0011) } // first two bits identify the protocol version
-func (b Panel) Reserved() int     { return int(b[1] & 0b0111_1000) } // reserved for future use
-func (b Panel) IsKeyboard() bool  { return b[1]&0x80 == 0x80 }       // most significatn bit indicates keyboard functionality
-func (b Panel) NameLen() []byte   { return b[2:] }
-func (b Panel) Name() string      { return string(b[3:]) }
-
-type Sync []byte
-
-func (b Sync) IsValid() error {
-	return nil
+func (b Panel) Type() int          { return int(b[0]) }
+func (b Panel) ProtoVersion() byte { return b[1] }
+func (b Panel) Flags() byte        { return b[2] }
+func (b Panel) IsKeyboard() bool   { return b[2]&0x80 == 0x80 }       // most significatn bit indicates keyboard functionality
+func (b Panel) Reserved() int      { return int(b[2] & 0b0111_1111) } // reserved for future use
+func (b Panel) NameLen() int       { return int(b[3]) }
+func (b Panel) Name() string       { return string(b[4 : 4+b.NameLen()]) }
+func (b Panel) NStats() int        { return int(b[4+b.NameLen()]) }
+func (b Panel) Stats(index int) int {
+	return int(b[4+b.NameLen()+1+(index*2)])<<8 + int(b[4+b.NameLen()+1+(index*2)+1])
 }
-
-func (b Sync) Type() byte { return b[0] }
-func (b Sync) Code() byte { return b[1] }
