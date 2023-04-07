@@ -65,6 +65,8 @@ type Serial struct {
 	timeout time.Time
 }
 
+var crc8Table = MakeTable(0x07)
+
 func OpenSerialPort(name string) (comm *Serial, err error) {
 	comm = &Serial{Name: name, buffer: make([]byte, 0, 1024)}
 	// comm = NewSerial()
@@ -85,13 +87,14 @@ func OpenSerialPort(name string) (comm *Serial, err error) {
 }
 
 func (c *Serial) Write(b []byte) error {
-	var buf = make([]byte, len(b)+2)
+	var buf = make([]byte, len(b)+3)
 	buf[0] = BeginMsg
 	buf[1] = byte(len(b))
-	copy(buf[2:], b)
+	n := copy(buf[2:], b)
 	if n, err := c.Port.Write(buf); n != len(buf) || err != nil {
 		fmt.Println("error writing serial", err)
 	}
+	buf[2+n] = Checksum(buf[:2+n], crc8Table)
 	// c.Port.Flush()
 	return nil
 }
@@ -99,10 +102,9 @@ func (c *Serial) Write(b []byte) error {
 func (h *Serial) resetBuffer(s string) (int, error) {
 	dumpBuffer(h.buffer)
 	h.state = stateMarker
-	n := len(h.buffer)
 	h.buffer = h.buffer[:0]
 	h.timeout = time.Time{}
-	return n, fmt.Errorf("%s: %w", s, ErrMsgInvalid)
+	return 0, fmt.Errorf("%s: %w", s, ErrMsgInvalid)
 }
 
 func dumpBuffer(b []byte) {
@@ -119,9 +121,8 @@ func dumpBuffer(b []byte) {
 func (h *Serial) Read(b []byte) (n int, err error) {
 	// read a single char at the time
 	// TODO: optimise this with a buffered io
+	h.buffer = h.buffer[:0]
 	for {
-		var buf = []byte{0x00}
-
 		if !h.timeout.IsZero() && time.Now().After(h.timeout) {
 			return h.resetBuffer("rx timeout")
 		}
@@ -133,6 +134,7 @@ func (h *Serial) Read(b []byte) (n int, err error) {
 			return h.resetBuffer("buffer full")
 		}
 
+		var buf = []byte{0x00}
 		n, err := h.Port.Read(buf[:])
 		if err != nil {
 			return 0, err
@@ -140,12 +142,11 @@ func (h *Serial) Read(b []byte) (n int, err error) {
 		if n != 1 {
 			return h.resetBuffer("error in read")
 		}
+		h.buffer = append(h.buffer, buf...)
 
 		switch h.state {
 		case stateMarker:
 			if buf[0] != BeginMsg {
-				h.buffer = append(h.buffer, buf...)
-				// return h.resetBuffer("invalid marker")
 				continue
 			}
 			dumpBuffer(h.buffer)
@@ -157,24 +158,29 @@ func (h *Serial) Read(b []byte) (n int, err error) {
 			if buf[0] == 0 || buf[0] == 0xff {
 				return h.resetBuffer("invalid len")
 			}
-			if int(buf[0]) > cap(b) || int(buf[0]) > cap(h.buffer) {
+			if int(buf[0]) > cap(b) || int(buf[0]) > cap(h.buffer)-3 {
 				return h.resetBuffer("invalid msg len")
 			}
 			h.dataLen = int(buf[0])
-			h.buffer = h.buffer[:0]
 			h.state = stateData
+			h.timeout = time.Now().Add(time.Second * 3) // 3 seconds to rx msg
 			continue
 
 		default: // data
-			h.buffer = append(h.buffer, buf...)
-			if len(h.buffer) < h.dataLen {
+			if len(h.buffer) < h.dataLen+3 { // add header + checksum
+				h.timeout = time.Now().Add(time.Second * 3) // 3 seconds to rx msg
 				continue
 			}
 
+			cs := Checksum(h.buffer[:2+h.dataLen], crc8Table)
+			if buf[0] != cs {
+				slog.Error("invalid checksum", slog.Int("checksum", int(buf[0])), slog.Int("wanted", int(cs)))
+				return h.resetBuffer("invalid checksum")
+			}
+
 			// return the full msg to the caller
-			n := copy(b, h.buffer)
+			n := copy(b, h.buffer[2:2+h.dataLen]) // skip header and checksum
 			h.state = stateMarker
-			h.buffer = h.buffer[:0]
 			return n, nil
 		}
 	}
