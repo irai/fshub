@@ -120,7 +120,7 @@ func dumpBuffer(b []byte) {
 		for _, s := range strings.Split(string(b), "\n") {
 			s = strings.Trim(s, "\n")
 			if len(s) > 0 {
-				slog.Info("arduino:" + s)
+				slog.Info("arduino: " + s)
 			}
 		}
 	}

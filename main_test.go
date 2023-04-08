@@ -16,7 +16,7 @@ func Test_processMsg(t *testing.T) {
 		args    args
 		wantErr bool
 	}{
-		{name: "button", args: args{buf: []byte{byte(comms.BUTTON), 0x24, 0x01}}, wantErr: false},
+		{name: "button", args: args{buf: []byte{byte(comms.SWITCH), 0x24, 0x01}}, wantErr: false},
 		{name: "switch", args: args{buf: []byte{byte(comms.SWITCH), 0x23, 0x00}}, wantErr: false},
 		{name: "pot", args: args{buf: []byte{byte(comms.POT), 0x55, 0x22, 0x33}}, wantErr: false},
 		{name: "rotatory plus", args: args{buf: []byte{byte(comms.ROTARY), 0x66, 1}}, wantErr: false},

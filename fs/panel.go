@@ -9,13 +9,11 @@ import (
 // Panel defines the common interface for all panels. Each panel
 // must be able to process the 4 types of electronic controls: Button, Switch, Pot and Rotary
 type Panel interface {
-	ProcessButton(id int, value int) error
 	ProcessSwitch(id int, value int) error
 	ProcessPot(id int, value int) error
 	ProcessRotary(id int, value int) error
 	SetName(name string)
 	Name() string
-	// SetKeyboard(bool)
 	IsKeyboard() bool
 }
 

@@ -1,8 +1,6 @@
 package fs
 
 import (
-	"fmt"
-
 	"golang.org/x/exp/slog"
 )
 
@@ -30,13 +28,7 @@ func (h *LightsPanel) Name() string       { return h.name }
 func (h *LightsPanel) SetKeyboard(b bool) { h.keyboard = b }
 func (h *LightsPanel) IsKeyboard() bool   { return h.keyboard }
 
-func (s *LightsPanel) ProcessButton(id int, value int) error {
-	fmt.Printf("%s button id=%d value=%d\n", s.Name(), id, value)
-	return fmt.Errorf("button id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
-}
-
 func (s *LightsPanel) ProcessSwitch(id int, value int) error {
-	slog.Debug(s.Name()+" switch", slog.Int("pin", id), slog.Int("value", value))
 	switch id {
 	// NOTE: All switches are soldered the wrong way around
 	//       on my first box
@@ -105,11 +97,10 @@ func (s *LightsPanel) ProcessSwitch(id int, value int) error {
 		// return s.fs.Keyboard.FSAtcOff()
 		return nil
 	}
-	return fmt.Errorf("switch id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
+	return ErrPinNotMapped
 }
 
 func (s *LightsPanel) ProcessPot(id int, value int) error {
-	slog.Debug(s.Name()+" pot", slog.Int("pin", id), slog.Int("value", value))
 	switch id {
 	case 57:
 		diff, changed := s.throttlePot.levelValue(value)
@@ -167,12 +158,10 @@ func (s *LightsPanel) ProcessPot(id int, value int) error {
 		}
 		return s.fs.Keyboard.FSSetPropellerPitch(diff)
 	}
-
-	return fmt.Errorf("pot id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
+	return ErrPinNotMapped
 }
 
 func (s *LightsPanel) ProcessRotary(id int, value int) error {
-	slog.Debug(s.Name()+" rotary", slog.Int("pin", id), slog.Int("value", value))
 	switch id {
 	case 6:
 		if value < 0 { // pins are inverted
@@ -182,5 +171,5 @@ func (s *LightsPanel) ProcessRotary(id int, value int) error {
 		s.fs.Keyboard.ElevatorTrimDown()
 		return s.fs.Keyboard.ElevatorTrimDown()
 	}
-	return fmt.Errorf("rotary id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
+	return ErrPinNotMapped
 }

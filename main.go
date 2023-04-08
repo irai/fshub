@@ -25,16 +25,17 @@ func reader(h *fs.FlightSimulator, dev string) error {
 
 		panel, err := getPanelID(h, comm)
 		if err != nil {
-			fmt.Println("invalid panel id", err)
+			slog.Error("fail to get panel identifier", "error", err)
 			comm.Close()
 			continue
 		}
-		slog.Info("new panel", "name", panel.Name(), "dev", comm.Name)
+		slog.Info("open panel", "name", panel.Name(), "dev", comm.Name)
 
 		if panel.IsKeyboard() {
 			h.AttachKeyboard(comm)
 		}
 
+		count := 0
 		msg := make([]byte, 128)
 		for {
 			// Read returns a single msg
@@ -48,12 +49,18 @@ func reader(h *fs.FlightSimulator, dev string) error {
 				if errors.Is(err, comms.ErrMsgInvalid) {
 					continue
 				}
-				fmt.Println("error reading serial port", err)
+				slog.Error("error reading serial port", "error", err)
 				break
 			}
 
 			if err := processMsg(panel, msg[:n]); err != nil {
-				fmt.Println("error processing msg", err)
+				slog.Error("error processing msg", "panel", panel.Name(), "error", err)
+			}
+			count++
+			if count > 5 {
+				comm.Write([]byte{comms.PANEL})
+				comm.TxLogDebug(0)
+				count = 0
 			}
 		}
 
@@ -111,46 +118,62 @@ func getPanelID(h *fs.FlightSimulator, comm *comms.Serial) (panel fs.Panel, err 
 
 func processMsg(panel fs.Panel, buf []byte) error {
 	switch buf[0] {
-	case comms.CONFIG:
-
-	case comms.BUTTON:
-		msg := comms.Button(buf)
-		if err := msg.IsValid(); err != nil {
-			return err
-		}
-		return panel.ProcessButton(msg.ID(), msg.Value())
 
 	case comms.SWITCH:
 		msg := comms.Switch(buf)
 		if err := msg.IsValid(); err != nil {
 			return err
 		}
-		return panel.ProcessSwitch(msg.ID(), msg.Value())
+
+		slog.Debug("process switch", slog.String("panel", panel.Name()), slog.Int("pin", msg.Pin()), slog.Int("value", msg.Value()))
+
+		if err := panel.ProcessSwitch(msg.Pin(), msg.Value()); err != nil {
+			return fmt.Errorf("switch pin=%d value=%d : %w", msg.Pin(), msg.Value(), err)
+		}
+		return nil
 
 	case comms.POT:
 		msg := comms.Pot(buf)
 		if err := msg.IsValid(); err != nil {
 			return err
 		}
-		return panel.ProcessPot(msg.ID(), msg.Value())
+
+		slog.Debug("process pot", slog.String("panel", panel.Name()), slog.Int("pin", msg.Pin()), slog.Int("value", msg.Value()))
+
+		if err := panel.ProcessPot(msg.Pin(), msg.Value()); err != nil {
+			return fmt.Errorf("pot pin=%d value=%d : %w", msg.Pin(), msg.Value(), err)
+		}
+		return nil
 
 	case comms.ROTARY:
 		msg := comms.Rotary(buf)
 		if err := msg.IsValid(); err != nil {
 			return err
 		}
-		return panel.ProcessRotary(msg.ID(), msg.Value())
+
+		slog.Debug("process rotary", slog.String("panel", panel.Name()), slog.Int("pin", msg.Pin()), slog.Int("value", msg.Value()))
+
+		if err := panel.ProcessRotary(msg.Pin(), msg.Value()); err != nil {
+			return fmt.Errorf("rotary pin=%d value=%d : %w", msg.Pin(), msg.Value(), err)
+		}
+		return nil
 
 	case comms.PANEL:
 		msg := comms.Panel(buf)
 		if err := msg.IsValid(); err != nil {
 			return err
 		}
-		panel.SetName(msg.Name())
+		slog.Info("panel statistics", slog.String("panel", panel.Name()),
+			slog.Any("rxcount", msg.StatsRxCount()),
+			slog.Any("txcount", msg.StatsTxCount()),
+			slog.Any("rxerrors", msg.StatsRxErrors()),
+			slog.Any("txerrors", msg.StatsTxErrors()),
+			slog.Any("timeout", msg.StatsTimeoutErrors()),
+		)
 		return nil
 
 	default:
-		fmt.Printf("ignore msg=%v\n", buf)
+		slog.Error("unexpected msg type", slog.Any("buffer", buf))
 	}
 
 	return nil

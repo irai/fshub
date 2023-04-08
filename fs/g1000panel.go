@@ -2,7 +2,6 @@ package fs
 
 import (
 	"errors"
-	"fmt"
 )
 
 type G1000 struct {
@@ -34,8 +33,7 @@ func (h *G1000) swapComRadio() {
 	h.activeCom = &com1Active
 }
 
-func (s *G1000) ProcessButton(id int, value int) error {
-	fmt.Printf("%s button id=%d value=%d\n", s.Name(), id, value)
+func (s *G1000) ProcessSwitch(id int, value int) error {
 	switch id {
 	case 1:
 		if value == ON {
@@ -51,26 +49,14 @@ func (s *G1000) ProcessButton(id int, value int) error {
 		}
 		return nil
 	}
-	return fmt.Errorf("button id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
-}
-
-func (s *G1000) ProcessSwitch(id int, value int) error {
-	fmt.Printf("%s switch id=%d value=%d\n", s.Name(), id, value)
-	return fmt.Errorf("switch id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
+	return ErrPinNotMapped
 }
 
 func (s *G1000) ProcessPot(id int, value int) error {
-	fmt.Printf("pot    id=%d value=%d\n", id, value)
-	return fmt.Errorf("pot id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
+	return ErrPinNotMapped
 }
 
-// { "com freq", &focusFrequency, 27, &com1StbFreqUpKeys, 0, &com1StbFreqDownKeys, 1, &com1StbSwapKeys, 0, 0, 0 },
-// { "com freq dec", &focusFrequencyDec, 7, &com1StbFreqDecUpKeys, 8, &com1StbFreqDecDownKeys, 1, NULL, 0, 0, 0 },
-// { "heading bug", &focusReset, 9, &incHeadingBugKeys, 10, &decHeadingBugKeys, 11, &setHeadingBugKeys, 0, 0, 0 },
-// { "altitude", &focusReset, 12, &increaseAltKeys, 13, &decreaseAltKeys, 16, NULL, 0, 0, 0 },
-// { "altitude dec", &focusReset, 14, &increaseAltKeys, 15, &decreaseAltKeys, 16, NULL, 0, 0, 0 }
 func (s *G1000) ProcessRotary(id int, value int) error {
-	fmt.Printf("%s rotary id=%d value=%d\n", s.Name(), id, value)
 	switch id {
 	case 7, 8:
 		if value > 0 {
@@ -98,5 +84,5 @@ func (s *G1000) ProcessRotary(id int, value int) error {
 		}
 		return s.fs.Keyboard.FSDecAltitude()
 	}
-	return fmt.Errorf("rotary id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
+	return ErrPinNotMapped
 }

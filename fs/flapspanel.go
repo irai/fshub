@@ -1,7 +1,7 @@
 package fs
 
 import (
-	"fmt"
+	"golang.org/x/exp/slog"
 )
 
 type FlapsPanel struct {
@@ -22,13 +22,8 @@ func (h *FlapsPanel) Name() string       { return h.name }
 func (h *FlapsPanel) SetKeyboard(b bool) { h.keyboard = b }
 func (h *FlapsPanel) IsKeyboard() bool   { return h.keyboard }
 
-func (s *FlapsPanel) ProcessButton(id int, value int) error {
-	fmt.Printf("%s button id=%d value=%d\n", s.Name(), id, value)
-	return fmt.Errorf("button id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
-}
-
 func (s *FlapsPanel) ProcessSwitch(id int, value int) error {
-	fmt.Printf("%s switch id=%d value=%d\n", s.Name(), id, value)
+	slog.Debug("process switch", slog.String("panel", s.Name()), slog.Int("pin", id), slog.Int("value", value))
 	switch id {
 	case 2:
 		if value == ON {
@@ -97,14 +92,12 @@ func (s *FlapsPanel) ProcessSwitch(id int, value int) error {
 		return nil
 
 	}
-	return fmt.Errorf("switch id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
+	return ErrPinNotMapped
 }
 func (s *FlapsPanel) ProcessPot(id int, value int) error {
-	fmt.Printf("pot    id=%d value=%d\n", id, value)
-	return fmt.Errorf("pot id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
+	return ErrPinNotMapped
 }
 
 func (s *FlapsPanel) ProcessRotary(id int, value int) error {
-	fmt.Printf("%s rotary id=%d value=%d\n", s.Name(), id, value)
-	return fmt.Errorf("rotary id=%d value=%d is not mapped: %w", id, value, ErrPinNotMapped)
+	return ErrPinNotMapped
 }
