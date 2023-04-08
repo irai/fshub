@@ -16,6 +16,9 @@ func reader(h *fs.FlightSimulator, dev string) error {
 	for {
 		comm, err := comms.OpenSerialPort(dev)
 		if err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				slog.Error("failed to open serial", slog.String("port", dev), slog.String("error", err.Error()))
+			}
 			time.Sleep(time.Second * 10)
 			continue
 		}
@@ -38,7 +41,7 @@ func reader(h *fs.FlightSimulator, dev string) error {
 			n, err := comm.Read(msg[:])
 			if err != nil {
 				if errors.Is(err, io.EOF) { // usb disconnected
-					fmt.Println("usb disconnected")
+					slog.Info("usb disconnected", slog.String("panel", panel.Name()), slog.String("port", dev))
 					err = nil
 					break
 				}

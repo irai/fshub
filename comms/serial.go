@@ -80,7 +80,7 @@ func OpenSerialPort(name string) (comm *Serial, err error) {
 	}
 
 	if comm.Port, err = serial.OpenPort(config); err != nil {
-		return nil, fmt.Errorf("failed to open %s: %w", name, err)
+		return nil, err
 	}
 
 	return comm, nil
