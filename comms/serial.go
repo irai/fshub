@@ -157,10 +157,12 @@ func (h *Serial) Read(b []byte) (n int, err error) {
 			if buf[0] != BeginMsg {
 				continue
 			}
-			dumpBuffer(h.buffer)
+			if len(h.buffer) > 1 {
+				dumpBuffer(h.buffer[:len(h.buffer)-1])
+				h.buffer = h.buffer[:1] // reset buffer in case there is previous data
+				h.buffer[0] = BeginMsg
+			}
 			h.state = stateLen
-			h.buffer = h.buffer[:1] // reset buffer in case there is previous data
-			h.buffer[0] = BeginMsg
 			h.timeout = time.Now().Add(time.Second * 3) // 3 seconds to rx msg
 			continue
 
@@ -190,6 +192,7 @@ func (h *Serial) Read(b []byte) (n int, err error) {
 			// return the full msg to the caller
 			n := copy(b, h.buffer[2:2+h.dataLen]) // skip header and checksum
 			h.state = stateMarker
+			h.buffer = h.buffer[:0]
 			return n, nil
 		}
 	}
