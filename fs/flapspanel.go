@@ -1,9 +1,5 @@
 package fs
 
-import (
-	"golang.org/x/exp/slog"
-)
-
 type FlapsPanel struct {
 	name     string
 	Flags    byte
@@ -23,7 +19,6 @@ func (h *FlapsPanel) SetKeyboard(b bool) { h.keyboard = b }
 func (h *FlapsPanel) IsKeyboard() bool   { return h.keyboard }
 
 func (s *FlapsPanel) ProcessSwitch(id int, value int) error {
-	slog.Debug("process switch", slog.String("panel", s.Name()), slog.Int("pin", id), slog.Int("value", value))
 	switch id {
 	case 2:
 		if value == ON {
