@@ -59,7 +59,6 @@ func reader(h *fs.FlightSimulator, dev string) error {
 			count++
 			if count > 5 {
 				comm.Write([]byte{comms.PANEL})
-				comm.TxLogDebug(0)
 				count = 0
 			}
 		}
@@ -86,26 +85,31 @@ func getPanelID(h *fs.FlightSimulator, comm *comms.Serial) (panel fs.Panel, err 
 		case "G1000Panel":
 			p := fs.NewG1000(h)
 			p.Flags = msg.Flags()
+			comm.TxLogDebug(0)
 			return p, nil
 
 		case "FlapsPanel":
 			p := fs.NewFlapsPanel(h)
 			p.Flags = msg.Flags()
+			comm.TxLogDebug(0)
 			return p, nil
 
 		case "LightsPanel":
 			p := fs.NewLightsPanel(h)
 			p.Flags = msg.Flags()
+			comm.TxLogDebug(0)
 			return p, nil
 
 		case "TestPanel":
 			p := fs.NewTestPanel(h)
 			p.Flags = msg.Flags()
+			comm.TxLogDebug(0)
 			return p, nil
 
 		case "KeyboardPanel":
 			p := fs.NewTestPanel(h)
 			p.Flags = msg.Flags()
+			comm.TxLogDebug(0)
 			return p, nil
 
 		default:
