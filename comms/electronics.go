@@ -21,33 +21,26 @@ const (
 	PROTOVERSION = 1 // electronics protocol version
 )
 
-type Button []byte
-
-func (b Button) IsValid() error { return nil }
-func (b Button) Type() int      { return int(b[0]) }
-func (b Button) Pin() int       { return int(b[1]) }
-func (b Button) Value() int     { return int(b[2]) } // this conversion will ignore signed bytes
-
 type Pot []byte
 
 func (b Pot) IsValid() error { return nil }
 func (b Pot) Type() int      { return int(b[0]) }
 func (b Pot) Pin() int       { return int(b[1]) }
-func (b Pot) Value() int     { return int(uint16(b[2])<<8 + uint16(b[3])) }
+func (b Pot) Value() int     { return int(int16(uint16(b[2])<<8 + uint16(b[3]))) }
 
 type Switch []byte
 
 func (b Switch) IsValid() error { return nil }
 func (b Switch) Type() int      { return int(b[0]) }
 func (b Switch) Pin() int       { return int(b[1]) }
-func (b Switch) Value() int     { return int(b[2]) } // this conversion will ignore signed bytes
+func (b Switch) Value() int     { return int(int16(uint16(b[2])<<8 + uint16(b[3]))) }
 
 type Rotary []byte
 
 func (b Rotary) IsValid() error { return nil }
 func (b Rotary) Type() int      { return int(b[0]) }
 func (b Rotary) Pin() int       { return int(b[1]) }
-func (b Rotary) Value() int     { return int(int8(b[2])) } // keep the signed byte
+func (b Rotary) Value() int     { return int(int16(uint16(b[2])<<8 + uint16(b[3]))) }
 
 type Panel []byte
 
