@@ -85,7 +85,7 @@ func getPanelID(h *fs.FlightSimulator, comm *comms.Serial) (panel fs.Panel, err 
 		case "G1000Panel":
 			p := fs.NewG1000(h)
 			p.Flags = msg.Flags()
-			comm.TxLogDebug(0)
+			comm.TxLogDebug(1)
 			return p, nil
 
 		case "FlapsPanel":
