@@ -2,7 +2,8 @@ package fs
 
 import "golang.org/x/exp/slog"
 
-const MaxPotValue = 1023 // 10 bits
+const MaxPotValue = 1023                              // 10 bits
+const PotStandardResolution = (MaxPotValue + 1) / 128 // +-8 seem to handle usb related pot fluctuations
 
 // Potentiometer provides a common structure to handle potentiometers. It levels out fluctuations
 // and provide definitions for maximum and minimum values.
