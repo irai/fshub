@@ -35,7 +35,7 @@ type Switch struct {
 	Off   func() error
 }
 
-func (h *Switch) ChangePin(value int) error {
+func (h *Switch) Change(value int) error {
 	if value == OFF {
 		return h.On()
 	}

@@ -42,7 +42,7 @@ func (h *LightsPanel) IsKeyboard() bool   { return h.keyboard }
 func (s *LightsPanel) ProcessSwitch(pin int, value int) error {
 	for i := 0; i < len(s.switches); i++ {
 		if pin == s.switches[i].Pin {
-			return s.switches[i].ChangePin(value)
+			return s.switches[i].Change(value)
 		}
 	}
 	return ErrPinNotMapped
