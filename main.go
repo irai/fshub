@@ -57,7 +57,7 @@ func reader(h *fs.FlightSimulator, dev string) error {
 				slog.Error("error processing msg", "panel", panel.Name(), "error", err)
 			}
 			count++
-			if count > 5 {
+			if count > 20 {
 				comm.Write([]byte{comms.PANEL})
 				count = 0
 			}
@@ -141,8 +141,6 @@ func processMsg(panel fs.Panel, buf []byte) error {
 		if err := msg.IsValid(); err != nil {
 			return err
 		}
-
-		slog.Debug("process pot", slog.String("panel", panel.Name()), slog.Int("pin", msg.Pin()), slog.Int("value", msg.Value()))
 
 		if err := panel.ProcessPot(msg.Pin(), msg.Value()); err != nil {
 			return fmt.Errorf("pot pin=%d value=%d : %w", msg.Pin(), msg.Value(), err)

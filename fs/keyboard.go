@@ -10,19 +10,106 @@ import (
 	"golang.org/x/exp/slog"
 )
 
+// directional emulates a directional control via the keyboard.
+// this is useful to control sliding and rotary controls such as
+// throttle and radio where we need to change direction quickly depending
+// on user input.
+type directional struct {
+	value     int
+	direction int
+	increase  *KeySequence
+	decrease  *KeySequence
+	max       *KeySequence
+	min       *KeySequence
+	step      int
+}
+
+func (h *directional) getDirection(value int) (diff int, changed bool) {
+	diff = value - h.value
+	if diff == 0 {
+		return 0, false
+	}
+	changed = false
+	if (diff < 0 && h.direction >= 0) || (diff > 0 && h.direction <= 0) {
+		changed = true
+		fmt.Println("change direction", h.value, value)
+	}
+	h.value = value
+	h.direction = diff
+	return diff / h.step, changed
+}
+
+// sendKeys is a helper function to handle controls that change direction
+// and increase and decrease
+func (h *directional) sendKeys(k *Keyboard, value int) (err error) {
+	if value == 0 {
+		if h.value != 0 {
+			h.value = 0
+			k.Delete(h.increase.Name)
+			k.Delete(h.decrease.Name)
+			k.Push(h.min)
+		}
+		return nil
+	}
+
+	if value == 1023 {
+		if h.value != value {
+			h.value = value
+			k.Delete(h.increase.Name)
+			k.Delete(h.decrease.Name)
+			k.Push(h.max)
+		}
+		return nil
+	}
+
+	diff, changed := h.getDirection(value)
+	fmt.Println("processDirectional", h.value, value, diff)
+	if diff == 0 {
+		return nil
+	}
+
+	if changed {
+		k.Delete(h.increase.Name)
+		k.Delete(h.decrease.Name)
+	}
+	if diff > 0 {
+		for i := 0; i < diff; i++ {
+			fmt.Println("increasin keys", i)
+			k.Push(h.increase)
+		}
+		return nil
+	}
+	for i := diff + 1; i < 0; i++ {
+		fmt.Println("decreasing keys", i)
+		k.Push(h.decrease)
+	}
+	return nil
+}
+
 type Keyboard struct {
-	serial *comms.Serial
-	list   *list.List
-	C      chan bool
-	m      sync.Mutex
+	serial    *comms.Serial
+	list      *list.List
+	C         chan bool
+	m         sync.Mutex
+	throttle  directional
+	mixture   directional
+	propeller directional
 }
 
 func NewKeyboard(f *comms.Serial) *Keyboard {
-	return &Keyboard{
+	k := &Keyboard{
 		serial: f,
 		list:   list.New(),
 		C:      make(chan bool, 1),
 	}
+
+	// TODO: step is aircraft dependent
+	k.throttle = directional{step: (MaxPotValue + 1) / 100, increase: &throtleIncreaseKeys, decrease: &throtleDecreaseKeys, max: &throtleMaxKeys, min: &throtleCutKeys}
+	k.mixture = directional{step: (MaxPotValue + 1) / 64, increase: &mixtureIncreaseKeys, decrease: &mixtureDecreaseKeys, max: &mixtureRichKeys, min: &mixtureLeanKeys}
+	k.propeller = directional{step: (MaxPotValue + 1) / 64, increase: &propellerIncreaseKeys, decrease: &propellerDecreaseKeys, max: &propellerHighKeys, min: &propellerLowKeys}
+
+	return k
+
 }
 
 func (k *Keyboard) Push(seq *KeySequence) error {
@@ -42,7 +129,7 @@ func (k *Keyboard) Pop() *KeySequence {
 	if e := k.list.Front(); e != nil {
 		var seq *KeySequence = e.Value.(*KeySequence)
 		k.list.Remove(e)
-		slog.Debug("keyboard: pop", "seq", seq)
+		// slog.Debug("keyboard: pop", "seq", seq)
 		return seq
 	}
 	return nil
@@ -76,7 +163,7 @@ func (k *Keyboard) ServeKeys() error {
 		}
 
 		t := append([]byte{byte(comms.KEYSTROKES)}, s.Seq...)
-		slog.Debug("keyboard: sending keys", slog.String("port", k.serial.Name), slog.String("seq", s.Name), "keys", t)
+		// slog.Debug("keyboard: sending keys", slog.String("port", k.serial.Name), slog.String("seq", s.Name), "keys", t)
 		now := time.Now()
 		k.serial.Write(t)
 
@@ -92,11 +179,6 @@ func (k *Keyboard) ServeKeys() error {
 		}
 	}
 }
-
-// func (k *Keyboard) send(b []byte) error {
-// err := k.serial.Write(append([]byte{byte(comms.KEYSTROKES)}, b...))
-// return err
-// }
 
 func (k *Keyboard) FSMasterOn() error {
 	return k.Push(&masterOnKeys)
@@ -192,37 +274,6 @@ func (k *Keyboard) FSFuelRightTank() error {
 	return k.Push(&fuelTankRight)
 }
 
-/*
-	button switchButtons[] = {
-		{ "strobe light", 0, { &strobeLightOnKeys, &strobeLightOffKeys, NULL, NULL }, 0, 0, 0, 0 },
-		{ "nav light", 1, { &navLightOnKeys, &navLightOffKeys, NULL, NULL }, 0, 0, 0, 0 },
-		{ "taxi lights", 2, { &taxiLightOnKeys, &taxiLightOffKeys, NULL, NULL }, 0, 0, 0, 0 },
-		{ "landing lights", 3, { &landingLightOnKeys, &landingLightOffKeys, NULL, NULL }, 0, 0, 0, 0 },
-		{ "beacon light", 4, { &beaconLightOnKeys, &beaconLightOffKeys, NULL, NULL }, 0, 0, 0, 0 },
-		{ "pitot heat", 5, { &pitotHeatOnKeys, &pitotHeatOffKeys, NULL, NULL }, 0, 0, 0, 0 },
-		{ "fuel pump", 6, { &fuelPumpOnKeys, &fuelPumpOffKeys, NULL, NULL }, 0, 0, 0, 0 },
-		{ "free", 7, { NULL, NULL, NULL, NULL }, 0, 0, 0, 0 },
-		{ "master", 8, { &masterKeys, &masterKeys, NULL, NULL }, 0, 0, 0, 0 },
-		{ "avionics", 9, { &avionics, &avionics, NULL, NULL }, 0, 0 },
-		{ "gear", 10, { &gearDownKeys, &gearUpKeys, NULL, NULL }, 0, 0, 0, 0 },
-		{ "carby heat", 11, { &carbHeatOnKeys, &carbHeatOffKeys, NULL, NULL }, 0, 0, 0, 0 }
-	  };
-
-	  button pushButtons[] = {
-		{ "atc", 12, { &atcKeys, NULL, NULL, NULL }, 0, 0, 0, 0 },
-		{ "view", 13, { &viewDashboardFirstKeys, &viewDashboardNextKeys, &viewDashboardNextKeys, NULL }, 0, 0, 0, 3 }
-	  };
-
-	  // https://docs.arduino.cc/learn/electronics/potentiometer-basics
-	  button potButtons[] = {
-		{ "throtle", A1, { &throtleMaxKeys, &throtleCutKeys, &throtleIncreaseKeys, &throtleDecreaseKeys }, 0, 0, 1024 / 100, 1024 },   // in 100 steps - Cesna 172
-		{ "mixture", A2, { &mixtureRichKeys, &mixtureLeanKeys, &mixtureIncreaseKeys, &mixtureDecreaseKeys }, 0, 0, 1024 / 65, 1024 },  // in 64 stepsC - Cesna 172
-		{ "propeller", A3, { &propellerHiKeys, &propellerLowKeys, &propellerIncreaseKeys, &propellerDecreaseKeys }, 0, 0, 64, 1024 }
-	  };
-
-	  rotary rotaryControls[] = {
-		{ "trim", NULL, A5, &trimDown, A4, &trimUp, 0, NULL, 0, 0, 0 },
-*/
 func (k *Keyboard) FSStrobeLightOn() error {
 	return k.Push(&strobeLightOnKeys)
 }
@@ -297,54 +348,39 @@ func (k *Keyboard) FSAtcOff() error {
 }
 
 func (k *Keyboard) FSSetThrotleMax() error {
-	return k.Push(&throtleMaxKeys)
+	return k.throttle.sendKeys(k, MaxPotValue)
 }
 
 func (k *Keyboard) FSSetThrotleMin() error {
-	return k.Push(&throtleCutKeys)
+	return k.throttle.sendKeys(k, 0)
 }
 
-var debugThrottle int
-
-func (k *Keyboard) FSSetThrotle(value int) error {
-	if value > 0 {
-		debugThrottle++
-		fmt.Println("debug throttle increase", debugThrottle)
-		return k.Push(&throtleIncreaseKeys)
-	}
-	debugThrottle--
-	fmt.Println("debug throttle decrease", debugThrottle)
-	return k.Push(&throtleDecreaseKeys)
+func (k *Keyboard) FSSetThrotle(value int) (err error) {
+	return k.throttle.sendKeys(k, value)
 }
 
 func (k *Keyboard) FSSetMixtureMax() error {
-	return k.Push(&mixtureRichKeys)
+	return k.mixture.sendKeys(k, MaxPotValue)
 }
 
 func (k *Keyboard) FSSetMixtureMin() error {
-	return k.Push(&mixtureLeanKeys)
+	return k.mixture.sendKeys(k, 0)
 }
 
 func (k *Keyboard) FSSetMixture(value int) error {
-	if value > 0 {
-		return k.Push(&mixtureIncreaseKeys)
-	}
-	return k.Push(&mixtureDecreaseKeys)
+	return k.mixture.sendKeys(k, value)
 }
 
 func (k *Keyboard) FSSetPropellerPitchMax() error {
-	return k.Push(&propellerHiKeys)
+	return k.propeller.sendKeys(k, MaxPotValue)
 }
 
 func (k *Keyboard) FSSetPropellerPitchMin() error {
-	return k.Push(&propellerLowKeys)
+	return k.propeller.sendKeys(k, 0)
 }
 
 func (k *Keyboard) FSSetPropellerPitch(value int) error {
-	if value > 0 {
-		return k.Push(&propellerIncreaseKeys)
-	}
-	return k.Push(&propellerDecreaseKeys)
+	return k.propeller.sendKeys(k, value)
 }
 
 func (k *Keyboard) FSElevatorTrimUp() error {

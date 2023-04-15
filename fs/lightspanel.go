@@ -1,25 +1,36 @@
 package fs
 
-import (
-	"golang.org/x/exp/slog"
-)
-
 type LightsPanel struct {
-	name        string
-	Flags       byte
-	fs          *FlightSimulator
-	keyboard    bool
-	throttlePot pot
-	mixturePot  pot
-	pitchPot    pot
+	name     string
+	Flags    byte
+	fs       *FlightSimulator
+	keyboard bool
+	switches []Switch
+	pots     []Potentiometer
 }
 
 func NewLightsPanel(fs *FlightSimulator) *LightsPanel {
 	h := &LightsPanel{name: "LightsPanel", fs: fs}
 	fs.panels = append(fs.panels, h)
-	h.throttlePot = pot{name: "throttle", value: 0, step: 1024 / 100}
-	h.mixturePot = pot{name: "mixture", value: 0, step: 1024 / 65}
-	h.pitchPot = pot{name: "pitch", value: 0, step: 1024 / 64}
+	h.pots = []Potentiometer{
+		{Pin: 57, Name: "throttle", Max: fs.Keyboard.FSSetThrotleMax, Min: fs.Keyboard.FSSetThrotleMin, Set: fs.Keyboard.FSSetThrotle, value: 0, step: (MaxPotValue + 1) / 128},
+		{Pin: 58, Name: "mixture", Max: fs.Keyboard.FSSetMixtureMax, Min: fs.Keyboard.FSSetMixtureMin, Set: fs.Keyboard.FSSetMixture, value: 0, step: (MaxPotValue + 1) / 64},
+		{Pin: 59, Name: "propeller", Max: fs.Keyboard.FSSetPropellerPitchMax, Min: fs.Keyboard.FSSetPropellerPitchMin, Set: fs.Keyboard.FSSetPropellerPitch, value: 0, step: (MaxPotValue + 1) / 64},
+	}
+	h.switches = []Switch{
+		{Pin: 32, Name: "strobe light", Value: 0, On: fs.Keyboard.FSStrobeLightOn, Off: fs.Keyboard.FSStrobeLightOff},
+		{Pin: 34, Name: "nav light", Value: 0, On: fs.Keyboard.FSNavLightOn, Off: fs.Keyboard.FSNavLightOff},
+		{Pin: 36, Name: "taxi light", Value: 0, On: fs.Keyboard.FSTaxiLightOn, Off: fs.Keyboard.FSTaxiLightOff},
+		{Pin: 38, Name: "landing light", Value: 0, On: fs.Keyboard.FSLandingLightOn, Off: fs.Keyboard.FSLandingLightOff},
+		{Pin: 39, Name: "carby heat", Value: 0, On: fs.Keyboard.FSCarbyHeatOn, Off: fs.Keyboard.FSCarbyHeatOff},
+		{Pin: 40, Name: "beacon light", Value: 0, On: fs.Keyboard.FSBeaconLightOn, Off: fs.Keyboard.FSBeaconLightOff},
+		{Pin: 41, Name: "gear", Value: 0, On: fs.Keyboard.FSGearUp, Off: fs.Keyboard.FSGearDown},
+		{Pin: 42, Name: "pitot heat", Value: 0, On: fs.Keyboard.FSPitotHeatOn, Off: fs.Keyboard.FSPitotHeatOff},
+		{Pin: 43, Name: "avionics", Value: 0, On: fs.Keyboard.FSAvionicsOn, Off: fs.Keyboard.FSAvionicsOff},
+		{Pin: 44, Name: "fuel pump", Value: 0, On: fs.Keyboard.FSFuelPumpOn, Off: fs.Keyboard.FSFuelPumpOff},
+		{Pin: 45, Name: "master battery", Value: 0, On: fs.Keyboard.MasterBatteryOn, Off: fs.Keyboard.MasterBatteryOff},
+		{Pin: 53, Name: "atc", Value: 0, On: fs.Keyboard.FSAtcOn, Off: NoAction},
+	}
 	return h
 }
 
@@ -28,90 +39,33 @@ func (h *LightsPanel) Name() string       { return h.name }
 func (h *LightsPanel) SetKeyboard(b bool) { h.keyboard = b }
 func (h *LightsPanel) IsKeyboard() bool   { return h.keyboard }
 
-func (s *LightsPanel) ProcessSwitch(id int, value int) error {
-	switch id {
-	// NOTE: All switches are soldered the wrong way around
-	//       on my first box
-	case 32:
-		if value == OFF {
-			return s.fs.Keyboard.FSStrobeLightOn()
+func (s *LightsPanel) ProcessSwitch(pin int, value int) error {
+	for i := 0; i < len(s.switches); i++ {
+		if pin == s.switches[i].Pin {
+			return s.switches[i].ChangePin(value)
 		}
-		return s.fs.Keyboard.FSStrobeLightOff()
-	case 34:
-		if value == OFF {
-			return s.fs.Keyboard.FSNavLightOn()
-		}
-		return s.fs.Keyboard.FSNavLightOff()
-	case 36:
-		if value == OFF {
-			return s.fs.Keyboard.FSTaxiLightOn()
-		}
-		return s.fs.Keyboard.FSTaxiLightOff()
-	case 38:
-		if value == OFF {
-			return s.fs.Keyboard.FSLandingLightOn()
-		}
-		return s.fs.Keyboard.FSLandingLightOff()
-	case 40:
-		if value == OFF {
-			return s.fs.Keyboard.FSBeaconLightOn()
-		}
-		return s.fs.Keyboard.FSBeaconLightOff()
-	case 42:
-		if value == OFF {
-			return s.fs.Keyboard.FSPitotHeatOn()
-		}
-		return s.fs.Keyboard.FSPitotHeatOff()
-	case 44:
-		if value == OFF {
-			return s.fs.Keyboard.FSFuelPumpOn()
-		}
-		return s.fs.Keyboard.FSFuelPumpOff()
-	case 7:
-		break
-
-	case 39:
-		if value == ON {
-			return s.fs.Keyboard.FSCarbyHeatOn()
-		}
-		return s.fs.Keyboard.FSCarbyHeatOff()
-	case 45:
-		if value == ON {
-			return s.fs.Keyboard.MasterBatteryOn()
-		}
-		return s.fs.Keyboard.MasterBatteryOff()
-	case 43:
-		if value == ON {
-			return s.fs.Keyboard.FSAvionicsOn()
-		}
-		return s.fs.Keyboard.FSAvionicsOff()
-	case 41:
-		if value == ON {
-			return s.fs.Keyboard.FSGearUp()
-		}
-		return s.fs.Keyboard.FSGearDown()
-	case 53:
-		if value == ON {
-			return s.fs.Keyboard.FSAtcOn()
-		}
-		// return s.fs.Keyboard.FSAtcOff()
-		return nil
 	}
 	return ErrPinNotMapped
 }
 
-func (s *LightsPanel) ProcessPot(id int, value int) error {
+func (s *LightsPanel) ProcessPot(pin int, value int) (err error) {
+	for i := 0; i < len(s.pots); i++ {
+		if pin == s.pots[i].Pin {
+			return s.pots[i].Change(value)
+		}
+	}
+	return ErrPinNotMapped
+}
+
+/*
+func (s *LightsPanel) ProcessPotOLD(id int, value int) (err error) {
 	switch id {
 	case 57:
 		diff, changed := s.throttlePot.levelValue(value)
 		if s.throttlePot.isMax() {
-			s.fs.Keyboard.Delete(throtleIncreaseKeys.Name)
-			s.fs.Keyboard.Delete(throtleDecreaseKeys.Name)
 			return s.fs.Keyboard.FSSetThrotleMax()
 		}
 		if s.throttlePot.isMin() {
-			s.fs.Keyboard.Delete(throtleIncreaseKeys.Name)
-			s.fs.Keyboard.Delete(throtleDecreaseKeys.Name)
 			return s.fs.Keyboard.FSSetThrotleMin()
 		}
 		if diff == 0 {
@@ -123,16 +77,17 @@ func (s *LightsPanel) ProcessPot(id int, value int) error {
 			s.fs.Keyboard.Delete(throtleIncreaseKeys.Name)
 			s.fs.Keyboard.Delete(throtleDecreaseKeys.Name)
 		}
-		if diff > 2 {
+		if diff > 0 {
 			for i := 0; i < diff-1; i++ {
-				s.fs.Keyboard.FSSetThrotle(diff)
+				err = s.fs.Keyboard.FSSetThrotle(1)
 			}
-		} else if diff < -2 {
+			return err
+		} else if diff < -1 {
 			for i := diff + 1; i < 0; i++ {
-				s.fs.Keyboard.FSSetThrotle(diff)
+				err = s.fs.Keyboard.FSSetThrotle(-1)
 			}
+			return err
 		}
-		return s.fs.Keyboard.FSSetThrotle(diff)
 	case 58:
 		diff, _ := s.mixturePot.levelValue(value)
 		if s.mixturePot.isMax() {
@@ -160,6 +115,7 @@ func (s *LightsPanel) ProcessPot(id int, value int) error {
 	}
 	return ErrPinNotMapped
 }
+*/
 
 func (s *LightsPanel) ProcessRotary(id int, value int) error {
 	switch id {

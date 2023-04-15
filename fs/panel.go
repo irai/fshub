@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/irai/fshub/comms"
+	"golang.org/x/exp/slog"
 )
 
 // Panel defines the common interface for all panels. Each panel
@@ -25,42 +26,73 @@ var (
 	ErrPinNotMapped = errors.New("pin not mapped")
 )
 
-const Increment = 0
-const Decrement = 1
+func NoAction() error { return nil }
 
-type pot struct {
-	name      string
-	value     int
-	step      int
-	direction int
+type Switch struct {
+	Name  string
+	Pin   int
+	Value int
+	On    func() error
+	Off   func() error
 }
 
-func (p *pot) isMax() bool { return (1000 / p.step) <= p.value } // 1000 maximum reading from debounced pot
-func (p *pot) isMin() bool { return p.value <= 1 }
-
-// level value will update the pot with the new value based on the pot steps
-func (p *pot) levelValue(value int) (int, bool) {
-	previous := p.value
-	p.value = value / p.step
-	// if min or max; diff is zero.
-	// cannot sent any additional keys to FS
-	diff := 0
-	if p.isMin() || p.isMax() {
-		diff = 0
-	} else {
-		diff = p.value - previous
+func (h *Switch) ChangePin(value int) error {
+	if value == OFF {
+		return h.On()
 	}
+	return h.Off()
+}
 
-	changed := false
-	// changed direction
-	if diff > 0 && p.direction != Increment {
-		p.direction = Increment
-		changed = true
-	} else if diff < 0 && p.direction != Decrement {
-		p.direction = Decrement
-		changed = true
+const MaxPotValue = 1023
+
+type Potentiometer struct {
+	Name  string
+	Pin   int
+	value int
+	step  int
+	Max   func() error
+	Min   func() error
+	Set   func(value int) error
+}
+
+func (p *Potentiometer) Change(value int) error {
+	diff := p.filter(value)
+	if diff == 0 {
+		// slog.Debug("pot discard fluctuation", slog.String("name", p.Name), slog.Int("pin", p.Pin), slog.Int("value", p.value), slog.Int("newvalue", value))
+		return nil
 	}
-	return diff, changed
+	if p.isMax() {
+		slog.Debug("pot set to maximum", slog.String("name", p.Name), slog.Int("pin", p.Pin), slog.Int("value", p.value))
+		return p.Max()
+	}
+	if p.isMin() {
+		slog.Debug("pot set to minimum", slog.String("name", p.Name), slog.Int("pin", p.Pin), slog.Int("value", p.value))
+		return p.Min()
+	}
+	slog.Debug("pot value", slog.String("name", p.Name), slog.Int("pin", p.Pin), slog.Int("value", p.value))
+	return p.Set(p.value)
+}
+
+func (p *Potentiometer) isMax() bool { return p.value > MaxPotValue-p.step }
+func (p *Potentiometer) isMin() bool { return p.value < p.step }
+
+// filter update the pot with the new value based on the pot steps
+func (p *Potentiometer) filter(value int) (diff int) {
+	value = (value + p.value) / 2 // average last two values
+	if value >= MaxPotValue-p.step && !p.isMax() {
+		p.value = value
+		return 1
+	}
+	if value <= p.step && !p.isMin() {
+		p.value = value
+		return -1
+	}
+	diff = (value - p.value) / p.step
+	if diff == 0 {
+		return diff
+	}
+	p.value = value
+	return diff
 }
 
 type DummyPanel struct {

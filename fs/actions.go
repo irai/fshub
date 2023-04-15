@@ -139,7 +139,7 @@ var (
 	viewDashboardNextKeys  = KeySequence{Name: "", Seq: []byte{'a'}}
 	trimDown               = KeySequence{Name: "trim down", Seq: []byte{FS_KEYPAD_7}}
 	trimUp                 = KeySequence{Name: "trim up", Seq: []byte{FS_KEYPAD_1}}
-	propellerHiKeys        = KeySequence{Name: "propeller max", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_F1}}
+	propellerHighKeys      = KeySequence{Name: "propeller max", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_F1}}
 	propellerLowKeys       = KeySequence{Name: "propeller min", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_F4}}
 	propellerIncreaseKeys  = KeySequence{Name: "propeller increase", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_F3}}
 	propellerDecreaseKeys  = KeySequence{Name: "propeller decrease", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_F2}}
