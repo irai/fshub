@@ -48,12 +48,6 @@ func (h *debugPort) Read(b []byte) (n int, err error) {
 }
 func (h *debugPort) Close() error { return nil }
 
-// func NewSerial() *Serial {
-// comm := &Serial{buffer: make([]byte, 0, 1024)}
-// comm.Port = NewDebugPort()
-// return comm
-// }
-
 type Serial struct {
 	Name string
 	// Port  *serial.Port
@@ -69,7 +63,6 @@ var crc8Table = MakeTable(0x07)
 
 func OpenSerialPort(name string) (comm *Serial, err error) {
 	comm = &Serial{Name: name, buffer: make([]byte, 0, 1024)}
-	// comm = NewSerial()
 
 	config := &serial.Config{
 		Name: name,
@@ -199,5 +192,5 @@ func (h *Serial) Read(b []byte) (n int, err error) {
 }
 
 func (c *Serial) Close() error {
-	return c.Port.Close() // close() the serial , not interface
+	return c.Port.Close() // close() the underlying serial
 }
