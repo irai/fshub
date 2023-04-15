@@ -199,6 +199,6 @@ func main() {
 	go reader(h, "/dev/ttyS0")
 	// go reader(h, "/dev/ttyAMA0")
 
-	time.Sleep(time.Hour * 24)
+	time.Sleep(time.Hour * 24 * 365)
 
 }
