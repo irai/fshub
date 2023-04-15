@@ -35,13 +35,13 @@ func TestPotentiometer_Change(t *testing.T) {
 		args    []args
 		wantErr bool
 	}{
-		{fields: fields{pot: &Potentiometer{Pin: 1, Name: "Test1", Set: count, Max: maxtest, Min: mintest, step: 10}},
+		{fields: fields{pot: &Potentiometer{Pin: 1, Name: "Test1", Set: count, Max: maxtest, Min: mintest, Step: 10}},
 			args: []args{{450, 45}, {455, 45}, {462, 46}, {3, 0}, {1020, 1023}, {303, 30}},
 		},
-		{fields: fields{pot: &Potentiometer{Pin: 1, Name: "Test2", Set: count, Max: maxtest, Min: mintest, step: 1}},
+		{fields: fields{pot: &Potentiometer{Pin: 1, Name: "Test2", Set: count, Max: maxtest, Min: mintest, Step: 1}},
 			args: []args{{1, 1}, {4, 4}, {5, 5}, {4, 4}, {3, 3}, {0, 0}},
 		},
-		{fields: fields{pot: &Potentiometer{Pin: 1, Name: "Test3", Set: count, Max: maxtest, Min: mintest, step: 8}}, // 1024 / 128
+		{fields: fields{pot: &Potentiometer{Pin: 1, Name: "Test3", Set: count, Max: maxtest, Min: mintest, Step: 8}}, // 1024 / 128
 			args: []args{{1, 0}, {32, 4}, {47, 5}, {300, 37}, {1019, 1023}, {7, 0}},
 		},
 	}
