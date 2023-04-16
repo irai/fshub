@@ -25,40 +25,47 @@ type directional struct {
 }
 
 func (h *directional) getDirection(value int) (diff int, changed bool) {
+	changed = false
+	value = value / h.step
 	diff = value - h.value
 	if diff == 0 {
 		return 0, false
 	}
-	changed = false
 	if (diff < 0 && h.direction >= 0) || (diff > 0 && h.direction <= 0) {
 		changed = true
 		fmt.Println("change direction", h.value, value)
 	}
 	h.value = value
 	h.direction = diff
-	return diff / h.step, changed
+	return diff, changed
 }
 
 // sendKeys is a helper function to handle controls that change direction
 // and increase and decrease
 func (h *directional) sendKeys(k *Keyboard, value int) (err error) {
 	if value == 0 {
-		if h.value != 0 {
-			h.value = 0
-			k.Delete(h.increase.Name)
-			k.Delete(h.decrease.Name)
-			k.Push(h.min)
-		}
+		// if h.value != 0 {
+		now := time.Now()
+		fmt.Println("will delete keys", now)
+		h.value = 0
+		k.Delete(h.increase.Name)
+		k.Delete(h.decrease.Name)
+		fmt.Println("deleted keys time", time.Since(now))
+		k.Push(h.min)
+		// }
 		return nil
 	}
 
-	if value == 1023 {
-		if h.value != value {
-			h.value = value
-			k.Delete(h.increase.Name)
-			k.Delete(h.decrease.Name)
-			k.Push(h.max)
-		}
+	if value == MaxPotValue {
+		// if h.value != MaxPotValue/h.step {
+		now := time.Now()
+		fmt.Println("will delete keys", now)
+		h.value = MaxPotValue / h.step
+		k.Delete(h.increase.Name)
+		k.Delete(h.decrease.Name)
+		fmt.Println("deleted keys time", time.Since(now))
+		k.Push(h.max)
+		// }
 		return nil
 	}
 
@@ -79,7 +86,7 @@ func (h *directional) sendKeys(k *Keyboard, value int) (err error) {
 		}
 		return nil
 	}
-	for i := diff + 1; i < 0; i++ {
+	for i := diff; i < 0; i++ {
 		fmt.Println("decreasing keys", i)
 		k.Push(h.decrease)
 	}
@@ -113,11 +120,11 @@ func NewKeyboard(f *comms.Serial) *Keyboard {
 }
 
 func (k *Keyboard) Push(seq *KeySequence) error {
-	slog.Debug("keyboard: push", "seq", seq)
+	// slog.Debug("keyboard: push", "seq", seq)
 	k.m.Lock()
 	k.list.PushBack(seq)
 	k.m.Unlock()
-	if len(k.C) == 0 {
+	if len(k.C) == 0 { // wakeup reader
 		k.C <- true
 	}
 	return nil
@@ -163,11 +170,11 @@ func (k *Keyboard) ServeKeys() error {
 		}
 
 		t := append([]byte{byte(comms.KEYSTROKES)}, s.Seq...)
-		// slog.Debug("keyboard: sending keys", slog.String("port", k.serial.Name), slog.String("seq", s.Name), "keys", t)
+		slog.Debug("keyboard: sending keys", slog.String("port", k.serial.Name), slog.String("seq", s.Name), "keys", t)
 		now := time.Now()
 		k.serial.Write(t)
 
-		d := time.Duration((keyPressDelay * time.Duration(len(s.Seq))))
+		d := time.Duration((keyPressDelay * time.Duration(len(s.Seq))) + keyPressDelay)
 		if timeout.Before(now) {
 			timeout = now.Add(d)
 			continue
