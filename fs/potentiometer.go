@@ -39,21 +39,24 @@ func (p *Potentiometer) Change(value int) error {
 func (p *Potentiometer) isMax() bool { return p.value > MaxPotValue-p.Step }
 func (p *Potentiometer) isMin() bool { return p.value < p.Step }
 
-// filter update the pot with the new value based on the pot steps
+// filter large deviations by averaging the last two results and
+// applying a linear filter to the different.
 func (p *Potentiometer) filter(value int) (diff int) {
 	average := (value + p.previousValue) / 2 // average last two values
-	p.previousValue = value
+	p.previousValue = value                  // save for the next average
 	if (value == MaxPotValue || average >= MaxPotValue-p.Step) && !p.isMax() {
 		p.value = MaxPotValue
 		return 1
 	}
-	if (value == 0 || average <= p.Step) && !p.isMin() {
+	// if the pot is initially zero, it will not trigger the minimum function.
+	// must test for value == 0 to catch this case.
+	if (value == 0 || average < p.Step) && !p.isMin() {
 		p.value = 0
 		return -1
 	}
 	diff = (average - p.value) / p.Step
 	if diff != 0 {
-		p.value = (average / p.Step) * p.Step
+		p.value = p.value + diff*p.Step
 	}
 	return diff
 }
