@@ -3,18 +3,19 @@ package fs
 import "golang.org/x/exp/slog"
 
 const MaxPotValue = 1023                              // 10 bits
-const PotStandardResolution = (MaxPotValue + 1) / 128 // +-8 seem to handle usb related pot fluctuations
+const PotStandardResolution = (MaxPotValue + 1) / 128 // +-8 seems to filter out usb related pot fluctuations
 
 // Potentiometer provides a common structure to handle potentiometers. It levels out fluctuations
 // and provide definitions for maximum and minimum values.
 type Potentiometer struct {
-	Name  string
-	Pin   int
-	value int
-	Step  int
-	Max   func() error
-	Min   func() error
-	Set   func(value int) error
+	Name          string
+	Pin           int
+	previousValue int // for averaging with new input
+	value         int // linear value based on step i.e. 0, 4, 8, 12 for step 4
+	Step          int
+	Max           func() error
+	Min           func() error
+	Set           func(value int) error
 }
 
 func (p *Potentiometer) Change(value int) error {
@@ -40,19 +41,19 @@ func (p *Potentiometer) isMin() bool { return p.value < p.Step }
 
 // filter update the pot with the new value based on the pot steps
 func (p *Potentiometer) filter(value int) (diff int) {
-	value = (value + p.value) / 2 // average last two values
-	if value >= MaxPotValue-p.Step && !p.isMax() {
-		p.value = value
+	average := (value + p.previousValue) / 2 // average last two values
+	p.previousValue = value
+	if (value == MaxPotValue || average >= MaxPotValue-p.Step) && !p.isMax() {
+		p.value = MaxPotValue
 		return 1
 	}
-	if value <= p.Step && !p.isMin() {
-		p.value = value
+	if (value == 0 || average <= p.Step) && !p.isMin() {
+		p.value = 0
 		return -1
 	}
-	diff = (value - p.value) / p.Step
-	if diff == 0 {
-		return diff
+	diff = (average - p.value) / p.Step
+	if diff != 0 {
+		p.value = (average / p.Step) * p.Step
 	}
-	p.value = value
 	return diff
 }
