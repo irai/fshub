@@ -39,19 +39,19 @@ func (h *LightsPanel) Name() string       { return h.name }
 func (h *LightsPanel) SetKeyboard(b bool) { h.keyboard = b }
 func (h *LightsPanel) IsKeyboard() bool   { return h.keyboard }
 
-func (s *LightsPanel) ProcessSwitch(pin int, value int) error {
-	for i := 0; i < len(s.switches); i++ {
-		if pin == s.switches[i].Pin {
-			return s.switches[i].Change(value)
+func (h *LightsPanel) ProcessSwitch(pin int, value int) error {
+	for i := 0; i < len(h.switches); i++ {
+		if pin == h.switches[i].Pin {
+			return h.switches[i].Change(value)
 		}
 	}
 	return ErrPinNotMapped
 }
 
-func (s *LightsPanel) ProcessPot(pin int, value int) (err error) {
-	for i := 0; i < len(s.pots); i++ {
-		if pin == s.pots[i].Pin {
-			return s.pots[i].Change(value)
+func (h *LightsPanel) ProcessPot(pin int, value int) (err error) {
+	for i := 0; i < len(h.pots); i++ {
+		if pin == h.pots[i].Pin {
+			return h.pots[i].Change(value)
 		}
 	}
 	return ErrPinNotMapped

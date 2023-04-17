@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/irai/fshub/comms"
+	"golang.org/x/exp/slog"
 )
 
 // Panel defines the common interface for all panels. Each panel
@@ -36,6 +37,7 @@ type Switch struct {
 }
 
 func (h *Switch) Change(value int) error {
+	slog.Debug("switch value", slog.String("name", h.Name), slog.Int("pin", h.Pin), slog.Int("value", h.Value))
 	if value == OFF {
 		return h.On()
 	}
