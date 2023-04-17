@@ -57,7 +57,7 @@ func reader(h *fs.FlightSimulator, dev string) error {
 				slog.Error("error processing msg", "panel", panel.Name(), "error", err)
 			}
 			count++
-			if count > 20 {
+			if count > 100 {
 				comm.Write([]byte{comms.PANEL})
 				count = 0
 			}
