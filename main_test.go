@@ -26,7 +26,7 @@ func Test_processMsg(t *testing.T) {
 		// {name: "button short", args: args{buf: []byte{comms.BUTTON, 0x24, 0x01}}, wantErr: true},
 	}
 	h, _ := fs.NewFlightSimulator()
-	panel := fs.NewDummyPanel(h)
+	panel := fs.NewG1000(h)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if err := processMsg(panel, tt.args.buf); (err != nil) != tt.wantErr {

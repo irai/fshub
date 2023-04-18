@@ -129,8 +129,6 @@ func processMsg(panel fs.Panel, buf []byte) error {
 			return err
 		}
 
-		slog.Debug("process switch", slog.String("panel", panel.Name()), slog.Int("pin", msg.Pin()), slog.Int("value", msg.Value()))
-
 		if err := panel.ProcessSwitch(msg.Pin(), msg.Value()); err != nil {
 			return fmt.Errorf("switch pin=%d value=%d : %w", msg.Pin(), msg.Value(), err)
 		}

@@ -37,30 +37,25 @@ type Switch struct {
 }
 
 func (h *Switch) Change(value int) error {
-	slog.Debug("switch value", slog.String("name", h.Name), slog.Int("pin", h.Pin), slog.Int("value", h.Value))
+	slog.Debug("switch value", slog.String("name", h.Name), slog.Int("pin", h.Pin), slog.Int("value", value))
 	if value == OFF {
 		return h.On()
 	}
 	return h.Off()
 }
 
-type DummyPanel struct {
-	Flags      byte
-	fs         *FlightSimulator
-	name       string
-	isKeyboard bool
+type Rotary struct {
+	Name      string
+	Pin       int
+	Value     int
+	Increment func() error
+	Decrement func() error
 }
 
-func (h *DummyPanel) ProcessButton(id int, value int) error { return nil }
-func (h *DummyPanel) ProcessSwitch(id int, value int) error { return nil }
-func (h *DummyPanel) ProcessPot(id int, value int) error    { return nil }
-func (h *DummyPanel) ProcessRotary(id int, value int) error { return nil }
-func (h *DummyPanel) SetName(name string)                   { h.name = name }
-func (h *DummyPanel) Name() string                          { return h.name }
-func (h *DummyPanel) SetKeyboard(b bool)                    { h.isKeyboard = b }
-func (h *DummyPanel) IsKeyboard() bool                      { return h.isKeyboard }
-
-func NewDummyPanel(fs *FlightSimulator) *DummyPanel {
-	h := DummyPanel{fs: fs}
-	return &h
+func (h *Rotary) Change(value int) error {
+	slog.Debug("rotary value", slog.String("name", h.Name), slog.Int("pin", h.Pin), slog.Int("value", value))
+	if value > 0 {
+		return h.Increment()
+	}
+	return h.Decrement()
 }

@@ -4,40 +4,32 @@ import (
 	"errors"
 )
 
-type G1000 struct {
-	name      string
-	Flags     byte
-	fs        *FlightSimulator
-	activeCom *comRadioEvent
-	keyboard  bool
-}
-
 var ErrPanelDescriptor = errors.New("missing or invalid panel descriptor")
 
-func NewG1000(fs *FlightSimulator) *G1000 {
-	h := &G1000{name: "G1000", fs: fs, activeCom: &com1Active}
-	fs.panels = append(fs.panels, h)
+func NewG1000(fs *FlightSimulator) *GenericPanel {
+	h := &GenericPanel{name: "G1000", fs: fs}
+	h.switches = []Switch{
+		{Pin: 1, Name: "com 1/2 toggle", Value: 0, On: fs.FSCom1Com2Toggle, Off: NoAction},
+		{Pin: 11, Name: "heading bug", Value: 0, On: fs.Keyboard.FSSetHeadingBug, Off: fs.Keyboard.FSSetHeadingBug},
+		{Pin: 26, Name: "com swap", Value: 0, On: fs.FSComRadioSwap, Off: NoAction},
+	}
+	h.rotaries = []Rotary{
+		{Pin: 7, Name: "com radio fraction increment", Value: 0, Increment: fs.FSComRadioFractInc, Decrement: fs.FSComRadioFractDec},
+		{Pin: 27, Name: "com radio whole increment", Value: 0, Increment: fs.FSComRadioWholeInc, Decrement: fs.FSComRadioWholeDec},
+		{Pin: 9, Name: "heading bug", Value: 0, Increment: fs.Keyboard.FSIncHeadingBug, Decrement: fs.Keyboard.FSDecHeadingBug},
+		{Pin: 12, Name: "increase altitude", Value: 0, Increment: fs.Keyboard.FSIncAltitude, Decrement: fs.Keyboard.FSDecAltitude},
+		{Pin: 14, Name: "increase altitude", Value: 0, Increment: fs.Keyboard.FSIncAltitude, Decrement: fs.Keyboard.FSDecAltitude},
+	}
 	return h
 }
 
-func (h *G1000) SetName(s string)   { h.name = s }
-func (h *G1000) Name() string       { return h.name }
-func (h *G1000) SetKeyboard(b bool) { h.keyboard = b }
-func (h *G1000) IsKeyboard() bool   { return h.keyboard }
-
-func (h *G1000) swapComRadio() {
-	if h.activeCom == &com1Active {
-		h.activeCom = &com2Active
-		return
-	}
-	h.activeCom = &com1Active
-}
-
+/*
 func (s *G1000) ProcessSwitch(id int, value int) error {
+	slog.Debug("process switch", slog.String("panel", s.name), slog.Int("pin", id), slog.Int("value", value))
 	switch id {
 	case 1:
 		if value == ON {
-			s.swapComRadio()
+			s.fs.FSCom1Com2Toggle()
 		}
 		return nil
 	case 11:
@@ -45,7 +37,7 @@ func (s *G1000) ProcessSwitch(id int, value int) error {
 		// case 16: return s.fs.Keyboard.FSSetAltitude()
 	case 26: // push button
 		if value == ON {
-			return s.fs.Keyboard.FSComRadioSwap(s.activeCom)
+			return s.fs.FSComRadioSwap()
 		}
 		return nil
 	}
@@ -60,14 +52,14 @@ func (s *G1000) ProcessRotary(id int, value int) error {
 	switch id {
 	case 7, 8:
 		if value > 0 {
-			return s.fs.Keyboard.FSComRadioFractInc(s.activeCom)
+			return s.fs.FSComRadioFractInc()
 		}
-		return s.fs.Keyboard.FSComRadioFractDec(s.activeCom)
+		return s.fs.FSComRadioFractDec()
 	case 27, 0:
 		if value > 0 {
-			return s.fs.Keyboard.FSComRadioWholeInc(s.activeCom)
+			return s.fs.FSComRadioWholeInc()
 		}
-		return s.fs.Keyboard.FSComRadioWholeDec(s.activeCom)
+		return s.fs.FSComRadioWholeDec()
 	case 9, 10:
 		if value > 0 {
 			return s.fs.Keyboard.FSIncHeadingBug()
@@ -86,3 +78,4 @@ func (s *G1000) ProcessRotary(id int, value int) error {
 	}
 	return ErrPinNotMapped
 }
+*/

@@ -1,23 +1,27 @@
 package fs
 
-type FlapsPanel struct {
-	name     string
-	Flags    byte
-	fs       *FlightSimulator
-	keyboard bool
-}
-
-func NewFlapsPanel(fs *FlightSimulator) *FlapsPanel {
-	h := &FlapsPanel{name: "FlapsPanel", fs: fs}
-	fs.panels = append(fs.panels, h)
+func NewFlapsPanel(fs *FlightSimulator) *GenericPanel {
+	h := &GenericPanel{name: "FlapsPanel", fs: fs}
+	h.pots = []Potentiometer{}
+	h.switches = []Switch{
+		{Pin: 2, Name: "mags off", Value: 0, On: fs.Keyboard.FSMagsOff, Off: NoAction},
+		{Pin: 3, Name: "right mag", Value: 0, On: fs.Keyboard.FSRightMagON, Off: NoAction},
+		{Pin: 4, Name: "left mag", Value: 0, On: fs.Keyboard.FSLeftMagON, Off: NoAction},
+		{Pin: 5, Name: "both mags", Value: 0, On: fs.Keyboard.FSBothMags, Off: NoAction},
+		{Pin: 6, Name: "start engine", Value: 0, On: fs.Keyboard.FSEngineStart, Off: NoAction},
+		{Pin: 7, Name: "flaps retract", Value: 0, On: fs.Keyboard.FSFlapsRetract, Off: NoAction},
+		{Pin: 8, Name: "flaps 10%", Value: 0, On: fs.Keyboard.FSFlaps10, Off: NoAction},
+		{Pin: 9, Name: "flaps 20%", Value: 0, On: fs.Keyboard.FSFlaps20, Off: NoAction},
+		{Pin: 10, Name: "flaps full", Value: 0, On: fs.Keyboard.FSFlapsFull, Off: NoAction},
+		{Pin: 11, Name: "park brake toggle", Value: 0, On: fs.Keyboard.FSParkBrakeToggle, Off: fs.Keyboard.FSParkBrakeToggle},
+		{Pin: 19, Name: "fuel off/on", Value: 0, On: fs.Keyboard.FSFuelOff, Off: fs.Keyboard.FSFuelOn},
+		{Pin: 20, Name: "fuel left tank", Value: 0, On: fs.Keyboard.FSFuelLeftTank, Off: NoAction},
+		{Pin: 21, Name: "fuel right tank", Value: 0, On: fs.Keyboard.FSFuelRightTank, Off: NoAction},
+	}
 	return h
 }
 
-func (h *FlapsPanel) SetName(s string)   { h.name = s }
-func (h *FlapsPanel) Name() string       { return h.name }
-func (h *FlapsPanel) SetKeyboard(b bool) { h.keyboard = b }
-func (h *FlapsPanel) IsKeyboard() bool   { return h.keyboard }
-
+/*
 func (s *FlapsPanel) ProcessSwitch(id int, value int) error {
 	switch id {
 	case 2:
@@ -96,3 +100,5 @@ func (s *FlapsPanel) ProcessPot(id int, value int) error {
 func (s *FlapsPanel) ProcessRotary(id int, value int) error {
 	return ErrPinNotMapped
 }
+
+*/

@@ -255,7 +255,7 @@ func (k *Keyboard) FSBothMags() error {
 func (k *Keyboard) FSEngineStart() error {
 	return k.Push(&magnetoStartKeys)
 }
-func (k *Keyboard) FSParkBreakToggle() error {
+func (k *Keyboard) FSParkBrakeToggle() error {
 	return k.Push(&parkingBreakKeys)
 }
 func (k *Keyboard) FSFuelBothTanks() error {
@@ -391,24 +391,4 @@ func (k *Keyboard) FSElevatorTrimUp() error {
 }
 func (k *Keyboard) ElevatorTrimDown() error {
 	return k.Push(&trimDown)
-}
-
-func (k *Keyboard) FSComRadioSwap(radio *comRadioEvent) error {
-	return k.Push(radio.swap)
-}
-
-func (k *Keyboard) FSComRadioWholeDec(radio *comRadioEvent) error {
-	return k.Push(radio.wholeDec)
-}
-
-func (k *Keyboard) FSComRadioWholeInc(radio *comRadioEvent) error {
-	return k.Push(radio.wholeInc)
-}
-
-func (k *Keyboard) FSComRadioFractDec(radio *comRadioEvent) error {
-	return k.Push(radio.fractDec)
-}
-
-func (k *Keyboard) FSComRadioFractInc(radio *comRadioEvent) error {
-	return k.Push(radio.fractInc)
 }

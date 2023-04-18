@@ -10,15 +10,11 @@ import (
 type FlightSimulator struct {
 	Keyboard *Keyboard
 	// Simconnect *SimConnect
-	G1000     *G1000
-	TestPanel *TestPanel
-	panels    []Panel
+	activeCom *comRadioEvent
 }
 
 func NewFlightSimulator() (*FlightSimulator, error) {
-	h := &FlightSimulator{}
-	h.G1000 = NewG1000(h)
-	h.TestPanel = NewTestPanel(h)
+	h := &FlightSimulator{activeCom: &com1Active}
 	h.Keyboard = h.AttachKeyboard(comms.DebugSerialPort())
 	return h, nil
 }
@@ -33,4 +29,33 @@ func (h *FlightSimulator) AttachKeyboard(comm *comms.Serial) *Keyboard {
 		}
 	}()
 	return h.Keyboard
+}
+
+func (h *FlightSimulator) FSCom1Com2Toggle() error {
+	if h.activeCom == &com1Active {
+		h.activeCom = &com2Active
+		return nil
+	}
+	h.activeCom = &com1Active
+	return nil
+}
+
+func (h *FlightSimulator) FSComRadioSwap() error {
+	return h.Keyboard.Push(h.activeCom.swap)
+}
+
+func (h *FlightSimulator) FSComRadioWholeDec() error {
+	return h.Keyboard.Push(h.activeCom.wholeDec)
+}
+
+func (h *FlightSimulator) FSComRadioWholeInc() error {
+	return h.Keyboard.Push(h.activeCom.wholeInc)
+}
+
+func (h *FlightSimulator) FSComRadioFractDec() error {
+	return h.Keyboard.Push(h.activeCom.fractDec)
+}
+
+func (h *FlightSimulator) FSComRadioFractInc() error {
+	return h.Keyboard.Push(h.activeCom.fractInc)
 }
