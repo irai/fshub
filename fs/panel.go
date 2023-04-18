@@ -48,3 +48,43 @@ func (h *Rotary) Change(value int) error {
 	}
 	return h.Decrement()
 }
+
+type Panel struct {
+	Name     string
+	Flags    byte
+	fs       *FlightSimulator
+	keyboard bool
+	switches []Switch
+	pots     []Potentiometer
+	rotaries []Rotary
+}
+
+func (h *Panel) SetKeyboard(b bool) { h.keyboard = b }
+func (h *Panel) IsKeyboard() bool   { return h.keyboard }
+
+func (h *Panel) ProcessSwitch(pin int, value int) error {
+	for i := 0; i < len(h.switches); i++ {
+		if pin == h.switches[i].Pin {
+			return h.switches[i].Change(value)
+		}
+	}
+	return ErrPinNotMapped
+}
+
+func (h *Panel) ProcessPot(pin int, value int) (err error) {
+	for i := 0; i < len(h.pots); i++ {
+		if pin == h.pots[i].Pin {
+			return h.pots[i].Change(value)
+		}
+	}
+	return ErrPinNotMapped
+}
+
+func (h *Panel) ProcessRotary(pin int, value int) error {
+	for i := 0; i < len(h.rotaries); i++ {
+		if pin == h.rotaries[i].Pin {
+			return h.rotaries[i].Change(value)
+		}
+	}
+	return ErrPinNotMapped
+}

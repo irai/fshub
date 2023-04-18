@@ -6,8 +6,8 @@ import (
 
 var ErrPanelDescriptor = errors.New("missing or invalid panel descriptor")
 
-func NewG1000(fs *FlightSimulator) *GenericPanel {
-	h := &GenericPanel{name: "G1000", fs: fs}
+func NewG1000(fs *FlightSimulator) *Panel {
+	h := &Panel{Name: "G1000", fs: fs}
 	h.switches = []Switch{
 		{Pin: 1, Name: "com 1/2 toggle", Value: 0, On: fs.FSCom1Com2Toggle, Off: NoAction},
 		{Pin: 11, Name: "heading bug", Value: 0, On: fs.Keyboard.FSSetHeadingBug, Off: fs.Keyboard.FSSetHeadingBug},

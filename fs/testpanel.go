@@ -1,7 +1,7 @@
 package fs
 
-func NewTestPanel(fs *FlightSimulator) *GenericPanel {
-	h := &GenericPanel{name: "TestPanel", fs: fs}
+func NewTestPanel(fs *FlightSimulator) *Panel {
+	h := &Panel{Name: "TestPanel", fs: fs}
 	h.switches = []Switch{
 		{Pin: 33, Name: "test 1", Value: 0, On: fs.FSComRadioSwap, Off: NoAction},
 	}

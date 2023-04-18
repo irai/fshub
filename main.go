@@ -29,7 +29,7 @@ func reader(h *fs.FlightSimulator, dev string) error {
 			comm.Close()
 			continue
 		}
-		slog.Info("open panel", "name", panel.Name(), "dev", comm.Name)
+		slog.Info("open panel", "name", panel.Name, "dev", comm.Name)
 
 		if panel.IsKeyboard() {
 			h.AttachKeyboard(comm)
@@ -42,7 +42,7 @@ func reader(h *fs.FlightSimulator, dev string) error {
 			n, err := comm.Read(msg[:])
 			if err != nil {
 				if errors.Is(err, io.EOF) { // usb disconnected
-					slog.Info("usb disconnected", slog.String("panel", panel.Name()), slog.String("port", dev))
+					slog.Info("usb disconnected", slog.String("panel", panel.Name), slog.String("port", dev))
 					err = nil
 					break
 				}
@@ -54,7 +54,7 @@ func reader(h *fs.FlightSimulator, dev string) error {
 			}
 
 			if err := processMsg(panel, msg[:n]); err != nil {
-				slog.Error("error processing msg", "panel", panel.Name(), "error", err)
+				slog.Error("error processing msg", "panel", panel.Name, "error", err)
 			}
 			count++
 			if count > 100 {
@@ -67,7 +67,7 @@ func reader(h *fs.FlightSimulator, dev string) error {
 	}
 }
 
-func getPanelID(h *fs.FlightSimulator, comm *comms.Serial) (panel *fs.GenericPanel, err error) {
+func getPanelID(h *fs.FlightSimulator, comm *comms.Serial) (panel *fs.Panel, err error) {
 	var buffer [128]byte
 	for i := 0; i < 128; i++ {
 		comm.Write([]byte{comms.PANEL})
@@ -120,7 +120,7 @@ func getPanelID(h *fs.FlightSimulator, comm *comms.Serial) (panel *fs.GenericPan
 	return panel, fs.ErrInvPanel
 }
 
-func processMsg(panel *fs.GenericPanel, buf []byte) error {
+func processMsg(panel *fs.Panel, buf []byte) error {
 	switch buf[0] {
 
 	case comms.SWITCH:
@@ -161,7 +161,7 @@ func processMsg(panel *fs.GenericPanel, buf []byte) error {
 		if err := msg.IsValid(); err != nil {
 			return err
 		}
-		slog.Info("panel statistics", slog.String("panel", panel.Name()),
+		slog.Info("panel statistics", slog.String("panel", panel.Name),
 			slog.Any("rxcount", msg.StatsRxCount()),
 			slog.Any("txcount", msg.StatsTxCount()),
 			slog.Any("rxerrors", msg.StatsRxErrors()),

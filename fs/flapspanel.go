@@ -1,7 +1,7 @@
 package fs
 
-func NewFlapsPanel(fs *FlightSimulator) *GenericPanel {
-	h := &GenericPanel{name: "FlapsPanel", fs: fs}
+func NewFlapsPanel(fs *FlightSimulator) *Panel {
+	h := &Panel{Name: "FlapsPanel", fs: fs}
 	h.pots = []Potentiometer{}
 	h.switches = []Switch{
 		{Pin: 2, Name: "mags off", Value: 0, On: fs.Keyboard.FSMagsOff, Off: NoAction},

@@ -1,17 +1,7 @@
 package fs
 
-type GenericPanel struct {
-	name     string
-	Flags    byte
-	fs       *FlightSimulator
-	keyboard bool
-	switches []Switch
-	pots     []Potentiometer
-	rotaries []Rotary
-}
-
-func NewLightsPanel(fs *FlightSimulator) *GenericPanel {
-	h := &GenericPanel{name: "LightsPanel", fs: fs}
+func NewLightsPanel(fs *FlightSimulator) *Panel {
+	h := &Panel{Name: "LightsPanel", fs: fs}
 	h.pots = []Potentiometer{
 		{Pin: 57, Name: "throttle", Max: fs.Keyboard.FSSetThrotleMax, Min: fs.Keyboard.FSSetThrotleMin, Set: fs.Keyboard.FSSetThrotle, value: 0, Step: PotStandardResolution},
 		{Pin: 58, Name: "mixture", Max: fs.Keyboard.FSSetMixtureMax, Min: fs.Keyboard.FSSetMixtureMin, Set: fs.Keyboard.FSSetMixture, value: 0, Step: PotStandardResolution},
@@ -35,36 +25,4 @@ func NewLightsPanel(fs *FlightSimulator) *GenericPanel {
 		{Pin: 6, Name: "com radio fraction increment", Value: 0, Increment: fs.Keyboard.FSElevatorTrimUp, Decrement: fs.Keyboard.ElevatorTrimDown},
 	}
 	return h
-}
-
-func (h *GenericPanel) SetName(s string)   { h.name = s }
-func (h *GenericPanel) Name() string       { return h.name }
-func (h *GenericPanel) SetKeyboard(b bool) { h.keyboard = b }
-func (h *GenericPanel) IsKeyboard() bool   { return h.keyboard }
-
-func (h *GenericPanel) ProcessSwitch(pin int, value int) error {
-	for i := 0; i < len(h.switches); i++ {
-		if pin == h.switches[i].Pin {
-			return h.switches[i].Change(value)
-		}
-	}
-	return ErrPinNotMapped
-}
-
-func (h *GenericPanel) ProcessPot(pin int, value int) (err error) {
-	for i := 0; i < len(h.pots); i++ {
-		if pin == h.pots[i].Pin {
-			return h.pots[i].Change(value)
-		}
-	}
-	return ErrPinNotMapped
-}
-
-func (h *GenericPanel) ProcessRotary(pin int, value int) error {
-	for i := 0; i < len(h.rotaries); i++ {
-		if pin == h.rotaries[i].Pin {
-			return h.rotaries[i].Change(value)
-		}
-	}
-	return ErrPinNotMapped
 }
