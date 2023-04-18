@@ -67,7 +67,7 @@ func reader(h *fs.FlightSimulator, dev string) error {
 	}
 }
 
-func getPanelID(h *fs.FlightSimulator, comm *comms.Serial) (panel fs.Panel, err error) {
+func getPanelID(h *fs.FlightSimulator, comm *comms.Serial) (panel *fs.GenericPanel, err error) {
 	var buffer [128]byte
 	for i := 0; i < 128; i++ {
 		comm.Write([]byte{comms.PANEL})
@@ -85,7 +85,7 @@ func getPanelID(h *fs.FlightSimulator, comm *comms.Serial) (panel fs.Panel, err 
 		case "G1000Panel":
 			p := fs.NewG1000(h)
 			p.Flags = msg.Flags()
-			comm.TxLogDebug(1)
+			comm.TxLogDebug(0)
 			return p, nil
 
 		case "FlapsPanel":
@@ -120,7 +120,7 @@ func getPanelID(h *fs.FlightSimulator, comm *comms.Serial) (panel fs.Panel, err 
 	return panel, fs.ErrInvPanel
 }
 
-func processMsg(panel fs.Panel, buf []byte) error {
+func processMsg(panel *fs.GenericPanel, buf []byte) error {
 	switch buf[0] {
 
 	case comms.SWITCH:
@@ -150,8 +150,6 @@ func processMsg(panel fs.Panel, buf []byte) error {
 		if err := msg.IsValid(); err != nil {
 			return err
 		}
-
-		slog.Debug("process rotary", slog.String("panel", panel.Name()), slog.Int("pin", msg.Pin()), slog.Int("value", msg.Value()))
 
 		if err := panel.ProcessRotary(msg.Pin(), msg.Value()); err != nil {
 			return fmt.Errorf("rotary pin=%d value=%d : %w", msg.Pin(), msg.Value(), err)

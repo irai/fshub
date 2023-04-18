@@ -7,17 +7,6 @@ import (
 	"golang.org/x/exp/slog"
 )
 
-// Panel defines the common interface for all panels. Each panel
-// must be able to process the 4 types of electronic controls: Button, Switch, Pot and Rotary
-type Panel interface {
-	ProcessSwitch(id int, value int) error
-	ProcessPot(id int, value int) error
-	ProcessRotary(id int, value int) error
-	SetName(name string)
-	Name() string
-	IsKeyboard() bool
-}
-
 const ON = comms.LOW
 const OFF = comms.HIGH
 

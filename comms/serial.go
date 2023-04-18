@@ -38,12 +38,10 @@ func DebugSerialPort() *Serial {
 }
 
 func (h *debugPort) Write(b []byte) (int, error) {
-	fmt.Println("serial: writing ", b)
 	return h.port.Write(b)
 }
 
 func (h *debugPort) Read(b []byte) (n int, err error) {
-	fmt.Println("serial: reading ")
 	return h.port.Read(b)
 }
 func (h *debugPort) Close() error { return nil }
