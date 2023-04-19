@@ -27,7 +27,7 @@ type Switch struct {
 
 func (h *Switch) Change(value int) error {
 	slog.Debug("switch value", slog.String("name", h.Name), slog.Int("pin", h.Pin), slog.Int("value", value))
-	if value == OFF {
+	if value == ON {
 		return h.On()
 	}
 	return h.Off()
@@ -53,14 +53,12 @@ type Panel struct {
 	Name     string
 	Flags    byte
 	fs       *FlightSimulator
-	keyboard bool
 	switches []Switch
 	pots     []Potentiometer
 	rotaries []Rotary
 }
 
-func (h *Panel) SetKeyboard(b bool) { h.keyboard = b }
-func (h *Panel) IsKeyboard() bool   { return h.keyboard }
+func (h *Panel) IsKeyboard() bool { return (h.Flags & 0x80) == 0x80 }
 
 func (h *Panel) ProcessSwitch(pin int, value int) error {
 	for i := 0; i < len(h.switches); i++ {

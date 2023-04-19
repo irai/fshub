@@ -25,7 +25,7 @@ func reader(h *fs.FlightSimulator, dev string) error {
 
 		panel, err := getPanelID(h, comm)
 		if err != nil {
-			slog.Error("fail to get panel identifier", "error", err)
+			slog.Error("fail to get panel identifier", "error", dev, err)
 			comm.Close()
 			continue
 		}
