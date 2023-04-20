@@ -17,8 +17,7 @@ var ErrMsgTooLong error = errors.New("message too long")
 var ErrMsgInvalid error = errors.New("message invalid")
 
 const (
-	BeginMsg = 0xAA
-	EndMsg   = 0xBB
+	Marker = 0xAA
 )
 
 const (
@@ -87,7 +86,7 @@ func (c *Serial) TxLogDebug(debug uint8) error {
 
 func (c *Serial) Write(b []byte) error {
 	var buf = make([]byte, len(b)+3)
-	buf[0] = BeginMsg
+	buf[0] = Marker
 	buf[1] = byte(len(b))
 	n := copy(buf[2:], b)
 	buf[2+n] = Checksum(buf[:2+n], crc8Table)
@@ -145,13 +144,13 @@ func (h *Serial) Read(b []byte) (n int, err error) {
 
 		switch h.state {
 		case stateMarker:
-			if buf[0] != BeginMsg {
+			if buf[0] != Marker {
 				continue
 			}
 			if len(h.buffer) > 1 {
 				dumpBuffer(h.buffer[:len(h.buffer)-1])
 				h.buffer = h.buffer[:1] // reset buffer in case there is previous data
-				h.buffer[0] = BeginMsg
+				h.buffer[0] = Marker
 			}
 			h.state = stateLen
 			h.timeout = time.Now().Add(time.Second * 3) // 3 seconds to rx msg

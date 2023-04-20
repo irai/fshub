@@ -28,18 +28,18 @@ func TestSerial_Read(t *testing.T) {
 		wantN   int
 		wantErr bool
 	}{
-		{name: "normal frame", args: args{b: []byte{BeginMsg, 3, 7, 1, 0, 23}}, wantN: 3, wantErr: false},
-		{name: "first frame", args: args{b: []byte{BeginMsg, 0, BeginMsg, 1, 100, 225, BeginMsg, 0x02, 0x03, 0x03, 131}}, wantN: 0, wantErr: true},
+		{name: "normal frame", args: args{b: []byte{Marker, 3, 7, 1, 0, 23}}, wantN: 3, wantErr: false},
+		{name: "first frame", args: args{b: []byte{Marker, 0, Marker, 1, 100, 225, Marker, 0x02, 0x03, 0x03, 131}}, wantN: 0, wantErr: true},
 		{name: "second frame", args: args{b: []byte{}}, wantN: 1, wantErr: false},
 		{name: "third frame", args: args{b: []byte{}}, wantN: 2, wantErr: false},
-		{name: "invalid frame : too short", args: args{b: []byte{BeginMsg, 0x3, 0x01, 0x02, BeginMsg, 0x01, 0xcc, BeginMsg, 0x00}}, wantN: 0, wantErr: true},
+		{name: "invalid frame : too short", args: args{b: []byte{Marker, 0x3, 0x01, 0x02, Marker, 0x01, 0xcc, Marker, 0x00}}, wantN: 0, wantErr: true},
 		{name: "broken frame", args: args{b: []byte{}}, wantN: 0, wantErr: true},
 		{name: "empty frame", args: args{b: []byte{}}, wantN: 0, wantErr: true},
 		{name: "EOF", args: args{b: []byte{}}, wantN: 0, wantErr: true},
-		{name: "normal frame", args: args{b: []byte{BeginMsg, 2, 100, 200, 98}}, wantN: 2, wantErr: false},
+		{name: "normal frame", args: args{b: []byte{Marker, 2, 100, 200, 98}}, wantN: 2, wantErr: false},
 		{name: "invalid frame : no header", args: args{b: bigArray(1024)}, wantN: 0, wantErr: true},
 		{name: "invalid frame : read the rest", args: args{b: []byte{}}, wantN: 0, wantErr: true},
-		{name: "normal frame", args: args{b: []byte{BeginMsg, 2, 100, 200, 98}}, wantN: 2, wantErr: false},
+		{name: "normal frame", args: args{b: []byte{Marker, 2, 100, 200, 98}}, wantN: 2, wantErr: false},
 	}
 	c := DebugSerialPort()
 
