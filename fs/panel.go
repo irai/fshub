@@ -135,10 +135,11 @@ func NewPanel(h *FlightSimulator, comm *comms.Serial) (panel *Panel, err error) 
 			return p, nil
 
 		case "KeyboardPanel":
-			p := NewTestPanel(h)
+			p := NewKeyboardPanel(h)
 			p.comm = comm
 			p.Flags = msg.Flags()
 			comm.TxLogDebug(0)
+			comm.TxLogKeyboard(0)
 			return p, nil
 
 		default:

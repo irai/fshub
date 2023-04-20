@@ -10,3 +10,8 @@ func NewTestPanel(fs *FlightSimulator) *Panel {
 	}
 	return h
 }
+
+func NewKeyboardPanel(fs *FlightSimulator) *Panel {
+	h := &Panel{Name: "KeyboardPanel", fs: fs}
+	return h
+}

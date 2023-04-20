@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/irai/fshub/comms"
+	"golang.org/x/exp/slog"
 )
 
 // directional emulates a directional control via the keyboard.
@@ -43,28 +44,26 @@ func (h *directional) getDirection(value int) (diff int, changed bool) {
 // and increase and decrease
 func (h *directional) sendKeys(k *Keyboard, value int) (err error) {
 	if value == 0 {
-		// if h.value != 0 {
 		now := time.Now()
 		fmt.Println("will delete keys", now)
 		h.value = 0
 		k.Delete(h.increase.Name)
 		k.Delete(h.decrease.Name)
 		fmt.Println("deleted keys time", time.Since(now))
+		k.Push(&resetKeyboardKeys)
 		k.Push(h.min)
-		// }
 		return nil
 	}
 
 	if value == MaxPotValue {
-		// if h.value != MaxPotValue/h.step {
 		now := time.Now()
 		fmt.Println("will delete keys", now)
 		h.value = MaxPotValue / h.step
 		k.Delete(h.increase.Name)
 		k.Delete(h.decrease.Name)
 		fmt.Println("deleted keys time", time.Since(now))
+		k.Push(&resetKeyboardKeys)
 		k.Push(h.max)
-		// }
 		return nil
 	}
 
@@ -76,6 +75,8 @@ func (h *directional) sendKeys(k *Keyboard, value int) (err error) {
 	if changed {
 		k.Delete(h.increase.Name)
 		k.Delete(h.decrease.Name)
+		fmt.Println("changed direction")
+		k.Push(&resetKeyboardKeys)
 	}
 	if diff > 0 {
 		for i := 0; i < diff; i++ {
@@ -166,7 +167,7 @@ func (k *Keyboard) ServeKeys() error {
 		}
 
 		t := append([]byte{byte(comms.KEYSTROKES)}, s.Seq...)
-		// slog.Debug("keyboard: sending keys", slog.String("port", k.serial.Name), slog.String("seq", s.Name), "keys", t)
+		slog.Debug("keyboard: sending keys", slog.String("port", k.serial.Name), slog.String("seq", s.Name), "keys", t)
 		now := time.Now()
 		k.serial.Write(t)
 

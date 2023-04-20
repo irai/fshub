@@ -10,7 +10,8 @@ import (
 type FlightSimulator struct {
 	Keyboard *Keyboard
 	// Simconnect *SimConnect
-	activeCom *comRadioEvent
+	activeCom           *comRadioEvent
+	headingBugDirection int
 }
 
 func NewFlightSimulator() (*FlightSimulator, error) {
@@ -81,10 +82,20 @@ func (h *FlightSimulator) FSSetHeadingBug() error {
 }
 
 func (h *FlightSimulator) FSIncHeadingBug() error {
+	if h.headingBugDirection == -1 {
+		h.Keyboard.Delete(decHeadingBugKeys.Name)
+		h.Keyboard.Push(&resetKeyboardKeys) // force keyboard buffer reset so the needle stop
+	}
+	h.headingBugDirection = 1 // going up
 	return h.Keyboard.Push(&incHeadingBugKeys)
 }
 
 func (h *FlightSimulator) FSDecHeadingBug() error {
+	if h.headingBugDirection == 1 {
+		h.Keyboard.Delete(incHeadingBugKeys.Name)
+		h.Keyboard.Push(&resetKeyboardKeys) // force keyboard buffer reset so the needle stop
+	}
+	h.headingBugDirection = -1 // going down
 	return h.Keyboard.Push(&decHeadingBugKeys)
 }
 
@@ -97,17 +108,14 @@ func (h *FlightSimulator) FSIncAltitude() error {
 }
 
 func (h *FlightSimulator) FSFlapsFull() error {
-	// var keys = []byte{KEY_F8}
 	return h.Keyboard.Push(&flapsFullKeys)
 }
 
 func (h *FlightSimulator) FSFlaps10() error {
-	// var keys = []byte{KEY_LEFT_ALT, 'f'} // not available - set custom key in FS - Flaps 1
 	return h.Keyboard.Push(&flaps10Keys)
 }
 
 func (h *FlightSimulator) FSFlaps20() error {
-	// var keys = []byte{KEY_LEFT_ALT, 'g'} // not available - set custom key in FS - Flaps 2
 	return h.Keyboard.Push(&flaps20Keys)
 }
 

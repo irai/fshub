@@ -81,9 +81,10 @@ const (
 	FS_KEYPAD_PERIOD   = (70 | 0x80)
 )
 
+const ResetKeyboardCmd = 0xAB // magic value to reset keyboard buffer
+
 var (
-	// masterOnKeys     = KeySequence{Name: "", Seq: []byte{KEY_RIGHT_CTRL, 'M'}} // custom Key
-	// masterOffKeys    = KeySequence{Name: "", Seq: []byte{KEY_RIGHT_ALT, 'M'}}  // custom Key
+	resetKeyboardKeys = KeySequence{Name: "reset keyboard", Seq: []byte{ResetKeyboardCmd}} // magic sequence to reset buffer queue
 	// masterBatteryKeys    = KeySequence{Name: "master switch", Seq: []byte{KEY_LEFT_ALT, 'b'}}
 	// masterKeys       = KeySequence{Name: "master keys", Seq: []byte{'M'}}
 	masterOnKeys  = KeySequence{Name: "master on", Seq: []byte{FS_KEY_RIGHT_CTRL, 'b'}} // custom Key
