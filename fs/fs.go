@@ -12,6 +12,11 @@ type FlightSimulator struct {
 	// Simconnect *SimConnect
 	activeCom           *comRadioEvent
 	headingBugDirection int
+	autoPilotOn         bool
+	apHeadingOn         bool
+	apAltitudeOn        bool
+	apApproachOn        bool
+	apFlightDirector    bool
 }
 
 func NewFlightSimulator() (*FlightSimulator, error) {
@@ -275,4 +280,28 @@ func (h *FlightSimulator) FSElevatorTrimUp() error {
 }
 func (h *FlightSimulator) ElevatorTrimDown() error {
 	return h.Keyboard.Push(&trimDown)
+}
+func (h *FlightSimulator) FSAutoPilotToggle() error {
+	if h.autoPilotOn {
+		h.autoPilotOn = false
+		return h.Keyboard.Push(&autoPilotOffKeys)
+	}
+	h.autoPilotOn = true
+	return h.Keyboard.Push(&autoPilotOnKeys)
+}
+func (h *FlightSimulator) FSAPHeadingHoldToggle() error {
+	if h.apHeadingOn {
+		h.apHeadingOn = false
+		return h.Keyboard.Push(&autoPilotHdgOffKeys)
+	}
+	h.apHeadingOn = true
+	return h.Keyboard.Push(&autoPilotHdgOnKeys)
+}
+func (h *FlightSimulator) FSAPAltitudeHoldToggle() error {
+	if h.apAltitudeOn {
+		h.apAltitudeOn = false
+		return h.Keyboard.Push(&autoPilotAltOffKeys)
+	}
+	h.apAltitudeOn = true
+	return h.Keyboard.Push(&autoPilotAltOnKeys)
 }
