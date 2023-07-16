@@ -1,6 +1,6 @@
 package fs
 
-func NewFlapsPanel(fs *FlightSimulator) *Panel {
+func NewFlapsPanel(fs FlightSimulatorInterface) *Panel {
 	h := &Panel{Name: "FlapsPanel", fs: fs}
 	h.pots = []Potentiometer{}
 	h.switches = []Switch{

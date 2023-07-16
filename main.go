@@ -2,15 +2,17 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"time"
 
 	"github.com/irai/fshub/comms"
 	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/lan"
 	"golang.org/x/exp/slog"
 )
 
-func accept(h *fs.FlightSimulator, dev string) error {
+func accept(h *fs.FlightSimulatorKeyboard, dev string) error {
 	for {
 		comm, err := comms.OpenSerialPort(dev)
 		if err != nil {
@@ -56,6 +58,34 @@ func main() {
 	go accept(h, "/dev/ttyS0")
 	// go reader(h, "/dev/ttyAMA0")
 
+	if false { // disabled for now
+		go tcpHandler(h)
+	}
+
 	time.Sleep(time.Hour * 24 * 365)
 
+}
+
+func tcpHandler(h *fs.FlightSimulatorKeyboard) error {
+	ln, err := lan.Listen(":8080")
+	if err != nil {
+		return err
+	}
+	for {
+		conn, err := ln.Accept()
+		if err != nil {
+			slog.Error("error accepting connection", "error", err)
+			continue
+		}
+
+		go func(h *lan.TCPMessenger) {
+			b := make([]byte, 1024)
+			n, err := conn.Read(b)
+			if err != nil {
+				slog.Error("error reading message", "error", err)
+				return
+			}
+			fmt.Println("got message", b[:n])
+		}(conn)
+	}
 }

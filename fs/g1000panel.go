@@ -6,7 +6,7 @@ import (
 
 var ErrPanelDescriptor = errors.New("missing or invalid panel descriptor")
 
-func NewG1000(fs *FlightSimulator) *Panel {
+func NewG1000(fs FlightSimulatorInterface) *Panel {
 	h := &Panel{Name: "G1000", fs: fs}
 	h.switches = []Switch{
 		{Pin: 1, Name: "com 1/2 toggle", Value: 0, On: fs.FSCom1Com2Toggle, Off: NoAction},

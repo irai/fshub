@@ -55,7 +55,7 @@ func (h *Rotary) Change(value int) error {
 type Panel struct {
 	Name     string
 	Flags    byte
-	fs       *FlightSimulator
+	fs       FlightSimulatorInterface
 	comm     *comms.Serial
 	switches []Switch
 	pots     []Potentiometer
@@ -91,7 +91,7 @@ func (h *Panel) ProcessRotary(pin int, value int) error {
 	return ErrPinNotMapped
 }
 
-func NewPanel(h *FlightSimulator, comm *comms.Serial) (panel *Panel, err error) {
+func NewPanel(h *FlightSimulatorKeyboard, comm *comms.Serial) (panel *Panel, err error) {
 	var buffer [128]byte
 	for i := 0; i < 128; i++ {
 		comm.Write([]byte{comms.PANEL})

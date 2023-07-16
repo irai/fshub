@@ -1,6 +1,6 @@
 package fs
 
-func NewLightsPanel(fs *FlightSimulator) *Panel {
+func NewLightsPanel(fs FlightSimulatorInterface) *Panel {
 	h := &Panel{Name: "LightsPanel", fs: fs}
 	h.pots = []Potentiometer{
 		{Pin: 57, Name: "throttle", Max: fs.FSSetThrotleMax, Min: fs.FSSetThrotleMin, Set: fs.FSSetThrotle, value: 0, Step: PotStandardResolution},
