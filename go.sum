@@ -1,4 +1,6 @@
 github.com/google/go-cmp v0.5.8/go.mod h1:17dUlkBOakJ0+DkrSSNjCkIjxS6bF9zb3elmeNGIjoY=
+github.com/grumpypixel/msfs2020-simconnect-go v0.4.0 h1:4Mo2G9U96Ra7Sbusmaj38DvRb3q7kMb3rRDSs1XZ1eg=
+github.com/grumpypixel/msfs2020-simconnect-go v0.4.0/go.mod h1:4B1CTQkDGIEnWZpANnTNGcsb3/oBq02EtQGOJDzk6vY=
 github.com/tarm/serial v0.0.0-20180830185346-98f6abe2eb07 h1:UyzmZLoiDWMRywV4DUYb9Fbt8uiOSooupjTq10vpvnU=
 github.com/tarm/serial v0.0.0-20180830185346-98f6abe2eb07/go.mod h1:kDXzergiv9cbyO7IOYJZWg1U88JhDg3PB6klq9Hg2pA=
 github.com/yuin/goldmark v1.4.13/go.mod h1:6yULJ656Px+3vBD8DxQVa3kxgyrAnzto9xy5taEt/CY=
