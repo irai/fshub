@@ -89,20 +89,20 @@ func (h *FlightSimulatorKeyboard) FSSetHeadingBug() error {
 
 func (h *FlightSimulatorKeyboard) FSIncHeadingBug() error {
 	if h.headingBugDirection == -1 {
-		h.Keyboard.Delete(decHeadingBugKeys.Name)
+		h.Keyboard.Delete(DecHeadingBugKeys.Name)
 		h.Keyboard.Push(&resetKeyboardKeys) // force keyboard buffer reset so the needle stop
 	}
 	h.headingBugDirection = 1 // going up
-	return h.Keyboard.Push(&incHeadingBugKeys)
+	return h.Keyboard.Push(&IncHeadingBugKeys)
 }
 
 func (h *FlightSimulatorKeyboard) FSDecHeadingBug() error {
 	if h.headingBugDirection == 1 {
-		h.Keyboard.Delete(incHeadingBugKeys.Name)
+		h.Keyboard.Delete(IncHeadingBugKeys.Name)
 		h.Keyboard.Push(&resetKeyboardKeys) // force keyboard buffer reset so the needle stop
 	}
 	h.headingBugDirection = -1 // going down
-	return h.Keyboard.Push(&decHeadingBugKeys)
+	return h.Keyboard.Push(&DecHeadingBugKeys)
 }
 
 func (h *FlightSimulatorKeyboard) FSDecAltitude() error {

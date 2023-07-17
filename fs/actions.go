@@ -174,11 +174,12 @@ var (
 	com2RadioFractDec = KeySequence{Name: "com2 fract freq decrement", Seq: []byte{FS_KEY_RIGHT_ALT, ';'}}  // custom key
 	increaseAltKeys   = KeySequence{Name: "altitute increase", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_PAGE_UP}}
 	decreaseAltKeys   = KeySequence{Name: "altitude decrease", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_PAGE_DOWN}}
-	incHeadingBugKeys = KeySequence{Name: "heading bug increase", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_INSERT}}
-	decHeadingBugKeys = KeySequence{Name: "heading bug decrease", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_DELETE}}
+	SetHeadingBugKeys = KeySequence{Name: "heading bug increase", Seq: []byte{}}
+	IncHeadingBugKeys = KeySequence{Name: "heading bug increase", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_INSERT}}
+	DecHeadingBugKeys = KeySequence{Name: "heading bug decrease", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_DELETE}}
 
 	autoPilotOnKeys             = KeySequence{Name: "auto pilot on", Seq: []byte{FS_KEY_LEFT_ALT, 'z'}}
-	autoPilotOffKeys            = KeySequence{Name: "heading bug decrease", Seq: []byte{FS_KEY_LEFT_SHIFT, FS_KEY_LEFT_ALT, 'z'}}
+	autoPilotOffKeys            = KeySequence{Name: "auto pilot off", Seq: []byte{FS_KEY_LEFT_SHIFT, FS_KEY_LEFT_ALT, 'z'}}
 	autoPilotHdgOnKeys          = KeySequence{Name: "ap heading hold on", Seq: []byte{FS_KEY_RIGHT_CTRL, 'z'}}  // custom key
 	autoPilotHdgOffKeys         = KeySequence{Name: "ap heading hold off", Seq: []byte{FS_KEY_RIGHT_ALT, 'z'}}  // custom key
 	autoPilotAltOnKeys          = KeySequence{Name: "ap altitude hold on", Seq: []byte{FS_KEY_RIGHT_CTRL, 'x'}} // custom key
