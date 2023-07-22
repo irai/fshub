@@ -1,4 +1,4 @@
-package fs
+package fs2020
 
 import (
 	"container/list"
@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/irai/fshub/comms"
+	"github.com/irai/fshub/fs"
 	"golang.org/x/exp/slog"
 )
 
@@ -55,10 +56,10 @@ func (h *directional) sendKeys(k *Keyboard, value int) (err error) {
 		return nil
 	}
 
-	if value == MaxPotValue {
+	if value == fs.MaxPotValue {
 		now := time.Now()
 		fmt.Println("will delete keys", now)
-		h.value = MaxPotValue / h.step
+		h.value = fs.MaxPotValue / h.step
 		k.Delete(h.increase.Name)
 		k.Delete(h.decrease.Name)
 		fmt.Println("deleted keys time", time.Since(now))
@@ -108,9 +109,9 @@ func NewKeyboard(f *comms.Serial) *Keyboard {
 	}
 
 	// TODO: step is aircraft dependent
-	k.throttle = directional{step: (MaxPotValue + 1) / 100, increase: &throtleIncreaseKeys, decrease: &throtleDecreaseKeys, max: &throtleMaxKeys, min: &throtleCutKeys}
-	k.mixture = directional{step: (MaxPotValue + 1) / 64, increase: &mixtureIncreaseKeys, decrease: &mixtureDecreaseKeys, max: &mixtureRichKeys, min: &mixtureLeanKeys}
-	k.propeller = directional{step: (MaxPotValue + 1) / 64, increase: &propellerIncreaseKeys, decrease: &propellerDecreaseKeys, max: &propellerHighKeys, min: &propellerLowKeys}
+	k.throttle = directional{step: (fs.MaxPotValue + 1) / 100, increase: &throtleIncreaseKeys, decrease: &throtleDecreaseKeys, max: &throtleMaxKeys, min: &throtleCutKeys}
+	k.mixture = directional{step: (fs.MaxPotValue + 1) / 64, increase: &mixtureIncreaseKeys, decrease: &mixtureDecreaseKeys, max: &mixtureRichKeys, min: &mixtureLeanKeys}
+	k.propeller = directional{step: (fs.MaxPotValue + 1) / 64, increase: &propellerIncreaseKeys, decrease: &propellerDecreaseKeys, max: &propellerHighKeys, min: &propellerLowKeys}
 
 	return k
 

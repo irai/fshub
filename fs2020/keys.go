@@ -1,4 +1,6 @@
-package fs
+package fs2020
+
+import "github.com/irai/fshub/fs"
 
 type KeySequence struct {
 	Name string
@@ -84,17 +86,17 @@ const (
 const ResetKeyboardCmd = 0xAB // magic value to reset keyboard buffer
 
 var (
-	resetKeyboardKeys = KeySequence{Name: "reset keyboard", Seq: []byte{ResetKeyboardCmd}} // magic sequence to reset buffer queue
+	resetKeyboardKeys = KeySequence{Name: fs.NameResetKeyboard, Seq: []byte{ResetKeyboardCmd}} // magic sequence to reset buffer queue
 	// masterBatteryKeys    = KeySequence{Name: "master switch", Seq: []byte{KEY_LEFT_ALT, 'b'}}
 	// masterKeys       = KeySequence{Name: "master keys", Seq: []byte{'M'}}
-	masterOnKeys  = KeySequence{Name: "master on", Seq: []byte{FS_KEY_RIGHT_CTRL, 'b'}} // custom Key
-	masterOffKeys = KeySequence{Name: "master off", Seq: []byte{FS_KEY_RIGHT_ALT, 'b'}} // custom Key
+	masterOnKeys  = KeySequence{Name: fs.NameMasterOn, Seq: []byte{FS_KEY_RIGHT_CTRL, 'b'}} // custom Key
+	masterOffKeys = KeySequence{Name: fs.NameMasterOff, Seq: []byte{FS_KEY_RIGHT_ALT, 'b'}} // custom Key
 	// alternatorKeys    = KeySequence{Name: "master alternator on", Seq: []byte{KEY_LEFT_ALT, 'a'}}
-	alternatorOnKeys  = KeySequence{Name: "master and alternator on", Seq: []byte{FS_KEY_RIGHT_CTRL, 'a'}} // custom
-	alternatorOffKeys = KeySequence{Name: "master and alternator off", Seq: []byte{FS_KEY_RIGHT_ALT, 'a'}} // custom
-	avionics          = KeySequence{Name: "avionics switch", Seq: []byte{FS_KEY_PAGE_UP}}
-	avionicsOnKeys    = KeySequence{Name: "avionics on", Seq: []byte{FS_KEY_RIGHT_CTRL, FS_KEY_PAGE_UP}} // custom Key
-	avionicsOffKeys   = KeySequence{Name: "avionics off", Seq: []byte{FS_KEY_RIGHT_ALT, FS_KEY_PAGE_UP}} // custom Key
+	alternatorOnKeys  = KeySequence{Name: fs.NameMasterAndAlternatorOn, Seq: []byte{FS_KEY_RIGHT_CTRL, 'a'}} // custom
+	alternatorOffKeys = KeySequence{Name: fs.NameMasterAndAlternatorOff, Seq: []byte{FS_KEY_RIGHT_ALT, 'a'}} // custom
+	avionics          = KeySequence{Name: fs.NameAvionicsSwitch, Seq: []byte{FS_KEY_PAGE_UP}}
+	avionicsOnKeys    = KeySequence{Name: fs.NameAvionicsOn, Seq: []byte{FS_KEY_RIGHT_CTRL, FS_KEY_PAGE_UP}} // custom Key
+	avionicsOffKeys   = KeySequence{Name: fs.NameAvionicsOff, Seq: []byte{FS_KEY_RIGHT_ALT, FS_KEY_PAGE_UP}} // custom Key
 	atcToggleKeys     = KeySequence{Name: "atc toggle", Seq: []byte{FS_KEY_SCROLL_LOCK, FS_KEY_HOME}}
 	gearDownKeys      = KeySequence{Name: "gear down", Seq: []byte{FS_KEY_LEFT_CTRL, 'g'}}
 	gearUpKeys        = KeySequence{Name: "gear up", Seq: []byte{FS_KEY_RIGHT_ALT, 'g'}}
@@ -174,9 +176,9 @@ var (
 	com2RadioFractDec = KeySequence{Name: "com2 fract freq decrement", Seq: []byte{FS_KEY_RIGHT_ALT, ';'}}  // custom key
 	increaseAltKeys   = KeySequence{Name: "altitute increase", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_PAGE_UP}}
 	decreaseAltKeys   = KeySequence{Name: "altitude decrease", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_PAGE_DOWN}}
-	SetHeadingBugKeys = KeySequence{Name: "heading bug increase", Seq: []byte{}}
-	IncHeadingBugKeys = KeySequence{Name: "heading bug increase", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_INSERT}}
-	DecHeadingBugKeys = KeySequence{Name: "heading bug decrease", Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_DELETE}}
+	SetHeadingBugKeys = KeySequence{Name: fs.NameSetHeadingBug, Seq: []byte{}}
+	IncHeadingBugKeys = KeySequence{Name: fs.NameIncHeadingBug, Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_INSERT}}
+	DecHeadingBugKeys = KeySequence{Name: fs.NameDecHeadingBug, Seq: []byte{FS_KEY_LEFT_CTRL, FS_KEY_DELETE}}
 
 	autoPilotOnKeys             = KeySequence{Name: "auto pilot on", Seq: []byte{FS_KEY_LEFT_ALT, 'z'}}
 	autoPilotOffKeys            = KeySequence{Name: "auto pilot off", Seq: []byte{FS_KEY_LEFT_SHIFT, FS_KEY_LEFT_ALT, 'z'}}

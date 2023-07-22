@@ -1,13 +1,28 @@
-package fs
+package fs2020
 
 import (
 	"fmt"
 
 	"github.com/irai/fshub/comms"
+	"github.com/irai/fshub/fs"
 	"golang.org/x/exp/slog"
 )
 
-var _ FlightSimulatorInterface = &FlightSimulatorKeyboard{}
+type comRadioEvent struct {
+	Radio    string
+	swap     *KeySequence
+	wholeInc *KeySequence
+	wholeDec *KeySequence
+	fractInc *KeySequence
+	fractDec *KeySequence
+}
+
+var (
+	com1Active = comRadioEvent{Radio: "com1", swap: &com1RadioSwap, wholeInc: &com1RadioWholeInc, wholeDec: &com1RadioWholeDec, fractInc: &com1RadioFractInc, fractDec: &com1RadioFractDec}
+	com2Active = comRadioEvent{Radio: "com2", swap: &com2RadioSwap, wholeInc: &com2RadioWholeInc, wholeDec: &com2RadioWholeDec, fractInc: &com2RadioFractInc, fractDec: &com2RadioFractDec}
+)
+
+var _ fs.FlightSimulatorInterface = &FlightSimulatorKeyboard{}
 
 type FlightSimulatorKeyboard struct {
 	Keyboard            *Keyboard
@@ -20,7 +35,7 @@ type FlightSimulatorKeyboard struct {
 	// apFlightDirector    bool
 }
 
-func NewFlightSimulator() (*FlightSimulatorKeyboard, error) {
+func NewFlightSimulatorKeyboard() (*FlightSimulatorKeyboard, error) {
 	h := &FlightSimulatorKeyboard{activeCom: &com1Active}
 	h.Keyboard = h.AttachKeyboard(comms.DebugSerialPort())
 	return h, nil
@@ -241,7 +256,7 @@ func (h *FlightSimulatorKeyboard) FSAtcOff() error {
 }
 
 func (h *FlightSimulatorKeyboard) FSSetThrotleMax() error {
-	return h.Keyboard.throttle.sendKeys(h.Keyboard, MaxPotValue)
+	return h.Keyboard.throttle.sendKeys(h.Keyboard, fs.MaxPotValue)
 }
 
 func (h *FlightSimulatorKeyboard) FSSetThrotleMin() error {
@@ -253,7 +268,7 @@ func (h *FlightSimulatorKeyboard) FSSetThrotle(value int) (err error) {
 }
 
 func (h *FlightSimulatorKeyboard) FSSetMixtureMax() error {
-	return h.Keyboard.mixture.sendKeys(h.Keyboard, MaxPotValue)
+	return h.Keyboard.mixture.sendKeys(h.Keyboard, fs.MaxPotValue)
 }
 
 func (h *FlightSimulatorKeyboard) FSSetMixtureMin() error {
@@ -265,7 +280,7 @@ func (h *FlightSimulatorKeyboard) FSSetMixture(value int) error {
 }
 
 func (h *FlightSimulatorKeyboard) FSSetPropellerPitchMax() error {
-	return h.Keyboard.propeller.sendKeys(h.Keyboard, MaxPotValue)
+	return h.Keyboard.propeller.sendKeys(h.Keyboard, fs.MaxPotValue)
 }
 
 func (h *FlightSimulatorKeyboard) FSSetPropellerPitchMin() error {

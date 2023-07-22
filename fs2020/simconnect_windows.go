@@ -1,4 +1,4 @@
-package simconnect
+package fs2020
 
 import (
 	"fmt"
