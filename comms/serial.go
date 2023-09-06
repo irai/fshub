@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tarm/serial"
+	"go.bug.st/serial"
 	"golang.org/x/exp/slog"
 )
 
@@ -61,15 +61,15 @@ var crc8Table = MakeTable(0x07)
 func OpenSerialPort(name string) (comm *Serial, err error) {
 	comm = &Serial{Name: name, buffer: make([]byte, 0, 1024)}
 
-	config := &serial.Config{
-		Name: name,
+	config := &serial.Mode{
 		// Baud: 115200,
-		Baud: 9600, // must be the same as the Arduino
+		BaudRate: 9600, // must be the same as the Arduino
 		// ReadTimeout: 1,
-		Size: 8,
+		DataBits: 8,
+		StopBits: serial.OneStopBit,
 	}
 
-	if comm.Port, err = serial.OpenPort(config); err != nil {
+	if comm.Port, err = serial.Open(name, config); err != nil {
 		return nil, err
 	}
 
