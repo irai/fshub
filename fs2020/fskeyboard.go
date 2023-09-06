@@ -3,9 +3,10 @@ package fs2020
 import (
 	"fmt"
 
+	"log/slog"
+
 	"github.com/irai/fshub/comms"
 	"github.com/irai/fshub/fs"
-	"golang.org/x/exp/slog"
 )
 
 type comRadioEvent struct {

@@ -6,12 +6,13 @@ import (
 	"os"
 	"time"
 
+	"log/slog"
+
 	"github.com/irai/fshub/comms"
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/fs2020"
 	"github.com/irai/fshub/lan"
 	"go.bug.st/serial/enumerator"
-	"golang.org/x/exp/slog"
 )
 
 type port struct {
@@ -109,8 +110,9 @@ func listenSerial() {
 }
 
 func main() {
-	log := slog.HandlerOptions{Level: programLevel}.NewTextHandler(os.Stderr)
-	slog.SetDefault(slog.New(log))
+	// log := slog.HandlerOptions{Level: programLevel}.NewTextHandler(os.Stderr)
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: programLevel}))
+	slog.SetDefault(log)
 	programLevel.Set(slog.LevelDebug)
 
 	defaultHandler, _ = fs2020.NewFlightSimulatorKeyboard()

@@ -9,10 +9,11 @@ import (
 	"syscall"
 	"time"
 
+	"log/slog"
+
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/fs2020"
 	"github.com/irai/fshub/lan"
-	"golang.org/x/exp/slog"
 )
 
 func fshubReadWriter(conn *lan.TCPMessenger, fs2020Proxy *fs2020.FlightSimulatorSimconnect) {

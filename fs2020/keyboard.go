@@ -6,9 +6,10 @@ import (
 	"sync"
 	"time"
 
+	"log/slog"
+
 	"github.com/irai/fshub/comms"
 	"github.com/irai/fshub/fs"
-	"golang.org/x/exp/slog"
 )
 
 // directional emulates a directional control via the keyboard.

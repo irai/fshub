@@ -8,8 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"log/slog"
+
 	"go.bug.st/serial"
-	"golang.org/x/exp/slog"
 )
 
 var ErrMsgTooShort error = errors.New("message too short")

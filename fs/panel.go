@@ -5,8 +5,9 @@ import (
 	"fmt"
 	"io"
 
+	"log/slog"
+
 	"github.com/irai/fshub/comms"
-	"golang.org/x/exp/slog"
 )
 
 const ON = comms.LOW

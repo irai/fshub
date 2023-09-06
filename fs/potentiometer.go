@@ -1,6 +1,6 @@
 package fs
 
-import "golang.org/x/exp/slog"
+import "log/slog"
 
 const MaxPotValue = 1023                              // 10 bits
 const PotStandardResolution = (MaxPotValue + 1) / 128 // +-8 seems to filter out usb related pot fluctuations
