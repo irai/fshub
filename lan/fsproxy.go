@@ -12,6 +12,10 @@ func NewFlightSimulatorProxy(conn *TCPMessenger) *FlightSimulatorProxy {
 	return &FlightSimulatorProxy{conn: conn}
 }
 
+func (f *FlightSimulatorProxy) Close() error {
+	return nil
+}
+
 func (f *FlightSimulatorProxy) sendGeneric(s string) error {
 	msg := make(map[string]interface{})
 	msg["type"] = s

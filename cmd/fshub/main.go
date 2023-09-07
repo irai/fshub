@@ -115,9 +115,18 @@ func main() {
 	slog.SetDefault(log)
 	programLevel.Set(slog.LevelDebug)
 
-	defaultHandler, _ = fs2020.NewFlightSimulatorKeyboard()
-	go openKeyboard(defaultHandler, "/dev/ttyS0")
-	fs2020Handler = defaultHandler
+	if false {
+		defaultHandler, _ = fs2020.NewFlightSimulatorKeyboard()
+		go openKeyboard(defaultHandler, "/dev/ttyS0")
+		fs2020Handler = defaultHandler
+	}
+
+	simconnect, err := fs2020.NewFlightSimulatorSimconnect()
+	if err != nil {
+		slog.Error("failed to connect to simconnect", "error", err)
+		os.Exit(-1)
+	}
+	fs2020Handler = simconnect
 
 	slog.Info("starting fshub")
 	// port1 := "dev/ttyACM0"
@@ -139,7 +148,8 @@ func main() {
 	// go accept(port4)
 	// go reader(h, "/dev/ttyAMA0")
 
-	go lanHandler()
+	// go lanHandler()
+	go simconnect.ListenAndServe()
 
 	time.Sleep(time.Hour * 24 * 365)
 

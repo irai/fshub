@@ -1,6 +1,7 @@
 package fs
 
 type FlightSimulatorInterface interface {
+	Close() error
 	FSCom1Com2Toggle() error
 	FSComRadioSwap() error
 	FSComRadioWholeDec() error

@@ -2,6 +2,8 @@ package fs2020
 
 import (
 	"fmt"
+	"log/slog"
+	"time"
 
 	"github.com/irai/fshub/fs"
 )
@@ -12,8 +14,78 @@ type FlightSimulatorSimconnect struct {
 
 var _ fs.FlightSimulatorInterface = &FlightSimulatorSimconnect{}
 
-func NewFlightSimulatorSimconnect(h *SimConnectHandler) *FlightSimulatorSimconnect {
-	return &FlightSimulatorSimconnect{handler: h}
+func NewFlightSimulatorSimconnect() (*FlightSimulatorSimconnect, error) {
+	h := &FlightSimulatorSimconnect{}
+	var err error
+	if h.handler, err = NewSimConnectHandler(); err != nil {
+		return nil, err
+	}
+
+	return h, nil
+}
+
+func (fs *FlightSimulatorSimconnect) Close() error {
+	if fs.handler == nil {
+		return nil
+	}
+	return fs.handler.Close()
+}
+
+func processVars(vars []SimVar) error {
+	type PlanePosition struct {
+		ICAO24    string
+		CallSign  string
+		Latitude  float64
+		Longitude float64
+		Heading   int
+		Altitude  int
+		IAS       int
+	}
+	pos := PlanePosition{}
+	for _, data := range vars {
+		switch data.Name {
+		case "PLANE LONGITUDE":
+			pos.Longitude = data.Value
+		case "PLANE LATITUDE":
+			pos.Latitude = data.Value
+		case "HEADING INDICATOR":
+			pos.Heading = int(data.Value)
+		case "INDICATED ALTITUDE":
+			pos.Altitude = int(data.Value)
+		case "AIRSPEED INDICATED":
+			pos.IAS = int(data.Value)
+		}
+		slog.Info("sending message", "pos", pos)
+	}
+	return nil
+}
+
+func (fs *FlightSimulatorSimconnect) ListenAndServe() {
+	requestDataInterval := time.Millisecond * 2000
+	reqDataTicker := time.NewTicker(requestDataInterval)
+	defer reqDataTicker.Stop()
+
+	// msg receive polling interval
+	// It is important to call GetNextDispatch sufficiently frequently
+	// that the queue of information received from the server is processed.
+	receiveDataInterval := time.Millisecond * 50
+	recvDataTicker := time.NewTicker(receiveDataInterval)
+	defer recvDataTicker.Stop()
+
+	for {
+		select {
+		case <-reqDataTicker.C:
+			fs.handler.RequestDataOnSimObjectType()
+
+		case <-recvDataTicker.C:
+			vars, err := fs.handler.GetNextDispatch()
+			if err != nil {
+				slog.Error("GetNextDispatch error", "error", err)
+				return
+			}
+			processVars(vars)
+		}
+	}
 }
 
 func (fs *FlightSimulatorSimconnect) FSCom1Com2Toggle() error {

@@ -93,12 +93,11 @@ func fs2020ReadWriter(handler *fs2020.SimConnectHandler, conn *lan.TCPMessenger)
 }
 
 func main() {
-	handler, err := fs2020.NewSimConnectHandler()
+	fs2020Proxy, err := fs2020.NewFlightSimulatorSimconnect()
 	if err != nil {
 		panic(err)
 	}
-	defer handler.Close()
-	fs2020Proxy := fs2020.NewFlightSimulatorSimconnect(handler)
+	defer fs2020Proxy.Close()
 
 	conn, err := lan.Connect("172.21.14.184:8080")
 	if err != nil {
