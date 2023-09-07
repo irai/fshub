@@ -1,11 +1,9 @@
 package fs2020
 
 import (
-	"fmt"
 	"log/slog"
 	"time"
 
-	"github.com/grumpypixel/msfs2020-simconnect-go/simconnect"
 	"github.com/irai/fshub/fs"
 )
 
@@ -90,350 +88,341 @@ func (fs *FlightSimulatorSimconnect) ListenAndServe() {
 }
 
 func (fs *FlightSimulatorSimconnect) FSCom1Com2Toggle() error {
-	fmt.Println("FSCom1Com2Toggle called")
+	slog.Info("FSCom1Com2Toggle called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSComRadioSwap() error {
-	fmt.Println("FSComRadioSwap called")
+	slog.Info("FSComRadioSwap called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSComRadioWholeDec() error {
-	fmt.Println("FSComRadioWholeDec called")
+	slog.Info("FSComRadioWholeDec called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSComRadioWholeInc() error {
-	fmt.Println("FSComRadioWholeInc called")
+	slog.Info("FSComRadioWholeInc called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSComRadioFractDec() error {
-	fmt.Println("FSComRadioFractDec called")
+	slog.Info("FSComRadioFractDec called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSComRadioFractInc() error {
-	fmt.Println("FSComRadioFractInc called")
+	slog.Info("FSComRadioFractInc called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSMasterOn() error {
-	fmt.Println("FSMasterOn called")
+	slog.Info("FSMasterOn called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSMasterOff() error {
-	fmt.Println("FSMasterOff called")
+	slog.Info("FSMasterOff called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSAlternatorOn() error {
-	fmt.Println("FSAlternatorOn called")
+	slog.Info("FSAlternatorOn called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSAlternatorOff() error {
-	fmt.Println("FSAlternatorOff called")
+	slog.Info("FSAlternatorOff called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetHeadingBug() error {
-	fmt.Println("FSSetHeadingBug called")
+	slog.Info("FSSetHeadingBug called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSIncHeadingBug() error {
-	fmt.Println("FSIncHeadingBug new called", fs.handler.simEvents[3].DefineID)
-	err := fs.handler.simConnect.TransmitClientEvent(uint32(simconnect.ObjectIDUser), uint32(fs.handler.simEvents[3].DefineID), 0, simconnect.GroupPriorityHighest, simconnect.EventFlagGroupIDIsPriority)
-	if err != nil {
-		slog.Error("error in heading bug", "error", err)
-	}
-	return err
+	slog.Info("FSIncHeadingBug new called")
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["LANDING_LIGHTS_ON"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSDecHeadingBug() error {
-	fmt.Println("FSDecHeadingBug new called", fs.handler.simEvents[3].DefineID)
-
-	err := fs.handler.simConnect.TransmitClientEvent(uint32(simconnect.ObjectIDUser), uint32(fs.handler.simEvents[4].DefineID), 1, simconnect.GroupPriorityHighest, simconnect.EventFlagGroupIDIsPriority)
-	if err != nil {
-		slog.Error("error in heading bug", "error", err)
-	}
-	return nil
+	slog.Info("FSDecHeadingBug new called")
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["LANDING_LIGHTS_OFF"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSDecAltitude() error {
-	fmt.Println("FSDecAltitude called")
+	slog.Info("FSDecAltitude called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSIncAltitude() error {
-	fmt.Println("FSIncAltitude called")
+	slog.Info("FSIncAltitude called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSFlapsFull() error {
-	fmt.Println("FSFlapsFull called")
+	slog.Info("FSFlapsFull called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSFlaps10() error {
-	fmt.Println("FSFlaps10 called")
+	slog.Info("FSFlaps10 called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSFlaps20() error {
-	fmt.Println("FSFlaps20 called")
+	slog.Info("FSFlaps20 called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSFlapsRetract() error {
-	fmt.Println("FSFlapsRetract called")
+	slog.Info("FSFlapsRetract called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSMagsOff() error {
-	fmt.Println("FSMagsOff called")
+	slog.Info("FSMagsOff called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSRightMagON() error {
-	fmt.Println("FSRightMagON called")
+	slog.Info("FSRightMagON called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSLeftMagON() error {
-	fmt.Println("FSLeftMagON called")
+	slog.Info("FSLeftMagON called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSBothMags() error {
-	fmt.Println("FSBothMags called")
+	slog.Info("FSBothMags called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSEngineStart() error {
-	fmt.Println("FSEngineStart called")
+	slog.Info("FSEngineStart called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSParkBrakeToggle() error {
-	fmt.Println("FSParkBrakeToggle called")
+	slog.Info("FSParkBrakeToggle called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSFuelBothTanks() error {
-	fmt.Println("FSFuelBothTanks called")
+	slog.Info("FSFuelBothTanks called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSFuelOff() error {
-	fmt.Println("FSFuelOff called")
+	slog.Info("FSFuelOff called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSFuelOn() error {
-	fmt.Println("FSFuelOn called")
+	slog.Info("FSFuelOn called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSFuelLeftTank() error {
-	fmt.Println("FSFuelLeftTank called")
+	slog.Info("FSFuelLeftTank called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSFuelRightTank() error {
-	fmt.Println("FSFuelRightTank called")
+	slog.Info("FSFuelRightTank called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSStrobeLightOn() error {
-	fmt.Println("FSStrobeLightOn called")
+	slog.Info("FSStrobeLightOn called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSStrobeLightOff() error {
-	fmt.Println("FSStrobeLightOff called")
+	slog.Info("FSStrobeLightOff called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSNavLightOn() error {
-	fmt.Println("FSNavLightOn called")
+	slog.Info("FSNavLightOn called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSNavLightOff() error {
-	fmt.Println("FSNavLightOff called")
+	slog.Info("FSNavLightOff called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSTaxiLightOn() error {
-	fmt.Println("FSTaxiLightOn called")
+	slog.Info("FSTaxiLightOn called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSTaxiLightOff() error {
-	fmt.Println("FSTaxiLightOff called")
+	slog.Info("FSTaxiLightOff called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSLandingLightOn() error {
-	fmt.Println("FSLandingLightOn called")
+	slog.Info("FSLandingLightOn called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSLandingLightOff() error {
-	fmt.Println("FSLandingLightOff called")
+	slog.Info("FSLandingLightOff called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSBeaconLightOn() error {
-	fmt.Println("FSBeaconLightOn called")
+	slog.Info("FSBeaconLightOn called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSBeaconLightOff() error {
-	fmt.Println("FSBeaconLightOff called")
+	slog.Info("FSBeaconLightOff called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSPitotHeatOn() error {
-	fmt.Println("FSPitotHeatOn called")
+	slog.Info("FSPitotHeatOn called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSPitotHeatOff() error {
-	fmt.Println("FSPitotHeatOff called")
+	slog.Info("FSPitotHeatOff called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSFuelPumpOn() error {
-	fmt.Println("FSFuelPumpOn called")
+	slog.Info("FSFuelPumpOn called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSFuelPumpOff() error {
-	fmt.Println("FSFuelPumpOff called")
+	slog.Info("FSFuelPumpOff called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) MasterBatteryOn() error {
-	fmt.Println("MasterBatteryOn called")
+	slog.Info("MasterBatteryOn called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) MasterBatteryOff() error {
-	fmt.Println("MasterBatteryOff called")
+	slog.Info("MasterBatteryOff called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSAvionicsOn() error {
-	fmt.Println("FSAvionicsOn called")
+	slog.Info("FSAvionicsOn called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSAvionicsOff() error {
-	fmt.Println("FSAvionicsOff called")
+	slog.Info("FSAvionicsOff called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSGearUp() error {
-	fmt.Println("FSGearUp called")
+	slog.Info("FSGearUp called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSGearDown() error {
-	fmt.Println("FSGearDown called")
+	slog.Info("FSGearDown called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSCarbyHeatOn() error {
-	fmt.Println("FSCarbyHeatOn called")
+	slog.Info("FSCarbyHeatOn called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSCarbyHeatOff() error {
-	fmt.Println("FSCarbyHeatOff called")
+	slog.Info("FSCarbyHeatOff called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSAtcOn() error {
-	fmt.Println("FSAtcOn called")
+	slog.Info("FSAtcOn called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSAtcOff() error {
-	fmt.Println("FSAtcOff called")
+	slog.Info("FSAtcOff called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetThrotleMax() error {
-	fmt.Println("FSSetThrotleMax called")
+	slog.Info("FSSetThrotleMax called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetThrotleMin() error {
-	fmt.Println("FSSetThrotleMin called")
+	slog.Info("FSSetThrotleMin called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetThrotle(value int) error {
-	fmt.Println("FSSetThrotle called with value: ", value)
+	slog.Info("FSSetThrotle called with value: ", value)
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetMixtureMax() error {
-	fmt.Println("FSSetMixtureMax called")
+	slog.Info("FSSetMixtureMax called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetMixtureMin() error {
-	fmt.Println("FSSetMixtureMin called")
+	slog.Info("FSSetMixtureMin called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetMixture(value int) error {
-	fmt.Println("FSSetMixture called with value: ", value)
+	slog.Info("FSSetMixture called with value: ", value)
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetPropellerPitchMax() error {
-	fmt.Println("FSSetPropellerPitchMax called")
+	slog.Info("FSSetPropellerPitchMax called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetPropellerPitchMin() error {
-	fmt.Println("FSSetPropellerPitchMin called")
+	slog.Info("FSSetPropellerPitchMin called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetPropellerPitch(value int) error {
-	fmt.Println("FSSetPropellerPitch called with value: ", value)
+	slog.Info("FSSetPropellerPitch called with value: ", value)
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSElevatorTrimUp() error {
-	fmt.Println("FSElevatorTrimUp called")
+	slog.Info("FSElevatorTrimUp called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) ElevatorTrimDown() error {
-	fmt.Println("ElevatorTrimDown called")
+	slog.Info("ElevatorTrimDown called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSAutoPilotToggle() error {
-	fmt.Println("FSAutoPilotToggle called")
+	slog.Info("FSAutoPilotToggle called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSAPHeadingHoldToggle() error {
-	fmt.Println("FSAPHeadingHoldToggle called")
+	slog.Info("FSAPHeadingHoldToggle called")
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSAPAltitudeHoldToggle() error {
-	fmt.Println("FSAPAltitudeHoldToggle called")
+	slog.Info("FSAPAltitudeHoldToggle called")
 	return nil
 }

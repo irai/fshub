@@ -2,6 +2,7 @@ package fs2020
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 
 	"github.com/grumpypixel/msfs2020-simconnect-go/simconnect"
@@ -14,6 +15,11 @@ type SimVar struct {
 	Value    float64
 }
 
+type SimEvent struct {
+	DefineID simconnect.DWord
+	Name     string
+}
+
 type SimObjectValue struct {
 	simconnect.RecvSimObjectDataByType
 	Value float64
@@ -22,7 +28,7 @@ type SimObjectValue struct {
 type SimConnectHandler struct {
 	simConnect        *simconnect.SimConnect
 	simVars           []*SimVar
-	simEvents         []*SimVar
+	simEvents         map[string]SimEvent
 	notificationGroup simconnect.DWord
 }
 
@@ -66,15 +72,18 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 
 	notificationGroup := simconnect.NewDefineID()
 
-	simEvents := []*SimVar{
-		{Name: "FLAPS_1"},
-		{Name: "FLAPS_DOWN"},
-		{Name: "FLAPS_UP"},
-		{Name: "LANDING_LIGHTS_ON"},
-		{Name: "LANDING_LIGHTS_OFF"},
+	events := []SimEvent{
+		{Name: "LANDING_LIGHTS_ON", DefineID: simconnect.NewDefineID()},
+		{Name: "FLAPS_DOWN", DefineID: simconnect.NewDefineID()},
+		{Name: "FLAPS_UP", DefineID: simconnect.NewDefineID()},
+		{Name: "LANDING_LIGHTS_ON", DefineID: simconnect.NewDefineID()},
+		{Name: "LANDING_LIGHTS_OFF", DefineID: simconnect.NewDefineID()},
 	}
-	for _, event := range simEvents {
-		event.DefineID = simconnect.NewEventID()
+
+	simEvents := make(map[string]SimEvent)
+	for _, event := range events {
+		// event.DefineID = simconnect.NewEventID()
+		simEvents[event.Name] = event
 		simConnect.MapClientEventToSimEvent(event.DefineID, event.Name)
 		simConnect.AddClientEventToNotificationGroup(notificationGroup, event.DefineID, false)
 	}
@@ -98,6 +107,15 @@ func (s *SimConnectHandler) RequestDataOnSimObjectType() {
 		s.simConnect.RequestDataOnSimObjectType(simconnect.NewRequestID(), simVar.DefineID, radius, simObjectType)
 	}
 	s.simConnect.RequestNotificationGroup(s.notificationGroup)
+}
+
+func (s *SimConnectHandler) TransmitClientEvent(simEvent SimEvent, value simconnect.DWord) error {
+	slog.Debug("TransmitClientEvent called", "name", simEvent.Name, "id", simEvent.DefineID)
+	err := s.simConnect.TransmitClientEvent(uint32(simconnect.ObjectIDUser), uint32(simEvent.DefineID), value, simconnect.GroupPriorityHighest, simconnect.EventFlagGroupIDIsPriority)
+	if err != nil {
+		slog.Error("TransmitClientEvent failed", "error", err)
+	}
+	return err
 }
 
 func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
