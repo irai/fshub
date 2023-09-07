@@ -70,9 +70,11 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "FLAPS_1"},
 		{Name: "FLAPS_DOWN"},
 		{Name: "FLAPS_UP"},
+		{Name: "LANDING_LIGHTS_ON"},
+		{Name: "LANDING_LIGHTS_OFF"},
 	}
 	for _, event := range simEvents {
-		event.DefineID = simconnect.NewDefineID()
+		event.DefineID = simconnect.NewEventID()
 		simConnect.MapClientEventToSimEvent(event.DefineID, event.Name)
 		simConnect.AddClientEventToNotificationGroup(notificationGroup, event.DefineID, false)
 	}
@@ -120,8 +122,8 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 		fmt.Println("Disconnected.")
 
 	case simconnect.RecvIDException:
-		recvException := *(*simconnect.RecvException)(ppData)
-		fmt.Println("Something exceptional happened.", recvException.Exception)
+		// recvException := *(*simconnect.RecvException)(ppData)
+		// fmt.Println("Something exceptional happened.", recvException.Exception)
 
 	// case SIMCONNECT_RECV_ID_SIMCONNECT_RECV_ID_SYSTEM_STATE:
 	case simconnect.RecvIDSystemState:

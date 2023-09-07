@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/grumpypixel/msfs2020-simconnect-go/simconnect"
 	"github.com/irai/fshub/fs"
 )
 
@@ -55,7 +56,7 @@ func processVars(vars []SimVar) error {
 		case "AIRSPEED INDICATED":
 			pos.IAS = int(data.Value)
 		}
-		slog.Info("sending message", "pos", pos)
+		// slog.Info("sending message", "pos", pos)
 	}
 	return nil
 }
@@ -144,12 +145,21 @@ func (fs *FlightSimulatorSimconnect) FSSetHeadingBug() error {
 }
 
 func (fs *FlightSimulatorSimconnect) FSIncHeadingBug() error {
-	fmt.Println("FSIncHeadingBug called")
-	return nil
+	fmt.Println("FSIncHeadingBug new called", fs.handler.simEvents[3].DefineID)
+	err := fs.handler.simConnect.TransmitClientEvent(uint32(simconnect.ObjectIDUser), uint32(fs.handler.simEvents[3].DefineID), 0, simconnect.GroupPriorityHighest, simconnect.EventFlagGroupIDIsPriority)
+	if err != nil {
+		slog.Error("error in heading bug", "error", err)
+	}
+	return err
 }
 
 func (fs *FlightSimulatorSimconnect) FSDecHeadingBug() error {
-	fmt.Println("FSDecHeadingBug called")
+	fmt.Println("FSDecHeadingBug new called", fs.handler.simEvents[3].DefineID)
+
+	err := fs.handler.simConnect.TransmitClientEvent(uint32(simconnect.ObjectIDUser), uint32(fs.handler.simEvents[4].DefineID), 1, simconnect.GroupPriorityHighest, simconnect.EventFlagGroupIDIsPriority)
+	if err != nil {
+		slog.Error("error in heading bug", "error", err)
+	}
 	return nil
 }
 
