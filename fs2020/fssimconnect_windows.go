@@ -343,12 +343,12 @@ func (fs *FlightSimulatorSimconnect) FSAvionicsOff() error {
 
 func (fs *FlightSimulatorSimconnect) FSGearUp() error {
 	slog.Info("FSGearUp called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["GEAR_UP"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSGearDown() error {
 	slog.Info("FSGearDown called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["GEAR_DOWN"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSCarbyHeatOn() error {
