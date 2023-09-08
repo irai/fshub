@@ -72,11 +72,9 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	}
 
 	notificationGroup := simconnect.NewDefineID()
+	simEvents := make(map[string]SimEvent)
 
-	events := []SimEvent{
-		{Name: "LANDING_LIGHTS_ON", DefineID: simconnect.NewDefineID()},
-		{Name: "FLAPS_DOWN", DefineID: simconnect.NewDefineID()},
-		{Name: "FLAPS_UP", DefineID: simconnect.NewDefineID()},
+	lightEvents := []SimEvent{
 		{Name: "LANDING_LIGHTS_ON", DefineID: simconnect.NewDefineID()},
 		{Name: "LANDING_LIGHTS_OFF", DefineID: simconnect.NewDefineID()},
 		{Name: "BEACON_LIGHTS_ON", DefineID: simconnect.NewDefineID()},
@@ -89,8 +87,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "TAXI_LIGHTS_OFF", DefineID: simconnect.NewDefineID()},
 	}
 
-	simEvents := make(map[string]SimEvent)
-	for _, event := range events {
+	for _, event := range lightEvents {
 		simEvents[event.Name] = event
 		simConnect.MapClientEventToSimEvent(event.DefineID, event.Name)
 		simConnect.AddClientEventToNotificationGroup(notificationGroup, event.DefineID, false)
@@ -132,9 +129,14 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "FUELSYSTEM_PUMP_ON", DefineID: simconnect.NewDefineID()},
 		{Name: "FUELSYSTEM_PUMP_OFF", DefineID: simconnect.NewDefineID()},
 	}
+	instrumentEvents := []SimEvent{
+		{Name: "HEADING_BUG_DEC", DefineID: simconnect.NewDefineID()},
+		{Name: "HEADING_BUG_INC", DefineID: simconnect.NewDefineID()},
+	}
 
 	allEvents := append(engineEvents, flightControlEvents...)
 	allEvents = append(allEvents, fuelEvents...)
+	allEvents = append(allEvents, instrumentEvents...)
 	for _, event := range allEvents {
 		simEvents[event.Name] = event
 		simConnect.MapClientEventToSimEvent(event.DefineID, event.Name)

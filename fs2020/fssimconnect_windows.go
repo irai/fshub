@@ -140,17 +140,17 @@ func (fs *FlightSimulatorSimconnect) FSAlternatorOff() error {
 
 func (fs *FlightSimulatorSimconnect) FSSetHeadingBug() error {
 	slog.Info("FSSetHeadingBug called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["HEADING_BUG_SET"], 180)
 }
 
 func (fs *FlightSimulatorSimconnect) FSIncHeadingBug() error {
 	slog.Info("FSIncHeadingBug new called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["LANDING_LIGHTS_ON"], 1)
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["HEADING_BUG_INC"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSDecHeadingBug() error {
 	slog.Info("FSDecHeadingBug new called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["LANDING_LIGHTS_OFF"], 1)
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["HEADING_BUG_DEC"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSDecAltitude() error {
@@ -170,12 +170,12 @@ func (fs *FlightSimulatorSimconnect) FSFlapsFull() error {
 
 func (fs *FlightSimulatorSimconnect) FSFlaps10() error {
 	slog.Info("FSFlaps10 called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FLAPS_1"], 0)
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FLAPS_1"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSFlaps20() error {
 	slog.Info("FSFlaps20 called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FLAPS_2"], 0)
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FLAPS_2"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSFlapsRetract() error {
@@ -212,6 +212,7 @@ func (fs *FlightSimulatorSimconnect) FSParkBrakeOn() error {
 	slog.Info("FSParkBrakeOn called")
 	return fs.handler.TransmitClientEvent(fs.handler.simEvents["PARKING_BRAKE_SET"], 1)
 }
+
 func (fs *FlightSimulatorSimconnect) FSParkBrakeOff() error {
 	slog.Info("FSParkBrakeOff called")
 	return fs.handler.TransmitClientEvent(fs.handler.simEvents["PARKING_BRAKE_SET"], 0)
@@ -244,52 +245,52 @@ func (fs *FlightSimulatorSimconnect) FSFuelRightTank() error {
 
 func (fs *FlightSimulatorSimconnect) FSStrobeLightOn() error {
 	slog.Info("FSStrobeLightOn called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["STROBES_ON"], 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSStrobeLightOff() error {
 	slog.Info("FSStrobeLightOff called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["STROBES_OFF"], 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSNavLightOn() error {
 	slog.Info("FSNavLightOn called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["NAV_LIGHTS_ON"], 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSNavLightOff() error {
 	slog.Info("FSNavLightOff called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["NAV_LIGHTS_OFF"], 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSTaxiLightOn() error {
 	slog.Info("FSTaxiLightOn called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["TAXI_LIGHTS_ON"], 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSTaxiLightOff() error {
 	slog.Info("FSTaxiLightOff called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["TAXI_LIGHTS_OFF"], 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSLandingLightOn() error {
 	slog.Info("FSLandingLightOn called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["LANDING_LIGHTS_ON"], 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSLandingLightOff() error {
 	slog.Info("FSLandingLightOff called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["LANDING_LIGHTS_OFF"], 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSBeaconLightOn() error {
 	slog.Info("FSBeaconLightOn called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["BEACON_LIGHTS_ON"], 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSBeaconLightOff() error {
 	slog.Info("FSBeaconLightOff called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["BEACON_LIGHTS_OFF"], 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSPitotHeatOn() error {
