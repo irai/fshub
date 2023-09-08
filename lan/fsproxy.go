@@ -124,8 +124,11 @@ func (f *FlightSimulatorProxy) FSEngineStart() error {
 	return f.sendGeneric("FSEngineStart")
 }
 
-func (f *FlightSimulatorProxy) FSParkBrakeToggle() error {
-	return f.sendGeneric("FSParkBrakeToggle")
+func (f *FlightSimulatorProxy) FSParkBrakeOn() error {
+	return f.sendGeneric("FSParkBrakeOn")
+}
+func (f *FlightSimulatorProxy) FSParkBrakeOff() error {
+	return f.sendGeneric("FSParkBrakeOff")
 }
 
 func (f *FlightSimulatorProxy) FSFuelBothTanks() error {

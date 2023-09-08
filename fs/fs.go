@@ -26,7 +26,8 @@ type FlightSimulatorInterface interface {
 	FSLeftMagON() error
 	FSBothMags() error
 	FSEngineStart() error
-	FSParkBrakeToggle() error
+	FSParkBrakeOn() error
+	FSParkBrakeOff() error
 	FSFuelBothTanks() error
 	FSFuelOff() error
 	FSFuelOn() error

@@ -165,7 +165,10 @@ func (h *FlightSimulatorKeyboard) FSBothMags() error {
 func (h *FlightSimulatorKeyboard) FSEngineStart() error {
 	return h.Keyboard.Push(&magnetoStartKeys)
 }
-func (h *FlightSimulatorKeyboard) FSParkBrakeToggle() error {
+func (h *FlightSimulatorKeyboard) FSParkBrakeOn() error {
+	return h.Keyboard.Push(&parkingBreakKeys)
+}
+func (h *FlightSimulatorKeyboard) FSParkBrakeOff() error {
 	return h.Keyboard.Push(&parkingBreakKeys)
 }
 func (h *FlightSimulatorKeyboard) FSFuelBothTanks() error {

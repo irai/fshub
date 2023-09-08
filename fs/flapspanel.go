@@ -13,7 +13,7 @@ func NewFlapsPanel(fs FlightSimulatorInterface) *Panel {
 		{Pin: 8, Name: "flaps 10%", Value: 0, On: fs.FSFlaps10, Off: NoAction},
 		{Pin: 9, Name: "flaps 20%", Value: 0, On: fs.FSFlaps20, Off: NoAction},
 		{Pin: 10, Name: "flaps full", Value: 0, On: fs.FSFlapsFull, Off: NoAction},
-		{Pin: 11, Name: "park brake toggle", Value: 0, On: fs.FSParkBrakeToggle, Off: fs.FSParkBrakeToggle},
+		{Pin: 11, Name: "park brake toggle", Value: 0, On: fs.FSParkBrakeOn, Off: fs.FSParkBrakeOff},
 		{Pin: 19, Name: "fuel off/on", Value: 0, On: fs.FSFuelOff, Off: fs.FSFuelOn},
 		{Pin: 20, Name: "fuel left tank", Value: 0, On: fs.FSFuelLeftTank, Off: NoAction},
 		{Pin: 21, Name: "fuel right tank", Value: 0, On: fs.FSFuelRightTank, Off: NoAction},

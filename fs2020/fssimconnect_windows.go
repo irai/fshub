@@ -165,22 +165,22 @@ func (fs *FlightSimulatorSimconnect) FSIncAltitude() error {
 
 func (fs *FlightSimulatorSimconnect) FSFlapsFull() error {
 	slog.Info("FSFlapsFull called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FLAPS_DOWN"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSFlaps10() error {
 	slog.Info("FSFlaps10 called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FLAPS_1"], 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSFlaps20() error {
 	slog.Info("FSFlaps20 called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FLAPS_2"], 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSFlapsRetract() error {
 	slog.Info("FSFlapsRetract called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FLAPS_UP"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSMagsOff() error {
@@ -208,34 +208,38 @@ func (fs *FlightSimulatorSimconnect) FSEngineStart() error {
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) FSParkBrakeToggle() error {
-	slog.Info("FSParkBrakeToggle called")
-	return nil
+func (fs *FlightSimulatorSimconnect) FSParkBrakeOn() error {
+	slog.Info("FSParkBrakeOn called")
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["PARKING_BRAKE_SET"], 1)
+}
+func (fs *FlightSimulatorSimconnect) FSParkBrakeOff() error {
+	slog.Info("FSParkBrakeOff called")
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["PARKING_BRAKE_SET"], 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSFuelBothTanks() error {
 	slog.Info("FSFuelBothTanks called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FUEL_SELECTOR_ALL"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSFuelOff() error {
 	slog.Info("FSFuelOff called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FUEL_SELECTOR_OFF"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSFuelOn() error {
 	slog.Info("FSFuelOn called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FUEL_SELECTOR_ALL"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSFuelLeftTank() error {
 	slog.Info("FSFuelLeftTank called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FUEL_SELECTOR_LEFT"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSFuelRightTank() error {
 	slog.Info("FSFuelRightTank called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FUEL_SELECTOR_RIGHT"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSStrobeLightOn() error {
@@ -300,12 +304,12 @@ func (fs *FlightSimulatorSimconnect) FSPitotHeatOff() error {
 
 func (fs *FlightSimulatorSimconnect) FSFuelPumpOn() error {
 	slog.Info("FSFuelPumpOn called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FUELSYSTEM_PUMP_ON"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSFuelPumpOff() error {
 	slog.Info("FSFuelPumpOff called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FUELSYSTEM_PUMP_OFF"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) MasterBatteryOn() error {
@@ -340,12 +344,12 @@ func (fs *FlightSimulatorSimconnect) FSGearDown() error {
 
 func (fs *FlightSimulatorSimconnect) FSCarbyHeatOn() error {
 	slog.Info("FSCarbyHeatOn called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["ANTI_ICE_ON"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSCarbyHeatOff() error {
 	slog.Info("FSCarbyHeatOff called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["ANTI_ICE_OFF"], 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSAtcOn() error {
@@ -361,19 +365,16 @@ func (fs *FlightSimulatorSimconnect) FSAtcOff() error {
 func (fs *FlightSimulatorSimconnect) FSSetThrotleMax() error {
 	slog.Info("FSSetThrotleMax called")
 	return fs.handler.TransmitClientEvent(fs.handler.simEvents["THROTTLE_FULL"], 1)
-	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetThrotleMin() error {
 	slog.Info("FSSetThrotleMin called")
 	return fs.handler.TransmitClientEvent(fs.handler.simEvents["THROTTLE_CUT"], 1)
-	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetThrotle(value int) error {
 	slog.Info("FSSetThrotle called with value: ", value)
 	return fs.handler.TransmitClientEvent(fs.handler.simEvents["AXIS_THROTTLE_SET"], simconnect.DWord(value*(16383/1024)))
-	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetMixtureMax() error {

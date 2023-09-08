@@ -109,13 +109,33 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "AXIS_PROPELLER_SET", DefineID: simconnect.NewDefineID()},
 		{Name: "PROP_PITCH_HI", DefineID: simconnect.NewDefineID()},
 		{Name: "PROP_PITCH_LO", DefineID: simconnect.NewDefineID()},
+		{Name: "ANTI_ICE_ON", DefineID: simconnect.NewDefineID()},
+		{Name: "ANTI_ICE_OFF", DefineID: simconnect.NewDefineID()},
 	}
 	flightControlEvents := []SimEvent{
 		{Name: "ELEV_TRIM_DN", DefineID: simconnect.NewDefineID()},
 		{Name: "ELEV_TRIM_UP", DefineID: simconnect.NewDefineID()},
+		{Name: "FLAPS_1", DefineID: simconnect.NewDefineID()},
+		{Name: "FLAPS_2", DefineID: simconnect.NewDefineID()},
+		{Name: "FLAPS_3", DefineID: simconnect.NewDefineID()},
+		{Name: "FLAPS_DOWN", DefineID: simconnect.NewDefineID()},
+		{Name: "FLAPS_UP", DefineID: simconnect.NewDefineID()},
+		{Name: "GEAR_DOWN", DefineID: simconnect.NewDefineID()},
+		{Name: "GEAR_UP", DefineID: simconnect.NewDefineID()},
+		{Name: "PARKING_BRAKE_SET", DefineID: simconnect.NewDefineID()},
+	}
+	fuelEvents := []SimEvent{
+		{Name: "FUEL_SELECTOR_ALL", DefineID: simconnect.NewDefineID()},
+		{Name: "FUEL_SELECTOR_LEFT", DefineID: simconnect.NewDefineID()},
+		{Name: "FUEL_SELECTOR_RIGHT", DefineID: simconnect.NewDefineID()},
+		{Name: "FUEL_SELECTOR_OFF", DefineID: simconnect.NewDefineID()},
+		{Name: "FUELSYSTEM_PUMP_ON", DefineID: simconnect.NewDefineID()},
+		{Name: "FUELSYSTEM_PUMP_OFF", DefineID: simconnect.NewDefineID()},
 	}
 
-	for _, event := range append(engineEvents, flightControlEvents...) {
+	allEvents := append(engineEvents, flightControlEvents...)
+	allEvents = append(allEvents, fuelEvents...)
+	for _, event := range allEvents {
 		simEvents[event.Name] = event
 		simConnect.MapClientEventToSimEvent(event.DefineID, event.Name)
 	}
