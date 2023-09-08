@@ -32,7 +32,7 @@ func accept(dev string) error {
 
 	panel, err := fs.NewPanel(fs2020Handler, comm)
 	if err != nil {
-		slog.Error("fail to get panel identifier", "error", dev, err)
+		slog.Error("fail to get panel identifier", "dev", dev, "error", err)
 		return err
 	}
 	slog.Info("open panel", "name", panel.Name, "dev", comm.Name)
@@ -59,7 +59,7 @@ func openKeyboard(h *fs2020.FlightSimulatorKeyboard, dev string) error {
 
 		panel, err := fs.NewPanel(h, comm)
 		if err != nil {
-			slog.Error("fail to get panel identifier", "error", dev, err)
+			slog.Error("fail to get panel identifier", "dev", dev, "error", err)
 			comm.Close()
 			continue
 		}

@@ -63,19 +63,19 @@ func (f *FlightSimulatorProxy) FSAlternatorOff() error {
 }
 
 func (f *FlightSimulatorProxy) FSSetHeadingBug() error {
-	return f.sendGeneric(fs.NameSetHeadingBug)
+	return f.sendGeneric("HEADING_BUG_INC")
 }
 
 func (f *FlightSimulatorProxy) FSIncHeadingBug() error {
 	msg := make(map[string]interface{})
-	msg["type"] = fs.NameIncHeadingBug
+	msg["type"] = "HEADING_BUG_INC"
 	msg["value"] = 1
 	return f.conn.Send(msg)
 }
 
 func (f *FlightSimulatorProxy) FSDecHeadingBug() error {
 	msg := make(map[string]interface{})
-	msg["type"] = fs.NameDecHeadingBug
+	msg["type"] = "HEADING_BUG_DEC"
 	msg["value"] = -1
 	return f.conn.Send(msg)
 }

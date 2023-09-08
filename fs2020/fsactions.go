@@ -1,4 +1,4 @@
-package fs
+package fs2020
 
 const (
 	NameResetKeyboard              = "reset keyboard"
