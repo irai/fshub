@@ -368,13 +368,13 @@ func (fs *FlightSimulatorSimconnect) FSAtcOff() error {
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) FSSetThrotleMax() error {
-	slog.Info("FSSetThrotleMax called")
+func (fs *FlightSimulatorSimconnect) FSSetThrottleFull() error {
+	slog.Info("FSSetThrottleFull called")
 	return fs.handler.TransmitClientEvent(fs.handler.simEvents["THROTTLE_FULL"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSSetThrotleMin() error {
-	slog.Info("FSSetThrotleMin called")
+func (fs *FlightSimulatorSimconnect) FSSetThrottleCut() error {
+	slog.Info("FSSetThrottleCut called")
 	return fs.handler.TransmitClientEvent(fs.handler.simEvents["THROTTLE_CUT"], 1)
 }
 
@@ -383,13 +383,13 @@ func (fs *FlightSimulatorSimconnect) FSSetThrotle(value int) error {
 	return fs.handler.TransmitClientEvent(fs.handler.simEvents["AXIS_THROTTLE_SET"], simconnect.DWord(value*(16383/1024)))
 }
 
-func (fs *FlightSimulatorSimconnect) FSSetMixtureMax() error {
-	slog.Info("FSSetMixtureMax called")
+func (fs *FlightSimulatorSimconnect) FSSetMixtureRich() error {
+	slog.Info("FSSetMixtureRich called")
 	return fs.handler.TransmitClientEvent(fs.handler.simEvents["MIXTURE_RICH"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSSetMixtureMin() error {
-	slog.Info("FSSetMixtureMin called")
+func (fs *FlightSimulatorSimconnect) FSSetMixtureLean() error {
+	slog.Info("FSSetMixtureLean called")
 	return fs.handler.TransmitClientEvent(fs.handler.simEvents["MIXTURE_LEAN"], 1)
 }
 

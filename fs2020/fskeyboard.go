@@ -263,11 +263,11 @@ func (h *FlightSimulatorKeyboard) FSAtcOff() error {
 	return h.Keyboard.Push(&atcToggleKeys)
 }
 
-func (h *FlightSimulatorKeyboard) FSSetThrotleMax() error {
+func (h *FlightSimulatorKeyboard) FSSetThrottleFull() error {
 	return h.Keyboard.throttle.sendKeys(h.Keyboard, fs.MaxPotValue)
 }
 
-func (h *FlightSimulatorKeyboard) FSSetThrotleMin() error {
+func (h *FlightSimulatorKeyboard) FSSetThrottleCut() error {
 	return h.Keyboard.throttle.sendKeys(h.Keyboard, 0)
 }
 
@@ -275,11 +275,11 @@ func (h *FlightSimulatorKeyboard) FSSetThrotle(value int) (err error) {
 	return h.Keyboard.throttle.sendKeys(h.Keyboard, value)
 }
 
-func (h *FlightSimulatorKeyboard) FSSetMixtureMax() error {
+func (h *FlightSimulatorKeyboard) FSSetMixtureRich() error {
 	return h.Keyboard.mixture.sendKeys(h.Keyboard, fs.MaxPotValue)
 }
 
-func (h *FlightSimulatorKeyboard) FSSetMixtureMin() error {
+func (h *FlightSimulatorKeyboard) FSSetMixtureLean() error {
 	return h.Keyboard.mixture.sendKeys(h.Keyboard, 0)
 }
 

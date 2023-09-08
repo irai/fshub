@@ -57,11 +57,11 @@ type FlightSimulatorInterface interface {
 	FSCarbyHeatOff() error
 	FSAtcOn() error
 	FSAtcOff() error
-	FSSetThrotleMax() error
-	FSSetThrotleMin() error
+	FSSetThrottleFull() error
+	FSSetThrottleCut() error
 	FSSetThrotle(value int) error
-	FSSetMixtureMax() error
-	FSSetMixtureMin() error
+	FSSetMixtureRich() error
+	FSSetMixtureLean() error
 	FSSetMixture(value int) error
 	FSSetPropellerPitchMax() error
 	FSSetPropellerPitchMin() error

@@ -247,11 +247,11 @@ func (f *FlightSimulatorProxy) FSAtcOff() error {
 	return nil
 }
 
-func (f *FlightSimulatorProxy) FSSetThrotleMax() error {
+func (f *FlightSimulatorProxy) FSSetThrottleFull() error {
 	return nil
 }
 
-func (f *FlightSimulatorProxy) FSSetThrotleMin() error {
+func (f *FlightSimulatorProxy) FSSetThrottleCut() error {
 	return nil
 }
 
@@ -259,11 +259,11 @@ func (f *FlightSimulatorProxy) FSSetThrotle(value int) error {
 	return nil
 }
 
-func (f *FlightSimulatorProxy) FSSetMixtureMax() error {
+func (f *FlightSimulatorProxy) FSSetMixtureRich() error {
 	return nil
 }
 
-func (f *FlightSimulatorProxy) FSSetMixtureMin() error {
+func (f *FlightSimulatorProxy) FSSetMixtureLean() error {
 	return nil
 }
 
