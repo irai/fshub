@@ -375,12 +375,13 @@ func (fs *FlightSimulatorSimconnect) FSSetThrottleFull() error {
 
 func (fs *FlightSimulatorSimconnect) FSSetThrottleCut() error {
 	slog.Info("FSSetThrottleCut called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["THROTTLE_CUT"], 1)
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["THROTTLE_CUT"], 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetThrotle(value int) error {
-	slog.Info("FSSetThrotle called with value: ", value)
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["AXIS_THROTTLE_SET"], simconnect.DWord(value*(16383/1024)))
+	slog.Info("FSSetThrotle called with value: ", "value", value)
+	value = value * (16383 / 1024)
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["THROTTLE_SET"], simconnect.DWord(value))
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetMixtureRich() error {
@@ -394,7 +395,7 @@ func (fs *FlightSimulatorSimconnect) FSSetMixtureLean() error {
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetMixture(value int) error {
-	slog.Info("FSSetMixture called with value: ", value)
+	slog.Info("FSSetMixture called with value: ", "value", value)
 	return fs.handler.TransmitClientEvent(fs.handler.simEvents["MIXTURE_SET"], simconnect.DWord(value*(16383/1024)))
 }
 
@@ -409,7 +410,7 @@ func (fs *FlightSimulatorSimconnect) FSSetPropellerPitchMin() error {
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetPropellerPitch(value int) error {
-	slog.Info("FSSetPropellerPitch called with value: ", value)
+	slog.Info("FSSetPropellerPitch called with value: ", "value", value)
 	return fs.handler.TransmitClientEvent(fs.handler.simEvents["AXIS_PROPELLER_SET"], simconnect.DWord(value*(16383/1024)))
 }
 

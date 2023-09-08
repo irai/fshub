@@ -112,7 +112,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "MIXTURE_SET", DefineID: simconnect.NewDefineID()},
 		{Name: "MIXTURE_LEAN", DefineID: simconnect.NewDefineID()},
 		{Name: "MIXTURE_RICH", DefineID: simconnect.NewDefineID()},
-		{Name: "AXIS_THROTTLE_SET", DefineID: simconnect.NewDefineID()},
+		{Name: "THROTTLE_SET", DefineID: simconnect.NewDefineID()},
 		{Name: "THROTTLE_CUT", DefineID: simconnect.NewDefineID()},
 		{Name: "THROTTLE_FULL", DefineID: simconnect.NewDefineID()},
 		{Name: "AXIS_PROPELLER_SET", DefineID: simconnect.NewDefineID()},
