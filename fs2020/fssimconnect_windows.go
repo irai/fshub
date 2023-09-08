@@ -9,7 +9,10 @@ import (
 )
 
 type FlightSimulatorSimconnect struct {
-	handler *SimConnectHandler
+	handler          *SimConnectHandler
+	autoPilotOn      bool
+	apHeadingHoldOn  bool
+	apAltitudeHoldOn bool
 }
 
 var _ fs.FlightSimulatorInterface = &FlightSimulatorSimconnect{}
@@ -424,17 +427,44 @@ func (fs *FlightSimulatorSimconnect) ElevatorTrimDown() error {
 	return fs.handler.TransmitClientEvent(fs.handler.simEvents["ELEV_TRIM_DN"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSAutoPilotToggle() error {
+func (fs *FlightSimulatorSimconnect) FSAutoPilotOn() error {
+	if fs.autoPilotOn {
+		return fs.FSAutoPilotOff()
+	}
 	slog.Info("FSAutoPilotToggle called")
-	return nil
+	fs.autoPilotOn = true
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["AUTOPILOT_ON"], 0)
+}
+func (fs *FlightSimulatorSimconnect) FSAutoPilotOff() error {
+	slog.Info("FSAutoPilotOff called")
+	fs.autoPilotOn = false
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["AUTOPILOT_OFF"], 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSAPHeadingHoldToggle() error {
+func (fs *FlightSimulatorSimconnect) FSAPHeadingHoldOn() error {
+	if fs.apHeadingHoldOn {
+		return fs.FSAPHeadingHoldOff()
+	}
 	slog.Info("FSAPHeadingHoldToggle called")
-	return nil
+	fs.apHeadingHoldOn = true
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["AP_HDG_HOLD_ON"], 0)
+}
+func (fs *FlightSimulatorSimconnect) FSAPHeadingHoldOff() error {
+	slog.Info("FSAPHeadingHoldToggle called")
+	fs.apHeadingHoldOn = false
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["AP_HDG_HOLD_OFF"], 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSAPAltitudeHoldToggle() error {
+func (fs *FlightSimulatorSimconnect) FSAPAltitudeHoldOn() error {
+	if fs.apAltitudeHoldOn {
+		return fs.FSAPAltitudeHoldOff()
+	}
 	slog.Info("FSAPAltitudeHoldToggle called")
-	return nil
+	fs.apAltitudeHoldOn = true
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["AP_ALT_HOLD_ON"], 0)
+}
+func (fs *FlightSimulatorSimconnect) FSAPAltitudeHoldOff() error {
+	slog.Info("FSAPAltitudeHoldToggle called")
+	fs.apAltitudeHoldOn = false
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["AP_ALT_HOLD_OFF"], 0)
 }

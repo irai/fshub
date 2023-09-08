@@ -305,7 +305,7 @@ func (h *FlightSimulatorKeyboard) FSElevatorTrimUp() error {
 func (h *FlightSimulatorKeyboard) ElevatorTrimDown() error {
 	return h.Keyboard.Push(&trimDown)
 }
-func (h *FlightSimulatorKeyboard) FSAutoPilotToggle() error {
+func (h *FlightSimulatorKeyboard) FSAutoPilotOn() error {
 	if h.autoPilotOn {
 		h.autoPilotOn = false
 		return h.Keyboard.Push(&autoPilotOffKeys)
@@ -313,7 +313,11 @@ func (h *FlightSimulatorKeyboard) FSAutoPilotToggle() error {
 	h.autoPilotOn = true
 	return h.Keyboard.Push(&autoPilotOnKeys)
 }
-func (h *FlightSimulatorKeyboard) FSAPHeadingHoldToggle() error {
+func (h *FlightSimulatorKeyboard) FSAutoPilotOff() error {
+	return h.FSAutoPilotOn()
+}
+
+func (h *FlightSimulatorKeyboard) FSAPHeadingHoldOn() error {
 	if h.apHeadingOn {
 		h.apHeadingOn = false
 		return h.Keyboard.Push(&autoPilotHdgOffKeys)
@@ -321,11 +325,17 @@ func (h *FlightSimulatorKeyboard) FSAPHeadingHoldToggle() error {
 	h.apHeadingOn = true
 	return h.Keyboard.Push(&autoPilotHdgOnKeys)
 }
-func (h *FlightSimulatorKeyboard) FSAPAltitudeHoldToggle() error {
+func (h *FlightSimulatorKeyboard) FSAPHeadingHoldOff() error {
+	return h.FSAPHeadingHoldOn()
+}
+func (h *FlightSimulatorKeyboard) FSAPAltitudeHoldOn() error {
 	if h.apAltitudeOn {
 		h.apAltitudeOn = false
 		return h.Keyboard.Push(&autoPilotAltOffKeys)
 	}
 	h.apAltitudeOn = true
 	return h.Keyboard.Push(&autoPilotAltOnKeys)
+}
+func (h *FlightSimulatorKeyboard) FSAPAltitudeHoldOff() error {
+	return h.FSAPAltitudeHoldOn()
 }

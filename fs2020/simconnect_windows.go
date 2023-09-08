@@ -144,6 +144,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	instrumentEvents := []SimEvent{
 		{Name: "HEADING_BUG_DEC", DefineID: simconnect.NewDefineID()},
 		{Name: "HEADING_BUG_INC", DefineID: simconnect.NewDefineID()},
+		{Name: "HEADING_BUG_SET", DefineID: simconnect.NewDefineID()},
 	}
 	radioEvents := []SimEvent{
 		{Name: "COM_RADIO_FRACT_DEC", DefineID: simconnect.NewDefineID()},
@@ -157,7 +158,14 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "COM2_RADIO_WHOLE_INC", DefineID: simconnect.NewDefineID()},
 		{Name: "COM2_RADIO_SWAP", DefineID: simconnect.NewDefineID()},
 	}
-
+	apEvents := []SimEvent{
+		{Name: "AP_ALT_HOLD_OFF", DefineID: simconnect.NewDefineID()},
+		{Name: "AP_ALT_HOLD_ON", DefineID: simconnect.NewDefineID()},
+		{Name: "AP_HDG_HOLD_OFF", DefineID: simconnect.NewDefineID()},
+		{Name: "AP_HDG_HOLD_ON", DefineID: simconnect.NewDefineID()},
+		{Name: "AUTOPILOT_ON", DefineID: simconnect.NewDefineID()},
+		{Name: "AUTOPILOT_OFF", DefineID: simconnect.NewDefineID()},
+	}
 	miscEvents := []SimEvent{
 		{Name: "COM_RADIO", DefineID: simconnect.NewDefineID()},
 		{Name: "SELECT_1", DefineID: simconnect.NewDefineID()},
@@ -171,6 +179,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	allEvents = append(allEvents, instrumentEvents...)
 	allEvents = append(allEvents, radioEvents...)
 	allEvents = append(allEvents, miscEvents...)
+	allEvents = append(allEvents, apEvents...)
 	for _, event := range allEvents {
 		simEvents[event.Name] = event
 		simConnect.MapClientEventToSimEvent(event.DefineID, event.Name)

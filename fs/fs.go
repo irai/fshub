@@ -68,7 +68,10 @@ type FlightSimulatorInterface interface {
 	FSSetPropellerPitch(value int) error
 	FSElevatorTrimUp() error
 	ElevatorTrimDown() error
-	FSAutoPilotToggle() error
-	FSAPHeadingHoldToggle() error
-	FSAPAltitudeHoldToggle() error
+	FSAutoPilotOn() error
+	FSAutoPilotOff() error
+	FSAPHeadingHoldOn() error
+	FSAPHeadingHoldOff() error
+	FSAPAltitudeHoldOn() error
+	FSAPAltitudeHoldOff() error
 }

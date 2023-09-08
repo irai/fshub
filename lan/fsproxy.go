@@ -291,14 +291,23 @@ func (f *FlightSimulatorProxy) ElevatorTrimDown() error {
 	return f.sendGeneric("ElevatorTrimDown")
 }
 
-func (f *FlightSimulatorProxy) FSAutoPilotToggle() error {
-	return f.sendGeneric("FSAutoPilotToggle")
+func (f *FlightSimulatorProxy) FSAutoPilotOn() error {
+	return f.sendGeneric("FSAutoPilotOn")
+}
+func (f *FlightSimulatorProxy) FSAutoPilotOff() error {
+	return f.sendGeneric("FSAutoPilotOff")
 }
 
-func (f *FlightSimulatorProxy) FSAPHeadingHoldToggle() error {
+func (f *FlightSimulatorProxy) FSAPHeadingHoldOn() error {
+	return nil
+}
+func (f *FlightSimulatorProxy) FSAPHeadingHoldOff() error {
 	return nil
 }
 
-func (f *FlightSimulatorProxy) FSAPAltitudeHoldToggle() error {
+func (f *FlightSimulatorProxy) FSAPAltitudeHoldOn() error {
+	return nil
+}
+func (f *FlightSimulatorProxy) FSAPAltitudeHoldOff() error {
 	return nil
 }
