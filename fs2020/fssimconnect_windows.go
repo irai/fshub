@@ -401,17 +401,17 @@ func (fs *FlightSimulatorSimconnect) FSSetMixture(value int) error {
 
 func (fs *FlightSimulatorSimconnect) FSSetPropellerPitchMax() error {
 	slog.Info("FSSetPropellerPitchMax called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["PROP_PITCH_HI"], 1)
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["PROP_PITCH_LO"], 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetPropellerPitchMin() error {
 	slog.Info("FSSetPropellerPitchMin called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["PROP_PITCH_LO"], 1)
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["PROP_PITCH_HI"], 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetPropellerPitch(value int) error {
 	slog.Info("FSSetPropellerPitch called with value: ", "value", value)
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["AXIS_PROPELLER_SET"], simconnect.DWord(value*(16383/1024)))
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["PROP_PITCH_SET"], simconnect.DWord(value*(16383/1024)))
 }
 
 func (fs *FlightSimulatorSimconnect) FSElevatorTrimUp() error {
