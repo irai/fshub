@@ -90,32 +90,37 @@ func (fs *FlightSimulatorSimconnect) ListenAndServe() {
 
 func (fs *FlightSimulatorSimconnect) FSCom1Com2Toggle() error {
 	slog.Info("FSCom1Com2Toggle called")
+	if fs.handler.ActiveRadio.Name == "COM1" {
+		fs.handler.SetCommRadio("COM2")
+	} else {
+		fs.handler.SetCommRadio("COM1")
+	}
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSComRadioSwap() error {
 	slog.Info("FSComRadioSwap called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.ActiveRadio.swap, 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSComRadioWholeDec() error {
 	slog.Info("FSComRadioWholeDec called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.ActiveRadio.wholeDec, 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSComRadioWholeInc() error {
 	slog.Info("FSComRadioWholeInc called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.ActiveRadio.wholeInc, 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSComRadioFractDec() error {
 	slog.Info("FSComRadioFractDec called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.ActiveRadio.fracDec, 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSComRadioFractInc() error {
 	slog.Info("FSComRadioFractInc called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.ActiveRadio.fracInc, 0)
 }
 
 func (fs *FlightSimulatorSimconnect) FSMasterOn() error {

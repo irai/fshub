@@ -30,6 +30,18 @@ type SimConnectHandler struct {
 	simVars           []*SimVar
 	simEvents         map[string]SimEvent
 	notificationGroup simconnect.DWord
+	ActiveRadio       commRadio
+	comm1Radio        commRadio
+	comm2Radio        commRadio
+}
+
+type commRadio struct {
+	Name     string
+	wholeInc SimEvent
+	wholeDec SimEvent
+	fracInc  SimEvent
+	fracDec  SimEvent
+	swap     SimEvent
 }
 
 func NewSimConnectHandler() (*SimConnectHandler, error) {
@@ -133,25 +145,76 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "HEADING_BUG_DEC", DefineID: simconnect.NewDefineID()},
 		{Name: "HEADING_BUG_INC", DefineID: simconnect.NewDefineID()},
 	}
+	radioEvents := []SimEvent{
+		{Name: "COM_RADIO_FRACT_DEC", DefineID: simconnect.NewDefineID()},
+		{Name: "COM_RADIO_FRACT_INC", DefineID: simconnect.NewDefineID()},
+		{Name: "COM_RADIO_WHOLE_DEC", DefineID: simconnect.NewDefineID()},
+		{Name: "COM_RADIO_WHOLE_INC", DefineID: simconnect.NewDefineID()},
+		{Name: "COM1_RADIO_SWAP", DefineID: simconnect.NewDefineID()},
+		{Name: "COM2_RADIO_FRACT_DEC", DefineID: simconnect.NewDefineID()},
+		{Name: "COM2_RADIO_FRACT_INC", DefineID: simconnect.NewDefineID()},
+		{Name: "COM2_RADIO_WHOLE_DEC", DefineID: simconnect.NewDefineID()},
+		{Name: "COM2_RADIO_WHOLE_INC", DefineID: simconnect.NewDefineID()},
+		{Name: "COM2_RADIO_SWAP", DefineID: simconnect.NewDefineID()},
+	}
+
+	miscEvents := []SimEvent{
+		{Name: "SELECT_1", DefineID: simconnect.NewDefineID()},
+		{Name: "SELECT_2", DefineID: simconnect.NewDefineID()},
+		{Name: "SELECT_3", DefineID: simconnect.NewDefineID()},
+		{Name: "SELECT_4", DefineID: simconnect.NewDefineID()},
+	}
 
 	allEvents := append(engineEvents, flightControlEvents...)
 	allEvents = append(allEvents, fuelEvents...)
 	allEvents = append(allEvents, instrumentEvents...)
+	allEvents = append(allEvents, radioEvents...)
+	allEvents = append(allEvents, miscEvents...)
 	for _, event := range allEvents {
 		simEvents[event.Name] = event
 		simConnect.MapClientEventToSimEvent(event.DefineID, event.Name)
 	}
 
-	return &SimConnectHandler{
-		simConnect:        simConnect,
-		simVars:           simVars,
-		notificationGroup: notificationGroup,
-		simEvents:         simEvents,
-	}, nil
+	fs := &SimConnectHandler{}
+	fs.simConnect = simConnect
+	fs.simVars = simVars
+	fs.notificationGroup = notificationGroup
+	fs.simEvents = simEvents
+
+	fs.comm1Radio = commRadio{
+		Name:     "COM1",
+		wholeInc: simEvents["COM_RADIO_WHOLE_INC"],
+		wholeDec: simEvents["COM_RADIO_WHOLE_DEC"],
+		fracInc:  simEvents["COM_RADIO_FRACT_INC"],
+		fracDec:  simEvents["COM_RADIO_FRACT_DEC"],
+		swap:     simEvents["COM1_RADIO_SWAP"],
+	}
+	fs.comm2Radio = commRadio{
+		Name:     "COM2",
+		wholeInc: simEvents["COM2_RADIO_WHOLE_INC"],
+		wholeDec: simEvents["COM2_RADIO_WHOLE_DEC"],
+		fracInc:  simEvents["COM2_RADIO_FRACT_INC"],
+		fracDec:  simEvents["COM2_RADIO_FRACT_DEC"],
+		swap:     simEvents["COM2_RADIO_SWAP"],
+	}
+	fs.ActiveRadio = fs.comm1Radio
+
+	return fs, nil
 }
 
 func (s *SimConnectHandler) Close() error {
 	return s.simConnect.Close()
+}
+
+func (s *SimConnectHandler) SetCommRadio(name string) {
+	switch name {
+	case "COM1":
+		s.ActiveRadio = s.comm1Radio
+	case "COM2":
+		s.ActiveRadio = s.comm2Radio
+	default:
+		s.ActiveRadio = s.comm1Radio
+	}
 }
 
 func (s *SimConnectHandler) RequestDataOnSimObjectType() {
