@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/grumpypixel/msfs2020-simconnect-go/simconnect"
 	"github.com/irai/fshub/fs"
 )
 
@@ -359,57 +360,60 @@ func (fs *FlightSimulatorSimconnect) FSAtcOff() error {
 
 func (fs *FlightSimulatorSimconnect) FSSetThrotleMax() error {
 	slog.Info("FSSetThrotleMax called")
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["THROTTLE_FULL"], 1)
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetThrotleMin() error {
 	slog.Info("FSSetThrotleMin called")
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["THROTTLE_CUT"], 1)
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetThrotle(value int) error {
 	slog.Info("FSSetThrotle called with value: ", value)
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["AXIS_THROTTLE_SET"], simconnect.DWord(value*(16383/1024)))
 	return nil
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetMixtureMax() error {
 	slog.Info("FSSetMixtureMax called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["MIXTURE_RICH"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetMixtureMin() error {
 	slog.Info("FSSetMixtureMin called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["MIXTURE_LEAN"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetMixture(value int) error {
 	slog.Info("FSSetMixture called with value: ", value)
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["MIXTURE_SET"], simconnect.DWord(value*(16383/1024)))
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetPropellerPitchMax() error {
 	slog.Info("FSSetPropellerPitchMax called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["PROP_PITCH_HI"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetPropellerPitchMin() error {
 	slog.Info("FSSetPropellerPitchMin called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["PROP_PITCH_LO"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSSetPropellerPitch(value int) error {
 	slog.Info("FSSetPropellerPitch called with value: ", value)
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["AXIS_PROPELLER_SET"], simconnect.DWord(value*(16383/1024)))
 }
 
 func (fs *FlightSimulatorSimconnect) FSElevatorTrimUp() error {
 	slog.Info("FSElevatorTrimUp called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["ELEV_TRIM_UP"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) ElevatorTrimDown() error {
 	slog.Info("ElevatorTrimDown called")
-	return nil
+	return fs.handler.TransmitClientEvent(fs.handler.simEvents["ELEV_TRIM_DN"], 1)
 }
 
 func (fs *FlightSimulatorSimconnect) FSAutoPilotToggle() error {

@@ -63,6 +63,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		"HEADING INDICATOR":          "degrees",
 		"MAGNETIC COMPASS":           "degrees",
 		"PLANE HEADING DEGREES GYRO": "degrees",
+		// "NUMBER OF ENGINES": "number",
 	}
 	for name, unit := range nameUnitMapping {
 		defineID := simconnect.NewDefineID()
@@ -78,14 +79,45 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "FLAPS_UP", DefineID: simconnect.NewDefineID()},
 		{Name: "LANDING_LIGHTS_ON", DefineID: simconnect.NewDefineID()},
 		{Name: "LANDING_LIGHTS_OFF", DefineID: simconnect.NewDefineID()},
+		{Name: "BEACON_LIGHTS_ON", DefineID: simconnect.NewDefineID()},
+		{Name: "BEACON_LIGHTS_OFF", DefineID: simconnect.NewDefineID()},
+		{Name: "NAV_LIGHTS_ON", DefineID: simconnect.NewDefineID()},
+		{Name: "NAV_LIGHTS_OFF", DefineID: simconnect.NewDefineID()},
+		{Name: "STROBES_ON", DefineID: simconnect.NewDefineID()},
+		{Name: "STROBES_OFF", DefineID: simconnect.NewDefineID()},
+		{Name: "TAXI_LIGHTS_ON", DefineID: simconnect.NewDefineID()},
+		{Name: "TAXI_LIGHTS_OFF", DefineID: simconnect.NewDefineID()},
 	}
 
 	simEvents := make(map[string]SimEvent)
 	for _, event := range events {
-		// event.DefineID = simconnect.NewEventID()
 		simEvents[event.Name] = event
 		simConnect.MapClientEventToSimEvent(event.DefineID, event.Name)
 		simConnect.AddClientEventToNotificationGroup(notificationGroup, event.DefineID, false)
+	}
+
+	// Engine events do not need notification
+	engineEvents := []SimEvent{
+		// {Name: "MIXTURE_DECR", DefineID: simconnect.NewDefineID()},
+		// {Name: "MIXTURE_INCR", DefineID: simconnect.NewDefineID()},
+		{Name: "MIXTURE_SET", DefineID: simconnect.NewDefineID()},
+		{Name: "MIXTURE_LEAN", DefineID: simconnect.NewDefineID()},
+		{Name: "MIXTURE_RICH", DefineID: simconnect.NewDefineID()},
+		{Name: "AXIS_THROTTLE_SET", DefineID: simconnect.NewDefineID()},
+		{Name: "THROTTLE_CUT", DefineID: simconnect.NewDefineID()},
+		{Name: "THROTTLE_FULL", DefineID: simconnect.NewDefineID()},
+		{Name: "AXIS_PROPELLER_SET", DefineID: simconnect.NewDefineID()},
+		{Name: "PROP_PITCH_HI", DefineID: simconnect.NewDefineID()},
+		{Name: "PROP_PITCH_LO", DefineID: simconnect.NewDefineID()},
+	}
+	flightControlEvents := []SimEvent{
+		{Name: "ELEV_TRIM_DN", DefineID: simconnect.NewDefineID()},
+		{Name: "ELEV_TRIM_UP", DefineID: simconnect.NewDefineID()},
+	}
+
+	for _, event := range append(engineEvents, flightControlEvents...) {
+		simEvents[event.Name] = event
+		simConnect.MapClientEventToSimEvent(event.DefineID, event.Name)
 	}
 
 	return &SimConnectHandler{
