@@ -27,7 +27,7 @@ type SimObjectValue struct {
 
 type SimConnectHandler struct {
 	simConnect        *simconnect.SimConnect
-	simVars           []*SimVar
+	simVars           map[string]SimVar
 	simEvents         map[string]SimEvent
 	notificationGroup simconnect.DWord
 	ActiveRadio       commRadio
@@ -61,31 +61,33 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		return nil, err
 	}
 
-	// https://docs.flightsimulator.com/html/Programming_Tools/SimVars/Aircraft_SimVars/Aircraft_Misc_Variables.htm
-
-	simVars := make([]*SimVar, 0)
-	nameUnitMapping := map[string]string{
-		"AIRSPEED INDICATED":         "knot",
-		"INDICATED ALTITUDE":         "feet",
-		"PLANE ALTITUDE":             "feet",
-		"PLANE ALT ABOVE GROUND":     "feet",
-		"GROUND VELOCITY":            "feet",
-		"PLANE LATITUDE":             "degrees",
-		"PLANE LONGITUDE":            "degrees",
-		"HEADING INDICATOR":          "degrees",
-		"MAGNETIC COMPASS":           "degrees",
-		"PLANE HEADING DEGREES GYRO": "degrees",
-		// "NUMBER OF ENGINES": "number",
+	// Sim variables - A variables
+	// These are flight simulator variables and you can retrieve and (in some cases) set them using the SimConnect API. In contrast, L variables are custom to a specific addon
+	// and can only be retrieved/set via a wasm module.
+	// https://docs.flightsimulator.com/html/Programming_Tools/SimVars/Simulation_Variables.htm
+	simVars := make(map[string]SimVar)
+	v := []SimVar{
+		{Name: "AIRSPEED INDICATED", Unit: "knot", DefineID: simconnect.NewDefineID()},
+		{Name: "INDICATED ALTITUDE", Unit: "feet", DefineID: simconnect.NewDefineID()},
+		{Name: "PLANE ALTITUDE", Unit: "feet", DefineID: simconnect.NewDefineID()},
+		{Name: "PLANE ALT ABOVE GROUND", Unit: "feet", DefineID: simconnect.NewDefineID()},
+		{Name: "GROUND VELOCITY", Unit: "feet", DefineID: simconnect.NewDefineID()},
+		{Name: "PLANE LATITUDE", Unit: "degrees", DefineID: simconnect.NewDefineID()},
+		{Name: "PLANE LONGITUDE", Unit: "degrees", DefineID: simconnect.NewDefineID()},
+		{Name: "HEADING INDICATOR", Unit: "degrees", DefineID: simconnect.NewDefineID()},
+		{Name: "MAGNETIC COMPASS", Unit: "degrees", DefineID: simconnect.NewDefineID()},
+		{Name: "PLANE HEADING DEGREES GYRO", Unit: "degrees", DefineID: simconnect.NewDefineID()},
 	}
-	for name, unit := range nameUnitMapping {
-		defineID := simconnect.NewDefineID()
-		simConnect.AddToDataDefinition(defineID, name, unit, simconnect.DataTypeFloat64)
-		simVars = append(simVars, &SimVar{DefineID: defineID, Name: name, Unit: unit})
+	for _, e := range v {
+		simConnect.AddToDataDefinition(e.DefineID, e.Name, e.Unit, simconnect.DataTypeFloat64)
+		simVars[e.Name] = e
 	}
 
-	notificationGroup := simconnect.NewDefineID()
+	// Events = K variables
+	// K: variables are events used to trigger actions within the simulator. They are not variables in the traditional sense.
+	//
+	// https://docs.flightsimulator.com/html/Programming_Tools/Event_IDs/Event_IDs.htm
 	simEvents := make(map[string]SimEvent)
-
 	lightEvents := []SimEvent{
 		{Name: "LANDING_LIGHTS_ON", DefineID: simconnect.NewDefineID()},
 		{Name: "LANDING_LIGHTS_OFF", DefineID: simconnect.NewDefineID()},
@@ -98,17 +100,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "TAXI_LIGHTS_ON", DefineID: simconnect.NewDefineID()},
 		{Name: "TAXI_LIGHTS_OFF", DefineID: simconnect.NewDefineID()},
 	}
-
-	for _, event := range lightEvents {
-		simEvents[event.Name] = event
-		simConnect.MapClientEventToSimEvent(event.DefineID, event.Name)
-		simConnect.AddClientEventToNotificationGroup(notificationGroup, event.DefineID, false)
-	}
-
-	// Engine events do not need notification
 	engineEvents := []SimEvent{
-		// {Name: "MIXTURE_DECR", DefineID: simconnect.NewDefineID()},
-		// {Name: "MIXTURE_INCR", DefineID: simconnect.NewDefineID()},
 		{Name: "MIXTURE_SET", DefineID: simconnect.NewDefineID()},
 		{Name: "MIXTURE_LEAN", DefineID: simconnect.NewDefineID()},
 		{Name: "MIXTURE_RICH", DefineID: simconnect.NewDefineID()},
@@ -174,15 +166,24 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "SELECT_4", DefineID: simconnect.NewDefineID()},
 	}
 
-	allEvents := append(engineEvents, flightControlEvents...)
-	allEvents = append(allEvents, fuelEvents...)
-	allEvents = append(allEvents, instrumentEvents...)
-	allEvents = append(allEvents, radioEvents...)
-	allEvents = append(allEvents, miscEvents...)
-	allEvents = append(allEvents, apEvents...)
-	for _, event := range allEvents {
+	e := []SimEvent{}
+	e = append(e, lightEvents...)
+	e = append(e, engineEvents...)
+	e = append(e, flightControlEvents...)
+	e = append(e, fuelEvents...)
+	e = append(e, instrumentEvents...)
+	e = append(e, radioEvents...)
+	e = append(e, miscEvents...)
+	e = append(e, apEvents...)
+	for _, event := range e {
 		simEvents[event.Name] = event
 		simConnect.MapClientEventToSimEvent(event.DefineID, event.Name)
+	}
+
+	// Notification group for events we want to receive
+	notificationGroup := simconnect.NewDefineID()
+	for _, e := range flightControlEvents {
+		simConnect.AddClientEventToNotificationGroup(notificationGroup, e.DefineID, false)
 	}
 
 	fs := &SimConnectHandler{}
@@ -255,7 +256,7 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 	ppData, r1, err := s.simConnect.GetNextDispatch()
 	if r1 < 0 {
 		if uint32(r1) != simconnect.EFail {
-			fmt.Printf("GetNextDispatch error: %d %s\n", r1, err)
+			slog.Error("GetNextDispatch failed", "r1", r1, "error", err)
 			return nil, err
 		}
 		if ppData == nil {
@@ -272,8 +273,8 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 		fmt.Println("Disconnected.")
 
 	case simconnect.RecvIDException:
-		// recvException := *(*simconnect.RecvException)(ppData)
-		// fmt.Println("Something exceptional happened.", recvException.Exception)
+		recvException := *(*simconnect.RecvException)(ppData)
+		slog.Error("GetNextDispatch exception", "exception", recvException.Exception, "sendID", recvException.SendID, "index", recvException.Index)
 
 	// case SIMCONNECT_RECV_ID_SIMCONNECT_RECV_ID_SYSTEM_STATE:
 	case simconnect.RecvIDSystemState:
@@ -282,23 +283,23 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 		fmt.Println("received system state")
 
 	case simconnect.RecvIDEvent:
-		fmt.Println("received event")
-	// case SIMCONNECT_RECV_ID_SIMCONNECT_RECV_ID_EVENT:
-	// evt := (*SIMCONNECT_RECV_EVENT)(pData)
-	// handleIDEvent(evt)
+		evt := *(*simconnect.RecvEvent)(ppData)
+		slog.Info("received event", "id", evt.ID, "data", evt.Data, "group", evt.GroupID, "data", evt.Data)
 
 	case simconnect.RecvIDSimObjectDataByType:
 		vars := []SimVar{}
 		data := *(*SimObjectValue)(ppData)
-		for _, simVar := range s.simVars {
+		for k, simVar := range s.simVars {
 			if simVar.DefineID == data.DefineID {
-				vars = append(vars, SimVar{DefineID: data.DefineID, Name: simVar.Name, Unit: simVar.Unit, Value: data.Value})
+				simVar.Value = data.Value
+				s.simVars[k] = simVar
+				slog.Debug("variable", "var", simVar)
 				break
 			}
 		}
 		return vars, nil
 	default:
-		fmt.Println("received unknown state", recv.ID, recv)
+		slog.Error("GetNextDispatch unexpected msg", "id", recv.ID, "recv", recv)
 	}
 	return nil, nil
 }
