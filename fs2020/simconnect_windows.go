@@ -239,7 +239,10 @@ func (s *SimConnectHandler) RequestDataOnSimObjectType() {
 	for _, simVar := range s.simVars {
 		s.simConnect.RequestDataOnSimObjectType(simconnect.NewRequestID(), simVar.DefineID, radius, simObjectType)
 	}
-	s.simConnect.RequestNotificationGroup(s.notificationGroup)
+}
+
+func (s *SimConnectHandler) RequestNotificationGroup(groupID simconnect.DWord) {
+	s.simConnect.RequestNotificationGroup(groupID)
 }
 
 func (s *SimConnectHandler) TransmitClientEvent(simEvent SimEvent, value simconnect.DWord) error {
