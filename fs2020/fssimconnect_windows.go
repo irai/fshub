@@ -27,19 +27,19 @@ func NewFlightSimulatorSimconnect() (*FlightSimulatorSimconnect, error) {
 	return h, nil
 }
 
-func (fs *FlightSimulatorSimconnect) Close() error {
-	if fs.handler == nil {
+func (h *FlightSimulatorSimconnect) Close() error {
+	if h.handler == nil {
 		return nil
 	}
-	return fs.handler.Close()
+	return h.handler.Close()
 }
 
 func (h *FlightSimulatorSimconnect) GetPlanePosition() fs.PlanePosition {
 	return fs.PlanePosition{
-		Latitude:  h.handler.simVars["PLANE LATITUDE"].Value,
-		Longitude: h.handler.simVars["PLANE LONGITUDE"].Value,
-		Altitude:  h.handler.simVars["INDICATED ALTITUDE"].Value,
-		Heading:   h.handler.simVars["HEADING INDICATOR"].Value,
+		Latitude:  h.handler.getSimVar("PLANE LATITUDE").Value,
+		Longitude: h.handler.getSimVar("PLANE LONGITUDE").Value,
+		Altitude:  h.handler.getSimVar("INDICATED ALTITUDE").Value,
+		Heading:   h.handler.getSimVar("HEADING INDICATOR").Value,
 	}
 }
 
@@ -72,7 +72,7 @@ func processVars(vars []SimVar) error {
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) ListenAndServe() {
+func (h *FlightSimulatorSimconnect) ListenAndServe() {
 	requestDataInterval := time.Millisecond * 2000
 	reqDataTicker := time.NewTicker(requestDataInterval)
 	defer reqDataTicker.Stop()
@@ -87,10 +87,10 @@ func (fs *FlightSimulatorSimconnect) ListenAndServe() {
 	for {
 		select {
 		case <-reqDataTicker.C:
-			fs.handler.RequestDataOnSimObjectType()
+			h.handler.RequestDataOnSimObjectType()
 
 		case <-recvDataTicker.C:
-			vars, err := fs.handler.GetNextDispatch()
+			vars, err := h.handler.GetNextDispatch()
 			if err != nil {
 				slog.Error("GetNextDispatch error", "error", err)
 				return
@@ -100,380 +100,382 @@ func (fs *FlightSimulatorSimconnect) ListenAndServe() {
 	}
 }
 
-func (fs *FlightSimulatorSimconnect) FSCom1Com2Toggle() error {
+func (h *FlightSimulatorSimconnect) FSCom1Com2Toggle() error {
 	slog.Info("FSCom1Com2Toggle called")
-	if fs.handler.ActiveRadio.Name == "COM1" {
-		fs.handler.SetCommRadio("COM2")
+	if h.handler.ActiveRadio.Name == "COM1" {
+		h.handler.SetCommRadio("COM2")
 	} else {
-		fs.handler.SetCommRadio("COM1")
+		h.handler.SetCommRadio("COM1")
 	}
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) FSComRadioSwap() error {
+func (h *FlightSimulatorSimconnect) FSComRadioSwap() error {
 	slog.Info("FSComRadioSwap called")
-	return fs.handler.TransmitClientEvent(fs.handler.ActiveRadio.swap, 0)
+	return h.handler.TransmitClientEvent(h.handler.ActiveRadio.swap, 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSComRadioWholeDec() error {
+func (h *FlightSimulatorSimconnect) FSComRadioWholeDec() error {
 	slog.Info("FSComRadioWholeDec called")
-	return fs.handler.TransmitClientEvent(fs.handler.ActiveRadio.wholeDec, 0)
+	return h.handler.TransmitClientEvent(h.handler.ActiveRadio.wholeDec, 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSComRadioWholeInc() error {
+func (h *FlightSimulatorSimconnect) FSComRadioWholeInc() error {
 	slog.Info("FSComRadioWholeInc called")
-	return fs.handler.TransmitClientEvent(fs.handler.ActiveRadio.wholeInc, 0)
+	return h.handler.TransmitClientEvent(h.handler.ActiveRadio.wholeInc, 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSComRadioFractDec() error {
+func (h *FlightSimulatorSimconnect) FSComRadioFractDec() error {
 	slog.Info("FSComRadioFractDec called")
-	return fs.handler.TransmitClientEvent(fs.handler.ActiveRadio.fracDec, 0)
+	return h.handler.TransmitClientEvent(h.handler.ActiveRadio.fracDec, 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSComRadioFractInc() error {
+func (h *FlightSimulatorSimconnect) FSComRadioFractInc() error {
 	slog.Info("FSComRadioFractInc called")
-	return fs.handler.TransmitClientEvent(fs.handler.ActiveRadio.fracInc, 0)
+	return h.handler.TransmitClientEvent(h.handler.ActiveRadio.fracInc, 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSMasterOn() error {
+func (h *FlightSimulatorSimconnect) FSMasterOn() error {
 	slog.Info("FSMasterOn called")
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) FSMasterOff() error {
+func (h *FlightSimulatorSimconnect) FSMasterOff() error {
 	slog.Info("FSMasterOff called")
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) FSAlternatorOn() error {
+func (h *FlightSimulatorSimconnect) FSAlternatorOn() error {
 	slog.Info("FSAlternatorOn called")
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) FSAlternatorOff() error {
+func (h *FlightSimulatorSimconnect) FSAlternatorOff() error {
 	slog.Info("FSAlternatorOff called")
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) FSSetHeadingBug() error {
+func (h *FlightSimulatorSimconnect) FSSetHeadingBug() error {
 	slog.Info("FSSetHeadingBug called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["HEADING_BUG_SET"], 180)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_SET"], simconnect.DWord(h.handler.getSimVar("HEADING INDICATOR").Value))
 }
 
-func (fs *FlightSimulatorSimconnect) FSIncHeadingBug() error {
+func (h *FlightSimulatorSimconnect) FSIncHeadingBug() error {
 	slog.Info("FSIncHeadingBug new called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["HEADING_BUG_INC"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_INC"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSDecHeadingBug() error {
+func (h *FlightSimulatorSimconnect) FSDecHeadingBug() error {
 	slog.Info("FSDecHeadingBug new called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["HEADING_BUG_DEC"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_DEC"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSDecAltitude() error {
+func (h *FlightSimulatorSimconnect) FSDecAltitude() error {
 	slog.Info("FSDecAltitude called")
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) FSIncAltitude() error {
+func (h *FlightSimulatorSimconnect) FSIncAltitude() error {
 	slog.Info("FSIncAltitude called")
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) FSFlapsFull() error {
+func (h *FlightSimulatorSimconnect) FSFlapsFull() error {
 	slog.Info("FSFlapsFull called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FLAPS_DOWN"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_DOWN"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSFlaps10() error {
+func (h *FlightSimulatorSimconnect) FSFlaps10() error {
 	slog.Info("FSFlaps10 called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FLAPS_1"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_1"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSFlaps20() error {
+func (h *FlightSimulatorSimconnect) FSFlaps20() error {
 	slog.Info("FSFlaps20 called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FLAPS_2"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_2"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSFlapsRetract() error {
+func (h *FlightSimulatorSimconnect) FSFlapsRetract() error {
 	slog.Info("FSFlapsRetract called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FLAPS_UP"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_UP"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSMagsOff() error {
+func (h *FlightSimulatorSimconnect) FSMagsOff() error {
 	slog.Info("FSMagsOff called")
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) FSRightMagON() error {
+func (h *FlightSimulatorSimconnect) FSRightMagON() error {
 	slog.Info("FSRightMagON called")
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) FSLeftMagON() error {
+func (h *FlightSimulatorSimconnect) FSLeftMagON() error {
 	slog.Info("FSLeftMagON called")
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) FSBothMags() error {
+func (h *FlightSimulatorSimconnect) FSBothMags() error {
 	slog.Info("FSBothMags called")
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) FSEngineStart() error {
+func (h *FlightSimulatorSimconnect) FSEngineStart() error {
 	slog.Info("FSEngineStart called")
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) FSParkBrakeOn() error {
+func (h *FlightSimulatorSimconnect) FSParkBrakeOn() error {
 	slog.Info("FSParkBrakeOn called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["PARKING_BRAKE_SET"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["PARKING_BRAKE_SET"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSParkBrakeOff() error {
+func (h *FlightSimulatorSimconnect) FSParkBrakeOff() error {
 	slog.Info("FSParkBrakeOff called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["PARKING_BRAKE_SET"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["PARKING_BRAKE_SET"], 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSFuelBothTanks() error {
+func (h *FlightSimulatorSimconnect) FSFuelBothTanks() error {
 	slog.Info("FSFuelBothTanks called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FUEL_SELECTOR_ALL"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_SELECTOR_ALL"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSFuelOff() error {
+func (h *FlightSimulatorSimconnect) FSFuelOff() error {
 	slog.Info("FSFuelOff called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FUEL_SELECTOR_OFF"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_SELECTOR_OFF"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSFuelOn() error {
+func (h *FlightSimulatorSimconnect) FSFuelOn() error {
 	slog.Info("FSFuelOn called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FUEL_SELECTOR_ALL"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_SELECTOR_ALL"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSFuelLeftTank() error {
+func (h *FlightSimulatorSimconnect) FSFuelLeftTank() error {
 	slog.Info("FSFuelLeftTank called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FUEL_SELECTOR_LEFT"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_SELECTOR_LEFT"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSFuelRightTank() error {
+func (h *FlightSimulatorSimconnect) FSFuelRightTank() error {
 	slog.Info("FSFuelRightTank called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FUEL_SELECTOR_RIGHT"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_SELECTOR_RIGHT"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSStrobeLightOn() error {
+func (h *FlightSimulatorSimconnect) FSStrobeLightOn() error {
 	slog.Info("FSStrobeLightOn called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["STROBES_ON"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["STROBES_ON"], 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSStrobeLightOff() error {
+func (h *FlightSimulatorSimconnect) FSStrobeLightOff() error {
 	slog.Info("FSStrobeLightOff called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["STROBES_OFF"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["STROBES_OFF"], 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSNavLightOn() error {
+func (h *FlightSimulatorSimconnect) FSNavLightOn() error {
 	slog.Info("FSNavLightOn called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["NAV_LIGHTS_ON"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["NAV_LIGHTS_ON"], 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSNavLightOff() error {
+func (h *FlightSimulatorSimconnect) FSNavLightOff() error {
 	slog.Info("FSNavLightOff called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["NAV_LIGHTS_OFF"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["NAV_LIGHTS_OFF"], 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSTaxiLightOn() error {
+func (h *FlightSimulatorSimconnect) FSTaxiLightOn() error {
 	slog.Info("FSTaxiLightOn called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["TAXI_LIGHTS_ON"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["TAXI_LIGHTS_ON"], 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSTaxiLightOff() error {
+func (h *FlightSimulatorSimconnect) FSTaxiLightOff() error {
 	slog.Info("FSTaxiLightOff called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["TAXI_LIGHTS_OFF"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["TAXI_LIGHTS_OFF"], 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSLandingLightOn() error {
+func (h *FlightSimulatorSimconnect) FSLandingLightOn() error {
 	slog.Info("FSLandingLightOn called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["LANDING_LIGHTS_ON"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["LANDING_LIGHTS_ON"], 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSLandingLightOff() error {
+func (h *FlightSimulatorSimconnect) FSLandingLightOff() error {
 	slog.Info("FSLandingLightOff called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["LANDING_LIGHTS_OFF"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["LANDING_LIGHTS_OFF"], 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSBeaconLightOn() error {
+func (h *FlightSimulatorSimconnect) FSBeaconLightOn() error {
 	slog.Info("FSBeaconLightOn called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["BEACON_LIGHTS_ON"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["BEACON_LIGHTS_ON"], 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSBeaconLightOff() error {
+func (h *FlightSimulatorSimconnect) FSBeaconLightOff() error {
 	slog.Info("FSBeaconLightOff called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["BEACON_LIGHTS_OFF"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["BEACON_LIGHTS_OFF"], 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSPitotHeatOn() error {
+func (h *FlightSimulatorSimconnect) FSPitotHeatOn() error {
 	slog.Info("FSPitotHeatOn called")
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) FSPitotHeatOff() error {
+func (h *FlightSimulatorSimconnect) FSPitotHeatOff() error {
 	slog.Info("FSPitotHeatOff called")
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) FSFuelPumpOn() error {
+func (h *FlightSimulatorSimconnect) FSFuelPumpOn() error {
 	slog.Info("FSFuelPumpOn called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FUELSYSTEM_PUMP_ON"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["FUELSYSTEM_PUMP_ON"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSFuelPumpOff() error {
+func (h *FlightSimulatorSimconnect) FSFuelPumpOff() error {
 	slog.Info("FSFuelPumpOff called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["FUELSYSTEM_PUMP_OFF"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["FUELSYSTEM_PUMP_OFF"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) MasterBatteryOn() error {
+func (h *FlightSimulatorSimconnect) MasterBatteryOn() error {
 	slog.Info("MasterBatteryOn called")
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) MasterBatteryOff() error {
+func (h *FlightSimulatorSimconnect) MasterBatteryOff() error {
 	slog.Info("MasterBatteryOff called")
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) FSAvionicsOn() error {
+func (h *FlightSimulatorSimconnect) FSAvionicsOn() error {
 	slog.Info("FSAvionicsOn called")
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) FSAvionicsOff() error {
+func (h *FlightSimulatorSimconnect) FSAvionicsOff() error {
 	slog.Info("FSAvionicsOff called")
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) FSGearUp() error {
+func (h *FlightSimulatorSimconnect) FSGearUp() error {
 	slog.Info("FSGearUp called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["GEAR_UP"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["GEAR_UP"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSGearDown() error {
+func (h *FlightSimulatorSimconnect) FSGearDown() error {
 	slog.Info("FSGearDown called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["GEAR_DOWN"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["GEAR_DOWN"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSCarbyHeatOn() error {
+func (h *FlightSimulatorSimconnect) FSCarbyHeatOn() error {
 	slog.Info("FSCarbyHeatOn called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["ANTI_ICE_ON"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["ANTI_ICE_ON"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSCarbyHeatOff() error {
+func (h *FlightSimulatorSimconnect) FSCarbyHeatOff() error {
 	slog.Info("FSCarbyHeatOff called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["ANTI_ICE_OFF"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["ANTI_ICE_OFF"], 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSAtcOn() error {
+func (h *FlightSimulatorSimconnect) FSAtcOn() error {
 	slog.Info("FSAtcOn called")
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) FSAtcOff() error {
+func (h *FlightSimulatorSimconnect) FSAtcOff() error {
 	slog.Info("FSAtcOff called")
 	return nil
 }
 
-func (fs *FlightSimulatorSimconnect) FSSetThrottleFull() error {
+func (h *FlightSimulatorSimconnect) FSSetThrottleFull() error {
 	slog.Info("FSSetThrottleFull called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["THROTTLE_FULL"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_FULL"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSSetThrottleCut() error {
+func (h *FlightSimulatorSimconnect) FSSetThrottleCut() error {
 	slog.Info("FSSetThrottleCut called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["THROTTLE_CUT"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_CUT"], 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSSetThrotle(value int) error {
+func (h *FlightSimulatorSimconnect) FSSetThrotle(value int) error {
 	slog.Info("FSSetThrotle called with value: ", "value", value)
 	value = value * (16383 / 1024)
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["THROTTLE_SET"], simconnect.DWord(value))
+	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], simconnect.DWord(value))
 }
 
-func (fs *FlightSimulatorSimconnect) FSSetMixtureRich() error {
+func (h *FlightSimulatorSimconnect) FSSetMixtureRich() error {
 	slog.Info("FSSetMixtureRich called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["MIXTURE_RICH"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE_RICH"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSSetMixtureLean() error {
+func (h *FlightSimulatorSimconnect) FSSetMixtureLean() error {
 	slog.Info("FSSetMixtureLean called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["MIXTURE_LEAN"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE_LEAN"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSSetMixture(value int) error {
+func (h *FlightSimulatorSimconnect) FSSetMixture(value int) error {
 	slog.Info("FSSetMixture called with value: ", "value", value)
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["MIXTURE_SET"], simconnect.DWord(value*(16383/1024)))
+	return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE_SET"], simconnect.DWord(value*(16383/1024)))
 }
 
-func (fs *FlightSimulatorSimconnect) FSSetPropellerPitchMax() error {
+func (h *FlightSimulatorSimconnect) FSSetPropellerPitchMax() error {
 	slog.Info("FSSetPropellerPitchMax called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["PROP_PITCH_LO"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH_LO"], 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSSetPropellerPitchMin() error {
+func (h *FlightSimulatorSimconnect) FSSetPropellerPitchMin() error {
 	slog.Info("FSSetPropellerPitchMin called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["PROP_PITCH_HI"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH_HI"], 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSSetPropellerPitch(value int) error {
+func (h *FlightSimulatorSimconnect) FSSetPropellerPitch(value int) error {
 	slog.Info("FSSetPropellerPitch called with value: ", "value", value)
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["PROP_PITCH_SET"], simconnect.DWord(value*(16383/1024)))
+	return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH_SET"], simconnect.DWord(value*(16383/1024)))
 }
 
-func (fs *FlightSimulatorSimconnect) FSElevatorTrimUp() error {
+func (h *FlightSimulatorSimconnect) FSElevatorTrimUp() error {
 	slog.Info("FSElevatorTrimUp called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["ELEV_TRIM_UP"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["ELEV_TRIM_UP"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) ElevatorTrimDown() error {
+func (h *FlightSimulatorSimconnect) ElevatorTrimDown() error {
 	slog.Info("ElevatorTrimDown called")
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["ELEV_TRIM_DN"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["ELEV_TRIM_DN"], 1)
 }
 
-func (fs *FlightSimulatorSimconnect) FSAutoPilotOn() error {
-	if fs.autoPilotOn {
-		return fs.FSAutoPilotOff()
+func (h *FlightSimulatorSimconnect) FSAutoPilotOn() error {
+	if h.autoPilotOn {
+		return h.FSAutoPilotOff()
 	}
 	slog.Info("FSAutoPilotToggle called")
-	fs.autoPilotOn = true
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["AUTOPILOT_ON"], 0)
+	h.autoPilotOn = true
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AUTOPILOT_ON"], 0)
 }
-func (fs *FlightSimulatorSimconnect) FSAutoPilotOff() error {
+func (h *FlightSimulatorSimconnect) FSAutoPilotOff() error {
 	slog.Info("FSAutoPilotOff called")
-	fs.autoPilotOn = false
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["AUTOPILOT_OFF"], 0)
+	h.autoPilotOn = false
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AUTOPILOT_OFF"], 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSAPHeadingHoldOn() error {
-	if fs.apHeadingHoldOn {
-		return fs.FSAPHeadingHoldOff()
+func (h *FlightSimulatorSimconnect) FSAPHeadingHoldOn() error {
+	if h.apHeadingHoldOn {
+		return h.FSAPHeadingHoldOff()
 	}
 	slog.Info("FSAPHeadingHoldToggle called")
-	fs.apHeadingHoldOn = true
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["AP_HDG_HOLD_ON"], 0)
-}
-func (fs *FlightSimulatorSimconnect) FSAPHeadingHoldOff() error {
-	slog.Info("FSAPHeadingHoldToggle called")
-	fs.apHeadingHoldOn = false
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["AP_HDG_HOLD_OFF"], 0)
+	h.apHeadingHoldOn = true
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_HDG_HOLD_ON"], 0)
 }
 
-func (fs *FlightSimulatorSimconnect) FSAPAltitudeHoldOn() error {
-	if fs.apAltitudeHoldOn {
-		return fs.FSAPAltitudeHoldOff()
+func (h *FlightSimulatorSimconnect) FSAPHeadingHoldOff() error {
+	slog.Info("FSAPHeadingHoldToggle called")
+	h.apHeadingHoldOn = false
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_HDG_HOLD_OFF"], 0)
+}
+
+func (h *FlightSimulatorSimconnect) FSAPAltitudeHoldOn() error {
+	if h.apAltitudeHoldOn {
+		return h.FSAPAltitudeHoldOff()
 	}
 	slog.Info("FSAPAltitudeHoldToggle called")
-	fs.apAltitudeHoldOn = true
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["AP_ALT_HOLD_ON"], 0)
+	h.apAltitudeHoldOn = true
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_HOLD_ON"], 0)
 }
-func (fs *FlightSimulatorSimconnect) FSAPAltitudeHoldOff() error {
+
+func (h *FlightSimulatorSimconnect) FSAPAltitudeHoldOff() error {
 	slog.Info("FSAPAltitudeHoldToggle called")
-	fs.apAltitudeHoldOn = false
-	return fs.handler.TransmitClientEvent(fs.handler.simEvents["AP_ALT_HOLD_OFF"], 0)
+	h.apAltitudeHoldOn = false
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_HOLD_OFF"], 0)
 }
