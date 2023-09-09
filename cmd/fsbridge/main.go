@@ -7,11 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
-	"log/slog"
-
-	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/fs2020"
 	"github.com/irai/fshub/lan"
 )
@@ -25,69 +21,12 @@ func fshubReadWriter(conn *lan.TCPMessenger, fs2020Proxy *fs2020.FlightSimulator
 
 		fmt.Println("Received:", msg)
 		switch msg["type"] {
-		case fs.NameDecHeadingBug:
+		case "HEADING_BUG_DEC":
 			fs2020Proxy.FSDecHeadingBug()
-		case fs.NameIncHeadingBug:
+		case "HEADING_BUG_INC":
 			fs2020Proxy.FSIncHeadingBug()
 		default:
 			fmt.Println("Unknown message type:", msg["type"])
-		}
-	}
-}
-
-func processVars(vars []fs2020.SimVar, fshub *lan.TCPMessenger) error {
-	type PlanePosition struct {
-		ICAO24    string
-		CallSign  string
-		Latitude  float64
-		Longitude float64
-		Heading   int
-		Altitude  int
-		IAS       int
-	}
-	pos := PlanePosition{}
-	for _, data := range vars {
-		switch data.Name {
-		case "PLANE LONGITUDE":
-			pos.Longitude = data.Value
-		case "PLANE LATITUDE":
-			pos.Latitude = data.Value
-		case "HEADING INDICATOR":
-			pos.Heading = int(data.Value)
-		case "INDICATED ALTITUDE":
-			pos.Altitude = int(data.Value)
-		case "AIRSPEED INDICATED":
-			pos.IAS = int(data.Value)
-		}
-		slog.Info("sending message", "pos", pos)
-	}
-	return nil
-}
-
-func fs2020ReadWriter(handler *fs2020.SimConnectHandler, conn *lan.TCPMessenger) {
-	requestDataInterval := time.Millisecond * 2000
-	reqDataTicker := time.NewTicker(requestDataInterval)
-	defer reqDataTicker.Stop()
-
-	// msg receive polling interval
-	// It is important to call GetNextDispatch sufficiently frequently
-	// that the queue of information received from the server is processed.
-	receiveDataInterval := time.Millisecond * 50
-	recvDataTicker := time.NewTicker(receiveDataInterval)
-	defer recvDataTicker.Stop()
-
-	for {
-		select {
-		case <-reqDataTicker.C:
-			handler.RequestDataOnSimObjectType()
-
-		case <-recvDataTicker.C:
-			vars, err := handler.GetNextDispatch()
-			if err != nil {
-				slog.Error("GetNextDispatch error", "error", err)
-				return
-			}
-			processVars(vars, conn)
 		}
 	}
 }
@@ -106,7 +45,7 @@ func main() {
 	defer conn.Close()
 
 	go fshubReadWriter(conn, fs2020Proxy)
-	go fs2020ReadWriter(handler, conn)
+	go fs2020Proxy.ListenAndServe()
 
 	// wait for Control-C
 	sigterm := make(chan os.Signal, 1)
