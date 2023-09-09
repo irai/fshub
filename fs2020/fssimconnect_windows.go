@@ -89,6 +89,8 @@ func (h *FlightSimulatorSimconnect) ListenAndServe() {
 		case <-reqDataTicker.C:
 			h.handler.RequestDataOnSimObjectType()
 
+			// h.handler.RequestNotificationGroup(h.handler.notificationGroup)
+
 		case <-recvDataTicker.C:
 			vars, err := h.handler.GetNextDispatch()
 			if err != nil {

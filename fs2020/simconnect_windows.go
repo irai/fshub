@@ -75,6 +75,8 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "PLANE LATITUDE", Unit: "degrees", DefineID: simconnect.NewDefineID()},
 		{Name: "PLANE LONGITUDE", Unit: "degrees", DefineID: simconnect.NewDefineID()},
 		{Name: "HEADING INDICATOR", Unit: "degrees", DefineID: simconnect.NewDefineID()},
+		{Name: "PLANE HEADING DEGREES MAGNETIC", Unit: "degrees", DefineID: simconnect.NewDefineID()},
+		{Name: "PLANE HEADING DEGREES TRUE", Unit: "degrees", DefineID: simconnect.NewDefineID()},
 		{Name: "MAGNETIC COMPASS", Unit: "degrees", DefineID: simconnect.NewDefineID()},
 		{Name: "PLANE HEADING DEGREES GYRO", Unit: "degrees", DefineID: simconnect.NewDefineID()},
 	}
@@ -89,81 +91,81 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	// https://docs.flightsimulator.com/html/Programming_Tools/Event_IDs/Event_IDs.htm
 	simEvents := make(map[string]*SimEvent)
 	lightEvents := []*SimEvent{
-		{Name: "LANDING_LIGHTS_ON", DefineID: simconnect.NewDefineID()},
-		{Name: "LANDING_LIGHTS_OFF", DefineID: simconnect.NewDefineID()},
-		{Name: "BEACON_LIGHTS_ON", DefineID: simconnect.NewDefineID()},
-		{Name: "BEACON_LIGHTS_OFF", DefineID: simconnect.NewDefineID()},
-		{Name: "NAV_LIGHTS_ON", DefineID: simconnect.NewDefineID()},
-		{Name: "NAV_LIGHTS_OFF", DefineID: simconnect.NewDefineID()},
-		{Name: "STROBES_ON", DefineID: simconnect.NewDefineID()},
-		{Name: "STROBES_OFF", DefineID: simconnect.NewDefineID()},
-		{Name: "TAXI_LIGHTS_ON", DefineID: simconnect.NewDefineID()},
-		{Name: "TAXI_LIGHTS_OFF", DefineID: simconnect.NewDefineID()},
+		{Name: "LANDING_LIGHTS_ON", DefineID: simconnect.NewEventID()},
+		{Name: "LANDING_LIGHTS_OFF", DefineID: simconnect.NewEventID()},
+		{Name: "BEACON_LIGHTS_ON", DefineID: simconnect.NewEventID()},
+		{Name: "BEACON_LIGHTS_OFF", DefineID: simconnect.NewEventID()},
+		{Name: "NAV_LIGHTS_ON", DefineID: simconnect.NewEventID()},
+		{Name: "NAV_LIGHTS_OFF", DefineID: simconnect.NewEventID()},
+		{Name: "STROBES_ON", DefineID: simconnect.NewEventID()},
+		{Name: "STROBES_OFF", DefineID: simconnect.NewEventID()},
+		{Name: "TAXI_LIGHTS_ON", DefineID: simconnect.NewEventID()},
+		{Name: "TAXI_LIGHTS_OFF", DefineID: simconnect.NewEventID()},
 	}
 	engineEvents := []*SimEvent{
-		{Name: "MIXTURE_SET", DefineID: simconnect.NewDefineID()},
-		{Name: "MIXTURE_LEAN", DefineID: simconnect.NewDefineID()},
-		{Name: "MIXTURE_RICH", DefineID: simconnect.NewDefineID()},
-		{Name: "THROTTLE_SET", DefineID: simconnect.NewDefineID()},
-		{Name: "THROTTLE_CUT", DefineID: simconnect.NewDefineID()},
-		{Name: "THROTTLE_FULL", DefineID: simconnect.NewDefineID()},
-		{Name: "PROP_PITCH_SET", DefineID: simconnect.NewDefineID()},
-		{Name: "PROP_PITCH_HI", DefineID: simconnect.NewDefineID()},
-		{Name: "PROP_PITCH_LO", DefineID: simconnect.NewDefineID()},
-		{Name: "ANTI_ICE_ON", DefineID: simconnect.NewDefineID()},
-		{Name: "ANTI_ICE_OFF", DefineID: simconnect.NewDefineID()},
+		{Name: "MIXTURE_SET", DefineID: simconnect.NewEventID()},
+		{Name: "MIXTURE_LEAN", DefineID: simconnect.NewEventID()},
+		{Name: "MIXTURE_RICH", DefineID: simconnect.NewEventID()},
+		{Name: "THROTTLE_SET", DefineID: simconnect.NewEventID()},
+		{Name: "THROTTLE_CUT", DefineID: simconnect.NewEventID()},
+		{Name: "THROTTLE_FULL", DefineID: simconnect.NewEventID()},
+		{Name: "PROP_PITCH_SET", DefineID: simconnect.NewEventID()},
+		{Name: "PROP_PITCH_HI", DefineID: simconnect.NewEventID()},
+		{Name: "PROP_PITCH_LO", DefineID: simconnect.NewEventID()},
+		{Name: "ANTI_ICE_ON", DefineID: simconnect.NewEventID()},
+		{Name: "ANTI_ICE_OFF", DefineID: simconnect.NewEventID()},
 	}
 	flightControlEvents := []*SimEvent{
-		{Name: "ELEV_TRIM_DN", DefineID: simconnect.NewDefineID()},
-		{Name: "ELEV_TRIM_UP", DefineID: simconnect.NewDefineID()},
-		{Name: "FLAPS_1", DefineID: simconnect.NewDefineID()},
-		{Name: "FLAPS_2", DefineID: simconnect.NewDefineID()},
-		{Name: "FLAPS_3", DefineID: simconnect.NewDefineID()},
-		{Name: "FLAPS_DOWN", DefineID: simconnect.NewDefineID()},
-		{Name: "FLAPS_UP", DefineID: simconnect.NewDefineID()},
-		{Name: "GEAR_DOWN", DefineID: simconnect.NewDefineID()},
-		{Name: "GEAR_UP", DefineID: simconnect.NewDefineID()},
-		{Name: "PARKING_BRAKE_SET", DefineID: simconnect.NewDefineID()},
+		{Name: "ELEV_TRIM_DN", DefineID: simconnect.NewEventID()},
+		{Name: "ELEV_TRIM_UP", DefineID: simconnect.NewEventID()},
+		{Name: "FLAPS_1", DefineID: simconnect.NewEventID()},
+		{Name: "FLAPS_2", DefineID: simconnect.NewEventID()},
+		{Name: "FLAPS_3", DefineID: simconnect.NewEventID()},
+		{Name: "FLAPS_DOWN", DefineID: simconnect.NewEventID()},
+		{Name: "FLAPS_UP", DefineID: simconnect.NewEventID()},
+		{Name: "GEAR_DOWN", DefineID: simconnect.NewEventID()},
+		{Name: "GEAR_UP", DefineID: simconnect.NewEventID()},
+		{Name: "PARKING_BRAKE_SET", DefineID: simconnect.NewEventID()},
 	}
 	fuelEvents := []*SimEvent{
-		{Name: "FUEL_SELECTOR_ALL", DefineID: simconnect.NewDefineID()},
-		{Name: "FUEL_SELECTOR_LEFT", DefineID: simconnect.NewDefineID()},
-		{Name: "FUEL_SELECTOR_RIGHT", DefineID: simconnect.NewDefineID()},
-		{Name: "FUEL_SELECTOR_OFF", DefineID: simconnect.NewDefineID()},
-		{Name: "FUELSYSTEM_PUMP_ON", DefineID: simconnect.NewDefineID()},
-		{Name: "FUELSYSTEM_PUMP_OFF", DefineID: simconnect.NewDefineID()},
+		{Name: "FUEL_SELECTOR_ALL", DefineID: simconnect.NewEventID()},
+		{Name: "FUEL_SELECTOR_LEFT", DefineID: simconnect.NewEventID()},
+		{Name: "FUEL_SELECTOR_RIGHT", DefineID: simconnect.NewEventID()},
+		{Name: "FUEL_SELECTOR_OFF", DefineID: simconnect.NewEventID()},
+		{Name: "FUELSYSTEM_PUMP_ON", DefineID: simconnect.NewEventID()},
+		{Name: "FUELSYSTEM_PUMP_OFF", DefineID: simconnect.NewEventID()},
 	}
 	instrumentEvents := []*SimEvent{
-		{Name: "HEADING_BUG_DEC", DefineID: simconnect.NewDefineID()},
-		{Name: "HEADING_BUG_INC", DefineID: simconnect.NewDefineID()},
-		{Name: "HEADING_BUG_SET", DefineID: simconnect.NewDefineID()},
+		{Name: "HEADING_BUG_DEC", DefineID: simconnect.NewEventID()},
+		{Name: "HEADING_BUG_INC", DefineID: simconnect.NewEventID()},
+		{Name: "HEADING_BUG_SET", DefineID: simconnect.NewEventID()},
 	}
 	radioEvents := []*SimEvent{
-		{Name: "COM_RADIO_FRACT_DEC", DefineID: simconnect.NewDefineID()},
-		{Name: "COM_RADIO_FRACT_INC", DefineID: simconnect.NewDefineID()},
-		{Name: "COM_RADIO_WHOLE_DEC", DefineID: simconnect.NewDefineID()},
-		{Name: "COM_RADIO_WHOLE_INC", DefineID: simconnect.NewDefineID()},
-		{Name: "COM1_RADIO_SWAP", DefineID: simconnect.NewDefineID()},
-		{Name: "COM2_RADIO_FRACT_DEC", DefineID: simconnect.NewDefineID()},
-		{Name: "COM2_RADIO_FRACT_INC", DefineID: simconnect.NewDefineID()},
-		{Name: "COM2_RADIO_WHOLE_DEC", DefineID: simconnect.NewDefineID()},
-		{Name: "COM2_RADIO_WHOLE_INC", DefineID: simconnect.NewDefineID()},
-		{Name: "COM2_RADIO_SWAP", DefineID: simconnect.NewDefineID()},
+		{Name: "COM_RADIO_FRACT_DEC", DefineID: simconnect.NewEventID()},
+		{Name: "COM_RADIO_FRACT_INC", DefineID: simconnect.NewEventID()},
+		{Name: "COM_RADIO_WHOLE_DEC", DefineID: simconnect.NewEventID()},
+		{Name: "COM_RADIO_WHOLE_INC", DefineID: simconnect.NewEventID()},
+		{Name: "COM1_RADIO_SWAP", DefineID: simconnect.NewEventID()},
+		{Name: "COM2_RADIO_FRACT_DEC", DefineID: simconnect.NewEventID()},
+		{Name: "COM2_RADIO_FRACT_INC", DefineID: simconnect.NewEventID()},
+		{Name: "COM2_RADIO_WHOLE_DEC", DefineID: simconnect.NewEventID()},
+		{Name: "COM2_RADIO_WHOLE_INC", DefineID: simconnect.NewEventID()},
+		{Name: "COM2_RADIO_SWAP", DefineID: simconnect.NewEventID()},
 	}
 	apEvents := []*SimEvent{
-		{Name: "AP_ALT_HOLD_OFF", DefineID: simconnect.NewDefineID()},
-		{Name: "AP_ALT_HOLD_ON", DefineID: simconnect.NewDefineID()},
-		{Name: "AP_HDG_HOLD_OFF", DefineID: simconnect.NewDefineID()},
-		{Name: "AP_HDG_HOLD_ON", DefineID: simconnect.NewDefineID()},
-		{Name: "AUTOPILOT_ON", DefineID: simconnect.NewDefineID()},
-		{Name: "AUTOPILOT_OFF", DefineID: simconnect.NewDefineID()},
+		{Name: "AP_ALT_HOLD_OFF", DefineID: simconnect.NewEventID()},
+		{Name: "AP_ALT_HOLD_ON", DefineID: simconnect.NewEventID()},
+		{Name: "AP_HDG_HOLD_OFF", DefineID: simconnect.NewEventID()},
+		{Name: "AP_HDG_HOLD_ON", DefineID: simconnect.NewEventID()},
+		{Name: "AUTOPILOT_ON", DefineID: simconnect.NewEventID()},
+		{Name: "AUTOPILOT_OFF", DefineID: simconnect.NewEventID()},
 	}
 	miscEvents := []*SimEvent{
-		{Name: "COM_RADIO", DefineID: simconnect.NewDefineID()},
-		{Name: "SELECT_1", DefineID: simconnect.NewDefineID()},
-		{Name: "SELECT_2", DefineID: simconnect.NewDefineID()},
-		{Name: "SELECT_3", DefineID: simconnect.NewDefineID()},
-		{Name: "SELECT_4", DefineID: simconnect.NewDefineID()},
+		{Name: "COM_RADIO", DefineID: simconnect.NewEventID()},
+		{Name: "SELECT_1", DefineID: simconnect.NewEventID()},
+		{Name: "SELECT_2", DefineID: simconnect.NewEventID()},
+		{Name: "SELECT_3", DefineID: simconnect.NewEventID()},
+		{Name: "SELECT_4", DefineID: simconnect.NewEventID()},
 	}
 
 	e := []*SimEvent{}
@@ -182,9 +184,10 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 
 	// Notification group for events we want to receive
 	notificationGroup := simconnect.NewDefineID()
-	for _, e := range flightControlEvents {
+	for _, e := range lightEvents {
 		simConnect.AddClientEventToNotificationGroup(notificationGroup, e.DefineID, false)
 	}
+	simConnect.SetNotificationGroupPriority(notificationGroup, simconnect.GroupPriorityHighest)
 
 	fs := &SimConnectHandler{}
 	fs.simConnect = simConnect
@@ -236,15 +239,36 @@ func (s *SimConnectHandler) SetCommRadio(name string) {
 func (s *SimConnectHandler) getSimVar(name string) *SimVar {
 	return s.simVars[name]
 }
+func (s *SimConnectHandler) getSimVarById(id simconnect.DWord) *SimVar {
+	for e := range s.simVars {
+		if s.simVars[e].DefineID == id {
+			return s.simVars[e]
+		}
+	}
+	return nil
+}
+
 func (s *SimConnectHandler) getSimEvent(name string) *SimEvent {
 	return s.simEvents[name]
+}
+func (s *SimConnectHandler) getSimEventById(id simconnect.DWord) *SimEvent {
+	for e := range s.simEvents {
+		if s.simEvents[e].DefineID == id {
+			return s.simEvents[e]
+		}
+	}
+	return nil
 }
 
 func (s *SimConnectHandler) RequestDataOnSimObjectType() {
 	var simObjectType = simconnect.SimObjectTypeUser
 	var radius = simconnect.DWordZero
 	for _, simVar := range s.simVars {
-		s.simConnect.RequestDataOnSimObjectType(simconnect.NewRequestID(), simVar.DefineID, radius, simObjectType)
+		id := simconnect.NewRequestID()
+		s.simConnect.RequestDataOnSimObjectType(id, simVar.DefineID, radius, simObjectType)
+		// var rid simconnect.DWord
+		// simconnect.NewSimConnect().GetLastSentPacketID(&rid)
+		// slog.Info("request id", "id", id, "var", simVar.Name, "packetid", rid)
 	}
 }
 
@@ -285,6 +309,9 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 	case simconnect.RecvIDException:
 		recvException := *(*simconnect.RecvException)(ppData)
 		slog.Error("GetNextDispatch exception", "exception", recvException.Exception, "sendID", recvException.SendID, "index", recvException.Index)
+		var rid simconnect.DWord
+		simconnect.NewSimConnect().GetLastSentPacketID(&rid)
+		slog.Info("request id", "packetid", rid)
 
 	// case SIMCONNECT_RECV_ID_SIMCONNECT_RECV_ID_SYSTEM_STATE:
 	case simconnect.RecvIDSystemState:
@@ -294,18 +321,23 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 
 	case simconnect.RecvIDEvent:
 		evt := *(*simconnect.RecvEvent)(ppData)
-		slog.Info("received event", "id", evt.ID, "data", evt.Data, "group", evt.GroupID, "data", evt.Data)
+		e := s.getSimEventById(evt.EventID)
+		if e == nil {
+			slog.Error("received unknown event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
+			return nil, nil
+		}
+		slog.Info("received event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
 
 	case simconnect.RecvIDSimObjectDataByType:
 		vars := []SimVar{}
 		data := *(*SimObjectValue)(ppData)
-		for _, simVar := range s.simVars {
-			if simVar.DefineID == data.DefineID {
-				simVar.Value = data.Value
-				// slog.Debug("variable", "var", simVar)
-				break
-			}
+		e := s.getSimVarById(data.DefineID)
+		if e == nil {
+			slog.Error("received unknown simvar", "id", data.DefineID, "data", data.Value)
+			return vars, nil
 		}
+		e.Value = data.Value
+		// slog.Debug("variable", "var", simVar)
 		return vars, nil
 	default:
 		slog.Error("GetNextDispatch unexpected msg", "id", recv.ID, "recv", recv)
