@@ -34,6 +34,15 @@ func (fs *FlightSimulatorSimconnect) Close() error {
 	return fs.handler.Close()
 }
 
+func (h *FlightSimulatorSimconnect) GetPlanePosition() fs.PlanePosition {
+	return fs.PlanePosition{
+		Latitude:  h.handler.simVars["PLANE LATITUDE"].Value,
+		Longitude: h.handler.simVars["PLANE LONGITUDE"].Value,
+		Altitude:  h.handler.simVars["INDICATED ALTITUDE"].Value,
+		Heading:   h.handler.simVars["HEADING INDICATOR"].Value,
+	}
+}
+
 func processVars(vars []SimVar) error {
 	type PlanePosition struct {
 		ICAO24    string

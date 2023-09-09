@@ -296,7 +296,7 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 			if simVar.DefineID == data.DefineID {
 				simVar.Value = data.Value
 				s.simVars[k] = simVar
-				slog.Debug("variable", "var", simVar)
+				// slog.Debug("variable", "var", simVar)
 				break
 			}
 		}

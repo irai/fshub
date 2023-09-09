@@ -1,7 +1,14 @@
 package fs
 
+type PlanePosition struct {
+	Latitude  float64
+	Longitude float64
+	Altitude  float64
+	Heading   float64
+}
 type FlightSimulatorInterface interface {
 	Close() error
+	GetPlanePosition() PlanePosition
 	FSCom1Com2Toggle() error
 	FSComRadioSwap() error
 	FSComRadioWholeDec() error

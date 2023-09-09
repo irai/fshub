@@ -46,6 +46,10 @@ func (h *FlightSimulatorKeyboard) Close() error {
 	return nil
 }
 
+func (h *FlightSimulatorKeyboard) GetPlanePosition() fs.PlanePosition {
+	return fs.PlanePosition{}
+}
+
 func (h *FlightSimulatorKeyboard) AttachKeyboard(comm *comms.Serial) *Keyboard {
 	slog.Info("attaching keyboard", "dev", comm.Name)
 	h.Keyboard = NewKeyboard(comm)

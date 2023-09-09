@@ -16,6 +16,10 @@ func (f *FlightSimulatorProxy) Close() error {
 	return nil
 }
 
+func (h *FlightSimulatorProxy) GetPlanePosition() fs.PlanePosition {
+	return fs.PlanePosition{}
+}
+
 func (f *FlightSimulatorProxy) sendGeneric(s string) error {
 	msg := make(map[string]interface{})
 	msg["type"] = s

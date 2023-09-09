@@ -76,6 +76,24 @@ func openKeyboard(h *fs2020.FlightSimulatorKeyboard, dev string) error {
 	}
 }
 
+func broadcastPlanePos() {
+	var lastPos fs.PlanePosition
+	h, err := lan.NewXplane()
+	if err != nil {
+		panic(err)
+	}
+	for {
+		pos := fs2020Handler.GetPlanePosition()
+		// if pos.Altitude != lastPos.Altitude || pos.Latitude != lastPos.Latitude || pos.Longitude != lastPos.Longitude || pos.Heading != lastPos.Heading {
+		if pos != lastPos {
+			h.SendDataPacket20(float32(pos.Latitude), float32(pos.Longitude), float32(pos.Altitude), float32(pos.Altitude))
+			slog.Debug("sending position", "pos", pos)
+			lastPos = pos
+		}
+		time.Sleep(time.Second * 1)
+	}
+}
+
 var programLevel = new(slog.LevelVar) // Info by default
 
 var defaultHandler *fs2020.FlightSimulatorKeyboard
@@ -150,6 +168,8 @@ func main() {
 
 	// go lanHandler()
 	go simconnect.ListenAndServe()
+
+	go broadcastPlanePos()
 
 	time.Sleep(time.Hour * 24 * 365)
 
