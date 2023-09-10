@@ -132,8 +132,10 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "FUEL_SELECTOR_LEFT", DefineID: simconnect.NewEventID()},
 		{Name: "FUEL_SELECTOR_RIGHT", DefineID: simconnect.NewEventID()},
 		{Name: "FUEL_SELECTOR_OFF", DefineID: simconnect.NewEventID()},
-		{Name: "FUELSYSTEM_PUMP_ON", DefineID: simconnect.NewEventID()},
-		{Name: "FUELSYSTEM_PUMP_OFF", DefineID: simconnect.NewEventID()},
+		{Name: "FUEL_PUMP", DefineID: simconnect.NewEventID()},
+		{Name: "SHUTOFF_VALVE_TOGGLE", DefineID: simconnect.NewEventID()},
+		{Name: "SHUTOFF_VALVE_ON", DefineID: simconnect.NewEventID()},
+		{Name: "SHUTOFF_VALVE_OFF", DefineID: simconnect.NewEventID()},
 	}
 	instrumentEvents := []*SimEvent{
 		{Name: "HEADING_BUG_DEC", DefineID: simconnect.NewEventID()},

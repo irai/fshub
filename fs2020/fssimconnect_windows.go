@@ -244,7 +244,7 @@ func (h *FlightSimulatorSimconnect) FSFuelBothTanks() error {
 
 func (h *FlightSimulatorSimconnect) FSFuelOff() error {
 	slog.Info("FSFuelOff called")
-	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_SELECTOR_OFF"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["SHUTOFF_VALVE_TOGGLE"], 1)
 }
 
 func (h *FlightSimulatorSimconnect) FSFuelOn() error {
@@ -324,12 +324,12 @@ func (h *FlightSimulatorSimconnect) FSPitotHeatOff() error {
 
 func (h *FlightSimulatorSimconnect) FSFuelPumpOn() error {
 	slog.Info("FSFuelPumpOn called")
-	return h.handler.TransmitClientEvent(h.handler.simEvents["FUELSYSTEM_PUMP_ON"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 1)
 }
 
 func (h *FlightSimulatorSimconnect) FSFuelPumpOff() error {
 	slog.Info("FSFuelPumpOff called")
-	return h.handler.TransmitClientEvent(h.handler.simEvents["FUELSYSTEM_PUMP_OFF"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 0)
 }
 
 func (h *FlightSimulatorSimconnect) MasterBatteryOn() error {
