@@ -84,7 +84,8 @@ func broadcastPlanePos() {
 	}
 	for {
 		pos := fs2020Handler.GetPlanePosition()
-		// if pos.Altitude != lastPos.Altitude || pos.Latitude != lastPos.Latitude || pos.Longitude != lastPos.Longitude || pos.Heading != lastPos.Heading {
+		pos.Heading = float64(int(pos.Heading))   // truncate heading
+		pos.Altitude = float64(int(pos.Altitude)) // truncate altitude
 		if pos != lastPos {
 			h.SendDataPacket20(float32(pos.Latitude), float32(pos.Longitude), float32(pos.Altitude), float32(pos.Altitude))
 			slog.Debug("sending position", "pos", pos)
