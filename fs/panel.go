@@ -158,7 +158,7 @@ func NewPanel(h FlightSimulatorInterface, comm *comms.Serial) (panel *Panel, err
 		}
 		msg := comms.Panel(buffer[:n])
 		if err := msg.IsValid(); err != nil {
-			fmt.Println("panel id invalid", err)
+			slog.Error("panel id invalid", "port", comm.Name, "error", err)
 			continue
 		}
 
