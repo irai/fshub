@@ -324,12 +324,14 @@ func (h *FlightSimulatorSimconnect) FSPitotHeatOff() error {
 
 func (h *FlightSimulatorSimconnect) FSFuelPumpOn() error {
 	slog.Info("FSFuelPumpOn called")
-	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 0)
+	h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 1)                 // legacy FUEL cessna 182 fueld pump
+	return h.handler.TransmitClientEvent(h.handler.simEvents["FUELSYSTEM_PUMP_ON"], 1) // FUEL_SYSTEM - P28A fuel pump
 }
 
 func (h *FlightSimulatorSimconnect) FSFuelPumpOff() error {
 	slog.Info("FSFuelPumpOff called")
-	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 0)
+	h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 1)                  // legacy FUEL cessna 182 fueld pump
+	return h.handler.TransmitClientEvent(h.handler.simEvents["FUELSYSTEM_PUMP_OFF"], 1) // FUEL_SYSTEM - P28A fuel pump
 }
 
 func (h *FlightSimulatorSimconnect) MasterBatteryOn() error {

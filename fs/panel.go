@@ -248,7 +248,7 @@ func (panel *Panel) processMsg(buf []byte) error {
 		if err := msg.IsValid(); err != nil {
 			return err
 		}
-		slog.Info("panel statistics", slog.String("panel", panel.Name),
+		slog.Debug("panel statistics", slog.String("panel", panel.Name),
 			slog.Any("rxcount", msg.StatsRxCount()),
 			slog.Any("txcount", msg.StatsTxCount()),
 			slog.Any("rxerrors", msg.StatsRxErrors()),
