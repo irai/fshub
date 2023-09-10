@@ -4,10 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 
 	"log/slog"
 
 	"github.com/irai/fshub/comms"
+	"go.bug.st/serial/enumerator"
 )
 
 const ON = comms.LOW
@@ -57,10 +59,63 @@ type Panel struct {
 	Name     string
 	Flags    byte
 	fs       FlightSimulatorInterface
-	comm     *comms.Serial
+	Comm     *comms.Serial
 	switches []Switch
 	pots     []Potentiometer
 	rotaries []Rotary
+}
+
+type port struct {
+	name  string
+	comm  *comms.Serial
+	retry time.Time
+}
+
+var serialPorts map[string]port = make(map[string]port)
+
+func Accept(fs2020Handler FlightSimulatorInterface) (*Panel, error) {
+	for {
+		ports, err := enumerator.GetDetailedPortsList()
+		if err != nil {
+			return nil, err
+		}
+
+		for _, p := range ports {
+			if e, found := serialPorts[p.Name]; found && e.retry.After(time.Now()) {
+				continue
+			}
+
+			// if p.IsUSB {
+			// 	fmt.Printf("   USB ID     %s:%s\n", p.VID, p.PID)
+			// 	fmt.Printf("   USB serial %s\n", p.SerialNumber)
+			// }
+
+			comm, err := comms.OpenSerialPort(p.Name)
+			if err != nil {
+				slog.Debug("fail to open serial", slog.String("port", p.Name), slog.String("error", err.Error()))
+				serialPorts[p.Name] = port{name: p.Name, retry: time.Now().Add(time.Second * 30)}
+				continue
+			}
+			panel, err := NewPanel(fs2020Handler, comm)
+			if err != nil {
+				slog.Error("fail to get panel identifier", "port", p.Name, "error", err)
+				comm.Close()
+				continue
+			}
+			slog.Info("open panel", "name", panel.Name, "dev", comm.Name)
+
+			// update comm
+			serialPorts[panel.Comm.Name] = port{name: comm.Name, comm: comm, retry: time.Now().Add(time.Hour * 24 * 365)}
+			return panel, nil
+		}
+		time.Sleep(time.Second * 5)
+	}
+}
+
+func (h *Panel) Close() error {
+	delete(serialPorts, h.Comm.Name)
+	h.Comm.Close()
+	return nil
 }
 
 func (h *Panel) IsKeyboard() bool { return (h.Flags & 0x80) == 0x80 }
@@ -96,6 +151,7 @@ func NewPanel(h FlightSimulatorInterface, comm *comms.Serial) (panel *Panel, err
 	var buffer [128]byte
 	for i := 0; i < 128; i++ {
 		comm.Write([]byte{comms.PANEL})
+		comm.P.SetReadTimeout(time.Second * 1)
 		n, err := comm.Read(buffer[:])
 		if err != nil {
 			return panel, err
@@ -106,38 +162,39 @@ func NewPanel(h FlightSimulatorInterface, comm *comms.Serial) (panel *Panel, err
 			continue
 		}
 
+		comm.P.SetReadTimeout(-1)
 		switch msg.Name() {
 		case "G1000Panel":
 			p := NewG1000(h)
-			p.comm = comm
+			p.Comm = comm
 			p.Flags = msg.Flags()
 			comm.TxLogDebug(0)
 			return p, nil
 
 		case "FlapsPanel":
 			p := NewFlapsPanel(h)
-			p.comm = comm
+			p.Comm = comm
 			p.Flags = msg.Flags()
 			comm.TxLogDebug(0)
 			return p, nil
 
 		case "LightsPanel":
 			p := NewLightsPanel(h)
-			p.comm = comm
+			p.Comm = comm
 			p.Flags = msg.Flags()
 			comm.TxLogDebug(0)
 			return p, nil
 
 		case "TestPanel":
 			p := NewTestPanel(h)
-			p.comm = comm
+			p.Comm = comm
 			p.Flags = msg.Flags()
 			comm.TxLogDebug(0)
 			return p, nil
 
 		case "KeyboardPanel":
 			p := NewKeyboardPanel(h)
-			p.comm = comm
+			p.Comm = comm
 			p.Flags = msg.Flags()
 			comm.TxLogDebug(0)
 			comm.TxLogKeyboard(0)
@@ -212,10 +269,10 @@ func (panel *Panel) ListenAndServe() error {
 	msg := make([]byte, 128)
 	for {
 		// Read returns a single msg
-		n, err := panel.comm.Read(msg[:])
+		n, err := panel.Comm.Read(msg[:])
 		if err != nil {
 			if errors.Is(err, io.EOF) { // usb disconnected
-				slog.Info("usb disconnected", slog.String("panel", panel.Name), slog.String("port", panel.comm.Name))
+				slog.Info("usb disconnected", slog.String("panel", panel.Name), slog.String("port", panel.Comm.Name))
 				return nil
 			}
 			if errors.Is(err, comms.ErrMsgInvalid) {
@@ -229,7 +286,7 @@ func (panel *Panel) ListenAndServe() error {
 		}
 		count++
 		if count > 100 {
-			panel.comm.Write([]byte{comms.PANEL})
+			panel.Comm.Write([]byte{comms.PANEL})
 			count = 0
 		}
 	}

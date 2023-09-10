@@ -12,39 +12,7 @@ import (
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/fs2020"
 	"github.com/irai/fshub/lan"
-	"go.bug.st/serial/enumerator"
 )
-
-type port struct {
-	name string
-	comm *comms.Serial
-}
-
-var serialPorts map[string]port = make(map[string]port)
-
-func accept(dev string) error {
-	comm, err := comms.OpenSerialPort(dev)
-	if err != nil {
-		slog.Error("failed to open serial", slog.String("port", dev), slog.String("error", err.Error()))
-		return err
-	}
-	defer comm.Close()
-
-	panel, err := fs.NewPanel(fs2020Handler, comm)
-	if err != nil {
-		slog.Error("fail to get panel identifier", "dev", dev, "error", err)
-		return err
-	}
-	slog.Info("open panel", "name", panel.Name, "dev", comm.Name)
-
-	// update comm
-	serialPorts[dev] = port{name: dev, comm: comm}
-	if err := panel.ListenAndServe(); err != nil {
-		slog.Error("error panel ListenAndServe", "error", err)
-		return err
-	}
-	return nil
-}
 
 func openKeyboard(h *fs2020.FlightSimulatorKeyboard, dev string) error {
 	for {
@@ -97,41 +65,31 @@ func broadcastPlanePos() {
 	}
 }
 
-var programLevel = new(slog.LevelVar) // Info by default
-
-var defaultHandler *fs2020.FlightSimulatorKeyboard
-var fs2020Handler fs.FlightSimulatorInterface
-
 func listenSerial() {
 	for {
-		ports, err := enumerator.GetDetailedPortsList()
+		panel, err := fs.Accept(fs2020Handler)
 		if err != nil {
-			slog.Error("getDetailedPortList failed", err.Error())
-			time.Sleep(time.Second * 10)
+			slog.Error("error accepting panel", "error", err)
 			continue
 		}
 
-		for _, p := range ports {
-			if _, ok := serialPorts[p.Name]; !ok {
-				fmt.Printf("Found port: %s\n", p.Name)
-				if p.IsUSB {
-					fmt.Printf("   USB ID     %s:%s\n", p.VID, p.PID)
-					fmt.Printf("   USB serial %s\n", p.SerialNumber)
-				}
-				serialPorts[p.Name] = port{name: p.Name}
-				go func(name string) {
-					accept(name)
-					delete(serialPorts, name)
-				}(p.Name)
-			}
-		}
+		slog.Info("panel connected", "name", panel.Name, "port", panel.Comm.Name)
 
-		time.Sleep(time.Second * 5)
+		go func(panel *fs.Panel) {
+			if err := panel.ListenAndServe(); err != nil {
+				slog.Error("error panel ListenAndServe", "error", err)
+			}
+			panel.Close()
+			slog.Info("panel disconnected", "name", panel.Name, "port", panel.Comm.Name)
+		}(panel)
 	}
 }
 
+var programLevel = new(slog.LevelVar) // Info by default
+var defaultHandler *fs2020.FlightSimulatorKeyboard
+var fs2020Handler fs.FlightSimulatorInterface
+
 func main() {
-	// log := slog.HandlerOptions{Level: programLevel}.NewTextHandler(os.Stderr)
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: programLevel}))
 	slog.SetDefault(log)
 	programLevel.Set(slog.LevelDebug)
@@ -150,41 +108,14 @@ func main() {
 	fs2020Handler = simconnect
 
 	slog.Info("starting fshub")
-	// port1 := "dev/ttyACM0"
-	// port2 := "dev/ttyACM1"
-	// port3 := "dev/ttyACM2"
-	// port4 := "dev/ttyACM4"
-
-	// if false { // windows
-	// 	port1 = "COM3"
-	// 	port2 = "COM4"
-	// 	port3 = "COM5"
-	// 	port4 = "COM6"
-	// }
 
 	go listenSerial()
-	// go accept(port1)
-	// go accept(port2)
-	// go accept(port3)
-	// go accept(port4)
-	// go reader(h, "/dev/ttyAMA0")
 
-	// go lanHandler()
 	go simconnect.ListenAndServe()
 
 	go broadcastPlanePos()
 
 	time.Sleep(time.Hour * 24 * 365)
-
-}
-
-func changeFS2020Interface(handler fs.FlightSimulatorInterface) {
-	fs2020Handler = handler
-
-	// stop all panels
-	for _, p := range serialPorts {
-		p.comm.Close()
-	}
 }
 
 func lanHandler() error {
@@ -201,14 +132,14 @@ func lanHandler() error {
 		slog.Info("got connection", "remote", conn.Conn.RemoteAddr())
 
 		fsProxy := lan.NewFlightSimulatorProxy(conn)
-		changeFS2020Interface(fsProxy)
+		fs2020Handler = fsProxy
 
 		go func(h *lan.TCPMessenger) {
 			for {
 				fields, err := h.Receive()
 				if err != nil {
 					slog.Error("error receiving message", "error", err)
-					changeFS2020Interface(defaultHandler)
+					fs2020Handler = defaultHandler
 					return
 				}
 				fmt.Println("got message", fields)

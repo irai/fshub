@@ -50,6 +50,7 @@ type Serial struct {
 	Name string
 	// Port  *serial.Port
 	Flags   byte
+	P       serial.Port
 	Port    io.ReadWriteCloser
 	buffer  []byte
 	dataLen int
@@ -70,9 +71,10 @@ func OpenSerialPort(name string) (comm *Serial, err error) {
 		StopBits: serial.OneStopBit,
 	}
 
-	if comm.Port, err = serial.Open(name, config); err != nil {
+	if comm.P, err = serial.Open(name, config); err != nil {
 		return nil, err
 	}
+	comm.Port = comm.P
 
 	return comm, nil
 }
