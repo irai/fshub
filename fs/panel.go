@@ -100,9 +100,9 @@ func Accept(fs2020Handler FlightSimulatorInterface) (*Panel, error) {
 			if err != nil {
 				slog.Error("fail to get panel identifier", "port", p.Name, "error", err)
 				comm.Close()
+				serialPorts[p.Name] = port{name: p.Name, retry: time.Now().Add(time.Second * 30)}
 				continue
 			}
-			slog.Info("open panel", "name", panel.Name, "dev", comm.Name)
 
 			// update comm
 			serialPorts[panel.Comm.Name] = port{name: comm.Name, comm: comm, retry: time.Now().Add(time.Hour * 24 * 365)}

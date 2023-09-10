@@ -65,7 +65,7 @@ func broadcastPlanePos() {
 	}
 }
 
-func listenSerial() {
+func processPanels() {
 	for {
 		panel, err := fs.Accept(fs2020Handler)
 		if err != nil {
@@ -109,7 +109,7 @@ func main() {
 
 	slog.Info("starting fshub")
 
-	go listenSerial()
+	go processPanels()
 
 	go simconnect.ListenAndServe()
 
