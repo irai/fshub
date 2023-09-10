@@ -6,9 +6,18 @@ type PlanePosition struct {
 	Altitude  float64
 	Heading   float64
 }
+type FuelInterface interface {
+	FSFuelBothTanks() error
+	FSFuelOff() error
+	FSFuelOn() error
+	FSFuelLeftTank() error
+	FSFuelRightTank() error
+}
+
 type FlightSimulatorInterface interface {
 	Close() error
 	GetPlanePosition() PlanePosition
+	FuelInterface
 	FSCom1Com2Toggle() error
 	FSComRadioSwap() error
 	FSComRadioWholeDec() error
@@ -35,11 +44,6 @@ type FlightSimulatorInterface interface {
 	FSEngineStart() error
 	FSParkBrakeOn() error
 	FSParkBrakeOff() error
-	FSFuelBothTanks() error
-	FSFuelOff() error
-	FSFuelOn() error
-	FSFuelLeftTank() error
-	FSFuelRightTank() error
 	FSStrobeLightOn() error
 	FSStrobeLightOff() error
 	FSNavLightOn() error
