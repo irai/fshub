@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"time"
 
 	"github.com/grumpypixel/msfs2020-simconnect-go/simconnect"
 )
@@ -62,9 +63,10 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	}
 
 	// Sim variables - A variables
-	// These are flight simulator variables and you can retrieve and (in some cases) set them using the SimConnect API. In contrast, L variables are custom to a specific addon
-	// and can only be retrieved/set via a wasm module.
-	// https://docs.flightsimulator.com/html/Programming_Tools/SimVars/Simulation_Variables.htm
+	// These are flight simulator variables and you can retrieve and (in some cases) set them using the SimConnect API.
+	// In contrast, L variables are custom to a specific addon and can only be retrieved/set via a wasm module.
+	//
+	// see: https://docs.flightsimulator.com/html/Programming_Tools/SimVars/Simulation_Variables.htm
 	simVars := make(map[string]*SimVar)
 	v := []*SimVar{
 		{Name: "AIRSPEED INDICATED", Unit: "knot", DefineID: simconnect.NewDefineID()},
@@ -85,10 +87,10 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		simVars[e.Name] = e
 	}
 
-	// Events = K variables
-	// K: variables are events used to trigger actions within the simulator. They are not variables in the traditional sense.
+	// Events - K variables
+	// These are events used to trigger actions within the simulator. They are not variables in the traditional sense.
 	//
-	// https://docs.flightsimulator.com/html/Programming_Tools/Event_IDs/Event_IDs.htm
+	// see: https://docs.flightsimulator.com/html/Programming_Tools/Event_IDs/Event_IDs.htm
 	simEvents := make(map[string]*SimEvent)
 	lightEvents := []*SimEvent{
 		{Name: "LANDING_LIGHTS_ON", DefineID: simconnect.NewEventID()},
@@ -347,4 +349,31 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 		slog.Error("GetNextDispatch unexpected msg", "id", recv.ID, "recv", recv)
 	}
 	return nil, nil
+}
+
+func (s *SimConnectHandler) ListenAndServe() {
+	requestDataInterval := time.Millisecond * 2000
+	reqDataTicker := time.NewTicker(requestDataInterval)
+	defer reqDataTicker.Stop()
+
+	// msg receive polling interval
+	// It is important to call GetNextDispatch sufficiently frequently
+	// that the queue of information received from the server is processed.
+	receiveDataInterval := time.Millisecond * 50
+	recvDataTicker := time.NewTicker(receiveDataInterval)
+	defer recvDataTicker.Stop()
+
+	for {
+		select {
+		case <-reqDataTicker.C:
+			s.RequestDataOnSimObjectType()
+
+		case <-recvDataTicker.C:
+			_, err := s.GetNextDispatch()
+			if err != nil {
+				slog.Error("GetNextDispatch error", "error", err)
+				return
+			}
+		}
+	}
 }

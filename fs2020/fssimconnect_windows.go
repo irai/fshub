@@ -2,7 +2,6 @@ package fs2020
 
 import (
 	"log/slog"
-	"time"
 
 	"github.com/grumpypixel/msfs2020-simconnect-go/simconnect"
 	"github.com/irai/fshub/fs"
@@ -43,63 +42,9 @@ func (h *FlightSimulatorSimconnect) GetPlanePosition() fs.PlanePosition {
 	}
 }
 
-func processVars(vars []SimVar) error {
-	type PlanePosition struct {
-		ICAO24    string
-		CallSign  string
-		Latitude  float64
-		Longitude float64
-		Heading   int
-		Altitude  int
-		IAS       int
-	}
-	pos := PlanePosition{}
-	for _, data := range vars {
-		switch data.Name {
-		case "PLANE LONGITUDE":
-			pos.Longitude = data.Value
-		case "PLANE LATITUDE":
-			pos.Latitude = data.Value
-		case "HEADING INDICATOR":
-			pos.Heading = int(data.Value)
-		case "INDICATED ALTITUDE":
-			pos.Altitude = int(data.Value)
-		case "AIRSPEED INDICATED":
-			pos.IAS = int(data.Value)
-		}
-		// slog.Info("sending message", "pos", pos)
-	}
+func (h *FlightSimulatorSimconnect) ListenAndServe() error {
+	h.handler.ListenAndServe()
 	return nil
-}
-
-func (h *FlightSimulatorSimconnect) ListenAndServe() {
-	requestDataInterval := time.Millisecond * 2000
-	reqDataTicker := time.NewTicker(requestDataInterval)
-	defer reqDataTicker.Stop()
-
-	// msg receive polling interval
-	// It is important to call GetNextDispatch sufficiently frequently
-	// that the queue of information received from the server is processed.
-	receiveDataInterval := time.Millisecond * 50
-	recvDataTicker := time.NewTicker(receiveDataInterval)
-	defer recvDataTicker.Stop()
-
-	for {
-		select {
-		case <-reqDataTicker.C:
-			h.handler.RequestDataOnSimObjectType()
-
-			// h.handler.RequestNotificationGroup(h.handler.notificationGroup)
-
-		case <-recvDataTicker.C:
-			vars, err := h.handler.GetNextDispatch()
-			if err != nil {
-				slog.Error("GetNextDispatch error", "error", err)
-				return
-			}
-			processVars(vars)
-		}
-	}
 }
 
 func (h *FlightSimulatorSimconnect) FSCom1Com2Toggle() error {
