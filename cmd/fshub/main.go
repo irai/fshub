@@ -70,7 +70,7 @@ func processPanels() {
 		panel, err := fs.Accept(fs2020Handler)
 		if err != nil {
 			slog.Error("error accepting panel", "error", err)
-			continue
+			panic(err) // this should never happen
 		}
 
 		slog.Info("panel connected", "name", panel.Name, "port", panel.Comm.Name)
