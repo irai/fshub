@@ -324,7 +324,7 @@ func (h *FlightSimulatorSimconnect) FSPitotHeatOff() error {
 
 func (h *FlightSimulatorSimconnect) FSFuelPumpOn() error {
 	slog.Info("FSFuelPumpOn called")
-	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 0)
 }
 
 func (h *FlightSimulatorSimconnect) FSFuelPumpOff() error {

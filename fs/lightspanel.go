@@ -18,7 +18,7 @@ func NewLightsPanel(fs FlightSimulatorInterface) *Panel {
 		{Pin: 41, Name: "gear", Value: 0, Off: fs.FSGearUp, On: fs.FSGearDown},
 		{Pin: 42, Name: "pitot heat", Value: 0, Off: fs.FSPitotHeatOn, On: fs.FSPitotHeatOff},
 		{Pin: 43, Name: "avionics", Value: 0, Off: fs.FSAvionicsOn, On: fs.FSAvionicsOff},
-		{Pin: 44, Name: "fuel pump", Value: 0, Off: fs.FSFuelPumpOn, On: fs.FSFuelPumpOff},
+		{Pin: 44, Name: "fuel pump", Value: 0, Off: fs.FSFuelPumpOff, On: fs.FSFuelPumpOn},
 		{Pin: 45, Name: "master battery", Value: 0, Off: fs.MasterBatteryOn, On: fs.MasterBatteryOff},
 		{Pin: 53, Name: "atc", Value: 0, Off: fs.FSAtcOn, On: NoAction},
 	}
