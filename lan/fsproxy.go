@@ -315,3 +315,53 @@ func (f *FlightSimulatorProxy) FSAPAltitudeHoldOn() error {
 func (f *FlightSimulatorProxy) FSAPAltitudeHoldOff() error {
 	return nil
 }
+
+// add all missing interface methods
+func (f *FlightSimulatorProxy) FSAPNavHoldOn() error {
+	return nil
+}
+func (f *FlightSimulatorProxy) FSAPNavHoldOff() error {
+	return nil
+}
+func (f *FlightSimulatorProxy) FSAPApproachHoldOn() error {
+	return nil
+}
+func (f *FlightSimulatorProxy) FSAPApproachHoldOff() error {
+	return nil
+}
+func (f *FlightSimulatorProxy) FSFlightDirectorOn() error {
+	return nil
+}
+func (f *FlightSimulatorProxy) FSFlightDirectorOff() error {
+	return nil
+}
+func (f *FlightSimulatorProxy) FSVerticalSpeedHoldOn() error {
+	return nil
+}
+func (f *FlightSimulatorProxy) FSVerticalSpeedHoldOff() error {
+	return nil
+}
+func (f *FlightSimulatorProxy) FSVerticalSpeedInc() error {
+	return nil
+}
+func (f *FlightSimulatorProxy) FSVerticalSpeedDec() error {
+	return nil
+}
+func (f *FlightSimulatorProxy) FSIncAltitudeHold() error {
+	return nil
+}
+func (f *FlightSimulatorProxy) FSDecAltitudeHold() error {
+	return nil
+}
+func (f *FlightSimulatorProxy) FSIncHeadingHold() error {
+	return nil
+}
+func (f *FlightSimulatorProxy) FSDecHeadingHold() error {
+	return nil
+}
+func (f *FlightSimulatorProxy) FSIncHeading() error {
+	return nil
+}
+func (f *FlightSimulatorProxy) FSDecHeading() error {
+	return nil
+}

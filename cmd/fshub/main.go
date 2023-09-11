@@ -92,7 +92,7 @@ var fs2020Handler fs.FlightSimulatorInterface
 func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: programLevel}))
 	slog.SetDefault(log)
-	programLevel.Set(slog.LevelInfo)
+	programLevel.Set(slog.LevelDebug)
 
 	if false {
 		defaultHandler, _ = fs2020.NewFlightSimulatorKeyboard()

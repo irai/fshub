@@ -159,12 +159,15 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "COM2_RADIO_SWAP", DefineID: simconnect.NewEventID()},
 	}
 	apEvents := []*SimEvent{
-		{Name: "AP_ALT_HOLD_OFF", DefineID: simconnect.NewEventID()},
-		{Name: "AP_ALT_HOLD_ON", DefineID: simconnect.NewEventID()},
-		{Name: "AP_HDG_HOLD_OFF", DefineID: simconnect.NewEventID()},
-		{Name: "AP_HDG_HOLD_ON", DefineID: simconnect.NewEventID()},
-		{Name: "AUTOPILOT_ON", DefineID: simconnect.NewEventID()},
-		{Name: "AUTOPILOT_OFF", DefineID: simconnect.NewEventID()},
+		{Name: "AP_ALT_HOLD", DefineID: simconnect.NewEventID()}, // toggle
+		{Name: "AP_HDG_HOLD", DefineID: simconnect.NewEventID()}, // toggle
+		{Name: "AP_MASTER", DefineID: simconnect.NewEventID()},   // toggle
+		{Name: "TOGGLE_FLIGHT_DIRECTOR", DefineID: simconnect.NewEventID()},
+		{Name: "AP_VS_HOLD", DefineID: simconnect.NewEventID()}, // toggle
+		{Name: "AP_VS_VAR_DEC", DefineID: simconnect.NewEventID()},
+		{Name: "AP_VS_VAR_INC", DefineID: simconnect.NewEventID()},
+		{Name: "AP_NAV1_HOLD", DefineID: simconnect.NewEventID()}, // toggle
+		{Name: "AP_APR_HOLD", DefineID: simconnect.NewEventID()},  // toggle
 	}
 	miscEvents := []*SimEvent{
 		{Name: "COM_RADIO", DefineID: simconnect.NewEventID()},

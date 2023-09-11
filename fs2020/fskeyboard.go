@@ -343,3 +343,47 @@ func (h *FlightSimulatorKeyboard) FSAPAltitudeHoldOn() error {
 func (h *FlightSimulatorKeyboard) FSAPAltitudeHoldOff() error {
 	return h.FSAPAltitudeHoldOn()
 }
+
+func (h *FlightSimulatorKeyboard) FSAPNavHoldOn() error {
+	return nil
+}
+
+func (h *FlightSimulatorKeyboard) FSAPNavHoldOff() error {
+	return nil
+}
+
+func (h *FlightSimulatorKeyboard) FSAPApproachHoldOn() error {
+	return nil
+}
+
+func (h *FlightSimulatorKeyboard) FSAPApproachHoldOff() error {
+	return nil
+}
+
+func (h *FlightSimulatorKeyboard) FSFlightDirectorOn() error {
+	return nil
+}
+
+func (h *FlightSimulatorKeyboard) FSFlightDirectorOff() error {
+	return nil
+}
+
+func (h *FlightSimulatorKeyboard) FSVerticalSpeedHoldOn() error {
+	return nil
+}
+
+func (h *FlightSimulatorKeyboard) FSVerticalSpeedHoldOff() error {
+	return nil
+}
+
+func (h *FlightSimulatorKeyboard) FSVerticalSpeedInc() error {
+	return nil
+}
+
+func (h *FlightSimulatorKeyboard) FSVerticalSpeedDec() error {
+	return nil
+}
+
+func (h *FlightSimulatorKeyboard) FSHeadingHoldOn() error {
+	return nil
+}

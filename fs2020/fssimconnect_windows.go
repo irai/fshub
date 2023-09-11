@@ -391,12 +391,12 @@ func (h *FlightSimulatorSimconnect) FSAutoPilotOn() error {
 	}
 	slog.Info("FSAutoPilotToggle called")
 	h.autoPilotOn = true
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AUTOPILOT_ON"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_MASTER"], 0)
 }
 func (h *FlightSimulatorSimconnect) FSAutoPilotOff() error {
 	slog.Info("FSAutoPilotOff called")
 	h.autoPilotOn = false
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AUTOPILOT_OFF"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_MASTER"], 0)
 }
 
 func (h *FlightSimulatorSimconnect) FSAPHeadingHoldOn() error {
@@ -405,13 +405,13 @@ func (h *FlightSimulatorSimconnect) FSAPHeadingHoldOn() error {
 	}
 	slog.Info("FSAPHeadingHoldToggle called")
 	h.apHeadingHoldOn = true
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_HDG_HOLD_ON"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_HDG_HOLD"], 0)
 }
 
 func (h *FlightSimulatorSimconnect) FSAPHeadingHoldOff() error {
 	slog.Info("FSAPHeadingHoldToggle called")
 	h.apHeadingHoldOn = false
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_HDG_HOLD_OFF"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_HDG_HOLD"], 0)
 }
 
 func (h *FlightSimulatorSimconnect) FSAPAltitudeHoldOn() error {
@@ -420,11 +420,58 @@ func (h *FlightSimulatorSimconnect) FSAPAltitudeHoldOn() error {
 	}
 	slog.Info("FSAPAltitudeHoldToggle called")
 	h.apAltitudeHoldOn = true
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_HOLD_ON"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_HOLD"], 0)
 }
 
 func (h *FlightSimulatorSimconnect) FSAPAltitudeHoldOff() error {
 	slog.Info("FSAPAltitudeHoldToggle called")
 	h.apAltitudeHoldOn = false
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_HOLD_OFF"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_HOLD"], 0)
+}
+
+func (h *FlightSimulatorSimconnect) FSVerticalSpeedHoldOn() error {
+	slog.Info("FSVerticalSpeedHoldOn called")
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_VS_HOLD"], 0)
+}
+func (h *FlightSimulatorSimconnect) FSVerticalSpeedHoldOff() error {
+	slog.Info("FSVerticalSpeedHoldOff called")
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_VS_HOLD"], 0)
+}
+func (h *FlightSimulatorSimconnect) FSAPApproachHoldOn() error {
+	slog.Info("FSAPApproachHoldOff called")
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_APR_HOLD"], 0)
+}
+func (h *FlightSimulatorSimconnect) FSAPApproachHoldOff() error {
+	slog.Info("FSAPApproachHoldOff called")
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_APR_HOLD"], 0)
+}
+func (h *FlightSimulatorSimconnect) FSAPNavHoldOn() error {
+	slog.Info("FSAPNavHoldOn called")
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_NAV1_HOLD"], 0)
+}
+func (h *FlightSimulatorSimconnect) FSAPNavHoldOff() error {
+	slog.Info("FSAPNavHoldOff called")
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_NAV1_HOLD"], 0)
+}
+
+func (h *FlightSimulatorSimconnect) FSFlightDirectorOn() error {
+	slog.Info("FSFlightDirectorOn called")
+	return h.handler.TransmitClientEvent(h.handler.simEvents["TOGGLE_FLIGHT_DIRECTOR"], 0)
+}
+
+func (h *FlightSimulatorSimconnect) FSFlightDirectorOff() error {
+	slog.Info("FSFlightDirectorOff called")
+	return h.handler.TransmitClientEvent(h.handler.simEvents["TOGGLE_FLIGHT_DIRECTOR"], 0)
+}
+
+// FSVerticalSpeedInc() error
+func (h *FlightSimulatorSimconnect) FSVerticalSpeedInc() error {
+	slog.Info("FSVerticalSpeedInc called")
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_VS_VAR_INC"], 0)
+}
+
+// FSVerticalSpeedDec() error
+func (h *FlightSimulatorSimconnect) FSVerticalSpeedDec() error {
+	slog.Info("FSVerticalSpeedDec called")
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_VS_VAR_DEC"], 0)
 }

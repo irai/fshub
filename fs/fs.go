@@ -52,6 +52,17 @@ type AutopilotSystem interface {
 	FSAPHeadingHoldOff() error
 	FSAPAltitudeHoldOn() error
 	FSAPAltitudeHoldOff() error
+
+	FSAPNavHoldOn() error
+	FSAPNavHoldOff() error
+	FSAPApproachHoldOn() error
+	FSAPApproachHoldOff() error
+	FSFlightDirectorOn() error
+	FSFlightDirectorOff() error
+	FSVerticalSpeedHoldOn() error
+	FSVerticalSpeedHoldOff() error
+	FSVerticalSpeedInc() error
+	FSVerticalSpeedDec() error
 }
 
 type FlightControlSystem interface {
