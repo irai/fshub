@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"testing"
+	"time"
 )
 
 func mustHex(b []byte) []byte {
@@ -86,6 +87,23 @@ var testRPOS = mustHex([]byte(
 		`bb60 1e80 3a3b 0699 377e a5a2 baa6 bf85` + //  .`..:;..7~......
 		`37                                     `)) //  7
 
+func TestIPAD(t *testing.T) {
+	xplane, err := NewXplane()
+	if err != nil {
+		t.Errorf("NewXplane() = %v, want %v", err, "not zero")
+		return
+	}
+	for i := 0; i < 10; i++ {
+		fmt.Println("sending test data", i)
+		_, err = xplane.conn49000.Write(testRPOS)
+		_, err = xplane.conn49002.Write(testData20)
+		_, err = xplane.conn49002.Write(testData17)
+		_, err = xplane.conn49002.Write(testXGPS)
+		_, err = xplane.conn49707.Write(testBECN)
+		time.Sleep(time.Millisecond * 500)
+	}
+}
+
 func TestDecodeRPOS(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -166,6 +184,37 @@ func TestDecodeXGPS(t *testing.T) {
 			}
 			if fmt.Sprintf("%.4f", data20["longitude"]) != fmt.Sprintf("%.4f", longitude) {
 				t.Errorf("DecodePacket(longitude) = %v, want %v", data20["longitude"], longitude)
+			}
+		})
+	}
+}
+
+// 21:37:13.106982 IP (tos 0x0, ttl 1, id 9081, offset 0, flags [none], proto UDP (17), length 62)
+// FB-corsair.mshome.net.49707 > 239.255.1.1.49707: UDP, length 34
+var testBECN = mustHex([]byte(
+	`                              4245 434e ` + // .....+.+.*KXBECN
+		`0001 0201 0000 00b4 bd01 0001 0000 0068 ` + // ...............h
+		`bf46 422d 434f 5253 4149 5200 72bf      `)) // .FB-CORSAIR.r.
+
+func TestDecodeBECN(t *testing.T) {
+	tests := []struct {
+		name  string
+		data  []byte
+		wantN int
+	}{
+		{name: "becn", data: testBECN, wantN: 4},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			hostname, port, err := decodeBECNPacket(tt.data)
+			if err != nil {
+				t.Errorf("DecodePacket() = %v, want %v", err, "not zero")
+				return
+			}
+			fmt.Println("hostname", hostname, port)
+			a := createBECNPacket(hostname, port)
+			if !bytes.Equal(tt.data, a) {
+				t.Errorf("DecodePacket2() = \ngot  %x len=%d, \nwant %x len = %d", a, len(a), tt.data, len(tt.data))
 			}
 		})
 	}

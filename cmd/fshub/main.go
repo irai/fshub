@@ -57,6 +57,8 @@ func broadcastPlanePos() {
 		pos.Latitude = float64(int(pos.Latitude*1000000)) / 1000000
 		pos.Longitude = float64(int(pos.Longitude*1000000)) / 1000000
 		if pos != lastPos {
+			hostname, _ := os.Hostname()
+			h.SendPacketBECN(hostname)
 			h.SendDataPacket20(float32(pos.Latitude), float32(pos.Longitude), float32(pos.Altitude), float32(pos.Altitude))
 			slog.Debug("sending position", "pos", pos)
 			lastPos = pos

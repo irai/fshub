@@ -14,8 +14,13 @@ import (
 type Xplane struct {
 	conn49000 *net.UDPConn
 	conn49002 *net.UDPConn //
+	conn49707 net.Conn     //
 }
 
+var ErrInvalidPacket = fmt.Errorf("invalid packet")
+var ErrInvalidPacketLen = fmt.Errorf("invalid packet len")
+
+// NewXplane returns a new Xplane object.
 func NewXplane() (*Xplane, error) {
 	addr, err := net.ResolveUDPAddr("udp", "255.255.255.255:49000")
 	if err != nil {
@@ -33,6 +38,12 @@ func NewXplane() (*Xplane, error) {
 	}
 
 	xplane.conn49002, err = net.DialUDP("udp", nil, addr)
+	if err != nil {
+		return nil, err
+	}
+	multicastAddr := "239.255.1.1:49707"
+
+	xplane.conn49707, err = net.Dial("udp", multicastAddr)
 	if err != nil {
 		return nil, err
 	}
@@ -259,4 +270,80 @@ func (t *Xplane) SendXGPS(latitude, longitude, ias, altitudeMSL float64) error {
 	}
 
 	return nil
+}
+
+// createBECNPacket creates a Xplane BECN packet. This is used to announce the presence of Xplane on the LAN.
+// It is required for the AvPlan on the iOS to capture our position.
+//
+// The BEACON message uses IP multicast.
+// In order to subscribe to X-Plane's BEACON, you must join the multicast
+// group 239.255.1.1 and listen on port 49707.
+// Once you are receiving the BEACON messages from X-Plane,
+// the struct must be interpreted as follows:
+//
+// 5-character MESSAGE PROLOGUE which indicates the
+// type of the following struct as BECN\0
+// struct becn_struct
+//
+//	{
+//	 	uchar beacon_major_version;	// 1 at the time of X-Plane 10.40
+//	 	uchar beacon_minor_version;	// 1 at the time of X-Plane 10.40
+//	 	xint application_host_id;		// 1 for X-Plane, 2 for PlaneMaker
+//	 	xint version_number;		// 104103 for X-Plane 10.41r3
+//	 	uint role;					// 1 for master, 2 for extern visual, 3 for IOS
+//	 	ushort port;				// port number X-Plane is listening on, 49000 by default
+//	 	xchr	computer_name[500];	// the hostname of the computer, e.g. “Joe’s Macbook”
+//	};
+func createBECNPacket(hostname string, port uint16) []byte {
+	packet := make([]byte, 21+2+1+len(hostname))
+	copy(packet[:4], []byte("BECN"))                       // packet id
+	packet[4] = 0x00                                       // null byte
+	packet[5] = 1                                          // beacon_major_version - 1 at the time of X-Plane 10.40
+	packet[6] = 2                                          // beacon_minor_version - 1 at the time of X-Plane 10.40
+	binary.LittleEndian.PutUint32(packet[7:7+4], 1)        // application host id - 1 for xplane
+	binary.LittleEndian.PutUint32(packet[11:11+4], 114100) // version_number - 11.41r0
+	binary.LittleEndian.PutUint32(packet[15:15+4], 1)      // role - 1 for master, 2 for extern visual, 3 for IOS
+	binary.LittleEndian.PutUint16(packet[19:19+2], port)
+	n := 21
+	n += copy(packet[n:len(packet)-3], []byte(hostname))
+	packet[n] = 0x00 // null byte
+	n++
+	binary.LittleEndian.PutUint16(packet[n:n+2], 49010) // port number??? not sure what this is for
+	return packet
+}
+
+func decodeBECNPacket(data []byte) (hostname string, port uint16, err error) {
+	// uchar[5]	BECN0x00
+	// uchar beacon_major_version;	// 1 at the time of X-Plane 10.40
+	// uchar beacon_minor_version;	// 1 at the time of X-Plane 10.40
+	// xint application_host_id;		// 1 for X-Plane, 2 for PlaneMaker
+	// xint version_number;		// 104103 for X-Plane 10.41r3
+	// uint role;					// 1 for master, 2 for extern visual, 3 for IOS
+	// ushort port;				// port number X-Plane is listening on, 49000 by default
+	// xchr	computer_name[500];	// the hostname of the computer, e.g. “Joe’s Macbook”
+	if len(data) < 21+2+1+1+1 {
+		return "", 0, ErrInvalidPacketLen
+	}
+
+	if !bytes.Equal(data[:4], []byte("BECN")) || data[4] != 0x00 {
+		fmt.Println("Packet type not implemented.")
+		fmt.Printf("  Header: %s\n", data[:4])
+		fmt.Printf("  Data: %x\n", data[4:])
+		return "", 0, ErrInvalidPacket
+	}
+
+	port = binary.LittleEndian.Uint16(data[19 : 19+2])
+
+	endName := len(data) - 2 - 1
+	if endName < 21 || data[endName] != 0 {
+		return "", 0, ErrInvalidPacket
+	}
+	hostname = string(data[21:endName])
+	return hostname, port, nil
+}
+
+func (t *Xplane) SendPacketBECN(hostname string) error {
+	msg := createBECNPacket(hostname, 49000) // hard coded port number
+	_, err := t.conn49707.Write(msg)
+	return err
 }
