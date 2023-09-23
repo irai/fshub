@@ -30,7 +30,7 @@ func NewG1000(fs FlightSimulatorInterface) *Panel {
 		{Pin: 27, Name: "com radio whole increment", Value: 0, Increment: fs.FSComRadioWholeInc, Decrement: fs.FSComRadioWholeDec},
 		{Pin: 9, Name: "heading bug", Value: 0, Increment: fs.FSIncHeadingBug, Decrement: fs.FSDecHeadingBug},
 		{Pin: 12, Name: "increase altitude", Value: 0, Increment: fs.FSIncAltitude, Decrement: fs.FSDecAltitude},
-		{Pin: 14, Name: "increase altitude", Value: 0, Increment: fs.FSIncAltitude, Decrement: fs.FSDecAltitude},
+		{Pin: 14, Name: "increase altitude", Value: 0, Increment: NoAction, Decrement: NoAction},
 	}
 	return h
 }

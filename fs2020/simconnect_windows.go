@@ -168,6 +168,8 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "AP_VS_VAR_INC", DefineID: simconnect.NewEventID()},
 		{Name: "AP_NAV1_HOLD", DefineID: simconnect.NewEventID()}, // toggle
 		{Name: "AP_APR_HOLD", DefineID: simconnect.NewEventID()},  // toggle
+		{Name: "AP_ALT_VAR_DEC", DefineID: simconnect.NewEventID()},
+		{Name: "AP_ALT_VAR_INC", DefineID: simconnect.NewEventID()},
 	}
 	miscEvents := []*SimEvent{
 		{Name: "COM_RADIO", DefineID: simconnect.NewEventID()},

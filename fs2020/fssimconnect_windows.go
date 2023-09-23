@@ -119,12 +119,12 @@ func (h *FlightSimulatorSimconnect) FSDecHeadingBug() error {
 
 func (h *FlightSimulatorSimconnect) FSDecAltitude() error {
 	slog.Info("FSDecAltitude called")
-	return nil
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_VAR_DEC"], 1)
 }
 
 func (h *FlightSimulatorSimconnect) FSIncAltitude() error {
 	slog.Info("FSIncAltitude called")
-	return nil
+	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_VAR_INC"], 1)
 }
 
 func (h *FlightSimulatorSimconnect) FSFlapsFull() error {
