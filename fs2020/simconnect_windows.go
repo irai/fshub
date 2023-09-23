@@ -34,6 +34,8 @@ type SimConnectHandler struct {
 	ActiveRadio       commRadio
 	comm1Radio        commRadio
 	comm2Radio        commRadio
+	Running           bool
+	Paused            bool
 }
 
 type commRadio struct {
@@ -200,6 +202,17 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	}
 	simConnect.SetNotificationGroupPriority(notificationGroup, simconnect.GroupPriorityHighest)
 
+	simulationEvents := []*SimEvent{
+		{Name: "SimStart", DefineID: simconnect.NewEventID()},
+		{Name: "SimStop", DefineID: simconnect.NewEventID()},
+		{Name: "Pause", DefineID: simconnect.NewEventID()},
+		{Name: "PositionChanged", DefineID: simconnect.NewEventID()},
+		// {Name: "1sec", DefineID: simconnect.NewEventID()},
+	}
+	for _, event := range simulationEvents {
+		simEvents[event.Name] = event
+		simConnect.SubscribeToSystemEvent(event.DefineID, event.Name)
+	}
 	fs := &SimConnectHandler{}
 	fs.simConnect = simConnect
 	fs.simVars = simVars
@@ -312,10 +325,10 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 	recv := *(*simconnect.Recv)(ppData)
 	switch recv.ID {
 	case simconnect.RecvIDOpen:
-		fmt.Println("Connected.")
+		slog.Info("Connected to Flight Simulator")
 
 	case simconnect.RecvIDQuit:
-		fmt.Println("Disconnected.")
+		slog.Info("Flight Simulator terminated")
 
 	case simconnect.RecvIDException:
 		recvException := *(*simconnect.RecvException)(ppData)
@@ -337,7 +350,28 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 			slog.Error("received unknown event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
 			return nil, nil
 		}
-		slog.Info("received event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
+		switch e.Name {
+		case "SimStart":
+			slog.Info("Flight started")
+			s.Running = true
+
+		case "SimStop":
+			slog.Info("Flight stopped")
+			s.Running = false
+
+		case "Pause":
+			if evt.Data == 1 {
+				slog.Info("Flight paused")
+				s.Paused = true
+			} else {
+				slog.Info("Flight unpaused")
+				s.Running = true
+				s.Paused = false
+			}
+
+		default:
+			slog.Info("received event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
+		}
 
 	case simconnect.RecvIDSimObjectDataByType:
 		vars := []SimVar{}

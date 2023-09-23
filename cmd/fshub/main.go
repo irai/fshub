@@ -51,18 +51,20 @@ func broadcastPlanePos() {
 		panic(err)
 	}
 	for {
-		pos := fs2020Handler.GetPlanePosition()
-		pos.Heading = float64(int(pos.Heading))   // truncate heading
-		pos.Altitude = float64(int(pos.Altitude)) // truncate altitude
-		pos.Latitude = float64(int(pos.Latitude*1000000)) / 1000000
-		pos.Longitude = float64(int(pos.Longitude*1000000)) / 1000000
-		if pos != lastPos {
-			hostname, _ := os.Hostname()
-			h.SendPacketBECN(hostname)
-			h.SendDataPacket20(float32(pos.Latitude), float32(pos.Longitude), float32(pos.Altitude), float32(pos.Altitude))
-			h.SendDataPacket17(0, 0, float32(pos.Heading), float32(pos.Heading))
-			slog.Debug("sending position", "pos", pos)
-			lastPos = pos
+		if simmconnectHandler.IsFlying() {
+			pos := fs2020Handler.GetPlanePosition()
+			pos.Heading = float64(int(pos.Heading))   // truncate heading
+			pos.Altitude = float64(int(pos.Altitude)) // truncate altitude
+			pos.Latitude = float64(int(pos.Latitude*1000000)) / 1000000
+			pos.Longitude = float64(int(pos.Longitude*1000000)) / 1000000
+			if pos != lastPos {
+				hostname, _ := os.Hostname()
+				h.SendPacketBECN(hostname)
+				h.SendDataPacket20(float32(pos.Latitude), float32(pos.Longitude), float32(pos.Altitude), float32(pos.Altitude))
+				h.SendDataPacket17(0, 0, float32(pos.Heading), float32(pos.Heading))
+				slog.Debug("sending position", "pos", pos)
+				lastPos = pos
+			}
 		}
 		time.Sleep(time.Second * 1)
 	}
@@ -89,7 +91,8 @@ func processPanels() {
 }
 
 var programLevel = new(slog.LevelVar) // Info by default
-var defaultHandler *fs2020.FlightSimulatorKeyboard
+var keyboardHandler *fs2020.FlightSimulatorKeyboard
+var simmconnectHandler *fs2020.FlightSimulatorSimconnect
 var fs2020Handler fs.FlightSimulatorInterface
 
 func main() {
@@ -98,23 +101,23 @@ func main() {
 	programLevel.Set(slog.LevelDebug)
 
 	if false {
-		defaultHandler, _ = fs2020.NewFlightSimulatorKeyboard()
-		go openKeyboard(defaultHandler, "/dev/ttyS0")
-		fs2020Handler = defaultHandler
+		keyboardHandler, _ = fs2020.NewFlightSimulatorKeyboard()
+		go openKeyboard(keyboardHandler, "/dev/ttyS0")
 	}
 
-	simconnect, err := fs2020.NewFlightSimulatorSimconnect()
+	var err error
+	simmconnectHandler, err = fs2020.NewFlightSimulatorSimconnect()
 	if err != nil {
 		slog.Error("failed to connect to simconnect", "error", err)
 		os.Exit(-1)
 	}
-	fs2020Handler = simconnect
+	fs2020Handler = simmconnectHandler
 
 	slog.Info("starting fshub")
 
 	go processPanels()
 
-	go simconnect.ListenAndServe()
+	go simmconnectHandler.ListenAndServe()
 
 	go broadcastPlanePos()
 
@@ -142,7 +145,7 @@ func lanHandler() error {
 				fields, err := h.Receive()
 				if err != nil {
 					slog.Error("error receiving message", "error", err)
-					fs2020Handler = defaultHandler
+					fs2020Handler = keyboardHandler
 					return
 				}
 				fmt.Println("got message", fields)

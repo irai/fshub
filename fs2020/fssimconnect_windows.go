@@ -42,6 +42,10 @@ func (h *FlightSimulatorSimconnect) GetPlanePosition() fs.PlanePosition {
 	}
 }
 
+func (h *FlightSimulatorSimconnect) IsFlying() bool {
+	return h.handler.Running && (h.handler.Paused == false)
+}
+
 func (h *FlightSimulatorSimconnect) ListenAndServe() error {
 	h.handler.ListenAndServe()
 	return nil
