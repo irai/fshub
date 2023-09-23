@@ -3,8 +3,8 @@ package fs
 func NewLightsPanel(fs FlightSimulatorInterface) *Panel {
 	h := &Panel{Name: "LightsPanel", fs: fs}
 	h.pots = []Potentiometer{
-		{Pin: 57, Name: "throttle", Max: fs.FSSetThrottleFull, Min: fs.FSSetThrottleCut, Set: fs.FSSetThrotle, value: 0, Step: PotStandardResolution},
-		{Pin: 58, Name: "mixture", Max: fs.FSSetMixtureRich, Min: fs.FSSetMixtureLean, Set: fs.FSSetMixture, value: 0, Step: PotStandardResolution},
+		{Pin: 57, Name: "throttle", Max: fs.FSSetThrottleFull, Min: fs.FSSetThrottleCut, Set: fs.FSSetThrotle, value: 0, Step: 1},
+		{Pin: 58, Name: "mixture", Max: fs.FSSetMixtureRich, Min: fs.FSSetMixtureLean, Set: fs.FSSetMixture, value: 0, Step: 1},
 		{Pin: 59, Name: "propeller", Max: fs.FSSetPropellerPitchMax, Min: fs.FSSetPropellerPitchMin, Set: fs.FSSetPropellerPitch, value: 0, Step: PotStandardResolution},
 	}
 	// this is my first box and the on / off switches are reverse :-)

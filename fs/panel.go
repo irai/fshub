@@ -1,9 +1,12 @@
 package fs
 
 import (
+	"encoding/csv"
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
+	"strings"
 	"time"
 
 	"log/slog"
@@ -84,12 +87,16 @@ func Accept(fs2020Handler FlightSimulatorInterface) (*Panel, error) {
 			if e, found := serialPorts[p.Name]; found && e.retry.After(time.Now()) {
 				continue
 			}
+			if p.Name == "COM1" {
+				continue
+			}
 
 			// if p.IsUSB {
 			// 	fmt.Printf("   USB ID     %s:%s\n", p.VID, p.PID)
 			// 	fmt.Printf("   USB serial %s\n", p.SerialNumber)
 			// }
 
+			slog.Info("opening serial port", slog.String("port", p.Name))
 			comm, err := comms.OpenSerialPort(p.Name)
 			if err != nil {
 				slog.Debug("fail to open serial", slog.String("port", p.Name), slog.String("error", err.Error()))
@@ -150,57 +157,75 @@ func (h *Panel) ProcessRotary(pin int, value int) error {
 func NewPanel(h FlightSimulatorInterface, comm *comms.Serial) (panel *Panel, err error) {
 	var buffer [128]byte
 	for i := 0; i < 128; i++ {
-		comm.Write([]byte{comms.PANEL})
+		comm.Write([]byte("panel\n"))
 		comm.P.SetReadTimeout(time.Second * 1)
 		n, err := comm.Read(buffer[:])
 		if err != nil {
 			return panel, err
 		}
-		msg := comms.Panel(buffer[:n])
-		if err := msg.IsValid(); err != nil {
+		reader := csv.NewReader(strings.NewReader(string(buffer[:n])))
+
+		records, err := reader.Read()
+		if err != nil {
+			return nil, err
+		}
+		if len(records) <= 1 {
+			slog.Debug("invalid msg", "msg", string(buffer[:n]))
+			return nil, comms.ErrMsgInvalid
+		}
+		if records[0] != "panel" {
 			slog.Error("panel id invalid", "port", comm.Name, "error", err)
 			continue
 		}
+		msg := records[1]
 
 		comm.P.SetReadTimeout(-1)
-		switch msg.Name() {
+		switch msg {
 		case "G1000Panel":
 			p := NewG1000(h)
 			p.Comm = comm
-			p.Flags = msg.Flags()
+			// p.Flags = msg.Flags()
 			comm.TxLogDebug(0)
 			return p, nil
 
 		case "FlapsPanel":
 			p := NewFlapsPanel(h)
 			p.Comm = comm
-			p.Flags = msg.Flags()
+			// p.Flags = msg.Flags()
+			comm.TxLogDebug(0)
+			return p, nil
+
+		case "single.throttle.quadrant":
+			p := NewSingleThrottleQuadrantPanel(h)
+			p.Comm = comm
+			// p.Flags = msg.Flags()
 			comm.TxLogDebug(0)
 			return p, nil
 
 		case "LightsPanel":
 			p := NewLightsPanel(h)
 			p.Comm = comm
-			p.Flags = msg.Flags()
+			// p.Flags = msg.Flags()
 			comm.TxLogDebug(0)
 			return p, nil
 
 		case "TestPanel":
 			p := NewTestPanel(h)
 			p.Comm = comm
-			p.Flags = msg.Flags()
+			// p.Flags = msg.Flags()
 			comm.TxLogDebug(0)
 			return p, nil
 
 		case "KeyboardPanel":
 			p := NewKeyboardPanel(h)
 			p.Comm = comm
-			p.Flags = msg.Flags()
+			// p.Flags = msg.Flags()
 			comm.TxLogDebug(0)
 			comm.TxLogKeyboard(0)
 			return p, nil
 
 		default:
+			slog.Debug("invalid panel", "panel", msg, "port", comm.Name, "buffer", string(buffer[:n]))
 			return panel, ErrInvPanel
 		}
 	}
@@ -208,53 +233,81 @@ func NewPanel(h FlightSimulatorInterface, comm *comms.Serial) (panel *Panel, err
 }
 
 func (panel *Panel) processMsg(buf []byte) error {
-	switch buf[0] {
+	reader := csv.NewReader(strings.NewReader(string(buf)))
 
-	case comms.SWITCH:
-		msg := comms.Switch(buf)
-		if err := msg.IsValid(); err != nil {
+	records, err := reader.Read()
+	if err != nil {
+		return err
+	}
+	if records == nil || len(records) <= 1 {
+		return comms.ErrMsgInvalid
+	}
+	switch records[0] {
+
+	case "switch":
+		if len(records) != 4 {
+			return comms.ErrMsgInvalid
+		}
+		pin, err := strconv.Atoi(records[1])
+		if err != nil {
+			return err
+		}
+		value, err := strconv.Atoi(records[2])
+		if err != nil {
 			return err
 		}
 
-		if err := panel.ProcessSwitch(msg.Pin(), msg.Value()); err != nil {
-			return fmt.Errorf("switch pin=%d value=%d : %w", msg.Pin(), msg.Value(), err)
+		if err := panel.ProcessSwitch(pin, value); err != nil {
+			return fmt.Errorf("switch pin=%d value=%d : %w", pin, value, err)
 		}
 		return nil
 
-	case comms.POT:
-		msg := comms.Pot(buf)
-		if err := msg.IsValid(); err != nil {
+	case "pot":
+		if len(records) != 4 {
+			return comms.ErrMsgInvalid
+		}
+		pin, err := strconv.Atoi(records[1])
+		if err != nil {
+			return err
+		}
+		value, err := strconv.Atoi(records[2])
+		if err != nil {
 			return err
 		}
 
-		if err := panel.ProcessPot(msg.Pin(), msg.Value()); err != nil {
-			return fmt.Errorf("pot pin=%d value=%d : %w", msg.Pin(), msg.Value(), err)
+		if err := panel.ProcessPot(pin, value); err != nil {
+			return fmt.Errorf("pot pin=%d value=%d : %w", pin, value, err)
 		}
 		return nil
 
-	case comms.ROTARY:
-		msg := comms.Rotary(buf)
-		if err := msg.IsValid(); err != nil {
+	case "rotary":
+		if len(records) != 4 {
+			return comms.ErrMsgInvalid
+		}
+		pin, err := strconv.Atoi(records[1])
+		if err != nil {
+			return err
+		}
+		value, err := strconv.Atoi(records[2])
+		if err != nil {
 			return err
 		}
 
-		if err := panel.ProcessRotary(msg.Pin(), msg.Value()); err != nil {
-			return fmt.Errorf("rotary pin=%d value=%d : %w", msg.Pin(), msg.Value(), err)
+		if err := panel.ProcessRotary(pin, value); err != nil {
+			return fmt.Errorf("rotary pin=%d value=%d : %w", pin, value, err)
 		}
 		return nil
 
-	case comms.PANEL:
-		msg := comms.Panel(buf)
-		if err := msg.IsValid(); err != nil {
-			return err
-		}
-		slog.Debug("panel statistics", slog.String("panel", panel.Name),
-			slog.Any("rxcount", msg.StatsRxCount()),
-			slog.Any("txcount", msg.StatsTxCount()),
-			slog.Any("rxerrors", msg.StatsRxErrors()),
-			slog.Any("txerrors", msg.StatsTxErrors()),
-			slog.Any("timeout", msg.StatsTimeoutErrors()),
-		)
+	case "panel":
+		slog.Info("panel statistics", slog.String("panel", panel.Name), slog.String("port", panel.Comm.Name), slog.String("buffer", string(buf)))
+
+		// slog.Debug("panel statistics", slog.String("panel", panel.Name),
+		// 	slog.Any("rxcount", msg.StatsRxCount()),
+		// 	slog.Any("txcount", msg.StatsTxCount()),
+		// 	slog.Any("rxerrors", msg.StatsRxErrors()),
+		// 	slog.Any("txerrors", msg.StatsTxErrors()),
+		// 	slog.Any("timeout", msg.StatsTimeoutErrors()),
+		// )
 		return nil
 
 	default:
@@ -266,7 +319,7 @@ func (panel *Panel) processMsg(buf []byte) error {
 
 func (panel *Panel) ListenAndServe() error {
 	count := 0
-	msg := make([]byte, 128)
+	msg := make([]byte, 1024)
 	for {
 		// Read returns a single msg
 		n, err := panel.Comm.Read(msg[:])

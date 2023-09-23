@@ -1,6 +1,7 @@
 package comms
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
@@ -56,6 +57,7 @@ type Serial struct {
 	dataLen int
 	state   int
 	timeout time.Time
+	reader  *bufio.Reader
 }
 
 var crc8Table = MakeTable(0x07)
@@ -75,6 +77,7 @@ func OpenSerialPort(name string) (comm *Serial, err error) {
 		return nil, err
 	}
 	comm.Port = comm.P
+	comm.reader = bufio.NewReader(comm.P)
 
 	return comm, nil
 }
@@ -88,12 +91,12 @@ func (c *Serial) TxLogDebug(debug uint8) error {
 }
 
 func (c *Serial) Write(b []byte) error {
-	var buf = make([]byte, len(b)+3)
-	buf[0] = Marker
-	buf[1] = byte(len(b))
-	n := copy(buf[2:], b)
-	buf[2+n] = Checksum(buf[:2+n], crc8Table)
-	if n, err := c.Port.Write(buf); n != len(buf) || err != nil {
+	// var buf = make([]byte, len(b)+3)
+	// buf[0] = Marker
+	// buf[1] = byte(len(b))
+	// n := copy(buf[2:], b)
+	// buf[2+n] = Checksum(buf[:2+n], crc8Table)
+	if n, err := c.Port.Write(b); n != len(b) || err != nil {
 		fmt.Println("error writing serial", err)
 	}
 	// c.Port.Flush()
@@ -120,6 +123,18 @@ func dumpBuffer(b []byte) {
 }
 
 func (h *Serial) Read(b []byte) (n int, err error) {
+	message, err := h.reader.ReadString('\n')
+	if err != nil {
+		return
+	}
+
+	// Trim any leading/trailing whitespace or newline characters.
+	message = strings.TrimSpace(message)
+	n = copy(b, []byte(message))
+	return n, nil
+}
+
+func (h *Serial) ReadOLD(b []byte) (n int, err error) {
 	// read a single char at the time
 	// TODO: optimise this with a buffered io
 	h.buffer = h.buffer[:0]
