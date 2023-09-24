@@ -1,48 +1,17 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"time"
 
 	"log/slog"
 
-	"github.com/irai/fshub/comms"
+	"github.com/irai/fshub/cmd/fshub/panels"
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/fs2020"
 	"github.com/irai/fshub/lan"
 )
-
-func openKeyboard(h *fs2020.FlightSimulatorKeyboard, dev string) error {
-	for {
-		comm, err := comms.OpenSerialPort(dev)
-		if err != nil {
-			if !errors.Is(err, os.ErrNotExist) {
-				slog.Error("failed to open serial", slog.String("port", dev), slog.String("error", err.Error()))
-			}
-			time.Sleep(time.Second * 10)
-			continue
-		}
-
-		panel, err := fs.NewPanel(h, comm)
-		if err != nil {
-			slog.Error("fail to get panel identifier", "dev", dev, "error", err)
-			comm.Close()
-			continue
-		}
-		slog.Info("open panel", "name", panel.Name, "dev", comm.Name)
-
-		if panel.IsKeyboard() {
-			h.AttachKeyboard(comm)
-		}
-
-		if err := panel.ListenAndServe(); err != nil {
-			slog.Error("error panel ListenAndServe", "error", err)
-		}
-		comm.Close()
-	}
-}
 
 func broadcastPlanePos() {
 	var lastPos fs.PlanePosition
@@ -80,6 +49,32 @@ func processPanels() {
 
 		slog.Info("panel connected", "name", panel.Name, "port", panel.Comm.Name)
 
+		switch panel.Name {
+		case "G1000Panel":
+			panel.Pots = panels.G1000Panel.Pots
+			panel.Rotaries = panels.G1000Panel.Rotaries
+			panel.Switches = panels.G1000Panel.Switches
+
+		case "FlapsPanel":
+			panel.Switches = panels.FlapsPanel.Switches
+			panel.Rotaries = panels.FlapsPanel.Rotaries
+			panel.Pots = panels.FlapsPanel.Pots
+
+		case "single.throttle.quadrant":
+			panel.Pots = panels.SingleThrottleQuadrantPanel.Pots
+			panel.Rotaries = panels.SingleThrottleQuadrantPanel.Rotaries
+			panel.Switches = panels.SingleThrottleQuadrantPanel.Switches
+
+		case "LightsPanel":
+			panel.Switches = panels.LightsPanel.Switches
+			panel.Rotaries = panels.LightsPanel.Rotaries
+			panel.Pots = panels.FlapsPanel.Pots
+
+		default:
+			slog.Info("invalid panel", "panel", panel.Name, "port", panel.Comm.Name)
+			continue
+		}
+
 		go func(panel *fs.Panel) {
 			if err := panel.ListenAndServe(); err != nil {
 				slog.Error("error panel ListenAndServe", "error", err)
@@ -99,11 +94,6 @@ func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: programLevel}))
 	slog.SetDefault(log)
 	programLevel.Set(slog.LevelDebug)
-
-	if false {
-		keyboardHandler, _ = fs2020.NewFlightSimulatorKeyboard()
-		go openKeyboard(keyboardHandler, "/dev/ttyS0")
-	}
 
 	var err error
 	simmconnectHandler, err = fs2020.NewFlightSimulatorSimconnect()

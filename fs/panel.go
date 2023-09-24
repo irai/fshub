@@ -103,7 +103,7 @@ func Accept(fs2020Handler FlightSimulatorInterface) (*Panel, error) {
 				serialPorts[p.Name] = port{name: p.Name, retry: time.Now().Add(time.Second * 30)}
 				continue
 			}
-			panel, err := NewPanel(fs2020Handler, comm)
+			panel, err := identify(fs2020Handler, comm)
 			if err != nil {
 				slog.Error("fail to get panel identifier", "port", p.Name, "error", err)
 				comm.Close()
@@ -124,8 +124,6 @@ func (h *Panel) Close() error {
 	h.Comm.Close()
 	return nil
 }
-
-func (h *Panel) IsKeyboard() bool { return (h.Flags & 0x80) == 0x80 }
 
 func (h *Panel) ProcessSwitch(pin int, value int) error {
 	for i := 0; i < len(h.Switches); i++ {
@@ -154,9 +152,9 @@ func (h *Panel) ProcessRotary(pin int, value int) error {
 	return ErrPinNotMapped
 }
 
-func NewPanel(h FlightSimulatorInterface, comm *comms.Serial) (panel *Panel, err error) {
-	var buffer [128]byte
-	for i := 0; i < 128; i++ {
+func identify(h FlightSimulatorInterface, comm *comms.Serial) (panel *Panel, err error) {
+	var buffer [1024]byte
+	for i := 0; i < 32; i++ {
 		comm.Write([]byte("panel\n"))
 		comm.P.SetReadTimeout(time.Second * 1)
 		n, err := comm.Read(buffer[:])
@@ -177,43 +175,13 @@ func NewPanel(h FlightSimulatorInterface, comm *comms.Serial) (panel *Panel, err
 			slog.Error("panel id invalid", "port", comm.Name, "error", err)
 			continue
 		}
-		msg := records[1]
-
 		comm.P.SetReadTimeout(-1)
-		switch msg {
-		case "G1000Panel":
-			p := NewG1000(h)
-			p.Comm = comm
-			// comm.TxLogDebug("info")
-			return p, nil
 
-		case "FlapsPanel":
-			p := NewFlapsPanel(h)
-			p.Comm = comm
-			return p, nil
+		panel = &Panel{Name: records[1], Comm: comm, fs: h}
 
-		case "single.throttle.quadrant":
-			p := NewSingleThrottleQuadrantPanel(h)
-			p.Comm = comm
-			// comm.TxLogDebug("info")
-			return p, nil
-
-		case "LightsPanel":
-			p := NewLightsPanel(h)
-			p.Comm = comm
-			return p, nil
-
-		case "TestPanel":
-			p := NewTestPanel(h)
-			p.Comm = comm
-			return p, nil
-
-		default:
-			slog.Debug("invalid panel", "panel", msg, "port", comm.Name, "buffer", string(buffer[:n]))
-			return panel, ErrInvPanel
-		}
+		return panel, nil
 	}
-	return panel, ErrInvPanel
+	return nil, ErrInvPanel
 }
 
 func (panel *Panel) processMsg(buf []byte) error {

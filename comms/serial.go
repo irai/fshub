@@ -87,15 +87,9 @@ func (c *Serial) TxLogDebug(level string) error {
 }
 
 func (c *Serial) Write(b []byte) error {
-	// var buf = make([]byte, len(b)+3)
-	// buf[0] = Marker
-	// buf[1] = byte(len(b))
-	// n := copy(buf[2:], b)
-	// buf[2+n] = Checksum(buf[:2+n], crc8Table)
 	if n, err := c.Port.Write(b); n != len(b) || err != nil {
 		fmt.Println("error writing serial", err)
 	}
-	// c.Port.Flush()
 	return nil
 }
 

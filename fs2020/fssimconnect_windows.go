@@ -22,6 +22,7 @@ func NewFlightSimulatorSimconnect() (*FlightSimulatorSimconnect, error) {
 	if h.handler, err = NewSimConnectHandler(); err != nil {
 		return nil, err
 	}
+	fs.SetDefaultHandler(h)
 
 	return h, nil
 }
