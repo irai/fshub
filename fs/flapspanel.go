@@ -2,8 +2,8 @@ package fs
 
 func NewFlapsPanel(fs FlightSimulatorInterface) *Panel {
 	h := &Panel{Name: "FlapsPanel", fs: fs}
-	h.pots = []Potentiometer{}
-	h.switches = []Switch{
+	h.Pots = []Potentiometer{}
+	h.Switches = []Switch{
 		{Pin: 2, Name: "mags off", Value: 0, On: fs.FSMagsOff, Off: NoAction},
 		{Pin: 3, Name: "right mag", Value: 0, On: fs.FSRightMagON, Off: NoAction},
 		{Pin: 4, Name: "left mag", Value: 0, On: fs.FSLeftMagON, Off: NoAction},

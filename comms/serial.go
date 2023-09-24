@@ -82,12 +82,8 @@ func OpenSerialPort(name string) (comm *Serial, err error) {
 	return comm, nil
 }
 
-func (c *Serial) TxLogKeyboard(debug uint8) error {
-	return c.Write([]byte{LOG_LEVEL, 2, byte(debug)})
-}
-
-func (c *Serial) TxLogDebug(debug uint8) error {
-	return c.Write([]byte{LOG_LEVEL, 1, byte(debug)})
+func (c *Serial) TxLogDebug(level string) error {
+	return c.Write([]byte("log," + level + "\n"))
 }
 
 func (c *Serial) Write(b []byte) error {

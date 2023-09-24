@@ -157,6 +157,7 @@ func (k *Keyboard) Delete(name string) {
 }
 
 func (k *Keyboard) ServeKeys() error {
+	const KEYSTROKES = 6
 	const maxSendAhead = time.Duration(time.Millisecond * 32 * 3)
 	const keyPressDelay = time.Duration(time.Millisecond * 32) // arduino hold key pressed for 32 msec
 	var timeout time.Time
@@ -168,7 +169,7 @@ func (k *Keyboard) ServeKeys() error {
 			continue
 		}
 
-		t := append([]byte{byte(comms.KEYSTROKES)}, s.Seq...)
+		t := append([]byte{byte(KEYSTROKES)}, s.Seq...)
 		slog.Debug("keyboard: sending keys", slog.String("port", k.serial.Name), slog.String("seq", s.Name), "keys", t)
 		now := time.Now()
 		k.serial.Write(t)

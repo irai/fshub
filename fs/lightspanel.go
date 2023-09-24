@@ -2,13 +2,13 @@ package fs
 
 func NewLightsPanel(fs FlightSimulatorInterface) *Panel {
 	h := &Panel{Name: "LightsPanel", fs: fs}
-	h.pots = []Potentiometer{
+	h.Pots = []Potentiometer{
 		{Pin: 57, Name: "throttle", Max: fs.FSSetThrottleFull, Min: fs.FSSetThrottleCut, Set: fs.FSSetThrotle, value: 0, Step: 1},
 		{Pin: 58, Name: "mixture", Max: fs.FSSetMixtureRich, Min: fs.FSSetMixtureLean, Set: fs.FSSetMixture, value: 0, Step: 1},
 		{Pin: 59, Name: "propeller", Max: fs.FSSetPropellerPitchMax, Min: fs.FSSetPropellerPitchMin, Set: fs.FSSetPropellerPitch, value: 0, Step: PotStandardResolution},
 	}
 	// this is my first box and the on / off switches are reverse :-)
-	h.switches = []Switch{
+	h.Switches = []Switch{
 		{Pin: 32, Name: "strobe light", Value: 0, Off: fs.FSStrobeLightOn, On: fs.FSStrobeLightOff},
 		{Pin: 34, Name: "nav light", Value: 0, Off: fs.FSNavLightOn, On: fs.FSNavLightOff},
 		{Pin: 36, Name: "taxi light", Value: 0, Off: fs.FSTaxiLightOn, On: fs.FSTaxiLightOff},
@@ -23,7 +23,7 @@ func NewLightsPanel(fs FlightSimulatorInterface) *Panel {
 		{Pin: 53, Name: "atc", Value: 0, Off: fs.FSAtcOn, On: NoAction},
 	}
 
-	h.rotaries = []Rotary{
+	h.Rotaries = []Rotary{
 		{Pin: 6, Name: "elevator trim", Value: 0, Decrement: fs.FSElevatorTrimUp, Increment: fs.ElevatorTrimDown}, // wired the wrong way around?
 	}
 	return h

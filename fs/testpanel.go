@@ -2,10 +2,10 @@ package fs
 
 func NewTestPanel(fs FlightSimulatorInterface) *Panel {
 	h := &Panel{Name: "TestPanel", fs: fs}
-	h.switches = []Switch{
+	h.Switches = []Switch{
 		{Pin: 33, Name: "test 1", Value: 0, On: fs.FSComRadioSwap, Off: NoAction},
 	}
-	h.pots = []Potentiometer{
+	h.Pots = []Potentiometer{
 		{Pin: 16, Name: "throttle", Max: fs.FSSetThrottleFull, Min: fs.FSSetThrottleCut, Set: fs.FSSetThrotle, value: 0, Step: PotStandardResolution},
 	}
 	return h
