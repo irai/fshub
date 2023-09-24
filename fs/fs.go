@@ -4,6 +4,8 @@ import (
 	"log/slog"
 )
 
+func NoAction() error { return nil }
+
 type PlanePosition struct {
 	Latitude  float64
 	Longitude float64

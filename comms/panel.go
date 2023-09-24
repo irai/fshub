@@ -1,4 +1,4 @@
-package fs
+package comms
 
 import (
 	"encoding/csv"
@@ -11,7 +11,7 @@ import (
 
 	"log/slog"
 
-	"github.com/irai/fshub/comms"
+	"github.com/irai/fshub/fs"
 	"go.bug.st/serial/enumerator"
 )
 
@@ -23,8 +23,6 @@ var (
 	ErrPinNotMapped = errors.New("pin not mapped")
 	ErrDisconnected = errors.New("usb disconnected")
 )
-
-func NoAction() error { return nil }
 
 type Switch struct {
 	Name  string
@@ -61,8 +59,8 @@ func (h *Rotary) Change(value int) error {
 type Panel struct {
 	Name     string
 	Flags    byte
-	fs       FlightSimulatorInterface
-	Comm     *comms.Serial
+	fs       fs.FlightSimulatorInterface
+	Comm     *Serial
 	Switches []Switch
 	Pots     []Potentiometer
 	Rotaries []Rotary
@@ -70,13 +68,13 @@ type Panel struct {
 
 type port struct {
 	name  string
-	comm  *comms.Serial
+	comm  *Serial
 	retry time.Time
 }
 
 var serialPorts map[string]port = make(map[string]port)
 
-func Accept(fs2020Handler FlightSimulatorInterface) (*Panel, error) {
+func Accept(fs2020Handler fs.FlightSimulatorInterface) (*Panel, error) {
 	for {
 		ports, err := enumerator.GetDetailedPortsList()
 		if err != nil {
@@ -97,7 +95,7 @@ func Accept(fs2020Handler FlightSimulatorInterface) (*Panel, error) {
 			// }
 
 			slog.Info("opening serial port", slog.String("port", p.Name))
-			comm, err := comms.OpenSerialPort(p.Name)
+			comm, err := OpenSerialPort(p.Name)
 			if err != nil {
 				slog.Debug("fail to open serial", slog.String("port", p.Name), slog.String("error", err.Error()))
 				serialPorts[p.Name] = port{name: p.Name, retry: time.Now().Add(time.Second * 30)}
@@ -152,7 +150,7 @@ func (h *Panel) ProcessRotary(pin int, value int) error {
 	return ErrPinNotMapped
 }
 
-func identify(h FlightSimulatorInterface, comm *comms.Serial) (panel *Panel, err error) {
+func identify(h fs.FlightSimulatorInterface, comm *Serial) (panel *Panel, err error) {
 	var buffer [1024]byte
 	for i := 0; i < 32; i++ {
 		comm.Write([]byte("panel\n"))
@@ -169,7 +167,7 @@ func identify(h FlightSimulatorInterface, comm *comms.Serial) (panel *Panel, err
 		}
 		if len(records) <= 1 {
 			slog.Debug("invalid msg", "msg", string(buffer[:n]))
-			return nil, comms.ErrMsgInvalid
+			return nil, ErrMsgInvalid
 		}
 		if records[0] != "panel" {
 			slog.Error("panel id invalid", "port", comm.Name, "error", err)
@@ -192,13 +190,13 @@ func (panel *Panel) processMsg(buf []byte) error {
 		return err
 	}
 	if records == nil || len(records) <= 1 {
-		return comms.ErrMsgInvalid
+		return ErrMsgInvalid
 	}
 	switch records[0] {
 
 	case "switch":
 		if len(records) != 4 {
-			return comms.ErrMsgInvalid
+			return ErrMsgInvalid
 		}
 		pin, err := strconv.Atoi(records[1])
 		if err != nil {
@@ -216,7 +214,7 @@ func (panel *Panel) processMsg(buf []byte) error {
 
 	case "pot":
 		if len(records) != 4 {
-			return comms.ErrMsgInvalid
+			return ErrMsgInvalid
 		}
 		pin, err := strconv.Atoi(records[1])
 		if err != nil {
@@ -234,7 +232,7 @@ func (panel *Panel) processMsg(buf []byte) error {
 
 	case "rotary":
 		if len(records) != 4 {
-			return comms.ErrMsgInvalid
+			return ErrMsgInvalid
 		}
 		pin, err := strconv.Atoi(records[1])
 		if err != nil {
@@ -280,7 +278,7 @@ func (panel *Panel) ListenAndServe() error {
 				slog.Info("usb disconnected", slog.String("panel", panel.Name), slog.String("port", panel.Comm.Name))
 				return nil
 			}
-			if errors.Is(err, comms.ErrMsgInvalid) {
+			if errors.Is(err, ErrMsgInvalid) {
 				continue
 			}
 			return err
