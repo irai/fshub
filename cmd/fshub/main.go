@@ -81,7 +81,7 @@ var LightsPanel = comms.Panel{
 		{Pin: 58, Name: "mixture", Max: fs.FSSetMixtureRich, Min: fs.FSSetMixtureLean, Set: fs.FSSetMixture, Step: 1},
 		{Pin: 59, Name: "propeller", Max: fs.FSSetPropellerPitchMax, Min: fs.FSSetPropellerPitchMin, Set: fs.FSSetPropellerPitch, Step: comms.PotStandardResolution},
 	},
-	// this is my first box and the on / off switches are reverse :-)
+	// this is my first box and the on / off switches are reversed :-)
 	Switches: []comms.Switch{
 		{Pin: 32, Name: "strobe light", Value: 0, Off: fs.FSStrobeLightOn, On: fs.FSStrobeLightOff},
 		{Pin: 34, Name: "nav light", Value: 0, Off: fs.FSNavLightOn, On: fs.FSNavLightOff},
@@ -233,10 +233,9 @@ func main() {
 		os.Exit(-1)
 	}
 	defer simmconnectHandler.Close()
+	go simmconnectHandler.ListenAndServe()
 
 	go processPanels()
-
-	go simmconnectHandler.ListenAndServe()
 
 	go broadcastPlanePos()
 
