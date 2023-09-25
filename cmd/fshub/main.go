@@ -2,6 +2,8 @@ package main
 
 import (
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"log/slog"
@@ -106,7 +108,7 @@ func broadcastPlanePos() {
 		panic(err)
 	}
 	for {
-		if simmconnectHandler.IsFlying() {
+		if !shutdown && simmconnectHandler.IsFlying() {
 			pos := simmconnectHandler.GetPlanePosition()
 			pos.Heading = float64(int(pos.Heading))   // truncate heading
 			pos.Altitude = float64(int(pos.Altitude)) // truncate altitude
@@ -133,39 +135,82 @@ func processPanels() {
 			panic(err) // this should never happen
 		}
 
-		slog.Info("panel connected", "name", panel.Name, "port", panel.Comm.Name)
-
-		switch panel.Name {
-		case "G1000Panel":
-			panel.Pots = G1000Panel.Pots
-			panel.Rotaries = G1000Panel.Rotaries
-			panel.Switches = G1000Panel.Switches
-
-		case "FlapsPanel":
-			panel.Switches = FlapsPanel.Switches
-			panel.Rotaries = FlapsPanel.Rotaries
-			panel.Pots = FlapsPanel.Pots
-
-		case "single.throttle.quadrant":
-			panel.Pots = SingleThrottleQuadrantPanel.Pots
-			panel.Rotaries = SingleThrottleQuadrantPanel.Rotaries
-			panel.Switches = SingleThrottleQuadrantPanel.Switches
-
-		case "LightsPanel":
-			panel.Switches = LightsPanel.Switches
-			panel.Rotaries = LightsPanel.Rotaries
-			panel.Pots = FlapsPanel.Pots
-
-		default:
-			slog.Info("invalid panel", "panel", panel.Name, "port", panel.Comm.Name)
-			continue
+		if shutdown {
+			return
 		}
 
+		// create a goroutine to process the panel
 		go func(panel *comms.Panel) {
-			if err := panel.ListenAndServe(); err != nil {
-				slog.Error("error panel ListenAndServe", "error", err)
+			defer panel.Close()
+
+			slog.Info("panel connected", "name", panel.Name, "port", panel.Comm.Name)
+
+			switch panel.Name {
+			case "G1000Panel":
+				panel.Pots = G1000Panel.Pots
+				panel.Rotaries = G1000Panel.Rotaries
+				panel.Switches = G1000Panel.Switches
+
+			case "FlapsPanel":
+				panel.Switches = FlapsPanel.Switches
+				panel.Rotaries = FlapsPanel.Rotaries
+				panel.Pots = FlapsPanel.Pots
+
+			case "single.throttle.quadrant":
+				panel.Pots = SingleThrottleQuadrantPanel.Pots
+				panel.Rotaries = SingleThrottleQuadrantPanel.Rotaries
+				panel.Switches = SingleThrottleQuadrantPanel.Switches
+
+			case "LightsPanel":
+				panel.Switches = LightsPanel.Switches
+				panel.Rotaries = LightsPanel.Rotaries
+				panel.Pots = FlapsPanel.Pots
+
+			default:
+				slog.Info("invalid panel", "panel", panel.Name, "port", panel.Comm.Name)
+				return
 			}
-			panel.Close()
+
+			for {
+				msg, err := panel.ReadMsg()
+				if err != nil {
+					slog.Error("error panel Read", "error", err)
+					break
+				}
+				switch msg[0] {
+				case "switch":
+					if err := panel.ProcessSwitch(msg); err != nil {
+						slog.Error("error processing switch", "error", err, "msg", msg)
+						break
+					}
+
+				case "pot":
+					if err := panel.ProcessPot(msg); err != nil {
+						slog.Error("error processing pot", "error", err, "msg", msg)
+						break
+					}
+
+				case "rotary":
+					if err := panel.ProcessRotary(msg); err != nil {
+						slog.Error("error processing rotary", "error", err, "msg", msg)
+						break
+					}
+
+				case "panel":
+					slog.Info("panel statistics", slog.String("panel", panel.Name), slog.String("port", panel.Comm.Name), slog.Any("msg", msg))
+
+					// slog.Debug("panel statistics", slog.String("panel", panel.Name),
+					// 	slog.Any("rxcount", msg.StatsRxCount()),
+					// 	slog.Any("txcount", msg.StatsTxCount()),
+					// 	slog.Any("rxerrors", msg.StatsRxErrors()),
+					// 	slog.Any("txerrors", msg.StatsTxErrors()),
+					// 	slog.Any("timeout", msg.StatsTimeoutErrors()),
+					// )
+
+				default:
+					slog.Error("unexpected msg type", slog.Any("msg", msg))
+				}
+			}
 			slog.Info("panel disconnected", "name", panel.Name, "port", panel.Comm.Name)
 		}(panel)
 	}
@@ -173,6 +218,7 @@ func processPanels() {
 
 var programLevel = new(slog.LevelVar) // Info by default
 var simmconnectHandler *fs2020.FlightSimulatorSimconnect
+var shutdown bool
 
 func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: programLevel}))
@@ -186,6 +232,7 @@ func main() {
 		slog.Error("failed to connect to simconnect", "error", err)
 		os.Exit(-1)
 	}
+	defer simmconnectHandler.Close()
 
 	go processPanels()
 
@@ -193,5 +240,12 @@ func main() {
 
 	go broadcastPlanePos()
 
-	time.Sleep(time.Hour * 24 * 365)
+	// wait for Control-C
+	sigterm := make(chan os.Signal, 1)
+	defer close(sigterm)
+	signal.Notify(sigterm, os.Interrupt, syscall.SIGTERM)
+	<-sigterm
+	slog.Info("shutting down fshub")
+	shutdown = true
+	comms.Shutdown()
 }
