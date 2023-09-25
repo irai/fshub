@@ -21,7 +21,6 @@ const OFF = 1
 var (
 	ErrInvPanel     = errors.New("invalid panel identifier")
 	ErrPinNotMapped = errors.New("pin not mapped")
-	ErrDisconnected = errors.New("usb disconnected")
 )
 
 type Switch struct {
