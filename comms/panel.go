@@ -1,4 +1,4 @@
-package fs
+package comms
 
 import (
 	"encoding/csv"
@@ -11,20 +11,17 @@ import (
 
 	"log/slog"
 
-	"github.com/irai/fshub/comms"
+	"github.com/irai/fshub/fs"
 	"go.bug.st/serial/enumerator"
 )
 
-const ON = comms.LOW
-const OFF = comms.HIGH
+const ON = 0
+const OFF = 1
 
 var (
 	ErrInvPanel     = errors.New("invalid panel identifier")
 	ErrPinNotMapped = errors.New("pin not mapped")
-	ErrDisconnected = errors.New("usb disconnected")
 )
-
-func NoAction() error { return nil }
 
 type Switch struct {
 	Name  string
@@ -61,22 +58,22 @@ func (h *Rotary) Change(value int) error {
 type Panel struct {
 	Name     string
 	Flags    byte
-	fs       FlightSimulatorInterface
-	Comm     *comms.Serial
-	switches []Switch
-	pots     []Potentiometer
-	rotaries []Rotary
+	fs       fs.FlightSimulatorInterface
+	Comm     *Serial
+	Switches []Switch
+	Pots     []Potentiometer
+	Rotaries []Rotary
 }
 
 type port struct {
 	name  string
-	comm  *comms.Serial
+	comm  *Serial
 	retry time.Time
 }
 
 var serialPorts map[string]port = make(map[string]port)
 
-func Accept(fs2020Handler FlightSimulatorInterface) (*Panel, error) {
+func Accept(fs2020Handler fs.FlightSimulatorInterface) (*Panel, error) {
 	for {
 		ports, err := enumerator.GetDetailedPortsList()
 		if err != nil {
@@ -97,13 +94,13 @@ func Accept(fs2020Handler FlightSimulatorInterface) (*Panel, error) {
 			// }
 
 			slog.Info("opening serial port", slog.String("port", p.Name))
-			comm, err := comms.OpenSerialPort(p.Name)
+			comm, err := OpenSerialPort(p.Name)
 			if err != nil {
 				slog.Debug("fail to open serial", slog.String("port", p.Name), slog.String("error", err.Error()))
 				serialPorts[p.Name] = port{name: p.Name, retry: time.Now().Add(time.Second * 30)}
 				continue
 			}
-			panel, err := NewPanel(fs2020Handler, comm)
+			panel, err := identify(fs2020Handler, comm)
 			if err != nil {
 				slog.Error("fail to get panel identifier", "port", p.Name, "error", err)
 				comm.Close()
@@ -125,38 +122,36 @@ func (h *Panel) Close() error {
 	return nil
 }
 
-func (h *Panel) IsKeyboard() bool { return (h.Flags & 0x80) == 0x80 }
-
 func (h *Panel) ProcessSwitch(pin int, value int) error {
-	for i := 0; i < len(h.switches); i++ {
-		if pin == h.switches[i].Pin {
-			return h.switches[i].Change(value)
+	for i := 0; i < len(h.Switches); i++ {
+		if pin == h.Switches[i].Pin {
+			return h.Switches[i].Change(value)
 		}
 	}
 	return ErrPinNotMapped
 }
 
 func (h *Panel) ProcessPot(pin int, value int) (err error) {
-	for i := 0; i < len(h.pots); i++ {
-		if pin == h.pots[i].Pin {
-			return h.pots[i].Change(value)
+	for i := 0; i < len(h.Pots); i++ {
+		if pin == h.Pots[i].Pin {
+			return h.Pots[i].Change(value)
 		}
 	}
 	return ErrPinNotMapped
 }
 
 func (h *Panel) ProcessRotary(pin int, value int) error {
-	for i := 0; i < len(h.rotaries); i++ {
-		if pin == h.rotaries[i].Pin {
-			return h.rotaries[i].Change(value)
+	for i := 0; i < len(h.Rotaries); i++ {
+		if pin == h.Rotaries[i].Pin {
+			return h.Rotaries[i].Change(value)
 		}
 	}
 	return ErrPinNotMapped
 }
 
-func NewPanel(h FlightSimulatorInterface, comm *comms.Serial) (panel *Panel, err error) {
-	var buffer [128]byte
-	for i := 0; i < 128; i++ {
+func identify(h fs.FlightSimulatorInterface, comm *Serial) (panel *Panel, err error) {
+	var buffer [1024]byte
+	for i := 0; i < 32; i++ {
 		comm.Write([]byte("panel\n"))
 		comm.P.SetReadTimeout(time.Second * 1)
 		n, err := comm.Read(buffer[:])
@@ -171,65 +166,19 @@ func NewPanel(h FlightSimulatorInterface, comm *comms.Serial) (panel *Panel, err
 		}
 		if len(records) <= 1 {
 			slog.Debug("invalid msg", "msg", string(buffer[:n]))
-			return nil, comms.ErrMsgInvalid
+			return nil, ErrMsgInvalid
 		}
 		if records[0] != "panel" {
 			slog.Error("panel id invalid", "port", comm.Name, "error", err)
 			continue
 		}
-		msg := records[1]
-
 		comm.P.SetReadTimeout(-1)
-		switch msg {
-		case "G1000Panel":
-			p := NewG1000(h)
-			p.Comm = comm
-			// p.Flags = msg.Flags()
-			comm.TxLogDebug(0)
-			return p, nil
 
-		case "FlapsPanel":
-			p := NewFlapsPanel(h)
-			p.Comm = comm
-			// p.Flags = msg.Flags()
-			comm.TxLogDebug(0)
-			return p, nil
+		panel = &Panel{Name: records[1], Comm: comm, fs: h}
 
-		case "single.throttle.quadrant":
-			p := NewSingleThrottleQuadrantPanel(h)
-			p.Comm = comm
-			// p.Flags = msg.Flags()
-			comm.TxLogDebug(0)
-			return p, nil
-
-		case "LightsPanel":
-			p := NewLightsPanel(h)
-			p.Comm = comm
-			// p.Flags = msg.Flags()
-			comm.TxLogDebug(0)
-			return p, nil
-
-		case "TestPanel":
-			p := NewTestPanel(h)
-			p.Comm = comm
-			// p.Flags = msg.Flags()
-			comm.TxLogDebug(0)
-			return p, nil
-
-		case "KeyboardPanel":
-			p := NewKeyboardPanel(h)
-			p.Comm = comm
-			// p.Flags = msg.Flags()
-			comm.TxLogDebug(0)
-			comm.TxLogKeyboard(0)
-			return p, nil
-
-		default:
-			slog.Debug("invalid panel", "panel", msg, "port", comm.Name, "buffer", string(buffer[:n]))
-			return panel, ErrInvPanel
-		}
+		return panel, nil
 	}
-	return panel, ErrInvPanel
+	return nil, ErrInvPanel
 }
 
 func (panel *Panel) processMsg(buf []byte) error {
@@ -240,13 +189,13 @@ func (panel *Panel) processMsg(buf []byte) error {
 		return err
 	}
 	if records == nil || len(records) <= 1 {
-		return comms.ErrMsgInvalid
+		return ErrMsgInvalid
 	}
 	switch records[0] {
 
 	case "switch":
 		if len(records) != 4 {
-			return comms.ErrMsgInvalid
+			return ErrMsgInvalid
 		}
 		pin, err := strconv.Atoi(records[1])
 		if err != nil {
@@ -264,7 +213,7 @@ func (panel *Panel) processMsg(buf []byte) error {
 
 	case "pot":
 		if len(records) != 4 {
-			return comms.ErrMsgInvalid
+			return ErrMsgInvalid
 		}
 		pin, err := strconv.Atoi(records[1])
 		if err != nil {
@@ -282,7 +231,7 @@ func (panel *Panel) processMsg(buf []byte) error {
 
 	case "rotary":
 		if len(records) != 4 {
-			return comms.ErrMsgInvalid
+			return ErrMsgInvalid
 		}
 		pin, err := strconv.Atoi(records[1])
 		if err != nil {
@@ -328,7 +277,7 @@ func (panel *Panel) ListenAndServe() error {
 				slog.Info("usb disconnected", slog.String("panel", panel.Name), slog.String("port", panel.Comm.Name))
 				return nil
 			}
-			if errors.Is(err, comms.ErrMsgInvalid) {
+			if errors.Is(err, ErrMsgInvalid) {
 				continue
 			}
 			return err
@@ -339,7 +288,7 @@ func (panel *Panel) ListenAndServe() error {
 		}
 		count++
 		if count > 100 {
-			panel.Comm.Write([]byte{comms.PANEL})
+			panel.Comm.Write([]byte("panel\n"))
 			count = 0
 		}
 	}

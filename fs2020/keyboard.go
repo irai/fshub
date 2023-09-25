@@ -9,7 +9,6 @@ import (
 	"log/slog"
 
 	"github.com/irai/fshub/comms"
-	"github.com/irai/fshub/fs"
 )
 
 // directional emulates a directional control via the keyboard.
@@ -57,10 +56,10 @@ func (h *directional) sendKeys(k *Keyboard, value int) (err error) {
 		return nil
 	}
 
-	if value == fs.MaxPotValue {
+	if value == maxPotValue {
 		now := time.Now()
 		fmt.Println("will delete keys", now)
-		h.value = fs.MaxPotValue / h.step
+		h.value = maxPotValue / h.step
 		k.Delete(h.increase.Name)
 		k.Delete(h.decrease.Name)
 		fmt.Println("deleted keys time", time.Since(now))
@@ -110,9 +109,9 @@ func NewKeyboard(f *comms.Serial) *Keyboard {
 	}
 
 	// TODO: step is aircraft dependent
-	k.throttle = directional{step: (fs.MaxPotValue + 1) / 100, increase: &throtleIncreaseKeys, decrease: &throtleDecreaseKeys, max: &throtleMaxKeys, min: &throtleCutKeys}
-	k.mixture = directional{step: (fs.MaxPotValue + 1) / 64, increase: &mixtureIncreaseKeys, decrease: &mixtureDecreaseKeys, max: &mixtureRichKeys, min: &mixtureLeanKeys}
-	k.propeller = directional{step: (fs.MaxPotValue + 1) / 64, increase: &propellerIncreaseKeys, decrease: &propellerDecreaseKeys, max: &propellerHighKeys, min: &propellerLowKeys}
+	k.throttle = directional{step: (maxPotValue + 1) / 100, increase: &throtleIncreaseKeys, decrease: &throtleDecreaseKeys, max: &throtleMaxKeys, min: &throtleCutKeys}
+	k.mixture = directional{step: (maxPotValue + 1) / 64, increase: &mixtureIncreaseKeys, decrease: &mixtureDecreaseKeys, max: &mixtureRichKeys, min: &mixtureLeanKeys}
+	k.propeller = directional{step: (maxPotValue + 1) / 64, increase: &propellerIncreaseKeys, decrease: &propellerDecreaseKeys, max: &propellerHighKeys, min: &propellerLowKeys}
 
 	return k
 
@@ -157,6 +156,7 @@ func (k *Keyboard) Delete(name string) {
 }
 
 func (k *Keyboard) ServeKeys() error {
+	const KEYSTROKES = 6
 	const maxSendAhead = time.Duration(time.Millisecond * 32 * 3)
 	const keyPressDelay = time.Duration(time.Millisecond * 32) // arduino hold key pressed for 32 msec
 	var timeout time.Time
@@ -168,7 +168,7 @@ func (k *Keyboard) ServeKeys() error {
 			continue
 		}
 
-		t := append([]byte{byte(comms.KEYSTROKES)}, s.Seq...)
+		t := append([]byte{byte(KEYSTROKES)}, s.Seq...)
 		slog.Debug("keyboard: sending keys", slog.String("port", k.serial.Name), slog.String("seq", s.Name), "keys", t)
 		now := time.Now()
 		k.serial.Write(t)

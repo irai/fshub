@@ -1,5 +1,11 @@
 package fs
 
+import (
+	"log/slog"
+)
+
+func NoAction() error { return nil }
+
 type PlanePosition struct {
 	Latitude  float64
 	Longitude float64
@@ -123,4 +129,420 @@ type FlightSimulatorInterface interface {
 	FlightControlSystem
 	ElectricalSystem
 	EngineSystem
+}
+
+// Global functio to enable panel configuration
+var handler FlightSimulatorInterface
+
+func SetDefaultHandler(h FlightSimulatorInterface) {
+	handler = h
+}
+
+func FSCom1Com2Toggle() error {
+	slog.Info("FSCom1Com2Toggle called")
+	if handler == nil {
+		return nil
+	}
+	return handler.FSCom1Com2Toggle()
+}
+
+func FSComRadioSwap() error {
+	slog.Info("FSComRadioSwap called")
+	return handler.FSComRadioSwap()
+}
+
+func FSComRadioWholeDec() error {
+	slog.Info("FSComRadioWholeDec called")
+	return handler.FSComRadioWholeDec()
+}
+
+func FSComRadioWholeInc() error {
+	slog.Info("FSComRadioWholeInc called")
+	return handler.FSComRadioWholeInc()
+}
+
+func FSComRadioFractDec() error {
+	slog.Info("FSComRadioFractDec called")
+	return handler.FSComRadioFractDec()
+}
+
+func FSComRadioFractInc() error {
+	slog.Info("FSComRadioFractInc called")
+	return handler.FSComRadioFractInc()
+}
+
+func FSMasterOn() error {
+	slog.Info("FSMasterOn called")
+	return handler.FSMasterOn()
+}
+
+func FSMasterOff() error {
+	slog.Info("FSMasterOff called")
+	return nil
+}
+
+func FSAlternatorOn() error {
+	slog.Info("FSAlternatorOn called")
+	return handler.FSMasterOff()
+}
+
+func FSAlternatorOff() error {
+	slog.Info("FSAlternatorOff called")
+	return handler.FSAlternatorOff()
+}
+
+func FSSetHeadingBug() error {
+	slog.Info("FSSetHeadingBug called")
+	return handler.FSSetHeadingBug()
+}
+
+func FSIncHeadingBug() error {
+	slog.Info("FSIncHeadingBug new called")
+	return handler.FSIncHeadingBug()
+}
+
+func FSDecHeadingBug() error {
+	slog.Info("FSDecHeadingBug new called")
+	return handler.FSDecHeadingBug()
+}
+
+func FSDecAltitude() error {
+	slog.Info("FSDecAltitude called")
+	return handler.FSDecAltitude()
+}
+
+func FSIncAltitude() error {
+	slog.Info("FSIncAltitude called")
+	return handler.FSIncAltitude()
+}
+
+func FSFlapsFull() error {
+	slog.Info("FSFlapsFull called")
+	return handler.FSFlapsFull()
+}
+
+func FSFlaps10() error {
+	slog.Info("FSFlaps10 called")
+	return handler.FSFlaps10()
+}
+
+func FSFlaps20() error {
+	slog.Info("FSFlaps20 called")
+	return handler.FSFlaps20()
+}
+
+func FSFlapsRetract() error {
+	slog.Info("FSFlapsRetract called")
+	return handler.FSFlapsRetract()
+}
+
+func FSMagsOff() error {
+	slog.Info("FSMagsOff called")
+	return handler.FSMagsOff()
+
+}
+
+func FSRightMagON() error {
+	slog.Info("FSRightMagON called")
+	return handler.FSRightMagON()
+}
+
+func FSLeftMagON() error {
+	slog.Info("FSLeftMagON called")
+	return handler.FSLeftMagON()
+}
+
+func FSBothMags() error {
+	slog.Info("FSBothMags called")
+	return handler.FSBothMags()
+}
+
+func FSEngineStart() error {
+	slog.Info("FSEngineStart called")
+	return handler.FSEngineStart()
+}
+
+func FSParkBrakeOn() error {
+	slog.Info("FSParkBrakeOn called")
+	return handler.FSParkBrakeOn()
+}
+
+func FSParkBrakeOff() error {
+	slog.Info("FSParkBrakeOff called")
+	return handler.FSParkBrakeOff()
+}
+
+func FSFuelBothTanks() error {
+	slog.Info("FSFuelBothTanks called")
+	return handler.FSFuelBothTanks()
+}
+
+func FSFuelOff() error {
+	slog.Info("FSFuelOff called")
+	return handler.FSFuelOff()
+}
+
+func FSFuelOn() error {
+	slog.Info("FSFuelOn called")
+	return handler.FSFuelOn()
+}
+
+func FSFuelLeftTank() error {
+	slog.Info("FSFuelLeftTank called")
+	return handler.FSFuelLeftTank()
+}
+
+func FSFuelRightTank() error {
+	slog.Info("FSFuelRightTank called")
+	return handler.FSFuelRightTank()
+}
+
+func FSStrobeLightOn() error {
+	slog.Info("FSStrobeLightOn called")
+	return handler.FSStrobeLightOn()
+}
+
+func FSStrobeLightOff() error {
+	slog.Info("FSStrobeLightOff called")
+	return handler.FSStrobeLightOff()
+}
+
+func FSNavLightOn() error {
+	slog.Info("FSNavLightOn called")
+	return handler.FSNavLightOn()
+}
+
+func FSNavLightOff() error {
+	slog.Info("FSNavLightOff called")
+	return handler.FSNavLightOff()
+}
+
+func FSTaxiLightOn() error {
+	slog.Info("FSTaxiLightOn called")
+	return handler.FSTaxiLightOn()
+}
+
+func FSTaxiLightOff() error {
+	slog.Info("FSTaxiLightOff called")
+	return handler.FSTaxiLightOff()
+}
+
+func FSLandingLightOn() error {
+	slog.Info("FSLandingLightOn called")
+	return handler.FSLandingLightOn()
+}
+
+func FSLandingLightOff() error {
+	slog.Info("FSLandingLightOff called")
+	return handler.FSLandingLightOff()
+}
+
+func FSBeaconLightOn() error {
+	slog.Info("FSBeaconLightOn called")
+	return handler.FSBeaconLightOn()
+}
+
+func FSBeaconLightOff() error {
+	slog.Info("FSBeaconLightOff called")
+	return handler.FSBeaconLightOff()
+}
+
+func FSPitotHeatOn() error {
+	slog.Info("FSPitotHeatOn called")
+	return handler.FSPitotHeatOn()
+}
+
+func FSPitotHeatOff() error {
+	slog.Info("FSPitotHeatOff called")
+	return handler.FSPitotHeatOff()
+}
+
+func FSFuelPumpOn() error {
+	slog.Info("FSFuelPumpOn called")
+	return handler.FSFuelPumpOn()
+}
+
+func FSFuelPumpOff() error {
+	slog.Info("FSFuelPumpOff called")
+	return handler.FSFuelPumpOff()
+}
+
+func MasterBatteryOn() error {
+	slog.Info("MasterBatteryOn called")
+	return handler.MasterBatteryOn()
+}
+
+func MasterBatteryOff() error {
+	slog.Info("MasterBatteryOff called")
+	return handler.MasterBatteryOff()
+}
+
+func FSAvionicsOn() error {
+	slog.Info("FSAvionicsOn called")
+	return handler.FSAvionicsOn()
+}
+
+func FSAvionicsOff() error {
+	slog.Info("FSAvionicsOff called")
+	return handler.FSAvionicsOff()
+}
+
+func FSGearUp() error {
+	slog.Info("FSGearUp called")
+	return handler.FSGearUp()
+}
+
+func FSGearDown() error {
+	slog.Info("FSGearDown called")
+	return handler.FSGearDown()
+}
+
+func FSCarbyHeatOn() error {
+	slog.Info("FSCarbyHeatOn called")
+	return handler.FSCarbyHeatOn()
+}
+
+func FSCarbyHeatOff() error {
+	slog.Info("FSCarbyHeatOff called")
+	return handler.FSCarbyHeatOff()
+}
+
+func FSAtcOn() error {
+	slog.Info("FSAtcOn called")
+	return handler.FSAtcOn()
+}
+
+func FSAtcOff() error {
+	slog.Info("FSAtcOff called")
+	return handler.FSAtcOff()
+}
+
+func FSSetThrottleFull() error {
+	slog.Info("FSSetThrottleFull called")
+	return handler.FSSetThrottleFull()
+}
+
+func FSSetThrottleCut() error {
+	slog.Info("FSSetThrottleCut called")
+	return handler.FSSetThrottleCut()
+}
+
+func FSSetThrotle(value int) error {
+	slog.Info("FSSetThrotle called with value: ", "value", value)
+	return handler.FSSetThrotle(value)
+}
+
+func FSSetMixtureRich() error {
+	slog.Info("FSSetMixtureRich called")
+	return handler.FSSetMixtureRich()
+}
+
+func FSSetMixtureLean() error {
+	slog.Info("FSSetMixtureLean called")
+	return handler.FSSetMixtureLean()
+}
+
+func FSSetMixture(value int) error {
+	slog.Info("FSSetMixture called with value: ", "value", value)
+	return handler.FSSetMixture(value)
+}
+
+func FSSetPropellerPitchMax() error {
+	slog.Info("FSSetPropellerPitchMax called")
+	return handler.FSSetPropellerPitchMax()
+}
+
+func FSSetPropellerPitchMin() error {
+	slog.Info("FSSetPropellerPitchMin called")
+	return handler.FSSetPropellerPitchMin()
+}
+
+func FSSetPropellerPitch(value int) error {
+	slog.Info("FSSetPropellerPitch called with value: ", "value", value)
+	return handler.FSSetPropellerPitch(value)
+}
+
+func FSElevatorTrimUp() error {
+	slog.Info("FSElevatorTrimUp called")
+	return handler.FSElevatorTrimUp()
+}
+
+func ElevatorTrimDown() error {
+	slog.Info("ElevatorTrimDown called")
+	return handler.ElevatorTrimDown()
+}
+
+func FSAutoPilotOn() error {
+	slog.Info("FSAutoPilotToggle called")
+	return handler.FSAutoPilotOn()
+}
+
+func FSAutoPilotOff() error {
+	slog.Info("FSAutoPilotOff called")
+	return handler.FSAutoPilotOff()
+}
+
+func FSAPHeadingHoldOn() error {
+	slog.Info("FSAPHeadingHoldToggle called")
+	return handler.FSAPHeadingHoldOn()
+}
+
+func FSAPHeadingHoldOff() error {
+	slog.Info("FSAPHeadingHoldToggle called")
+	return handler.FSAPHeadingHoldOff()
+}
+
+func FSAPAltitudeHoldOn() error {
+	slog.Info("FSAPAltitudeHoldToggle called")
+	return handler.FSAPAltitudeHoldOn()
+}
+
+func FSAPAltitudeHoldOff() error {
+	slog.Info("FSAPAltitudeHoldToggle called")
+	return handler.FSAPAltitudeHoldOff()
+}
+
+func FSVerticalSpeedHoldOn() error {
+	slog.Info("FSVerticalSpeedHoldOn called")
+	return handler.FSVerticalSpeedHoldOn()
+}
+func FSVerticalSpeedHoldOff() error {
+	slog.Info("FSVerticalSpeedHoldOff called")
+	return handler.FSVerticalSpeedHoldOff()
+}
+func FSAPApproachHoldOn() error {
+	slog.Info("FSAPApproachHoldOff called")
+	return handler.FSAPApproachHoldOn()
+}
+func FSAPApproachHoldOff() error {
+	slog.Info("FSAPApproachHoldOff called")
+	return handler.FSAPApproachHoldOff()
+}
+func FSAPNavHoldOn() error {
+	slog.Info("FSAPNavHoldOn called")
+	return handler.FSAPNavHoldOn()
+}
+func FSAPNavHoldOff() error {
+	slog.Info("FSAPNavHoldOff called")
+	return handler.FSAPNavHoldOff()
+}
+
+func FSFlightDirectorOn() error {
+	slog.Info("FSFlightDirectorOn called")
+	return handler.FSFlightDirectorOn()
+}
+
+func FSFlightDirectorOff() error {
+	slog.Info("FSFlightDirectorOff called")
+	return handler.FSFlightDirectorOff()
+}
+
+func FSVerticalSpeedInc() error {
+	slog.Info("FSVerticalSpeedInc called")
+	return handler.FSVerticalSpeedInc()
+}
+
+func FSVerticalSpeedDec() error {
+	slog.Info("FSVerticalSpeedDec called")
+	return handler.FSVerticalSpeedDec()
 }

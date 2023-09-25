@@ -9,6 +9,8 @@ import (
 	"github.com/irai/fshub/fs"
 )
 
+const maxPotValue = 1023 // 10 bits
+
 type comRadioEvent struct {
 	Radio    string
 	swap     *KeySequence
@@ -268,7 +270,7 @@ func (h *FlightSimulatorKeyboard) FSAtcOff() error {
 }
 
 func (h *FlightSimulatorKeyboard) FSSetThrottleFull() error {
-	return h.Keyboard.throttle.sendKeys(h.Keyboard, fs.MaxPotValue)
+	return h.Keyboard.throttle.sendKeys(h.Keyboard, maxPotValue)
 }
 
 func (h *FlightSimulatorKeyboard) FSSetThrottleCut() error {
@@ -280,7 +282,7 @@ func (h *FlightSimulatorKeyboard) FSSetThrotle(value int) (err error) {
 }
 
 func (h *FlightSimulatorKeyboard) FSSetMixtureRich() error {
-	return h.Keyboard.mixture.sendKeys(h.Keyboard, fs.MaxPotValue)
+	return h.Keyboard.mixture.sendKeys(h.Keyboard, maxPotValue)
 }
 
 func (h *FlightSimulatorKeyboard) FSSetMixtureLean() error {
@@ -292,7 +294,7 @@ func (h *FlightSimulatorKeyboard) FSSetMixture(value int) error {
 }
 
 func (h *FlightSimulatorKeyboard) FSSetPropellerPitchMax() error {
-	return h.Keyboard.propeller.sendKeys(h.Keyboard, fs.MaxPotValue)
+	return h.Keyboard.propeller.sendKeys(h.Keyboard, maxPotValue)
 }
 
 func (h *FlightSimulatorKeyboard) FSSetPropellerPitchMin() error {
