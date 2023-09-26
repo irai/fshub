@@ -60,7 +60,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	}
 
 	simConnect := simconnect.NewSimConnect()
-	if err := simConnect.Open("fsconnect"); err != nil {
+	if err := simConnect.Open("fshub"); err != nil {
 		return nil, err
 	}
 

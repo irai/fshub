@@ -226,25 +226,32 @@ func main() {
 	programLevel.Set(slog.LevelDebug)
 	var err error
 
+	sigterm := make(chan os.Signal, 1)
+	defer close(sigterm)
+	signal.Notify(sigterm, os.Interrupt, syscall.SIGTERM)
+
 	slog.Info("starting fshub")
 	simmconnectHandler, err = fs2020.NewFlightSimulatorSimconnect()
 	if err != nil {
 		slog.Error("failed to connect to simconnect", "error", err)
 		os.Exit(-1)
 	}
-	defer simmconnectHandler.Close()
-	go simmconnectHandler.ListenAndServe()
+
+	go func() {
+		defer simmconnectHandler.Close()
+		simmconnectHandler.ListenAndServe()
+		slog.Info("simconnect closed")
+		shutdown = true
+		sigterm <- syscall.SIGTERM
+	}()
 
 	go processPanels()
+	defer comms.Shutdown()
 
 	go broadcastPlanePos()
 
 	// wait for Control-C
-	sigterm := make(chan os.Signal, 1)
-	defer close(sigterm)
-	signal.Notify(sigterm, os.Interrupt, syscall.SIGTERM)
 	<-sigterm
 	slog.Info("shutting down fshub")
 	shutdown = true
-	comms.Shutdown()
 }
