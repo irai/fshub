@@ -1,3 +1,7 @@
+// Package panel implements a simple protocol to communicate with a flight simulator panel. The protocol is focused on handling
+// panel inputs such as switches, pots and rotaries.
+// The protocol is based on a simple CSV message format and each message is terminated with a new line character.
+// The first field in a message is always the message identifier.
 package panel
 
 import (
