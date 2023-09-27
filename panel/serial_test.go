@@ -1,6 +1,8 @@
 package panel
 
 import (
+	"bufio"
+	"bytes"
 	"io"
 	"testing"
 )
@@ -12,6 +14,26 @@ func bigArray(n int) []byte {
 	}
 	return a
 }
+
+type debugPort struct {
+	port io.ReadWriter
+}
+
+func DebugSerialPort() *Serial {
+	p := &debugPort{port: bytes.NewBuffer(nil)}
+	h := Serial{Name: "debug serial", buffer: make([]byte, 0, 1024)}
+	h.reader = bufio.NewReader(p.port)
+	return &h
+}
+
+func (h *debugPort) Write(b []byte) (int, error) {
+	return h.port.Write(b)
+}
+
+func (h *debugPort) Read(b []byte) (n int, err error) {
+	return h.port.Read(b)
+}
+func (h *debugPort) Close() error { return nil }
 
 func TestSerial_Read(t *testing.T) {
 	type fields struct {
@@ -38,7 +60,7 @@ func TestSerial_Read(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			msg := [32]byte{}
-			if _, err := c.Port.Write(tt.args.b); err != nil {
+			if _, err := c.Write(tt.args.b); err != nil {
 				t.Errorf("Serial.Write() error = %v", err)
 				return
 

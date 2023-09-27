@@ -1,39 +1,39 @@
-package fs2020
+package fs
 
 import (
 	"github.com/grumpypixel/msfs2020-simconnect-go/simconnect"
-	"github.com/irai/fshub/fs"
 )
 
-type FlightSimulatorSimconnect struct {
+// FS2020 implements the FlightSimulatorInterface for Microsoft Flight Simulator 2020 using SimConnect.
+type FS2020 struct {
 	handler          *SimConnectHandler
 	autoPilotOn      bool
 	apHeadingHoldOn  bool
 	apAltitudeHoldOn bool
 }
 
-var _ fs.FlightSimulatorInterface = &FlightSimulatorSimconnect{}
+var _ FlightSimulatorInterface = &FS2020{}
 
-func NewFlightSimulatorSimconnect() (*FlightSimulatorSimconnect, error) {
-	h := &FlightSimulatorSimconnect{}
+func NewFS2020() (*FS2020, error) {
+	h := &FS2020{}
 	var err error
 	if h.handler, err = NewSimConnectHandler(); err != nil {
 		return nil, err
 	}
-	fs.SetDefaultHandler(h)
+	SetDefaultHandler(h)
 
 	return h, nil
 }
 
-func (h *FlightSimulatorSimconnect) Close() error {
+func (h *FS2020) Close() error {
 	if h.handler == nil {
 		return nil
 	}
 	return h.handler.Close()
 }
 
-func (h *FlightSimulatorSimconnect) GetPlanePosition() fs.PlanePosition {
-	return fs.PlanePosition{
+func (h *FS2020) GetPlanePosition() PlanePosition {
+	return PlanePosition{
 		Latitude:  h.handler.getSimVar("PLANE LATITUDE").Value,
 		Longitude: h.handler.getSimVar("PLANE LONGITUDE").Value,
 		Altitude:  h.handler.getSimVar("INDICATED ALTITUDE").Value,
@@ -41,16 +41,16 @@ func (h *FlightSimulatorSimconnect) GetPlanePosition() fs.PlanePosition {
 	}
 }
 
-func (h *FlightSimulatorSimconnect) IsFlying() bool {
+func (h *FS2020) IsFlying() bool {
 	return h.handler.Running && (h.handler.Paused == false)
 }
 
-func (h *FlightSimulatorSimconnect) ListenAndServe() error {
+func (h *FS2020) ListenAndServe() error {
 	h.handler.ListenAndServe()
 	return nil
 }
 
-func (h *FlightSimulatorSimconnect) FSCom1Com2Toggle() error {
+func (h *FS2020) FSCom1Com2Toggle() error {
 	if h.handler.ActiveRadio.Name == "COM1" {
 		h.handler.SetCommRadio("COM2")
 	} else {
@@ -59,282 +59,282 @@ func (h *FlightSimulatorSimconnect) FSCom1Com2Toggle() error {
 	return nil
 }
 
-func (h *FlightSimulatorSimconnect) FSComRadioSwap() error {
+func (h *FS2020) FSComRadioSwap() error {
 	return h.handler.TransmitClientEvent(h.handler.ActiveRadio.swap, 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSComRadioWholeDec() error {
+func (h *FS2020) FSComRadioWholeDec() error {
 	return h.handler.TransmitClientEvent(h.handler.ActiveRadio.wholeDec, 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSComRadioWholeInc() error {
+func (h *FS2020) FSComRadioWholeInc() error {
 	return h.handler.TransmitClientEvent(h.handler.ActiveRadio.wholeInc, 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSComRadioFractDec() error {
+func (h *FS2020) FSComRadioFractDec() error {
 	return h.handler.TransmitClientEvent(h.handler.ActiveRadio.fracDec, 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSComRadioFractInc() error {
+func (h *FS2020) FSComRadioFractInc() error {
 	return h.handler.TransmitClientEvent(h.handler.ActiveRadio.fracInc, 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSMasterOn() error {
+func (h *FS2020) FSMasterOn() error {
 	return nil
 }
 
-func (h *FlightSimulatorSimconnect) FSMasterOff() error {
+func (h *FS2020) FSMasterOff() error {
 	return nil
 }
 
-func (h *FlightSimulatorSimconnect) FSAlternatorOn() error {
+func (h *FS2020) FSAlternatorOn() error {
 	return nil
 }
 
-func (h *FlightSimulatorSimconnect) FSAlternatorOff() error {
+func (h *FS2020) FSAlternatorOff() error {
 	return nil
 }
 
-func (h *FlightSimulatorSimconnect) FSSetHeadingBug() error {
+func (h *FS2020) FSSetHeadingBug() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_SET"], simconnect.DWord(h.handler.getSimVar("HEADING INDICATOR").Value))
 }
 
-func (h *FlightSimulatorSimconnect) FSIncHeadingBug() error {
+func (h *FS2020) FSIncHeadingBug() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_INC"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) FSDecHeadingBug() error {
+func (h *FS2020) FSDecHeadingBug() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_DEC"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) FSDecAltitude() error {
+func (h *FS2020) FSDecAltitude() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_VAR_DEC"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) FSIncAltitude() error {
+func (h *FS2020) FSIncAltitude() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_VAR_INC"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) FSFlapsFull() error {
+func (h *FS2020) FSFlapsFull() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_DOWN"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) FSFlaps10() error {
+func (h *FS2020) FSFlaps10() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_1"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) FSFlaps20() error {
+func (h *FS2020) FSFlaps20() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_2"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) FSFlapsRetract() error {
+func (h *FS2020) FSFlapsRetract() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_UP"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) FSMagsOff() error {
+func (h *FS2020) FSMagsOff() error {
 	return nil
 }
 
-func (h *FlightSimulatorSimconnect) FSRightMagON() error {
+func (h *FS2020) FSRightMagON() error {
 	return nil
 }
 
-func (h *FlightSimulatorSimconnect) FSLeftMagON() error {
+func (h *FS2020) FSLeftMagON() error {
 	return nil
 }
 
-func (h *FlightSimulatorSimconnect) FSBothMags() error {
+func (h *FS2020) FSBothMags() error {
 	return nil
 }
 
-func (h *FlightSimulatorSimconnect) FSEngineStart() error {
+func (h *FS2020) FSEngineStart() error {
 	return nil
 }
 
-func (h *FlightSimulatorSimconnect) FSParkBrakeOn() error {
+func (h *FS2020) FSParkBrakeOn() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["PARKING_BRAKE_SET"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) FSParkBrakeOff() error {
+func (h *FS2020) FSParkBrakeOff() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["PARKING_BRAKE_SET"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSFuelBothTanks() error {
+func (h *FS2020) FSFuelBothTanks() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_SELECTOR_ALL"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) FSFuelOff() error {
+func (h *FS2020) FSFuelOff() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["SHUTOFF_VALVE_TOGGLE"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) FSFuelOn() error {
+func (h *FS2020) FSFuelOn() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_SELECTOR_ALL"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) FSFuelLeftTank() error {
+func (h *FS2020) FSFuelLeftTank() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_SELECTOR_LEFT"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) FSFuelRightTank() error {
+func (h *FS2020) FSFuelRightTank() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_SELECTOR_RIGHT"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) FSStrobeLightOn() error {
+func (h *FS2020) FSStrobeLightOn() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["STROBES_ON"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSStrobeLightOff() error {
+func (h *FS2020) FSStrobeLightOff() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["STROBES_OFF"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSNavLightOn() error {
+func (h *FS2020) FSNavLightOn() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["NAV_LIGHTS_ON"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSNavLightOff() error {
+func (h *FS2020) FSNavLightOff() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["NAV_LIGHTS_OFF"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSTaxiLightOn() error {
+func (h *FS2020) FSTaxiLightOn() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["TAXI_LIGHTS_ON"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSTaxiLightOff() error {
+func (h *FS2020) FSTaxiLightOff() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["TAXI_LIGHTS_OFF"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSLandingLightOn() error {
+func (h *FS2020) FSLandingLightOn() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["LANDING_LIGHTS_ON"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSLandingLightOff() error {
+func (h *FS2020) FSLandingLightOff() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["LANDING_LIGHTS_OFF"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSBeaconLightOn() error {
+func (h *FS2020) FSBeaconLightOn() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["BEACON_LIGHTS_ON"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSBeaconLightOff() error {
+func (h *FS2020) FSBeaconLightOff() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["BEACON_LIGHTS_OFF"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSPitotHeatOn() error {
+func (h *FS2020) FSPitotHeatOn() error {
 	return nil
 }
 
-func (h *FlightSimulatorSimconnect) FSPitotHeatOff() error {
+func (h *FS2020) FSPitotHeatOff() error {
 	return nil
 }
 
-func (h *FlightSimulatorSimconnect) FSFuelPumpOn() error {
+func (h *FS2020) FSFuelPumpOn() error {
 	h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 1)                 // legacy FUEL cessna 182 fueld pump
 	return h.handler.TransmitClientEvent(h.handler.simEvents["FUELSYSTEM_PUMP_ON"], 1) // FUEL_SYSTEM - P28A fuel pump
 }
 
-func (h *FlightSimulatorSimconnect) FSFuelPumpOff() error {
+func (h *FS2020) FSFuelPumpOff() error {
 	h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 1)                  // legacy FUEL cessna 182 fueld pump
 	return h.handler.TransmitClientEvent(h.handler.simEvents["FUELSYSTEM_PUMP_OFF"], 1) // FUEL_SYSTEM - P28A fuel pump
 }
 
-func (h *FlightSimulatorSimconnect) MasterBatteryOn() error {
+func (h *FS2020) MasterBatteryOn() error {
 	return nil
 }
 
-func (h *FlightSimulatorSimconnect) MasterBatteryOff() error {
+func (h *FS2020) MasterBatteryOff() error {
 	return nil
 }
 
-func (h *FlightSimulatorSimconnect) FSAvionicsOn() error {
+func (h *FS2020) FSAvionicsOn() error {
 	return nil
 }
 
-func (h *FlightSimulatorSimconnect) FSAvionicsOff() error {
+func (h *FS2020) FSAvionicsOff() error {
 	return nil
 }
 
-func (h *FlightSimulatorSimconnect) FSGearUp() error {
+func (h *FS2020) FSGearUp() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["GEAR_UP"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) FSGearDown() error {
+func (h *FS2020) FSGearDown() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["GEAR_DOWN"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) FSCarbyHeatOn() error {
+func (h *FS2020) FSCarbyHeatOn() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["ANTI_ICE_ON"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) FSCarbyHeatOff() error {
+func (h *FS2020) FSCarbyHeatOff() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["ANTI_ICE_OFF"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSAtcOn() error {
+func (h *FS2020) FSAtcOn() error {
 	return nil
 }
 
-func (h *FlightSimulatorSimconnect) FSAtcOff() error {
+func (h *FS2020) FSAtcOff() error {
 	return nil
 }
 
-func (h *FlightSimulatorSimconnect) FSSetThrottleFull() error {
+func (h *FS2020) FSSetThrottleFull() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_FULL"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) FSSetThrottleCut() error {
+func (h *FS2020) FSSetThrottleCut() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_CUT"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSSetThrotle(value int) error {
+func (h *FS2020) FSSetThrotle(value int) error {
 	value = value * (16383 / 1024)
 	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], simconnect.DWord(value))
 }
 
-func (h *FlightSimulatorSimconnect) FSSetMixtureRich() error {
+func (h *FS2020) FSSetMixtureRich() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE_RICH"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) FSSetMixtureLean() error {
+func (h *FS2020) FSSetMixtureLean() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE_LEAN"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) FSSetMixture(value int) error {
+func (h *FS2020) FSSetMixture(value int) error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE_SET"], simconnect.DWord(value*(16383/1024)))
 }
 
-func (h *FlightSimulatorSimconnect) FSSetPropellerPitchMax() error {
+func (h *FS2020) FSSetPropellerPitchMax() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH_LO"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSSetPropellerPitchMin() error {
+func (h *FS2020) FSSetPropellerPitchMin() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH_HI"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSSetPropellerPitch(value int) error {
+func (h *FS2020) FSSetPropellerPitch(value int) error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH_SET"], simconnect.DWord(value*(16383/1024)))
 }
 
-func (h *FlightSimulatorSimconnect) FSElevatorTrimUp() error {
+func (h *FS2020) FSElevatorTrimUp() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["ELEV_TRIM_UP"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) ElevatorTrimDown() error {
+func (h *FS2020) ElevatorTrimDown() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["ELEV_TRIM_DN"], 1)
 }
 
-func (h *FlightSimulatorSimconnect) FSAutoPilotOn() error {
+func (h *FS2020) FSAutoPilotOn() error {
 	if h.autoPilotOn {
 		return h.FSAutoPilotOff()
 	}
 	h.autoPilotOn = true
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_MASTER"], 0)
 }
-func (h *FlightSimulatorSimconnect) FSAutoPilotOff() error {
+func (h *FS2020) FSAutoPilotOff() error {
 	h.autoPilotOn = false
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_MASTER"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSAPHeadingHoldOn() error {
+func (h *FS2020) FSAPHeadingHoldOn() error {
 	if h.apHeadingHoldOn {
 		return h.FSAPHeadingHoldOff()
 	}
@@ -342,12 +342,12 @@ func (h *FlightSimulatorSimconnect) FSAPHeadingHoldOn() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_HDG_HOLD"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSAPHeadingHoldOff() error {
+func (h *FS2020) FSAPHeadingHoldOff() error {
 	h.apHeadingHoldOn = false
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_HDG_HOLD"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSAPAltitudeHoldOn() error {
+func (h *FS2020) FSAPAltitudeHoldOn() error {
 	if h.apAltitudeHoldOn {
 		return h.FSAPAltitudeHoldOff()
 	}
@@ -355,44 +355,44 @@ func (h *FlightSimulatorSimconnect) FSAPAltitudeHoldOn() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_HOLD"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSAPAltitudeHoldOff() error {
+func (h *FS2020) FSAPAltitudeHoldOff() error {
 	h.apAltitudeHoldOn = false
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_HOLD"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSVerticalSpeedHoldOn() error {
+func (h *FS2020) FSVerticalSpeedHoldOn() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_VS_HOLD"], 0)
 }
-func (h *FlightSimulatorSimconnect) FSVerticalSpeedHoldOff() error {
+func (h *FS2020) FSVerticalSpeedHoldOff() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_VS_HOLD"], 0)
 }
-func (h *FlightSimulatorSimconnect) FSAPApproachHoldOn() error {
+func (h *FS2020) FSAPApproachHoldOn() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_APR_HOLD"], 0)
 }
-func (h *FlightSimulatorSimconnect) FSAPApproachHoldOff() error {
+func (h *FS2020) FSAPApproachHoldOff() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_APR_HOLD"], 0)
 }
-func (h *FlightSimulatorSimconnect) FSAPNavHoldOn() error {
+func (h *FS2020) FSAPNavHoldOn() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_NAV1_HOLD"], 0)
 }
-func (h *FlightSimulatorSimconnect) FSAPNavHoldOff() error {
+func (h *FS2020) FSAPNavHoldOff() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_NAV1_HOLD"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSFlightDirectorOn() error {
+func (h *FS2020) FSFlightDirectorOn() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["TOGGLE_FLIGHT_DIRECTOR"], 0)
 }
 
-func (h *FlightSimulatorSimconnect) FSFlightDirectorOff() error {
+func (h *FS2020) FSFlightDirectorOff() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["TOGGLE_FLIGHT_DIRECTOR"], 0)
 }
 
 // FSVerticalSpeedInc() error
-func (h *FlightSimulatorSimconnect) FSVerticalSpeedInc() error {
+func (h *FS2020) FSVerticalSpeedInc() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_VS_VAR_INC"], 0)
 }
 
 // FSVerticalSpeedDec() error
-func (h *FlightSimulatorSimconnect) FSVerticalSpeedDec() error {
+func (h *FS2020) FSVerticalSpeedDec() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_VS_VAR_DEC"], 0)
 }

@@ -249,5 +249,6 @@ func (panel *Panel) WriteMsg(msg []string) error {
 		return err
 	}
 
-	return panel.Comm.Write(buffer.Bytes())
+	_, err := panel.Comm.Write(buffer.Bytes())
+	return err
 }

@@ -9,7 +9,6 @@ import (
 	"log/slog"
 
 	"github.com/irai/fshub/fs"
-	"github.com/irai/fshub/fs2020"
 	"github.com/irai/fshub/lan"
 	"github.com/irai/fshub/panel"
 )
@@ -108,8 +107,8 @@ func broadcastPlanePos() {
 		panic(err)
 	}
 	for {
-		if !shutdown && simmconnectHandler.IsFlying() {
-			pos := simmconnectHandler.GetPlanePosition()
+		if !shutdown && fsHandler.IsFlying() {
+			pos := fsHandler.GetPlanePosition()
 			pos.Heading = float64(int(pos.Heading))   // truncate heading
 			pos.Altitude = float64(int(pos.Altitude)) // truncate altitude
 			pos.Latitude = float64(int(pos.Latitude*1000000)) / 1000000
@@ -129,7 +128,7 @@ func broadcastPlanePos() {
 
 func processPanels() {
 	for {
-		p, err := panel.Accept(simmconnectHandler)
+		p, err := panel.Accept(fsHandler)
 		if err != nil {
 			slog.Error("error accepting panel", "error", err)
 			panic(err) // this should never happen
@@ -217,7 +216,7 @@ func processPanels() {
 }
 
 var programLevel = new(slog.LevelVar) // Info by default
-var simmconnectHandler *fs2020.FlightSimulatorSimconnect
+var fsHandler *fs.FS2020
 var shutdown bool
 
 func main() {
@@ -231,15 +230,15 @@ func main() {
 	signal.Notify(sigterm, os.Interrupt, syscall.SIGTERM)
 
 	slog.Info("starting fshub")
-	simmconnectHandler, err = fs2020.NewFlightSimulatorSimconnect()
+	fsHandler, err = fs.NewFS2020()
 	if err != nil {
 		slog.Error("failed to connect to simconnect", "error", err)
 		os.Exit(-1)
 	}
 
 	go func() {
-		defer simmconnectHandler.Close()
-		simmconnectHandler.ListenAndServe()
+		defer fsHandler.Close()
+		fsHandler.ListenAndServe()
 		slog.Info("simconnect closed")
 		shutdown = true
 		sigterm <- syscall.SIGTERM

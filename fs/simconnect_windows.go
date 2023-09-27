@@ -1,4 +1,4 @@
-package fs2020
+package fs
 
 import (
 	"fmt"

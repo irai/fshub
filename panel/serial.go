@@ -2,10 +2,8 @@ package panel
 
 import (
 	"bufio"
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 	"time"
 
@@ -14,31 +12,10 @@ import (
 
 var ErrMsgInvalid error = errors.New("message invalid")
 
-type debugPort struct {
-	port io.ReadWriter
-}
-
-func DebugSerialPort() *Serial {
-	p := &debugPort{port: bytes.NewBuffer(nil)}
-	h := Serial{Name: "debug serial", Port: p, buffer: make([]byte, 0, 1024)}
-	h.reader = bufio.NewReader(p.port)
-	return &h
-}
-
-func (h *debugPort) Write(b []byte) (int, error) {
-	return h.port.Write(b)
-}
-
-func (h *debugPort) Read(b []byte) (n int, err error) {
-	return h.port.Read(b)
-}
-func (h *debugPort) Close() error { return nil }
-
 type Serial struct {
 	Name    string
 	Flags   byte
 	P       serial.Port
-	Port    io.ReadWriteCloser
 	buffer  []byte
 	dataLen int
 	state   int
@@ -46,15 +23,11 @@ type Serial struct {
 	reader  *bufio.Reader
 }
 
-var crc8Table = MakeTable(0x07)
-
 func OpenSerialPort(name string) (comm *Serial, err error) {
 	comm = &Serial{Name: name, buffer: make([]byte, 0, 1024)}
 
 	config := &serial.Mode{
-		// Baud: 115200,
 		BaudRate: 9600, // must be the same as the Arduino
-		// ReadTimeout: 1,
 		DataBits: 8,
 		StopBits: serial.OneStopBit,
 	}
@@ -62,18 +35,17 @@ func OpenSerialPort(name string) (comm *Serial, err error) {
 	if comm.P, err = serial.Open(name, config); err != nil {
 		return nil, err
 	}
-	comm.Port = comm.P
 	comm.reader = bufio.NewReader(comm.P)
 
 	return comm, nil
 }
 
-func (c *Serial) Write(b []byte) error {
-	if n, err := c.Port.Write(b); n != len(b) || err != nil {
+func (c *Serial) Write(b []byte) (n int, err error) {
+	if n, err := c.P.Write(b); n != len(b) || err != nil {
 		fmt.Println("error writing serial", err)
 	}
-	c.Port.Write([]byte("\n"))
-	return nil
+	c.P.Write([]byte("\n"))
+	return n, nil
 }
 
 func (h *Serial) Read(b []byte) (n int, err error) {
@@ -89,5 +61,5 @@ func (h *Serial) Read(b []byte) (n int, err error) {
 }
 
 func (c *Serial) Close() error {
-	return c.Port.Close() // close() the underlying serial
+	return c.P.Close() // close() the underlying serial
 }
