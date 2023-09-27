@@ -13,7 +13,7 @@ Three parts
 .Connector - configuration to connect Panels to Simulator events and variables
 
 
-# configure PI 3 for serial comms
+# configure PI 3 for serial panel
 ## enable serial and disable console
 ```
 sudo raspi-config

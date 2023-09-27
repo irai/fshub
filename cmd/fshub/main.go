@@ -8,27 +8,27 @@ import (
 
 	"log/slog"
 
-	"github.com/irai/fshub/comms"
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/fs2020"
 	"github.com/irai/fshub/lan"
+	"github.com/irai/fshub/panel"
 )
 
-var SingleThrottleQuadrantPanel comms.Panel = comms.Panel{
-	Pots: []comms.Potentiometer{
-		{Pin: 26, Name: "throttle", Max: fs.FSSetThrottleFull, Min: fs.FSSetThrottleCut, Set: fs.FSSetThrotle, Step: comms.PotStandardResolution},
-		{Pin: 27, Name: "mixture", Max: fs.FSSetMixtureRich, Min: fs.FSSetMixtureLean, Set: fs.FSSetMixture, Step: comms.PotStandardResolution},
-		{Pin: 28, Name: "propeller", Max: fs.FSSetPropellerPitchMax, Min: fs.FSSetPropellerPitchMin, Set: fs.FSSetPropellerPitch, Step: comms.PotStandardResolution},
+var SingleThrottleQuadrantPanel panel.Panel = panel.Panel{
+	Pots: []panel.Potentiometer{
+		{Pin: 26, Name: "throttle", Max: fs.FSSetThrottleFull, Min: fs.FSSetThrottleCut, Set: fs.FSSetThrotle, Step: panel.PotStandardResolution},
+		{Pin: 27, Name: "mixture", Max: fs.FSSetMixtureRich, Min: fs.FSSetMixtureLean, Set: fs.FSSetMixture, Step: panel.PotStandardResolution},
+		{Pin: 28, Name: "propeller", Max: fs.FSSetPropellerPitchMax, Min: fs.FSSetPropellerPitchMin, Set: fs.FSSetPropellerPitch, Step: panel.PotStandardResolution},
 	},
-	Switches: []comms.Switch{},
+	Switches: []panel.Switch{},
 
-	Rotaries: []comms.Rotary{
+	Rotaries: []panel.Rotary{
 		{Pin: 2, Name: "elevator trim", Value: 0, Increment: fs.FSElevatorTrimUp, Decrement: fs.ElevatorTrimDown},
 	},
 }
 
-var G1000Panel comms.Panel = comms.Panel{
-	Switches: []comms.Switch{
+var G1000Panel panel.Panel = panel.Panel{
+	Switches: []panel.Switch{
 		{Pin: 1, Name: "com 1/2 toggle", Value: 0, On: fs.FSCom1Com2Toggle, Off: fs.NoAction},
 		{Pin: 11, Name: "heading bug", Value: 0, On: fs.FSSetHeadingBug, Off: fs.FSSetHeadingBug},
 		{Pin: 26, Name: "com swap", Value: 0, On: fs.FSComRadioSwap, Off: fs.NoAction},
@@ -45,7 +45,7 @@ var G1000Panel comms.Panel = comms.Panel{
 		{Pin: 24, Name: "com swap", Value: 0, On: fs.FSVerticalSpeedInc, Off: fs.NoAction},
 		{Pin: 25, Name: "com swap", Value: 0, On: fs.FSVerticalSpeedDec, Off: fs.NoAction},
 	},
-	Rotaries: []comms.Rotary{
+	Rotaries: []panel.Rotary{
 		{Pin: 7, Name: "com radio fraction increment", Value: 0, Increment: fs.FSComRadioFractInc, Decrement: fs.FSComRadioFractDec},
 		{Pin: 27, Name: "com radio whole increment", Value: 0, Increment: fs.FSComRadioWholeInc, Decrement: fs.FSComRadioWholeDec},
 		{Pin: 9, Name: "heading bug", Value: 0, Increment: fs.FSIncHeadingBug, Decrement: fs.FSDecHeadingBug},
@@ -54,9 +54,9 @@ var G1000Panel comms.Panel = comms.Panel{
 	},
 }
 
-var FlapsPanel = comms.Panel{
-	Pots: []comms.Potentiometer{},
-	Switches: []comms.Switch{
+var FlapsPanel = panel.Panel{
+	Pots: []panel.Potentiometer{},
+	Switches: []panel.Switch{
 		{Pin: 2, Name: "mags off", Value: 0, On: fs.FSMagsOff, Off: fs.NoAction},
 		{Pin: 3, Name: "right mag", Value: 0, On: fs.FSRightMagON, Off: fs.NoAction},
 		{Pin: 4, Name: "left mag", Value: 0, On: fs.FSLeftMagON, Off: fs.NoAction},
@@ -75,14 +75,14 @@ var FlapsPanel = comms.Panel{
 	},
 }
 
-var LightsPanel = comms.Panel{
-	Pots: []comms.Potentiometer{
+var LightsPanel = panel.Panel{
+	Pots: []panel.Potentiometer{
 		{Pin: 57, Name: "throttle", Max: fs.FSSetThrottleFull, Min: fs.FSSetThrottleCut, Set: fs.FSSetThrotle, Step: 1},
 		{Pin: 58, Name: "mixture", Max: fs.FSSetMixtureRich, Min: fs.FSSetMixtureLean, Set: fs.FSSetMixture, Step: 1},
-		{Pin: 59, Name: "propeller", Max: fs.FSSetPropellerPitchMax, Min: fs.FSSetPropellerPitchMin, Set: fs.FSSetPropellerPitch, Step: comms.PotStandardResolution},
+		{Pin: 59, Name: "propeller", Max: fs.FSSetPropellerPitchMax, Min: fs.FSSetPropellerPitchMin, Set: fs.FSSetPropellerPitch, Step: panel.PotStandardResolution},
 	},
 	// this is my first box and the on / off switches are reversed :-)
-	Switches: []comms.Switch{
+	Switches: []panel.Switch{
 		{Pin: 32, Name: "strobe light", Value: 0, Off: fs.FSStrobeLightOn, On: fs.FSStrobeLightOff},
 		{Pin: 34, Name: "nav light", Value: 0, Off: fs.FSNavLightOn, On: fs.FSNavLightOff},
 		{Pin: 36, Name: "taxi light", Value: 0, Off: fs.FSTaxiLightOn, On: fs.FSTaxiLightOff},
@@ -96,7 +96,7 @@ var LightsPanel = comms.Panel{
 		{Pin: 45, Name: "master battery", Value: 0, Off: fs.MasterBatteryOn, On: fs.MasterBatteryOff},
 		{Pin: 53, Name: "atc", Value: 0, Off: fs.FSAtcOn, On: fs.NoAction},
 	},
-	Rotaries: []comms.Rotary{
+	Rotaries: []panel.Rotary{
 		{Pin: 6, Name: "elevator trim", Value: 0, Decrement: fs.FSElevatorTrimUp, Increment: fs.ElevatorTrimDown}, // wired the wrong way around?
 	},
 }
@@ -129,7 +129,7 @@ func broadcastPlanePos() {
 
 func processPanels() {
 	for {
-		panel, err := comms.Accept(simmconnectHandler)
+		p, err := panel.Accept(simmconnectHandler)
 		if err != nil {
 			slog.Error("error accepting panel", "error", err)
 			panic(err) // this should never happen
@@ -140,7 +140,7 @@ func processPanels() {
 		}
 
 		// create a goroutine to process the panel
-		go func(panel *comms.Panel) {
+		go func(panel *panel.Panel) {
 			defer panel.Close()
 
 			slog.Info("panel connected", "name", panel.Name, "port", panel.Comm.Name)
@@ -212,7 +212,7 @@ func processPanels() {
 				}
 			}
 			slog.Info("panel disconnected", "name", panel.Name, "port", panel.Comm.Name)
-		}(panel)
+		}(p)
 	}
 }
 
@@ -246,7 +246,7 @@ func main() {
 	}()
 
 	go processPanels()
-	defer comms.Shutdown()
+	defer panel.Shutdown()
 
 	go broadcastPlanePos()
 

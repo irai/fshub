@@ -8,7 +8,7 @@ import (
 
 	"log/slog"
 
-	"github.com/irai/fshub/comms"
+	"github.com/irai/fshub/panel"
 )
 
 // directional emulates a directional control via the keyboard.
@@ -92,7 +92,7 @@ func (h *directional) sendKeys(k *Keyboard, value int) (err error) {
 }
 
 type Keyboard struct {
-	serial    *comms.Serial
+	serial    *panel.Serial
 	list      *list.List
 	C         chan bool
 	m         sync.Mutex
@@ -101,7 +101,7 @@ type Keyboard struct {
 	propeller directional
 }
 
-func NewKeyboard(f *comms.Serial) *Keyboard {
+func NewKeyboard(f *panel.Serial) *Keyboard {
 	k := &Keyboard{
 		serial: f,
 		list:   list.New(),

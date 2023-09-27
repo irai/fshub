@@ -248,7 +248,7 @@ func (s *SimConnectHandler) SetCommRadio(name string) {
 	switch name {
 	case "COM1":
 		s.ActiveRadio = s.comm1Radio
-		// TODO: the comms arrow indicator is not working on the 182
+		// TODO: the panel arrow indicator is not working on the 182
 		// s.TransmitClientEvent(s.simEvents["COM_RADIO"], 1)
 		// s.TransmitClientEvent(s.simEvents["SELECT_1"], 1)
 	case "COM2":

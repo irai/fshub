@@ -5,8 +5,8 @@ import (
 
 	"log/slog"
 
-	"github.com/irai/fshub/comms"
 	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/panel"
 )
 
 const maxPotValue = 1023 // 10 bits
@@ -40,7 +40,7 @@ type FlightSimulatorKeyboard struct {
 
 func NewFlightSimulatorKeyboard() (*FlightSimulatorKeyboard, error) {
 	h := &FlightSimulatorKeyboard{activeCom: &com1Active}
-	h.Keyboard = h.AttachKeyboard(comms.DebugSerialPort())
+	h.Keyboard = h.AttachKeyboard(panel.DebugSerialPort())
 	return h, nil
 }
 
@@ -52,13 +52,13 @@ func (h *FlightSimulatorKeyboard) GetPlanePosition() fs.PlanePosition {
 	return fs.PlanePosition{}
 }
 
-func (h *FlightSimulatorKeyboard) AttachKeyboard(comm *comms.Serial) *Keyboard {
+func (h *FlightSimulatorKeyboard) AttachKeyboard(comm *panel.Serial) *Keyboard {
 	slog.Info("attaching keyboard", "dev", comm.Name)
 	h.Keyboard = NewKeyboard(comm)
 	go func() {
 		if err := h.Keyboard.ServeKeys(); err != nil {
 			fmt.Println("keyboard serve keys died ", err)
-			h.Keyboard = NewKeyboard(comms.DebugSerialPort())
+			h.Keyboard = NewKeyboard(panel.DebugSerialPort())
 		}
 	}()
 	return h.Keyboard

@@ -5,7 +5,7 @@
 // Package crc8 implements the 8-bit cyclic redundancy check, or CRC-8,
 // checksum. See http://en.wikipedia.org/wiki/Cyclic_redundancy_check for
 // information.
-package comms
+package panel
 
 // The size of a CRC-8 checksum in bytes.
 const Size = 1
