@@ -19,12 +19,9 @@ func TestChecksum(t *testing.T) {
 		args args
 		want uint8
 	}{
-		{name: "logdebug", args: args{tab: MakeTable(0x07), data: []byte{Marker, 3, 7, 1, 1}}, want: 16},
-		{name: "debug0", args: args{tab: MakeTable(0x07), data: []byte{Marker, 3, 7, 1, 0}}, want: 23},
-		{name: "simple1", args: args{tab: MakeTable(0x07), data: []byte{7, 1, 1}}, want: 4},
-		{name: "panel", args: args{tab: MakeTable(0x07), data: []byte{Marker, 1, 5}}, want: 193},
-		{name: "numbers", args: args{tab: MakeTable(0x07), data: []byte{Marker, 9, 1, 2, 3, 4, 5, 6, 7, 8, 9}}, want: 38},
-		// TODO: Add test cases.
+		{name: "logdebug", args: args{tab: MakeTable(0x07), data: []byte("switch,1,0")}, want: 35},
+		{name: "debug0", args: args{tab: MakeTable(0x07), data: []byte("log,debug")}, want: 187},
+		{name: "panel", args: args{tab: MakeTable(0x07), data: []byte("panel,test.panel,0,1,2,3")}, want: 116},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

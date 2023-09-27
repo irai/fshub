@@ -14,16 +14,6 @@ import (
 
 var ErrMsgInvalid error = errors.New("message invalid")
 
-const (
-	Marker = 0xAA
-)
-
-const (
-	stateMarker = iota
-	stateLen
-	stateData
-)
-
 type debugPort struct {
 	port io.ReadWriter
 }
@@ -31,6 +21,7 @@ type debugPort struct {
 func DebugSerialPort() *Serial {
 	p := &debugPort{port: bytes.NewBuffer(nil)}
 	h := Serial{Name: "debug serial", Port: p, buffer: make([]byte, 0, 1024)}
+	h.reader = bufio.NewReader(p.port)
 	return &h
 }
 
@@ -44,8 +35,7 @@ func (h *debugPort) Read(b []byte) (n int, err error) {
 func (h *debugPort) Close() error { return nil }
 
 type Serial struct {
-	Name string
-	// Port  *serial.Port
+	Name    string
 	Flags   byte
 	P       serial.Port
 	Port    io.ReadWriteCloser
@@ -82,6 +72,7 @@ func (c *Serial) Write(b []byte) error {
 	if n, err := c.Port.Write(b); n != len(b) || err != nil {
 		fmt.Println("error writing serial", err)
 	}
+	c.Port.Write([]byte("\n"))
 	return nil
 }
 

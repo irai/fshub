@@ -191,7 +191,7 @@ func (h *Panel) ProcessRotary(msg []string) error {
 func identify(h fs.FlightSimulatorInterface, comm *Serial) (panel *Panel, err error) {
 	var buffer [1024]byte
 	for i := 0; i < 32; i++ {
-		comm.Write([]byte("panel\n"))
+		comm.Write([]byte("panel"))
 		comm.P.SetReadTimeout(time.Second * 1)
 		n, err := comm.Read(buffer[:])
 		if err != nil {
