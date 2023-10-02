@@ -1,10 +1,34 @@
 package fs
 
 import (
+	"errors"
 	"log/slog"
 )
 
+var (
+	ErrInvalidNotification = errors.New("Invalid notification")
+)
+
 func NoAction() error { return nil }
+
+type FlightSimulatorInterface interface {
+	Calls
+	FuelSystem
+	LightSystem
+	RadioSystem
+	InstrumentSystem
+	AutopilotSystem
+	FlightControlSystem
+	ElectricalSystem
+	EngineSystem
+}
+
+type Calls interface {
+	Close() error
+	GetPlanePosition() PlanePosition
+	GetLandingGear() LandingGear
+	RegisterNotification(notification string, f func() error) error
+}
 
 type PlanePosition struct {
 	Latitude  float64
@@ -116,19 +140,6 @@ type EngineSystem interface {
 	FSSetPropellerPitch(value int) error
 	FSCarbyHeatOn() error
 	FSCarbyHeatOff() error
-}
-
-type FlightSimulatorInterface interface {
-	Close() error
-	GetPlanePosition() PlanePosition
-	FuelSystem
-	LightSystem
-	RadioSystem
-	InstrumentSystem
-	AutopilotSystem
-	FlightControlSystem
-	ElectricalSystem
-	EngineSystem
 }
 
 // Global functio to enable panel configuration

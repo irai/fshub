@@ -40,6 +40,13 @@ func (h *FS2020) GetPlanePosition() PlanePosition {
 		Heading:   h.handler.getSimVar("HEADING INDICATOR").Value,
 	}
 }
+func (h *FS2020) GetLandingGear() LandingGear {
+	return h.handler.landingGear
+}
+
+func (h *FS2020) RegisterNotification(notification string, f func() error) error {
+	return h.handler.registerNotification(notification, f)
+}
 
 func (h *FS2020) IsFlying() bool {
 	return h.handler.Running && (h.handler.Paused == false)

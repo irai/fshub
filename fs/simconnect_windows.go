@@ -36,6 +36,8 @@ type SimConnectHandler struct {
 	comm2Radio        commRadio
 	Running           bool
 	Paused            bool
+	landingGear       LandingGear
+	notification      map[string][]func() error
 }
 
 type commRadio struct {
@@ -45,6 +47,12 @@ type commRadio struct {
 	fracInc  *SimEvent
 	fracDec  *SimEvent
 	swap     *SimEvent
+}
+
+type LandingGear struct {
+	Left  int
+	Right int
+	Nose  int
 }
 
 func NewSimConnectHandler() (*SimConnectHandler, error) {
@@ -83,6 +91,9 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "PLANE HEADING DEGREES TRUE", Unit: "degrees", DefineID: simconnect.NewDefineID()},
 		{Name: "MAGNETIC COMPASS", Unit: "degrees", DefineID: simconnect.NewDefineID()},
 		{Name: "PLANE HEADING DEGREES GYRO", Unit: "degrees", DefineID: simconnect.NewDefineID()},
+		{Name: "GEAR POSITION:0", Unit: "number", DefineID: simconnect.NewDefineID()}, // Center gear : 0
+		{Name: "GEAR POSITION:1", Unit: "number", DefineID: simconnect.NewDefineID()}, // Center gear : 1
+		{Name: "GEAR POSITION:2", Unit: "number", DefineID: simconnect.NewDefineID()}, // Center gear : 2
 	}
 	for _, e := range v {
 		simConnect.AddToDataDefinition(e.DefineID, e.Name, e.Unit, simconnect.DataTypeFloat64)
@@ -219,6 +230,10 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	fs.notificationGroup = notificationGroup
 	fs.simEvents = simEvents
 
+	// setup notification callbacks
+	fs.notification = make(map[string][]func() error)
+	fs.notification["LANDING_GEAR"] = make([]func() error, 0)
+
 	fs.comm1Radio = commRadio{
 		Name:     "COM1",
 		wholeInc: simEvents["COM_RADIO_WHOLE_INC"],
@@ -242,6 +257,23 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 
 func (s *SimConnectHandler) Close() error {
 	return s.simConnect.Close()
+}
+
+func (s *SimConnectHandler) registerNotification(notification string, f func() error) error {
+	switch notification {
+	case "LANDING_GEAR":
+		s.notification["LANDING_GEAR"] = append(s.notification["LANDING_GEAR"], f)
+
+	default:
+		return ErrInvalidNotification
+	}
+	return nil
+}
+
+func (s *SimConnectHandler) notify(name string) {
+	for _, callback := range s.notification[name] {
+		callback()
+	}
 }
 
 func (s *SimConnectHandler) SetCommRadio(name string) {
@@ -382,7 +414,25 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 			return vars, nil
 		}
 		e.Value = data.Value
-		// slog.Debug("variable", "var", simVar)
+		// slog.Debug("got simvar", "var", e)
+		switch e.Name {
+		case "GEAR POSITION:0":
+			if s.landingGear.Nose != int(data.Value) {
+				s.landingGear.Nose = int(data.Value)
+				s.notify("LANDING_GEAR")
+			}
+		case "GEAR POSITION:1":
+			if s.landingGear.Left != int(data.Value) {
+				s.landingGear.Left = int(data.Value)
+				s.notify("LANDING_GEAR")
+			}
+		case "GEAR POSITION:2":
+			if s.landingGear.Right != int(data.Value) {
+				s.landingGear.Right = int(data.Value)
+				s.notify("LANDING_GEAR")
+			}
+		}
+
 		return vars, nil
 	default:
 		slog.Error("GetNextDispatch unexpected msg", "id", recv.ID, "recv", recv)

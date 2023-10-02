@@ -102,6 +102,7 @@ var LightsPanel = panel.Panel{
 
 func broadcastPlanePos() {
 	var lastPos fs.PlanePosition
+	var lastLandingGear fs.LandingGear
 	h, err := lan.NewXplane()
 	if err != nil {
 		panic(err)
@@ -120,6 +121,12 @@ func broadcastPlanePos() {
 				h.SendDataPacket17(0, 0, float32(pos.Heading), float32(pos.Heading))
 				slog.Debug("sending position", "pos", pos)
 				lastPos = pos
+			}
+
+			lg := fsHandler.GetLandingGear()
+			if lg.Nose != lastLandingGear.Nose || lg.Left != lastLandingGear.Left || lg.Right != lastLandingGear.Right {
+				slog.Info("landing gear", "gear", lg)
+				lastLandingGear = lg
 			}
 		}
 		time.Sleep(time.Second * 1)
@@ -222,7 +229,7 @@ var shutdown bool
 func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: programLevel}))
 	slog.SetDefault(log)
-	programLevel.Set(slog.LevelDebug)
+	programLevel.Set(slog.LevelInfo)
 	var err error
 
 	sigterm := make(chan os.Signal, 1)
