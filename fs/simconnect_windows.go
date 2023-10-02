@@ -1,6 +1,7 @@
 package fs
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -8,6 +9,8 @@ import (
 
 	"github.com/grumpypixel/msfs2020-simconnect-go/simconnect"
 )
+
+var ErrQueueIsEmpty = fmt.Errorf("queue is empty")
 
 type SimVar struct {
 	DefineID simconnect.DWord
@@ -92,8 +95,8 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "MAGNETIC COMPASS", Unit: "degrees", DefineID: simconnect.NewDefineID()},
 		{Name: "PLANE HEADING DEGREES GYRO", Unit: "degrees", DefineID: simconnect.NewDefineID()},
 		{Name: "GEAR POSITION:0", Unit: "number", DefineID: simconnect.NewDefineID()}, // Center gear : 0
-		{Name: "GEAR POSITION:1", Unit: "number", DefineID: simconnect.NewDefineID()}, // Center gear : 1
-		{Name: "GEAR POSITION:2", Unit: "number", DefineID: simconnect.NewDefineID()}, // Center gear : 2
+		{Name: "GEAR POSITION:1", Unit: "number", DefineID: simconnect.NewDefineID()}, // Left gear : 1
+		{Name: "GEAR POSITION:2", Unit: "number", DefineID: simconnect.NewDefineID()}, // Right gear : 2
 	}
 	for _, e := range v {
 		simConnect.AddToDataDefinition(e.DefineID, e.Name, e.Unit, simconnect.DataTypeFloat64)
@@ -138,8 +141,11 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "FLAPS_3", DefineID: simconnect.NewEventID()},
 		{Name: "FLAPS_DOWN", DefineID: simconnect.NewEventID()},
 		{Name: "FLAPS_UP", DefineID: simconnect.NewEventID()},
+		{Name: "FLAPS_SET", DefineID: simconnect.NewEventID()}, // used for event notifications
 		{Name: "GEAR_DOWN", DefineID: simconnect.NewEventID()},
 		{Name: "GEAR_UP", DefineID: simconnect.NewEventID()},
+		{Name: "GEAR_TOGGLE", DefineID: simconnect.NewEventID()},
+		{Name: "GEAR_SET", DefineID: simconnect.NewEventID()},
 		{Name: "PARKING_BRAKE_SET", DefineID: simconnect.NewEventID()},
 	}
 	fuelEvents := []*SimEvent{
@@ -192,23 +198,23 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "SELECT_4", DefineID: simconnect.NewEventID()},
 	}
 
-	e := []*SimEvent{}
-	e = append(e, lightEvents...)
-	e = append(e, engineEvents...)
-	e = append(e, flightControlEvents...)
-	e = append(e, fuelEvents...)
-	e = append(e, instrumentEvents...)
-	e = append(e, radioEvents...)
-	e = append(e, miscEvents...)
-	e = append(e, apEvents...)
-	for _, event := range e {
-		simEvents[event.Name] = event
-		simConnect.MapClientEventToSimEvent(event.DefineID, event.Name)
+	events := []*SimEvent{}
+	events = append(events, lightEvents...)
+	events = append(events, engineEvents...)
+	events = append(events, flightControlEvents...)
+	events = append(events, fuelEvents...)
+	events = append(events, instrumentEvents...)
+	events = append(events, radioEvents...)
+	events = append(events, miscEvents...)
+	events = append(events, apEvents...)
+	for _, e := range events {
+		simEvents[e.Name] = e
+		simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
 	}
 
 	// Notification group for events we want to receive
 	notificationGroup := simconnect.NewDefineID()
-	for _, e := range lightEvents {
+	for _, e := range events {
 		simConnect.AddClientEventToNotificationGroup(notificationGroup, e.DefineID, false)
 	}
 	simConnect.SetNotificationGroupPriority(notificationGroup, simconnect.GroupPriorityHighest)
@@ -350,7 +356,7 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 			return nil, err
 		}
 		if ppData == nil {
-			return nil, nil
+			return nil, ErrQueueIsEmpty
 		}
 	}
 
@@ -400,6 +406,14 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 				s.Running = true
 				s.Paused = false
 			}
+		case "GEAR_SET":
+			// var simObjectType = simconnect.SimObjectTypeUser
+			// var radius = simconnect.DWordZero
+			slog.Info("gear event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
+			// for _, simVar := range []*SimVar{s.getSimVar("GEAR POSITION:0"), s.getSimVar("GEAR POSITION:1"), s.getSimVar("GEAR POSITION:2")} {
+			// id := simconnect.NewRequestID()
+			// s.simConnect.RequestDataOnSimObjectType(id, simVar.DefineID, simconnect.DWordZero, simconnect.SimObjectTypeUser)
+			// }
 
 		default:
 			slog.Info("received event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
@@ -441,14 +455,14 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 }
 
 func (s *SimConnectHandler) ListenAndServe() {
-	requestDataInterval := time.Millisecond * 2000
+	requestDataInterval := time.Millisecond * 1000
 	reqDataTicker := time.NewTicker(requestDataInterval)
 	defer reqDataTicker.Stop()
 
 	// msg receive polling interval
 	// It is important to call GetNextDispatch sufficiently frequently
 	// that the queue of information received from the server is processed.
-	receiveDataInterval := time.Millisecond * 50
+	receiveDataInterval := time.Millisecond * 16
 	recvDataTicker := time.NewTicker(receiveDataInterval)
 	defer recvDataTicker.Stop()
 
@@ -458,10 +472,15 @@ func (s *SimConnectHandler) ListenAndServe() {
 			s.RequestDataOnSimObjectType()
 
 		case <-recvDataTicker.C:
-			_, err := s.GetNextDispatch()
-			if err != nil {
-				slog.Error("GetNextDispatch error", "error", err)
-				return
+			for {
+				_, err := s.GetNextDispatch()
+				if err != nil {
+					if errors.Is(err, ErrQueueIsEmpty) {
+						break
+					}
+					slog.Error("GetNextDispatch error", "error", err)
+					return
+				}
 			}
 		}
 	}
