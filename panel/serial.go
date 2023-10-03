@@ -3,7 +3,7 @@ package panel
 import (
 	"bufio"
 	"errors"
-	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -42,9 +42,12 @@ func OpenSerialPort(name string) (comm *Serial, err error) {
 
 func (c *Serial) Write(b []byte) (n int, err error) {
 	if n, err := c.P.Write(b); n != len(b) || err != nil {
-		fmt.Println("error writing serial", err)
+		slog.Error("serial write error", "port", c.Name, "error", err)
+		return n, err
 	}
-	c.P.Write([]byte("\n"))
+	if b[len(b)-1] != '\n' {
+		c.P.Write([]byte("\n"))
+	}
 	return n, nil
 }
 

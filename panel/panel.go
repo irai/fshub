@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/csv"
 	"errors"
+	"fmt"
 	"io"
 	"strconv"
 	"strings"
@@ -236,7 +237,8 @@ func (panel *Panel) ReadMsg() (fields []string, err error) {
 		return nil, err
 	}
 	if len(fields) <= 2 { // must have id and checksum
-		return nil, ErrMsgInvalid
+		slog.Debug("usb msg", "msg", string(msg[:n]))
+		return nil, fmt.Errorf("invalid msg [%s]: %w", string(msg[:n]), ErrMsgInvalid)
 	}
 	return fields, nil
 }
@@ -244,10 +246,12 @@ func (panel *Panel) ReadMsg() (fields []string, err error) {
 func (panel *Panel) WriteMsg(msg []string) error {
 	var buffer bytes.Buffer
 	writer := csv.NewWriter(&buffer)
+	writer.UseCRLF = false
 
 	if err := writer.Write(msg); err != nil {
 		return err
 	}
+	writer.Flush()
 
 	_, err := panel.Comm.Write(buffer.Bytes())
 	return err

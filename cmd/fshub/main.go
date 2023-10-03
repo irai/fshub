@@ -8,6 +8,8 @@ import (
 
 	"log/slog"
 
+	"errors"
+
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/lan"
 	"github.com/irai/fshub/panel"
@@ -24,6 +26,14 @@ var SingleThrottleQuadrantPanel panel.Panel = panel.Panel{
 	Rotaries: []panel.Rotary{
 		{Pin: 2, Name: "elevator trim", Value: 0, Increment: fs.FSElevatorTrimUp, Decrement: fs.ElevatorTrimDown},
 	},
+}
+
+var LandingGearPanel panel.Panel = panel.Panel{
+	Pots: []panel.Potentiometer{},
+	Switches: []panel.Switch{
+		{Pin: 8, Name: "landing gear", Value: 0, On: fs.FSGearUp, Off: fs.FSGearDown},
+	},
+	Rotaries: []panel.Rotary{},
 }
 
 var G1000Panel panel.Panel = panel.Panel{
@@ -102,7 +112,7 @@ var LightsPanel = panel.Panel{
 
 func broadcastPlanePos() {
 	var lastPos fs.PlanePosition
-	var lastLandingGear fs.LandingGear
+	// var lastLandingGear fs.LandingGear
 	h, err := lan.NewXplane()
 	if err != nil {
 		panic(err)
@@ -123,15 +133,17 @@ func broadcastPlanePos() {
 				lastPos = pos
 			}
 
-			lg := fsHandler.GetLandingGear()
-			if lg.Nose != lastLandingGear.Nose || lg.Left != lastLandingGear.Left || lg.Right != lastLandingGear.Right {
-				slog.Info("landing gear", "gear", lg)
-				lastLandingGear = lg
-			}
+			// lg := fsHandler.GetLandingGear()
+			// if lg.Nose != lastLandingGear.Nose || lg.Left != lastLandingGear.Left || lg.Right != lastLandingGear.Right {
+			// 	slog.Info("landing gear", "gear", lg)
+			// 	lastLandingGear = lg
+			// }
 		}
 		time.Sleep(time.Second * 1)
 	}
 }
+
+var landingGearPanelHack *panel.Panel
 
 func processPanels() {
 	for {
@@ -146,64 +158,94 @@ func processPanels() {
 		}
 
 		// create a goroutine to process the panel
-		go func(panel *panel.Panel) {
-			defer panel.Close()
+		go func(pnl *panel.Panel) {
+			defer pnl.Close()
 
-			slog.Info("panel connected", "name", panel.Name, "port", panel.Comm.Name)
+			slog.Info("panel connected", "name", pnl.Name, "port", pnl.Comm.Name)
 
-			switch panel.Name {
+			switch pnl.Name {
 			case "G1000Panel":
-				panel.Pots = G1000Panel.Pots
-				panel.Rotaries = G1000Panel.Rotaries
-				panel.Switches = G1000Panel.Switches
+				pnl.Pots = G1000Panel.Pots
+				pnl.Rotaries = G1000Panel.Rotaries
+				pnl.Switches = G1000Panel.Switches
 
 			case "FlapsPanel":
-				panel.Switches = FlapsPanel.Switches
-				panel.Rotaries = FlapsPanel.Rotaries
-				panel.Pots = FlapsPanel.Pots
+				pnl.Switches = FlapsPanel.Switches
+				pnl.Rotaries = FlapsPanel.Rotaries
+				pnl.Pots = FlapsPanel.Pots
 
 			case "single.throttle.quadrant":
-				panel.Pots = SingleThrottleQuadrantPanel.Pots
-				panel.Rotaries = SingleThrottleQuadrantPanel.Rotaries
-				panel.Switches = SingleThrottleQuadrantPanel.Switches
+				pnl.Pots = SingleThrottleQuadrantPanel.Pots
+				pnl.Rotaries = SingleThrottleQuadrantPanel.Rotaries
+				pnl.Switches = SingleThrottleQuadrantPanel.Switches
+
+			case "landing.gear.panel":
+				pnl.Pots = LandingGearPanel.Pots
+				pnl.Rotaries = LandingGearPanel.Rotaries
+				pnl.Switches = LandingGearPanel.Switches
+				landingGearPanelHack = pnl
+				fsHandler.RegisterNotification("LANDING_GEAR", func() error {
+					slog.Info("landing gear notification")
+					lg := fsHandler.GetLandingGear()
+					if lg.Nose == 0 && lg.Left == 0 && lg.Right == 0 {
+						slog.Info("landing gear is up")
+						if err := landingGearPanelHack.WriteMsg([]string{"notification", "LANDING_GEAR", "up", "up", "up"}); err != nil {
+							slog.Error("error writing landing gear", "error", err)
+						}
+					} else if lg.Nose == 1 && lg.Left == 1 && lg.Right == 1 {
+						slog.Info("landing gear is down")
+						if err := landingGearPanelHack.WriteMsg([]string{"notification", "LANDING_GEAR", "down", "down", "down"}); err != nil {
+							slog.Error("error writin landing gear", "error", err)
+						}
+					} else {
+						slog.Info("landing gear is unknown")
+						if err := landingGearPanelHack.WriteMsg([]string{"notification", "LANDING_GEAR", "unknown", "unknown", "unknown"}); err != nil {
+							slog.Error("error writing landing gear", "error", err)
+						}
+					}
+					return nil
+				})
 
 			case "LightsPanel":
-				panel.Switches = LightsPanel.Switches
-				panel.Rotaries = LightsPanel.Rotaries
-				panel.Pots = FlapsPanel.Pots
+				pnl.Switches = LightsPanel.Switches
+				pnl.Rotaries = LightsPanel.Rotaries
+				pnl.Pots = FlapsPanel.Pots
 
 			default:
-				slog.Info("invalid panel", "panel", panel.Name, "port", panel.Comm.Name)
+				slog.Info("invalid panel", "panel", pnl.Name, "port", pnl.Comm.Name)
 				return
 			}
 
 			for {
-				msg, err := panel.ReadMsg()
+				msg, err := pnl.ReadMsg()
 				if err != nil {
+					if errors.Is(err, panel.ErrMsgInvalid) {
+						continue
+					}
 					slog.Error("error panel Read", "error", err)
 					break
 				}
 				switch msg[0] {
 				case "switch":
-					if err := panel.ProcessSwitch(msg); err != nil {
+					if err := pnl.ProcessSwitch(msg); err != nil {
 						slog.Error("error processing switch", "error", err, "msg", msg)
 						break
 					}
 
 				case "pot":
-					if err := panel.ProcessPot(msg); err != nil {
+					if err := pnl.ProcessPot(msg); err != nil {
 						slog.Error("error processing pot", "error", err, "msg", msg)
 						break
 					}
 
 				case "rotary":
-					if err := panel.ProcessRotary(msg); err != nil {
+					if err := pnl.ProcessRotary(msg); err != nil {
 						slog.Error("error processing rotary", "error", err, "msg", msg)
 						break
 					}
 
 				case "panel":
-					slog.Info("panel statistics", slog.String("panel", panel.Name), slog.String("port", panel.Comm.Name), slog.Any("msg", msg))
+					slog.Info("panel statistics", slog.String("panel", pnl.Name), slog.String("port", pnl.Comm.Name), slog.Any("msg", msg))
 
 					// slog.Debug("panel statistics", slog.String("panel", panel.Name),
 					// 	slog.Any("rxcount", msg.StatsRxCount()),
@@ -217,7 +259,7 @@ func processPanels() {
 					slog.Error("unexpected msg type", slog.Any("msg", msg))
 				}
 			}
-			slog.Info("panel disconnected", "name", panel.Name, "port", panel.Comm.Name)
+			slog.Info("panel disconnected", "name", pnl.Name, "port", pnl.Comm.Name)
 		}(p)
 	}
 }
