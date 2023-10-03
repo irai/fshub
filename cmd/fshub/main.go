@@ -265,7 +265,7 @@ func processPanels() {
 }
 
 var programLevel = new(slog.LevelVar) // Info by default
-var fsHandler *fs.FS2020
+var fsHandler fs.FlightSimulatorInterface
 var shutdown bool
 
 func main() {
@@ -282,7 +282,9 @@ func main() {
 	fsHandler, err = fs.NewFS2020()
 	if err != nil {
 		slog.Error("failed to connect to simconnect", "error", err)
-		os.Exit(-1)
+		slog.Info("Flight simulator is not running. Using dummy connection.")
+		fsHandler = fs.GetDefaultHandler()
+		// os.Exit(-1)
 	}
 
 	go func() {

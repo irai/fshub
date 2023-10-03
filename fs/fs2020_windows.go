@@ -20,7 +20,7 @@ func NewFS2020() (*FS2020, error) {
 	if h.handler, err = NewSimConnectHandler(); err != nil {
 		return nil, err
 	}
-	SetDefaultHandler(h)
+	setDefaultHandler(h)
 
 	return h, nil
 }

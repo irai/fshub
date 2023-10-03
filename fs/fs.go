@@ -28,6 +28,8 @@ type Calls interface {
 	GetPlanePosition() PlanePosition
 	GetLandingGear() LandingGear
 	RegisterNotification(notification string, f func() error) error
+	IsFlying() bool
+	ListenAndServe() error
 }
 
 type PlanePosition struct {
@@ -142,18 +144,18 @@ type EngineSystem interface {
 	FSCarbyHeatOff() error
 }
 
-// Global functio to enable panel configuration
-var handler FlightSimulatorInterface
+// Global handler to the main flight simulator instance.
+var handler FlightSimulatorInterface = &FSEmpty{}
 
-func SetDefaultHandler(h FlightSimulatorInterface) {
+func setDefaultHandler(h FlightSimulatorInterface) {
 	handler = h
+}
+func GetDefaultHandler() FlightSimulatorInterface {
+	return handler
 }
 
 func FSCom1Com2Toggle() error {
 	slog.Info("FSCom1Com2Toggle called")
-	if handler == nil {
-		return nil
-	}
 	return handler.FSCom1Com2Toggle()
 }
 
