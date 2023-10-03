@@ -20,7 +20,7 @@ func (h *FSEmpty) GetLandingGear() LandingGear {
 
 }
 
-func (h *FSEmpty) RegisterNotification(notification string, f func() error) error {
+func (h *FSEmpty) RegisterNotification(id string, notification string, f func() error) error {
 	return nil
 }
 func (h *FSEmpty) IsFlying() bool {

@@ -27,7 +27,7 @@ type Calls interface {
 	Close() error
 	GetPlanePosition() PlanePosition
 	GetLandingGear() LandingGear
-	RegisterNotification(notification string, f func() error) error
+	RegisterNotification(id string, notification string, f func() error) error
 	IsFlying() bool
 	ListenAndServe() error
 }

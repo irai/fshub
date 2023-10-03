@@ -40,7 +40,7 @@ type SimConnectHandler struct {
 	Running           bool
 	Paused            bool
 	landingGear       LandingGear
-	notification      map[string][]func() error
+	notification      map[string]map[string]notificationHolder
 }
 
 type commRadio struct {
@@ -237,8 +237,8 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	fs.simEvents = simEvents
 
 	// setup notification callbacks
-	fs.notification = make(map[string][]func() error)
-	fs.notification["LANDING_GEAR"] = make([]func() error, 0)
+	fs.notification = make(map[string]map[string]notificationHolder)
+	fs.notification["LANDING_GEAR"] = make(map[string]notificationHolder, 0)
 
 	fs.comm1Radio = commRadio{
 		Name:     "COM1",
@@ -265,10 +265,22 @@ func (s *SimConnectHandler) Close() error {
 	return s.simConnect.Close()
 }
 
-func (s *SimConnectHandler) registerNotification(notification string, f func() error) error {
+type notificationHolder struct {
+	id           string
+	notification string
+	f            func() error
+}
+
+func (s *SimConnectHandler) registerNotification(id string, notification string, f func() error) error {
 	switch notification {
 	case "LANDING_GEAR":
-		s.notification["LANDING_GEAR"] = append(s.notification["LANDING_GEAR"], f)
+		if f == nil {
+			slog.Info("remove notification", "id", id, "notification", notification)
+			delete(s.notification["LANDING_GEAR"], id+notification)
+			return nil
+		}
+		slog.Info("register notification", "id", id, "notification", notification)
+		s.notification["LANDING_GEAR"][id+notification] = notificationHolder{id: id, notification: notification, f: f}
 
 	default:
 		return ErrInvalidNotification
@@ -277,8 +289,11 @@ func (s *SimConnectHandler) registerNotification(notification string, f func() e
 }
 
 func (s *SimConnectHandler) notify(name string) {
-	for _, callback := range s.notification[name] {
-		callback()
+	for _, e := range s.notification[name] {
+		if err := e.f(); err != nil {
+			slog.Error("notification failed", "error", err)
+			delete(s.notification, e.id)
+		}
 	}
 }
 

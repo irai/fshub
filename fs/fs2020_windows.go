@@ -44,8 +44,8 @@ func (h *FS2020) GetLandingGear() LandingGear {
 	return h.handler.landingGear
 }
 
-func (h *FS2020) RegisterNotification(notification string, f func() error) error {
-	return h.handler.registerNotification(notification, f)
+func (h *FS2020) RegisterNotification(id string, notification string, f func() error) error {
+	return h.handler.registerNotification(id, notification, f)
 }
 
 func (h *FS2020) IsFlying() bool {

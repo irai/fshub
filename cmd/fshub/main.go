@@ -112,7 +112,6 @@ var LightsPanel = panel.Panel{
 
 func broadcastPlanePos() {
 	var lastPos fs.PlanePosition
-	// var lastLandingGear fs.LandingGear
 	h, err := lan.NewXplane()
 	if err != nil {
 		panic(err)
@@ -132,18 +131,10 @@ func broadcastPlanePos() {
 				slog.Debug("sending position", "pos", pos)
 				lastPos = pos
 			}
-
-			// lg := fsHandler.GetLandingGear()
-			// if lg.Nose != lastLandingGear.Nose || lg.Left != lastLandingGear.Left || lg.Right != lastLandingGear.Right {
-			// 	slog.Info("landing gear", "gear", lg)
-			// 	lastLandingGear = lg
-			// }
 		}
 		time.Sleep(time.Second * 1)
 	}
 }
-
-var landingGearPanelHack *panel.Panel
 
 func processPanels() {
 	for {
@@ -183,28 +174,6 @@ func processPanels() {
 				pnl.Pots = LandingGearPanel.Pots
 				pnl.Rotaries = LandingGearPanel.Rotaries
 				pnl.Switches = LandingGearPanel.Switches
-				landingGearPanelHack = pnl
-				fsHandler.RegisterNotification("LANDING_GEAR", func() error {
-					slog.Info("landing gear notification")
-					lg := fsHandler.GetLandingGear()
-					if lg.Nose == 0 && lg.Left == 0 && lg.Right == 0 {
-						slog.Info("landing gear is up")
-						if err := landingGearPanelHack.WriteMsg([]string{"notification", "LANDING_GEAR", "up", "up", "up"}); err != nil {
-							slog.Error("error writing landing gear", "error", err)
-						}
-					} else if lg.Nose == 1 && lg.Left == 1 && lg.Right == 1 {
-						slog.Info("landing gear is down")
-						if err := landingGearPanelHack.WriteMsg([]string{"notification", "LANDING_GEAR", "down", "down", "down"}); err != nil {
-							slog.Error("error writin landing gear", "error", err)
-						}
-					} else {
-						slog.Info("landing gear is unknown")
-						if err := landingGearPanelHack.WriteMsg([]string{"notification", "LANDING_GEAR", "unknown", "unknown", "unknown"}); err != nil {
-							slog.Error("error writing landing gear", "error", err)
-						}
-					}
-					return nil
-				})
 
 			case "LightsPanel":
 				pnl.Switches = LightsPanel.Switches
@@ -216,6 +185,7 @@ func processPanels() {
 				return
 			}
 
+			pnl.WriteMsg([]string{"panel"})
 			for {
 				msg, err := pnl.ReadMsg()
 				if err != nil {
@@ -247,13 +217,46 @@ func processPanels() {
 				case "panel":
 					slog.Info("panel statistics", slog.String("panel", pnl.Name), slog.String("port", pnl.Comm.Name), slog.Any("msg", msg))
 
-					// slog.Debug("panel statistics", slog.String("panel", panel.Name),
-					// 	slog.Any("rxcount", msg.StatsRxCount()),
-					// 	slog.Any("txcount", msg.StatsTxCount()),
-					// 	slog.Any("rxerrors", msg.StatsRxErrors()),
-					// 	slog.Any("txerrors", msg.StatsTxErrors()),
-					// 	slog.Any("timeout", msg.StatsTimeoutErrors()),
-					// )
+				case "notification": // panel want to be notified of events
+					if len(msg) < 2 {
+						slog.Error("invalid notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.Comm.Name), slog.Any("msg", msg))
+						continue
+					}
+
+					slog.Info("notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.Comm.Name), slog.Any("msg", msg))
+					switch msg[1] {
+					case "LANDING_GEAR":
+						fsHandler.RegisterNotification(pnl.Name, "LANDING_GEAR", func(pnl *panel.Panel) func() error {
+							return func() error {
+								slog.Info("landing gear notification")
+								lg := fsHandler.GetLandingGear()
+								if lg.Nose == 0 && lg.Left == 0 && lg.Right == 0 {
+									slog.Info("landing gear is up")
+									if err := pnl.WriteMsg([]string{"notification", "LANDING_GEAR", "up", "up", "up"}); err != nil {
+										slog.Error("error writing landing gear", "error", err)
+										return err
+									}
+								} else if lg.Nose == 1 && lg.Left == 1 && lg.Right == 1 {
+									slog.Info("landing gear is down")
+									if err := pnl.WriteMsg([]string{"notification", "LANDING_GEAR", "down", "down", "down"}); err != nil {
+										slog.Error("error writin landing gear", "error", err)
+										return err
+									}
+								} else {
+									slog.Info("landing gear is unknown")
+									if err := pnl.WriteMsg([]string{"notification", "LANDING_GEAR", "unknown", "unknown", "unknown"}); err != nil {
+										slog.Error("error writing landing gear", "error", err)
+										return err
+									}
+								}
+								return nil
+							}
+						}(pnl))
+						defer fsHandler.RegisterNotification(pnl.Name, "LANDING_GEAR", nil) // clear handler on exit
+
+					default:
+						slog.Error("unknown notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.Comm.Name), slog.Any("msg", msg))
+					}
 
 				default:
 					slog.Error("unexpected msg type", slog.Any("msg", msg))
