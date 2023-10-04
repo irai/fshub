@@ -215,7 +215,7 @@ func processPanels() {
 					}
 
 				case "panel":
-					slog.Info("panel statistics", slog.String("panel", pnl.Name), slog.String("port", pnl.Comm.Name), slog.Any("msg", msg))
+					slog.Debug("panel statistics", slog.String("panel", pnl.Name), slog.String("port", pnl.Comm.Name), slog.Any("msg", msg))
 
 				case "notification": // panel want to be notified of events
 					if len(msg) < 2 {
@@ -223,7 +223,7 @@ func processPanels() {
 						continue
 					}
 
-					slog.Info("notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.Comm.Name), slog.Any("msg", msg))
+					slog.Debug("notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.Comm.Name), slog.Any("msg", msg))
 					switch msg[1] {
 					case "LANDING_GEAR":
 						fsHandler.RegisterNotification(pnl.Name, "LANDING_GEAR", func(pnl *panel.Panel) func() error {

@@ -32,11 +32,23 @@ func OpenSerialPort(name string) (comm *Serial, err error) {
 		StopBits: serial.OneStopBit,
 	}
 
-	if comm.P, err = serial.Open(name, config); err != nil {
-		return nil, err
+	// sometimes serial.Open hangs forever on windows, so we use a timeout
+	c := make(chan bool)
+	go func() {
+		comm.P, err = serial.Open(name, config)
+		c <- true
+	}()
+	r := time.After(time.Second * 5)
+	select {
+	case <-c:
+		if err != nil {
+			return nil, err
+		}
+	case <-r:
+		return nil, errors.New("timeout")
 	}
-	comm.reader = bufio.NewReader(comm.P)
 
+	comm.reader = bufio.NewReader(comm.P)
 	return comm, nil
 }
 

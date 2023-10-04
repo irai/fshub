@@ -90,22 +90,22 @@ func Accept(fs2020Handler fs.FlightSimulatorInterface) (*Panel, error) {
 			if e, found := serialPorts[p.Name]; found && e.retry.After(time.Now()) {
 				continue
 			}
-			if p.Name == "COM1" {
+			// if p.Name == "COM1" {
+			// continue
+			// }
+
+			if !p.IsUSB {
 				continue
 			}
 
-			// if p.IsUSB {
-			// 	fmt.Printf("   USB ID     %s:%s\n", p.VID, p.PID)
-			// 	fmt.Printf("   USB serial %s\n", p.SerialNumber)
-			// }
-
-			slog.Info("opening serial port", slog.String("port", p.Name))
+			slog.Debug("opening serial port", slog.String("port", p.Name), slog.Any("detais", p))
 			comm, err := OpenSerialPort(p.Name)
 			if err != nil {
-				slog.Debug("fail to open serial", slog.String("port", p.Name), slog.String("error", err.Error()))
+				slog.Error("fail to open serial interface", slog.String("port", p.Name), slog.String("error", err.Error()))
 				serialPorts[p.Name] = port{name: p.Name, retry: time.Now().Add(time.Second * 30), panel: nil}
 				continue
 			}
+			slog.Debug("identifying serial port", slog.String("port", p.Name))
 			panel, err := identify(fs2020Handler, comm)
 			if err != nil {
 				slog.Error("fail to get panel identifier", "port", p.Name, "error", err)

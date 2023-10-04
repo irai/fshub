@@ -275,11 +275,11 @@ func (s *SimConnectHandler) registerNotification(id string, notification string,
 	switch notification {
 	case "LANDING_GEAR":
 		if f == nil {
-			slog.Info("remove notification", "id", id, "notification", notification)
+			slog.Debug("remove notification", "id", id, "notification", notification)
 			delete(s.notification["LANDING_GEAR"], id+notification)
 			return nil
 		}
-		slog.Info("register notification", "id", id, "notification", notification)
+		slog.Debug("register notification", "id", id, "notification", notification)
 		s.notification["LANDING_GEAR"][id+notification] = notificationHolder{id: id, notification: notification, f: f}
 
 	default:
