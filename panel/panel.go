@@ -90,9 +90,6 @@ func Accept(fs2020Handler fs.FlightSimulatorInterface) (*Panel, error) {
 			if e, found := serialPorts[p.Name]; found && e.retry.After(time.Now()) {
 				continue
 			}
-			// if p.Name == "COM1" {
-			// continue
-			// }
 
 			if !p.IsUSB {
 				continue
@@ -221,6 +218,8 @@ func identify(h fs.FlightSimulatorInterface, comm *Serial) (panel *Panel, err er
 	return nil, ErrInvPanel
 }
 
+var crc8Table = MakeTable(0x07)
+
 func (panel *Panel) ReadMsg() (fields []string, err error) {
 	msg := make([]byte, 1024)
 	n, err := panel.Comm.Read(msg[:])
@@ -239,6 +238,14 @@ func (panel *Panel) ReadMsg() (fields []string, err error) {
 	if len(fields) <= 2 { // must have id and checksum
 		slog.Debug("usb msg", "msg", string(msg[:n]))
 		return nil, fmt.Errorf("invalid msg [%s]: %w", string(msg[:n]), ErrMsgInvalid)
+	}
+	cs1, _ := strconv.Atoi(fields[len(fields)-1]) // checksum
+	tmp := msg[:n-len(fields[len(fields)-1])]
+	cs2 := Checksum(tmp, crc8Table) // check checksum
+	if uint8(cs1) != cs2 {
+		slog.Info("buffer", slog.String("msg", string(tmp)))
+		slog.Error("invalid checksum", slog.String("msg", string(msg[:n])), slog.Int("got", cs1), slog.Int("want", int(cs2)))
+		return nil, fmt.Errorf("invalid checksum: %w", ErrMsgInvalid)
 	}
 	return fields, nil
 }

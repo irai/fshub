@@ -20,6 +20,7 @@ func TestChecksum(t *testing.T) {
 		want uint8
 	}{
 		{name: "logdebug", args: args{tab: MakeTable(0x07), data: []byte("switch,1,0")}, want: 35},
+		{name: "switch", args: args{tab: MakeTable(0x07), data: []byte("switch,8,1,")}, want: 158},
 		{name: "debug0", args: args{tab: MakeTable(0x07), data: []byte("log,debug")}, want: 187},
 		{name: "panel", args: args{tab: MakeTable(0x07), data: []byte("panel,test.panel,0,1,2,3")}, want: 116},
 	}

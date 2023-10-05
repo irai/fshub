@@ -152,7 +152,7 @@ func processPanels() {
 		go func(pnl *panel.Panel) {
 			defer pnl.Close()
 
-			slog.Info("panel connected", "name", pnl.Name, "port", pnl.Comm.Name)
+			// slog.Info("panel connected", "name", pnl.Name, "port", pnl.Comm.Name)
 
 			switch pnl.Name {
 			case "G1000Panel":
@@ -184,7 +184,6 @@ func processPanels() {
 				slog.Info("invalid panel", "panel", pnl.Name, "port", pnl.Comm.Name)
 				return
 			}
-
 			pnl.WriteMsg([]string{"panel"})
 			for {
 				msg, err := pnl.ReadMsg()
@@ -215,7 +214,9 @@ func processPanels() {
 					}
 
 				case "panel":
-					slog.Debug("panel statistics", slog.String("panel", pnl.Name), slog.String("port", pnl.Comm.Name), slog.Any("msg", msg))
+					slog.Info("panel connected", slog.String("panel", pnl.Name), slog.String("port", pnl.Comm.Name),
+						slog.String("protocol", msg[2]),
+						slog.String("version", msg[3]))
 
 				case "notification": // panel want to be notified of events
 					if len(msg) < 2 {

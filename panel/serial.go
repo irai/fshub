@@ -27,7 +27,7 @@ func OpenSerialPort(name string) (comm *Serial, err error) {
 	comm = &Serial{Name: name, buffer: make([]byte, 0, 1024)}
 
 	config := &serial.Mode{
-		BaudRate: 9600, // must be the same as the Arduino
+		// BaudRate: 115200, // ignored when using usb
 		DataBits: 8,
 		StopBits: serial.OneStopBit,
 	}
