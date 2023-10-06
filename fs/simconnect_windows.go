@@ -29,10 +29,27 @@ type SimObjectValue struct {
 	Value float64
 }
 
+const (
+	EngineTypePiston = iota
+	EngineTypeJet
+	EngineTypeNone
+	EngineTypeHelo
+	EngineTypeUnsupported
+	EngineTypeTurboprop
+)
+
+type AircraftDefinition struct {
+	EngineType        int
+	NumberofEngines   int
+	CarbHeatAvailable bool
+	NewFuelSystem     bool
+}
+
 type SimConnectHandler struct {
 	simConnect        *simconnect.SimConnect
-	simVars           map[string]*SimVar   // Pointers to avoid continuous garbage collection for each update
-	simEvents         map[string]*SimEvent // Pointers to avoid continuous garbage collection for each update
+	aircraftVars      map[string]*SimVar // keep one off aircraft variables
+	simVars           map[string]*SimVar
+	simEvents         map[string]*SimEvent
 	notificationGroup simconnect.DWord
 	ActiveRadio       commRadio
 	comm1Radio        commRadio
@@ -41,6 +58,7 @@ type SimConnectHandler struct {
 	Paused            bool
 	landingGear       LandingGear
 	notification      map[string]map[string]notificationHolder
+	Aircraft          AircraftDefinition
 }
 
 type commRadio struct {
@@ -75,12 +93,14 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		return nil, err
 	}
 
+	fs := &SimConnectHandler{aircraftVars: make(map[string]*SimVar), simVars: make(map[string]*SimVar), simEvents: make(map[string]*SimEvent)}
+	fs.simConnect = simConnect
+
 	// Sim variables - A variables
 	// These are flight simulator variables and you can retrieve and (in some cases) set them using the SimConnect API.
 	// In contrast, L variables are custom to a specific addon and can only be retrieved/set via a wasm module.
 	//
 	// see: https://docs.flightsimulator.com/html/Programming_Tools/SimVars/Simulation_Variables.htm
-	simVars := make(map[string]*SimVar)
 	v := []*SimVar{
 		{Name: "AIRSPEED INDICATED", Unit: "knot", DefineID: simconnect.NewDefineID()},
 		{Name: "INDICATED ALTITUDE", Unit: "feet", DefineID: simconnect.NewDefineID()},
@@ -98,9 +118,22 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "GEAR POSITION:1", Unit: "number", DefineID: simconnect.NewDefineID()}, // Left gear : 1
 		{Name: "GEAR POSITION:2", Unit: "number", DefineID: simconnect.NewDefineID()}, // Right gear : 2
 	}
+
 	for _, e := range v {
 		simConnect.AddToDataDefinition(e.DefineID, e.Name, e.Unit, simconnect.DataTypeFloat64)
-		simVars[e.Name] = e
+		fs.simVars[e.Name] = e
+	}
+
+	aircraftVars := []*SimVar{
+		{Name: "NUMBER OF ENGINES", Unit: "number", DefineID: simconnect.NewDefineID()},
+		{Name: "ENGINE TYPE", Unit: "number", DefineID: simconnect.NewDefineID()},
+		{Name: "CARB HEAT AVAILABLE", Unit: "bool", DefineID: simconnect.NewDefineID()},
+		{Name: "NEW FUEL SYSTEM", Unit: "bool", DefineID: simconnect.NewDefineID()},
+	}
+
+	for _, e := range aircraftVars {
+		simConnect.AddToDataDefinition(e.DefineID, e.Name, e.Unit, simconnect.DataTypeFloat64)
+		fs.aircraftVars[e.Name] = e
 	}
 
 	// Events - K variables
@@ -132,6 +165,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "PROP_PITCH_LO", DefineID: simconnect.NewEventID()},
 		{Name: "ANTI_ICE_ON", DefineID: simconnect.NewEventID()},
 		{Name: "ANTI_ICE_OFF", DefineID: simconnect.NewEventID()},
+		{Name: "ANTI_ICE_SET", DefineID: simconnect.NewEventID()},
 	}
 	flightControlEvents := []*SimEvent{
 		{Name: "ELEV_TRIM_DN", DefineID: simconnect.NewEventID()},
@@ -230,9 +264,6 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		simEvents[event.Name] = event
 		simConnect.SubscribeToSystemEvent(event.DefineID, event.Name)
 	}
-	fs := &SimConnectHandler{}
-	fs.simConnect = simConnect
-	fs.simVars = simVars
 	fs.notificationGroup = notificationGroup
 	fs.simEvents = simEvents
 
@@ -322,6 +353,12 @@ func (s *SimConnectHandler) getSimVarById(id simconnect.DWord) *SimVar {
 			return s.simVars[e]
 		}
 	}
+
+	for e := range s.aircraftVars {
+		if s.aircraftVars[e].DefineID == id {
+			return s.aircraftVars[e]
+		}
+	}
 	return nil
 }
 
@@ -337,10 +374,10 @@ func (s *SimConnectHandler) getSimEventById(id simconnect.DWord) *SimEvent {
 	return nil
 }
 
-func (s *SimConnectHandler) RequestDataOnSimObjectType() {
+func (s *SimConnectHandler) RequestDataOnSimObjectType(vars map[string]*SimVar) {
 	var simObjectType = simconnect.SimObjectTypeUser
 	var radius = simconnect.DWordZero
-	for _, simVar := range s.simVars {
+	for _, simVar := range vars {
 		id := simconnect.NewRequestID()
 		s.simConnect.RequestDataOnSimObjectType(id, simVar.DefineID, radius, simObjectType)
 		// var rid simconnect.DWord
@@ -406,6 +443,7 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 		switch e.Name {
 		case "SimStart":
 			slog.Info("Flight started")
+			s.RequestDataOnSimObjectType(s.aircraftVars)
 			s.Running = true
 
 		case "SimStop":
@@ -413,6 +451,7 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 			s.Running = false
 
 		case "Pause":
+			s.RequestDataOnSimObjectType(s.aircraftVars)
 			if evt.Data == 1 {
 				slog.Info("Flight paused")
 				s.Paused = true
@@ -460,6 +499,26 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 				s.landingGear.Right = int(data.Value)
 				s.notify("LANDING_GEAR")
 			}
+		case "NUMBER OF ENGINES":
+			s.Aircraft.NumberofEngines = int(data.Value)
+			slog.Info("updated aircraft", "aircraft", s.Aircraft)
+		case "ENGINE TYPE":
+			s.Aircraft.EngineType = int(data.Value)
+			slog.Info("updated aircraft", "aircraft", s.Aircraft)
+		case "CARB HEAT AVAILABLE":
+			if int(data.Value) == 1 {
+				s.Aircraft.CarbHeatAvailable = true
+			} else {
+				s.Aircraft.CarbHeatAvailable = false
+			}
+			slog.Info("updated aircraft", "aircraft", s.Aircraft)
+		case "NEW FUEL SYSTEM":
+			if int(data.Value) == 1 {
+				s.Aircraft.NewFuelSystem = true
+			} else {
+				s.Aircraft.NewFuelSystem = false
+			}
+			slog.Info("updated aircraft", "aircraft", s.Aircraft)
 		}
 
 		return vars, nil
@@ -484,7 +543,7 @@ func (s *SimConnectHandler) ListenAndServe() {
 	for {
 		select {
 		case <-reqDataTicker.C:
-			s.RequestDataOnSimObjectType()
+			s.RequestDataOnSimObjectType(s.simVars)
 
 		case <-recvDataTicker.C:
 			for {

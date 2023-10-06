@@ -159,11 +159,11 @@ func (h *FS2020) FSEngineStart() error {
 }
 
 func (h *FS2020) FSParkBrakeOn() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["PARKING_BRAKE_SET"], 1)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["PARKING_BRAKE_SET"], 0)
 }
 
 func (h *FS2020) FSParkBrakeOff() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["PARKING_BRAKE_SET"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["PARKING_BRAKE_SET"], 1)
 }
 
 func (h *FS2020) FSFuelBothTanks() error {
@@ -235,13 +235,22 @@ func (h *FS2020) FSPitotHeatOff() error {
 }
 
 func (h *FS2020) FSFuelPumpOn() error {
-	h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 1)                 // legacy FUEL cessna 182 fueld pump
-	return h.handler.TransmitClientEvent(h.handler.simEvents["FUELSYSTEM_PUMP_ON"], 1) // FUEL_SYSTEM - P28A fuel pump
+	if h.handler.Aircraft.NewFuelSystem { // newer and complex aircraft
+		return h.handler.TransmitClientEvent(h.handler.simEvents["FUELSYSTEM_PUMP_ON"], 1) // FUEL_SYSTEM - P28A fuel pump
+	}
+
+	// toggle - used in simple aircraft
+	// cessna 182, diamond da40
+	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 0)
+
 }
 
 func (h *FS2020) FSFuelPumpOff() error {
-	h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 1)                  // legacy FUEL cessna 182 fueld pump
-	return h.handler.TransmitClientEvent(h.handler.simEvents["FUELSYSTEM_PUMP_OFF"], 1) // FUEL_SYSTEM - P28A fuel pump
+	if h.handler.Aircraft.NewFuelSystem { // newer and complex aircraft
+		return h.handler.TransmitClientEvent(h.handler.simEvents["FUELSYSTEM_PUMP_OFF"], 1) // FUEL_SYSTEM - P28A fuel pump
+	}
+
+	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 0) // toggle - legacy FUEL cessna 182 fueld pump
 }
 
 func (h *FS2020) MasterBatteryOn() error {
@@ -269,11 +278,14 @@ func (h *FS2020) FSGearDown() error {
 }
 
 func (h *FS2020) FSCarbyHeatOn() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["ANTI_ICE_ON"], 1)
+	// not working on diamond da40
+	return h.handler.TransmitClientEvent(h.handler.simEvents["ANTI_ICE_ON"], 0)
+	// return h.handler.TransmitClientEvent(h.handler.simEvents["ANTI_ICE_SET"], 1)
 }
 
 func (h *FS2020) FSCarbyHeatOff() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["ANTI_ICE_OFF"], 0)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["ANTI_ICE_OFF"], 1)
+	// return h.handler.TransmitClientEvent(h.handler.simEvents["ANTI_ICE_SET"], 0)
 }
 
 func (h *FS2020) FSAtcOn() error {
