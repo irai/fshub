@@ -227,11 +227,11 @@ func (h *FS2020) FSBeaconLightOff() error {
 }
 
 func (h *FS2020) FSPitotHeatOn() error {
-	return nil
+	return h.handler.TransmitClientEvent(h.handler.simEvents["PITOT_HEAT_ON"], 0)
 }
 
 func (h *FS2020) FSPitotHeatOff() error {
-	return nil
+	return h.handler.TransmitClientEvent(h.handler.simEvents["PITOT_HEAT_OFF"], 0)
 }
 
 func (h *FS2020) FSFuelPumpOn() error {

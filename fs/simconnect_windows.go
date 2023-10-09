@@ -198,6 +198,8 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "HEADING_BUG_DEC", DefineID: simconnect.NewEventID()},
 		{Name: "HEADING_BUG_INC", DefineID: simconnect.NewEventID()},
 		{Name: "HEADING_BUG_SET", DefineID: simconnect.NewEventID()},
+		{Name: "PITOT_HEAT_ON", DefineID: simconnect.NewEventID()},
+		{Name: "PITOT_HEAT_OFF", DefineID: simconnect.NewEventID()},
 	}
 	radioEvents := []*SimEvent{
 		{Name: "COM_RADIO_FRACT_DEC", DefineID: simconnect.NewEventID()},
