@@ -3,7 +3,7 @@ package panel
 import "log/slog"
 
 const MaxPotValue = 1023                              // 10 bits
-const PotStandardResolution = (MaxPotValue + 1) / 128 // +-8 seems to filter out usb related pot fluctuations
+const PotStandardResolution = (MaxPotValue + 1) / 256 // +-8 seems to filter out usb related pot fluctuations
 
 // Potentiometer provides a common structure to handle potentiometers. It levels out fluctuations
 // and provide definitions for maximum and minimum values.
@@ -37,7 +37,7 @@ func (p *Potentiometer) Change(value int) error {
 }
 
 func (p *Potentiometer) isMax() bool { return p.value > MaxPotValue-p.Step }
-func (p *Potentiometer) isMin() bool { return p.value < p.Step }
+func (p *Potentiometer) isMin() bool { return p.value < p.Step*2 }
 
 // filter large deviations by averaging the last two results and
 // applying a linear filter to the different.
