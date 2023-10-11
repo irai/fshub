@@ -33,12 +33,7 @@ func (h *FS2020) Close() error {
 }
 
 func (h *FS2020) GetPlanePosition() PlanePosition {
-	return PlanePosition{
-		Latitude:  h.handler.getSimVar("PLANE LATITUDE").Value,
-		Longitude: h.handler.getSimVar("PLANE LONGITUDE").Value,
-		Altitude:  h.handler.getSimVar("INDICATED ALTITUDE").Value,
-		Heading:   h.handler.getSimVar("HEADING INDICATOR").Value,
-	}
+	return h.handler.AircraftPosition
 }
 func (h *FS2020) GetLandingGear() LandingGear {
 	return h.handler.landingGear
@@ -103,7 +98,7 @@ func (h *FS2020) FSAlternatorOff() error {
 }
 
 func (h *FS2020) FSSetHeadingBug() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_SET"], simconnect.DWord(h.handler.getSimVar("HEADING INDICATOR").Value))
+	return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_SET"], simconnect.DWord(h.handler.AircraftPosition.Heading))
 }
 
 func (h *FS2020) FSIncHeadingBug() error {
