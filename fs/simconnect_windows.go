@@ -539,8 +539,7 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 		case "TITLE":
 			data := *(*SimObjectStringValue)(ppData) // override data
 			s.Aircraft.Title = cstringToString(data.Value[:])
-			slog.Info("got aircraft", "title", data, "aircraft", s.Aircraft.Title)
-			// s.Aircraft.Title = simconnect.ValueToString((data.Value))
+			slog.Info("updated aircraft title", "aircraft", s.Aircraft)
 		}
 
 		return vars, nil
