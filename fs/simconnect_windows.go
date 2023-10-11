@@ -31,9 +31,13 @@ type SimObjectValue struct {
 	Value float64
 }
 
-type SimObjectStringValue struct {
+type simObjectAircraft struct {
 	simconnect.RecvSimObjectDataByType
-	Value [256]byte
+	NumberOfEngines   float64
+	EngineType        float64
+	CarbHeatAvailable float64
+	NewFuelSystem     float64
+	Title             [256]byte
 }
 
 // cstringToString converts a null terminated C string to a go string
@@ -72,6 +76,7 @@ type SimConnectHandler struct {
 	Paused            bool
 	landingGear       LandingGear
 	notification      map[string]map[string]notificationHolder
+	aircraftVarsID    simconnect.DWord
 	Aircraft          AircraftDefinition
 }
 
@@ -145,9 +150,9 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "NEW FUEL SYSTEM", Unit: "bool", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
 		{Name: "TITLE", Unit: "", DataType: simconnect.DataTypeString256, DefineID: simconnect.NewDefineID()},
 	}
-
+	fs.aircraftVarsID = simconnect.NewDefineID()
 	for _, e := range aircraftVars {
-		simConnect.AddToDataDefinition(e.DefineID, e.Name, e.Unit, e.DataType)
+		simConnect.AddToDataDefinition(fs.aircraftVarsID, e.Name, e.Unit, e.DataType)
 		fs.aircraftVars[e.Name] = e
 	}
 
@@ -403,6 +408,11 @@ func (s *SimConnectHandler) RequestDataOnSimObjectType(vars map[string]*SimVar) 
 	}
 }
 
+func (s *SimConnectHandler) requestVarsByID(id simconnect.DWord) {
+	rid := simconnect.NewRequestID()
+	s.simConnect.RequestDataOnSimObjectType(rid, id, simconnect.DWordZero, simconnect.SimObjectTypeUser)
+}
+
 func (s *SimConnectHandler) RequestNotificationGroup(groupID simconnect.DWord) {
 	s.simConnect.RequestNotificationGroup(groupID)
 }
@@ -460,7 +470,7 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 		switch e.Name {
 		case "SimStart":
 			slog.Info("Flight started")
-			s.RequestDataOnSimObjectType(s.aircraftVars)
+			s.requestVarsByID(s.aircraftVarsID)
 			s.Running = true
 
 		case "SimStop":
@@ -468,7 +478,7 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 			s.Running = false
 
 		case "Pause":
-			s.RequestDataOnSimObjectType(s.aircraftVars)
+			s.requestVarsByID(s.aircraftVarsID)
 			if evt.Data == 1 {
 				slog.Info("Flight paused")
 				s.Paused = true
@@ -493,12 +503,26 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 	case simconnect.RecvIDSimObjectDataByType:
 		vars := []SimVar{}
 		data := *(*SimObjectValue)(ppData)
+
+		switch data.DefineID {
+		case s.aircraftVarsID:
+			data := *(*simObjectAircraft)(ppData) // override data
+			s.Aircraft.Title = cstringToString(data.Title[:])
+			s.Aircraft.NumberofEngines = int(data.NumberOfEngines)
+			s.Aircraft.EngineType = int(data.EngineType)
+			s.Aircraft.CarbHeatAvailable = (int(data.CarbHeatAvailable) == 1)
+			s.Aircraft.NewFuelSystem = (int(data.NewFuelSystem) == 1)
+			slog.Info("updated aircraft", "aircraft", s.Aircraft)
+			return nil, nil
+		}
+
 		e := s.getSimVarById(data.DefineID)
 		if e == nil {
 			slog.Error("received unknown simvar", "id", data.DefineID, "data", data.Value)
 			return vars, nil
 		}
 		e.Value = data.Value
+
 		// slog.Debug("got simvar", "var", e)
 		switch e.Name {
 		case "GEAR POSITION:0":
@@ -516,30 +540,6 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 				s.landingGear.Right = int(data.Value)
 				s.notify("LANDING_GEAR")
 			}
-		case "NUMBER OF ENGINES":
-			s.Aircraft.NumberofEngines = int(data.Value)
-			slog.Info("updated aircraft", "aircraft", s.Aircraft)
-		case "ENGINE TYPE":
-			s.Aircraft.EngineType = int(data.Value)
-			slog.Info("updated aircraft", "aircraft", s.Aircraft)
-		case "CARB HEAT AVAILABLE":
-			if int(data.Value) == 1 {
-				s.Aircraft.CarbHeatAvailable = true
-			} else {
-				s.Aircraft.CarbHeatAvailable = false
-			}
-			slog.Info("updated aircraft", "aircraft", s.Aircraft)
-		case "NEW FUEL SYSTEM":
-			if int(data.Value) == 1 {
-				s.Aircraft.NewFuelSystem = true
-			} else {
-				s.Aircraft.NewFuelSystem = false
-			}
-			slog.Info("updated aircraft", "aircraft", s.Aircraft)
-		case "TITLE":
-			data := *(*SimObjectStringValue)(ppData) // override data
-			s.Aircraft.Title = cstringToString(data.Value[:])
-			slog.Info("updated aircraft title", "aircraft", s.Aircraft)
 		}
 
 		return vars, nil
