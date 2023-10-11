@@ -1,6 +1,7 @@
 package fs
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -15,6 +16,7 @@ var ErrQueueIsEmpty = fmt.Errorf("queue is empty")
 type SimVar struct {
 	DefineID simconnect.DWord
 	Name     string
+	DataType simconnect.DWord
 	Unit     string
 	Value    float64
 }
@@ -29,6 +31,17 @@ type SimObjectValue struct {
 	Value float64
 }
 
+type SimObjectStringValue struct {
+	simconnect.RecvSimObjectDataByType
+	Value [256]byte
+}
+
+// cstringToString converts a null terminated C string to a go string
+func cstringToString(cstr []byte) string {
+	b, _, _ := bytes.Cut(cstr, []byte{0x00})
+	return string(b)
+}
+
 const (
 	EngineTypePiston = iota
 	EngineTypeJet
@@ -39,6 +52,7 @@ const (
 )
 
 type AircraftDefinition struct {
+	Title             string
 	EngineType        int
 	NumberofEngines   int
 	CarbHeatAvailable bool
@@ -102,37 +116,38 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	//
 	// see: https://docs.flightsimulator.com/html/Programming_Tools/SimVars/Simulation_Variables.htm
 	v := []*SimVar{
-		{Name: "AIRSPEED INDICATED", Unit: "knot", DefineID: simconnect.NewDefineID()},
-		{Name: "INDICATED ALTITUDE", Unit: "feet", DefineID: simconnect.NewDefineID()},
-		{Name: "PLANE ALTITUDE", Unit: "feet", DefineID: simconnect.NewDefineID()},
-		{Name: "PLANE ALT ABOVE GROUND", Unit: "feet", DefineID: simconnect.NewDefineID()},
-		{Name: "GROUND VELOCITY", Unit: "feet", DefineID: simconnect.NewDefineID()},
-		{Name: "PLANE LATITUDE", Unit: "degrees", DefineID: simconnect.NewDefineID()},
-		{Name: "PLANE LONGITUDE", Unit: "degrees", DefineID: simconnect.NewDefineID()},
-		{Name: "HEADING INDICATOR", Unit: "degrees", DefineID: simconnect.NewDefineID()},
-		{Name: "PLANE HEADING DEGREES MAGNETIC", Unit: "degrees", DefineID: simconnect.NewDefineID()},
-		{Name: "PLANE HEADING DEGREES TRUE", Unit: "degrees", DefineID: simconnect.NewDefineID()},
-		{Name: "MAGNETIC COMPASS", Unit: "degrees", DefineID: simconnect.NewDefineID()},
-		{Name: "PLANE HEADING DEGREES GYRO", Unit: "degrees", DefineID: simconnect.NewDefineID()},
-		{Name: "GEAR POSITION:0", Unit: "number", DefineID: simconnect.NewDefineID()}, // Center gear : 0
-		{Name: "GEAR POSITION:1", Unit: "number", DefineID: simconnect.NewDefineID()}, // Left gear : 1
-		{Name: "GEAR POSITION:2", Unit: "number", DefineID: simconnect.NewDefineID()}, // Right gear : 2
+		{Name: "AIRSPEED INDICATED", Unit: "knot", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
+		{Name: "INDICATED ALTITUDE", Unit: "feet", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
+		{Name: "PLANE ALTITUDE", Unit: "feet", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
+		{Name: "PLANE ALT ABOVE GROUND", Unit: "feet", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
+		{Name: "GROUND VELOCITY", Unit: "feet", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
+		{Name: "PLANE LATITUDE", Unit: "degrees", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
+		{Name: "PLANE LONGITUDE", Unit: "degrees", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
+		{Name: "HEADING INDICATOR", Unit: "degrees", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
+		{Name: "PLANE HEADING DEGREES MAGNETIC", Unit: "degrees", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
+		{Name: "PLANE HEADING DEGREES TRUE", Unit: "degrees", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
+		{Name: "MAGNETIC COMPASS", Unit: "degrees", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
+		{Name: "PLANE HEADING DEGREES GYRO", Unit: "degrees", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
+		{Name: "GEAR POSITION:0", Unit: "number", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()}, // Center gear : 0
+		{Name: "GEAR POSITION:1", Unit: "number", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()}, // Left gear : 1
+		{Name: "GEAR POSITION:2", Unit: "number", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()}, // Right gear : 2
 	}
 
 	for _, e := range v {
-		simConnect.AddToDataDefinition(e.DefineID, e.Name, e.Unit, simconnect.DataTypeFloat64)
+		simConnect.AddToDataDefinition(e.DefineID, e.Name, e.Unit, e.DataType)
 		fs.simVars[e.Name] = e
 	}
 
 	aircraftVars := []*SimVar{
-		{Name: "NUMBER OF ENGINES", Unit: "number", DefineID: simconnect.NewDefineID()},
-		{Name: "ENGINE TYPE", Unit: "number", DefineID: simconnect.NewDefineID()},
-		{Name: "CARB HEAT AVAILABLE", Unit: "bool", DefineID: simconnect.NewDefineID()},
-		{Name: "NEW FUEL SYSTEM", Unit: "bool", DefineID: simconnect.NewDefineID()},
+		{Name: "NUMBER OF ENGINES", Unit: "number", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
+		{Name: "ENGINE TYPE", Unit: "number", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
+		{Name: "CARB HEAT AVAILABLE", Unit: "bool", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
+		{Name: "NEW FUEL SYSTEM", Unit: "bool", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
+		{Name: "TITLE", Unit: "", DataType: simconnect.DataTypeString256, DefineID: simconnect.NewDefineID()},
 	}
 
 	for _, e := range aircraftVars {
-		simConnect.AddToDataDefinition(e.DefineID, e.Name, e.Unit, simconnect.DataTypeFloat64)
+		simConnect.AddToDataDefinition(e.DefineID, e.Name, e.Unit, e.DataType)
 		fs.aircraftVars[e.Name] = e
 	}
 
@@ -521,6 +536,11 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 				s.Aircraft.NewFuelSystem = false
 			}
 			slog.Info("updated aircraft", "aircraft", s.Aircraft)
+		case "TITLE":
+			data := *(*SimObjectStringValue)(ppData) // override data
+			s.Aircraft.Title = cstringToString(data.Value[:])
+			slog.Info("got aircraft", "title", data, "aircraft", s.Aircraft.Title)
+			// s.Aircraft.Title = simconnect.ValueToString((data.Value))
 		}
 
 		return vars, nil
