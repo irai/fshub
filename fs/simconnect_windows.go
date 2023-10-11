@@ -13,22 +13,16 @@ import (
 
 var ErrQueueIsEmpty = fmt.Errorf("queue is empty")
 
-type SimVar struct {
-	DefineID simconnect.DWord
+type simVar struct {
 	Name     string
 	DataType simconnect.DWord
 	Unit     string
 	Value    float64
 }
 
-type SimEvent struct {
+type simEvent struct {
 	DefineID simconnect.DWord
 	Name     string
-}
-
-type SimObjectValue struct {
-	simconnect.RecvSimObjectDataByType
-	Value float64
 }
 
 type simObjectAircraft struct {
@@ -42,9 +36,9 @@ type simObjectAircraft struct {
 
 type simObjectLandingGear struct {
 	simconnect.RecvSimObjectDataByType
-	nose  float64 // Center gear : 0
-	left  float64 // Left gear : 1
-	right float64 // Right gear : 1
+	nose  float64
+	left  float64
+	right float64
 }
 
 type simObjectPosition struct {
@@ -86,37 +80,37 @@ type AircraftDefinition struct {
 	NewFuelSystem     bool
 }
 
-type SimConnectHandler struct {
-	simConnect        *simconnect.SimConnect
-	simEvents         map[string]*SimEvent
-	notificationGroup simconnect.DWord
-	ActiveRadio       commRadio
-	comm1Radio        commRadio
-	comm2Radio        commRadio
-	Running           bool
-	Paused            bool
-	landingGear       LandingGear
-	notification      map[string]map[string]notificationHolder
-	positionVarsID    simconnect.DWord
-	aircraftVarsID    simconnect.DWord
-	landingGearVarsID simconnect.DWord
-	Aircraft          AircraftDefinition
-	AircraftPosition  PlanePosition
-}
-
-type commRadio struct {
-	Name     string
-	wholeInc *SimEvent
-	wholeDec *SimEvent
-	fracInc  *SimEvent
-	fracDec  *SimEvent
-	swap     *SimEvent
-}
-
 type LandingGear struct {
 	Left  int
 	Right int
 	Nose  int
+}
+
+type SimConnectHandler struct {
+	simConnect          *simconnect.SimConnect
+	simEvents           map[string]*simEvent
+	notificationGroup   simconnect.DWord
+	ActiveRadio         commRadio
+	comm1Radio          commRadio
+	comm2Radio          commRadio
+	Running             bool
+	Paused              bool
+	notification        map[string]map[string]notificationHolder
+	positionVarsID      simconnect.DWord
+	aircraftVarsID      simconnect.DWord
+	landingGearVarsID   simconnect.DWord
+	aircraft            AircraftDefinition
+	aircraftPosition    PlanePosition
+	aircraftLandingGear LandingGear
+}
+
+type commRadio struct {
+	Name     string
+	wholeInc *simEvent
+	wholeDec *simEvent
+	fracInc  *simEvent
+	fracDec  *simEvent
+	swap     *simEvent
 }
 
 func NewSimConnectHandler() (*SimConnectHandler, error) {
@@ -136,7 +130,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		return nil, err
 	}
 
-	fs := &SimConnectHandler{simEvents: make(map[string]*SimEvent)}
+	fs := &SimConnectHandler{simEvents: make(map[string]*simEvent)}
 	fs.simConnect = simConnect
 
 	// Sim variables - A variables
@@ -144,7 +138,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	// In contrast, L variables are custom to a specific addon and can only be retrieved/set via a wasm module.
 	//
 	// see: https://docs.flightsimulator.com/html/Programming_Tools/SimVars/Simulation_Variables.htm
-	positionVars := []*SimVar{
+	positionVars := []*simVar{
 		{Name: "AIRSPEED INDICATED", Unit: "knot", DataType: simconnect.DataTypeFloat64},
 		{Name: "INDICATED ALTITUDE", Unit: "feet", DataType: simconnect.DataTypeFloat64},
 		{Name: "PLANE ALTITUDE", Unit: "feet", DataType: simconnect.DataTypeFloat64},
@@ -163,7 +157,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		simConnect.AddToDataDefinition(fs.positionVarsID, e.Name, e.Unit, e.DataType)
 	}
 
-	aircraftVars := []*SimVar{
+	aircraftVars := []*simVar{
 		{Name: "NUMBER OF ENGINES", Unit: "number", DataType: simconnect.DataTypeFloat64},
 		{Name: "ENGINE TYPE", Unit: "number", DataType: simconnect.DataTypeFloat64},
 		{Name: "CARB HEAT AVAILABLE", Unit: "bool", DataType: simconnect.DataTypeFloat64},
@@ -175,7 +169,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		simConnect.AddToDataDefinition(fs.aircraftVarsID, e.Name, e.Unit, e.DataType)
 	}
 
-	landingGearVars := []*SimVar{
+	landingGearVars := []*simVar{
 		{Name: "GEAR POSITION:0", Unit: "number", DataType: simconnect.DataTypeFloat64}, // Center gear : 0
 		{Name: "GEAR POSITION:1", Unit: "number", DataType: simconnect.DataTypeFloat64}, // Left gear : 1
 		{Name: "GEAR POSITION:2", Unit: "number", DataType: simconnect.DataTypeFloat64}, // Right gear : 2
@@ -189,8 +183,8 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	// These are events used to trigger actions within the simulator. They are not variables in the traditional sense.
 	//
 	// see: https://docs.flightsimulator.com/html/Programming_Tools/Event_IDs/Event_IDs.htm
-	simEvents := make(map[string]*SimEvent)
-	lightEvents := []*SimEvent{
+	simEvents := make(map[string]*simEvent)
+	lightEvents := []*simEvent{
 		{Name: "LANDING_LIGHTS_ON", DefineID: simconnect.NewEventID()},
 		{Name: "LANDING_LIGHTS_OFF", DefineID: simconnect.NewEventID()},
 		{Name: "BEACON_LIGHTS_ON", DefineID: simconnect.NewEventID()},
@@ -202,7 +196,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "TAXI_LIGHTS_ON", DefineID: simconnect.NewEventID()},
 		{Name: "TAXI_LIGHTS_OFF", DefineID: simconnect.NewEventID()},
 	}
-	engineEvents := []*SimEvent{
+	engineEvents := []*simEvent{
 		{Name: "MIXTURE_SET", DefineID: simconnect.NewEventID()},
 		{Name: "MIXTURE_LEAN", DefineID: simconnect.NewEventID()},
 		{Name: "MIXTURE_RICH", DefineID: simconnect.NewEventID()},
@@ -216,7 +210,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "ANTI_ICE_OFF", DefineID: simconnect.NewEventID()},
 		{Name: "ANTI_ICE_SET", DefineID: simconnect.NewEventID()},
 	}
-	flightControlEvents := []*SimEvent{
+	flightControlEvents := []*simEvent{
 		{Name: "ELEV_TRIM_DN", DefineID: simconnect.NewEventID()},
 		{Name: "ELEV_TRIM_UP", DefineID: simconnect.NewEventID()},
 		{Name: "FLAPS_1", DefineID: simconnect.NewEventID()},
@@ -231,7 +225,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "GEAR_SET", DefineID: simconnect.NewEventID()},
 		{Name: "PARKING_BRAKE_SET", DefineID: simconnect.NewEventID()},
 	}
-	fuelEvents := []*SimEvent{
+	fuelEvents := []*simEvent{
 		{Name: "FUEL_SELECTOR_ALL", DefineID: simconnect.NewEventID()},
 		{Name: "FUEL_SELECTOR_LEFT", DefineID: simconnect.NewEventID()},
 		{Name: "FUEL_SELECTOR_RIGHT", DefineID: simconnect.NewEventID()},
@@ -243,14 +237,14 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "FUELSYSTEM_PUMP_ON", DefineID: simconnect.NewEventID()},
 		{Name: "FUELSYSTEM_PUMP_OFF", DefineID: simconnect.NewEventID()},
 	}
-	instrumentEvents := []*SimEvent{
+	instrumentEvents := []*simEvent{
 		{Name: "HEADING_BUG_DEC", DefineID: simconnect.NewEventID()},
 		{Name: "HEADING_BUG_INC", DefineID: simconnect.NewEventID()},
 		{Name: "HEADING_BUG_SET", DefineID: simconnect.NewEventID()},
 		{Name: "PITOT_HEAT_ON", DefineID: simconnect.NewEventID()},
 		{Name: "PITOT_HEAT_OFF", DefineID: simconnect.NewEventID()},
 	}
-	radioEvents := []*SimEvent{
+	radioEvents := []*simEvent{
 		{Name: "COM_RADIO_FRACT_DEC", DefineID: simconnect.NewEventID()},
 		{Name: "COM_RADIO_FRACT_INC", DefineID: simconnect.NewEventID()},
 		{Name: "COM_RADIO_WHOLE_DEC", DefineID: simconnect.NewEventID()},
@@ -262,7 +256,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "COM2_RADIO_WHOLE_INC", DefineID: simconnect.NewEventID()},
 		{Name: "COM2_RADIO_SWAP", DefineID: simconnect.NewEventID()},
 	}
-	apEvents := []*SimEvent{
+	apEvents := []*simEvent{
 		{Name: "AP_ALT_HOLD", DefineID: simconnect.NewEventID()}, // toggle
 		{Name: "AP_HDG_HOLD", DefineID: simconnect.NewEventID()}, // toggle
 		{Name: "AP_MASTER", DefineID: simconnect.NewEventID()},   // toggle
@@ -275,7 +269,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "AP_ALT_VAR_DEC", DefineID: simconnect.NewEventID()},
 		{Name: "AP_ALT_VAR_INC", DefineID: simconnect.NewEventID()},
 	}
-	miscEvents := []*SimEvent{
+	miscEvents := []*simEvent{
 		{Name: "COM_RADIO", DefineID: simconnect.NewEventID()},
 		{Name: "SELECT_1", DefineID: simconnect.NewEventID()},
 		{Name: "SELECT_2", DefineID: simconnect.NewEventID()},
@@ -283,7 +277,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "SELECT_4", DefineID: simconnect.NewEventID()},
 	}
 
-	events := []*SimEvent{}
+	events := []*simEvent{}
 	events = append(events, lightEvents...)
 	events = append(events, engineEvents...)
 	events = append(events, flightControlEvents...)
@@ -304,7 +298,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	}
 	simConnect.SetNotificationGroupPriority(notificationGroup, simconnect.GroupPriorityHighest)
 
-	simulationEvents := []*SimEvent{
+	simulationEvents := []*simEvent{
 		{Name: "SimStart", DefineID: simconnect.NewEventID()},
 		{Name: "SimStop", DefineID: simconnect.NewEventID()},
 		{Name: "Pause", DefineID: simconnect.NewEventID()},
@@ -395,28 +389,16 @@ func (s *SimConnectHandler) SetCommRadio(name string) {
 	}
 }
 
-func (s *SimConnectHandler) getSimEvent(name string) *SimEvent {
+func (s *SimConnectHandler) getSimEvent(name string) *simEvent {
 	return s.simEvents[name]
 }
-func (s *SimConnectHandler) getSimEventById(id simconnect.DWord) *SimEvent {
+func (s *SimConnectHandler) getSimEventById(id simconnect.DWord) *simEvent {
 	for e := range s.simEvents {
 		if s.simEvents[e].DefineID == id {
 			return s.simEvents[e]
 		}
 	}
 	return nil
-}
-
-func (s *SimConnectHandler) RequestDataOnSimObjectType(vars map[string]*SimVar) {
-	var simObjectType = simconnect.SimObjectTypeUser
-	var radius = simconnect.DWordZero
-	for _, simVar := range vars {
-		id := simconnect.NewRequestID()
-		s.simConnect.RequestDataOnSimObjectType(id, simVar.DefineID, radius, simObjectType)
-		// var rid simconnect.DWord
-		// simconnect.NewSimConnect().GetLastSentPacketID(&rid)
-		// slog.Info("request id", "id", id, "var", simVar.Name, "packetid", rid)
-	}
 }
 
 func (s *SimConnectHandler) requestVarsByID(id simconnect.DWord) {
@@ -428,16 +410,16 @@ func (s *SimConnectHandler) RequestNotificationGroup(groupID simconnect.DWord) {
 	s.simConnect.RequestNotificationGroup(groupID)
 }
 
-func (s *SimConnectHandler) TransmitClientEvent(simEvent *SimEvent, value simconnect.DWord) error {
-	slog.Debug("TransmitClientEvent called", "name", simEvent.Name, "id", simEvent.DefineID)
-	err := s.simConnect.TransmitClientEvent(uint32(simconnect.ObjectIDUser), uint32(simEvent.DefineID), value, simconnect.GroupPriorityHighest, simconnect.EventFlagGroupIDIsPriority)
+func (s *SimConnectHandler) TransmitClientEvent(event *simEvent, value simconnect.DWord) error {
+	slog.Debug("TransmitClientEvent called", "name", event.Name, "id", event.DefineID)
+	err := s.simConnect.TransmitClientEvent(uint32(simconnect.ObjectIDUser), uint32(event.DefineID), value, simconnect.GroupPriorityHighest, simconnect.EventFlagGroupIDIsPriority)
 	if err != nil {
 		slog.Error("TransmitClientEvent failed", "error", err)
 	}
 	return err
 }
 
-func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
+func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 
 	ppData, r1, err := s.simConnect.GetNextDispatch()
 	if r1 < 0 {
@@ -465,11 +447,10 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 		simconnect.NewSimConnect().GetLastSentPacketID(&rid)
 		slog.Info("request id", "packetid", rid)
 
-	// case SIMCONNECT_RECV_ID_SIMCONNECT_RECV_ID_SYSTEM_STATE:
 	case simconnect.RecvIDSystemState:
 		// state := (*SIMCONNECT_RECV_SYSTEM_STATE)(pData)
 		// handleStateEvent(state)
-		fmt.Println("received system state")
+		slog.Info("received system state")
 
 	case simconnect.RecvIDEvent:
 		evt := *(*simconnect.RecvEvent)(ppData)
@@ -506,45 +487,45 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 		}
 
 	case simconnect.RecvIDSimObjectDataByType:
-		data := *(*SimObjectValue)(ppData)
+		data := *(*simconnect.RecvSimObjectDataByType)(ppData)
 
 		switch data.DefineID {
 		case s.positionVarsID:
 			data := *(*simObjectPosition)(ppData) // override data
-			s.AircraftPosition.Altitude = data.altituteAMSL
-			s.AircraftPosition.Heading = data.headingIndicator
-			s.AircraftPosition.Latitude = data.latitude
-			s.AircraftPosition.Longitude = data.longitude
+			s.aircraftPosition.Altitude = data.altituteAMSL
+			s.aircraftPosition.Heading = data.headingIndicator
+			s.aircraftPosition.Latitude = data.latitude
+			s.aircraftPosition.Longitude = data.longitude
 
 		case s.aircraftVarsID:
 			data := *(*simObjectAircraft)(ppData) // override data
-			s.Aircraft.Title = cstringToString(data.Title[:])
-			s.Aircraft.NumberofEngines = int(data.NumberOfEngines)
-			s.Aircraft.EngineType = int(data.EngineType)
-			s.Aircraft.CarbHeatAvailable = (int(data.CarbHeatAvailable) == 1)
-			s.Aircraft.NewFuelSystem = (int(data.NewFuelSystem) == 1)
-			slog.Info("updated aircraft", "aircraft", s.Aircraft)
+			s.aircraft.Title = cstringToString(data.Title[:])
+			s.aircraft.NumberofEngines = int(data.NumberOfEngines)
+			s.aircraft.EngineType = int(data.EngineType)
+			s.aircraft.CarbHeatAvailable = (int(data.CarbHeatAvailable) == 1)
+			s.aircraft.NewFuelSystem = (int(data.NewFuelSystem) == 1)
+			slog.Info("updated aircraft", "aircraft", s.aircraft)
 
 		case s.landingGearVarsID:
 			data := *(*simObjectLandingGear)(ppData) // override data
 			var notify bool
-			if s.landingGear.Nose != int(data.nose) {
-				s.landingGear.Nose = int(data.nose)
+			if s.aircraftLandingGear.Nose != int(data.nose) {
+				s.aircraftLandingGear.Nose = int(data.nose)
 				notify = true
 			}
-			if s.landingGear.Left != int(data.left) {
-				s.landingGear.Left = int(data.left)
+			if s.aircraftLandingGear.Left != int(data.left) {
+				s.aircraftLandingGear.Left = int(data.left)
 				notify = true
 			}
-			if s.landingGear.Right != int(data.left) {
-				s.landingGear.Right = int(data.left)
+			if s.aircraftLandingGear.Right != int(data.left) {
+				s.aircraftLandingGear.Right = int(data.left)
 				notify = true
 			}
 			if notify {
 				s.notify("LANDING_GEAR")
 			}
 		default:
-			slog.Error("received unknown simvar", "id", data.DefineID, "data", data.Value)
+			slog.Error("received unknown simvar", "id", data.DefineID, "data", data)
 		}
 
 		return nil, nil

@@ -33,10 +33,10 @@ func (h *FS2020) Close() error {
 }
 
 func (h *FS2020) GetPlanePosition() PlanePosition {
-	return h.handler.AircraftPosition
+	return h.handler.aircraftPosition
 }
 func (h *FS2020) GetLandingGear() LandingGear {
-	return h.handler.landingGear
+	return h.handler.aircraftLandingGear
 }
 
 func (h *FS2020) RegisterNotification(id string, notification string, f func() error) error {
@@ -98,7 +98,7 @@ func (h *FS2020) FSAlternatorOff() error {
 }
 
 func (h *FS2020) FSSetHeadingBug() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_SET"], simconnect.DWord(h.handler.AircraftPosition.Heading))
+	return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_SET"], simconnect.DWord(h.handler.aircraftPosition.Heading))
 }
 
 func (h *FS2020) FSIncHeadingBug() error {
@@ -230,7 +230,7 @@ func (h *FS2020) FSPitotHeatOff() error {
 }
 
 func (h *FS2020) FSFuelPumpOn() error {
-	if h.handler.Aircraft.NewFuelSystem { // newer and complex aircraft
+	if h.handler.aircraft.NewFuelSystem { // newer and complex aircraft
 		return h.handler.TransmitClientEvent(h.handler.simEvents["FUELSYSTEM_PUMP_ON"], 1) // FUEL_SYSTEM - P28A fuel pump
 	}
 
@@ -241,7 +241,7 @@ func (h *FS2020) FSFuelPumpOn() error {
 }
 
 func (h *FS2020) FSFuelPumpOff() error {
-	if h.handler.Aircraft.NewFuelSystem { // newer and complex aircraft
+	if h.handler.aircraft.NewFuelSystem { // newer and complex aircraft
 		return h.handler.TransmitClientEvent(h.handler.simEvents["FUELSYSTEM_PUMP_OFF"], 1) // FUEL_SYSTEM - P28A fuel pump
 	}
 
