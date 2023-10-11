@@ -237,7 +237,7 @@ func processPanels() {
 										slog.Error("error writing landing gear", "error", err)
 										return err
 									}
-								} else if lg.Nose == 1 && lg.Left == 1 && lg.Right == 1 {
+								} else if lg.Left == 1 && lg.Right == 1 { // don't check nose wheel in case it is tail wheel
 									slog.Info("landing gear is down")
 									if err := pnl.WriteMsg([]string{"notification", "LANDING_GEAR", "down", "down", "down"}); err != nil {
 										slog.Error("error writin landing gear", "error", err)

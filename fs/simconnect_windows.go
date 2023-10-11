@@ -40,6 +40,13 @@ type simObjectAircraft struct {
 	Title             [256]byte
 }
 
+type simObjectLandingGear struct {
+	simconnect.RecvSimObjectDataByType
+	nose  float64 // Center gear : 0
+	left  float64 // Left gear : 1
+	right float64 // Right gear : 1
+}
+
 // cstringToString converts a null terminated C string to a go string
 func cstringToString(cstr []byte) string {
 	b, _, _ := bytes.Cut(cstr, []byte{0x00})
@@ -65,7 +72,6 @@ type AircraftDefinition struct {
 
 type SimConnectHandler struct {
 	simConnect        *simconnect.SimConnect
-	aircraftVars      map[string]*SimVar // keep one off aircraft variables
 	simVars           map[string]*SimVar
 	simEvents         map[string]*SimEvent
 	notificationGroup simconnect.DWord
@@ -77,6 +83,7 @@ type SimConnectHandler struct {
 	landingGear       LandingGear
 	notification      map[string]map[string]notificationHolder
 	aircraftVarsID    simconnect.DWord
+	landingGearVarsID simconnect.DWord
 	Aircraft          AircraftDefinition
 }
 
@@ -112,7 +119,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		return nil, err
 	}
 
-	fs := &SimConnectHandler{aircraftVars: make(map[string]*SimVar), simVars: make(map[string]*SimVar), simEvents: make(map[string]*SimEvent)}
+	fs := &SimConnectHandler{simVars: make(map[string]*SimVar), simEvents: make(map[string]*SimEvent)}
 	fs.simConnect = simConnect
 
 	// Sim variables - A variables
@@ -133,9 +140,6 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "PLANE HEADING DEGREES TRUE", Unit: "degrees", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
 		{Name: "MAGNETIC COMPASS", Unit: "degrees", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
 		{Name: "PLANE HEADING DEGREES GYRO", Unit: "degrees", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
-		{Name: "GEAR POSITION:0", Unit: "number", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()}, // Center gear : 0
-		{Name: "GEAR POSITION:1", Unit: "number", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()}, // Left gear : 1
-		{Name: "GEAR POSITION:2", Unit: "number", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()}, // Right gear : 2
 	}
 
 	for _, e := range v {
@@ -144,16 +148,25 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	}
 
 	aircraftVars := []*SimVar{
-		{Name: "NUMBER OF ENGINES", Unit: "number", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
-		{Name: "ENGINE TYPE", Unit: "number", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
-		{Name: "CARB HEAT AVAILABLE", Unit: "bool", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
-		{Name: "NEW FUEL SYSTEM", Unit: "bool", DataType: simconnect.DataTypeFloat64, DefineID: simconnect.NewDefineID()},
-		{Name: "TITLE", Unit: "", DataType: simconnect.DataTypeString256, DefineID: simconnect.NewDefineID()},
+		{Name: "NUMBER OF ENGINES", Unit: "number", DataType: simconnect.DataTypeFloat64},
+		{Name: "ENGINE TYPE", Unit: "number", DataType: simconnect.DataTypeFloat64},
+		{Name: "CARB HEAT AVAILABLE", Unit: "bool", DataType: simconnect.DataTypeFloat64},
+		{Name: "NEW FUEL SYSTEM", Unit: "bool", DataType: simconnect.DataTypeFloat64},
+		{Name: "TITLE", Unit: "", DataType: simconnect.DataTypeString256},
 	}
 	fs.aircraftVarsID = simconnect.NewDefineID()
 	for _, e := range aircraftVars {
 		simConnect.AddToDataDefinition(fs.aircraftVarsID, e.Name, e.Unit, e.DataType)
-		fs.aircraftVars[e.Name] = e
+	}
+
+	landingGearVars := []*SimVar{
+		{Name: "GEAR POSITION:0", Unit: "number", DataType: simconnect.DataTypeFloat64}, // Center gear : 0
+		{Name: "GEAR POSITION:1", Unit: "number", DataType: simconnect.DataTypeFloat64}, // Left gear : 1
+		{Name: "GEAR POSITION:2", Unit: "number", DataType: simconnect.DataTypeFloat64}, // Right gear : 2
+	}
+	fs.landingGearVarsID = simconnect.NewDefineID()
+	for _, e := range landingGearVars {
+		simConnect.AddToDataDefinition(fs.landingGearVarsID, e.Name, e.Unit, e.DataType)
 	}
 
 	// Events - K variables
@@ -376,11 +389,7 @@ func (s *SimConnectHandler) getSimVarById(id simconnect.DWord) *SimVar {
 		}
 	}
 
-	for e := range s.aircraftVars {
-		if s.aircraftVars[e].DefineID == id {
-			return s.aircraftVars[e]
-		}
-	}
+	s.requestVarsByID(s.landingGearVarsID)
 	return nil
 }
 
@@ -514,6 +523,26 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 			s.Aircraft.NewFuelSystem = (int(data.NewFuelSystem) == 1)
 			slog.Info("updated aircraft", "aircraft", s.Aircraft)
 			return nil, nil
+
+		case s.landingGearVarsID:
+			data := *(*simObjectLandingGear)(ppData) // override data
+			var notify bool
+			if s.landingGear.Nose != int(data.nose) {
+				s.landingGear.Nose = int(data.nose)
+				notify = true
+			}
+			if s.landingGear.Left != int(data.left) {
+				s.landingGear.Left = int(data.left)
+				notify = true
+			}
+			if s.landingGear.Right != int(data.left) {
+				s.landingGear.Right = int(data.left)
+				notify = true
+			}
+			if notify {
+				s.notify("LANDING_GEAR")
+			}
+			return nil, nil
 		}
 
 		e := s.getSimVarById(data.DefineID)
@@ -524,23 +553,6 @@ func (s *SimConnectHandler) GetNextDispatch() ([]SimVar, error) {
 		e.Value = data.Value
 
 		// slog.Debug("got simvar", "var", e)
-		switch e.Name {
-		case "GEAR POSITION:0":
-			if s.landingGear.Nose != int(data.Value) {
-				s.landingGear.Nose = int(data.Value)
-				s.notify("LANDING_GEAR")
-			}
-		case "GEAR POSITION:1":
-			if s.landingGear.Left != int(data.Value) {
-				s.landingGear.Left = int(data.Value)
-				s.notify("LANDING_GEAR")
-			}
-		case "GEAR POSITION:2":
-			if s.landingGear.Right != int(data.Value) {
-				s.landingGear.Right = int(data.Value)
-				s.notify("LANDING_GEAR")
-			}
-		}
 
 		return vars, nil
 	default:
@@ -565,6 +577,7 @@ func (s *SimConnectHandler) ListenAndServe() {
 		select {
 		case <-reqDataTicker.C:
 			s.RequestDataOnSimObjectType(s.simVars)
+			s.requestVarsByID(s.landingGearVarsID)
 
 		case <-recvDataTicker.C:
 			for {
