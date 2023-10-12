@@ -32,12 +32,36 @@ type Calls interface {
 	ListenAndServe() error
 }
 
+type AircraftDefinition struct {
+	Title             string
+	EngineType        int
+	NumberofEngines   int
+	CarbHeatAvailable bool
+	NewFuelSystem     bool
+}
+
+type LandingGear struct {
+	Left  int
+	Right int
+	Nose  int
+}
+
+type Autopilot struct {
+	Master       bool
+	AirspeedHold bool
+	AltitudeHold bool
+	AttitudeHold bool
+	HeadingHold  bool
+	VsHold       bool
+	NavHold      bool
+}
 type PlanePosition struct {
 	Latitude  float64
 	Longitude float64
 	Altitude  float64
 	Heading   float64
 }
+
 type FuelSystem interface {
 	FSFuelBothTanks() error
 	FSFuelOff() error

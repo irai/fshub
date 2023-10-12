@@ -25,13 +25,34 @@ type simEvent struct {
 	Name     string
 }
 
+// Sim variables - A variables
+// These are flight simulator variables and you can retrieve and (in some cases) set them using the SimConnect API.
+// In contrast, L variables are custom to a specific addon and can only be retrieved/set via a wasm module.
+//
+// see: https://docs.flightsimulator.com/html/Programming_Tools/SimVars/Simulation_Variables.htm
+var aircraftVars = []*simVar{
+	{Name: "NUMBER OF ENGINES", Unit: "number", DataType: simconnect.DataTypeFloat64},
+	{Name: "ENGINE TYPE", Unit: "number", DataType: simconnect.DataTypeFloat64},
+	{Name: "CARB HEAT AVAILABLE", Unit: "bool", DataType: simconnect.DataTypeFloat64},
+	{Name: "NEW FUEL SYSTEM", Unit: "bool", DataType: simconnect.DataTypeFloat64},
+	{Name: "AUTOPILOT AVAILABLE", Unit: "bool", DataType: simconnect.DataTypeFloat64}, // Right gear : 2
+	{Name: "TITLE", Unit: "", DataType: simconnect.DataTypeString256},
+}
+
 type simObjectAircraft struct {
 	simconnect.RecvSimObjectDataByType
-	NumberOfEngines   float64
-	EngineType        float64
-	CarbHeatAvailable float64
-	NewFuelSystem     float64
-	Title             [256]byte
+	NumberOfEngines    float64
+	EngineType         float64
+	CarbHeatAvailable  float64
+	NewFuelSystem      float64
+	AutopilotAvailable float64
+	Title              [256]byte
+}
+
+var landingGearVars = []*simVar{
+	{Name: "GEAR POSITION:0", Unit: "number", DataType: simconnect.DataTypeFloat64}, // Center gear : 0
+	{Name: "GEAR POSITION:1", Unit: "number", DataType: simconnect.DataTypeFloat64}, // Left gear : 1
+	{Name: "GEAR POSITION:2", Unit: "number", DataType: simconnect.DataTypeFloat64}, // Right gear : 2
 }
 
 type simObjectLandingGear struct {
@@ -39,6 +60,21 @@ type simObjectLandingGear struct {
 	nose  float64
 	left  float64
 	right float64
+}
+
+var positionVars = []*simVar{
+	{Name: "AIRSPEED INDICATED", Unit: "knot", DataType: simconnect.DataTypeFloat64},
+	{Name: "INDICATED ALTITUDE", Unit: "feet", DataType: simconnect.DataTypeFloat64},
+	{Name: "PLANE ALTITUDE", Unit: "feet", DataType: simconnect.DataTypeFloat64},
+	{Name: "PLANE ALT ABOVE GROUND", Unit: "feet", DataType: simconnect.DataTypeFloat64},
+	{Name: "GROUND VELOCITY", Unit: "feet", DataType: simconnect.DataTypeFloat64},
+	{Name: "PLANE LATITUDE", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
+	{Name: "PLANE LONGITUDE", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
+	{Name: "HEADING INDICATOR", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
+	{Name: "PLANE HEADING DEGREES MAGNETIC", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
+	{Name: "PLANE HEADING DEGREES TRUE", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
+	{Name: "MAGNETIC COMPASS", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
+	{Name: "PLANE HEADING DEGREES GYRO", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
 }
 
 type simObjectPosition struct {
@@ -57,6 +93,27 @@ type simObjectPosition struct {
 	gyroHeading       float64
 }
 
+var autopilotVars = []*simVar{
+	{Name: "AUTOPILOT MASTER", Unit: "bool", DataType: simconnect.DataTypeFloat64},        // Right gear : 2
+	{Name: "AUTOPILOT AIRSPEED HOLD", Unit: "bool", DataType: simconnect.DataTypeFloat64}, // Center gear : 0
+	{Name: "AUTOPILOT ALTITUDE LOCK", Unit: "bool", DataType: simconnect.DataTypeFloat64}, // Left gear : 1
+	{Name: "AUTOPILOT ATTITUDE HOLD", Unit: "bool", DataType: simconnect.DataTypeFloat64}, // Right gear : 2
+	{Name: "AUTOPILOT HEADING LOCK", Unit: "bool", DataType: simconnect.DataTypeFloat64},  // Right gear : 2
+	{Name: "AUTOPILOT VERTICAL HOLD", Unit: "bool", DataType: simconnect.DataTypeFloat64}, // Right gear : 2
+	{Name: "AUTOPILOT NAV1 LOCK", Unit: "bool", DataType: simconnect.DataTypeFloat64},     // Right gear : 2
+}
+
+type simObjectAutopilot struct {
+	simconnect.RecvSimObjectDataByType
+	Master       float64
+	AirspeedHold float64
+	AltitudeHold float64
+	AttitudeHold float64
+	HeadingHold  float64
+	VsHold       float64
+	NavHold      float64
+}
+
 // cstringToString converts a null terminated C string to a go string
 func cstringToString(cstr []byte) string {
 	b, _, _ := bytes.Cut(cstr, []byte{0x00})
@@ -72,20 +129,6 @@ const (
 	EngineTypeTurboprop
 )
 
-type AircraftDefinition struct {
-	Title             string
-	EngineType        int
-	NumberofEngines   int
-	CarbHeatAvailable bool
-	NewFuelSystem     bool
-}
-
-type LandingGear struct {
-	Left  int
-	Right int
-	Nose  int
-}
-
 type SimConnectHandler struct {
 	simConnect          *simconnect.SimConnect
 	simEvents           map[string]*simEvent
@@ -99,9 +142,12 @@ type SimConnectHandler struct {
 	positionVarsID      simconnect.DWord
 	aircraftVarsID      simconnect.DWord
 	landingGearVarsID   simconnect.DWord
+	autopilotVarsID     simconnect.DWord
+	autopilotGroupID    simconnect.DWord // ap event group id
 	aircraft            AircraftDefinition
 	aircraftPosition    PlanePosition
 	aircraftLandingGear LandingGear
+	aircraftAutopilot   Autopilot
 }
 
 type commRadio struct {
@@ -133,50 +179,24 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	fs := &SimConnectHandler{simEvents: make(map[string]*simEvent)}
 	fs.simConnect = simConnect
 
-	// Sim variables - A variables
-	// These are flight simulator variables and you can retrieve and (in some cases) set them using the SimConnect API.
-	// In contrast, L variables are custom to a specific addon and can only be retrieved/set via a wasm module.
-	//
-	// see: https://docs.flightsimulator.com/html/Programming_Tools/SimVars/Simulation_Variables.htm
-	positionVars := []*simVar{
-		{Name: "AIRSPEED INDICATED", Unit: "knot", DataType: simconnect.DataTypeFloat64},
-		{Name: "INDICATED ALTITUDE", Unit: "feet", DataType: simconnect.DataTypeFloat64},
-		{Name: "PLANE ALTITUDE", Unit: "feet", DataType: simconnect.DataTypeFloat64},
-		{Name: "PLANE ALT ABOVE GROUND", Unit: "feet", DataType: simconnect.DataTypeFloat64},
-		{Name: "GROUND VELOCITY", Unit: "feet", DataType: simconnect.DataTypeFloat64},
-		{Name: "PLANE LATITUDE", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
-		{Name: "PLANE LONGITUDE", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
-		{Name: "HEADING INDICATOR", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
-		{Name: "PLANE HEADING DEGREES MAGNETIC", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
-		{Name: "PLANE HEADING DEGREES TRUE", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
-		{Name: "MAGNETIC COMPASS", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
-		{Name: "PLANE HEADING DEGREES GYRO", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
-	}
 	fs.positionVarsID = simconnect.NewDefineID()
 	for _, e := range positionVars {
 		simConnect.AddToDataDefinition(fs.positionVarsID, e.Name, e.Unit, e.DataType)
 	}
 
-	aircraftVars := []*simVar{
-		{Name: "NUMBER OF ENGINES", Unit: "number", DataType: simconnect.DataTypeFloat64},
-		{Name: "ENGINE TYPE", Unit: "number", DataType: simconnect.DataTypeFloat64},
-		{Name: "CARB HEAT AVAILABLE", Unit: "bool", DataType: simconnect.DataTypeFloat64},
-		{Name: "NEW FUEL SYSTEM", Unit: "bool", DataType: simconnect.DataTypeFloat64},
-		{Name: "TITLE", Unit: "", DataType: simconnect.DataTypeString256},
-	}
 	fs.aircraftVarsID = simconnect.NewDefineID()
 	for _, e := range aircraftVars {
 		simConnect.AddToDataDefinition(fs.aircraftVarsID, e.Name, e.Unit, e.DataType)
 	}
 
-	landingGearVars := []*simVar{
-		{Name: "GEAR POSITION:0", Unit: "number", DataType: simconnect.DataTypeFloat64}, // Center gear : 0
-		{Name: "GEAR POSITION:1", Unit: "number", DataType: simconnect.DataTypeFloat64}, // Left gear : 1
-		{Name: "GEAR POSITION:2", Unit: "number", DataType: simconnect.DataTypeFloat64}, // Right gear : 2
-	}
 	fs.landingGearVarsID = simconnect.NewDefineID()
 	for _, e := range landingGearVars {
 		simConnect.AddToDataDefinition(fs.landingGearVarsID, e.Name, e.Unit, e.DataType)
+	}
+
+	fs.autopilotVarsID = simconnect.NewDefineID()
+	for _, e := range autopilotVars {
+		simConnect.AddToDataDefinition(fs.autopilotVarsID, e.Name, e.Unit, e.DataType)
 	}
 
 	// Events - K variables
@@ -256,19 +276,6 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "COM2_RADIO_WHOLE_INC", DefineID: simconnect.NewEventID()},
 		{Name: "COM2_RADIO_SWAP", DefineID: simconnect.NewEventID()},
 	}
-	apEvents := []*simEvent{
-		{Name: "AP_ALT_HOLD", DefineID: simconnect.NewEventID()}, // toggle
-		{Name: "AP_HDG_HOLD", DefineID: simconnect.NewEventID()}, // toggle
-		{Name: "AP_MASTER", DefineID: simconnect.NewEventID()},   // toggle
-		{Name: "TOGGLE_FLIGHT_DIRECTOR", DefineID: simconnect.NewEventID()},
-		{Name: "AP_VS_HOLD", DefineID: simconnect.NewEventID()}, // toggle
-		{Name: "AP_VS_VAR_DEC", DefineID: simconnect.NewEventID()},
-		{Name: "AP_VS_VAR_INC", DefineID: simconnect.NewEventID()},
-		{Name: "AP_NAV1_HOLD", DefineID: simconnect.NewEventID()}, // toggle
-		{Name: "AP_APR_HOLD", DefineID: simconnect.NewEventID()},  // toggle
-		{Name: "AP_ALT_VAR_DEC", DefineID: simconnect.NewEventID()},
-		{Name: "AP_ALT_VAR_INC", DefineID: simconnect.NewEventID()},
-	}
 	miscEvents := []*simEvent{
 		{Name: "COM_RADIO", DefineID: simconnect.NewEventID()},
 		{Name: "SELECT_1", DefineID: simconnect.NewEventID()},
@@ -285,7 +292,6 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	events = append(events, instrumentEvents...)
 	events = append(events, radioEvents...)
 	events = append(events, miscEvents...)
-	events = append(events, apEvents...)
 	for _, e := range events {
 		simEvents[e.Name] = e
 		simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
@@ -295,6 +301,29 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	notificationGroup := simconnect.NewDefineID()
 	for _, e := range events {
 		simConnect.AddClientEventToNotificationGroup(notificationGroup, e.DefineID, false)
+	}
+	simConnect.SetNotificationGroupPriority(notificationGroup, simconnect.GroupPriorityHighest)
+
+	apEvents := []*simEvent{
+		{Name: "AP_ALT_HOLD", DefineID: simconnect.NewEventID()}, // toggle
+		{Name: "AP_HDG_HOLD", DefineID: simconnect.NewEventID()}, // toggle
+		{Name: "AP_MASTER", DefineID: simconnect.NewEventID()},   // toggle
+		{Name: "TOGGLE_FLIGHT_DIRECTOR", DefineID: simconnect.NewEventID()},
+		{Name: "AP_VS_HOLD", DefineID: simconnect.NewEventID()}, // toggle
+		{Name: "AP_VS_VAR_DEC", DefineID: simconnect.NewEventID()},
+		{Name: "AP_VS_VAR_INC", DefineID: simconnect.NewEventID()},
+		{Name: "AP_NAV1_HOLD", DefineID: simconnect.NewEventID()}, // toggle
+		{Name: "AP_APR_HOLD", DefineID: simconnect.NewEventID()},  // toggle
+		{Name: "AP_ALT_VAR_DEC", DefineID: simconnect.NewEventID()},
+		{Name: "AP_ALT_VAR_INC", DefineID: simconnect.NewEventID()},
+	}
+	for _, e := range apEvents {
+		simEvents[e.Name] = e
+		simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
+	}
+	fs.autopilotGroupID = simconnect.NewDefineID()
+	for _, e := range apEvents {
+		simConnect.AddClientEventToNotificationGroup(fs.autopilotGroupID, e.DefineID, false)
 	}
 	simConnect.SetNotificationGroupPriority(notificationGroup, simconnect.GroupPriorityHighest)
 
@@ -454,6 +483,14 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 
 	case simconnect.RecvIDEvent:
 		evt := *(*simconnect.RecvEvent)(ppData)
+
+		switch evt.GroupID {
+		case s.autopilotGroupID:
+			slog.Info("received autopilot event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
+			s.requestVarsByID(s.autopilotVarsID)
+			return nil, nil
+		}
+
 		e := s.getSimEventById(evt.EventID)
 		if e == nil {
 			slog.Error("received unknown event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
@@ -463,6 +500,8 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 		case "SimStart":
 			slog.Info("Flight started")
 			s.requestVarsByID(s.aircraftVarsID)
+			s.requestVarsByID(s.landingGearVarsID)
+			s.requestVarsByID(s.autopilotVarsID)
 			s.Running = true
 
 		case "SimStop":
@@ -471,6 +510,8 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 
 		case "Pause":
 			s.requestVarsByID(s.aircraftVarsID)
+			s.requestVarsByID(s.landingGearVarsID)
+			s.requestVarsByID(s.autopilotVarsID)
 			if evt.Data == 1 {
 				slog.Info("Flight paused")
 				s.Paused = true
@@ -480,6 +521,7 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 				s.Paused = false
 			}
 		case "GEAR_SET":
+			s.requestVarsByID(s.landingGearVarsID)
 			slog.Info("gear event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
 
 		default:
@@ -496,6 +538,16 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 			s.aircraftPosition.Heading = data.headingIndicator
 			s.aircraftPosition.Latitude = data.latitude
 			s.aircraftPosition.Longitude = data.longitude
+
+		case s.autopilotVarsID:
+			data := *(*simObjectAutopilot)(ppData) // override data
+			s.aircraftAutopilot.Master = (int(data.Master) == 1)
+			s.aircraftAutopilot.AltitudeHold = (int(data.AltitudeHold) == 1)
+			s.aircraftAutopilot.AttitudeHold = (int(data.AttitudeHold) == 1)
+			s.aircraftAutopilot.HeadingHold = (int(data.HeadingHold) == 1)
+			s.aircraftAutopilot.VsHold = (int(data.VsHold) == 1)
+			s.aircraftAutopilot.NavHold = (int(data.NavHold) == 1)
+			// slog.Info("updated autopilot", "autopilot", s.aircraftAutopilot)
 
 		case s.aircraftVarsID:
 			data := *(*simObjectAircraft)(ppData) // override data
@@ -536,9 +588,10 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 }
 
 func (s *SimConnectHandler) ListenAndServe() {
-	requestDataInterval := time.Millisecond * 1000
-	reqDataTicker := time.NewTicker(requestDataInterval)
-	defer reqDataTicker.Stop()
+	oneSecTicker := time.NewTicker(time.Second)
+	defer oneSecTicker.Stop()
+	sixSecTicker := time.NewTicker(time.Second * 6)
+	defer sixSecTicker.Stop()
 
 	// msg receive polling interval
 	// It is important to call GetNextDispatch sufficiently frequently
@@ -549,9 +602,12 @@ func (s *SimConnectHandler) ListenAndServe() {
 
 	for {
 		select {
-		case <-reqDataTicker.C:
+		case <-oneSecTicker.C:
 			s.requestVarsByID(s.positionVarsID)
 			s.requestVarsByID(s.landingGearVarsID)
+
+		case <-sixSecTicker.C:
+			s.requestVarsByID(s.autopilotVarsID)
 
 		case <-recvDataTicker.C:
 			for {

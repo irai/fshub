@@ -6,10 +6,7 @@ import (
 
 // FS2020 implements the FlightSimulatorInterface for Microsoft Flight Simulator 2020 using SimConnect.
 type FS2020 struct {
-	handler          *SimConnectHandler
-	autoPilotOn      bool
-	apHeadingHoldOn  bool
-	apAltitudeHoldOn bool
+	handler *SimConnectHandler
 }
 
 var _ FlightSimulatorInterface = &FS2020{}
@@ -337,40 +334,34 @@ func (h *FS2020) ElevatorTrimDown() error {
 }
 
 func (h *FS2020) FSAutoPilotOn() error {
-	if h.autoPilotOn {
+	if h.handler.aircraftAutopilot.Master {
 		return h.FSAutoPilotOff()
 	}
-	h.autoPilotOn = true
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_MASTER"], 0)
 }
 func (h *FS2020) FSAutoPilotOff() error {
-	h.autoPilotOn = false
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_MASTER"], 0)
 }
 
 func (h *FS2020) FSAPHeadingHoldOn() error {
-	if h.apHeadingHoldOn {
+	if h.handler.aircraftAutopilot.HeadingHold {
 		return h.FSAPHeadingHoldOff()
 	}
-	h.apHeadingHoldOn = true
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_HDG_HOLD"], 0)
 }
 
 func (h *FS2020) FSAPHeadingHoldOff() error {
-	h.apHeadingHoldOn = false
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_HDG_HOLD"], 0)
 }
 
 func (h *FS2020) FSAPAltitudeHoldOn() error {
-	if h.apAltitudeHoldOn {
+	if h.handler.aircraftAutopilot.AltitudeHold {
 		return h.FSAPAltitudeHoldOff()
 	}
-	h.apAltitudeHoldOn = true
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_HOLD"], 0)
 }
 
 func (h *FS2020) FSAPAltitudeHoldOff() error {
-	h.apAltitudeHoldOn = false
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_HOLD"], 0)
 }
 
