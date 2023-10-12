@@ -114,6 +114,24 @@ type simObjectAutopilot struct {
 	NavHold      float64
 }
 
+var engine1Vars = []*simVar{
+	{Name: "GENERAL ENG FUEL PUMP ON:1", Unit: "bool", DataType: simconnect.DataTypeFloat64},
+	{Name: "GENERAL ENG ANTI ICE POSITION:1", Unit: "bool", DataType: simconnect.DataTypeFloat64},
+	{Name: "GENERAL ENG FUEL VALVE:1", Unit: "bool", DataType: simconnect.DataTypeFloat64},
+}
+
+type simObjectEngine struct {
+	simconnect.RecvSimObjectDataByType
+	fuelPump  float64
+	antiIce   float64
+	fuelValve float64
+}
+type Engine struct {
+	FuelPump  bool
+	AntiIce   bool
+	FuelValve bool
+}
+
 // cstringToString converts a null terminated C string to a go string
 func cstringToString(cstr []byte) string {
 	b, _, _ := bytes.Cut(cstr, []byte{0x00})
@@ -143,11 +161,20 @@ type SimConnectHandler struct {
 	aircraftVarsID      simconnect.DWord
 	landingGearVarsID   simconnect.DWord
 	autopilotVarsID     simconnect.DWord
+	engine1VarsID       simconnect.DWord
+	engine2VarsID       simconnect.DWord
+	engine3VarsID       simconnect.DWord
+	engine4VarsID       simconnect.DWord
 	autopilotGroupID    simconnect.DWord // ap event group id
+	fuelGroupID         simconnect.DWord // fuel event group id
 	aircraft            AircraftDefinition
 	aircraftPosition    PlanePosition
 	aircraftLandingGear LandingGear
 	aircraftAutopilot   Autopilot
+	aircraftEngine1     Engine
+	aircraftEngine2     Engine
+	aircraftEngine3     Engine
+	aircraftEngine4     Engine
 }
 
 type commRadio struct {
@@ -199,6 +226,11 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		simConnect.AddToDataDefinition(fs.autopilotVarsID, e.Name, e.Unit, e.DataType)
 	}
 
+	fs.engine1VarsID = simconnect.NewDefineID()
+	for _, e := range engine1Vars {
+		simConnect.AddToDataDefinition(fs.engine1VarsID, e.Name, e.Unit, e.DataType)
+	}
+
 	// Events - K variables
 	// These are events used to trigger actions within the simulator. They are not variables in the traditional sense.
 	//
@@ -245,18 +277,6 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "GEAR_SET", DefineID: simconnect.NewEventID()},
 		{Name: "PARKING_BRAKE_SET", DefineID: simconnect.NewEventID()},
 	}
-	fuelEvents := []*simEvent{
-		{Name: "FUEL_SELECTOR_ALL", DefineID: simconnect.NewEventID()},
-		{Name: "FUEL_SELECTOR_LEFT", DefineID: simconnect.NewEventID()},
-		{Name: "FUEL_SELECTOR_RIGHT", DefineID: simconnect.NewEventID()},
-		{Name: "FUEL_SELECTOR_OFF", DefineID: simconnect.NewEventID()},
-		{Name: "FUEL_PUMP", DefineID: simconnect.NewEventID()}, // legacy event but still used
-		{Name: "SHUTOFF_VALVE_TOGGLE", DefineID: simconnect.NewEventID()},
-		{Name: "SHUTOFF_VALVE_ON", DefineID: simconnect.NewEventID()},
-		{Name: "SHUTOFF_VALVE_OFF", DefineID: simconnect.NewEventID()},
-		{Name: "FUELSYSTEM_PUMP_ON", DefineID: simconnect.NewEventID()},
-		{Name: "FUELSYSTEM_PUMP_OFF", DefineID: simconnect.NewEventID()},
-	}
 	instrumentEvents := []*simEvent{
 		{Name: "HEADING_BUG_DEC", DefineID: simconnect.NewEventID()},
 		{Name: "HEADING_BUG_INC", DefineID: simconnect.NewEventID()},
@@ -288,7 +308,6 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	events = append(events, lightEvents...)
 	events = append(events, engineEvents...)
 	events = append(events, flightControlEvents...)
-	events = append(events, fuelEvents...)
 	events = append(events, instrumentEvents...)
 	events = append(events, radioEvents...)
 	events = append(events, miscEvents...)
@@ -317,15 +336,33 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "AP_ALT_VAR_DEC", DefineID: simconnect.NewEventID()},
 		{Name: "AP_ALT_VAR_INC", DefineID: simconnect.NewEventID()},
 	}
+	fs.autopilotGroupID = simconnect.NewDefineID()
 	for _, e := range apEvents {
 		simEvents[e.Name] = e
 		simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
-	}
-	fs.autopilotGroupID = simconnect.NewDefineID()
-	for _, e := range apEvents {
 		simConnect.AddClientEventToNotificationGroup(fs.autopilotGroupID, e.DefineID, false)
 	}
-	simConnect.SetNotificationGroupPriority(notificationGroup, simconnect.GroupPriorityHighest)
+	simConnect.SetNotificationGroupPriority(fs.autopilotGroupID, simconnect.GroupPriorityHighest)
+
+	fuelEvents := []*simEvent{
+		{Name: "FUEL_SELECTOR_ALL", DefineID: simconnect.NewEventID()},
+		{Name: "FUEL_SELECTOR_LEFT", DefineID: simconnect.NewEventID()},
+		{Name: "FUEL_SELECTOR_RIGHT", DefineID: simconnect.NewEventID()},
+		{Name: "FUEL_SELECTOR_OFF", DefineID: simconnect.NewEventID()},
+		{Name: "FUEL_PUMP", DefineID: simconnect.NewEventID()}, // legacy event but still used
+		{Name: "SHUTOFF_VALVE_TOGGLE", DefineID: simconnect.NewEventID()},
+		{Name: "SHUTOFF_VALVE_ON", DefineID: simconnect.NewEventID()},
+		{Name: "SHUTOFF_VALVE_OFF", DefineID: simconnect.NewEventID()},
+		{Name: "FUELSYSTEM_PUMP_ON", DefineID: simconnect.NewEventID()},
+		{Name: "FUELSYSTEM_PUMP_OFF", DefineID: simconnect.NewEventID()},
+	}
+	fs.fuelGroupID = simconnect.NewDefineID()
+	for _, e := range fuelEvents {
+		simEvents[e.Name] = e
+		simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
+		simConnect.AddClientEventToNotificationGroup(fs.fuelGroupID, e.DefineID, false)
+	}
+	simConnect.SetNotificationGroupPriority(fs.fuelGroupID, simconnect.GroupPriorityHighest)
 
 	simulationEvents := []*simEvent{
 		{Name: "SimStart", DefineID: simconnect.NewEventID()},
@@ -486,8 +523,13 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 
 		switch evt.GroupID {
 		case s.autopilotGroupID:
-			slog.Info("received autopilot event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
+			slog.Debug("received autopilot event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
 			s.requestVarsByID(s.autopilotVarsID)
+			return nil, nil
+
+		case s.fuelGroupID:
+			slog.Debug("received fuel event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
+			s.requestVarsByID(s.engine1VarsID)
 			return nil, nil
 		}
 
@@ -538,6 +580,25 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 			s.aircraftPosition.Heading = data.headingIndicator
 			s.aircraftPosition.Latitude = data.latitude
 			s.aircraftPosition.Longitude = data.longitude
+
+		case s.engine1VarsID:
+			data := *(*simObjectEngine)(ppData) // override data
+			var notify bool
+			if b := (int(data.fuelPump) == 1); s.aircraftEngine1.FuelPump != b {
+				s.aircraftEngine1.FuelPump = b
+				notify = true
+			}
+			if b := (int(data.antiIce) == 1); s.aircraftEngine1.AntiIce != b {
+				s.aircraftEngine1.AntiIce = b
+				notify = true
+			}
+			if b := (int(data.fuelValve) == 1); s.aircraftEngine1.FuelValve != b {
+				s.aircraftEngine1.FuelValve = b
+				notify = true
+			}
+			if notify {
+				slog.Info("updated engine1", "engine", s.aircraftEngine1)
+			}
 
 		case s.autopilotVarsID:
 			data := *(*simObjectAutopilot)(ppData) // override data
@@ -609,6 +670,7 @@ func (s *SimConnectHandler) ListenAndServe() {
 
 		case <-sixSecTicker.C:
 			s.requestVarsByID(s.autopilotVarsID)
+			s.requestVarsByID(s.engine1VarsID)
 
 		case <-recvDataTicker.C:
 			for {

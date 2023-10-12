@@ -233,7 +233,10 @@ func (h *FS2020) FSFuelPumpOn() error {
 
 	// toggle - used in simple aircraft
 	// cessna 182, diamond da40
-	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 0)
+	if !h.handler.aircraftEngine1.FuelPump {
+		return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 0)
+	}
+	return nil
 
 }
 
@@ -242,7 +245,10 @@ func (h *FS2020) FSFuelPumpOff() error {
 		return h.handler.TransmitClientEvent(h.handler.simEvents["FUELSYSTEM_PUMP_OFF"], 1) // FUEL_SYSTEM - P28A fuel pump
 	}
 
-	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 0) // toggle - legacy FUEL cessna 182 fueld pump
+	if h.handler.aircraftEngine1.FuelPump {
+		return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 0) // toggle - legacy FUEL cessna 182 fueld pump
+	}
+	return nil
 }
 
 func (h *FS2020) MasterBatteryOn() error {
