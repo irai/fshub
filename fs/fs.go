@@ -33,11 +33,12 @@ type Calls interface {
 }
 
 type AircraftDefinition struct {
-	Title             string
-	EngineType        int
-	NumberofEngines   int
-	CarbHeatAvailable bool
-	NewFuelSystem     bool
+	Title              string
+	EngineType         int
+	NumberofEngines    int
+	CarbHeatAvailable  bool
+	NewFuelSystem      bool
+	AutopilotAvailable bool
 }
 
 type LandingGear struct {

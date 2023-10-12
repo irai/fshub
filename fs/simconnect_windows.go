@@ -556,6 +556,7 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 			s.aircraft.EngineType = int(data.EngineType)
 			s.aircraft.CarbHeatAvailable = (int(data.CarbHeatAvailable) == 1)
 			s.aircraft.NewFuelSystem = (int(data.NewFuelSystem) == 1)
+			s.aircraft.AutopilotAvailable = (int(data.AutopilotAvailable) == 1)
 			slog.Info("updated aircraft", "aircraft", s.aircraft)
 
 		case s.landingGearVarsID:
