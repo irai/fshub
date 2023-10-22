@@ -1,4 +1,4 @@
-// Package panel implements a simple protocol to communicate with a flight simulator panel. The protocol is focused on handling
+// Package panel implements a simple panel protocol to communicate with a flight simulator panel. The protocol is focused on handling
 // panel inputs such as switches, pots and rotaries.
 // The protocol is based on a simple CSV message format and each message is terminated with a new line character.
 // The first field in a message is always the message identifier.
@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"strconv"
 	"strings"
 	"time"
@@ -17,7 +18,6 @@ import (
 	"log/slog"
 
 	"github.com/irai/fshub/fs"
-	"go.bug.st/serial/enumerator"
 )
 
 const ON = 0
@@ -64,59 +64,65 @@ type Panel struct {
 	Name     string
 	Flags    byte
 	fs       fs.FlightSimulatorInterface
-	Comm     *Serial
+	PortName string
+	Comm     Transport
 	Switches []Switch
 	Pots     []Potentiometer
 	Rotaries []Rotary
+	err      error
 }
 
 type port struct {
 	name  string
-	comm  *Serial
-	retry time.Time
 	panel *Panel
+	retry time.Time
 }
 
 var serialPorts map[string]port = make(map[string]port)
 
+var ln net.Listener
+
 func Accept(fs2020Handler fs.FlightSimulatorInterface) (*Panel, error) {
-	for {
-		ports, err := enumerator.GetDetailedPortsList()
+
+	// defer ln.Close()
+
+	c := make(chan *Panel, 16)
+	go func() {
+		panel, err := AcceptSerial(fs2020Handler)
 		if err != nil {
-			return nil, err
+			slog.Error("fail to accept serial", "error", err)
+			c <- nil
+			return
+		}
+		c <- panel
+	}()
+
+	go func() {
+		if ln == nil {
+			var err error
+			ln, err = net.Listen("tcp", ":8080")
+			if err != nil {
+				slog.Info("fail to listen TCP port", "error", err)
+				return // terminate go routine
+			}
 		}
 
-		for _, p := range ports {
-			if e, found := serialPorts[p.Name]; found && e.retry.After(time.Now()) {
-				continue
-			}
-
-			if !p.IsUSB {
-				continue
-			}
-
-			slog.Debug("opening serial port", slog.String("port", p.Name), slog.Any("detais", p))
-			comm, err := OpenSerialPort(p.Name)
-			if err != nil {
-				slog.Error("fail to open serial interface", slog.String("port", p.Name), slog.String("error", err.Error()))
-				serialPorts[p.Name] = port{name: p.Name, retry: time.Now().Add(time.Second * 30), panel: nil}
-				continue
-			}
-			slog.Debug("identifying serial port", slog.String("port", p.Name))
-			panel, err := identify(fs2020Handler, comm)
-			if err != nil {
-				slog.Error("fail to get panel identifier", "port", p.Name, "error", err)
-				comm.Close()
-				serialPorts[p.Name] = port{name: p.Name, retry: time.Now().Add(time.Second * 30), panel: nil}
-				continue
-			}
-
-			// update comm
-			serialPorts[panel.Comm.Name] = port{name: comm.Name, comm: comm, retry: time.Now().Add(time.Hour * 24 * 365), panel: panel}
-			return panel, nil
+		panel, err := AcceptTCP(fs2020Handler, ln)
+		if err != nil {
+			slog.Error("fail to accept serial", "error", err)
+			c <- nil
+			return
 		}
-		time.Sleep(time.Second * 5)
+		c <- panel
+	}()
+
+	panel := <-c
+	if panel == nil {
+		return nil, fmt.Errorf("fail to accept serial: %w", ErrInvPanel)
 	}
+
+	serialPorts[panel.PortName] = port{name: panel.PortName, retry: time.Now().Add(time.Hour * 24 * 365), panel: panel}
+	return panel, nil
 }
 
 func Shutdown() {
@@ -128,7 +134,7 @@ func Shutdown() {
 }
 
 func (h *Panel) Close() error {
-	delete(serialPorts, h.Comm.Name)
+	delete(serialPorts, h.PortName)
 	h.Comm.Close()
 	return nil
 }
@@ -186,11 +192,11 @@ func (h *Panel) ProcessRotary(msg []string) error {
 	return ErrPinNotMapped
 }
 
-func identify(h fs.FlightSimulatorInterface, comm *Serial) (panel *Panel, err error) {
+func identify(h fs.FlightSimulatorInterface, comm Transport) (panel *Panel, err error) {
 	var buffer [1024]byte
 	for i := 0; i < 32; i++ {
 		comm.Write([]byte("panel"))
-		comm.P.SetReadTimeout(time.Second * 1)
+		comm.SetReadtimeout(time.Second * 1)
 		n, err := comm.Read(buffer[:])
 		if err != nil {
 			return panel, err
@@ -206,10 +212,10 @@ func identify(h fs.FlightSimulatorInterface, comm *Serial) (panel *Panel, err er
 			return nil, ErrMsgInvalid
 		}
 		if records[0] != "panel" {
-			slog.Error("panel id invalid", "port", comm.Name, "error", err)
+			slog.Error("panel id invalid identifier")
 			continue
 		}
-		comm.P.SetReadTimeout(-1)
+		comm.SetReadtimeout(-1)
 
 		panel = &Panel{Name: records[1], Comm: comm, fs: h}
 
@@ -225,7 +231,7 @@ func (panel *Panel) ReadMsg() (fields []string, err error) {
 	n, err := panel.Comm.Read(msg[:])
 	if err != nil {
 		if errors.Is(err, io.EOF) { // usb disconnected
-			slog.Info("usb disconnected", slog.String("panel", panel.Name), slog.String("port", panel.Comm.Name))
+			slog.Info("usb disconnected", slog.String("panel", panel.Name), slog.String("port", panel.PortName))
 			return nil, err
 		}
 		return nil, err

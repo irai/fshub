@@ -19,9 +19,9 @@ type debugPort struct {
 	port io.ReadWriter
 }
 
-func DebugSerialPort() *Serial {
+func DebugSerialPort() *SerialTransport {
 	p := &debugPort{port: bytes.NewBuffer(nil)}
-	h := Serial{Name: "debug serial", buffer: make([]byte, 0, 1024)}
+	h := SerialTransport{Name: "debug serial", buffer: make([]byte, 0, 1024)}
 	h.reader = bufio.NewReader(p.port)
 	return &h
 }

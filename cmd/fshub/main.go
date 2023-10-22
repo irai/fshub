@@ -181,7 +181,7 @@ func processPanels() {
 				pnl.Pots = FlapsPanel.Pots
 
 			default:
-				slog.Info("invalid panel", "panel", pnl.Name, "port", pnl.Comm.Name)
+				slog.Info("invalid panel", "panel", pnl.Name, "port", pnl.PortName)
 				return
 			}
 			pnl.WriteMsg([]string{"panel"})
@@ -214,17 +214,17 @@ func processPanels() {
 					}
 
 				case "panel":
-					slog.Info("panel connected", slog.String("panel", pnl.Name), slog.String("port", pnl.Comm.Name),
+					slog.Info("panel connected", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName),
 						slog.String("protocol", msg[2]),
 						slog.String("version", msg[3]))
 
 				case "notification": // panel want to be notified of events
 					if len(msg) < 2 {
-						slog.Error("invalid notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.Comm.Name), slog.Any("msg", msg))
+						slog.Error("invalid notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))
 						continue
 					}
 
-					slog.Debug("notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.Comm.Name), slog.Any("msg", msg))
+					slog.Debug("notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))
 					switch msg[1] {
 					case "LANDING_GEAR":
 						fsHandler.RegisterNotification(pnl.Name, "LANDING_GEAR", func(pnl *panel.Panel) func() error {
@@ -256,14 +256,14 @@ func processPanels() {
 						defer fsHandler.RegisterNotification(pnl.Name, "LANDING_GEAR", nil) // clear handler on exit
 
 					default:
-						slog.Error("unknown notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.Comm.Name), slog.Any("msg", msg))
+						slog.Error("unknown notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))
 					}
 
 				default:
 					slog.Error("unexpected msg type", slog.Any("msg", msg))
 				}
 			}
-			slog.Info("panel disconnected", "name", pnl.Name, "port", pnl.Comm.Name)
+			slog.Info("panel disconnected", "name", pnl.Name, "port", pnl.PortName)
 		}(p)
 	}
 }
