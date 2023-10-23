@@ -35,7 +35,7 @@ func AcceptTCP(fs2020Handler fs.FlightSimulatorInterface, ln net.Listener) (pane
 	return panel, nil
 }
 
-func Connect(address string) (m *TCPTransport, err error) {
+func OpenTCP(address string) (m *TCPTransport, err error) {
 	m = &TCPTransport{Address: address}
 	m.Conn, err = net.Dial("tcp", m.Address)
 	if err != nil {

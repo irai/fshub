@@ -24,7 +24,8 @@ type Transport interface {
 type SerialTransport struct {
 	Name    string
 	Flags   byte
-	P       serial.Port
+	P       io.ReadWriteCloser // interface so we can test
+	_p      serial.Port
 	buffer  []byte
 	dataLen int
 	state   int
@@ -72,12 +73,11 @@ func AcceptSerial(fs2020Handler fs.FlightSimulatorInterface) (*Panel, error) {
 	}
 }
 func (c *SerialTransport) SetReadtimeout(d time.Duration) {
-	c.P.SetReadTimeout(d)
+	c._p.SetReadTimeout(d)
 }
 
 func OpenSerialPort(name string) (comm *SerialTransport, err error) {
-	comm = &SerialTransport{Name: name, buffer: make([]byte, 0, 1024)}
-
+	var conn serial.Port
 	config := &serial.Mode{
 		// BaudRate: 115200, // ignored when using usb
 		DataBits: 8,
@@ -87,7 +87,7 @@ func OpenSerialPort(name string) (comm *SerialTransport, err error) {
 	// sometimes serial.Open hangs forever on windows, so we use a timeout
 	c := make(chan bool)
 	go func() {
-		comm.P, err = serial.Open(name, config)
+		conn, err = serial.Open(name, config)
 		c <- true
 	}()
 	r := time.After(time.Second * 5)
@@ -100,6 +100,9 @@ func OpenSerialPort(name string) (comm *SerialTransport, err error) {
 		return nil, errors.New("timeout")
 	}
 
+	comm = &SerialTransport{Name: name, buffer: make([]byte, 0, 1024)}
+	comm._p = conn
+	comm.P = conn
 	comm.reader = bufio.NewReader(comm.P)
 	return comm, nil
 }
@@ -109,7 +112,7 @@ func (c *SerialTransport) Write(b []byte) (n int, err error) {
 		slog.Error("serial write error", "port", c.Name, "error", err)
 		return n, err
 	}
-	if b[len(b)-1] != '\n' {
+	if len(b) > 1 && b[len(b)-1] != '\n' {
 		c.P.Write([]byte("\n"))
 	}
 	return n, nil
@@ -123,8 +126,11 @@ func (h *SerialTransport) Read(b []byte) (n int, err error) {
 
 	// Trim any leading/trailing whitespace or newline characters.
 	message = strings.TrimSpace(message)
+	if len(message) > len(b) {
+		err = errors.New("message too long")
+	}
 	n = copy(b, []byte(message))
-	return n, nil
+	return n, err
 }
 
 func (c *SerialTransport) Close() error {
