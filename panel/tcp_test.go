@@ -9,7 +9,7 @@ import (
 func testTCPTransport() *TCPTransport {
 	comm := &TCPTransport{}
 	comm._p = nil
-	comm.P = &debugPort{port: bytes.NewBuffer(nil)}
+	comm.P = &testPort{port: bytes.NewBuffer(nil)}
 	comm.reader = bufio.NewReader(comm.P)
 	return comm
 }

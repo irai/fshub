@@ -16,21 +16,21 @@ func bigArray(n int) []byte {
 	return a
 }
 
-type debugPort struct {
+type testPort struct {
 	port io.ReadWriter
 }
 
-func (c *debugPort) SetReadtimeout(d time.Duration)   {}
-func (h *debugPort) Write(b []byte) (int, error)      { return h.port.Write(b) }
-func (h *debugPort) Read(b []byte) (n int, err error) { return h.port.Read(b) }
-func (h *debugPort) Close() error                     { return nil }
+func (c *testPort) SetReadtimeout(d time.Duration)   {}
+func (h *testPort) Write(b []byte) (int, error)      { return h.port.Write(b) }
+func (h *testPort) Read(b []byte) (n int, err error) { return h.port.Read(b) }
+func (h *testPort) Close() error                     { return nil }
 
-var _ Transport = (*debugPort)(nil)
+var _ Transport = (*testPort)(nil)
 
 func testSerialTransport() *SerialTransport {
 	comm := &SerialTransport{Name: "test", buffer: make([]byte, 0, 1024)}
 	comm._p = nil
-	comm.P = &debugPort{port: bytes.NewBuffer(nil)}
+	comm.P = &testPort{port: bytes.NewBuffer(nil)}
 	comm.reader = bufio.NewReader(comm.P)
 	return comm
 }
