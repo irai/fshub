@@ -14,6 +14,8 @@ import (
 )
 
 var ErrMsgInvalid error = errors.New("message invalid")
+var ErrTooLong error = errors.New("message too long")
+var ErrTimeout error = errors.New("timeout")
 
 type Transport interface {
 	io.ReadWriteCloser
@@ -97,7 +99,7 @@ func OpenSerialPort(name string) (comm *SerialTransport, err error) {
 			return nil, err
 		}
 	case <-r:
-		return nil, errors.New("timeout")
+		return nil, ErrTimeout
 	}
 
 	comm = &SerialTransport{Name: name, buffer: make([]byte, 0, 1024)}
@@ -127,7 +129,7 @@ func (h *SerialTransport) Read(b []byte) (n int, err error) {
 	// Trim any leading/trailing whitespace or newline characters.
 	message = strings.TrimSpace(message)
 	if len(message) > len(b) {
-		err = errors.New("message too long")
+		err = ErrTooLong
 	}
 	n = copy(b, []byte(message))
 	return n, err
