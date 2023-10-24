@@ -16,6 +16,7 @@ import (
 )
 
 var SingleThrottleQuadrantPanel panel.Panel = panel.Panel{
+	Name: "single.throttle.quadrant",
 	Pots: []panel.Potentiometer{
 		{Pin: 26, Name: "throttle", Max: fs.FSSetThrottleFull, Min: fs.FSSetThrottleCut, Set: fs.FSSetThrotle, Step: panel.PotStandardResolution},
 		{Pin: 27, Name: "mixture", Max: fs.FSSetMixtureRich, Min: fs.FSSetMixtureLean, Set: fs.FSSetMixture, Step: panel.PotStandardResolution},
@@ -29,6 +30,7 @@ var SingleThrottleQuadrantPanel panel.Panel = panel.Panel{
 }
 
 var LandingGearPanel panel.Panel = panel.Panel{
+	Name: "landing.gear.panel",
 	Pots: []panel.Potentiometer{},
 	Switches: []panel.Switch{
 		{Pin: 8, Name: "landing gear", Value: 0, On: fs.FSGearUp, Off: fs.FSGearDown},
@@ -37,6 +39,7 @@ var LandingGearPanel panel.Panel = panel.Panel{
 }
 
 var G1000Panel panel.Panel = panel.Panel{
+	Name: "G1000Panel",
 	Switches: []panel.Switch{
 		{Pin: 1, Name: "com 1/2 toggle", Value: 0, On: fs.FSCom1Com2Toggle, Off: fs.NoAction},
 		{Pin: 11, Name: "heading bug", Value: 0, On: fs.FSSetHeadingBug, Off: fs.FSSetHeadingBug},
@@ -64,6 +67,7 @@ var G1000Panel panel.Panel = panel.Panel{
 }
 
 var FlapsPanel = panel.Panel{
+	Name: "FlapsPanel",
 	Pots: []panel.Potentiometer{},
 	Switches: []panel.Switch{
 		{Pin: 2, Name: "mags off", Value: 0, On: fs.FSMagsOff, Off: fs.NoAction},
@@ -85,6 +89,7 @@ var FlapsPanel = panel.Panel{
 }
 
 var LightsPanel = panel.Panel{
+	Name: "LightsPanel",
 	Pots: []panel.Potentiometer{
 		{Pin: 57, Name: "throttle", Max: fs.FSSetThrottleFull, Min: fs.FSSetThrottleCut, Set: fs.FSSetThrotle, Step: 1},
 		{Pin: 58, Name: "mixture", Max: fs.FSSetMixtureRich, Min: fs.FSSetMixtureLean, Set: fs.FSSetMixture, Step: 1},
@@ -108,6 +113,25 @@ var LightsPanel = panel.Panel{
 	Rotaries: []panel.Rotary{
 		{Pin: 6, Name: "elevator trim", Value: 0, Decrement: fs.FSElevatorTrimUp, Increment: fs.ElevatorTrimDown}, // wired the wrong way around?
 	},
+}
+
+var TestPanel = panel.Panel{
+	Name: "TestPanel",
+	Pots: []panel.Potentiometer{},
+	Switches: []panel.Switch{
+		{Pin: 1, Name: "flaps retract", Value: 0, On: fs.FSFlapsRetract, Off: fs.NoAction},
+		{Pin: 2, Name: "flaps full", Value: 0, On: fs.FSFlapsFull, Off: fs.NoAction},
+	},
+	Rotaries: []panel.Rotary{},
+}
+
+var panels = []panel.Panel{
+	G1000Panel,
+	FlapsPanel,
+	SingleThrottleQuadrantPanel,
+	LandingGearPanel,
+	LightsPanel,
+	TestPanel,
 }
 
 func broadcastPlanePos() {
@@ -152,35 +176,17 @@ func processPanels() {
 		go func(pnl *panel.Panel) {
 			defer pnl.Close()
 
-			// slog.Info("panel connected", "name", pnl.Name, "port", pnl.Comm.Name)
+			// slog.Info("panel connected", "name", pnl.Name, "port", pnl.PortName)
 
-			switch pnl.Name {
-			case "G1000Panel":
-				pnl.Pots = G1000Panel.Pots
-				pnl.Rotaries = G1000Panel.Rotaries
-				pnl.Switches = G1000Panel.Switches
-
-			case "FlapsPanel":
-				pnl.Switches = FlapsPanel.Switches
-				pnl.Rotaries = FlapsPanel.Rotaries
-				pnl.Pots = FlapsPanel.Pots
-
-			case "single.throttle.quadrant":
-				pnl.Pots = SingleThrottleQuadrantPanel.Pots
-				pnl.Rotaries = SingleThrottleQuadrantPanel.Rotaries
-				pnl.Switches = SingleThrottleQuadrantPanel.Switches
-
-			case "landing.gear.panel":
-				pnl.Pots = LandingGearPanel.Pots
-				pnl.Rotaries = LandingGearPanel.Rotaries
-				pnl.Switches = LandingGearPanel.Switches
-
-			case "LightsPanel":
-				pnl.Switches = LightsPanel.Switches
-				pnl.Rotaries = LightsPanel.Rotaries
-				pnl.Pots = FlapsPanel.Pots
-
-			default:
+			for _, p := range panels {
+				if p.Name == pnl.Name {
+					pnl.Pots = p.Pots
+					pnl.Rotaries = p.Rotaries
+					pnl.Switches = p.Switches
+					break
+				}
+			}
+			if pnl.Switches == nil {
 				slog.Info("invalid panel", "panel", pnl.Name, "port", pnl.PortName)
 				return
 			}
@@ -214,6 +220,10 @@ func processPanels() {
 					}
 
 				case "panel":
+					if len(msg) < 4 {
+						slog.Error("invalid panel request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))
+						break
+					}
 					slog.Info("panel connected", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName),
 						slog.String("protocol", msg[2]),
 						slog.String("version", msg[3]))
