@@ -80,7 +80,7 @@ func main() {
 		switch choice {
 		case "1":
 			fmt.Println("You selected Option 1.")
-			writeMsg(conn, []string{"switch", "1", "1", "0"})
+			writeMsg(conn, []string{"switch", "1", "0", "0"})
 		case "2":
 			fmt.Println("You selected Option 2.")
 			writeMsg(conn, []string{"switch", "10", "1", "0"})
