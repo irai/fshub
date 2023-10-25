@@ -33,12 +33,13 @@ type Calls interface {
 }
 
 type AircraftDefinition struct {
-	Title              string
-	EngineType         int
-	NumberofEngines    int
-	CarbHeatAvailable  bool
-	NewFuelSystem      bool
-	AutopilotAvailable bool
+	Title               string
+	EngineType          int
+	NumberofEngines     int
+	CarbHeatAvailable   bool
+	NewFuelSystem       bool
+	AutopilotAvailable  bool
+	NumberFlapPositions int
 }
 
 type LandingGear struct {
@@ -167,6 +168,8 @@ type EngineSystem interface {
 	FSSetPropellerPitch(value int) error
 	FSCarbyHeatOn() error
 	FSCarbyHeatOff() error
+	FSReverseTrustOn() error
+	FSReverseTrustOff() error
 }
 
 // Global handler to the main flight simulator instance.
@@ -468,6 +471,16 @@ func FSSetThrottleCut() error {
 func FSSetThrotle(value int) error {
 	slog.Info("FSSetThrotle called with value: ", "value", value)
 	return handler.FSSetThrotle(value)
+}
+
+func FSReverseTrustOff() error {
+	slog.Info("FSReverseTrustOff called")
+	return handler.FSReverseTrustOff()
+}
+
+func FSReverseTrustOn() error {
+	slog.Info("FSReverseTrust called")
+	return handler.FSReverseTrustOn()
 }
 
 func FSSetMixtureRich() error {

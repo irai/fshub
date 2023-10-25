@@ -36,17 +36,19 @@ var aircraftVars = []*simVar{
 	{Name: "CARB HEAT AVAILABLE", Unit: "bool", DataType: simconnect.DataTypeFloat64},
 	{Name: "NEW FUEL SYSTEM", Unit: "bool", DataType: simconnect.DataTypeFloat64},
 	{Name: "AUTOPILOT AVAILABLE", Unit: "bool", DataType: simconnect.DataTypeFloat64}, // Right gear : 2
+	{Name: "FLAPS NUM HANDLE POSITIONS", Unit: "", DataType: simconnect.DataTypeFloat64},
 	{Name: "TITLE", Unit: "", DataType: simconnect.DataTypeString256},
 }
 
 type simObjectAircraft struct {
 	simconnect.RecvSimObjectDataByType
-	NumberOfEngines    float64
-	EngineType         float64
-	CarbHeatAvailable  float64
-	NewFuelSystem      float64
-	AutopilotAvailable float64
-	Title              [256]byte
+	NumberOfEngines     float64
+	EngineType          float64
+	CarbHeatAvailable   float64
+	NewFuelSystem       float64
+	AutopilotAvailable  float64
+	NumberFlapPositions float64
+	Title               [256]byte
 }
 
 var landingGearVars = []*simVar{
@@ -252,7 +254,8 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "MIXTURE_SET", DefineID: simconnect.NewEventID()},
 		{Name: "MIXTURE_LEAN", DefineID: simconnect.NewEventID()},
 		{Name: "MIXTURE_RICH", DefineID: simconnect.NewEventID()},
-		{Name: "THROTTLE_SET", DefineID: simconnect.NewEventID()},
+		{Name: "THROTTLE_SET", DefineID: simconnect.NewEventID()}, // original event but still used
+		// {Name: "AXIS_THROTTLE_SET", DefineID: simconnect.NewEventID()},     // not sure when to use this. it does not work with tbm930
 		{Name: "THROTTLE_CUT", DefineID: simconnect.NewEventID()},
 		{Name: "THROTTLE_FULL", DefineID: simconnect.NewEventID()},
 		{Name: "PROP_PITCH_SET", DefineID: simconnect.NewEventID()},
@@ -261,6 +264,8 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "ANTI_ICE_ON", DefineID: simconnect.NewEventID()},
 		{Name: "ANTI_ICE_OFF", DefineID: simconnect.NewEventID()},
 		{Name: "ANTI_ICE_SET", DefineID: simconnect.NewEventID()},
+		{Name: "SET_REVERSE_THRUST_OFF", DefineID: simconnect.NewEventID()},
+		{Name: "SET_REVERSE_THRUST_ON", DefineID: simconnect.NewEventID()},
 	}
 	flightControlEvents := []*simEvent{
 		{Name: "ELEV_TRIM_DN", DefineID: simconnect.NewEventID()},
@@ -618,6 +623,7 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 			s.aircraft.CarbHeatAvailable = (int(data.CarbHeatAvailable) == 1)
 			s.aircraft.NewFuelSystem = (int(data.NewFuelSystem) == 1)
 			s.aircraft.AutopilotAvailable = (int(data.AutopilotAvailable) == 1)
+			s.aircraft.NumberFlapPositions = int(data.NumberFlapPositions)
 			slog.Info("updated aircraft", "aircraft", s.aircraft)
 
 		case s.landingGearVarsID:

@@ -121,6 +121,10 @@ var TestPanel = panel.Panel{
 	Switches: []panel.Switch{
 		{Pin: 1, Name: "flaps retract", Value: 0, On: fs.FSFlapsRetract, Off: fs.NoAction},
 		{Pin: 2, Name: "flaps full", Value: 0, On: fs.FSFlapsFull, Off: fs.NoAction},
+		{Pin: 3, Name: "flaps 10%", Value: 0, On: fs.FSFlaps10, Off: fs.NoAction},
+		{Pin: 4, Name: "flaps 20%", Value: 0, On: fs.FSFlaps20, Off: fs.NoAction},
+		{Pin: 5, Name: "flaps full", Value: 0, On: fs.FSFlapsFull, Off: fs.NoAction},
+		{Pin: 6, Name: "trust reverse on", Value: 0, On: fs.FSReverseTrustOn, Off: fs.FSReverseTrustOff},
 	},
 	Rotaries: []panel.Rotary{},
 }
@@ -162,10 +166,10 @@ func broadcastPlanePos() {
 
 func processPanels() {
 	for {
-		p, err := panel.Accept(fsHandler)
+		p, err := panel.Accept()
 		if err != nil {
 			slog.Error("error accepting panel", "error", err)
-			panic(err) // this should never happen
+			break
 		}
 
 		if shutdown {
@@ -270,7 +274,7 @@ func processPanels() {
 					}
 
 				default:
-					slog.Error("unexpected msg type", slog.Any("msg", msg))
+					slog.Error("unexpected msg type", slog.String("msg", msg[0]), slog.Any("fields", msg))
 				}
 			}
 			slog.Info("panel disconnected", "name", pnl.Name, "port", pnl.PortName)
@@ -309,6 +313,10 @@ func main() {
 		sigterm <- syscall.SIGTERM
 	}()
 
+	if err := panel.Listen(fsHandler); err != nil {
+		slog.Error("error listening for panels", "error", err)
+		os.Exit(1)
+	}
 	go processPanels()
 	defer panel.Shutdown()
 

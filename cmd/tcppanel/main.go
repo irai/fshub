@@ -14,6 +14,9 @@ import (
 const panelName = "TestPanel"
 const panelProtocol = "serial-1.0.1"
 const panelVersion = "1.0.0"
+const ON = "0"
+const OFF = "1"
+const VoidChecksum = "0"
 
 func readMsg(conn net.Conn) (fields []string, err error) {
 	r := bufio.NewReader(conn)
@@ -68,27 +71,24 @@ func main() {
 
 	go processMsg(conn)
 
+	fmt.Println("Enter a valid msg :")
+	fmt.Println("  switch,<pin>,<value>")
+	fmt.Println("  pot,<pin>,<value>")
+	fmt.Println("  rotary,<pin>,<value>")
+	fmt.Println("0. Exit")
 	for {
-		fmt.Println("Select an option:")
-		fmt.Println("1. flaps full")
-		fmt.Println("2. Option 2")
-		fmt.Println("3. Option 3")
-		fmt.Println("0. Exit")
-
 		choice := getUserInput("Enter your choice: ")
 
-		switch choice {
-		case "1":
-			fmt.Println("You selected Option 1.")
-			writeMsg(conn, []string{"switch", "1", "0", "0"})
-		case "2":
-			fmt.Println("You selected Option 2.")
-			writeMsg(conn, []string{"switch", "10", "1", "0"})
-		case "0":
-			fmt.Println("Exiting program.")
+		if choice == "0" {
 			os.Exit(0)
-		default:
-			fmt.Println("Invalid choice. Please select a valid option.")
+		}
+
+		// writeMsg(conn, []string{choice + "," + VoidChecksum})
+
+		if _, err := conn.Write([]byte(choice + "," + VoidChecksum + "\n")); err != nil {
+			slog.Error("Error writing to socket", slog.String("err", err.Error()))
+			conn.Close()
+			conn, err = net.Dial("tcp", ":8080")
 		}
 	}
 }

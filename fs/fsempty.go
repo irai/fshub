@@ -285,72 +285,66 @@ func (h *FSEmpty) FSAtcOn() error {
 }
 
 func (h *FSEmpty) FSAtcOff() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSSetThrottleFull() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSSetThrottleCut() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSSetThrotle(value int) error {
+	return nil
+}
 
+func (h *FSEmpty) FSReverseTrustOn() error {
+	return nil
+}
+
+func (h *FSEmpty) FSReverseTrustOff() error {
 	return nil
 }
 
 func (h *FSEmpty) FSSetMixtureRich() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSSetMixtureLean() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSSetMixture(value int) error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSSetPropellerPitchMax() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSSetPropellerPitchMin() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSSetPropellerPitch(value int) error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSElevatorTrimUp() error {
-
 	return nil
 }
 
 func (h *FSEmpty) ElevatorTrimDown() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSAutoPilotOn() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSAutoPilotOff() error {
-
 	return nil
 }
 
@@ -360,42 +354,38 @@ func (h *FSEmpty) FSAPHeadingHoldOn() error {
 }
 
 func (h *FSEmpty) FSAPHeadingHoldOff() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSAPAltitudeHoldOn() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSAPAltitudeHoldOff() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSVerticalSpeedHoldOn() error {
-
 	return nil
 }
+
 func (h *FSEmpty) FSVerticalSpeedHoldOff() error {
-
 	return nil
 }
+
 func (h *FSEmpty) FSAPApproachHoldOn() error {
-
 	return nil
 }
+
 func (h *FSEmpty) FSAPApproachHoldOff() error {
-
 	return nil
 }
+
 func (h *FSEmpty) FSAPNavHoldOn() error {
-
 	return nil
 }
-func (h *FSEmpty) FSAPNavHoldOff() error {
 
+func (h *FSEmpty) FSAPNavHoldOff() error {
 	return nil
 }
 
