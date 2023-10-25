@@ -81,46 +81,44 @@ type port struct {
 var serialPorts map[string]port = make(map[string]port)
 
 var ln net.Listener
+var panelChannel = make(chan *Panel, 16)
 
-func Accept(fs2020Handler fs.FlightSimulatorInterface) (*Panel, error) {
-
-	// defer ln.Close()
-
-	c := make(chan *Panel, 16)
-	go func() {
-		panel, err := AcceptSerial(fs2020Handler)
-		if err != nil {
-			slog.Error("fail to accept serial", "error", err)
-			c <- nil
-			return
-		}
-		c <- panel
-	}()
-
-	go func() {
-		if ln == nil {
-			var err error
-			ln, err = net.Listen("tcp", ":8080")
-			if err != nil {
-				slog.Info("fail to listen TCP port", "error", err)
-				return // terminate go routine
-			}
-		}
-
-		panel, err := AcceptTCP(fs2020Handler, ln)
-		if err != nil {
-			slog.Error("fail to accept serial", "error", err)
-			c <- nil
-			return
-		}
-		c <- panel
-	}()
-
-	panel := <-c
-	if panel == nil {
-		return nil, fmt.Errorf("fail to accept serial: %w", ErrInvPanel)
+func Listen(fs2020Handler fs.FlightSimulatorInterface) (err error) {
+	ln, err = net.Listen("tcp", ":8080")
+	if err != nil {
+		return err
 	}
 
+	go func() {
+		for {
+			panel, err := AcceptSerial(fs2020Handler)
+			if err != nil {
+				slog.Error("fail to accept serial panel", "error", err)
+				continue
+				// panelChannel <- nil
+				// return
+			}
+			panelChannel <- panel
+		}
+	}()
+
+	go func() {
+		for {
+			panel, err := AcceptTCP(fs2020Handler, ln)
+			if err != nil {
+				slog.Error("fail to accept tcp panel", "error", err)
+				continue
+				// panelChannel <- nil
+				// return
+			}
+			panelChannel <- panel
+		}
+	}()
+	return nil
+}
+
+func Accept() (*Panel, error) {
+	panel := <-panelChannel
 	serialPorts[panel.PortName] = port{name: panel.PortName, retry: time.Now().Add(time.Hour * 24 * 365), panel: panel}
 	return panel, nil
 }
@@ -131,6 +129,7 @@ func Shutdown() {
 			p.panel.Close()
 		}
 	}
+	ln.Close()
 }
 
 func (h *Panel) Close() error {
