@@ -36,6 +36,7 @@ var aircraftVars = []*simVar{
 	{Name: "CARB HEAT AVAILABLE", Unit: "bool", DataType: simconnect.DataTypeFloat64},
 	{Name: "NEW FUEL SYSTEM", Unit: "bool", DataType: simconnect.DataTypeFloat64},
 	{Name: "AUTOPILOT AVAILABLE", Unit: "bool", DataType: simconnect.DataTypeFloat64}, // Right gear : 2
+	{Name: "SPOILER AVAILABLE", Unit: "bool", DataType: simconnect.DataTypeFloat64},
 	{Name: "FLAPS NUM HANDLE POSITIONS", Unit: "", DataType: simconnect.DataTypeFloat64},
 	{Name: "TITLE", Unit: "", DataType: simconnect.DataTypeString256},
 }
@@ -47,6 +48,7 @@ type simObjectAircraft struct {
 	CarbHeatAvailable   float64
 	NewFuelSystem       float64
 	AutopilotAvailable  float64
+	SpoilerAvailable    float64
 	NumberFlapPositions float64
 	Title               [256]byte
 }
@@ -623,6 +625,7 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 			s.aircraft.CarbHeatAvailable = (int(data.CarbHeatAvailable) == 1)
 			s.aircraft.NewFuelSystem = (int(data.NewFuelSystem) == 1)
 			s.aircraft.AutopilotAvailable = (int(data.AutopilotAvailable) == 1)
+			s.aircraft.SpoilerAvailable = (int(data.SpoilerAvailable) == 1)
 			s.aircraft.NumberFlapPositions = int(data.NumberFlapPositions)
 			slog.Info("updated aircraft", "aircraft", s.aircraft)
 

@@ -39,6 +39,7 @@ type AircraftDefinition struct {
 	CarbHeatAvailable   bool
 	NewFuelSystem       bool
 	AutopilotAvailable  bool
+	SpoilerAvailable    bool
 	NumberFlapPositions int
 }
 
