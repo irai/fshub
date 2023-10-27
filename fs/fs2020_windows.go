@@ -118,12 +118,18 @@ func (h *FS2020) FSFlapsFull() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_DOWN"], 1)
 }
 
-func (h *FS2020) FSFlaps10() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_1"], 1)
+func (h *FS2020) FSFlaps1() error {
+	if h.handler.aircraft.NumberFlapPositions >= 1 {
+		return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], simconnect.DWord(1*AXIS_RANGE/h.handler.aircraft.NumberFlapPositions))
+	}
+	return nil
 }
 
-func (h *FS2020) FSFlaps20() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_2"], 1)
+func (h *FS2020) FSFlaps2() error {
+	if h.handler.aircraft.NumberFlapPositions >= 2 {
+		return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], simconnect.DWord(2*AXIS_RANGE/h.handler.aircraft.NumberFlapPositions))
+	}
+	return nil
 }
 
 func (h *FS2020) FSFlapsRetract() error {

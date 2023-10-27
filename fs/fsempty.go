@@ -95,11 +95,11 @@ func (h *FSEmpty) FSFlapsFull() error {
 	return nil
 }
 
-func (h *FSEmpty) FSFlaps10() error {
+func (h *FSEmpty) FSFlaps1() error {
 	return nil
 }
 
-func (h *FSEmpty) FSFlaps20() error {
+func (h *FSEmpty) FSFlaps2() error {
 	return nil
 }
 

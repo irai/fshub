@@ -130,8 +130,8 @@ type FlightControlSystem interface {
 	FSGearUp() error
 	FSGearDown() error
 	FSFlapsFull() error
-	FSFlaps10() error
-	FSFlaps20() error
+	FSFlaps1() error
+	FSFlaps2() error
 	FSFlapsRetract() error
 	FSDecAltitude() error
 	FSIncAltitude() error
@@ -263,14 +263,14 @@ func FSFlapsFull() error {
 	return handler.FSFlapsFull()
 }
 
-func FSFlaps10() error {
-	slog.Info("FSFlaps10 called")
-	return handler.FSFlaps10()
+func FSFlaps1() error {
+	slog.Info("FSFlaps1 called")
+	return handler.FSFlaps1()
 }
 
-func FSFlaps20() error {
-	slog.Info("FSFlaps20 called")
-	return handler.FSFlaps20()
+func FSFlaps2() error {
+	slog.Info("FSFlaps2 called")
+	return handler.FSFlaps2()
 }
 
 func FSFlapsRetract() error {
