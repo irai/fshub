@@ -272,11 +272,12 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	flightControlEvents := []*simEvent{
 		{Name: "ELEV_TRIM_DN", DefineID: simconnect.NewEventID()},
 		{Name: "ELEV_TRIM_UP", DefineID: simconnect.NewEventID()},
-		// {Name: "FLAPS_1", DefineID: simconnect.NewEventID()}, // not used by all aircraft
-		// {Name: "FLAPS_2", DefineID: simconnect.NewEventID()}, // not used by all aircraft
+		// {Name: "FLAPS_1", DefineID: simconnect.NewEventID()}, // not used by all aircraft - ignore it
+		// {Name: "FLAPS_2", DefineID: simconnect.NewEventID()}, // not used by all aircraft - ignore it
 		{Name: "FLAPS_SET", DefineID: simconnect.NewEventID()},
 		{Name: "FLAPS_DOWN", DefineID: simconnect.NewEventID()},
 		{Name: "FLAPS_UP", DefineID: simconnect.NewEventID()},
+		{Name: "SPOILERS_SET", DefineID: simconnect.NewEventID()},
 		{Name: "GEAR_DOWN", DefineID: simconnect.NewEventID()},
 		{Name: "GEAR_UP", DefineID: simconnect.NewEventID()},
 		{Name: "GEAR_SET", DefineID: simconnect.NewEventID()},

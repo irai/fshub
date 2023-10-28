@@ -133,6 +133,7 @@ type FlightControlSystem interface {
 	FSFlaps1() error
 	FSFlaps2() error
 	FSFlapsRetract() error
+	FSSetSpoiler(value int) error
 	FSDecAltitude() error
 	FSIncAltitude() error
 	FSPitotHeatOn() error
@@ -275,6 +276,11 @@ func FSFlaps2() error {
 func FSFlapsRetract() error {
 	slog.Info("FSFlapsRetract called")
 	return handler.FSFlapsRetract()
+}
+
+func FSSetSpoiler(value int) error {
+	slog.Info("FSSetSpoiler called", slog.Int("value", value))
+	return handler.FSSetSpoiler(value)
 }
 
 func FSMagsOff() error {
@@ -469,12 +475,12 @@ func FSSetThrottleCut() error {
 }
 
 func FSSetThrotle(value int) error {
-	slog.Info("FSSetThrotle called with value: ", "value", value)
+	slog.Info("FSSetThrotle called", slog.Int("value", value))
 	return handler.FSSetThrotle(value)
 }
 
 func FSSetReverseTrust(value int) error {
-	slog.Info("FSSetReverseThrust called with value: ", "value", value)
+	slog.Info("FSSetReverseThrust called", slog.Int("value", value))
 	return handler.FSSetReverseTrust(value)
 }
 
@@ -489,7 +495,7 @@ func FSSetMixtureLean() error {
 }
 
 func FSSetMixture(value int) error {
-	slog.Info("FSSetMixture called with value: ", "value", value)
+	slog.Info("FSSetMixture called", slog.Int("value", value))
 	return handler.FSSetMixture(value)
 }
 
@@ -504,7 +510,7 @@ func FSSetPropellerPitchMin() error {
 }
 
 func FSSetPropellerPitch(value int) error {
-	slog.Info("FSSetPropellerPitch called with value: ", "value", value)
+	slog.Info("FSSetPropellerPitch called", slog.Int("value", value))
 	return handler.FSSetPropellerPitch(value)
 }
 

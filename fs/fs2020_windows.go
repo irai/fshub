@@ -136,6 +136,11 @@ func (h *FS2020) FSFlapsRetract() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_UP"], 1)
 }
 
+func (h *FS2020) FSSetSpoiler(value int) error {
+	value = potValueToSimConnectValue(value)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["SPOILERS_SET"], simconnect.DWord(value))
+}
+
 func (h *FS2020) FSMagsOff() error {
 	return nil
 }
@@ -308,7 +313,8 @@ func (h *FS2020) FSSetThrottleCut() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_CUT"], 0)
 }
 
-const POT_RESOLUTION = 4096 // 12 bits
+// const POT_RESOLUTION = 4096 // 12 bits
+const POT_RESOLUTION = 1024 // 10 bits
 
 func validatePotValue(value int) int {
 	if value >= POT_RESOLUTION {

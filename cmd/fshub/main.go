@@ -118,7 +118,8 @@ var LightsPanel = panel.Panel{
 var TestPanel = panel.Panel{
 	Name: "TestPanel",
 	Pots: []panel.Potentiometer{
-		{Pin: 6, Name: "trust reverse on", Max: setReverseTrustMax, Min: setReverseTrustOff, Set: fs.FSSetReverseTrust, Step: 1},
+		{Pin: 6, Name: "set trust reverse", Max: setReverseTrustMax, Min: setReverseTrustOff, Set: fs.FSSetReverseTrust, Step: 1},
+		{Pin: 7, Name: "set spoilers", Max: fs.NoAction, Min: fs.NoAction, Set: fs.FSSetSpoiler, Step: 1},
 	},
 	Switches: []panel.Switch{
 		{Pin: 1, Name: "flaps retract", Value: 0, On: fs.FSFlapsRetract, Off: fs.NoAction},
@@ -301,7 +302,7 @@ var shutdown bool
 func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: programLevel}))
 	slog.SetDefault(log)
-	programLevel.Set(slog.LevelInfo)
+	programLevel.Set(slog.LevelDebug)
 	var err error
 
 	sigterm := make(chan os.Signal, 1)

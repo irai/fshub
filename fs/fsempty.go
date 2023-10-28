@@ -1,6 +1,8 @@
 package fs
 
-import "time"
+import (
+	"time"
+)
 
 // FSEmpty is a dummy implementation of the FlightSimulatorInterface used for testing whitout a flight simulator instance running.
 type FSEmpty struct {
@@ -104,183 +106,150 @@ func (h *FSEmpty) FSFlaps2() error {
 }
 
 func (h *FSEmpty) FSFlapsRetract() error {
+	return nil
+}
 
+func (h *FSEmpty) FSSetSpoiler(value int) error {
 	return nil
 }
 
 func (h *FSEmpty) FSMagsOff() error {
-
 	return nil
-
 }
 
 func (h *FSEmpty) FSRightMagON() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSLeftMagON() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSBothMags() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSEngineStart() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSParkBrakeOn() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSParkBrakeOff() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSFuelBothTanks() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSFuelOff() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSFuelOn() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSFuelLeftTank() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSFuelRightTank() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSStrobeLightOn() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSStrobeLightOff() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSNavLightOn() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSNavLightOff() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSTaxiLightOn() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSTaxiLightOff() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSLandingLightOn() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSLandingLightOff() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSBeaconLightOn() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSBeaconLightOff() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSPitotHeatOn() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSPitotHeatOff() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSFuelPumpOn() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSFuelPumpOff() error {
-
 	return nil
 }
 
 func (h *FSEmpty) MasterBatteryOn() error {
-
 	return nil
 }
 
 func (h *FSEmpty) MasterBatteryOff() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSAvionicsOn() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSAvionicsOff() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSGearUp() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSGearDown() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSCarbyHeatOn() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSCarbyHeatOff() error {
-
 	return nil
 }
 
 func (h *FSEmpty) FSAtcOn() error {
-
 	return nil
 }
 
