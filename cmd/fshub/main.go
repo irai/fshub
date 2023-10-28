@@ -18,9 +18,9 @@ import (
 var SingleThrottleQuadrantPanel panel.Panel = panel.Panel{
 	Name: "single.throttle.quadrant",
 	Pots: []panel.Potentiometer{
-		{Pin: 26, Name: "throttle", Max: fs.FSSetThrottleFull, Min: fs.FSSetThrottleCut, Set: fs.FSSetThrotle, Step: panel.PotStandardResolution},
-		{Pin: 27, Name: "mixture", Max: fs.FSSetMixtureRich, Min: fs.FSSetMixtureLean, Set: fs.FSSetMixture, Step: panel.PotStandardResolution},
-		{Pin: 28, Name: "propeller", Max: fs.FSSetPropellerPitchMax, Min: fs.FSSetPropellerPitchMin, Set: fs.FSSetPropellerPitch, Step: panel.PotStandardResolution},
+		{Pin: 26, Name: "throttle", Max: fs.FSSetThrottleFull, Min: fs.FSSetThrottleCut, Set: fs.FSSetThrotle, Step: 1},
+		{Pin: 27, Name: "mixture", Max: fs.FSSetMixtureRich, Min: fs.FSSetMixtureLean, Set: fs.FSSetMixture, Step: 1},
+		{Pin: 28, Name: "propeller", Max: fs.FSSetPropellerPitchMax, Min: fs.FSSetPropellerPitchMin, Set: fs.FSSetPropellerPitch, Step: 1},
 	},
 	Switches: []panel.Switch{},
 
@@ -93,7 +93,7 @@ var LightsPanel = panel.Panel{
 	Pots: []panel.Potentiometer{
 		{Pin: 57, Name: "throttle", Max: fs.FSSetThrottleFull, Min: fs.FSSetThrottleCut, Set: fs.FSSetThrotle, Step: 1},
 		{Pin: 58, Name: "mixture", Max: fs.FSSetMixtureRich, Min: fs.FSSetMixtureLean, Set: fs.FSSetMixture, Step: 1},
-		{Pin: 59, Name: "propeller", Max: fs.FSSetPropellerPitchMax, Min: fs.FSSetPropellerPitchMin, Set: fs.FSSetPropellerPitch, Step: panel.PotStandardResolution},
+		{Pin: 59, Name: "propeller", Max: fs.FSSetPropellerPitchMax, Min: fs.FSSetPropellerPitchMin, Set: fs.FSSetPropellerPitch, Step: 1},
 	},
 	// this is my first box and the on / off switches are reversed :-)
 	Switches: []panel.Switch{
@@ -117,16 +117,28 @@ var LightsPanel = panel.Panel{
 
 var TestPanel = panel.Panel{
 	Name: "TestPanel",
-	Pots: []panel.Potentiometer{},
+	Pots: []panel.Potentiometer{
+		{Pin: 6, Name: "trust reverse on", Max: setReverseTrustMax, Min: setReverseTrustOff, Set: fs.FSSetReverseTrust, Step: 1},
+	},
 	Switches: []panel.Switch{
 		{Pin: 1, Name: "flaps retract", Value: 0, On: fs.FSFlapsRetract, Off: fs.NoAction},
 		{Pin: 2, Name: "flaps full", Value: 0, On: fs.FSFlapsFull, Off: fs.NoAction},
 		{Pin: 3, Name: "flaps 10%", Value: 0, On: fs.FSFlaps1, Off: fs.NoAction},
 		{Pin: 4, Name: "flaps 20%", Value: 0, On: fs.FSFlaps2, Off: fs.NoAction},
 		{Pin: 5, Name: "flaps full", Value: 0, On: fs.FSFlapsFull, Off: fs.NoAction},
-		{Pin: 6, Name: "trust reverse on", Value: 0, On: fs.FSReverseTrustOn, Off: fs.FSReverseTrustOff},
 	},
 	Rotaries: []panel.Rotary{},
+}
+
+func pot10bitTo12Bit(value int) int {
+	return value * 4
+}
+
+func setReverseTrustMax() error {
+	return fs.FSSetReverseTrust(pot10bitTo12Bit(1023))
+}
+func setReverseTrustOff() error {
+	return fs.FSSetReverseTrust(0)
 }
 
 var panels = []panel.Panel{

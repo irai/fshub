@@ -169,8 +169,7 @@ type EngineSystem interface {
 	FSSetPropellerPitch(value int) error
 	FSCarbyHeatOn() error
 	FSCarbyHeatOff() error
-	FSReverseTrustOn() error
-	FSReverseTrustOff() error
+	FSSetReverseTrust(value int) error
 }
 
 // Global handler to the main flight simulator instance.
@@ -474,14 +473,9 @@ func FSSetThrotle(value int) error {
 	return handler.FSSetThrotle(value)
 }
 
-func FSReverseTrustOff() error {
-	slog.Info("FSReverseTrustOff called")
-	return handler.FSReverseTrustOff()
-}
-
-func FSReverseTrustOn() error {
-	slog.Info("FSReverseTrust called")
-	return handler.FSReverseTrustOn()
+func FSSetReverseTrust(value int) error {
+	slog.Info("FSSetReverseThrust called with value: ", "value", value)
+	return handler.FSSetReverseTrust(value)
 }
 
 func FSSetMixtureRich() error {

@@ -300,11 +300,7 @@ func (h *FSEmpty) FSSetThrotle(value int) error {
 	return nil
 }
 
-func (h *FSEmpty) FSReverseTrustOn() error {
-	return nil
-}
-
-func (h *FSEmpty) FSReverseTrustOff() error {
+func (h *FSEmpty) FSSetReverseTrust(value int) error {
 	return nil
 }
 

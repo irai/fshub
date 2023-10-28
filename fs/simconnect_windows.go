@@ -258,7 +258,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "MIXTURE_SET", DefineID: simconnect.NewEventID()},
 		{Name: "MIXTURE_LEAN", DefineID: simconnect.NewEventID()},
 		{Name: "MIXTURE_RICH", DefineID: simconnect.NewEventID()},
-		{Name: "THROTTLE_SET", DefineID: simconnect.NewEventID()}, // original event but still used
+		{Name: "THROTTLE_SET", DefineID: simconnect.NewEventID()}, // original event that accept negative value for reverse thrust
 		// {Name: "AXIS_THROTTLE_SET", DefineID: simconnect.NewEventID()},     // not sure when to use this. it does not work with tbm930
 		{Name: "THROTTLE_CUT", DefineID: simconnect.NewEventID()},
 		{Name: "THROTTLE_FULL", DefineID: simconnect.NewEventID()},
@@ -268,8 +268,6 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "ANTI_ICE_ON", DefineID: simconnect.NewEventID()},
 		{Name: "ANTI_ICE_OFF", DefineID: simconnect.NewEventID()},
 		{Name: "ANTI_ICE_SET", DefineID: simconnect.NewEventID()},
-		{Name: "SET_REVERSE_THRUST_OFF", DefineID: simconnect.NewEventID()},
-		{Name: "SET_REVERSE_THRUST_ON", DefineID: simconnect.NewEventID()},
 	}
 	flightControlEvents := []*simEvent{
 		{Name: "ELEV_TRIM_DN", DefineID: simconnect.NewEventID()},

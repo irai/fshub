@@ -308,23 +308,29 @@ func (h *FS2020) FSSetThrottleCut() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_CUT"], 0)
 }
 
-func (h *FS2020) FSReverseTrustOff() error {
-	// different aircrafts work with different events.
-	var val int = 0
-	h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], simconnect.DWord(val))
+const POT_RESOLUTION = 4096 // 12 bits
 
-	// works with King Air 350i
-	// does not work with TBM930
-	return h.handler.TransmitClientEvent(h.handler.simEvents["SET_REVERSE_THRUST_OFF"], 0)
+func validatePotValue(value int) int {
+	if value >= POT_RESOLUTION {
+		value = POT_RESOLUTION - 1
+	} else if value < 0 {
+		value = 0
+	}
+
+	return value
 }
 
-func (h *FS2020) FSReverseTrustOn() error {
-	var val int = -1000
-	h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], simconnect.DWord(val))
+func potValueToSimConnectValue(value int) int {
+	value = validatePotValue(value)
+	return value * (AXIS_RANGE / POT_RESOLUTION)
+}
 
-	// works with King Air 350i
-	// does not work with TBM930
-	return h.handler.TransmitClientEvent(h.handler.simEvents["SET_REVERSE_THRUST_ON"], 0)
+func (h *FS2020) FSSetReverseTrust(value int) error {
+	value = potValueToSimConnectValue(value) * -1 // negative value sets reverse trust
+
+	// tested with King Air 350i and TBM930
+	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], simconnect.DWord(value))
+
 }
 
 func (h *FS2020) FSSetThrotle(value int) error {
