@@ -9,6 +9,18 @@ type FS2020 struct {
 	handler *SimConnectHandler
 }
 
+const AXIS_RESOLUTION = 16384 // 14 bits
+
+func validateAxisValue(value int) int {
+	if value >= AXIS_RESOLUTION {
+		value = AXIS_RESOLUTION - 1
+	} else if value < 0 {
+		value = 0
+	}
+
+	return value
+}
+
 var _ FlightSimulatorInterface = &FS2020{}
 
 func NewFS2020() (*FS2020, error) {
@@ -305,29 +317,9 @@ func (h *FS2020) FSAtcOff() error {
 	return nil
 }
 
-func (h *FS2020) FSSetThrottleFull() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_FULL"], 1)
-}
-
-func (h *FS2020) FSSetThrottleCut() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_CUT"], 0)
-}
-
 func (h *FS2020) FSSetThrotle(value int) error {
 	value = validateAxisValue(value)
 	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], simconnect.DWord(value))
-}
-
-const AXIS_RESOLUTION = 16384 // 14 bits
-
-func validateAxisValue(value int) int {
-	if value >= AXIS_RESOLUTION {
-		value = AXIS_RESOLUTION - 1
-	} else if value < 0 {
-		value = 0
-	}
-
-	return value
 }
 
 func (h *FS2020) FSSetReverseTrust(value int) error {
@@ -338,25 +330,9 @@ func (h *FS2020) FSSetReverseTrust(value int) error {
 
 }
 
-func (h *FS2020) FSSetMixtureRich() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE_RICH"], 1)
-}
-
-func (h *FS2020) FSSetMixtureLean() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE_LEAN"], 1)
-}
-
 func (h *FS2020) FSSetMixture(value int) error {
 	value = validateAxisValue(value)
 	return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE_SET"], simconnect.DWord(value))
-}
-
-func (h *FS2020) FSSetPropellerPitchMax() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH_LO"], 0)
-}
-
-func (h *FS2020) FSSetPropellerPitchMin() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH_HI"], 0)
 }
 
 func (h *FS2020) FSSetPropellerPitch(value int) error {

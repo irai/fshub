@@ -18,9 +18,9 @@ import (
 var SingleThrottleQuadrantPanel panel.Panel = panel.Panel{
 	Name: "single.throttle.quadrant",
 	Pots: []panel.Potentiometer{
-		{Pin: 26, Name: "throttle", Max: fs.FSSetThrottle, Min: fs.FSSetThrottle, Set: fs.FSSetThrottle, Step: 1},
-		{Pin: 27, Name: "mixture", Max: fs.FSSetMixture, Min: fs.FSSetMixture, Set: fs.FSSetMixture, Step: 1},
-		{Pin: 28, Name: "propeller", Max: fs.FSSetPropellerPitch, Min: fs.FSSetPropellerPitch, Set: fs.FSSetPropellerPitch, Step: 1},
+		{Pin: 26, Name: "throttle", Set: fs.FSSetThrottle},
+		{Pin: 27, Name: "mixture", Set: fs.FSSetMixture},
+		{Pin: 28, Name: "propeller", Set: fs.FSSetPropellerPitch},
 	},
 	Switches: []panel.Switch{},
 
@@ -91,9 +91,9 @@ var FlapsPanel = panel.Panel{
 var LightsPanel = panel.Panel{
 	Name: "LightsPanel",
 	Pots: []panel.Potentiometer{
-		{Pin: 57, Name: "throttle", Max: fs.FSSetThrottle, Min: fs.FSSetThrottle, Set: fs.FSSetThrottle, Step: 1},
-		{Pin: 58, Name: "mixture", Max: fs.FSSetMixture, Min: fs.FSSetMixture, Set: fs.FSSetMixture, Step: 1},
-		{Pin: 59, Name: "propeller", Max: fs.FSSetPropellerPitch, Min: fs.FSSetPropellerPitch, Set: fs.FSSetPropellerPitch, Step: 1},
+		{Pin: 57, Name: "throttle", Set: fs.FSSetThrottle},
+		{Pin: 58, Name: "mixture", Set: fs.FSSetMixture},
+		{Pin: 59, Name: "propeller", Set: fs.FSSetPropellerPitch},
 	},
 	// this is my first box and the on / off switches are reversed :-)
 	Switches: []panel.Switch{
@@ -118,8 +118,8 @@ var LightsPanel = panel.Panel{
 var TestPanel = panel.Panel{
 	Name: "TestPanel",
 	Pots: []panel.Potentiometer{
-		{Pin: 6, Name: "set trust reverse", Max: fs.FSSetReverseTrust, Min: fs.FSSetReverseTrust, Set: fs.FSSetReverseTrust, Step: 1},
-		{Pin: 7, Name: "set spoilers", Max: fs.FSSetSpoiler, Min: fs.FSSetSpoiler, Set: fs.FSSetSpoiler, Step: 1},
+		{Pin: 6, Name: "set trust reverse", Set: fs.FSSetReverseTrust},
+		{Pin: 7, Name: "set spoilers", Set: fs.FSSetSpoiler},
 	},
 	Switches: []panel.Switch{
 		{Pin: 1, Name: "flaps retract", Value: 0, On: fs.FSFlapsRetract, Off: fs.NoAction},
