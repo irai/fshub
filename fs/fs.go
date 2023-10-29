@@ -159,14 +159,14 @@ type EngineSystem interface {
 	FSRightMagON() error
 	FSLeftMagON() error
 	FSBothMags() error
-	FSSetThrottleFull() error
-	FSSetThrottleCut() error
+	// FSSetThrottleFull() error
+	// FSSetThrottleCut() error
 	FSSetThrotle(value int) error
-	FSSetMixtureRich() error
-	FSSetMixtureLean() error
+	// FSSetMixtureRich() error
+	// FSSetMixtureLean() error
 	FSSetMixture(value int) error
-	FSSetPropellerPitchMax() error
-	FSSetPropellerPitchMin() error
+	// FSSetPropellerPitchMax() error
+	// FSSetPropellerPitchMin() error
 	FSSetPropellerPitch(value int) error
 	FSCarbyHeatOn() error
 	FSCarbyHeatOff() error
@@ -464,17 +464,17 @@ func FSAtcOff() error {
 	return handler.FSAtcOff()
 }
 
-func FSSetThrottleFull() error {
-	slog.Info("FSSetThrottleFull called")
-	return handler.FSSetThrottleFull()
-}
+// func FSSetThrottleFull() error {
+// 	slog.Info("FSSetThrottleFull called")
+// 	return handler.FSSetThrottleFull()
+// }
 
-func FSSetThrottleCut() error {
-	slog.Info("FSSetThrottleCut called")
-	return handler.FSSetThrottleCut()
-}
+// func FSSetThrottleCut() error {
+// 	slog.Info("FSSetThrottleCut called")
+// 	return handler.FSSetThrottleCut()
+// }
 
-func FSSetThrotle(value int) error {
+func FSSetThrottle(value int) error {
 	slog.Info("FSSetThrotle called", slog.Int("value", value))
 	return handler.FSSetThrotle(value)
 }
@@ -484,30 +484,30 @@ func FSSetReverseTrust(value int) error {
 	return handler.FSSetReverseTrust(value)
 }
 
-func FSSetMixtureRich() error {
-	slog.Info("FSSetMixtureRich called")
-	return handler.FSSetMixtureRich()
-}
+// func FSSetMixtureRich() error {
+// 	slog.Info("FSSetMixtureRich called")
+// 	return handler.FSSetMixtureRich()
+// }
 
-func FSSetMixtureLean() error {
-	slog.Info("FSSetMixtureLean called")
-	return handler.FSSetMixtureLean()
-}
+// func FSSetMixtureLean() error {
+// 	slog.Info("FSSetMixtureLean called")
+// 	return handler.FSSetMixtureLean()
+// }
 
 func FSSetMixture(value int) error {
 	slog.Info("FSSetMixture called", slog.Int("value", value))
 	return handler.FSSetMixture(value)
 }
 
-func FSSetPropellerPitchMax() error {
-	slog.Info("FSSetPropellerPitchMax called")
-	return handler.FSSetPropellerPitchMax()
-}
+// func FSSetPropellerPitchMax() error {
+// 	slog.Info("FSSetPropellerPitchMax called")
+// 	return handler.FSSetPropellerPitchMax()
+// }
 
-func FSSetPropellerPitchMin() error {
-	slog.Info("FSSetPropellerPitchMin called")
-	return handler.FSSetPropellerPitchMin()
-}
+// func FSSetPropellerPitchMin() error {
+// 	slog.Info("FSSetPropellerPitchMin called")
+// 	return handler.FSSetPropellerPitchMin()
+// }
 
 func FSSetPropellerPitch(value int) error {
 	slog.Info("FSSetPropellerPitch called", slog.Int("value", value))

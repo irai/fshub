@@ -13,8 +13,6 @@ import (
 
 var ErrQueueIsEmpty = fmt.Errorf("queue is empty")
 
-const AXIS_RANGE = 16383
-
 type simVar struct {
 	Name     string
 	DataType simconnect.DWord

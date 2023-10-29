@@ -120,14 +120,14 @@ func (h *FS2020) FSFlapsFull() error {
 
 func (h *FS2020) FSFlaps1() error {
 	if h.handler.aircraft.NumberFlapPositions >= 1 {
-		return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], simconnect.DWord(1*AXIS_RANGE/h.handler.aircraft.NumberFlapPositions))
+		return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], simconnect.DWord(1*AXIS_RESOLUTION/h.handler.aircraft.NumberFlapPositions))
 	}
 	return nil
 }
 
 func (h *FS2020) FSFlaps2() error {
 	if h.handler.aircraft.NumberFlapPositions >= 2 {
-		return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], simconnect.DWord(2*AXIS_RANGE/h.handler.aircraft.NumberFlapPositions))
+		return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], simconnect.DWord(2*AXIS_RESOLUTION/h.handler.aircraft.NumberFlapPositions))
 	}
 	return nil
 }
@@ -137,7 +137,7 @@ func (h *FS2020) FSFlapsRetract() error {
 }
 
 func (h *FS2020) FSSetSpoiler(value int) error {
-	value = potValueToSimConnectValue(value)
+	value = validateAxisValue(value)
 	return h.handler.TransmitClientEvent(h.handler.simEvents["SPOILERS_SET"], simconnect.DWord(value))
 }
 
@@ -313,12 +313,16 @@ func (h *FS2020) FSSetThrottleCut() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_CUT"], 0)
 }
 
-// const POT_RESOLUTION = 4096 // 12 bits
-const POT_RESOLUTION = 1024 // 10 bits
+func (h *FS2020) FSSetThrotle(value int) error {
+	value = validateAxisValue(value)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], simconnect.DWord(value))
+}
 
-func validatePotValue(value int) int {
-	if value >= POT_RESOLUTION {
-		value = POT_RESOLUTION - 1
+const AXIS_RESOLUTION = 16384 // 14 bits
+
+func validateAxisValue(value int) int {
+	if value >= AXIS_RESOLUTION {
+		value = AXIS_RESOLUTION - 1
 	} else if value < 0 {
 		value = 0
 	}
@@ -326,22 +330,12 @@ func validatePotValue(value int) int {
 	return value
 }
 
-func potValueToSimConnectValue(value int) int {
-	value = validatePotValue(value)
-	return value * (AXIS_RANGE / POT_RESOLUTION)
-}
-
 func (h *FS2020) FSSetReverseTrust(value int) error {
-	value = potValueToSimConnectValue(value) * -1 // negative value sets reverse trust
+	value = validateAxisValue(value) * -1 // negative value sets reverse trust
 
 	// tested with King Air 350i and TBM930
 	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], simconnect.DWord(value))
 
-}
-
-func (h *FS2020) FSSetThrotle(value int) error {
-	value = value * (16383 / 1024) // our pot has 1024 values
-	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], simconnect.DWord(value))
 }
 
 func (h *FS2020) FSSetMixtureRich() error {
@@ -353,7 +347,8 @@ func (h *FS2020) FSSetMixtureLean() error {
 }
 
 func (h *FS2020) FSSetMixture(value int) error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE_SET"], simconnect.DWord(value*(16383/1024)))
+	value = validateAxisValue(value)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE_SET"], simconnect.DWord(value))
 }
 
 func (h *FS2020) FSSetPropellerPitchMax() error {
@@ -365,7 +360,8 @@ func (h *FS2020) FSSetPropellerPitchMin() error {
 }
 
 func (h *FS2020) FSSetPropellerPitch(value int) error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH_SET"], simconnect.DWord(value*(16383/1024)))
+	value = validateAxisValue(value)
+	return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH_SET"], simconnect.DWord(value))
 }
 
 func (h *FS2020) FSElevatorTrimUp() error {

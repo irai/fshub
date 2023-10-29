@@ -10,11 +10,11 @@ func count(value int) error {
 	testCounter = value
 	return nil
 }
-func maxtest() error {
-	testCounter = MaxPotValue
+func maxtest(value int) error {
+	testCounter = maxPotValue
 	return nil
 }
-func mintest() error {
+func mintest(value int) error {
 	testCounter = 0
 	return nil
 }
