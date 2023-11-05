@@ -659,6 +659,8 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 }
 
 func (s *SimConnectHandler) ListenAndServe() {
+	milli100Ticker := time.NewTicker(time.Millisecond * 100)
+	defer milli100Ticker.Stop()
 	oneSecTicker := time.NewTicker(time.Second)
 	defer oneSecTicker.Stop()
 	sixSecTicker := time.NewTicker(time.Second * 6)
@@ -673,8 +675,10 @@ func (s *SimConnectHandler) ListenAndServe() {
 
 	for {
 		select {
-		case <-oneSecTicker.C:
+		case <-milli100Ticker.C:
 			s.requestVarsByID(s.positionVarsID)
+
+		case <-oneSecTicker.C:
 			s.requestVarsByID(s.landingGearVarsID)
 
 		case <-sixSecTicker.C:
