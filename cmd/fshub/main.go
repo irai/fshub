@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -166,6 +167,51 @@ func broadcastPlanePos() {
 	}
 }
 
+func handlePositionNotification(pnl *panel.Panel) func() error {
+	return func() error {
+		slog.Info("position notification")
+		pos := fsHandler.GetPlanePosition()
+		msg := []string{
+			"notification", "AIRCRAFT_POSITION",
+			strconv.FormatFloat(pos.Latitude, 'f', -1, 32),
+			strconv.FormatFloat(pos.Longitude, 'f', -1, 32),
+			strconv.FormatFloat(pos.Altitude, 'f', -1, 32),
+		}
+		if err := pnl.WriteMsg(msg); err != nil {
+			slog.Error("error writing position", "error", err)
+			return err
+		}
+		return nil
+	}
+}
+
+func handleLandingGearNotification(pnl *panel.Panel) func() error {
+	return func() error {
+		slog.Info("landing gear notification")
+		lg := fsHandler.GetLandingGear()
+		if lg.Nose == 0 && lg.Left == 0 && lg.Right == 0 {
+			slog.Info("landing gear is up")
+			if err := pnl.WriteMsg([]string{"notification", "LANDING_GEAR", "up", "up", "up"}); err != nil {
+				slog.Error("error writing landing gear", "error", err)
+				return err
+			}
+		} else if lg.Left == 1 && lg.Right == 1 { // don't check nose wheel in case it is tail wheel
+			slog.Info("landing gear is down")
+			if err := pnl.WriteMsg([]string{"notification", "LANDING_GEAR", "down", "down", "down"}); err != nil {
+				slog.Error("error writin landing gear", "error", err)
+				return err
+			}
+		} else {
+			slog.Info("landing gear is unknown")
+			if err := pnl.WriteMsg([]string{"notification", "LANDING_GEAR", "unknown", "unknown", "unknown"}); err != nil {
+				slog.Error("error writing landing gear", "error", err)
+				return err
+			}
+		}
+		return nil
+	}
+}
+
 func processPanels() {
 	for {
 		p, err := panel.Accept()
@@ -242,33 +288,12 @@ func processPanels() {
 
 					slog.Debug("notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))
 					switch msg[1] {
+					case "AIRCRAFT_POSITION":
+						fsHandler.RegisterNotification(pnl.Name, "AIRCRAFT_POSITION", handlePositionNotification(pnl))
+						defer fsHandler.RegisterNotification(pnl.Name, "AIRCRAFT_POSITION", nil) // clear handler on exit
+
 					case "LANDING_GEAR":
-						fsHandler.RegisterNotification(pnl.Name, "LANDING_GEAR", func(pnl *panel.Panel) func() error {
-							return func() error {
-								slog.Info("landing gear notification")
-								lg := fsHandler.GetLandingGear()
-								if lg.Nose == 0 && lg.Left == 0 && lg.Right == 0 {
-									slog.Info("landing gear is up")
-									if err := pnl.WriteMsg([]string{"notification", "LANDING_GEAR", "up", "up", "up"}); err != nil {
-										slog.Error("error writing landing gear", "error", err)
-										return err
-									}
-								} else if lg.Left == 1 && lg.Right == 1 { // don't check nose wheel in case it is tail wheel
-									slog.Info("landing gear is down")
-									if err := pnl.WriteMsg([]string{"notification", "LANDING_GEAR", "down", "down", "down"}); err != nil {
-										slog.Error("error writin landing gear", "error", err)
-										return err
-									}
-								} else {
-									slog.Info("landing gear is unknown")
-									if err := pnl.WriteMsg([]string{"notification", "LANDING_GEAR", "unknown", "unknown", "unknown"}); err != nil {
-										slog.Error("error writing landing gear", "error", err)
-										return err
-									}
-								}
-								return nil
-							}
-						}(pnl))
+						fsHandler.RegisterNotification(pnl.Name, "LANDING_GEAR", handleLandingGearNotification(pnl))
 						defer fsHandler.RegisterNotification(pnl.Name, "LANDING_GEAR", nil) // clear handler on exit
 
 					default:

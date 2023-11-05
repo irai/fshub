@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"strings"
+	"time"
 )
 
 const panelName = "TestPanel"
@@ -18,8 +19,42 @@ const ON = "0"
 const OFF = "1"
 const VoidChecksum = "0"
 
-func readMsg(conn net.Conn) (fields []string, err error) {
-	r := bufio.NewReader(conn)
+type connection struct {
+	conn    net.Conn
+	closing bool
+}
+
+func NewConnection() *connection {
+	conn := &connection{}
+	go func(conn *connection) {
+		for {
+			var err error
+			c, err := net.Dial("tcp", ":8080")
+			if err != nil {
+				slog.Info("Error connecting to fshub..", slog.String("err", err.Error()))
+				time.Sleep(time.Second * 10)
+				continue
+			}
+
+			slog.Info("Connected to fshub..")
+			conn.conn = c
+			for {
+				if err := conn.processMsg(); err != nil {
+					slog.Error("Error processing message", slog.String("err", err.Error()))
+					break
+				}
+			}
+			if conn.closing {
+				return
+			}
+		}
+	}(conn)
+	time.Sleep(time.Second * 1)
+	return conn
+}
+
+func (h *connection) ReadMsg() (fields []string, err error) {
+	r := bufio.NewReader(h.conn)
 	msg, err := r.ReadString('\n')
 	if err != nil {
 		return nil, err
@@ -28,28 +63,39 @@ func readMsg(conn net.Conn) (fields []string, err error) {
 	return reader.Read()
 }
 
-func writeMsg(conn net.Conn, msg []string) error {
+func (h *connection) WriteMsg(msg []string) error {
 	var buffer bytes.Buffer
 	writer := csv.NewWriter(&buffer)
 	writer.UseCRLF = false
+	msg = append(msg, VoidChecksum)
 
 	if err := writer.Write(msg); err != nil {
 		return err
 	}
 	writer.Flush()
-	_, err := conn.Write(buffer.Bytes())
+	_, err := h.conn.Write(buffer.Bytes())
 	return err
 }
 
-func processMsg(conn net.Conn) error {
+func (h *connection) Close() {
+	h.closing = true
+	h.conn.Close()
+}
+
+func (h *connection) processMsg() error {
 	for {
-		fields, err := readMsg(conn)
+		fields, err := h.ReadMsg()
 		if err != nil {
 			return err
 		}
 		switch fields[0] {
 		case "panel":
-			writeMsg(conn, []string{"panel", panelName, panelProtocol, panelVersion, "0"})
+			h.WriteMsg([]string{"panel", panelName, panelProtocol, panelVersion, "0"})
+			h.WriteMsg([]string{"notification", "AIRCRAFT_POSITION"})
+
+		case "notification":
+			slog.Info("Notification", slog.Any("msg", fields))
+
 		default:
 			slog.Info("Unknown message", slog.String("msg", fields[0]))
 		}
@@ -64,12 +110,8 @@ func getUserInput(prompt string) string {
 }
 
 func main() {
-	conn, err := net.Dial("tcp", ":8080")
-	if err != nil {
-		return
-	}
 
-	go processMsg(conn)
+	conn := NewConnection()
 
 	fmt.Println("Enter a valid msg :")
 	fmt.Println("  switch,<pin>,<value>")
@@ -83,12 +125,10 @@ func main() {
 			os.Exit(0)
 		}
 
-		// writeMsg(conn, []string{choice + "," + VoidChecksum})
-
-		if _, err := conn.Write([]byte(choice + "," + VoidChecksum + "\n")); err != nil {
+		reader := csv.NewReader(strings.NewReader(choice))
+		fields, _ := reader.Read()
+		if err := conn.WriteMsg(fields); err != nil {
 			slog.Error("Error writing to socket", slog.String("err", err.Error()))
-			conn.Close()
-			conn, err = net.Dial("tcp", ":8080")
 		}
 	}
 }

@@ -25,6 +25,10 @@ type simEvent struct {
 	Name     string
 }
 
+func truncateFloat(f float64) float64 {
+	return float64(int(f*100)) / 100
+}
+
 // Sim variables - A variables
 // These are flight simulator variables and you can retrieve and (in some cases) set them using the SimConnect API.
 // In contrast, L variables are custom to a specific addon and can only be retrieved/set via a wasm module.
@@ -377,6 +381,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	// setup notification callbacks
 	fs.notification = make(map[string]map[string]notificationHolder)
 	fs.notification["LANDING_GEAR"] = make(map[string]notificationHolder, 0)
+	fs.notification["AIRCRAFT_POSITION"] = make(map[string]notificationHolder, 0)
 
 	fs.comm1Radio = commRadio{
 		Name:     "COM1",
@@ -411,18 +416,19 @@ type notificationHolder struct {
 
 func (s *SimConnectHandler) registerNotification(id string, notification string, f func() error) error {
 	switch notification {
+	case "AIRCRAFT_POSITION":
 	case "LANDING_GEAR":
-		if f == nil {
-			slog.Debug("remove notification", "id", id, "notification", notification)
-			delete(s.notification["LANDING_GEAR"], id+notification)
-			return nil
-		}
-		slog.Debug("register notification", "id", id, "notification", notification)
-		s.notification["LANDING_GEAR"][id+notification] = notificationHolder{id: id, notification: notification, f: f}
-
 	default:
 		return ErrInvalidNotification
 	}
+
+	if f == nil {
+		slog.Debug("remove notification", "id", id, "notification", notification)
+		delete(s.notification[notification], id+notification)
+		return nil
+	}
+	slog.Debug("register notification", "id", id, "notification", notification)
+	s.notification[notification][id+notification] = notificationHolder{id: id, notification: notification, f: f}
 	return nil
 }
 
@@ -572,10 +578,15 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 		switch data.DefineID {
 		case s.positionVarsID:
 			data := *(*simObjectPosition)(ppData) // override data
-			s.aircraftPosition.Altitude = data.altituteAMSL
-			s.aircraftPosition.Heading = data.headingIndicator
-			s.aircraftPosition.Latitude = data.latitude
-			s.aircraftPosition.Longitude = data.longitude
+			previous := s.aircraftPosition
+			s.aircraftPosition.Altitude = truncateFloat(data.altituteAMSL)
+			s.aircraftPosition.Heading = truncateFloat(data.headingIndicator)
+			s.aircraftPosition.Latitude = truncateFloat(data.latitude)
+			s.aircraftPosition.Longitude = truncateFloat(data.longitude)
+			if *(&previous) != *(&s.aircraftPosition) {
+				// slog.Info("updated position", "position", s.aircraftPosition, "previous", previous)
+				s.notify("AIRCRAFT_POSITION")
+			}
 
 		case s.engine1VarsID:
 			data := *(*simObjectEngine)(ppData) // override data
