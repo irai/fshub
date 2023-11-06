@@ -91,7 +91,7 @@ func (h *connection) processMsg() error {
 		switch fields[0] {
 		case "panel":
 			h.WriteMsg([]string{"panel", panelName, panelProtocol, panelVersion, "0"})
-			h.WriteMsg([]string{"notification", "AIRCRAFT_POSITION"})
+			h.WriteMsg([]string{"notification", "CORE_INSTRUMENTS"})
 
 		case "notification":
 			slog.Info("Notification", slog.Any("msg", fields))

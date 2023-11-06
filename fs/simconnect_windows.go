@@ -70,35 +70,30 @@ type simObjectLandingGear struct {
 	right float64
 }
 
-var positionVars = []*simVar{
+var coreInstrumentsVars = []*simVar{
 	{Name: "AIRSPEED INDICATED", Unit: "knot", DataType: simconnect.DataTypeFloat64},
 	{Name: "INDICATED ALTITUDE", Unit: "feet", DataType: simconnect.DataTypeFloat64},
+	{Name: "ATTITUDE INDICATOR PITCH DEGREES", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
+	{Name: "HEADING INDICATOR", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
+	{Name: "VERTICAL SPEED", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
+	{Name: "PLANE BANK DEGREES", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
+	{Name: "PLANE LATITUDE", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
+	{Name: "PLANE LONGITUDE", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
+}
+
+type simObjectCoreInstruments struct {
+	simconnect.RecvSimObjectDataByType
+	CoreInstruments
+}
+
+var otherInstrumentsVars = []*simVar{
 	{Name: "PLANE ALTITUDE", Unit: "feet", DataType: simconnect.DataTypeFloat64},
 	{Name: "PLANE ALT ABOVE GROUND", Unit: "feet", DataType: simconnect.DataTypeFloat64},
 	{Name: "GROUND VELOCITY", Unit: "feet", DataType: simconnect.DataTypeFloat64},
-	{Name: "PLANE LATITUDE", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
-	{Name: "PLANE LONGITUDE", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
-	{Name: "HEADING INDICATOR", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
 	{Name: "PLANE HEADING DEGREES MAGNETIC", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
 	{Name: "PLANE HEADING DEGREES TRUE", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
 	{Name: "MAGNETIC COMPASS", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
 	{Name: "PLANE HEADING DEGREES GYRO", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
-}
-
-type simObjectPosition struct {
-	simconnect.RecvSimObjectDataByType
-	ias               float64
-	indicatedAltitute float64
-	altituteAMSL      float64
-	altitudeAGL       float64
-	groundVelocity    float64
-	latitude          float64
-	longitude         float64
-	headingIndicator  float64
-	headingMagnetic   float64
-	headingTrue       float64
-	magneticHeading   float64
-	gyroHeading       float64
 }
 
 var autopilotVars = []*simVar{
@@ -156,33 +151,33 @@ const (
 )
 
 type SimConnectHandler struct {
-	simConnect          *simconnect.SimConnect
-	simEvents           map[string]*simEvent
-	notificationGroup   simconnect.DWord
-	ActiveRadio         commRadio
-	comm1Radio          commRadio
-	comm2Radio          commRadio
-	Running             bool
-	Paused              bool
-	notification        map[string]map[string]notificationHolder
-	positionVarsID      simconnect.DWord
-	aircraftVarsID      simconnect.DWord
-	landingGearVarsID   simconnect.DWord
-	autopilotVarsID     simconnect.DWord
-	engine1VarsID       simconnect.DWord
-	engine2VarsID       simconnect.DWord
-	engine3VarsID       simconnect.DWord
-	engine4VarsID       simconnect.DWord
-	autopilotGroupID    simconnect.DWord // ap event group id
-	fuelGroupID         simconnect.DWord // fuel event group id
-	aircraft            AircraftDefinition
-	aircraftPosition    PlanePosition
-	aircraftLandingGear LandingGear
-	aircraftAutopilot   Autopilot
-	aircraftEngine1     Engine
-	aircraftEngine2     Engine
-	aircraftEngine3     Engine
-	aircraftEngine4     Engine
+	simConnect            *simconnect.SimConnect
+	simEvents             map[string]*simEvent
+	notificationGroup     simconnect.DWord
+	ActiveRadio           commRadio
+	comm1Radio            commRadio
+	comm2Radio            commRadio
+	Running               bool
+	Paused                bool
+	notification          *Notification
+	coreInstrumentsVarsId simconnect.DWord
+	aircraftVarsID        simconnect.DWord
+	landingGearVarsID     simconnect.DWord
+	autopilotVarsID       simconnect.DWord
+	engine1VarsID         simconnect.DWord
+	engine2VarsID         simconnect.DWord
+	engine3VarsID         simconnect.DWord
+	engine4VarsID         simconnect.DWord
+	autopilotGroupID      simconnect.DWord // ap event group id
+	fuelGroupID           simconnect.DWord // fuel event group id
+	aircraft              AircraftDefinition
+	coreInstruments       CoreInstruments
+	aircraftLandingGear   LandingGear
+	aircraftAutopilot     Autopilot
+	aircraftEngine1       Engine
+	aircraftEngine2       Engine
+	aircraftEngine3       Engine
+	aircraftEngine4       Engine
 }
 
 type commRadio struct {
@@ -214,9 +209,9 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	fs := &SimConnectHandler{simEvents: make(map[string]*simEvent)}
 	fs.simConnect = simConnect
 
-	fs.positionVarsID = simconnect.NewDefineID()
-	for _, e := range positionVars {
-		simConnect.AddToDataDefinition(fs.positionVarsID, e.Name, e.Unit, e.DataType)
+	fs.coreInstrumentsVarsId = simconnect.NewDefineID()
+	for _, e := range coreInstrumentsVars {
+		simConnect.AddToDataDefinition(fs.coreInstrumentsVarsId, e.Name, e.Unit, e.DataType)
 	}
 
 	fs.aircraftVarsID = simconnect.NewDefineID()
@@ -377,11 +372,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	}
 	fs.notificationGroup = notificationGroup
 	fs.simEvents = simEvents
-
-	// setup notification callbacks
-	fs.notification = make(map[string]map[string]notificationHolder)
-	fs.notification["LANDING_GEAR"] = make(map[string]notificationHolder, 0)
-	fs.notification["AIRCRAFT_POSITION"] = make(map[string]notificationHolder, 0)
+	fs.notification = NewNotification()
 
 	fs.comm1Radio = commRadio{
 		Name:     "COM1",
@@ -406,39 +397,6 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 
 func (s *SimConnectHandler) Close() error {
 	return s.simConnect.Close()
-}
-
-type notificationHolder struct {
-	id           string
-	notification string
-	f            func() error
-}
-
-func (s *SimConnectHandler) registerNotification(id string, notification string, f func() error) error {
-	switch notification {
-	case "AIRCRAFT_POSITION":
-	case "LANDING_GEAR":
-	default:
-		return ErrInvalidNotification
-	}
-
-	if f == nil {
-		slog.Debug("remove notification", "id", id, "notification", notification)
-		delete(s.notification[notification], id+notification)
-		return nil
-	}
-	slog.Debug("register notification", "id", id, "notification", notification)
-	s.notification[notification][id+notification] = notificationHolder{id: id, notification: notification, f: f}
-	return nil
-}
-
-func (s *SimConnectHandler) notify(name string) {
-	for _, e := range s.notification[name] {
-		if err := e.f(); err != nil {
-			slog.Error("notification failed", "error", err)
-			delete(s.notification, e.id)
-		}
-	}
 }
 
 func (s *SimConnectHandler) SetCommRadio(name string) {
@@ -576,16 +534,19 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 		data := *(*simconnect.RecvSimObjectDataByType)(ppData)
 
 		switch data.DefineID {
-		case s.positionVarsID:
-			data := *(*simObjectPosition)(ppData) // override data
-			previous := s.aircraftPosition
-			s.aircraftPosition.Altitude = truncateFloat(data.altituteAMSL)
-			s.aircraftPosition.Heading = truncateFloat(data.headingIndicator)
-			s.aircraftPosition.Latitude = truncateFloat(data.latitude)
-			s.aircraftPosition.Longitude = truncateFloat(data.longitude)
-			if *(&previous) != *(&s.aircraftPosition) {
-				// slog.Info("updated position", "position", s.aircraftPosition, "previous", previous)
-				s.notify("AIRCRAFT_POSITION")
+		case s.coreInstrumentsVarsId:
+			data := *(*simObjectCoreInstruments)(ppData) // override data
+			previous := s.coreInstruments
+			s.coreInstruments.IAS = truncateFloat(data.IAS)
+			s.coreInstruments.IndicatedAltitute = truncateFloat(data.IndicatedAltitute)
+			s.coreInstruments.AttitudeIndicator = truncateFloat(data.AttitudeIndicator)
+			s.coreInstruments.HeadingIndicator = truncateFloat(data.HeadingIndicator)
+			s.coreInstruments.VSI = truncateFloat(data.VSI)
+			s.coreInstruments.PlaneBank = truncateFloat(data.PlaneBank)
+			s.coreInstruments.Latitude = truncateFloat(data.Latitude)
+			s.coreInstruments.Longitude = truncateFloat(data.Longitude)
+			if *(&previous) != *(&s.coreInstruments) {
+				s.notification.notify("CORE_INSTRUMENTS")
 			}
 
 		case s.engine1VarsID:
@@ -645,7 +606,7 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 				notify = true
 			}
 			if notify {
-				s.notify("LANDING_GEAR")
+				s.notification.notify("LANDING_GEAR")
 			}
 		default:
 			slog.Error("received unknown simvar", "id", data.DefineID, "data", data)
@@ -676,7 +637,7 @@ func (s *SimConnectHandler) ListenAndServe() {
 	for {
 		select {
 		case <-milli100Ticker.C:
-			s.requestVarsByID(s.positionVarsID)
+			s.requestVarsByID(s.coreInstrumentsVarsId)
 
 		case <-oneSecTicker.C:
 			s.requestVarsByID(s.landingGearVarsID)

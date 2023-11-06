@@ -14,8 +14,8 @@ func (h *FSEmpty) Close() error {
 	return nil
 }
 
-func (h *FSEmpty) GetPlanePosition() PlanePosition {
-	return PlanePosition{}
+func (h *FSEmpty) GetCoreInstruments() CoreInstruments {
+	return CoreInstruments{}
 }
 func (h *FSEmpty) GetLandingGear() LandingGear {
 	return LandingGear{}

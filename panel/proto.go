@@ -1,0 +1,35 @@
+package panel
+
+import (
+	"log/slog"
+	"strconv"
+
+	"github.com/irai/fshub/fs"
+)
+
+func (pnl *Panel) ToMsgCoreInstruments(c fs.CoreInstruments) []string {
+	msg := []string{
+		"notification", "CORE_INSTRUMENTS",
+		strconv.FormatFloat(c.IAS, 'f', -1, 32),
+		strconv.FormatFloat(c.IndicatedAltitute, 'f', -1, 32),
+		strconv.FormatFloat(c.AttitudeIndicator, 'f', -1, 32),
+		strconv.FormatFloat(c.HeadingIndicator, 'f', -1, 32),
+		strconv.FormatFloat(c.VSI, 'f', -1, 32),
+		strconv.FormatFloat(c.PlaneBank, 'f', -1, 32),
+		strconv.FormatFloat(c.Latitude, 'f', -1, 32),
+		strconv.FormatFloat(c.Longitude, 'f', -1, 32),
+	}
+	return msg
+}
+
+func (pnl *Panel) ToMsgLandingGear(lg fs.LandingGear) []string {
+	if lg.Nose == 0 && lg.Left == 0 && lg.Right == 0 {
+		slog.Info("landing gear is up")
+		return []string{"notification", "LANDING_GEAR", "up", "up", "up"}
+	} else if lg.Left == 1 && lg.Right == 1 { // don't check nose wheel in case it is tail wheel
+		slog.Info("landing gear is down")
+		return []string{"notification", "LANDING_GEAR", "down", "down", "down"}
+	}
+	slog.Info("landing gear is unknown")
+	return []string{"notification", "LANDING_GEAR", "unknown", "unknown", "unknown"}
+}

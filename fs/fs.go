@@ -25,7 +25,7 @@ type FlightSimulatorInterface interface {
 
 type Calls interface {
 	Close() error
-	GetPlanePosition() PlanePosition
+	GetCoreInstruments() CoreInstruments
 	GetLandingGear() LandingGear
 	RegisterNotification(id string, notification string, f func() error) error
 	IsFlying() bool
@@ -58,11 +58,31 @@ type Autopilot struct {
 	VsHold       bool
 	NavHold      bool
 }
-type PlanePosition struct {
-	Latitude  float64
-	Longitude float64
-	Altitude  float64
-	Heading   float64
+type CoreInstruments struct {
+	IAS               float64
+	IndicatedAltitute float64
+	AttitudeIndicator float64
+	HeadingIndicator  float64
+	VSI               float64
+	PlaneBank         float64
+	Latitude          float64
+	Longitude         float64
+}
+
+type OtherInstruments struct {
+	headingMagnetic               float64
+	headingTrue                   float64
+	magneticHeading               float64
+	gyroHeading                   float64
+	planBankDegrees               float64
+	planePitchDegrees             float64
+	attitudeIndicatorPitchDegrees float64
+	verticalSpeedIndicator        float64
+	Latitude                      float64
+	Longitude                     float64
+	Altitude                      float64
+	Heading                       float64
+	IAS                           float64
 }
 
 type FuelSystem interface {

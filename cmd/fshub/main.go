@@ -3,7 +3,6 @@ package main
 import (
 	"os"
 	"os/signal"
-	"strconv"
 	"syscall"
 	"time"
 
@@ -142,23 +141,23 @@ var panels = []panel.Panel{
 }
 
 func broadcastPlanePos() {
-	var lastPos fs.PlanePosition
+	var lastPos fs.CoreInstruments
 	h, err := lan.NewXplane()
 	if err != nil {
 		panic(err)
 	}
 	for {
 		if !shutdown && fsHandler.IsFlying() {
-			pos := fsHandler.GetPlanePosition()
-			pos.Heading = float64(int(pos.Heading))   // truncate heading
-			pos.Altitude = float64(int(pos.Altitude)) // truncate altitude
+			pos := fsHandler.GetCoreInstruments()
+			pos.HeadingIndicator = float64(int(pos.HeadingIndicator))   // truncate heading
+			pos.AttitudeIndicator = float64(int(pos.AttitudeIndicator)) // truncate altitude
 			pos.Latitude = float64(int(pos.Latitude*1000000)) / 1000000
 			pos.Longitude = float64(int(pos.Longitude*1000000)) / 1000000
 			if pos != lastPos {
 				hostname, _ := os.Hostname()
 				h.SendPacketBECN(hostname)
-				h.SendDataPacket20(float32(pos.Latitude), float32(pos.Longitude), float32(pos.Altitude), float32(pos.Altitude))
-				h.SendDataPacket17(0, 0, float32(pos.Heading), float32(pos.Heading))
+				h.SendDataPacket20(float32(pos.Latitude), float32(pos.Longitude), float32(pos.IndicatedAltitute), float32(pos.IndicatedAltitute))
+				h.SendDataPacket17(0, 0, float32(pos.HeadingIndicator), float32(pos.HeadingIndicator))
 				slog.Debug("sending position", "pos", pos)
 				lastPos = pos
 			}
@@ -167,16 +166,11 @@ func broadcastPlanePos() {
 	}
 }
 
-func handlePositionNotification(pnl *panel.Panel) func() error {
+func handleCoreInstrumentsNotification(pnl *panel.Panel) func() error {
 	return func() error {
 		slog.Info("position notification")
-		pos := fsHandler.GetPlanePosition()
-		msg := []string{
-			"notification", "AIRCRAFT_POSITION",
-			strconv.FormatFloat(pos.Latitude, 'f', -1, 32),
-			strconv.FormatFloat(pos.Longitude, 'f', -1, 32),
-			strconv.FormatFloat(pos.Altitude, 'f', -1, 32),
-		}
+		pos := fsHandler.GetCoreInstruments()
+		msg := pnl.ToMsgCoreInstruments(pos)
 		if err := pnl.WriteMsg(msg); err != nil {
 			slog.Error("error writing position", "error", err)
 			return err
@@ -189,24 +183,10 @@ func handleLandingGearNotification(pnl *panel.Panel) func() error {
 	return func() error {
 		slog.Info("landing gear notification")
 		lg := fsHandler.GetLandingGear()
-		if lg.Nose == 0 && lg.Left == 0 && lg.Right == 0 {
-			slog.Info("landing gear is up")
-			if err := pnl.WriteMsg([]string{"notification", "LANDING_GEAR", "up", "up", "up"}); err != nil {
-				slog.Error("error writing landing gear", "error", err)
-				return err
-			}
-		} else if lg.Left == 1 && lg.Right == 1 { // don't check nose wheel in case it is tail wheel
-			slog.Info("landing gear is down")
-			if err := pnl.WriteMsg([]string{"notification", "LANDING_GEAR", "down", "down", "down"}); err != nil {
-				slog.Error("error writin landing gear", "error", err)
-				return err
-			}
-		} else {
-			slog.Info("landing gear is unknown")
-			if err := pnl.WriteMsg([]string{"notification", "LANDING_GEAR", "unknown", "unknown", "unknown"}); err != nil {
-				slog.Error("error writing landing gear", "error", err)
-				return err
-			}
+		msg := pnl.ToMsgLandingGear(lg)
+		if err := pnl.WriteMsg(msg); err != nil {
+			slog.Error("error writing landing gear", "error", err)
+			return err
 		}
 		return nil
 	}
@@ -288,9 +268,9 @@ func processPanels() {
 
 					slog.Debug("notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))
 					switch msg[1] {
-					case "AIRCRAFT_POSITION":
-						fsHandler.RegisterNotification(pnl.Name, "AIRCRAFT_POSITION", handlePositionNotification(pnl))
-						defer fsHandler.RegisterNotification(pnl.Name, "AIRCRAFT_POSITION", nil) // clear handler on exit
+					case "CORE_INSTRUMENTS":
+						fsHandler.RegisterNotification(pnl.Name, "CORE_INSTRUMENTS", handleCoreInstrumentsNotification(pnl))
+						defer fsHandler.RegisterNotification(pnl.Name, "CORE_INSTRUMENTS", nil) // clear handler on exit
 
 					case "LANDING_GEAR":
 						fsHandler.RegisterNotification(pnl.Name, "LANDING_GEAR", handleLandingGearNotification(pnl))

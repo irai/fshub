@@ -41,15 +41,15 @@ func (h *FS2020) Close() error {
 	return h.handler.Close()
 }
 
-func (h *FS2020) GetPlanePosition() PlanePosition {
-	return h.handler.aircraftPosition
+func (h *FS2020) GetCoreInstruments() CoreInstruments {
+	return h.handler.coreInstruments
 }
 func (h *FS2020) GetLandingGear() LandingGear {
 	return h.handler.aircraftLandingGear
 }
 
 func (h *FS2020) RegisterNotification(id string, notification string, f func() error) error {
-	return h.handler.registerNotification(id, notification, f)
+	return h.handler.notification.register(id, notification, f)
 }
 
 func (h *FS2020) IsFlying() bool {
@@ -107,7 +107,7 @@ func (h *FS2020) FSAlternatorOff() error {
 }
 
 func (h *FS2020) FSSetHeadingBug() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_SET"], simconnect.DWord(h.handler.aircraftPosition.Heading))
+	return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_SET"], simconnect.DWord(h.handler.coreInstruments.HeadingIndicator))
 }
 
 func (h *FS2020) FSIncHeadingBug() error {
