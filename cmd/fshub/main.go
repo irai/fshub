@@ -158,7 +158,7 @@ func broadcastPlanePos() {
 				h.SendPacketBECN(hostname)
 				h.SendDataPacket20(float32(pos.Latitude), float32(pos.Longitude), float32(pos.IndicatedAltitute), float32(pos.IndicatedAltitute))
 				h.SendDataPacket17(0, 0, float32(pos.HeadingIndicator), float32(pos.HeadingIndicator))
-				slog.Debug("sending position", "pos", pos)
+				// slog.Debug("sending position", "pos", pos)
 				lastPos = pos
 			}
 		}
@@ -168,7 +168,6 @@ func broadcastPlanePos() {
 
 func handleCoreInstrumentsNotification(pnl *panel.Panel) func() error {
 	return func() error {
-		slog.Info("position notification")
 		pos := fsHandler.GetCoreInstruments()
 		msg := pnl.ToMsgCoreInstruments(pos)
 		if err := pnl.WriteMsg(msg); err != nil {
