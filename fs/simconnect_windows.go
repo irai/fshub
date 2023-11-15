@@ -71,11 +71,11 @@ type simObjectLandingGear struct {
 }
 
 var coreInstrumentsVars = []*simVar{
-	{Name: "AIRSPEED INDICATED", Unit: "knot", DataType: simconnect.DataTypeFloat64},
-	{Name: "INDICATED ALTITUDE", Unit: "feet", DataType: simconnect.DataTypeFloat64},
+	{Name: "AIRSPEED INDICATED", Unit: Settings.AirspeedUnit, DataType: simconnect.DataTypeFloat64},
+	{Name: "INDICATED ALTITUDE", Unit: Settings.AltitudeUnit, DataType: simconnect.DataTypeFloat64},
 	{Name: "ATTITUDE INDICATOR PITCH DEGREES", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
 	{Name: "HEADING INDICATOR", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
-	{Name: "VERTICAL SPEED", Unit: "feet/minute", DataType: simconnect.DataTypeFloat64},
+	{Name: "VERTICAL SPEED", Unit: Settings.VerticalSpeedUnit, DataType: simconnect.DataTypeFloat64},
 	{Name: "PLANE BANK DEGREES", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
 	{Name: "PLANE LATITUDE", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
 	{Name: "PLANE LONGITUDE", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
@@ -87,9 +87,9 @@ type simObjectCoreInstruments struct {
 }
 
 var otherInstrumentsVars = []*simVar{
-	{Name: "PLANE ALTITUDE", Unit: "feet", DataType: simconnect.DataTypeFloat64},
-	{Name: "PLANE ALT ABOVE GROUND", Unit: "feet", DataType: simconnect.DataTypeFloat64},
-	{Name: "GROUND VELOCITY", Unit: "feet", DataType: simconnect.DataTypeFloat64},
+	{Name: "PLANE ALTITUDE", Unit: Settings.AltitudeUnit, DataType: simconnect.DataTypeFloat64},
+	{Name: "PLANE ALT ABOVE GROUND", Unit: Settings.AltitudeUnit, DataType: simconnect.DataTypeFloat64},
+	{Name: "GROUND VELOCITY", Unit: Settings.AirspeedUnit, DataType: simconnect.DataTypeFloat64},
 	{Name: "PLANE HEADING DEGREES MAGNETIC", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
 	{Name: "PLANE HEADING DEGREES TRUE", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
 	{Name: "MAGNETIC COMPASS", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
