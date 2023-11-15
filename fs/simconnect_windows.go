@@ -75,7 +75,7 @@ var coreInstrumentsVars = []*simVar{
 	{Name: "INDICATED ALTITUDE", Unit: "feet", DataType: simconnect.DataTypeFloat64},
 	{Name: "ATTITUDE INDICATOR PITCH DEGREES", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
 	{Name: "HEADING INDICATOR", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
-	{Name: "VERTICAL SPEED", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
+	{Name: "VERTICAL SPEED", Unit: "feet/minute", DataType: simconnect.DataTypeFloat64},
 	{Name: "PLANE BANK DEGREES", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
 	{Name: "PLANE LATITUDE", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
 	{Name: "PLANE LONGITUDE", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
