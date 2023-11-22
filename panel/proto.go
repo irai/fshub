@@ -33,3 +33,15 @@ func (pnl *Panel) ToMsgLandingGear(lg fs.LandingGear) []string {
 	slog.Info("landing gear is unknown")
 	return []string{"notification", "LANDING_GEAR", "unknown", "unknown", "unknown"}
 }
+
+func (pnl *Panel) ToMsgEngine(number int, engine fs.Engine) []string {
+	msg := []string{
+		"notification", "ENGINE",
+		strconv.Itoa(number),
+		strconv.FormatBool(engine.FuelPump),
+		strconv.FormatBool(engine.AntiIce),
+		strconv.FormatBool(engine.FuelValve),
+		strconv.Itoa(engine.RPM),
+	}
+	return msg
+}

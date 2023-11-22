@@ -121,6 +121,8 @@ var engine1Vars = []*simVar{
 	{Name: "GENERAL ENG FUEL PUMP ON:1", Unit: "bool", DataType: simconnect.DataTypeFloat64},
 	{Name: "GENERAL ENG ANTI ICE POSITION:1", Unit: "bool", DataType: simconnect.DataTypeFloat64},
 	{Name: "GENERAL ENG FUEL VALVE:1", Unit: "bool", DataType: simconnect.DataTypeFloat64},
+	{Name: "GENERAL ENG RPM:1", Unit: "rpm", DataType: simconnect.DataTypeFloat64},
+	// {Name: "PROP RPM:1", Unit: "rpm", DataType: simconnect.DataTypeFloat64},
 }
 
 type simObjectEngine struct {
@@ -128,11 +130,13 @@ type simObjectEngine struct {
 	fuelPump  float64
 	antiIce   float64
 	fuelValve float64
+	rpm       float64
 }
 type Engine struct {
 	FuelPump  bool
 	AntiIce   bool
 	FuelValve bool
+	RPM       int
 }
 
 // cstringToString converts a null terminated C string to a go string
@@ -551,35 +555,31 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 
 		case s.engine1VarsID:
 			data := *(*simObjectEngine)(ppData) // override data
-			var notify bool
-			if b := (int(data.fuelPump) == 1); s.aircraftEngine1.FuelPump != b {
-				s.aircraftEngine1.FuelPump = b
-				notify = true
-			}
-			if b := (int(data.antiIce) == 1); s.aircraftEngine1.AntiIce != b {
-				s.aircraftEngine1.AntiIce = b
-				notify = true
-			}
-			if b := (int(data.fuelValve) == 1); s.aircraftEngine1.FuelValve != b {
-				s.aircraftEngine1.FuelValve = b
-				notify = true
-			}
-			if notify {
-				slog.Info("updated engine1", "engine", s.aircraftEngine1)
+			previous := s.aircraftEngine1
+			s.aircraftEngine1.FuelPump = (int(data.fuelPump) == 1)
+			s.aircraftEngine1.AntiIce = (int(data.antiIce) == 1)
+			s.aircraftEngine1.FuelValve = (int(data.fuelValve) == 1)
+			s.aircraftEngine1.RPM = int(data.rpm)
+			if *(&previous) != *(&s.aircraftEngine1) {
+				s.notification.notify("ENGINE1")
 			}
 
 		case s.autopilotVarsID:
 			data := *(*simObjectAutopilot)(ppData) // override data
+			previous := s.aircraftAutopilot
 			s.aircraftAutopilot.Master = (int(data.Master) == 1)
 			s.aircraftAutopilot.AltitudeHold = (int(data.AltitudeHold) == 1)
 			s.aircraftAutopilot.AttitudeHold = (int(data.AttitudeHold) == 1)
 			s.aircraftAutopilot.HeadingHold = (int(data.HeadingHold) == 1)
 			s.aircraftAutopilot.VsHold = (int(data.VsHold) == 1)
 			s.aircraftAutopilot.NavHold = (int(data.NavHold) == 1)
-			// slog.Info("updated autopilot", "autopilot", s.aircraftAutopilot)
+			if *(&previous) != *(&s.aircraftAutopilot) {
+				s.notification.notify("AUTOPILOT")
+			}
 
 		case s.aircraftVarsID:
 			data := *(*simObjectAircraft)(ppData) // override data
+			previous := s.aircraft
 			s.aircraft.Title = cstringToString(data.Title[:])
 			s.aircraft.NumberofEngines = int(data.NumberOfEngines)
 			s.aircraft.EngineType = int(data.EngineType)
@@ -588,7 +588,10 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 			s.aircraft.AutopilotAvailable = (int(data.AutopilotAvailable) == 1)
 			s.aircraft.SpoilerAvailable = (int(data.SpoilerAvailable) == 1)
 			s.aircraft.NumberFlapPositions = int(data.NumberFlapPositions)
-			slog.Info("updated aircraft", "aircraft", s.aircraft)
+			if *(&previous) != *(&s.aircraft) {
+				slog.Info("updated aircraft", "aircraft", s.aircraft)
+				s.notification.notify("AIRCRAFT")
+			}
 
 		case s.landingGearVarsID:
 			data := *(*simObjectLandingGear)(ppData) // override data
@@ -638,13 +641,13 @@ func (s *SimConnectHandler) ListenAndServe() {
 		select {
 		case <-milli100Ticker.C:
 			s.requestVarsByID(s.coreInstrumentsVarsId)
+			s.requestVarsByID(s.engine1VarsID)
 
 		case <-oneSecTicker.C:
 			s.requestVarsByID(s.landingGearVarsID)
 
 		case <-sixSecTicker.C:
 			s.requestVarsByID(s.autopilotVarsID)
-			s.requestVarsByID(s.engine1VarsID)
 
 		case <-recvDataTicker.C:
 			for {

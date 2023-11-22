@@ -27,6 +27,7 @@ type Calls interface {
 	Close() error
 	GetCoreInstruments() CoreInstruments
 	GetLandingGear() LandingGear
+	GetEngine(int) Engine
 	RegisterNotification(id string, notification string, f func() error) error
 	IsFlying() bool
 	ListenAndServe() error
@@ -67,6 +68,7 @@ type CoreInstruments struct {
 	PlaneBank         float64
 	Latitude          float64
 	Longitude         float64
+	RPM               float64
 }
 
 type OtherInstruments struct {

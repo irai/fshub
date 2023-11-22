@@ -44,8 +44,13 @@ func (h *FS2020) Close() error {
 func (h *FS2020) GetCoreInstruments() CoreInstruments {
 	return h.handler.coreInstruments
 }
+
 func (h *FS2020) GetLandingGear() LandingGear {
 	return h.handler.aircraftLandingGear
+}
+
+func (h *FS2020) GetEngine(number int) Engine {
+	return h.handler.aircraftEngine1
 }
 
 func (h *FS2020) RegisterNotification(id string, notification string, f func() error) error {

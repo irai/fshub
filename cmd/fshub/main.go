@@ -191,6 +191,18 @@ func handleLandingGearNotification(pnl *panel.Panel) func() error {
 	}
 }
 
+func handleEngineNotification(pnl *panel.Panel) func() error {
+	return func() error {
+		lg := fsHandler.GetEngine(1)
+		msg := pnl.ToMsgEngine(1, lg)
+		if err := pnl.WriteMsg(msg); err != nil {
+			slog.Error("error writing landing gear", "error", err)
+			return err
+		}
+		return nil
+	}
+}
+
 func processPanels() {
 	for {
 		p, err := panel.Accept()
@@ -274,6 +286,14 @@ func processPanels() {
 					case "LANDING_GEAR":
 						fsHandler.RegisterNotification(pnl.Name, "LANDING_GEAR", handleLandingGearNotification(pnl))
 						defer fsHandler.RegisterNotification(pnl.Name, "LANDING_GEAR", nil) // clear handler on exit
+
+					case "ENGINE":
+						fsHandler.RegisterNotification(pnl.Name, "ENGINE1", handleEngineNotification(pnl))
+						defer fsHandler.RegisterNotification(pnl.Name, "ENGINE1", nil) // clear handler on exit
+
+					case "AUTOPILOT":
+						// fsHandler.RegisterNotification(pnl.Name, "AUTOPILOT", handleAutopilotNotification(pnl))
+						// defer fsHandler.RegisterNotification(pnl.Name, "AUTOPILOT", nil) // clear handler on exit
 
 					default:
 						slog.Error("unknown notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))

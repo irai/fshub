@@ -17,9 +17,13 @@ func (h *FSEmpty) Close() error {
 func (h *FSEmpty) GetCoreInstruments() CoreInstruments {
 	return CoreInstruments{}
 }
+
 func (h *FSEmpty) GetLandingGear() LandingGear {
 	return LandingGear{}
+}
 
+func (h *FSEmpty) GetEngine(number int) Engine {
+	return Engine{}
 }
 
 func (h *FSEmpty) RegisterNotification(id string, notification string, f func() error) error {
