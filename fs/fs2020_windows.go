@@ -53,6 +53,10 @@ func (h *FS2020) GetEngine(number int) Engine {
 	return h.handler.aircraftEngine1
 }
 
+func (h *FS2020) GetAutopilot() Autopilot {
+	return h.handler.aircraftAutopilot
+}
+
 func (h *FS2020) RegisterNotification(id string, notification string, f func() error) error {
 	return h.handler.notification.register(id, notification, f)
 }

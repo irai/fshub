@@ -323,9 +323,10 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	simConnect.SetNotificationGroupPriority(notificationGroup, simconnect.GroupPriorityHighest)
 
 	apEvents := []*simEvent{
-		{Name: "AP_ALT_HOLD", DefineID: simconnect.NewEventID()}, // toggle
-		{Name: "AP_HDG_HOLD", DefineID: simconnect.NewEventID()}, // toggle
-		{Name: "AP_MASTER", DefineID: simconnect.NewEventID()},   // toggle
+		{Name: "AP_ALT_HOLD", DefineID: simconnect.NewEventID()},           // toggle
+		{Name: "AP_HDG_HOLD", DefineID: simconnect.NewEventID()},           // toggle   - does not work on C182
+		{Name: "AP_PANEL_HEADING_HOLD", DefineID: simconnect.NewEventID()}, // toggle   - works on C182
+		{Name: "AP_MASTER", DefineID: simconnect.NewEventID()},             // toggle
 		{Name: "TOGGLE_FLIGHT_DIRECTOR", DefineID: simconnect.NewEventID()},
 		{Name: "AP_VS_HOLD", DefineID: simconnect.NewEventID()}, // toggle
 		{Name: "AP_VS_VAR_DEC", DefineID: simconnect.NewEventID()},
@@ -574,6 +575,7 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 			s.aircraftAutopilot.VsHold = (int(data.VsHold) == 1)
 			s.aircraftAutopilot.NavHold = (int(data.NavHold) == 1)
 			if *(&previous) != *(&s.aircraftAutopilot) {
+				slog.Debug("updated autopilot", "autopilot", s.aircraftAutopilot)
 				s.notification.notify("AUTOPILOT")
 			}
 
@@ -589,28 +591,21 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 			s.aircraft.SpoilerAvailable = (int(data.SpoilerAvailable) == 1)
 			s.aircraft.NumberFlapPositions = int(data.NumberFlapPositions)
 			if *(&previous) != *(&s.aircraft) {
-				slog.Info("updated aircraft", "aircraft", s.aircraft)
+				slog.Debug("updated aircraft", "aircraft", s.aircraft)
 				s.notification.notify("AIRCRAFT")
 			}
 
 		case s.landingGearVarsID:
 			data := *(*simObjectLandingGear)(ppData) // override data
-			var notify bool
-			if s.aircraftLandingGear.Nose != int(data.nose) {
-				s.aircraftLandingGear.Nose = int(data.nose)
-				notify = true
-			}
-			if s.aircraftLandingGear.Left != int(data.left) {
-				s.aircraftLandingGear.Left = int(data.left)
-				notify = true
-			}
-			if s.aircraftLandingGear.Right != int(data.left) {
-				s.aircraftLandingGear.Right = int(data.left)
-				notify = true
-			}
-			if notify {
+			previous := s.aircraftLandingGear
+			s.aircraftLandingGear.Nose = int(data.nose)
+			s.aircraftLandingGear.Left = int(data.left)
+			s.aircraftLandingGear.Right = int(data.right)
+			if *(&previous) != *(&s.aircraftLandingGear) {
+				slog.Debug("updated landing gear", "landinggear", s.aircraftLandingGear)
 				s.notification.notify("LANDING_GEAR")
 			}
+
 		default:
 			slog.Error("received unknown simvar", "id", data.DefineID, "data", data)
 		}

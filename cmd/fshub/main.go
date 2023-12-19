@@ -203,6 +203,18 @@ func handleEngineNotification(pnl *panel.Panel) func() error {
 	}
 }
 
+func handleAutopilotNotification(pnl *panel.Panel) func() error {
+	return func() error {
+		a := fsHandler.GetAutopilot()
+		msg := pnl.ToMsgAutopilot(a)
+		if err := pnl.WriteMsg(msg); err != nil {
+			slog.Error("error writing autopilot", "error", err)
+			return err
+		}
+		return nil
+	}
+}
+
 func processPanels() {
 	for {
 		p, err := panel.Accept()
@@ -292,8 +304,8 @@ func processPanels() {
 						defer fsHandler.RegisterNotification(pnl.Name, "ENGINE1", nil) // clear handler on exit
 
 					case "AUTOPILOT":
-						// fsHandler.RegisterNotification(pnl.Name, "AUTOPILOT", handleAutopilotNotification(pnl))
-						// defer fsHandler.RegisterNotification(pnl.Name, "AUTOPILOT", nil) // clear handler on exit
+						fsHandler.RegisterNotification(pnl.Name, "AUTOPILOT", handleAutopilotNotification(pnl))
+						defer fsHandler.RegisterNotification(pnl.Name, "AUTOPILOT", nil) // clear handler on exit
 
 					default:
 						slog.Error("unknown notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))

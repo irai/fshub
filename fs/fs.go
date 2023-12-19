@@ -27,6 +27,7 @@ type Calls interface {
 	Close() error
 	GetCoreInstruments() CoreInstruments
 	GetLandingGear() LandingGear
+	GetAutopilot() Autopilot
 	GetEngine(int) Engine
 	RegisterNotification(id string, notification string, f func() error) error
 	IsFlying() bool

@@ -45,3 +45,17 @@ func (pnl *Panel) ToMsgEngine(number int, engine fs.Engine) []string {
 	}
 	return msg
 }
+
+func (pnl *Panel) ToMsgAutopilot(ap fs.Autopilot) []string {
+	msg := []string{
+		"notification", "AUTOPILOT",
+		strconv.FormatBool(ap.Master),
+		strconv.FormatBool(ap.AirspeedHold),
+		strconv.FormatBool(ap.AltitudeHold),
+		strconv.FormatBool(ap.AttitudeHold),
+		strconv.FormatBool(ap.HeadingHold),
+		strconv.FormatBool(ap.NavHold),
+		strconv.FormatBool(ap.VsHold),
+	}
+	return msg
+}

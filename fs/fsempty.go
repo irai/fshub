@@ -26,6 +26,10 @@ func (h *FSEmpty) GetEngine(number int) Engine {
 	return Engine{}
 }
 
+func (h *FSEmpty) GetAutopilot() Autopilot {
+	return Autopilot{}
+}
+
 func (h *FSEmpty) RegisterNotification(id string, notification string, f func() error) error {
 	return nil
 }
