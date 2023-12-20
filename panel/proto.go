@@ -59,3 +59,14 @@ func (pnl *Panel) ToMsgAutopilot(ap fs.Autopilot) []string {
 	}
 	return msg
 }
+
+func (pnl *Panel) ToMsgRadio(ap fs.Radio) []string {
+	msg := []string{
+		"notification", "RADIO",
+		ap.Com1ActiveFreq,
+		ap.Com1StandbyFreq,
+		ap.Com2ActiveFreq,
+		ap.Com2StandbyFreq,
+	}
+	return msg
+}

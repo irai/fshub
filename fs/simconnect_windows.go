@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/grumpypixel/msfs2020-simconnect-go/simconnect"
@@ -139,10 +140,54 @@ type Engine struct {
 	RPM       int
 }
 
+var radioVars = []*simVar{
+	{Name: "COM ACTIVE FREQUENCY:1", Unit: "Frequency BCD16", DataType: simconnect.DataTypeInt32},
+	{Name: "COM STANDBY FREQUENCY:1", Unit: "Frequency BCD16", DataType: simconnect.DataTypeInt32},
+	{Name: "COM ACTIVE FREQUENCY:2", Unit: "Frequency BCD16", DataType: simconnect.DataTypeInt32},
+	{Name: "COM STANDBY FREQUENCY:2", Unit: "Frequency BCD16", DataType: simconnect.DataTypeInt32},
+	{Name: "COM ACTIVE FREQ IDENT:1", Unit: "string", DataType: simconnect.DataTypeString256},
+	{Name: "COM ACTIVE FREQ TYPE:1", Unit: "string", DataType: simconnect.DataTypeString256},
+	{Name: "COM STANDBY FREQ IDENT:1", Unit: "string", DataType: simconnect.DataTypeString256},
+	{Name: "COM STANDBY FREQ TYPE:1", Unit: "string", DataType: simconnect.DataTypeString256},
+}
+
+type simObjectRadio struct {
+	simconnect.RecvSimObjectDataByType
+	Com1ActiveFreq  [4]byte
+	Com1StandbyFreq [4]byte
+	Com2ActiveFreq  [4]byte
+	Com2StandbyFreq [4]byte
+	ActiveFreqId    [256]byte
+	// ActiveFreqType  [256]byte
+	// StandbyFreqId   [256]byte
+	// StandbyFreqType [256]byte
+}
+
+type Radio struct {
+	Com1ActiveFreq  string
+	Com1StandbyFreq string
+	Com2ActiveFreq  string
+	Com2StandbyFreq string
+	// Com1ActiveFreqId    string
+	// Com1ActiveFreqType  string
+	// Com1StandbyFreqId   string
+	// Com1StandbyFreqType string
+}
+
 // cstringToString converts a null terminated C string to a go string
 func cstringToString(cstr []byte) string {
 	b, _, _ := bytes.Cut(cstr, []byte{0x00})
 	return string(b)
+}
+
+func bcd16ToString(bcd16 []byte) string {
+	r := "1" +
+		strconv.Itoa(int(bcd16[1]>>4)) +
+		strconv.Itoa(int(bcd16[1]&0xf)) +
+		"." +
+		strconv.Itoa(int(bcd16[0]>>4)) +
+		strconv.Itoa(int(bcd16[0]&0xf))
+	return r
 }
 
 const (
@@ -172,7 +217,9 @@ type SimConnectHandler struct {
 	engine2VarsID         simconnect.DWord
 	engine3VarsID         simconnect.DWord
 	engine4VarsID         simconnect.DWord
+	radioVarsID           simconnect.DWord
 	autopilotGroupID      simconnect.DWord // ap event group id
+	radioGroupID          simconnect.DWord // radio event group id
 	fuelGroupID           simconnect.DWord // fuel event group id
 	aircraft              AircraftDefinition
 	coreInstruments       CoreInstruments
@@ -182,6 +229,7 @@ type SimConnectHandler struct {
 	aircraftEngine2       Engine
 	aircraftEngine3       Engine
 	aircraftEngine4       Engine
+	aircraftRadio         Radio
 }
 
 type commRadio struct {
@@ -238,6 +286,11 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		simConnect.AddToDataDefinition(fs.engine1VarsID, e.Name, e.Unit, e.DataType)
 	}
 
+	fs.radioVarsID = simconnect.NewDefineID()
+	for _, e := range radioVars {
+		simConnect.AddToDataDefinition(fs.radioVarsID, e.Name, e.Unit, e.DataType)
+	}
+
 	// Events - K variables
 	// These are events used to trigger actions within the simulator. They are not variables in the traditional sense.
 	//
@@ -283,39 +336,18 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "PITOT_HEAT_ON", DefineID: simconnect.NewEventID()},
 		{Name: "PITOT_HEAT_OFF", DefineID: simconnect.NewEventID()},
 	}
-	radioEvents := []*simEvent{
-		{Name: "COM_RADIO_FRACT_DEC", DefineID: simconnect.NewEventID()},
-		{Name: "COM_RADIO_FRACT_INC", DefineID: simconnect.NewEventID()},
-		{Name: "COM_RADIO_WHOLE_DEC", DefineID: simconnect.NewEventID()},
-		{Name: "COM_RADIO_WHOLE_INC", DefineID: simconnect.NewEventID()},
-		{Name: "COM1_RADIO_SWAP", DefineID: simconnect.NewEventID()},
-		{Name: "COM2_RADIO_FRACT_DEC", DefineID: simconnect.NewEventID()},
-		{Name: "COM2_RADIO_FRACT_INC", DefineID: simconnect.NewEventID()},
-		{Name: "COM2_RADIO_WHOLE_DEC", DefineID: simconnect.NewEventID()},
-		{Name: "COM2_RADIO_WHOLE_INC", DefineID: simconnect.NewEventID()},
-		{Name: "COM2_RADIO_SWAP", DefineID: simconnect.NewEventID()},
-	}
-	miscEvents := []*simEvent{
-		{Name: "COM_RADIO", DefineID: simconnect.NewEventID()},
-		{Name: "SELECT_1", DefineID: simconnect.NewEventID()},
-		{Name: "SELECT_2", DefineID: simconnect.NewEventID()},
-		{Name: "SELECT_3", DefineID: simconnect.NewEventID()},
-		{Name: "SELECT_4", DefineID: simconnect.NewEventID()},
-	}
 
 	events := []*simEvent{}
 	events = append(events, lightEvents...)
 	events = append(events, engineEvents...)
 	events = append(events, flightControlEvents...)
 	events = append(events, instrumentEvents...)
-	events = append(events, radioEvents...)
-	events = append(events, miscEvents...)
 	for _, e := range events {
 		simEvents[e.Name] = e
 		simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
 	}
 
-	// Notification group for events we want to receive
+	// Generic notification group for events we want to receive
 	notificationGroup := simconnect.NewDefineID()
 	for _, e := range events {
 		simConnect.AddClientEventToNotificationGroup(notificationGroup, e.DefineID, false)
@@ -324,8 +356,8 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 
 	apEvents := []*simEvent{
 		{Name: "AP_ALT_HOLD", DefineID: simconnect.NewEventID()},           // toggle
-		{Name: "AP_HDG_HOLD", DefineID: simconnect.NewEventID()},           // toggle   - does not work on C182
-		{Name: "AP_PANEL_HEADING_HOLD", DefineID: simconnect.NewEventID()}, // toggle   - works on C182
+		{Name: "AP_HDG_HOLD", DefineID: simconnect.NewEventID()},           // toggle   - does not work on C172
+		{Name: "AP_PANEL_HEADING_HOLD", DefineID: simconnect.NewEventID()}, // toggle   - works on C172
 		{Name: "AP_MASTER", DefineID: simconnect.NewEventID()},             // toggle
 		{Name: "TOGGLE_FLIGHT_DIRECTOR", DefineID: simconnect.NewEventID()},
 		{Name: "AP_VS_HOLD", DefineID: simconnect.NewEventID()}, // toggle
@@ -343,6 +375,28 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		simConnect.AddClientEventToNotificationGroup(fs.autopilotGroupID, e.DefineID, false)
 	}
 	simConnect.SetNotificationGroupPriority(fs.autopilotGroupID, simconnect.GroupPriorityHighest)
+
+	radioEvents := []*simEvent{
+		// {Name: "COM_RADIO", DefineID: simconnect.NewEventID()},
+		{Name: "COM_RADIO_FRACT_DEC", DefineID: simconnect.NewEventID()},
+		{Name: "COM_RADIO_FRACT_INC", DefineID: simconnect.NewEventID()},
+		{Name: "COM_RADIO_WHOLE_DEC", DefineID: simconnect.NewEventID()},
+		{Name: "COM_RADIO_WHOLE_INC", DefineID: simconnect.NewEventID()},
+		{Name: "COM1_RADIO_SWAP", DefineID: simconnect.NewEventID()},     // does not work on C172
+		{Name: "COM_STBY_RADIO_SWAP", DefineID: simconnect.NewEventID()}, // works on C172
+		{Name: "COM2_RADIO_FRACT_DEC", DefineID: simconnect.NewEventID()},
+		{Name: "COM2_RADIO_FRACT_INC", DefineID: simconnect.NewEventID()},
+		{Name: "COM2_RADIO_WHOLE_DEC", DefineID: simconnect.NewEventID()},
+		{Name: "COM2_RADIO_WHOLE_INC", DefineID: simconnect.NewEventID()},
+		{Name: "COM2_RADIO_SWAP", DefineID: simconnect.NewEventID()},
+	}
+	fs.radioGroupID = simconnect.NewDefineID()
+	for _, e := range radioEvents {
+		simEvents[e.Name] = e
+		simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
+		simConnect.AddClientEventToNotificationGroup(fs.radioGroupID, e.DefineID, false)
+	}
+	simConnect.SetNotificationGroupPriority(fs.radioGroupID, simconnect.GroupPriorityHighest)
 
 	fuelEvents := []*simEvent{
 		{Name: "FUEL_SELECTOR_ALL", DefineID: simconnect.NewEventID()},
@@ -496,6 +550,11 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 			slog.Debug("received fuel event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
 			s.requestVarsByID(s.engine1VarsID)
 			return nil, nil
+
+		case s.radioGroupID:
+			slog.Debug("received radio event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
+			s.requestVarsByID(s.radioVarsID)
+			return nil, nil
 		}
 
 		e := s.getSimEventById(evt.EventID)
@@ -606,6 +665,29 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 				s.notification.notify("LANDING_GEAR")
 			}
 
+		case s.radioVarsID:
+			data := *(*simObjectRadio)(ppData) // override data
+			// slog.Debug("received radio update", "buffer", fmt.Sprintf("% x ", data.ActiveFreqId[:]))
+			previous := s.aircraftRadio
+			s.aircraftRadio.Com1ActiveFreq = bcd16ToString(data.Com1ActiveFreq[:])
+			s.aircraftRadio.Com1StandbyFreq = bcd16ToString(data.Com1StandbyFreq[:])
+			s.aircraftRadio.Com2ActiveFreq = bcd16ToString(data.Com2ActiveFreq[:])
+			s.aircraftRadio.Com2StandbyFreq = bcd16ToString(data.Com2StandbyFreq[:])
+
+			// n := 0
+			// s.aircraftRadio.Com1ActiveFreqId = cstringToString(data.ActiveFreqId[n:])
+			// n += len(s.aircraftRadio.Com1ActiveFreqId) + 1
+			// s.aircraftRadio.Com1ActiveFreqType = cstringToString(data.ActiveFreqId[n:])
+			// n += len(s.aircraftRadio.Com1ActiveFreqType) + 1
+			// s.aircraftRadio.Com1StandbyFreqId = cstringToString(data.ActiveFreqId[n:])
+			// n += len(s.aircraftRadio.Com1StandbyFreqId) + 1
+			// s.aircraftRadio.Com1StandbyFreqType = cstringToString(data.ActiveFreqId[n:])
+
+			if *(&previous) != *(&s.aircraftRadio) {
+				slog.Debug("updated radio", "radio", s.aircraftRadio)
+				s.notification.notify("RADIO")
+			}
+
 		default:
 			slog.Error("received unknown simvar", "id", data.DefineID, "data", data)
 		}
@@ -643,6 +725,7 @@ func (s *SimConnectHandler) ListenAndServe() {
 
 		case <-sixSecTicker.C:
 			s.requestVarsByID(s.autopilotVarsID)
+			s.requestVarsByID(s.radioVarsID)
 
 		case <-recvDataTicker.C:
 			for {

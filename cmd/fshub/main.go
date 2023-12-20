@@ -215,6 +215,18 @@ func handleAutopilotNotification(pnl *panel.Panel) func() error {
 	}
 }
 
+func handleRadioNotification(pnl *panel.Panel) func() error {
+	return func() error {
+		a := fsHandler.GetRadio()
+		msg := pnl.ToMsgRadio(a)
+		if err := pnl.WriteMsg(msg); err != nil {
+			slog.Error("error writing autopilot", "error", err)
+			return err
+		}
+		return nil
+	}
+}
+
 func processPanels() {
 	for {
 		p, err := panel.Accept()
@@ -306,6 +318,10 @@ func processPanels() {
 					case "AUTOPILOT":
 						fsHandler.RegisterNotification(pnl.Name, "AUTOPILOT", handleAutopilotNotification(pnl))
 						defer fsHandler.RegisterNotification(pnl.Name, "AUTOPILOT", nil) // clear handler on exit
+
+					case "RADIO":
+						fsHandler.RegisterNotification(pnl.Name, "RADIO", handleRadioNotification(pnl))
+						defer fsHandler.RegisterNotification(pnl.Name, "RADIO", nil) // clear handler on exit
 
 					default:
 						slog.Error("unknown notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))
