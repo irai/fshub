@@ -164,6 +164,7 @@ type simObjectRadio struct {
 }
 
 type Radio struct {
+	ActiveCom       string
 	Com1ActiveFreq  string
 	Com1StandbyFreq string
 	Com2ActiveFreq  string
@@ -459,14 +460,17 @@ func (s *SimConnectHandler) Close() error {
 }
 
 func (s *SimConnectHandler) SetCommRadio(name string) {
+	// hack to set the active com on the G1000 as there is no event/var to show the active com
 	switch name {
 	case "COM1":
 		s.ActiveRadio = s.comm1Radio
+		s.requestVarsByID(s.radioVarsID)
 		// TODO: the panel arrow indicator is not working on the 182
 		// s.TransmitClientEvent(s.simEvents["COM_RADIO"], 1)
 		// s.TransmitClientEvent(s.simEvents["SELECT_1"], 1)
 	case "COM2":
 		s.ActiveRadio = s.comm2Radio
+		s.requestVarsByID(s.radioVarsID)
 		// s.TransmitClientEvent(s.simEvents["COM_RADIO"], 1)
 		// s.TransmitClientEvent(s.simEvents["SELECT_2"], 1)
 	default:
@@ -673,6 +677,7 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 			s.aircraftRadio.Com1StandbyFreq = bcd16ToString(data.Com1StandbyFreq[:])
 			s.aircraftRadio.Com2ActiveFreq = bcd16ToString(data.Com2ActiveFreq[:])
 			s.aircraftRadio.Com2StandbyFreq = bcd16ToString(data.Com2StandbyFreq[:])
+			s.aircraftRadio.ActiveCom = s.ActiveRadio.Name
 
 			// n := 0
 			// s.aircraftRadio.Com1ActiveFreqId = cstringToString(data.ActiveFreqId[n:])
