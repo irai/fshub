@@ -15,7 +15,7 @@ import (
 	"github.com/irai/fshub/panel"
 )
 
-var SingleThrottleQuadrantPanel panel.Panel = panel.Panel{
+var SingleThrottleQuadrantPanel panel.Mapping = panel.Mapping{
 	Name: "single.throttle.quadrant",
 	Pots: []panel.Potentiometer{
 		{Pin: 26, Name: "throttle", Set: fs.FSSetThrottle},
@@ -29,7 +29,7 @@ var SingleThrottleQuadrantPanel panel.Panel = panel.Panel{
 	},
 }
 
-var LandingGearPanel panel.Panel = panel.Panel{
+var LandingGearPanel panel.Mapping = panel.Mapping{
 	Name: "landing.gear.panel",
 	Pots: []panel.Potentiometer{},
 	Switches: []panel.Switch{
@@ -38,7 +38,7 @@ var LandingGearPanel panel.Panel = panel.Panel{
 	Rotaries: []panel.Rotary{},
 }
 
-var G1000Panel panel.Panel = panel.Panel{
+var G1000Panel panel.Mapping = panel.Mapping{
 	Name: "G1000Panel",
 	Switches: []panel.Switch{
 		{Pin: 1, Name: "com 1/2 toggle", Value: 0, On: fs.FSCom1Com2Toggle, Off: fs.NoAction},
@@ -66,7 +66,7 @@ var G1000Panel panel.Panel = panel.Panel{
 	},
 }
 
-var FlapsPanel = panel.Panel{
+var FlapsPanel = panel.Mapping{
 	Name: "FlapsPanel",
 	Pots: []panel.Potentiometer{},
 	Switches: []panel.Switch{
@@ -88,7 +88,7 @@ var FlapsPanel = panel.Panel{
 	},
 }
 
-var LightsPanel = panel.Panel{
+var LightsPanel = panel.Mapping{
 	Name: "LightsPanel",
 	Pots: []panel.Potentiometer{
 		{Pin: 57, Name: "throttle", Set: fs.FSSetThrottle},
@@ -115,7 +115,7 @@ var LightsPanel = panel.Panel{
 	},
 }
 
-var TestPanel = panel.Panel{
+var TestPanel = panel.Mapping{
 	Name: "TestPanel",
 	Pots: []panel.Potentiometer{
 		{Pin: 6, Name: "set trust reverse", Set: fs.FSSetReverseTrust},
@@ -131,13 +131,22 @@ var TestPanel = panel.Panel{
 	Rotaries: []panel.Rotary{},
 }
 
-var panels = []panel.Panel{
+var mappings = []panel.Mapping{
 	G1000Panel,
 	FlapsPanel,
 	SingleThrottleQuadrantPanel,
 	LandingGearPanel,
 	LightsPanel,
 	TestPanel,
+}
+
+func findMapping(name string) *panel.Mapping {
+	for _, p := range mappings {
+		if p.Name == name {
+			return &p
+		}
+	}
+	return nil
 }
 
 func broadcastPlanePos() {
@@ -153,12 +162,13 @@ func broadcastPlanePos() {
 			pos.AttitudeIndicator = float64(int(pos.AttitudeIndicator)) // truncate altitude
 			pos.Latitude = float64(int(pos.Latitude*1000000)) / 1000000
 			pos.Longitude = float64(int(pos.Longitude*1000000)) / 1000000
+
 			if pos != lastPos {
 				hostname, _ := os.Hostname()
 				h.SendPacketBECN(hostname)
 				h.SendDataPacket20(float32(pos.Latitude), float32(pos.Longitude), float32(pos.IndicatedAltitute), float32(pos.IndicatedAltitute))
 				h.SendDataPacket17(0, 0, float32(pos.HeadingIndicator), float32(pos.HeadingIndicator))
-				// slog.Debug("sending position", "pos", pos)
+				slog.Debug("sending position", "pos", pos)
 				lastPos = pos
 			}
 		}
@@ -227,11 +237,13 @@ func handleRadioNotification(pnl *panel.Panel) func() error {
 	}
 }
 
-func processPanels() {
+func processPanels(h *panel.PanelCtxt) {
 	for {
-		p, err := panel.Accept()
+		p, err := h.Accept()
 		if err != nil {
-			slog.Error("error accepting panel", "error", err)
+			if err != panel.ErrPanelShutdown {
+				slog.Error("error accepting panel", "error", err)
+			}
 			break
 		}
 
@@ -239,24 +251,18 @@ func processPanels() {
 			return
 		}
 
+		m := findMapping(p.Name)
+		if p == nil {
+			slog.Info("invalid panel", "panel", p.Name, "port", p.PortName)
+			return
+		}
+
 		// create a goroutine to process the panel
-		go func(pnl *panel.Panel) {
+		go func(pnl *panel.Panel, m *panel.Mapping) {
 			defer pnl.Close()
 
 			// slog.Info("panel connected", "name", pnl.Name, "port", pnl.PortName)
 
-			for _, p := range panels {
-				if p.Name == pnl.Name {
-					pnl.Pots = p.Pots
-					pnl.Rotaries = p.Rotaries
-					pnl.Switches = p.Switches
-					break
-				}
-			}
-			if pnl.Switches == nil {
-				slog.Info("invalid panel", "panel", pnl.Name, "port", pnl.PortName)
-				return
-			}
 			pnl.WriteMsg([]string{"panel"})
 			for {
 				msg, err := pnl.ReadMsg()
@@ -264,24 +270,26 @@ func processPanels() {
 					if errors.Is(err, panel.ErrMsgInvalid) {
 						continue
 					}
-					slog.Error("error panel Read", "error", err)
+					if !errors.Is(err, panel.ErrPortClosed) {
+						slog.Error("error panel Read", "error", err)
+					}
 					break
 				}
 				switch msg[0] {
 				case "switch":
-					if err := pnl.ProcessSwitch(msg); err != nil {
+					if err := m.ProcessSwitch(msg); err != nil {
 						slog.Error("error processing switch", "error", err, "msg", msg)
 						break
 					}
 
 				case "pot":
-					if err := pnl.ProcessPot(msg); err != nil {
+					if err := m.ProcessPot(msg); err != nil {
 						slog.Error("error processing pot", "error", err, "msg", msg)
 						break
 					}
 
 				case "rotary":
-					if err := pnl.ProcessRotary(msg); err != nil {
+					if err := m.ProcessRotary(msg); err != nil {
 						slog.Error("error processing rotary", "error", err, "msg", msg)
 						break
 					}
@@ -331,8 +339,7 @@ func processPanels() {
 					slog.Error("unexpected msg type", slog.String("msg", msg[0]), slog.Any("fields", msg))
 				}
 			}
-			slog.Info("panel disconnected", "name", pnl.Name, "port", pnl.PortName)
-		}(p)
+		}(p, m)
 	}
 }
 
@@ -343,41 +350,55 @@ var shutdown bool
 func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: programLevel}))
 	slog.SetDefault(log)
-	programLevel.Set(slog.LevelDebug)
+	programLevel.Set(slog.LevelInfo)
 	var err error
 
+	wakeup := make(chan bool, 1)
 	sigterm := make(chan os.Signal, 1)
 	defer close(sigterm)
 	signal.Notify(sigterm, os.Interrupt, syscall.SIGTERM)
 
-	slog.Info("starting fshub")
-	fsHandler, err = fs.NewFS2020()
-	if err != nil {
-		slog.Error("failed to connect to simconnect", "error", err)
-		slog.Info("Flight simulator is not running. Using dummy connection.")
-		fsHandler = fs.GetDefaultHandler()
-		// os.Exit(-1)
+	for {
+		slog.Info("starting fshub")
+		fsHandler, err = fs.NewFS2020()
+		if err != nil {
+			slog.Error("failed to connect to simconnect", "error", err)
+			slog.Info("Flight simulator is not running. Using dummy connection.")
+			fsHandler = fs.GetDefaultHandler()
+			// os.Exit(-1)
+		}
+
+		go func() {
+			err := fsHandler.ListenAndServe()
+			slog.Info("simconnect closed", "error", err.Error())
+			wakeup <- true
+		}()
+
+		panelCtxt, err := panel.NewCtxt()
+		if err != nil {
+			slog.Error("error creating panel context", "error", err)
+			os.Exit(1)
+		}
+
+		go processPanels(panelCtxt)
+
+		go broadcastPlanePos()
+
+		// wait for Control-C
+		select {
+		case <-sigterm:
+			shutdown = true
+			slog.Info("shutting down fshub")
+			panelCtxt.Shutdown()
+			fsHandler.Close()
+			time.Sleep(time.Second * 1)
+			os.Exit(0)
+
+		case <-wakeup:
+			shutdown = true
+			panelCtxt.Shutdown()
+			fsHandler.Close()
+			time.Sleep(time.Second * 1)
+		}
 	}
-
-	go func() {
-		defer fsHandler.Close()
-		fsHandler.ListenAndServe()
-		slog.Info("simconnect closed")
-		shutdown = true
-		sigterm <- syscall.SIGTERM
-	}()
-
-	if err := panel.Listen(fsHandler); err != nil {
-		slog.Error("error listening for panels", "error", err)
-		os.Exit(1)
-	}
-	go processPanels()
-	defer panel.Shutdown()
-
-	go broadcastPlanePos()
-
-	// wait for Control-C
-	<-sigterm
-	slog.Info("shutting down fshub")
-	shutdown = true
 }

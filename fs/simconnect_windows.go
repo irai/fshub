@@ -12,6 +12,7 @@ import (
 	"github.com/grumpypixel/msfs2020-simconnect-go/simconnect"
 )
 
+var ErrSimconnect = fmt.Errorf("simconnect error")
 var ErrQueueIsEmpty = fmt.Errorf("queue is empty")
 
 type simVar struct {
@@ -202,6 +203,7 @@ const (
 
 type SimConnectHandler struct {
 	simConnect            *simconnect.SimConnect
+	simconnectErrorCount  int
 	simEvents             map[string]*simEvent
 	notificationGroup     simconnect.DWord
 	ActiveRadio           commRadio
@@ -503,7 +505,9 @@ func (s *SimConnectHandler) TransmitClientEvent(event *simEvent, value simconnec
 	slog.Debug("TransmitClientEvent called", "name", event.Name, "id", event.DefineID)
 	err := s.simConnect.TransmitClientEvent(uint32(simconnect.ObjectIDUser), uint32(event.DefineID), value, simconnect.GroupPriorityHighest, simconnect.EventFlagGroupIDIsPriority)
 	if err != nil {
-		slog.Error("TransmitClientEvent failed", "error", err)
+		// slog.Error("TransmitClientEvent failed", "error", err)
+		err = errors.Join(ErrSimconnect, err)
+		s.simconnectErrorCount++
 	}
 	return err
 }
@@ -704,7 +708,7 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 	return nil, nil
 }
 
-func (s *SimConnectHandler) ListenAndServe() {
+func (s *SimConnectHandler) ListenAndServe() error {
 	milli100Ticker := time.NewTicker(time.Millisecond * 100)
 	defer milli100Ticker.Stop()
 	oneSecTicker := time.NewTicker(time.Second)
@@ -740,9 +744,14 @@ func (s *SimConnectHandler) ListenAndServe() {
 						break
 					}
 					slog.Error("GetNextDispatch error", "error", err)
-					return
+					return err
 				}
 			}
+		}
+
+		if s.simconnectErrorCount > 10 {
+			// slog.Error("too many simconnect errors, exiting")
+			return errors.Join(ErrSimconnect, errors.New("too many errors"))
 		}
 	}
 }

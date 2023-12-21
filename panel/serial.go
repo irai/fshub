@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/irai/fshub/fs"
 	"go.bug.st/serial"
 	"go.bug.st/serial/enumerator"
 )
@@ -37,15 +36,18 @@ type SerialTransport struct {
 
 var _ Transport = (*SerialTransport)(nil)
 
-func AcceptSerial(fs2020Handler fs.FlightSimulatorInterface) (*Panel, error) {
+func (h *PanelCtxt) AcceptSerial() (*Panel, error) {
 	for {
+		if h.shutdown {
+			return nil, ErrPanelShutdown
+		}
 		ports, err := enumerator.GetDetailedPortsList()
 		if err != nil {
 			return nil, err
 		}
 
 		for _, p := range ports {
-			if e, found := serialPorts[p.Name]; found && e.retry.After(time.Now()) {
+			if e, found := h.serialPortInUse[p.Name]; found && e.retry.After(time.Now()) {
 				continue
 			}
 
@@ -57,23 +59,25 @@ func AcceptSerial(fs2020Handler fs.FlightSimulatorInterface) (*Panel, error) {
 			comm, err := OpenSerialPort(p.Name)
 			if err != nil {
 				slog.Error("fail to open serial interface", slog.String("port", p.Name), slog.String("error", err.Error()))
-				serialPorts[p.Name] = port{name: p.Name, retry: time.Now().Add(time.Second * 30), panel: nil}
+				h.serialPortInUse[p.Name] = port{name: p.Name, retry: time.Now().Add(time.Second * 30), panel: nil}
 				continue
 			}
 			slog.Debug("identifying serial port", slog.String("port", p.Name))
-			panel, err := identify(fs2020Handler, comm)
+			panel, err := h.identify(comm)
 			if err != nil {
 				slog.Error("fail to get panel identifier", "port", p.Name, "error", err)
 				comm.Close()
-				serialPorts[p.Name] = port{name: p.Name, retry: time.Now().Add(time.Second * 30), panel: nil}
+				h.serialPortInUse[p.Name] = port{name: p.Name, retry: time.Now().Add(time.Second * 30), panel: nil}
 				continue
 			}
 			panel.PortName = p.Name
+			h.serialPanels[p.Name] = panel
 			return panel, nil
 		}
 		time.Sleep(time.Second * 5)
 	}
 }
+
 func (c *SerialTransport) SetReadtimeout(d time.Duration) {
 	c._p.SetReadTimeout(d)
 }
@@ -109,6 +113,17 @@ func OpenSerialPort(name string) (comm *SerialTransport, err error) {
 	return comm, nil
 }
 
+func (c *SerialTransport) Close() error {
+	return c.P.Close() // close() the underlying serial
+}
+
+func (c *SerialTransport) mapError(err error) error {
+	if strings.Contains(err.Error(), "Port has been closed") {
+		return ErrPortClosed
+	}
+	return err
+}
+
 func (c *SerialTransport) Write(b []byte) (n int, err error) {
 	if n, err := c.P.Write(b); n != len(b) || err != nil {
 		slog.Error("serial write error", "port", c.Name, "error", err)
@@ -123,7 +138,7 @@ func (c *SerialTransport) Write(b []byte) (n int, err error) {
 func (h *SerialTransport) Read(b []byte) (n int, err error) {
 	message, err := h.reader.ReadString('\n')
 	if err != nil {
-		return
+		return 0, h.mapError(err)
 	}
 
 	// Trim any leading/trailing whitespace or newline characters.
@@ -133,8 +148,4 @@ func (h *SerialTransport) Read(b []byte) (n int, err error) {
 	}
 	n = copy(b, []byte(message))
 	return n, err
-}
-
-func (c *SerialTransport) Close() error {
-	return c.P.Close() // close() the underlying serial
 }

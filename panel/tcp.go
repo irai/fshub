@@ -6,8 +6,6 @@ import (
 	"net"
 	"strings"
 	"time"
-
-	"github.com/irai/fshub/fs"
 )
 
 // TCPTransport implements Transport interface for TCP connections
@@ -20,21 +18,22 @@ type TCPTransport struct {
 
 var _ Transport = (*TCPTransport)(nil)
 
-func AcceptTCP(fs2020Handler fs.FlightSimulatorInterface, ln net.Listener) (panel *Panel, err error) {
-	conn, err := ln.Accept()
+func (h *PanelCtxt) AcceptTCP() (panel *Panel, err error) {
+	conn, err := h.ln.Accept()
 	if err != nil {
 		return nil, err
 	}
-	h := &TCPTransport{_p: conn}
-	h.reader = bufio.NewReader(h._p)
-	h.P = h._p
+	p := &TCPTransport{_p: conn}
+	p.reader = bufio.NewReader(p._p)
+	p.P = p._p
 
-	panel, err = identify(fs2020Handler, h)
+	panel, err = h.identify(p)
 	if err != nil {
 		conn.Close()
 		return nil, err
 	}
 	panel.PortName = conn.RemoteAddr().String()
+	h.tcpPanels[panel.PortName] = panel
 	return panel, nil
 }
 
