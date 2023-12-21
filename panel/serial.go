@@ -71,7 +71,7 @@ func (h *PanelCtxt) AcceptSerial() (*Panel, error) {
 				continue
 			}
 			panel.PortName = p.Name
-			h.serialPanels[p.Name] = panel
+			h.panels[p.Name] = panel
 			return panel, nil
 		}
 		time.Sleep(time.Second * 5)
