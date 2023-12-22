@@ -203,6 +203,7 @@ var handler FlightSimulatorInterface = &FSEmpty{}
 func setDefaultHandler(h FlightSimulatorInterface) {
 	handler = h
 }
+
 func GetDefaultHandler() FlightSimulatorInterface {
 	return handler
 }

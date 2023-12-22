@@ -29,10 +29,9 @@ type Panel struct {
 }
 
 func (h *Panel) Close() error {
-	if _, ok := h.PanelCtxt.panels[h.PortName]; !ok {
-		return ErrPortClosed
+	if _, found := h.PanelCtxt.panels[h.PortName]; !found {
+		return nil
 	}
-
 	slog.Info("closing panel", slog.String("panel", h.Name), slog.String("port", h.PortName))
 	delete(h.PanelCtxt.panels, h.PortName)
 

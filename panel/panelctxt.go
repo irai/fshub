@@ -80,7 +80,6 @@ func (h *PanelCtxt) Accept() (*Panel, error) {
 	if panel == nil {
 		return nil, ErrPanelShutdown
 	}
-	h.serialPortInUse[panel.PortName] = port{name: panel.PortName, retry: time.Now().Add(time.Hour * 24 * 365), panel: panel}
 	return panel, nil
 }
 

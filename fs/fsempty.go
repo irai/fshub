@@ -2,6 +2,8 @@ package fs
 
 import (
 	"time"
+
+	"github.com/grumpypixel/msfs2020-simconnect-go/simconnect"
 )
 
 // FSEmpty is a dummy implementation of the FlightSimulatorInterface used for testing whitout a flight simulator instance running.
@@ -9,6 +11,12 @@ type FSEmpty struct {
 }
 
 var _ FlightSimulatorInterface = &FSEmpty{}
+
+func NewEmptyHandler() *FSEmpty {
+	h := &FSEmpty{}
+	setDefaultHandler(h)
+	return h
+}
 
 func (h *FSEmpty) Close() error {
 	return nil
@@ -39,9 +47,17 @@ func (h *FSEmpty) RegisterNotification(id string, notification string, f func() 
 func (h *FSEmpty) IsFlying() bool {
 	return false
 }
+
+// ListenAndServe is a blocking function that will wait for a connection to the flight simulator.
 func (h *FSEmpty) ListenAndServe() error {
-	time.Sleep(time.Hour * 24 * 365)
-	return nil
+	for {
+		time.Sleep(time.Second * 3)
+		simConnect := simconnect.NewSimConnect()
+		if err := simConnect.Open("fshub"); err == nil {
+			simConnect.Close()
+			return nil
+		}
+	}
 }
 
 func (h *FSEmpty) FSCom1Com2Toggle() error {

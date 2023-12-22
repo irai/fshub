@@ -38,7 +38,9 @@ func (h *FS2020) Close() error {
 	if h.handler == nil {
 		return nil
 	}
-	return h.handler.Close()
+	err := h.handler.Close()
+	setDefaultHandler(NewEmptyHandler())
+	return err
 }
 
 func (h *FS2020) GetCoreInstruments() CoreInstruments {

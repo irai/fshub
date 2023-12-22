@@ -244,12 +244,12 @@ func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 			if err != panel.ErrPanelShutdown {
 				slog.Error("error accepting panel", "error", err)
 			}
-			break
-		}
-
-		if shutdown {
 			return
 		}
+
+		// if shutdown {
+		// return
+		// }
 
 		m := findMapping(p.Name)
 		if p == nil {
@@ -353,24 +353,25 @@ func main() {
 	programLevel.Set(slog.LevelInfo)
 	var err error
 
-	wakeup := make(chan bool, 1)
 	sigterm := make(chan os.Signal, 1)
 	defer close(sigterm)
 	signal.Notify(sigterm, os.Interrupt, syscall.SIGTERM)
 
 	for {
 		slog.Info("starting fshub")
+		wakeup := make(chan bool, 1)
 		fsHandler, err = fs.NewFS2020()
 		if err != nil {
 			slog.Error("failed to connect to simconnect", "error", err)
 			slog.Info("Flight simulator is not running. Using dummy connection.")
-			fsHandler = fs.GetDefaultHandler()
+			fsHandler = fs.NewEmptyHandler()
 		}
 
 		go func(fsHandler fs.FlightSimulatorInterface) {
 			if err := fsHandler.ListenAndServe(); err != nil {
 				slog.Error("simconnect closed", "error", err.Error())
 			}
+			slog.Debug("simconnect listen and serve terminated")
 			wakeup <- true
 		}(fsHandler)
 
@@ -380,7 +381,11 @@ func main() {
 			os.Exit(1)
 		}
 
-		go processPanels(panelCtxt, fsHandler)
+		go func(panelCtxt *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
+			processPanels(panelCtxt, fsHandler)
+			slog.Debug("process panel terminated")
+			wakeup <- true
+		}(panelCtxt, fsHandler)
 
 		go broadcastPlanePos()
 
@@ -395,11 +400,12 @@ func main() {
 			os.Exit(0)
 
 		case <-wakeup:
-			slog.Info("fshub attempting to reconnecting...")
+			slog.Info("fshub attempting to reconnect...")
 			shutdown = true
 			panelCtxt.Shutdown()
 			fsHandler.Close()
-			time.Sleep(time.Second * 1)
+			time.Sleep(time.Second * 3)
+			shutdown = false
 		}
 	}
 }
