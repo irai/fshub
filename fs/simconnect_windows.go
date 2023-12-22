@@ -12,8 +12,11 @@ import (
 	"github.com/grumpypixel/msfs2020-simconnect-go/simconnect"
 )
 
-var ErrSimconnect = fmt.Errorf("simconnect error")
-var ErrQueueIsEmpty = fmt.Errorf("queue is empty")
+var (
+	ErrSimconnect                = fmt.Errorf("simconnect error")
+	ErrQueueIsEmpty              = fmt.Errorf("queue is empty")
+	ErrFlightSimulatorTerminated = fmt.Errorf("flight simulator terminated")
+)
 
 type simVar struct {
 	Name     string
@@ -204,6 +207,7 @@ const (
 type SimConnectHandler struct {
 	simConnect            *simconnect.SimConnect
 	simconnectErrorCount  int
+	shutdown              bool
 	simEvents             map[string]*simEvent
 	notificationGroup     simconnect.DWord
 	ActiveRadio           commRadio
@@ -458,6 +462,8 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 }
 
 func (s *SimConnectHandler) Close() error {
+	s.shutdown = true
+	time.Sleep(500 * time.Millisecond)
 	return s.simConnect.Close()
 }
 
@@ -512,16 +518,16 @@ func (s *SimConnectHandler) TransmitClientEvent(event *simEvent, value simconnec
 	return err
 }
 
-func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
+func (s *SimConnectHandler) GetNextDispatch() error {
 
 	ppData, r1, err := s.simConnect.GetNextDispatch()
 	if r1 < 0 {
 		if uint32(r1) != simconnect.EFail {
 			slog.Error("GetNextDispatch failed", "r1", r1, "error", err)
-			return nil, err
+			return err
 		}
 		if ppData == nil {
-			return nil, ErrQueueIsEmpty
+			return ErrQueueIsEmpty
 		}
 	}
 
@@ -532,13 +538,13 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 
 	case simconnect.RecvIDQuit:
 		slog.Info("Flight Simulator terminated")
+		return ErrFlightSimulatorTerminated
 
 	case simconnect.RecvIDException:
 		recvException := *(*simconnect.RecvException)(ppData)
-		slog.Error("GetNextDispatch exception", "exception", recvException.Exception, "sendID", recvException.SendID, "index", recvException.Index)
 		var rid simconnect.DWord
 		simconnect.NewSimConnect().GetLastSentPacketID(&rid)
-		slog.Info("request id", "packetid", rid)
+		slog.Error("GetNextDispatch exception", "exception", recvException.Exception, "sendID", recvException.SendID, "index", recvException.Index, "requestid", rid)
 
 	case simconnect.RecvIDSystemState:
 		// state := (*SIMCONNECT_RECV_SYSTEM_STATE)(pData)
@@ -552,23 +558,23 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 		case s.autopilotGroupID:
 			slog.Debug("received autopilot event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
 			s.requestVarsByID(s.autopilotVarsID)
-			return nil, nil
+			return nil
 
 		case s.fuelGroupID:
 			slog.Debug("received fuel event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
 			s.requestVarsByID(s.engine1VarsID)
-			return nil, nil
+			return nil
 
 		case s.radioGroupID:
 			slog.Debug("received radio event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
 			s.requestVarsByID(s.radioVarsID)
-			return nil, nil
+			return nil
 		}
 
 		e := s.getSimEventById(evt.EventID)
 		if e == nil {
 			slog.Error("received unknown event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
-			return nil, nil
+			return nil
 		}
 		switch e.Name {
 		case "SimStart":
@@ -658,7 +664,7 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 			s.aircraft.SpoilerAvailable = (int(data.SpoilerAvailable) == 1)
 			s.aircraft.NumberFlapPositions = int(data.NumberFlapPositions)
 			if *(&previous) != *(&s.aircraft) {
-				slog.Debug("updated aircraft", "aircraft", s.aircraft)
+				slog.Info("updated aircraft", "aircraft", s.aircraft)
 				s.notification.notify("AIRCRAFT")
 			}
 
@@ -701,11 +707,11 @@ func (s *SimConnectHandler) GetNextDispatch() ([]simVar, error) {
 			slog.Error("received unknown simvar", "id", data.DefineID, "data", data)
 		}
 
-		return nil, nil
+		return nil
 	default:
 		slog.Error("GetNextDispatch unexpected msg", "id", recv.ID, "recv", recv)
 	}
-	return nil, nil
+	return nil
 }
 
 func (s *SimConnectHandler) ListenAndServe() error {
@@ -738,19 +744,25 @@ func (s *SimConnectHandler) ListenAndServe() error {
 
 		case <-recvDataTicker.C:
 			for {
-				_, err := s.GetNextDispatch()
+				if s.shutdown {
+					return nil
+				}
+				err := s.GetNextDispatch()
 				if err != nil {
 					if errors.Is(err, ErrQueueIsEmpty) {
 						break
 					}
-					slog.Error("GetNextDispatch error", "error", err)
+					if errors.Is(err, ErrFlightSimulatorTerminated) {
+						return nil
+					}
+					slog.Debug("GetNextDispatch error", "error", err)
 					return err
 				}
 			}
 		}
 
 		if s.simconnectErrorCount > 10 {
-			// slog.Error("too many simconnect errors, exiting")
+			slog.Error("too many simconnect errors, exiting")
 			return errors.Join(ErrSimconnect, errors.New("too many errors"))
 		}
 	}

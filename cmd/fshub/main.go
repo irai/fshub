@@ -237,7 +237,7 @@ func handleRadioNotification(pnl *panel.Panel) func() error {
 	}
 }
 
-func processPanels(h *panel.PanelCtxt) {
+func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 	for {
 		p, err := h.Accept()
 		if err != nil {
@@ -344,8 +344,8 @@ func processPanels(h *panel.PanelCtxt) {
 }
 
 var programLevel = new(slog.LevelVar) // Info by default
-var fsHandler fs.FlightSimulatorInterface
 var shutdown bool
+var fsHandler fs.FlightSimulatorInterface
 
 func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: programLevel}))
@@ -365,14 +365,14 @@ func main() {
 			slog.Error("failed to connect to simconnect", "error", err)
 			slog.Info("Flight simulator is not running. Using dummy connection.")
 			fsHandler = fs.GetDefaultHandler()
-			// os.Exit(-1)
 		}
 
-		go func() {
-			err := fsHandler.ListenAndServe()
-			slog.Info("simconnect closed", "error", err.Error())
+		go func(fsHandler fs.FlightSimulatorInterface) {
+			if err := fsHandler.ListenAndServe(); err != nil {
+				slog.Error("simconnect closed", "error", err.Error())
+			}
 			wakeup <- true
-		}()
+		}(fsHandler)
 
 		panelCtxt, err := panel.NewCtxt()
 		if err != nil {
@@ -380,7 +380,7 @@ func main() {
 			os.Exit(1)
 		}
 
-		go processPanels(panelCtxt)
+		go processPanels(panelCtxt, fsHandler)
 
 		go broadcastPlanePos()
 
@@ -395,6 +395,7 @@ func main() {
 			os.Exit(0)
 
 		case <-wakeup:
+			slog.Info("fshub attempting to reconnecting...")
 			shutdown = true
 			panelCtxt.Shutdown()
 			fsHandler.Close()
