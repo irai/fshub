@@ -28,16 +28,14 @@ type PanelCtxt struct {
 	serialRunning   bool
 	tcpRunning      bool
 	serialPortInUse map[string]port
-	// tcpPanels       map[string]*Panel
-	panels   map[string]*Panel
-	shutdown bool
+	panels          map[string]*Panel
+	shutdown        bool
 }
 
 func NewCtxt() (ctxt *PanelCtxt, err error) {
 	ctxt = &PanelCtxt{}
 	ctxt.panelChannel = make(chan *Panel, 16)
 	ctxt.serialPortInUse = make(map[string]port)
-	// ctxt.tcpPanels = make(map[string]*Panel)
 	ctxt.panels = make(map[string]*Panel)
 	ctxt.tcpPort = ":8080"
 	ctxt.ln, err = net.Listen("tcp", ctxt.tcpPort)
