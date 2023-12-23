@@ -84,6 +84,8 @@ var coreInstrumentsVars = []*simVar{
 	{Name: "PLANE BANK DEGREES", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
 	{Name: "PLANE LATITUDE", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
 	{Name: "PLANE LONGITUDE", Unit: "degrees", DataType: simconnect.DataTypeFloat64},
+	{Name: "TURN COORDINATOR BALL", Unit: "Position 128", DataType: simconnect.DataTypeFloat64},
+	{Name: "TURN INDICATOR RATE", Unit: "Radians per second", DataType: simconnect.DataTypeFloat64},
 }
 
 type simObjectCoreInstruments struct {
@@ -228,6 +230,7 @@ type SimConnectHandler struct {
 	autopilotGroupID      simconnect.DWord // ap event group id
 	radioGroupID          simconnect.DWord // radio event group id
 	fuelGroupID           simconnect.DWord // fuel event group id
+	flightControlGroupID  simconnect.DWord // flight control event group id
 	aircraft              AircraftDefinition
 	coreInstruments       CoreInstruments
 	aircraftLandingGear   LandingGear
@@ -324,6 +327,27 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "ANTI_ICE_OFF", DefineID: simconnect.NewEventID()},
 		{Name: "ANTI_ICE_SET", DefineID: simconnect.NewEventID()},
 	}
+	instrumentEvents := []*simEvent{
+		{Name: "HEADING_BUG_DEC", DefineID: simconnect.NewEventID()},
+		{Name: "HEADING_BUG_INC", DefineID: simconnect.NewEventID()},
+		{Name: "HEADING_BUG_SET", DefineID: simconnect.NewEventID()},
+		{Name: "PITOT_HEAT_ON", DefineID: simconnect.NewEventID()},
+		{Name: "PITOT_HEAT_OFF", DefineID: simconnect.NewEventID()},
+	}
+
+	events := []*simEvent{}
+	events = append(events, lightEvents...)
+	events = append(events, engineEvents...)
+	events = append(events, instrumentEvents...)
+
+	fs.notificationGroup = simconnect.NewDefineID()
+	for _, e := range events {
+		simEvents[e.Name] = e
+		simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
+		simConnect.AddClientEventToNotificationGroup(fs.notificationGroup, e.DefineID, false)
+	}
+	simConnect.SetNotificationGroupPriority(fs.notificationGroup, simconnect.GroupPriorityHighest)
+
 	flightControlEvents := []*simEvent{
 		{Name: "ELEV_TRIM_DN", DefineID: simconnect.NewEventID()},
 		{Name: "ELEV_TRIM_UP", DefineID: simconnect.NewEventID()},
@@ -336,30 +360,13 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "GEAR_SET", DefineID: simconnect.NewEventID()},
 		{Name: "PARKING_BRAKE_SET", DefineID: simconnect.NewEventID()},
 	}
-	instrumentEvents := []*simEvent{
-		{Name: "HEADING_BUG_DEC", DefineID: simconnect.NewEventID()},
-		{Name: "HEADING_BUG_INC", DefineID: simconnect.NewEventID()},
-		{Name: "HEADING_BUG_SET", DefineID: simconnect.NewEventID()},
-		{Name: "PITOT_HEAT_ON", DefineID: simconnect.NewEventID()},
-		{Name: "PITOT_HEAT_OFF", DefineID: simconnect.NewEventID()},
-	}
-
-	events := []*simEvent{}
-	events = append(events, lightEvents...)
-	events = append(events, engineEvents...)
-	events = append(events, flightControlEvents...)
-	events = append(events, instrumentEvents...)
-	for _, e := range events {
+	fs.flightControlGroupID = simconnect.NewDefineID()
+	for _, e := range flightControlEvents {
 		simEvents[e.Name] = e
 		simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
+		simConnect.AddClientEventToNotificationGroup(fs.flightControlGroupID, e.DefineID, false)
 	}
-
-	// Generic notification group for events we want to receive
-	notificationGroup := simconnect.NewDefineID()
-	for _, e := range events {
-		simConnect.AddClientEventToNotificationGroup(notificationGroup, e.DefineID, false)
-	}
-	simConnect.SetNotificationGroupPriority(notificationGroup, simconnect.GroupPriorityHighest)
+	simConnect.SetNotificationGroupPriority(fs.flightControlGroupID, simconnect.GroupPriorityHighest)
 
 	apEvents := []*simEvent{
 		{Name: "AP_ALT_HOLD", DefineID: simconnect.NewEventID()},           // toggle
@@ -436,7 +443,6 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		simEvents[event.Name] = event
 		simConnect.SubscribeToSystemEvent(event.DefineID, event.Name)
 	}
-	fs.notificationGroup = notificationGroup
 	fs.simEvents = simEvents
 	fs.notification = NewNotification()
 
@@ -569,6 +575,10 @@ func (s *SimConnectHandler) GetNextDispatch() error {
 			slog.Debug("received radio event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
 			s.requestVarsByID(s.radioVarsID)
 			return nil
+
+		case s.flightControlGroupID:
+			slog.Debug("received flight control event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
+			return nil
 		}
 
 		e := s.getSimEventById(evt.EventID)
@@ -623,6 +633,8 @@ func (s *SimConnectHandler) GetNextDispatch() error {
 			s.coreInstruments.PlaneBank = truncateFloat(data.PlaneBank)
 			s.coreInstruments.Latitude = truncateFloat(data.Latitude)
 			s.coreInstruments.Longitude = truncateFloat(data.Longitude)
+			s.coreInstruments.TurnCoordinator = truncateFloat(data.TurnCoordinator)
+			s.coreInstruments.TurnRate = truncateFloat(data.TurnRate)
 			if *(&previous) != *(&s.coreInstruments) {
 				s.notification.notify("CORE_INSTRUMENTS")
 			}

@@ -70,7 +70,8 @@ type CoreInstruments struct {
 	PlaneBank         float64
 	Latitude          float64
 	Longitude         float64
-	RPM               float64
+	TurnCoordinator   float64
+	TurnRate          float64
 }
 
 type OtherInstruments struct {
