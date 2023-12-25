@@ -360,7 +360,8 @@ func main() {
 	for {
 		slog.Info("starting fshub")
 		wakeup := make(chan bool, 1)
-		fsHandler, err = fs.NewFS2020()
+		// fsHandler, err = fs.NewFS2020()
+		fsHandler, err = fs.NewXplane12Handler()
 		if err != nil {
 			slog.Error("failed to connect to simconnect", "error", err)
 			slog.Info("Flight simulator is not running. Using dummy connection.")
@@ -387,7 +388,7 @@ func main() {
 			wakeup <- true
 		}(panelCtxt, fsHandler)
 
-		go broadcastPlanePos()
+		// go broadcastPlanePos()
 
 		// wait for Control-C
 		select {
