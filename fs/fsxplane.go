@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// XPlane12 is a dummy implementation of the FlightSimulatorInterface used for testing whitout a flight simulator instance running.
+// XPlane12 implements the FlightSimulatorInterface for Xplane 12.
 type XPlane12 struct {
 	conn *net.UDPConn
 }
@@ -64,7 +64,6 @@ func (h *XPlane12) IsFlying() bool {
 	return false
 }
 
-// ListenAndServe is a blocking function that will wait for a connection to the flight simulator.
 func (h *XPlane12) ListenAndServe() error {
 	for {
 		time.Sleep(time.Second * 3)
@@ -188,12 +187,6 @@ func (h *XPlane12) FSFlapsFull() error {
 var cmnd = []byte{'C', 'M', 'N', 'D', 0x00}
 
 func (h *XPlane12) FSFlaps1() error {
-	// c := append([]byte("sim/flight_controls/flaps_down"), 0x00)
-	// cmd := append(cmnd, c...)
-	// if _, err := h.conn.Write(cmd); err != nil {
-	// 	return err
-	// }
-	// return nil
 	packet := cmdDataPacket{}
 	copy(packet.buffer[:], cmdData)
 	packet.SetType(13)
@@ -212,12 +205,6 @@ func (h *XPlane12) FSFlaps1() error {
 }
 
 func (h *XPlane12) FSFlaps2() error {
-	// c := append([]byte("sim/flight_controls/flaps_down"), 0x00)
-	// cmd := append(cmnd, c...)
-	// if _, err := h.conn.Write(cmd); err != nil {
-	// 	return err
-	// }
-	// return nil
 	packet := cmdDataPacket{}
 	copy(packet.buffer[:], cmdData)
 	packet.SetType(13)
@@ -417,13 +404,6 @@ func (h *XPlane12) FSSetThrottleFull() error {
 		return err
 	}
 	return nil
-	// c := fmt.Sprintf("sim/cockpit/engine/throttle_request_ratio=1.00")
-	// cmd := append(cmnd, c...)
-	// cmd = append(cmd, 0x00)
-	// if _, err := h.conn.Write(cmd); err != nil {
-	// 	return err
-	// }
-	// return nil
 }
 
 func (h *XPlane12) FSSetThrottleCut() error {
@@ -442,13 +422,6 @@ func (h *XPlane12) FSSetThrottleCut() error {
 		return err
 	}
 	return nil
-	// c := fmt.Sprintf("sim/cockpit/engine/throttle_request_ratio=0.00")
-	// cmd := append(cmnd, c...)
-	// cmd = append(cmd, 0x00)
-	// if _, err := h.conn.Write(cmd); err != nil {
-	// 	return err
-	// }
-	// return nil
 }
 
 func (h *XPlane12) FSSetThrotle(value int) error {
@@ -468,13 +441,6 @@ func (h *XPlane12) FSSetThrotle(value int) error {
 		return err
 	}
 	return nil
-	// c := fmt.Sprintf("sim/cockpit/engine/throttle_request_ratio=%.2f", float32(AXIS_RESOLUTION)/float32(value))
-	// cmd := append(cmnd, c...)
-	// cmd = append(cmd, 0x00)
-	// if _, err := h.conn.Write(cmd); err != nil {
-	// 	return err
-	// }
-	// return nil
 }
 
 func (h *XPlane12) FSSetReverseTrust(value int) error {
