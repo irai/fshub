@@ -497,7 +497,6 @@ func (h *XPlane12) FSSetMixtureRich() error {
 		return err
 	}
 	return nil
-	return nil
 }
 
 func (h *XPlane12) FSSetMixtureLean() error {
