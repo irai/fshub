@@ -174,7 +174,7 @@ func (h *XPlane12) FSFlapsFull() error {
 	packet.SetFloat32_2(-999)
 	packet.SetFloat32_3(-999)
 	packet.SetFloat32_4(1.00) // flaps handle
-	packet.SetFloat32_5(3)    // flaps position
+	packet.SetFloat32_5(1.00) // flaps position
 	packet.SetFloat32_6(-999) // speed brakes handle
 	packet.SetFloat32_7(-999)
 	packet.SetFloat32_8(-999)
@@ -201,7 +201,7 @@ func (h *XPlane12) FSFlaps1() error {
 	packet.SetFloat32_2(-999)
 	packet.SetFloat32_3(-999)
 	packet.SetFloat32_4(0.33) // flaps handle
-	packet.SetFloat32_5(1)    // flaps position
+	packet.SetFloat32_5(0.33) // flaps position
 	packet.SetFloat32_6(-999) // speed brakes handle
 	packet.SetFloat32_7(-999)
 	packet.SetFloat32_8(-999)
@@ -225,7 +225,7 @@ func (h *XPlane12) FSFlaps2() error {
 	packet.SetFloat32_2(-999)
 	packet.SetFloat32_3(-999)
 	packet.SetFloat32_4(0.66) // flaps handle
-	packet.SetFloat32_5(2)    // flaps position
+	packet.SetFloat32_5(0.66) // flaps position
 	packet.SetFloat32_6(-999) // speed brakes handle
 	packet.SetFloat32_7(-999)
 	packet.SetFloat32_8(-999)
@@ -402,31 +402,79 @@ func (h *XPlane12) FSAtcOff() error {
 }
 
 func (h *XPlane12) FSSetThrottleFull() error {
-	c := fmt.Sprintf("sim/cockpit/engine/throttle_request_ratio=1.00")
-	cmd := append(cmnd, c...)
-	if _, err := h.conn.Write(cmd); err != nil {
+	packet := cmdDataPacket{}
+	copy(packet.buffer[:], cmdData)
+	packet.SetType(25)
+	packet.SetFloat32_1(100)
+	packet.SetFloat32_2(100)
+	packet.SetFloat32_3(100)
+	packet.SetFloat32_4(100)
+	packet.SetFloat32_5(-999)
+	packet.SetFloat32_6(-999)
+	packet.SetFloat32_7(-999)
+	packet.SetFloat32_8(-999)
+	if _, err := h.conn.Write(packet.buffer[:]); err != nil {
 		return err
 	}
 	return nil
+	// c := fmt.Sprintf("sim/cockpit/engine/throttle_request_ratio=1.00")
+	// cmd := append(cmnd, c...)
+	// cmd = append(cmd, 0x00)
+	// if _, err := h.conn.Write(cmd); err != nil {
+	// 	return err
+	// }
+	// return nil
 }
 
 func (h *XPlane12) FSSetThrottleCut() error {
-	c := fmt.Sprintf("sim/cockpit/engine/throttle_request_ratio=0.00")
-	cmd := append(cmnd, c...)
-	if _, err := h.conn.Write(cmd); err != nil {
+	packet := cmdDataPacket{}
+	copy(packet.buffer[:], cmdData)
+	packet.SetType(25)
+	packet.SetFloat32_1(0)
+	packet.SetFloat32_2(0)
+	packet.SetFloat32_3(0)
+	packet.SetFloat32_4(0)
+	packet.SetFloat32_5(-999)
+	packet.SetFloat32_6(-999)
+	packet.SetFloat32_7(-999)
+	packet.SetFloat32_8(-999)
+	if _, err := h.conn.Write(packet.buffer[:]); err != nil {
 		return err
 	}
 	return nil
+	// c := fmt.Sprintf("sim/cockpit/engine/throttle_request_ratio=0.00")
+	// cmd := append(cmnd, c...)
+	// cmd = append(cmd, 0x00)
+	// if _, err := h.conn.Write(cmd); err != nil {
+	// 	return err
+	// }
+	// return nil
 }
 
 func (h *XPlane12) FSSetThrotle(value int) error {
 	value = validateAxisValue(value)
-	c := fmt.Sprintf("sim/cockpit/engine/throttle_request_ratio=%.2f", float32(AXIS_RESOLUTION)/float32(value))
-	cmd := append(cmnd, c...)
-	if _, err := h.conn.Write(cmd); err != nil {
+	packet := cmdDataPacket{}
+	copy(packet.buffer[:], cmdData)
+	packet.SetType(25)
+	packet.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
+	packet.SetFloat32_2(float32(value) / AXIS_RESOLUTION)
+	packet.SetFloat32_3(float32(value) / AXIS_RESOLUTION)
+	packet.SetFloat32_4(float32(value) / AXIS_RESOLUTION)
+	packet.SetFloat32_5(-999)
+	packet.SetFloat32_6(-999)
+	packet.SetFloat32_7(-999)
+	packet.SetFloat32_8(-999)
+	if _, err := h.conn.Write(packet.buffer[:]); err != nil {
 		return err
 	}
 	return nil
+	// c := fmt.Sprintf("sim/cockpit/engine/throttle_request_ratio=%.2f", float32(AXIS_RESOLUTION)/float32(value))
+	// cmd := append(cmnd, c...)
+	// cmd = append(cmd, 0x00)
+	// if _, err := h.conn.Write(cmd); err != nil {
+	// 	return err
+	// }
+	// return nil
 }
 
 func (h *XPlane12) FSSetReverseTrust(value int) error {
@@ -434,14 +482,57 @@ func (h *XPlane12) FSSetReverseTrust(value int) error {
 }
 
 func (h *XPlane12) FSSetMixtureRich() error {
+	packet := cmdDataPacket{}
+	copy(packet.buffer[:], cmdData)
+	packet.SetType(29)
+	packet.SetFloat32_1(100)
+	packet.SetFloat32_1(100)
+	packet.SetFloat32_1(100)
+	packet.SetFloat32_1(100)
+	packet.SetFloat32_5(-999)
+	packet.SetFloat32_6(-999)
+	packet.SetFloat32_7(-999)
+	packet.SetFloat32_8(-999)
+	if _, err := h.conn.Write(packet.buffer[:]); err != nil {
+		return err
+	}
+	return nil
 	return nil
 }
 
 func (h *XPlane12) FSSetMixtureLean() error {
+	packet := cmdDataPacket{}
+	copy(packet.buffer[:], cmdData)
+	packet.SetType(29)
+	packet.SetFloat32_1(0)
+	packet.SetFloat32_1(0)
+	packet.SetFloat32_1(0)
+	packet.SetFloat32_1(0)
+	packet.SetFloat32_5(-999)
+	packet.SetFloat32_6(-999)
+	packet.SetFloat32_7(-999)
+	packet.SetFloat32_8(-999)
+	if _, err := h.conn.Write(packet.buffer[:]); err != nil {
+		return err
+	}
 	return nil
 }
 
 func (h *XPlane12) FSSetMixture(value int) error {
+	packet := cmdDataPacket{}
+	copy(packet.buffer[:], cmdData)
+	packet.SetType(29)
+	packet.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
+	packet.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
+	packet.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
+	packet.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
+	packet.SetFloat32_5(-999)
+	packet.SetFloat32_6(-999)
+	packet.SetFloat32_7(-999)
+	packet.SetFloat32_8(-999)
+	if _, err := h.conn.Write(packet.buffer[:]); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -459,8 +550,10 @@ func (h *XPlane12) FSSetPropellerPitch(value int) error {
 
 func (h *XPlane12) FSElevatorTrimUp() error {
 	// X-Plane trim command format: "sim/flight_controls/trim_{ailerons, elevators}_set"
-	trimCommand := fmt.Sprintf("sim/flight_controls/trim_up_set")
-	if _, err := h.conn.Write([]byte(trimCommand)); err != nil {
+	trimCommand := "sim/flight_controls/trim_up_set"
+	c := append(cmnd, trimCommand...)
+	c = append(c, 0x00)
+	if _, err := h.conn.Write([]byte(c)); err != nil {
 		return err
 	}
 	return nil
@@ -468,7 +561,9 @@ func (h *XPlane12) FSElevatorTrimUp() error {
 
 func (h *XPlane12) ElevatorTrimDown() error {
 	trimCommand := fmt.Sprintf("sim/flight_controls/trim_down_set")
-	if _, err := h.conn.Write([]byte(trimCommand)); err != nil {
+	c := append(cmnd, trimCommand...)
+	c = append(c, 0x00)
+	if _, err := h.conn.Write([]byte(c)); err != nil {
 		return err
 	}
 	return nil
