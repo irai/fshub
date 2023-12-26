@@ -5,15 +5,15 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"net"
+	"strconv"
 )
 
 // XPlane12 type provides an emulation of XPlane12 UDP messages on the LAN. It is
 // useful to enable "live" tracking of flight simulator flights using EFBs such as Avplan.
 // see: https://xppython3.readthedocs.io/en/latest/development/udp/index.html
 
-var cmdData = []byte{'D', 'A', 'T', 'A', 0x00}
-
-type cmdDataPacket []byte
+var cmdDATA = []byte{'D', 'A', 'T', 'A', 0x00}
 
 type xplaneUDPPacket []byte
 
@@ -30,19 +30,7 @@ func (p xplaneUDPPacket) Data() []byte { return p[5:] }
 
 const cmdDataPacketLen = 36
 
-func newDataPacket() []byte {
-	packet := make([]byte, 5+cmdDataPacketLen)
-	copy(packet[:5], cmdData)
-	// packet.SetFloat32_1(-999)
-	// packet.SetFloat32_2(-999)
-	// packet.SetFloat32_3(-999)
-	// packet.SetFloat32_4(-999)
-	// packet.SetFloat32_5(-999)
-	// packet.SetFloat32_6(-999)
-	// packet.SetFloat32_7(-999)
-	// packet.SetFloat32_8(-999)
-	return packet
-}
+type cmdDataPacket []byte
 
 func (c cmdDataPacket) String() string {
 	return fmt.Sprintf("type %d, f1 %f, f2 %f, f3 %f, f4 %f, f5 %f, f6 %f, f7 %f, f8 %f", c.Type(), c.Float32_1(), c.Float32_2(), c.Float32_3(), c.Float32_4(), c.Float32_5(), c.Float32_6(), c.Float32_7(), c.Float32_8())
@@ -398,4 +386,45 @@ func (t *XPlane12) SendPacketBECN(hostname string) error {
 	msg := createBECNPacket(hostname, 49000) // hard coded port number
 	_, err := t.conn49707.Write(msg)
 	return err
+}
+
+const cmdISE4PacketLen = 32
+
+var cmdISE4 = []byte{'I', 'S', 'E', '4', 0x00}
+
+type cmdISE4Packet []byte
+
+func (c cmdISE4Packet) SetIndex(index uint32)    { binary.LittleEndian.PutUint32(c[:4], index) }
+func (c cmdISE4Packet) SetIP(ip net.IP)          { copy(c[4:4+16], ip.To4().String()) }
+func (c cmdISE4Packet) SetPort(port uint16)      { copy(c[20:20+8], strconv.Itoa(int(port))) }
+func (c cmdISE4Packet) SetEnableIP(value uint32) { binary.LittleEndian.PutUint32(c[28:28+4], value) }
+
+func createISE4Packet(ip net.IP, port uint16) xplaneUDPPacket {
+	packet := newXPlaneUDPPacket(cmdISE4, cmdISE4PacketLen)
+	p := cmdISE4Packet(packet.Data())
+	p.SetIndex(64) // udp data
+	p.SetIP(ip)
+	p.SetPort(port)
+	p.SetEnableIP(1) // 1 - enable, 0 - disable
+	return packet
+}
+
+const cmdISE6PacketLen = 80
+
+type cmdISE6Packet []byte
+
+var cmdDSEL = []byte{'D', 'S', 'E', 'L', 0x00}
+
+func (c cmdISE6Packet) SetIndex(index uint32) { binary.LittleEndian.PutUint32(c[:4], index) }
+func (c cmdISE6Packet) SetIP(ip net.IP)       { copy(c[4:4+65], ip.To16().String()) }
+func (c cmdISE6Packet) SetPort(port uint16)   { copy(c[69:69+6], strconv.Itoa(int(port))) }
+func (c cmdISE6Packet) SetUseIP(value uint32) { binary.LittleEndian.PutUint32(c[76:76+4], value) }
+
+func createDSELPacket(values []int) xplaneUDPPacket {
+	packet := newXPlaneUDPPacket(cmdDSEL, len(values)*4)
+	dst := packet[5:]
+	for i := 0; i < len(values); i++ {
+		binary.LittleEndian.PutUint32(dst[i*4:i*4+4], uint32(values[i]))
+	}
+	return packet
 }

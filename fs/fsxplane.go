@@ -10,6 +10,7 @@ import (
 
 // XPlane12 implements the FlightSimulatorInterface for Xplane 12.
 type XPlane12 struct {
+	hostIP          net.IP
 	conn49000       *net.UDPConn
 	conn49002       *net.UDPConn //
 	conn49002Listen *net.UDPConn //
@@ -24,6 +25,8 @@ var ErrInvalidPacket = fmt.Errorf("invalid packet")
 var ErrInvalidPacketLen = fmt.Errorf("invalid packet len")
 
 var _ FlightSimulatorInterface = &XPlane12{}
+
+const localUDPPort = 49002
 
 func lookupHostIPAddress() (net.IP, error) {
 	host, err := os.Hostname()
@@ -49,15 +52,16 @@ func NewXplane12Handler() (h *XPlane12, err error) {
 	// const xPlaneAddress = "192.168.1.108:49000" // Replace with your X-Plane's IP address and port
 	h = &XPlane12{}
 
+	if h.hostIP, err = lookupHostIPAddress(); err != nil {
+		return nil, err
+	}
+
 	const xPlaneAddress = "255.255.255.255:49000"
 	dstAddr, err := net.ResolveUDPAddr("udp", xPlaneAddress)
 	if err != nil {
 		return nil, err
 	}
-	// host, err := lookupHostIPAddress()
-	// if err != nil {
-	// 	return nil, err
-	// }
+
 	// srcAddr, err := net.ResolveUDPAddr("udp", "255.255.255.255:49002")
 	// srcAddr, err := net.ResolveUDPAddr("udp", host.String()+":49002")
 	// if err != nil {
@@ -125,6 +129,16 @@ func (h *XPlane12) IsFlying() bool {
 }
 
 func (h *XPlane12) ListenAndServe() error {
+	// request data packets
+	packet := createISE4Packet(h.hostIP, localUDPPort)
+	if _, err := h.conn49000.Write(packet[:]); err != nil {
+		return err
+	}
+	packet = createDSELPacket([]int{3, 17, 20})
+	if _, err := h.conn49000.Write(packet[:]); err != nil {
+		return err
+	}
+
 	for {
 		buffer := make([]byte, 1024)
 		n, _, err := h.conn49002Listen.ReadFromUDP(buffer)
@@ -137,7 +151,7 @@ func (h *XPlane12) ListenAndServe() error {
 		}
 
 		switch {
-		case bytes.Equal(buffer[:4], cmdData[:4]):
+		case bytes.Equal(buffer[:4], cmdDATA[:4]):
 			previous := h.coreInstruments
 			// read all data packets
 			for i := 5; i < n; {
@@ -241,7 +255,7 @@ func (h *XPlane12) FSIncAltitude() error {
 }
 
 func (h *XPlane12) FSFlapsFull() error {
-	packet := newXPlaneUDPPacket(cmdData, cmdDataPacketLen)
+	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
 	p := cmdDataPacket(packet.Data())
 	p.SetType(13)
 	p.SetFloat32_1(-999)
@@ -262,7 +276,7 @@ func (h *XPlane12) FSFlapsFull() error {
 var cmnd = []byte{'C', 'M', 'N', 'D', 0x00}
 
 func (h *XPlane12) FSFlaps1() error {
-	packet := newXPlaneUDPPacket(cmdData, cmdDataPacketLen)
+	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
 	p := cmdDataPacket(packet.Data())
 	p.SetType(13)
 	p.SetFloat32_1(-999)
@@ -280,7 +294,7 @@ func (h *XPlane12) FSFlaps1() error {
 }
 
 func (h *XPlane12) FSFlaps2() error {
-	packet := newXPlaneUDPPacket(cmdData, cmdDataPacketLen)
+	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
 	p := cmdDataPacket(packet.Data())
 	p.SetType(13)
 	p.SetFloat32_1(-999)
@@ -298,7 +312,7 @@ func (h *XPlane12) FSFlaps2() error {
 }
 
 func (h *XPlane12) FSFlapsRetract() error {
-	packet := newXPlaneUDPPacket(cmdData, cmdDataPacketLen)
+	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
 	p := cmdDataPacket(packet.Data())
 	p.SetType(13)
 	p.SetFloat32_1(-999)
@@ -464,7 +478,7 @@ func (h *XPlane12) FSAtcOff() error {
 }
 
 func (h *XPlane12) FSSetThrottleFull() error {
-	packet := newXPlaneUDPPacket(cmdData, cmdDataPacketLen)
+	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
 	p := cmdDataPacket(packet.Data())
 	p.SetType(25)
 	p.SetFloat32_1(100)
@@ -482,7 +496,7 @@ func (h *XPlane12) FSSetThrottleFull() error {
 }
 
 func (h *XPlane12) FSSetThrottleCut() error {
-	packet := newXPlaneUDPPacket(cmdData, cmdDataPacketLen)
+	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
 	p := cmdDataPacket(packet.Data())
 	p.SetType(25)
 	p.SetFloat32_1(0)
@@ -501,7 +515,7 @@ func (h *XPlane12) FSSetThrottleCut() error {
 
 func (h *XPlane12) FSSetThrotle(value int) error {
 	value = validateAxisValue(value)
-	packet := newXPlaneUDPPacket(cmdData, cmdDataPacketLen)
+	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
 	p := cmdDataPacket(packet.Data())
 	p.SetType(25)
 	p.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
@@ -523,7 +537,7 @@ func (h *XPlane12) FSSetReverseTrust(value int) error {
 }
 
 func (h *XPlane12) FSSetMixtureRich() error {
-	packet := newXPlaneUDPPacket(cmdData, cmdDataPacketLen)
+	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
 	p := cmdDataPacket(packet.Data())
 	p.SetType(29)
 	p.SetFloat32_1(100)
@@ -541,7 +555,7 @@ func (h *XPlane12) FSSetMixtureRich() error {
 }
 
 func (h *XPlane12) FSSetMixtureLean() error {
-	packet := newXPlaneUDPPacket(cmdData, cmdDataPacketLen)
+	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
 	p := cmdDataPacket(packet.Data())
 	p.SetType(29)
 	p.SetFloat32_1(0)
@@ -559,7 +573,7 @@ func (h *XPlane12) FSSetMixtureLean() error {
 }
 
 func (h *XPlane12) FSSetMixture(value int) error {
-	packet := newXPlaneUDPPacket(cmdData, cmdDataPacketLen)
+	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
 	p := cmdDataPacket(packet.Data())
 	p.SetType(29)
 	p.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
