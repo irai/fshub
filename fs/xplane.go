@@ -15,7 +15,7 @@ var cmdData = []byte{'D', 'A', 'T', 'A', 0x00}
 
 type cmdDataPacket []byte
 
-const cmdDataPacketLen = 41
+const cmdDataPacketLen = 36
 
 func newDataPacket() cmdDataPacket {
 	packet := cmdDataPacket(make([]byte, cmdDataPacketLen))
@@ -35,59 +35,59 @@ func (c cmdDataPacket) String() string {
 	return fmt.Sprintf("type %d, f1 %f, f2 %f, f3 %f, f4 %f, f5 %f, f6 %f, f7 %f, f8 %f", c.Type(), c.Float32_1(), c.Float32_2(), c.Float32_3(), c.Float32_4(), c.Float32_5(), c.Float32_6(), c.Float32_7(), c.Float32_8())
 }
 
-func (c cmdDataPacket) Type() uint32 { return binary.LittleEndian.Uint32(c[5 : 5+4]) }
+func (c cmdDataPacket) Type() uint32 { return binary.LittleEndian.Uint32(c[0 : 0+4]) }
 func (c cmdDataPacket) Float32_1() float32 {
-	return math.Float32frombits(binary.LittleEndian.Uint32(c[9 : 9+4]))
+	return math.Float32frombits(binary.LittleEndian.Uint32(c[4 : 4+4]))
 }
 func (c cmdDataPacket) Float32_2() float32 {
-	return math.Float32frombits(binary.LittleEndian.Uint32(c[13 : 13+4]))
+	return math.Float32frombits(binary.LittleEndian.Uint32(c[8 : 8+4]))
 }
 func (c cmdDataPacket) Float32_3() float32 {
-	return math.Float32frombits(binary.LittleEndian.Uint32(c[17 : 17+4]))
+	return math.Float32frombits(binary.LittleEndian.Uint32(c[12 : 12+4]))
 }
 func (c cmdDataPacket) Float32_4() float32 {
-	return math.Float32frombits(binary.LittleEndian.Uint32(c[21 : 21+4]))
+	return math.Float32frombits(binary.LittleEndian.Uint32(c[16 : 16+4]))
 }
 func (c cmdDataPacket) Float32_5() float32 {
-	return math.Float32frombits(binary.LittleEndian.Uint32(c[25 : 25+4]))
+	return math.Float32frombits(binary.LittleEndian.Uint32(c[20 : 20+4]))
 }
 func (c cmdDataPacket) Float32_6() float32 {
-	return math.Float32frombits(binary.LittleEndian.Uint32(c[29 : 29+4]))
+	return math.Float32frombits(binary.LittleEndian.Uint32(c[24 : 24+4]))
 }
 func (c cmdDataPacket) Float32_7() float32 {
-	return math.Float32frombits(binary.LittleEndian.Uint32(c[33 : 33+4]))
+	return math.Float32frombits(binary.LittleEndian.Uint32(c[28 : 28+4]))
 }
 func (c cmdDataPacket) Float32_8() float32 {
-	return math.Float32frombits(binary.LittleEndian.Uint32(c[37 : 37+4]))
+	return math.Float32frombits(binary.LittleEndian.Uint32(c[32 : 32+4]))
 }
 
 func (c cmdDataPacket) SetType(f uint32) {
-	binary.LittleEndian.PutUint32(c[5:5+4], f)
+	binary.LittleEndian.PutUint32(c[:4], f)
 }
 
 func (c cmdDataPacket) SetFloat32_1(f float32) {
-	binary.LittleEndian.PutUint32(c[9:9+4], math.Float32bits(f))
+	binary.LittleEndian.PutUint32(c[4:4+4], math.Float32bits(f))
 }
 func (c cmdDataPacket) SetFloat32_2(f float32) {
-	binary.LittleEndian.PutUint32(c[13:13+4], math.Float32bits(f))
+	binary.LittleEndian.PutUint32(c[8:8+4], math.Float32bits(f))
 }
 func (c cmdDataPacket) SetFloat32_3(f float32) {
-	binary.LittleEndian.PutUint32(c[17:17+4], math.Float32bits(f))
+	binary.LittleEndian.PutUint32(c[12:12+4], math.Float32bits(f))
 }
 func (c cmdDataPacket) SetFloat32_4(f float32) {
-	binary.LittleEndian.PutUint32(c[21:21+4], math.Float32bits(f))
+	binary.LittleEndian.PutUint32(c[16:16+4], math.Float32bits(f))
 }
 func (c cmdDataPacket) SetFloat32_5(f float32) {
-	binary.LittleEndian.PutUint32(c[25:25+4], math.Float32bits(f))
+	binary.LittleEndian.PutUint32(c[20:20+4], math.Float32bits(f))
 }
 func (c cmdDataPacket) SetFloat32_6(f float32) {
-	binary.LittleEndian.PutUint32(c[29:29+4], math.Float32bits(f))
+	binary.LittleEndian.PutUint32(c[24:24+4], math.Float32bits(f))
 }
 func (c cmdDataPacket) SetFloat32_7(f float32) {
-	binary.LittleEndian.PutUint32(c[33:33+4], math.Float32bits(f))
+	binary.LittleEndian.PutUint32(c[28:28+4], math.Float32bits(f))
 }
 func (c cmdDataPacket) SetFloat32_8(f float32) {
-	binary.LittleEndian.PutUint32(c[37:37+4], math.Float32bits(f))
+	binary.LittleEndian.PutUint32(c[32:32+4], math.Float32bits(f))
 }
 
 // XplaneRPOSResponse is holds an Xplane Request Aircraft Position response (RPOS).

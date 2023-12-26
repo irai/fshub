@@ -16,6 +16,8 @@ type XPlane12 struct {
 	conn49707       net.Conn     //
 	coreInstruments CoreInstruments
 	notification    *Notification
+	originLatitude  float64
+	originLongitude float64
 }
 
 var ErrInvalidPacket = fmt.Errorf("invalid packet")
@@ -126,7 +128,6 @@ func (h *XPlane12) ListenAndServe() error {
 	for {
 		buffer := make([]byte, 1024)
 		n, _, err := h.conn49002Listen.ReadFromUDP(buffer)
-		// slog.Info("received packet", "packet", buffer, "len", n, "err", err)
 		if err != nil {
 			return err
 		}
@@ -137,34 +138,37 @@ func (h *XPlane12) ListenAndServe() error {
 
 		switch {
 		case bytes.Equal(buffer[:4], cmdData[:4]):
-			packet := cmdDataPacket(buffer[:n])
-			if len(packet) < cmdDataPacketLen {
-				slog.Info("received invalid cmdData packet", "packet", buffer, "len", len(packet))
-				continue
-			}
-			// slog.Info("received cmdData packet", "packet", packet.String())
 			previous := h.coreInstruments
-			switch packet.Type() {
-			case 3:
-				h.coreInstruments.IAS = float64(packet.Float32_1())
-			case 17:
-				h.coreInstruments.HeadingIndicator = float64(packet.Float32_3())
-				// values["pitch"] = dataFLOATS[0]
-				// values["roll"] = dataFLOATS[1]
-				// values["heading true"] = dataFLOATS[2]
-				// values["heading mag"] = dataFLOATS[3]
-			case 20:
-				h.coreInstruments.Latitude = float64(packet.Float32_1())
-				h.coreInstruments.Longitude = float64(packet.Float32_2())
-				h.coreInstruments.IndicatedAltitute = float64(packet.Float32_3())
-			// values["latitude"] = dataFLOATS[0]
-			// values["longitude"] = dataFLOATS[1]
-			// values["altitude MSL"] = dataFLOATS[2]
-			// values["altitude AGL"] = dataFLOATS[3]
-			// values["altitude 2"] = dataFLOATS[4]
-			// values["altitude 3"] = dataFLOATS[5]
-			default:
-				slog.Info("received unknown packet", "packet", packet.String())
+			// read all data packets
+			for i := 5; i < n; {
+				packet := cmdDataPacket(buffer[i:n])
+				i += cmdDataPacketLen
+				if len(packet) < cmdDataPacketLen {
+					slog.Info("received invalid cmdData packet", "packet", buffer, "len", len(packet))
+					err = ErrInvalidPacketLen
+					break
+				}
+				// slog.Info("received cmdData packet", "len", n, "type", packet.Type(), "packet", buffer)
+				switch packet.Type() {
+				case 3:
+					h.coreInstruments.IAS = float64(packet.Float32_1())
+				case 17:
+					h.coreInstruments.AttitudeIndicator = float64(packet.Float32_1())
+					h.coreInstruments.PlaneBank = float64(packet.Float32_2())
+					h.coreInstruments.HeadingIndicator = float64(packet.Float32_3()) // heading true
+					// h.coreInstruments.HeadingIndicator = float64(packet.Float32_4()) // heading magnetic
+					// h.coreInstruments.MagneticVariation = float64(packet.Float32_5()) // magnetic variation
+					// h.coreInstruments.MagneticCompass = float64(packet.Float32_6()) // magnetic compass
+				case 20:
+					h.coreInstruments.Latitude = float64(packet.Float32_1())
+					h.coreInstruments.Longitude = float64(packet.Float32_2())
+					h.coreInstruments.IndicatedAltitute = float64(packet.Float32_3())
+					h.originLatitude = float64(packet.Float32_7())
+					h.originLongitude = float64(packet.Float32_8())
+					// h.coreInstruments.IndicatedAltitute = float64(packet.Float32_6()) //p-alt,ftMSL
+				default:
+					slog.Info("received unknown data packet", "len", len(packet), "type", packet.Type(), "packet", packet.String())
+				}
 			}
 			if *(&previous) != *(&h.coreInstruments) {
 				// slog.Info("core instruments changed", "previous", previous, "current", h.coreInstruments)
