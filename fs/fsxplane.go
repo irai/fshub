@@ -1,45 +1,102 @@
 package fs
 
 import (
-	"encoding/binary"
+	"bytes"
 	"fmt"
 	"log/slog"
-	"math"
 	"net"
-	"time"
+	"os"
 )
 
 // XPlane12 implements the FlightSimulatorInterface for Xplane 12.
 type XPlane12 struct {
-	conn *net.UDPConn
+	conn49000       *net.UDPConn
+	conn49002       *net.UDPConn //
+	conn49002Listen *net.UDPConn //
+	conn49707       net.Conn     //
+	coreInstruments CoreInstruments
+	notification    *Notification
 }
+
+var ErrInvalidPacket = fmt.Errorf("invalid packet")
+var ErrInvalidPacketLen = fmt.Errorf("invalid packet len")
 
 var _ FlightSimulatorInterface = &XPlane12{}
 
+func lookupHostIPAddress() (net.IP, error) {
+	host, err := os.Hostname()
+	if err != nil {
+		return nil, err
+	}
+
+	addresses, err := net.LookupIP(host)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, addr := range addresses {
+		if addr.To4() != nil {
+			return addr, nil
+		}
+	}
+	return nil, fmt.Errorf("no IP addresses found for host %s", host)
+}
+
 func NewXplane12Handler() (h *XPlane12, err error) {
-	const xPlaneAddress = "127.0.0.1:49000" // Replace with your X-Plane's IP address and port
+	// const xPlaneAddress = "127.0.0.1:49000" // Replace with your X-Plane's IP address and port
+	// const xPlaneAddress = "192.168.1.108:49000" // Replace with your X-Plane's IP address and port
 	h = &XPlane12{}
 
-	udpAddr, err := net.ResolveUDPAddr("udp", xPlaneAddress)
+	const xPlaneAddress = "255.255.255.255:49000"
+	dstAddr, err := net.ResolveUDPAddr("udp", xPlaneAddress)
 	if err != nil {
 		return nil, err
 	}
-	h.conn, err = net.DialUDP("udp", nil, udpAddr)
+	// host, err := lookupHostIPAddress()
+	// if err != nil {
+	// 	return nil, err
+	// }
+	// srcAddr, err := net.ResolveUDPAddr("udp", "255.255.255.255:49002")
+	// srcAddr, err := net.ResolveUDPAddr("udp", host.String()+":49002")
+	// if err != nil {
+	// 	return nil, err
+	// }
+	h.conn49000, err = net.DialUDP("udp", nil, dstAddr)
 	if err != nil {
 		return nil, err
 	}
 
+	dstAddr, err = net.ResolveUDPAddr("udp", "255.255.255.255:49002")
+	h.conn49002, err = net.DialUDP("udp", nil, dstAddr)
+	if err != nil {
+		return nil, err
+	}
+
+	dstAddr, err = net.ResolveUDPAddr("udp", ":49002")
+	h.conn49002Listen, err = net.ListenUDP("udp", dstAddr)
+	if err != nil {
+		return nil, err
+	}
+
+	multicastAddr := "239.255.1.1:49707"
+
+	h.conn49707, err = net.Dial("udp", multicastAddr)
+	if err != nil {
+		return nil, err
+	}
+
+	h.notification = NewNotification()
 	setDefaultHandler(h)
 	return h, nil
 }
 
 func (h *XPlane12) Close() error {
-	h.conn.Close()
+	h.conn49000.Close()
 	return nil
 }
 
 func (h *XPlane12) GetCoreInstruments() CoreInstruments {
-	return CoreInstruments{}
+	return h.coreInstruments
 }
 
 func (h *XPlane12) GetLandingGear() LandingGear {
@@ -58,15 +115,64 @@ func (h *XPlane12) GetRadio() Radio {
 }
 
 func (h *XPlane12) RegisterNotification(id string, notification string, f func() error) error {
-	return nil
+	return h.notification.register(id, notification, f)
 }
+
 func (h *XPlane12) IsFlying() bool {
 	return false
 }
 
 func (h *XPlane12) ListenAndServe() error {
 	for {
-		time.Sleep(time.Second * 3)
+		buffer := make([]byte, 1024)
+		n, _, err := h.conn49002Listen.ReadFromUDP(buffer)
+		// slog.Info("received packet", "packet", buffer, "len", n, "err", err)
+		if err != nil {
+			return err
+		}
+		if n < 5 {
+			slog.Info("received invalid packet", "packet", buffer)
+			continue
+		}
+
+		switch {
+		case bytes.Equal(buffer[:4], cmdData[:4]):
+			packet := cmdDataPacket(buffer[:n])
+			if len(packet) < cmdDataPacketLen {
+				slog.Info("received invalid cmdData packet", "packet", buffer, "len", len(packet))
+				continue
+			}
+			// slog.Info("received cmdData packet", "packet", packet.String())
+			previous := h.coreInstruments
+			switch packet.Type() {
+			case 3:
+				h.coreInstruments.IAS = float64(packet.Float32_1())
+			case 17:
+				h.coreInstruments.HeadingIndicator = float64(packet.Float32_3())
+				// values["pitch"] = dataFLOATS[0]
+				// values["roll"] = dataFLOATS[1]
+				// values["heading true"] = dataFLOATS[2]
+				// values["heading mag"] = dataFLOATS[3]
+			case 20:
+				h.coreInstruments.Latitude = float64(packet.Float32_1())
+				h.coreInstruments.Longitude = float64(packet.Float32_2())
+				h.coreInstruments.IndicatedAltitute = float64(packet.Float32_3())
+			// values["latitude"] = dataFLOATS[0]
+			// values["longitude"] = dataFLOATS[1]
+			// values["altitude MSL"] = dataFLOATS[2]
+			// values["altitude AGL"] = dataFLOATS[3]
+			// values["altitude 2"] = dataFLOATS[4]
+			// values["altitude 3"] = dataFLOATS[5]
+			default:
+				slog.Info("received unknown packet", "packet", packet.String())
+			}
+			if *(&previous) != *(&h.coreInstruments) {
+				// slog.Info("core instruments changed", "previous", previous, "current", h.coreInstruments)
+				h.notification.notify("CORE_INSTRUMENTS")
+			}
+		default:
+			slog.Info("received unknown packet", "packet", buffer)
+		}
 	}
 }
 
@@ -130,44 +236,8 @@ func (h *XPlane12) FSIncAltitude() error {
 	return nil
 }
 
-var cmdData = []byte{'D', 'A', 'T', 'A', 0x00}
-
-type cmdDataPacket struct {
-	buffer [41]byte
-}
-
-func (c *cmdDataPacket) SetType(f uint32) {
-	binary.LittleEndian.PutUint32(c.buffer[5:5+4], f)
-}
-
-func (c *cmdDataPacket) SetFloat32_1(f float32) {
-	binary.LittleEndian.PutUint32(c.buffer[9:9+4], math.Float32bits(f))
-}
-func (c *cmdDataPacket) SetFloat32_2(f float32) {
-	binary.LittleEndian.PutUint32(c.buffer[13:13+4], math.Float32bits(f))
-}
-func (c *cmdDataPacket) SetFloat32_3(f float32) {
-	binary.LittleEndian.PutUint32(c.buffer[17:17+4], math.Float32bits(f))
-}
-func (c *cmdDataPacket) SetFloat32_4(f float32) {
-	binary.LittleEndian.PutUint32(c.buffer[21:21+4], math.Float32bits(f))
-}
-func (c *cmdDataPacket) SetFloat32_5(f float32) {
-	binary.LittleEndian.PutUint32(c.buffer[25:25+4], math.Float32bits(f))
-}
-func (c *cmdDataPacket) SetFloat32_6(f float32) {
-	binary.LittleEndian.PutUint32(c.buffer[29:29+4], math.Float32bits(f))
-}
-func (c *cmdDataPacket) SetFloat32_7(f float32) {
-	binary.LittleEndian.PutUint32(c.buffer[33:33+4], math.Float32bits(f))
-}
-func (c *cmdDataPacket) SetFloat32_8(f float32) {
-	binary.LittleEndian.PutUint32(c.buffer[37:37+4], math.Float32bits(f))
-}
-
 func (h *XPlane12) FSFlapsFull() error {
-	packet := cmdDataPacket{}
-	copy(packet.buffer[:], cmdData)
+	packet := newDataPacket()
 	packet.SetType(13)
 	packet.SetFloat32_1(-999)
 	packet.SetFloat32_2(-999)
@@ -177,8 +247,8 @@ func (h *XPlane12) FSFlapsFull() error {
 	packet.SetFloat32_6(-999) // speed brakes handle
 	packet.SetFloat32_7(-999)
 	packet.SetFloat32_8(-999)
-	slog.Info("flaps full", "packet", packet, "len", len(packet.buffer))
-	if _, err := h.conn.Write(packet.buffer[:]); err != nil {
+	slog.Info("flaps full", "packet", packet, "len", len(packet))
+	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
 	}
 	return nil
@@ -187,8 +257,7 @@ func (h *XPlane12) FSFlapsFull() error {
 var cmnd = []byte{'C', 'M', 'N', 'D', 0x00}
 
 func (h *XPlane12) FSFlaps1() error {
-	packet := cmdDataPacket{}
-	copy(packet.buffer[:], cmdData)
+	packet := newDataPacket()
 	packet.SetType(13)
 	packet.SetFloat32_1(-999)
 	packet.SetFloat32_2(-999)
@@ -198,15 +267,14 @@ func (h *XPlane12) FSFlaps1() error {
 	packet.SetFloat32_6(-999) // speed brakes handle
 	packet.SetFloat32_7(-999)
 	packet.SetFloat32_8(-999)
-	if _, err := h.conn.Write(packet.buffer[:]); err != nil {
+	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
 	}
 	return nil
 }
 
 func (h *XPlane12) FSFlaps2() error {
-	packet := cmdDataPacket{}
-	copy(packet.buffer[:], cmdData)
+	packet := newDataPacket()
 	packet.SetType(13)
 	packet.SetFloat32_1(-999)
 	packet.SetFloat32_2(-999)
@@ -216,15 +284,14 @@ func (h *XPlane12) FSFlaps2() error {
 	packet.SetFloat32_6(-999) // speed brakes handle
 	packet.SetFloat32_7(-999)
 	packet.SetFloat32_8(-999)
-	if _, err := h.conn.Write(packet.buffer[:]); err != nil {
+	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
 	}
 	return nil
 }
 
 func (h *XPlane12) FSFlapsRetract() error {
-	packet := cmdDataPacket{}
-	copy(packet.buffer[:], cmdData)
+	packet := newDataPacket()
 	packet.SetType(13)
 	packet.SetFloat32_1(-999)
 	packet.SetFloat32_2(-999)
@@ -234,7 +301,7 @@ func (h *XPlane12) FSFlapsRetract() error {
 	packet.SetFloat32_6(-999) // speed brakes handle
 	packet.SetFloat32_7(-999)
 	packet.SetFloat32_8(-999)
-	if _, err := h.conn.Write(packet.buffer[:]); err != nil {
+	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
 	}
 	return nil
@@ -389,8 +456,7 @@ func (h *XPlane12) FSAtcOff() error {
 }
 
 func (h *XPlane12) FSSetThrottleFull() error {
-	packet := cmdDataPacket{}
-	copy(packet.buffer[:], cmdData)
+	packet := newDataPacket()
 	packet.SetType(25)
 	packet.SetFloat32_1(100)
 	packet.SetFloat32_2(100)
@@ -400,15 +466,14 @@ func (h *XPlane12) FSSetThrottleFull() error {
 	packet.SetFloat32_6(-999)
 	packet.SetFloat32_7(-999)
 	packet.SetFloat32_8(-999)
-	if _, err := h.conn.Write(packet.buffer[:]); err != nil {
+	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
 	}
 	return nil
 }
 
 func (h *XPlane12) FSSetThrottleCut() error {
-	packet := cmdDataPacket{}
-	copy(packet.buffer[:], cmdData)
+	packet := newDataPacket()
 	packet.SetType(25)
 	packet.SetFloat32_1(0)
 	packet.SetFloat32_2(0)
@@ -418,7 +483,7 @@ func (h *XPlane12) FSSetThrottleCut() error {
 	packet.SetFloat32_6(-999)
 	packet.SetFloat32_7(-999)
 	packet.SetFloat32_8(-999)
-	if _, err := h.conn.Write(packet.buffer[:]); err != nil {
+	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
 	}
 	return nil
@@ -426,8 +491,7 @@ func (h *XPlane12) FSSetThrottleCut() error {
 
 func (h *XPlane12) FSSetThrotle(value int) error {
 	value = validateAxisValue(value)
-	packet := cmdDataPacket{}
-	copy(packet.buffer[:], cmdData)
+	packet := newDataPacket()
 	packet.SetType(25)
 	packet.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
 	packet.SetFloat32_2(float32(value) / AXIS_RESOLUTION)
@@ -437,7 +501,7 @@ func (h *XPlane12) FSSetThrotle(value int) error {
 	packet.SetFloat32_6(-999)
 	packet.SetFloat32_7(-999)
 	packet.SetFloat32_8(-999)
-	if _, err := h.conn.Write(packet.buffer[:]); err != nil {
+	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
 	}
 	return nil
@@ -448,8 +512,7 @@ func (h *XPlane12) FSSetReverseTrust(value int) error {
 }
 
 func (h *XPlane12) FSSetMixtureRich() error {
-	packet := cmdDataPacket{}
-	copy(packet.buffer[:], cmdData)
+	packet := newDataPacket()
 	packet.SetType(29)
 	packet.SetFloat32_1(100)
 	packet.SetFloat32_1(100)
@@ -459,15 +522,14 @@ func (h *XPlane12) FSSetMixtureRich() error {
 	packet.SetFloat32_6(-999)
 	packet.SetFloat32_7(-999)
 	packet.SetFloat32_8(-999)
-	if _, err := h.conn.Write(packet.buffer[:]); err != nil {
+	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
 	}
 	return nil
 }
 
 func (h *XPlane12) FSSetMixtureLean() error {
-	packet := cmdDataPacket{}
-	copy(packet.buffer[:], cmdData)
+	packet := newDataPacket()
 	packet.SetType(29)
 	packet.SetFloat32_1(0)
 	packet.SetFloat32_1(0)
@@ -477,15 +539,14 @@ func (h *XPlane12) FSSetMixtureLean() error {
 	packet.SetFloat32_6(-999)
 	packet.SetFloat32_7(-999)
 	packet.SetFloat32_8(-999)
-	if _, err := h.conn.Write(packet.buffer[:]); err != nil {
+	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
 	}
 	return nil
 }
 
 func (h *XPlane12) FSSetMixture(value int) error {
-	packet := cmdDataPacket{}
-	copy(packet.buffer[:], cmdData)
+	packet := newDataPacket()
 	packet.SetType(29)
 	packet.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
 	packet.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
@@ -495,7 +556,7 @@ func (h *XPlane12) FSSetMixture(value int) error {
 	packet.SetFloat32_6(-999)
 	packet.SetFloat32_7(-999)
 	packet.SetFloat32_8(-999)
-	if _, err := h.conn.Write(packet.buffer[:]); err != nil {
+	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
 	}
 	return nil
@@ -518,7 +579,7 @@ func (h *XPlane12) FSElevatorTrimUp() error {
 	trimCommand := "sim/flight_controls/trim_up_set"
 	c := append(cmnd, trimCommand...)
 	c = append(c, 0x00)
-	if _, err := h.conn.Write([]byte(c)); err != nil {
+	if _, err := h.conn49000.Write([]byte(c)); err != nil {
 		return err
 	}
 	return nil
@@ -528,7 +589,7 @@ func (h *XPlane12) ElevatorTrimDown() error {
 	trimCommand := fmt.Sprintf("sim/flight_controls/trim_down_set")
 	c := append(cmnd, trimCommand...)
 	c = append(c, 0x00)
-	if _, err := h.conn.Write([]byte(c)); err != nil {
+	if _, err := h.conn49000.Write([]byte(c)); err != nil {
 		return err
 	}
 	return nil

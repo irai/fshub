@@ -1,4 +1,4 @@
-package lan
+package fs
 
 import (
 	"bytes"
@@ -88,7 +88,7 @@ var testRPOS = mustHex([]byte(
 		`37                                     `)) //  7
 
 func TestIPAD(t *testing.T) {
-	xplane, err := NewXplane()
+	xplane, err := NewXplane12Handler()
 	if err != nil {
 		t.Errorf("NewXplane() = %v, want %v", err, "not zero")
 		return

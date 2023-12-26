@@ -1,54 +1,93 @@
-package lan
+package fs
 
 import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
 	"math"
-	"net"
 )
 
-// Xplane type provides an emulation of Xplane UDP messages on the LAN. It is
+// XPlane12 type provides an emulation of XPlane12 UDP messages on the LAN. It is
 // useful to enable "live" tracking of flight simulator flights using EFBs such as Avplan.
 // see: https://xppython3.readthedocs.io/en/latest/development/udp/index.html
-type Xplane struct {
-	conn49000 *net.UDPConn
-	conn49002 *net.UDPConn //
-	conn49707 net.Conn     //
+
+var cmdData = []byte{'D', 'A', 'T', 'A', 0x00}
+
+type cmdDataPacket []byte
+
+const cmdDataPacketLen = 41
+
+func newDataPacket() cmdDataPacket {
+	packet := cmdDataPacket(make([]byte, cmdDataPacketLen))
+	copy(packet[:5], cmdData)
+	// packet.SetFloat32_1(-999)
+	// packet.SetFloat32_2(-999)
+	// packet.SetFloat32_3(-999)
+	// packet.SetFloat32_4(-999)
+	// packet.SetFloat32_5(-999)
+	// packet.SetFloat32_6(-999)
+	// packet.SetFloat32_7(-999)
+	// packet.SetFloat32_8(-999)
+	return packet
 }
 
-var ErrInvalidPacket = fmt.Errorf("invalid packet")
-var ErrInvalidPacketLen = fmt.Errorf("invalid packet len")
+func (c cmdDataPacket) String() string {
+	return fmt.Sprintf("type %d, f1 %f, f2 %f, f3 %f, f4 %f, f5 %f, f6 %f, f7 %f, f8 %f", c.Type(), c.Float32_1(), c.Float32_2(), c.Float32_3(), c.Float32_4(), c.Float32_5(), c.Float32_6(), c.Float32_7(), c.Float32_8())
+}
 
-// NewXplane returns a new Xplane object.
-func NewXplane() (*Xplane, error) {
-	addr, err := net.ResolveUDPAddr("udp", "255.255.255.255:49000")
-	if err != nil {
-		return nil, err
-	}
-	xplane := Xplane{}
-	xplane.conn49000, err = net.DialUDP("udp", nil, addr)
-	if err != nil {
-		return nil, err
-	}
+func (c cmdDataPacket) Type() uint32 { return binary.LittleEndian.Uint32(c[5 : 5+4]) }
+func (c cmdDataPacket) Float32_1() float32 {
+	return math.Float32frombits(binary.LittleEndian.Uint32(c[9 : 9+4]))
+}
+func (c cmdDataPacket) Float32_2() float32 {
+	return math.Float32frombits(binary.LittleEndian.Uint32(c[13 : 13+4]))
+}
+func (c cmdDataPacket) Float32_3() float32 {
+	return math.Float32frombits(binary.LittleEndian.Uint32(c[17 : 17+4]))
+}
+func (c cmdDataPacket) Float32_4() float32 {
+	return math.Float32frombits(binary.LittleEndian.Uint32(c[21 : 21+4]))
+}
+func (c cmdDataPacket) Float32_5() float32 {
+	return math.Float32frombits(binary.LittleEndian.Uint32(c[25 : 25+4]))
+}
+func (c cmdDataPacket) Float32_6() float32 {
+	return math.Float32frombits(binary.LittleEndian.Uint32(c[29 : 29+4]))
+}
+func (c cmdDataPacket) Float32_7() float32 {
+	return math.Float32frombits(binary.LittleEndian.Uint32(c[33 : 33+4]))
+}
+func (c cmdDataPacket) Float32_8() float32 {
+	return math.Float32frombits(binary.LittleEndian.Uint32(c[37 : 37+4]))
+}
 
-	addr, err = net.ResolveUDPAddr("udp", "255.255.255.255:49002")
-	if err != nil {
-		return nil, err
-	}
+func (c cmdDataPacket) SetType(f uint32) {
+	binary.LittleEndian.PutUint32(c[5:5+4], f)
+}
 
-	xplane.conn49002, err = net.DialUDP("udp", nil, addr)
-	if err != nil {
-		return nil, err
-	}
-	multicastAddr := "239.255.1.1:49707"
-
-	xplane.conn49707, err = net.Dial("udp", multicastAddr)
-	if err != nil {
-		return nil, err
-	}
-
-	return &xplane, nil
+func (c cmdDataPacket) SetFloat32_1(f float32) {
+	binary.LittleEndian.PutUint32(c[9:9+4], math.Float32bits(f))
+}
+func (c cmdDataPacket) SetFloat32_2(f float32) {
+	binary.LittleEndian.PutUint32(c[13:13+4], math.Float32bits(f))
+}
+func (c cmdDataPacket) SetFloat32_3(f float32) {
+	binary.LittleEndian.PutUint32(c[17:17+4], math.Float32bits(f))
+}
+func (c cmdDataPacket) SetFloat32_4(f float32) {
+	binary.LittleEndian.PutUint32(c[21:21+4], math.Float32bits(f))
+}
+func (c cmdDataPacket) SetFloat32_5(f float32) {
+	binary.LittleEndian.PutUint32(c[25:25+4], math.Float32bits(f))
+}
+func (c cmdDataPacket) SetFloat32_6(f float32) {
+	binary.LittleEndian.PutUint32(c[29:29+4], math.Float32bits(f))
+}
+func (c cmdDataPacket) SetFloat32_7(f float32) {
+	binary.LittleEndian.PutUint32(c[33:33+4], math.Float32bits(f))
+}
+func (c cmdDataPacket) SetFloat32_8(f float32) {
+	binary.LittleEndian.PutUint32(c[37:37+4], math.Float32bits(f))
 }
 
 // XplaneRPOSResponse is holds an Xplane Request Aircraft Position response (RPOS).
@@ -131,7 +170,7 @@ func createRPOSPacket(rpos XplaneRPOSResponse) []byte {
 	return packet
 }
 
-func (t *Xplane) SendRPOSResponse(latitude, longitude, elevationMSL float64, elevationAGL, pitch, trueHeading, airspeed float32) error {
+func (t *XPlane12) SendRPOSResponse(latitude, longitude, elevationMSL float64, elevationAGL, pitch, trueHeading, airspeed float32) error {
 	msg := XplaneRPOSResponse{
 		Latitude:      latitude,
 		Longitude:     longitude,
@@ -225,7 +264,7 @@ func createDataPacket17(pitch, roll, headingTrue, headingMag float32) []byte {
 
 // SendDataPacket20 sends a Xplane data packet 20 on the LAN. Data packet 20 contains
 // latitude, longitude, altitude MSL and altitude AGL.
-func (t *Xplane) SendDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL float32) error {
+func (t *XPlane12) SendDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL float32) error {
 	msg := createDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL)
 	_, err := t.conn49002.Write(msg)
 	if err != nil {
@@ -237,7 +276,7 @@ func (t *Xplane) SendDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL 
 
 // SendDataPacket17 sends a Xplane data packet 17 on the LAN. Data packet 17 contains
 // pitch, roll, heading true and heading mag.
-func (t *Xplane) SendDataPacket17(pitch, roll, heading, heading2 float32) error {
+func (t *XPlane12) SendDataPacket17(pitch, roll, heading, heading2 float32) error {
 	msg := createDataPacket17(pitch, roll, heading, heading2)
 	_, err := t.conn49002.Write(msg)
 	if err != nil {
@@ -261,7 +300,7 @@ func createXGPSPacket(latitude, longitude, ias, altitudeMSL float64) []byte {
 	return []byte(fmt.Sprintf("XGPS2,%.4f,%.4f,%.1f,%.1f,%.1f", float32(longitude), float32(latitude), float32(ias), float32(altitudeMSL), 0.0))
 }
 
-func (t *Xplane) SendXGPS(latitude, longitude, ias, altitudeMSL float64) error {
+func (t *XPlane12) SendXGPS(latitude, longitude, ias, altitudeMSL float64) error {
 	// msg := fmt.Sprintf("XGPS2,%.4f,%.4f,%.1f,%.1f,%.1f", float32(longitude), float32(latitude), float32(ias), float32(altitudeMSL), 0.0)
 	msg := createXGPSPacket(latitude, longitude, ias, altitudeMSL)
 	_, err := t.conn49002.Write([]byte(msg))
@@ -342,7 +381,7 @@ func decodeBECNPacket(data []byte) (hostname string, port uint16, err error) {
 	return hostname, port, nil
 }
 
-func (t *Xplane) SendPacketBECN(hostname string) error {
+func (t *XPlane12) SendPacketBECN(hostname string) error {
 	msg := createBECNPacket(hostname, 49000) // hard coded port number
 	_, err := t.conn49707.Write(msg)
 	return err

@@ -11,7 +11,6 @@ import (
 	"errors"
 
 	"github.com/irai/fshub/fs"
-	"github.com/irai/fshub/lan"
 	"github.com/irai/fshub/panel"
 )
 
@@ -151,7 +150,7 @@ func findMapping(name string) *panel.Mapping {
 
 func broadcastPlanePos() {
 	var lastPos fs.CoreInstruments
-	h, err := lan.NewXplane()
+	h, err := fs.NewXplane12Handler() // emulate xplane
 	if err != nil {
 		panic(err)
 	}
@@ -246,10 +245,6 @@ func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 			}
 			return
 		}
-
-		// if shutdown {
-		// return
-		// }
 
 		m := findMapping(p.Name)
 		if p == nil {
