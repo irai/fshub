@@ -241,16 +241,17 @@ func (h *XPlane12) FSIncAltitude() error {
 }
 
 func (h *XPlane12) FSFlapsFull() error {
-	packet := newDataPacket()
-	packet.SetType(13)
-	packet.SetFloat32_1(-999)
-	packet.SetFloat32_2(-999)
-	packet.SetFloat32_3(-999)
-	packet.SetFloat32_4(1.00) // flaps handle
-	packet.SetFloat32_5(1.00) // flaps position
-	packet.SetFloat32_6(-999) // speed brakes handle
-	packet.SetFloat32_7(-999)
-	packet.SetFloat32_8(-999)
+	packet := newXPlaneUDPPacket(cmdData, cmdDataPacketLen)
+	p := cmdDataPacket(packet.Data())
+	p.SetType(13)
+	p.SetFloat32_1(-999)
+	p.SetFloat32_2(-999)
+	p.SetFloat32_3(-999)
+	p.SetFloat32_4(1.00) // flaps handle
+	p.SetFloat32_5(1.00) // flaps position
+	p.SetFloat32_6(-999) // speed brakes handle
+	p.SetFloat32_7(-999)
+	p.SetFloat32_8(-999)
 	slog.Info("flaps full", "packet", packet, "len", len(packet))
 	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
@@ -261,16 +262,17 @@ func (h *XPlane12) FSFlapsFull() error {
 var cmnd = []byte{'C', 'M', 'N', 'D', 0x00}
 
 func (h *XPlane12) FSFlaps1() error {
-	packet := newDataPacket()
-	packet.SetType(13)
-	packet.SetFloat32_1(-999)
-	packet.SetFloat32_2(-999)
-	packet.SetFloat32_3(-999)
-	packet.SetFloat32_4(0.33) // flaps handle
-	packet.SetFloat32_5(0.33) // flaps position
-	packet.SetFloat32_6(-999) // speed brakes handle
-	packet.SetFloat32_7(-999)
-	packet.SetFloat32_8(-999)
+	packet := newXPlaneUDPPacket(cmdData, cmdDataPacketLen)
+	p := cmdDataPacket(packet.Data())
+	p.SetType(13)
+	p.SetFloat32_1(-999)
+	p.SetFloat32_2(-999)
+	p.SetFloat32_3(-999)
+	p.SetFloat32_4(0.33) // flaps handle
+	p.SetFloat32_5(0.33) // flaps position
+	p.SetFloat32_6(-999) // speed brakes handle
+	p.SetFloat32_7(-999)
+	p.SetFloat32_8(-999)
 	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
 	}
@@ -278,16 +280,17 @@ func (h *XPlane12) FSFlaps1() error {
 }
 
 func (h *XPlane12) FSFlaps2() error {
-	packet := newDataPacket()
-	packet.SetType(13)
-	packet.SetFloat32_1(-999)
-	packet.SetFloat32_2(-999)
-	packet.SetFloat32_3(-999)
-	packet.SetFloat32_4(0.66) // flaps handle
-	packet.SetFloat32_5(0.66) // flaps position
-	packet.SetFloat32_6(-999) // speed brakes handle
-	packet.SetFloat32_7(-999)
-	packet.SetFloat32_8(-999)
+	packet := newXPlaneUDPPacket(cmdData, cmdDataPacketLen)
+	p := cmdDataPacket(packet.Data())
+	p.SetType(13)
+	p.SetFloat32_1(-999)
+	p.SetFloat32_2(-999)
+	p.SetFloat32_3(-999)
+	p.SetFloat32_4(0.66) // flaps handle
+	p.SetFloat32_5(0.66) // flaps position
+	p.SetFloat32_6(-999) // speed brakes handle
+	p.SetFloat32_7(-999)
+	p.SetFloat32_8(-999)
 	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
 	}
@@ -295,16 +298,17 @@ func (h *XPlane12) FSFlaps2() error {
 }
 
 func (h *XPlane12) FSFlapsRetract() error {
-	packet := newDataPacket()
-	packet.SetType(13)
-	packet.SetFloat32_1(-999)
-	packet.SetFloat32_2(-999)
-	packet.SetFloat32_3(-999)
-	packet.SetFloat32_4(0)    // flaps handle
-	packet.SetFloat32_5(0)    // flaps position
-	packet.SetFloat32_6(-999) // speed brakes handle
-	packet.SetFloat32_7(-999)
-	packet.SetFloat32_8(-999)
+	packet := newXPlaneUDPPacket(cmdData, cmdDataPacketLen)
+	p := cmdDataPacket(packet.Data())
+	p.SetType(13)
+	p.SetFloat32_1(-999)
+	p.SetFloat32_2(-999)
+	p.SetFloat32_3(-999)
+	p.SetFloat32_4(0)    // flaps handle
+	p.SetFloat32_5(0)    // flaps position
+	p.SetFloat32_6(-999) // speed brakes handle
+	p.SetFloat32_7(-999)
+	p.SetFloat32_8(-999)
 	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
 	}
@@ -460,16 +464,17 @@ func (h *XPlane12) FSAtcOff() error {
 }
 
 func (h *XPlane12) FSSetThrottleFull() error {
-	packet := newDataPacket()
-	packet.SetType(25)
-	packet.SetFloat32_1(100)
-	packet.SetFloat32_2(100)
-	packet.SetFloat32_3(100)
-	packet.SetFloat32_4(100)
-	packet.SetFloat32_5(-999)
-	packet.SetFloat32_6(-999)
-	packet.SetFloat32_7(-999)
-	packet.SetFloat32_8(-999)
+	packet := newXPlaneUDPPacket(cmdData, cmdDataPacketLen)
+	p := cmdDataPacket(packet.Data())
+	p.SetType(25)
+	p.SetFloat32_1(100)
+	p.SetFloat32_2(100)
+	p.SetFloat32_3(100)
+	p.SetFloat32_4(100)
+	p.SetFloat32_5(-999)
+	p.SetFloat32_6(-999)
+	p.SetFloat32_7(-999)
+	p.SetFloat32_8(-999)
 	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
 	}
@@ -477,16 +482,17 @@ func (h *XPlane12) FSSetThrottleFull() error {
 }
 
 func (h *XPlane12) FSSetThrottleCut() error {
-	packet := newDataPacket()
-	packet.SetType(25)
-	packet.SetFloat32_1(0)
-	packet.SetFloat32_2(0)
-	packet.SetFloat32_3(0)
-	packet.SetFloat32_4(0)
-	packet.SetFloat32_5(-999)
-	packet.SetFloat32_6(-999)
-	packet.SetFloat32_7(-999)
-	packet.SetFloat32_8(-999)
+	packet := newXPlaneUDPPacket(cmdData, cmdDataPacketLen)
+	p := cmdDataPacket(packet.Data())
+	p.SetType(25)
+	p.SetFloat32_1(0)
+	p.SetFloat32_2(0)
+	p.SetFloat32_3(0)
+	p.SetFloat32_4(0)
+	p.SetFloat32_5(-999)
+	p.SetFloat32_6(-999)
+	p.SetFloat32_7(-999)
+	p.SetFloat32_8(-999)
 	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
 	}
@@ -495,16 +501,17 @@ func (h *XPlane12) FSSetThrottleCut() error {
 
 func (h *XPlane12) FSSetThrotle(value int) error {
 	value = validateAxisValue(value)
-	packet := newDataPacket()
-	packet.SetType(25)
-	packet.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
-	packet.SetFloat32_2(float32(value) / AXIS_RESOLUTION)
-	packet.SetFloat32_3(float32(value) / AXIS_RESOLUTION)
-	packet.SetFloat32_4(float32(value) / AXIS_RESOLUTION)
-	packet.SetFloat32_5(-999)
-	packet.SetFloat32_6(-999)
-	packet.SetFloat32_7(-999)
-	packet.SetFloat32_8(-999)
+	packet := newXPlaneUDPPacket(cmdData, cmdDataPacketLen)
+	p := cmdDataPacket(packet.Data())
+	p.SetType(25)
+	p.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
+	p.SetFloat32_2(float32(value) / AXIS_RESOLUTION)
+	p.SetFloat32_3(float32(value) / AXIS_RESOLUTION)
+	p.SetFloat32_4(float32(value) / AXIS_RESOLUTION)
+	p.SetFloat32_5(-999)
+	p.SetFloat32_6(-999)
+	p.SetFloat32_7(-999)
+	p.SetFloat32_8(-999)
 	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
 	}
@@ -516,16 +523,17 @@ func (h *XPlane12) FSSetReverseTrust(value int) error {
 }
 
 func (h *XPlane12) FSSetMixtureRich() error {
-	packet := newDataPacket()
-	packet.SetType(29)
-	packet.SetFloat32_1(100)
-	packet.SetFloat32_1(100)
-	packet.SetFloat32_1(100)
-	packet.SetFloat32_1(100)
-	packet.SetFloat32_5(-999)
-	packet.SetFloat32_6(-999)
-	packet.SetFloat32_7(-999)
-	packet.SetFloat32_8(-999)
+	packet := newXPlaneUDPPacket(cmdData, cmdDataPacketLen)
+	p := cmdDataPacket(packet.Data())
+	p.SetType(29)
+	p.SetFloat32_1(100)
+	p.SetFloat32_1(100)
+	p.SetFloat32_1(100)
+	p.SetFloat32_1(100)
+	p.SetFloat32_5(-999)
+	p.SetFloat32_6(-999)
+	p.SetFloat32_7(-999)
+	p.SetFloat32_8(-999)
 	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
 	}
@@ -533,16 +541,17 @@ func (h *XPlane12) FSSetMixtureRich() error {
 }
 
 func (h *XPlane12) FSSetMixtureLean() error {
-	packet := newDataPacket()
-	packet.SetType(29)
-	packet.SetFloat32_1(0)
-	packet.SetFloat32_1(0)
-	packet.SetFloat32_1(0)
-	packet.SetFloat32_1(0)
-	packet.SetFloat32_5(-999)
-	packet.SetFloat32_6(-999)
-	packet.SetFloat32_7(-999)
-	packet.SetFloat32_8(-999)
+	packet := newXPlaneUDPPacket(cmdData, cmdDataPacketLen)
+	p := cmdDataPacket(packet.Data())
+	p.SetType(29)
+	p.SetFloat32_1(0)
+	p.SetFloat32_1(0)
+	p.SetFloat32_1(0)
+	p.SetFloat32_1(0)
+	p.SetFloat32_5(-999)
+	p.SetFloat32_6(-999)
+	p.SetFloat32_7(-999)
+	p.SetFloat32_8(-999)
 	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
 	}
@@ -550,16 +559,17 @@ func (h *XPlane12) FSSetMixtureLean() error {
 }
 
 func (h *XPlane12) FSSetMixture(value int) error {
-	packet := newDataPacket()
-	packet.SetType(29)
-	packet.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
-	packet.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
-	packet.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
-	packet.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
-	packet.SetFloat32_5(-999)
-	packet.SetFloat32_6(-999)
-	packet.SetFloat32_7(-999)
-	packet.SetFloat32_8(-999)
+	packet := newXPlaneUDPPacket(cmdData, cmdDataPacketLen)
+	p := cmdDataPacket(packet.Data())
+	p.SetType(29)
+	p.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
+	p.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
+	p.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
+	p.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
+	p.SetFloat32_5(-999)
+	p.SetFloat32_6(-999)
+	p.SetFloat32_7(-999)
+	p.SetFloat32_8(-999)
 	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
 	}

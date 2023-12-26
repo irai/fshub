@@ -15,10 +15,23 @@ var cmdData = []byte{'D', 'A', 'T', 'A', 0x00}
 
 type cmdDataPacket []byte
 
+type xplaneUDPPacket []byte
+
+func newXPlaneUDPPacket(p []byte, n int) xplaneUDPPacket {
+	packet := make([]byte, 5+n)
+	copy(packet[:5], p[:5])
+	return xplaneUDPPacket(packet)
+}
+
+func (p xplaneUDPPacket) String() string {
+	return fmt.Sprintf("header %s, data %x", p[:5], p[5:])
+}
+func (p xplaneUDPPacket) Data() []byte { return p[5:] }
+
 const cmdDataPacketLen = 36
 
-func newDataPacket() cmdDataPacket {
-	packet := cmdDataPacket(make([]byte, cmdDataPacketLen))
+func newDataPacket() []byte {
+	packet := make([]byte, 5+cmdDataPacketLen)
 	copy(packet[:5], cmdData)
 	// packet.SetFloat32_1(-999)
 	// packet.SetFloat32_2(-999)
