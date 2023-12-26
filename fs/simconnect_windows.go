@@ -630,10 +630,10 @@ func (s *SimConnectHandler) GetNextDispatch() error {
 			previous := s.coreInstruments
 			s.coreInstruments.IAS = truncateFloat(data.IAS)
 			s.coreInstruments.IndicatedAltitute = truncateFloat(data.IndicatedAltitute)
-			s.coreInstruments.AttitudeIndicator = truncateFloat(data.AttitudeIndicator)
+			s.coreInstruments.PitchDegrees = truncateFloat(data.PitchDegrees)
 			s.coreInstruments.HeadingIndicator = truncateFloat(data.HeadingIndicator)
 			s.coreInstruments.VSI = truncateFloat(data.VSI)
-			s.coreInstruments.PlaneBank = truncateFloat(data.PlaneBank)
+			s.coreInstruments.RollDegrees = truncateFloat(data.RollDegrees)
 			s.coreInstruments.Latitude = truncateFloat(data.Latitude)
 			s.coreInstruments.Longitude = truncateFloat(data.Longitude)
 			s.coreInstruments.TurnCoordinator = truncateFloat(data.TurnCoordinator)

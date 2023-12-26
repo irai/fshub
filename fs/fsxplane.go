@@ -170,8 +170,8 @@ func (h *XPlane12) ListenAndServe() error {
 				case 3:
 					h.coreInstruments.IAS = float64(packet.Float32_1())
 				case 17:
-					h.coreInstruments.AttitudeIndicator = float64(packet.Float32_1())
-					h.coreInstruments.PlaneBank = float64(packet.Float32_2())
+					h.coreInstruments.PitchDegrees = float64(packet.Float32_1())
+					h.coreInstruments.RollDegrees = float64(packet.Float32_2())
 					h.coreInstruments.HeadingIndicator = float64(packet.Float32_3()) // heading true
 					// h.coreInstruments.HeadingIndicator = float64(packet.Float32_4()) // heading magnetic
 					// h.coreInstruments.MagneticVariation = float64(packet.Float32_5()) // magnetic variation

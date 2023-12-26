@@ -65,10 +65,10 @@ type Autopilot struct {
 type CoreInstruments struct {
 	IAS               float64
 	IndicatedAltitute float64
-	AttitudeIndicator float64
+	PitchDegrees      float64
 	HeadingIndicator  float64
 	VSI               float64
-	PlaneBank         float64
+	RollDegrees       float64 // i.e. bank
 	Latitude          float64
 	Longitude         float64
 	TurnCoordinator   float64

@@ -158,8 +158,8 @@ func broadcastPlanePos() {
 		if !shutdown && fsHandler.IsFlying() {
 			pos := fsHandler.GetCoreInstruments()
 			flight := fsHandler.GetFlight()
-			pos.HeadingIndicator = float64(int(pos.HeadingIndicator))   // truncate heading
-			pos.AttitudeIndicator = float64(int(pos.AttitudeIndicator)) // truncate altitude
+			pos.HeadingIndicator = float64(int(pos.HeadingIndicator)) // truncate heading
+			pos.PitchDegrees = float64(int(pos.PitchDegrees))         // truncate altitude
 			pos.Latitude = float64(int(pos.Latitude*1000000)) / 1000000
 			pos.Longitude = float64(int(pos.Longitude*1000000)) / 1000000
 
