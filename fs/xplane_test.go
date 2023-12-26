@@ -46,7 +46,7 @@ func TestDecodeDATA20(t *testing.T) {
 				t.Errorf("DecodePacket() = %v, want %v", got, tt.wantN)
 			}
 			a := createDataPacket20(got["latitude"],
-				got["longitude"], got["altitude MSL"], got["altitude AGL"])
+				got["longitude"], got["altitude MSL"], got["altitude AGL"], 0, 0)
 			if !bytes.Equal(tt.data, a) {
 				t.Errorf("DecodePacket() = \ngot  %v len=%d, \nwant %v len = %d", a, len(a), tt.data, len(tt.data))
 			}

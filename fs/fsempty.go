@@ -14,7 +14,6 @@ var _ FlightSimulatorInterface = &FSEmpty{}
 
 func NewEmptyHandler() *FSEmpty {
 	h := &FSEmpty{}
-	setDefaultHandler(h)
 	return h
 }
 
@@ -24,6 +23,10 @@ func (h *FSEmpty) Close() error {
 
 func (h *FSEmpty) GetCoreInstruments() CoreInstruments {
 	return CoreInstruments{}
+}
+
+func (h *FSEmpty) GetFlight() Flight {
+	return Flight{}
 }
 
 func (h *FSEmpty) GetLandingGear() LandingGear {

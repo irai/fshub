@@ -26,6 +26,7 @@ type FlightSimulatorInterface interface {
 type Calls interface {
 	Close() error
 	GetCoreInstruments() CoreInstruments
+	GetFlight() Flight
 	GetLandingGear() LandingGear
 	GetAutopilot() Autopilot
 	GetRadio() Radio
@@ -72,6 +73,11 @@ type CoreInstruments struct {
 	Longitude         float64
 	TurnCoordinator   float64
 	TurnRate          float64
+}
+
+type Flight struct {
+	OriginLatitude  float64
+	OriginLongitude float64
 }
 
 type OtherInstruments struct {
@@ -201,7 +207,7 @@ type EngineSystem interface {
 // Global handler to the main flight simulator instance.
 var handler FlightSimulatorInterface = &FSEmpty{}
 
-func setDefaultHandler(h FlightSimulatorInterface) {
+func SetDefaultHandler(h FlightSimulatorInterface) {
 	handler = h
 }
 

@@ -233,6 +233,7 @@ type SimConnectHandler struct {
 	flightControlGroupID  simconnect.DWord // flight control event group id
 	aircraft              AircraftDefinition
 	coreInstruments       CoreInstruments
+	flight                Flight
 	aircraftLandingGear   LandingGear
 	aircraftAutopilot     Autopilot
 	aircraftEngine1       Engine
@@ -593,6 +594,8 @@ func (s *SimConnectHandler) GetNextDispatch() error {
 			s.requestVarsByID(s.landingGearVarsID)
 			s.requestVarsByID(s.autopilotVarsID)
 			s.Running = true
+			s.flight.OriginLatitude = 0
+			s.flight.OriginLongitude = 0
 
 		case "SimStop":
 			slog.Info("Flight stopped")
@@ -635,6 +638,10 @@ func (s *SimConnectHandler) GetNextDispatch() error {
 			s.coreInstruments.Longitude = truncateFloat(data.Longitude)
 			s.coreInstruments.TurnCoordinator = truncateFloat(data.TurnCoordinator)
 			s.coreInstruments.TurnRate = truncateFloat(data.TurnRate)
+			if s.flight.OriginLatitude == 0 {
+				s.flight.OriginLatitude = s.coreInstruments.Latitude
+				s.flight.OriginLongitude = s.coreInstruments.Longitude
+			}
 			if *(&previous) != *(&s.coreInstruments) {
 				s.notification.notify("CORE_INSTRUMENTS")
 			}

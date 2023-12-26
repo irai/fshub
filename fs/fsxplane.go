@@ -92,7 +92,6 @@ func NewXplane12Handler() (h *XPlane12, err error) {
 	}
 
 	h.notification = NewNotification()
-	setDefaultHandler(h)
 	return h, nil
 }
 
@@ -103,6 +102,10 @@ func (h *XPlane12) Close() error {
 
 func (h *XPlane12) GetCoreInstruments() CoreInstruments {
 	return h.coreInstruments
+}
+
+func (h *XPlane12) GetFlight() Flight {
+	return Flight{}
 }
 
 func (h *XPlane12) GetLandingGear() LandingGear {

@@ -233,18 +233,21 @@ func decodeXplaneDataPacket(data []byte) map[string]float32 {
 	return values
 }
 
-func createDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL float32) []byte {
-	packet := make([]byte, 41)
-	copy(packet[:4], []byte("DATA"))
-	packet[4] = 0x2a                                 // packet marker
-	binary.LittleEndian.PutUint32(packet[5:5+4], 20) // packet type - index in Xplane
-	binary.LittleEndian.PutUint32(packet[9:9+4], math.Float32bits(latitude))
-	binary.LittleEndian.PutUint32(packet[13:13+4], math.Float32bits(longitude))
-	binary.LittleEndian.PutUint32(packet[17:17+4], math.Float32bits(altitudeMSL))
-	binary.LittleEndian.PutUint32(packet[21:21+4], math.Float32bits(altitudeAGL))
-	for i := 25; i < 41; i++ {
-		packet[i] = '0'
-	}
+func createDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL, originLatitude, originLongitude float32) []byte {
+	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
+	// packet := make([]byte, 41)
+	// copy(packet[:4], []byte("DATA"))
+	// packet[4] = 0x2a                                 // packet marker
+	p := cmdDataPacket(packet.Data())
+	p.SetType(20)               // packet type - index in Xplane
+	p.SetFloat32_1(latitude)    // latitude
+	p.SetFloat32_2(longitude)   // longitude
+	p.SetFloat32_3(altitudeMSL) // altitude MSL
+	p.SetFloat32_4(altitudeAGL) // altitude AGL
+	p.SetFloat32_5(-999)
+	p.SetFloat32_6(-999)
+	p.SetFloat32_7(originLatitude)  // origin latitude
+	p.SetFloat32_8(originLongitude) // origin longitude
 	return packet
 }
 
@@ -265,8 +268,8 @@ func createDataPacket17(pitch, roll, headingTrue, headingMag float32) []byte {
 
 // SendDataPacket20 sends a Xplane data packet 20 on the LAN. Data packet 20 contains
 // latitude, longitude, altitude MSL and altitude AGL.
-func (t *XPlane12) SendDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL float32) error {
-	msg := createDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL)
+func (t *XPlane12) SendDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL, originLatitude, originLongitude float32) error {
+	msg := createDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL, originLatitude, originLongitude)
 	_, err := t.conn49002.Write(msg)
 	if err != nil {
 		return err

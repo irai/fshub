@@ -157,6 +157,7 @@ func broadcastPlanePos() {
 	for {
 		if !shutdown && fsHandler.IsFlying() {
 			pos := fsHandler.GetCoreInstruments()
+			flight := fsHandler.GetFlight()
 			pos.HeadingIndicator = float64(int(pos.HeadingIndicator))   // truncate heading
 			pos.AttitudeIndicator = float64(int(pos.AttitudeIndicator)) // truncate altitude
 			pos.Latitude = float64(int(pos.Latitude*1000000)) / 1000000
@@ -165,8 +166,10 @@ func broadcastPlanePos() {
 			if pos != lastPos {
 				hostname, _ := os.Hostname()
 				h.SendPacketBECN(hostname)
-				h.SendDataPacket20(float32(pos.Latitude), float32(pos.Longitude), float32(pos.IndicatedAltitute), float32(pos.IndicatedAltitute))
-				h.SendDataPacket17(0, 0, float32(pos.HeadingIndicator), float32(pos.HeadingIndicator))
+				h.SendDataPacket20(float32(pos.Latitude), float32(pos.Longitude),
+					float32(pos.IndicatedAltitute), float32(pos.IndicatedAltitute),
+					float32(flight.OriginLatitude), float32(flight.OriginLongitude))
+				// h.SendDataPacket17(0, 0, float32(pos.HeadingIndicator), float32(pos.HeadingIndicator))
 				slog.Debug("sending position", "pos", pos)
 				lastPos = pos
 			}
@@ -355,13 +358,14 @@ func main() {
 	for {
 		slog.Info("starting fshub")
 		wakeup := make(chan bool, 1)
-		// fsHandler, err = fs.NewFS2020()
-		fsHandler, err = fs.NewXplane12Handler()
+		fsHandler, err = fs.NewFS2020()
+		// fsHandler, err = fs.NewXplane12Handler()
 		if err != nil {
 			slog.Error("failed to connect to simconnect", "error", err)
 			slog.Info("Flight simulator is not running. Using dummy connection.")
 			fsHandler = fs.NewEmptyHandler()
 		}
+		fs.SetDefaultHandler(fsHandler)
 
 		go func(fsHandler fs.FlightSimulatorInterface) {
 			if err := fsHandler.ListenAndServe(); err != nil {
@@ -383,7 +387,7 @@ func main() {
 			wakeup <- true
 		}(panelCtxt, fsHandler)
 
-		// go broadcastPlanePos()
+		go broadcastPlanePos()
 
 		// wait for Control-C
 		select {

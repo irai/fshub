@@ -29,7 +29,6 @@ func NewFS2020() (*FS2020, error) {
 	if h.handler, err = NewSimConnectHandler(); err != nil {
 		return nil, err
 	}
-	setDefaultHandler(h)
 
 	return h, nil
 }
@@ -39,12 +38,14 @@ func (h *FS2020) Close() error {
 		return nil
 	}
 	err := h.handler.Close()
-	setDefaultHandler(NewEmptyHandler())
 	return err
 }
 
 func (h *FS2020) GetCoreInstruments() CoreInstruments {
 	return h.handler.coreInstruments
+}
+func (h *FS2020) GetFlight() Flight {
+	return h.handler.flight
 }
 
 func (h *FS2020) GetLandingGear() LandingGear {
