@@ -158,12 +158,12 @@ func broadcastPlanePos() {
 		if !shutdown && fsHandler.IsFlying() {
 			pos := fsHandler.GetCoreInstruments()
 			flight := fsHandler.GetFlight()
-			pos.HeadingIndicator = float64(int(pos.HeadingIndicator)) // truncate heading
-			pos.PitchDegrees = float64(int(pos.PitchDegrees))         // truncate altitude
-			pos.Latitude = float64(int(pos.Latitude*1000000)) / 1000000
-			pos.Longitude = float64(int(pos.Longitude*1000000)) / 1000000
+			// pos.HeadingIndicator = float64(int(pos.HeadingIndicator)) // truncate heading
+			// pos.PitchDegrees = float64(int(pos.PitchDegrees))         // truncate altitude
+			// pos.Latitude = float64(int(pos.Latitude*1000000)) / 1000000
+			// pos.Longitude = float64(int(pos.Longitude*1000000)) / 1000000
 
-			if pos != lastPos {
+			if *(&pos) != *(&lastPos) {
 				hostname, _ := os.Hostname()
 				h.SendPacketBECN(hostname)
 				h.SendDataPacket20(float32(pos.Latitude), float32(pos.Longitude),
@@ -174,7 +174,7 @@ func broadcastPlanePos() {
 				lastPos = pos
 			}
 		}
-		time.Sleep(time.Second * 1)
+		time.Sleep(time.Millisecond * 500)
 	}
 }
 

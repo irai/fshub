@@ -634,8 +634,8 @@ func (s *SimConnectHandler) GetNextDispatch() error {
 			s.coreInstruments.HeadingIndicator = truncateFloat(data.HeadingIndicator)
 			s.coreInstruments.VSI = truncateFloat(data.VSI)
 			s.coreInstruments.RollDegrees = truncateFloat(data.RollDegrees)
-			s.coreInstruments.Latitude = truncateFloat(data.Latitude)
-			s.coreInstruments.Longitude = truncateFloat(data.Longitude)
+			s.coreInstruments.Latitude = data.Latitude
+			s.coreInstruments.Longitude = data.Longitude
 			s.coreInstruments.TurnCoordinator = truncateFloat(data.TurnCoordinator)
 			s.coreInstruments.TurnRate = truncateFloat(data.TurnRate)
 			if s.flight.OriginLatitude == 0 {

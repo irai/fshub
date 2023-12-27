@@ -239,13 +239,13 @@ func createDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL, originLat
 	// copy(packet[:4], []byte("DATA"))
 	// packet[4] = 0x2a                                 // packet marker
 	p := cmdDataPacket(packet.Data())
-	p.SetType(20)               // packet type - index in Xplane
-	p.SetFloat32_1(latitude)    // latitude
-	p.SetFloat32_2(longitude)   // longitude
-	p.SetFloat32_3(altitudeMSL) // altitude MSL
-	p.SetFloat32_4(altitudeAGL) // altitude AGL
-	p.SetFloat32_5(-999)
-	p.SetFloat32_6(-999)
+	p.SetType(20)                   // packet type - index in Xplane
+	p.SetFloat32_1(latitude)        // latitude
+	p.SetFloat32_2(longitude)       // longitude
+	p.SetFloat32_3(altitudeMSL)     // altitude MSL
+	p.SetFloat32_4(altitudeAGL)     // altitude AGL
+	p.SetFloat32_5(-999)            // terrain elevation
+	p.SetFloat32_6(-999)            // pressure altitude
 	p.SetFloat32_7(originLatitude)  // origin latitude
 	p.SetFloat32_8(originLongitude) // origin longitude
 	return packet
