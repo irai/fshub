@@ -97,6 +97,9 @@ func NewXplane12Handler() (h *XPlane12, err error) {
 
 func (h *XPlane12) Close() error {
 	h.conn49000.Close()
+	h.conn49002.Close()
+	h.conn49002Listen.Close()
+	h.conn49707.Close()
 	return nil
 }
 

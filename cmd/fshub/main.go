@@ -154,8 +154,12 @@ func broadcastPlanePos() {
 	if err != nil {
 		panic(err)
 	}
+	defer h.Close()
 	for {
-		if !shutdown && fsHandler.IsFlying() {
+		if shutdown {
+			return
+		}
+		if fsHandler.IsFlying() {
 			pos := fsHandler.GetCoreInstruments()
 			flight := fsHandler.GetFlight()
 			// pos.HeadingIndicator = float64(int(pos.HeadingIndicator)) // truncate heading

@@ -1,9 +1,5 @@
 package fs
 
-import (
-	"github.com/grumpypixel/msfs2020-simconnect-go/simconnect"
-)
-
 // FS2020 implements the FlightSimulatorInterface for Microsoft Flight Simulator 2020 using SimConnect.
 type FS2020 struct {
 	handler *SimConnectHandler
@@ -122,7 +118,7 @@ func (h *FS2020) FSAlternatorOff() error {
 }
 
 func (h *FS2020) FSSetHeadingBug() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_SET"], simconnect.DWord(h.handler.coreInstruments.HeadingIndicator))
+	return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_SET"], uint32(h.handler.coreInstruments.HeadingIndicator))
 }
 
 func (h *FS2020) FSIncHeadingBug() error {
@@ -147,14 +143,14 @@ func (h *FS2020) FSFlapsFull() error {
 
 func (h *FS2020) FSFlaps1() error {
 	if h.handler.aircraft.NumberFlapPositions >= 1 {
-		return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], simconnect.DWord(1*AXIS_RESOLUTION/h.handler.aircraft.NumberFlapPositions))
+		return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], uint32(1*AXIS_RESOLUTION/h.handler.aircraft.NumberFlapPositions))
 	}
 	return nil
 }
 
 func (h *FS2020) FSFlaps2() error {
 	if h.handler.aircraft.NumberFlapPositions >= 2 {
-		return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], simconnect.DWord(2*AXIS_RESOLUTION/h.handler.aircraft.NumberFlapPositions))
+		return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], uint32(2*AXIS_RESOLUTION/h.handler.aircraft.NumberFlapPositions))
 	}
 	return nil
 }
@@ -165,7 +161,7 @@ func (h *FS2020) FSFlapsRetract() error {
 
 func (h *FS2020) FSSetSpoiler(value int) error {
 	value = validateAxisValue(value)
-	return h.handler.TransmitClientEvent(h.handler.simEvents["SPOILERS_SET"], simconnect.DWord(value))
+	return h.handler.TransmitClientEvent(h.handler.simEvents["SPOILERS_SET"], uint32(value))
 }
 
 func (h *FS2020) FSMagsOff() error {
@@ -334,25 +330,25 @@ func (h *FS2020) FSAtcOff() error {
 
 func (h *FS2020) FSSetThrotle(value int) error {
 	value = validateAxisValue(value)
-	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], simconnect.DWord(value))
+	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], uint32(value))
 }
 
 func (h *FS2020) FSSetReverseTrust(value int) error {
 	value = validateAxisValue(value) * -1 // negative value sets reverse trust
 
 	// tested with King Air 350i and TBM930
-	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], simconnect.DWord(value))
+	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], uint32(value))
 
 }
 
 func (h *FS2020) FSSetMixture(value int) error {
 	value = validateAxisValue(value)
-	return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE_SET"], simconnect.DWord(value))
+	return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE_SET"], uint32(value))
 }
 
 func (h *FS2020) FSSetPropellerPitch(value int) error {
 	value = validateAxisValue(value)
-	return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH_SET"], simconnect.DWord(value))
+	return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH_SET"], uint32(value))
 }
 
 func (h *FS2020) FSElevatorTrimUp() error {

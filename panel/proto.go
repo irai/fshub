@@ -43,7 +43,7 @@ func (pnl *Panel) ToMsgEngine(number int, engine fs.Engine) []string {
 		strconv.FormatBool(engine.FuelPump),
 		strconv.FormatBool(engine.AntiIce),
 		strconv.FormatBool(engine.FuelValve),
-		strconv.Itoa(engine.RPM),
+		strconv.Itoa(int(engine.RPM)),
 	}
 	return msg
 }

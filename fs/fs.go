@@ -45,6 +45,27 @@ type AircraftDefinition struct {
 	AutopilotAvailable  bool
 	SpoilerAvailable    bool
 	NumberFlapPositions int
+	VS0                 int
+	VS1                 int
+}
+
+type CoreInstruments struct {
+	IAS               float64
+	IndicatedAltitute float64
+	PitchDegrees      float64
+	HeadingIndicator  float64
+	VSI               float64
+	RollDegrees       float64 // i.e. bank
+	Latitude          float64
+	Longitude         float64
+	TurnCoordinator   float64
+	TurnRate          float64
+}
+type Engine struct {
+	FuelPump  bool
+	AntiIce   bool
+	FuelValve bool
+	RPM       uint32
 }
 
 type LandingGear struct {
@@ -61,18 +82,6 @@ type Autopilot struct {
 	HeadingHold  bool
 	VsHold       bool
 	NavHold      bool
-}
-type CoreInstruments struct {
-	IAS               float64
-	IndicatedAltitute float64
-	PitchDegrees      float64
-	HeadingIndicator  float64
-	VSI               float64
-	RollDegrees       float64 // i.e. bank
-	Latitude          float64
-	Longitude         float64
-	TurnCoordinator   float64
-	TurnRate          float64
 }
 
 type Flight struct {

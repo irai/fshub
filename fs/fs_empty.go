@@ -3,7 +3,7 @@ package fs
 import (
 	"time"
 
-	"github.com/grumpypixel/msfs2020-simconnect-go/simconnect"
+	"github.com/irai/fshub/fs/simconnect"
 )
 
 // FSEmpty is a dummy implementation of the FlightSimulatorInterface used for testing whitout a flight simulator instance running.
@@ -55,8 +55,8 @@ func (h *FSEmpty) IsFlying() bool {
 func (h *FSEmpty) ListenAndServe() error {
 	for {
 		time.Sleep(time.Second * 3)
-		simConnect := simconnect.NewSimConnect()
-		if err := simConnect.Open("fshub"); err == nil {
+		simConnect, err := simconnect.Open("test", simconnect.DefaultAddr)
+		if err == nil {
 			simConnect.Close()
 			return nil
 		}
