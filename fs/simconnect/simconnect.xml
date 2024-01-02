@@ -1,3 +1,13 @@
+<!-- 
+ To enable TCP on the server, add the local IP address to the SimConnect.xml file.
+ This file would go in the roaming folder for the server, which will be different depending on which source installed Microsoft Flight Simulator:
+     Microsoft Store:
+        C:\Users\<user_name>\AppData\Local\Packages\Microsoft.FlightSimulator_8wekyb3d8bbwe\LocalCache\
+     Steam:
+        C:\Users\<user_name>\AppData\Roaming\Microsoft Flight Simulator\
+
+See:  https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/SimConnect_XML_Definition.htm
+-->
 <SimBase.Document Type="SimConnect" version="1,0">
     <Descr>SimConnect Server Configuration</Descr>
     <Filename>SimConnect.xml</Filename>
@@ -6,7 +16,7 @@
         <Descr>Static IP4 port</Descr>
         <Protocol>IPv4</Protocol>
         <Scope>local</Scope>
-        <Address>192.168.1.108</Address>
+        <Address>YOUR_IP_ADDRESS</Address>
         <Port>500</Port>
         <MaxClients>64</MaxClients>
         <MaxRecvSize>41088</MaxRecvSize>
