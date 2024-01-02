@@ -29,10 +29,6 @@ type simEvent struct {
 	Name     string
 }
 
-func truncateFloat(f float64) float64 {
-	return float64(int(f*100)) / 100
-}
-
 func toFloat64(b []byte) float64 {
 	return math.Float64frombits(binary.LittleEndian.Uint64(b))
 }
@@ -115,15 +111,15 @@ func MessageToCoreInstruments(b []byte) CoreInstruments {
 	}
 }
 
-var otherInstrumentsVars = []*simVar{
-	{Name: "PLANE ALTITUDE", Unit: Settings.AltitudeUnit, DataType: simconnect.FLOAT64},
-	{Name: "PLANE ALT ABOVE GROUND", Unit: Settings.AltitudeUnit, DataType: simconnect.FLOAT64},
-	{Name: "GROUND VELOCITY", Unit: Settings.AirspeedUnit, DataType: simconnect.FLOAT64},
-	{Name: "PLANE HEADING DEGREES MAGNETIC", Unit: "degrees", DataType: simconnect.FLOAT64},
-	{Name: "PLANE HEADING DEGREES TRUE", Unit: "degrees", DataType: simconnect.FLOAT64},
-	{Name: "MAGNETIC COMPASS", Unit: "degrees", DataType: simconnect.FLOAT64},
-	{Name: "PLANE HEADING DEGREES GYRO", Unit: "degrees", DataType: simconnect.FLOAT64},
-}
+// var otherInstrumentsVars = []*simVar{
+// 	{Name: "PLANE ALTITUDE", Unit: Settings.AltitudeUnit, DataType: simconnect.FLOAT64},
+// 	{Name: "PLANE ALT ABOVE GROUND", Unit: Settings.AltitudeUnit, DataType: simconnect.FLOAT64},
+// 	{Name: "GROUND VELOCITY", Unit: Settings.AirspeedUnit, DataType: simconnect.FLOAT64},
+// 	{Name: "PLANE HEADING DEGREES MAGNETIC", Unit: "degrees", DataType: simconnect.FLOAT64},
+// 	{Name: "PLANE HEADING DEGREES TRUE", Unit: "degrees", DataType: simconnect.FLOAT64},
+// 	{Name: "MAGNETIC COMPASS", Unit: "degrees", DataType: simconnect.FLOAT64},
+// 	{Name: "PLANE HEADING DEGREES GYRO", Unit: "degrees", DataType: simconnect.FLOAT64},
+// }
 
 var autopilotVars = []*simVar{
 	{Name: "AUTOPILOT MASTER", Unit: "bool", DataType: simconnect.INT32},
@@ -237,24 +233,24 @@ type SimConnectHandler struct {
 	landingGearVarsID     uint32
 	autopilotVarsID       uint32
 	engine1VarsID         uint32
-	engine2VarsID         uint32
-	engine3VarsID         uint32
-	engine4VarsID         uint32
-	radioVarsID           uint32
-	autopilotGroupID      uint32 // ap event group id
-	radioGroupID          uint32 // radio event group id
-	fuelGroupID           uint32 // fuel event group id
-	flightControlGroupID  uint32 // flight control event group id
-	aircraft              AircraftDefinition
-	coreInstruments       CoreInstruments
-	flight                Flight
-	aircraftLandingGear   LandingGear
-	aircraftAutopilot     Autopilot
-	aircraftEngine1       Engine
-	aircraftEngine2       Engine
-	aircraftEngine3       Engine
-	aircraftEngine4       Engine
-	aircraftRadio         Radio
+	// engine2VarsID         uint32
+	// engine3VarsID         uint32
+	// engine4VarsID         uint32
+	radioVarsID          uint32
+	autopilotGroupID     uint32 // ap event group id
+	radioGroupID         uint32 // radio event group id
+	fuelGroupID          uint32 // fuel event group id
+	flightControlGroupID uint32 // flight control event group id
+	aircraft             AircraftDefinition
+	coreInstruments      CoreInstruments
+	flight               Flight
+	aircraftLandingGear  LandingGear
+	aircraftAutopilot    Autopilot
+	aircraftEngine1      Engine
+	// aircraftEngine2       Engine
+	// aircraftEngine3       Engine
+	// aircraftEngine4       Engine
+	aircraftRadio Radio
 }
 
 type commRadio struct {
@@ -496,9 +492,6 @@ func (s *SimConnectHandler) SetCommRadio(name string) {
 	}
 }
 
-func (s *SimConnectHandler) getSimEvent(name string) *simEvent {
-	return s.simEvents[name]
-}
 func (s *SimConnectHandler) getSimEventById(id uint32) *simEvent {
 	for e := range s.simEvents {
 		if s.simEvents[e].DefineID == id {
@@ -629,11 +622,7 @@ func (s *SimConnectHandler) GetNextDispatch() error {
 			// s.coreInstruments.Longitude = data.Longitude
 			// s.coreInstruments.TurnCoordinator = truncateFloat(data.TurnCoordinator)
 			// s.coreInstruments.TurnRate = truncateFloat(data.TurnRate)
-			if s.flight.OriginLatitude == 0 {
-				s.flight.OriginLatitude = s.coreInstruments.Latitude
-				s.flight.OriginLongitude = s.coreInstruments.Longitude
-			}
-			if *(&previous) != *(&s.coreInstruments) {
+			if previous != s.coreInstruments {
 				s.notification.notify("CORE_INSTRUMENTS")
 			}
 
@@ -641,7 +630,7 @@ func (s *SimConnectHandler) GetNextDispatch() error {
 			data := MessageToEngine(data) // override data
 			previous := s.aircraftEngine1
 			s.aircraftEngine1 = data
-			if *(&previous) != *(&s.aircraftEngine1) {
+			if previous != s.aircraftEngine1 {
 				s.notification.notify("ENGINE1")
 			}
 
@@ -649,7 +638,7 @@ func (s *SimConnectHandler) GetNextDispatch() error {
 			data := MessageToAutopilot(data) //override data
 			previous := s.aircraftAutopilot
 			s.aircraftAutopilot = data
-			if *(&previous) != *(&s.aircraftAutopilot) {
+			if previous != s.aircraftAutopilot {
 				slog.Debug("updated autopilot", "autopilot", s.aircraftAutopilot)
 				s.notification.notify("AUTOPILOT")
 			}
@@ -658,7 +647,7 @@ func (s *SimConnectHandler) GetNextDispatch() error {
 			data := MessageToAircraftDefinition(data) // override data
 			previous := s.aircraft
 			s.aircraft = data
-			if *(&previous) != *(&s.aircraft) {
+			if previous != s.aircraft {
 				slog.Info("updated aircraft", "aircraft", s.aircraft)
 				s.notification.notify("AIRCRAFT")
 			}
@@ -670,7 +659,7 @@ func (s *SimConnectHandler) GetNextDispatch() error {
 			// s.aircraftLandingGear.Nose = int(data.nose)
 			// s.aircraftLandingGear.Left = int(data.left)
 			// s.aircraftLandingGear.Right = int(data.right)
-			if *(&previous) != *(&s.aircraftLandingGear) {
+			if previous != s.aircraftLandingGear {
 				slog.Debug("updated landing gear", "landinggear", s.aircraftLandingGear)
 				s.notification.notify("LANDING_GEAR")
 			}
@@ -695,7 +684,7 @@ func (s *SimConnectHandler) GetNextDispatch() error {
 			// n += len(s.aircraftRadio.Com1StandbyFreqId) + 1
 			// s.aircraftRadio.Com1StandbyFreqType = cstringToString(data.ActiveFreqId[n:])
 
-			if *(&previous) != *(&s.aircraftRadio) {
+			if previous != s.aircraftRadio {
 				slog.Debug("updated radio", "radio", s.aircraftRadio)
 				s.notification.notify("RADIO")
 			}
@@ -720,6 +709,8 @@ func (s *SimConnectHandler) requester() {
 	defer sixSecTicker.Stop()
 
 	s.requestVarsByID(s.aircraftVarsID)
+	s.requestVarsByID(s.autopilotVarsID)
+	s.requestVarsByID(s.radioVarsID)
 
 	for {
 		if s.shutdown {

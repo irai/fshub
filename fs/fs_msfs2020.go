@@ -64,7 +64,7 @@ func (h *FS2020) RegisterNotification(id string, notification string, f func() e
 }
 
 func (h *FS2020) IsFlying() bool {
-	return h.handler.Running && (h.handler.Paused == false)
+	return h.handler.Running && !h.handler.Paused
 }
 
 func (h *FS2020) ListenAndServe() error {

@@ -412,16 +412,16 @@ func createISE4Packet(ip net.IP, port uint16) xplaneUDPPacket {
 	return packet
 }
 
-const cmdISE6PacketLen = 80
+// const cmdISE6PacketLen = 80
 
-type cmdISE6Packet []byte
+// type cmdISE6Packet []byte
 
 var cmdDSEL = []byte{'D', 'S', 'E', 'L', 0x00}
 
-func (c cmdISE6Packet) SetIndex(index uint32) { binary.LittleEndian.PutUint32(c[:4], index) }
-func (c cmdISE6Packet) SetIP(ip net.IP)       { copy(c[4:4+65], ip.To16().String()) }
-func (c cmdISE6Packet) SetPort(port uint16)   { copy(c[69:69+6], strconv.Itoa(int(port))) }
-func (c cmdISE6Packet) SetUseIP(value uint32) { binary.LittleEndian.PutUint32(c[76:76+4], value) }
+// func (c cmdISE6Packet) SetIndex(index uint32) { binary.LittleEndian.PutUint32(c[:4], index) }
+// func (c cmdISE6Packet) SetIP(ip net.IP)       { copy(c[4:4+65], ip.To16().String()) }
+// func (c cmdISE6Packet) SetPort(port uint16)   { copy(c[69:69+6], strconv.Itoa(int(port))) }
+// func (c cmdISE6Packet) SetUseIP(value uint32) { binary.LittleEndian.PutUint32(c[76:76+4], value) }
 
 func createDSELPacket(values []int) xplaneUDPPacket {
 	packet := newXPlaneUDPPacket(cmdDSEL, len(values)*4)

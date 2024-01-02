@@ -72,13 +72,13 @@ func NewXplane12Handler() (h *XPlane12, err error) {
 		return nil, err
 	}
 
-	dstAddr, err = net.ResolveUDPAddr("udp", "255.255.255.255:49002")
+	dstAddr, _ = net.ResolveUDPAddr("udp", "255.255.255.255:49002")
 	h.conn49002, err = net.DialUDP("udp", nil, dstAddr)
 	if err != nil {
 		return nil, err
 	}
 
-	dstAddr, err = net.ResolveUDPAddr("udp", ":49002")
+	dstAddr, _ = net.ResolveUDPAddr("udp", ":49002")
 	h.conn49002Listen, err = net.ListenUDP("udp", dstAddr)
 	if err != nil {
 		return nil, err
@@ -165,7 +165,6 @@ func (h *XPlane12) ListenAndServe() error {
 				i += cmdDataPacketLen
 				if len(packet) < cmdDataPacketLen {
 					slog.Info("received invalid cmdData packet", "packet", buffer, "len", len(packet))
-					err = ErrInvalidPacketLen
 					break
 				}
 				// slog.Info("received cmdData packet", "len", n, "type", packet.Type(), "packet", buffer)
@@ -190,7 +189,7 @@ func (h *XPlane12) ListenAndServe() error {
 					slog.Info("received unknown data packet", "len", len(packet), "type", packet.Type(), "packet", packet.String())
 				}
 			}
-			if *(&previous) != *(&h.coreInstruments) {
+			if previous != h.coreInstruments {
 				// slog.Info("core instruments changed", "previous", previous, "current", h.coreInstruments)
 				h.notification.notify("CORE_INSTRUMENTS")
 			}
@@ -620,7 +619,7 @@ func (h *XPlane12) FSElevatorTrimUp() error {
 }
 
 func (h *XPlane12) ElevatorTrimDown() error {
-	trimCommand := fmt.Sprintf("sim/flight_controls/trim_down_set")
+	trimCommand := "sim/flight_controls/trim_down_set"
 	c := append(cmnd, trimCommand...)
 	c = append(c, 0x00)
 	if _, err := h.conn49000.Write([]byte(c)); err != nil {

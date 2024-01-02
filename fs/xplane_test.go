@@ -95,11 +95,11 @@ func TestIPAD(t *testing.T) {
 	}
 	for i := 0; i < 10; i++ {
 		fmt.Println("sending test data", i)
-		_, err = xplane.conn49000.Write(testRPOS)
-		_, err = xplane.conn49002.Write(testData20)
-		_, err = xplane.conn49002.Write(testData17)
-		_, err = xplane.conn49002.Write(testXGPS)
-		_, err = xplane.conn49707.Write(testBECN)
+		_, _ = xplane.conn49000.Write(testRPOS)
+		_, _ = xplane.conn49002.Write(testData20)
+		_, _ = xplane.conn49002.Write(testData17)
+		_, _ = xplane.conn49002.Write(testXGPS)
+		_, _ = xplane.conn49707.Write(testBECN)
 		time.Sleep(time.Millisecond * 500)
 	}
 }

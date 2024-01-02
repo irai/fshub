@@ -6,7 +6,7 @@ import (
 )
 
 var (
-	ErrInvalidNotification = errors.New("Invalid notification")
+	ErrInvalidNotification = errors.New("invalid notification")
 )
 
 func NoAction() error { return nil }
@@ -90,19 +90,11 @@ type Flight struct {
 }
 
 type OtherInstruments struct {
-	headingMagnetic               float64
-	headingTrue                   float64
-	magneticHeading               float64
-	gyroHeading                   float64
-	planBankDegrees               float64
-	planePitchDegrees             float64
-	attitudeIndicatorPitchDegrees float64
-	verticalSpeedIndicator        float64
-	Latitude                      float64
-	Longitude                     float64
-	Altitude                      float64
-	Heading                       float64
-	IAS                           float64
+	Latitude  float64
+	Longitude float64
+	Altitude  float64
+	Heading   float64
+	IAS       float64
 }
 
 type FuelSystem interface {
