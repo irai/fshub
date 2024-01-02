@@ -127,6 +127,10 @@ func (h *FSEmpty) FSFlapsFull() error {
 	return nil
 }
 
+func (h *FSEmpty) FSSetFlaps(pos float32) error {
+	return nil
+}
+
 func (h *FSEmpty) FSFlaps1() error {
 	return nil
 }
@@ -139,7 +143,7 @@ func (h *FSEmpty) FSFlapsRetract() error {
 	return nil
 }
 
-func (h *FSEmpty) FSSetSpoiler(value int) error {
+func (h *FSEmpty) FSSetSpoilers(percentage float32) error {
 	return nil
 }
 
@@ -287,43 +291,19 @@ func (h *FSEmpty) FSAtcOff() error {
 	return nil
 }
 
-func (h *FSEmpty) FSSetThrottleFull() error {
+func (h *FSEmpty) FSSetThrotle(percentage float32) error {
 	return nil
 }
 
-func (h *FSEmpty) FSSetThrottleCut() error {
+func (h *FSEmpty) FSSetReverseTrust(percentage float32) error {
 	return nil
 }
 
-func (h *FSEmpty) FSSetThrotle(value int) error {
+func (h *FSEmpty) FSSetMixture(percentage float32) error {
 	return nil
 }
 
-func (h *FSEmpty) FSSetReverseTrust(value int) error {
-	return nil
-}
-
-func (h *FSEmpty) FSSetMixtureRich() error {
-	return nil
-}
-
-func (h *FSEmpty) FSSetMixtureLean() error {
-	return nil
-}
-
-func (h *FSEmpty) FSSetMixture(value int) error {
-	return nil
-}
-
-func (h *FSEmpty) FSSetPropellerPitchMax() error {
-	return nil
-}
-
-func (h *FSEmpty) FSSetPropellerPitchMin() error {
-	return nil
-}
-
-func (h *FSEmpty) FSSetPropellerPitch(value int) error {
+func (h *FSEmpty) FSSetPropellerPitch(percentage float32) error {
 	return nil
 }
 

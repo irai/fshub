@@ -23,15 +23,12 @@ type Transport interface {
 
 // SerialTransport implements Transport interface for serial connections.
 type SerialTransport struct {
-	Name    string
-	Flags   byte
-	P       io.ReadWriteCloser // interface so we can test
-	_p      serial.Port
-	buffer  []byte
-	dataLen int
-	state   int
-	timeout time.Time
-	reader  *bufio.Reader
+	Name   string
+	Flags  byte
+	P      io.ReadWriteCloser // interface so we can test
+	_p     serial.Port
+	buffer []byte
+	reader *bufio.Reader
 }
 
 var _ Transport = (*SerialTransport)(nil)

@@ -2,12 +2,17 @@ package panel
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"strconv"
+	"strings"
+
+	"github.com/irai/fshub/fs"
 )
 
 var (
-	ErrPinNotMapped = errors.New("pin not mapped")
+	ErrPinNotMapped    = errors.New("pin not mapped")
+	ErrActionNotMapped = errors.New("action not mapped")
 )
 
 const maxPotValue = 1023 // 10 bits
@@ -16,24 +21,23 @@ const maxPotValue = 1023 // 10 bits
 type Potentiometer struct {
 	Name  string
 	Pin   int
-	value int
-	Set   func(value int) error
+	value float32
+	Set   func(value float32) error
 }
 
-func from10BitsTo14Bits(value int) int {
-	return value << 4
-}
+// func from10BitsTo14Bits(value int) int {
+// 	return value << 4
+// }
 
-func (p *Potentiometer) Change(value int) error {
-	diff := value - p.value
-	p.value = value
-
-	if diff == 0 {
-		slog.Debug("pot discard fluctuation", slog.String("name", p.Name), slog.Int("pin", p.Pin), slog.Int("value", p.value), slog.Int("newvalue", value))
+func (p *Potentiometer) Change(value float32) error {
+	if int(value) == int(p.value) {
+		slog.Debug("pot discard fluctuation", slog.String("name", p.Name), slog.Int("pin", p.Pin), slog.Any("value", p.value), slog.Any("newvalue", value))
 		return nil
 	}
-	slog.Debug("pot value", slog.String("name", p.Name), slog.Int("pin", p.Pin), slog.Int("value", p.value))
-	return p.Set(from10BitsTo14Bits(p.value))
+	p.value = value
+
+	slog.Debug("pot value", slog.String("name", p.Name), slog.Int("pin", p.Pin), slog.Float64("value", float64(p.value)))
+	return p.Set(float32(p.value/maxPotValue) * 100)
 }
 
 type Switch struct {
@@ -74,7 +78,6 @@ type Mapping struct {
 	Switches []Switch
 	Pots     []Potentiometer
 	Rotaries []Rotary
-	err      error
 }
 
 // GetPinValue returns pin and value from a message if the msg is a valid switch, pot or rotary message
@@ -111,7 +114,7 @@ func (h *Mapping) ProcessPot(msg []string) (err error) {
 	}
 	for i := 0; i < len(h.Pots); i++ {
 		if pin == h.Pots[i].Pin {
-			return h.Pots[i].Change(value)
+			return h.Pots[i].Change(float32(value))
 		}
 	}
 	return ErrPinNotMapped
@@ -128,4 +131,65 @@ func (h *Mapping) ProcessRotary(msg []string) error {
 		}
 	}
 	return ErrPinNotMapped
+}
+
+// ProcessSetAction processes a set msg. All set messages contain at least 3 fields
+// msg[0] = "set"
+// msg[1] = control id - uniquely identify the panel control (can be used for remapping an action)
+// msg[2] = flight simulator action
+// msg[3] = value
+// msg[4] = checksum
+func (h *Mapping) ProcessSetAction(msg []string) error {
+	if len(msg) != 5 || msg[0] != "set" {
+		return ErrMsgInvalid
+	}
+	// id, err := strconv.Atoi(msg[1])
+	// if err != nil {
+	// 	return err
+	// }
+	action := strings.ToUpper(msg[2])
+	value, err := strconv.ParseFloat(msg[3], 32)
+	if err != nil {
+		return err
+	}
+	for i := 0; i < len(Actions); i++ {
+		if action == Actions[i].Action {
+			return Actions[i].Set(float32(value))
+		}
+	}
+	return fmt.Errorf("%w %s", ErrActionNotMapped, msg[2])
+}
+
+type SetAction struct {
+	Action string
+	Set    func(float32) error
+}
+
+var Actions = []SetAction{
+	{Action: "FLAPS", Set: fs.FSSetFlaps},
+	{Action: "SPOILERS", Set: fs.FSSetSpoiler},
+	{Action: "THROTTLE", Set: fs.FSSetThrottle},
+	{Action: "MIXTURE", Set: fs.FSSetMixture},
+	{Action: "PROPELLER_PITCH", Set: fs.FSSetPropellerPitch},
+	{Action: "REVERSE_THRUST", Set: fs.FSSetReverseTrust},
+}
+
+func DummyAction(value float32) error {
+	return nil
+}
+
+func ActionON(function func(float32) error) func(float32) error {
+	return func(float32) error {
+		return function(1)
+	}
+}
+
+func ActionOFF(function func(float32) error) func(float32) error {
+	return func(float32) error {
+		return function(0)
+	}
+}
+
+var IncDecActions = []SetAction{
+	{Action: "VERTICAL_SPEED", Set: DummyAction},
 }

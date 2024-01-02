@@ -25,8 +25,6 @@ type PanelCtxt struct {
 	ln              net.Listener
 	panelChannel    chan *Panel
 	tcpPort         string
-	serialRunning   bool
-	tcpRunning      bool
 	serialPortInUse map[string]port
 	panels          map[string]*Panel
 	shutdown        bool

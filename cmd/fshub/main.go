@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -114,21 +115,20 @@ var LightsPanel = panel.Mapping{
 	},
 }
 
-var TestPanel = panel.Mapping{
-	Name: "TestPanel",
-	Pots: []panel.Potentiometer{
-		{Pin: 6, Name: "set trust reverse", Set: fs.FSSetReverseTrust},
-		{Pin: 7, Name: "set spoilers", Set: fs.FSSetSpoiler},
-	},
-	Switches: []panel.Switch{
-		{Pin: 1, Name: "flaps retract", Value: 0, On: fs.FSFlapsRetract, Off: fs.NoAction},
-		{Pin: 2, Name: "flaps full", Value: 0, On: fs.FSFlapsFull, Off: fs.NoAction},
-		{Pin: 3, Name: "flaps 10%", Value: 0, On: fs.FSFlaps1, Off: fs.NoAction},
-		{Pin: 4, Name: "flaps 20%", Value: 0, On: fs.FSFlaps2, Off: fs.NoAction},
-		{Pin: 5, Name: "flaps full", Value: 0, On: fs.FSFlapsFull, Off: fs.NoAction},
-	},
-	Rotaries: []panel.Rotary{},
-}
+// var TestPanel = panel.Mapping{
+// 	Name: "TestPanel",
+// 	Pots: []panel.Potentiometer{
+// 		// {Pin: 6, Name: "set trust reverse", Set: fs.FSSetReverseTrust},
+// 	},
+// 	Switches: []panel.Switch{
+// 		// {Pin: 1, Name: "flaps retract", Value: 0, On: fs.FSFlapsRetract, Off: fs.NoAction},
+// 		// {Pin: 2, Name: "flaps full", Value: 0, On: fs.FSFlapsFull, Off: fs.NoAction},
+// 		// {Pin: 3, Name: "flaps 10%", Value: 0, On: fs.FSFlaps1, Off: fs.NoAction},
+// 		// {Pin: 4, Name: "flaps 20%", Value: 0, On: fs.FSFlaps2, Off: fs.NoAction},
+// 		// {Pin: 5, Name: "flaps full", Value: 0, On: fs.FSFlapsFull, Off: fs.NoAction},
+// 	},
+// 	Rotaries: []panel.Rotary{},
+// }
 
 var mappings = []panel.Mapping{
 	G1000Panel,
@@ -136,7 +136,7 @@ var mappings = []panel.Mapping{
 	SingleThrottleQuadrantPanel,
 	LandingGearPanel,
 	LightsPanel,
-	TestPanel,
+	// TestPanel,
 }
 
 func findMapping(name string) *panel.Mapping {
@@ -254,9 +254,8 @@ func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 		}
 
 		m := findMapping(p.Name)
-		if p == nil {
-			slog.Info("invalid panel", "panel", p.Name, "port", p.PortName)
-			return
+		if p != nil {
+			slog.Info("using legacy panel", "panel", p.Name, "port", p.PortName)
 		}
 
 		// create a goroutine to process the panel
@@ -277,29 +276,42 @@ func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 					}
 					break
 				}
-				switch msg[0] {
+				switch strings.ToLower(msg[0]) {
 				case "switch":
+					if m == nil {
+						slog.Error("switch not supported", "panel", pnl.Name, "port", pnl.PortName, "msg", msg)
+						break
+					}
 					if err := m.ProcessSwitch(msg); err != nil {
 						slog.Error("error processing switch", "error", err, "msg", msg)
-						break
 					}
 
 				case "pot":
+					if m == nil {
+						slog.Error("pot not supported", "panel", pnl.Name, "port", pnl.PortName, "msg", msg)
+						break
+					}
 					if err := m.ProcessPot(msg); err != nil {
 						slog.Error("error processing pot", "error", err, "msg", msg)
-						break
 					}
 
 				case "rotary":
+					if m == nil {
+						slog.Error("rotary not supported", "panel", pnl.Name, "port", pnl.PortName, "msg", msg)
+						break
+					}
 					if err := m.ProcessRotary(msg); err != nil {
 						slog.Error("error processing rotary", "error", err, "msg", msg)
-						break
+					}
+
+				case "set":
+					if err := m.ProcessSetAction(msg); err != nil {
+						slog.Error("error processing set action", "error", err, "msg", msg)
 					}
 
 				case "panel":
 					if len(msg) < 4 {
 						slog.Error("invalid panel request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))
-						break
 					}
 					slog.Info("panel connected", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName),
 						slog.String("protocol", msg[2]),

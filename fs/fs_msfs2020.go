@@ -141,6 +141,14 @@ func (h *FS2020) FSFlapsFull() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_DOWN"], 1)
 }
 
+func (h *FS2020) FSSetFlaps(pos float32) error {
+	if int(pos) <= h.handler.aircraft.NumberFlapPositions {
+		return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], uint32(int(pos)*AXIS_RESOLUTION/h.handler.aircraft.NumberFlapPositions))
+	}
+	// it is a percentage
+	return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], uint32(pos*AXIS_RESOLUTION/100))
+}
+
 func (h *FS2020) FSFlaps1() error {
 	if h.handler.aircraft.NumberFlapPositions >= 1 {
 		return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], uint32(1*AXIS_RESOLUTION/h.handler.aircraft.NumberFlapPositions))
@@ -159,9 +167,8 @@ func (h *FS2020) FSFlapsRetract() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_UP"], 1)
 }
 
-func (h *FS2020) FSSetSpoiler(value int) error {
-	value = validateAxisValue(value)
-	return h.handler.TransmitClientEvent(h.handler.simEvents["SPOILERS_SET"], uint32(value))
+func (h *FS2020) FSSetSpoilers(percentage float32) error {
+	return h.handler.TransmitClientEvent(h.handler.simEvents["SPOILERS_SET"], uint32(AXIS_RESOLUTION/100*percentage))
 }
 
 func (h *FS2020) FSMagsOff() error {
@@ -328,27 +335,23 @@ func (h *FS2020) FSAtcOff() error {
 	return nil
 }
 
-func (h *FS2020) FSSetThrotle(value int) error {
-	value = validateAxisValue(value)
-	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], uint32(value))
+func (h *FS2020) FSSetThrotle(percentage float32) error {
+	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], uint32(AXIS_RESOLUTION*percentage/100))
 }
 
-func (h *FS2020) FSSetReverseTrust(value int) error {
-	value = validateAxisValue(value) * -1 // negative value sets reverse trust
-
+func (h *FS2020) FSSetReverseTrust(percentage float32) error {
+	// negative value sets reverse thrust
 	// tested with King Air 350i and TBM930
-	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], uint32(value))
+	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], uint32(AXIS_RESOLUTION*percentage/100*-1))
 
 }
 
-func (h *FS2020) FSSetMixture(value int) error {
-	value = validateAxisValue(value)
-	return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE_SET"], uint32(value))
+func (h *FS2020) FSSetMixture(percentage float32) error {
+	return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE_SET"], uint32(AXIS_RESOLUTION*percentage/100))
 }
 
-func (h *FS2020) FSSetPropellerPitch(value int) error {
-	value = validateAxisValue(value)
-	return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH_SET"], uint32(value))
+func (h *FS2020) FSSetPropellerPitch(percentage float32) error {
+	return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH_SET"], uint32(AXIS_RESOLUTION*percentage/100))
 }
 
 func (h *FS2020) FSElevatorTrimUp() error {

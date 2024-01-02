@@ -94,7 +94,7 @@ func (h *connection) processMsg() error {
 			h.WriteMsg([]string{"notification", "CORE_INSTRUMENTS"})
 
 		case "notification":
-			slog.Info("Notification", slog.Any("msg", fields))
+			// slog.Info("Notification", slog.Any("msg", fields))
 
 		default:
 			slog.Info("Unknown message", slog.String("msg", fields[0]))
@@ -117,6 +117,7 @@ func main() {
 	fmt.Println("  switch,<pin>,<value>")
 	fmt.Println("  pot,<pin>,<value>")
 	fmt.Println("  rotary,<pin>,<value>")
+	fmt.Println("  set,<control_id>,<action>,<value>")
 	fmt.Println("0. Exit")
 	for {
 		choice := getUserInput("Enter your choice: ")

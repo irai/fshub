@@ -280,6 +280,24 @@ func (h *XPlane12) FSFlapsFull() error {
 
 var cmnd = []byte{'C', 'M', 'N', 'D', 0x00}
 
+func (h *XPlane12) FSSetFlaps(pos float32) error {
+	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
+	p := cmdDataPacket(packet.Data())
+	p.SetType(13)
+	p.SetFloat32_1(-999)
+	p.SetFloat32_2(-999)
+	p.SetFloat32_3(-999)
+	p.SetFloat32_4(pos)  // flaps handle
+	p.SetFloat32_5(pos)  // flaps position
+	p.SetFloat32_6(-999) // speed brakes handle
+	p.SetFloat32_7(-999)
+	p.SetFloat32_8(-999)
+	if _, err := h.conn49000.Write(packet[:]); err != nil {
+		return err
+	}
+	return nil
+}
+
 func (h *XPlane12) FSFlaps1() error {
 	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
 	p := cmdDataPacket(packet.Data())
@@ -334,7 +352,7 @@ func (h *XPlane12) FSFlapsRetract() error {
 	return nil
 }
 
-func (h *XPlane12) FSSetSpoiler(value int) error {
+func (h *XPlane12) FSSetSpoilers(percentage float32) error {
 	return nil
 }
 
@@ -482,14 +500,15 @@ func (h *XPlane12) FSAtcOff() error {
 	return nil
 }
 
-func (h *XPlane12) FSSetThrottleFull() error {
+func (h *XPlane12) FSSetThrotle(value float32) error {
+	// value = validateAxisValue(value)
 	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
 	p := cmdDataPacket(packet.Data())
 	p.SetType(25)
-	p.SetFloat32_1(100)
-	p.SetFloat32_2(100)
-	p.SetFloat32_3(100)
-	p.SetFloat32_4(100)
+	p.SetFloat32_1(float32(value) * AXIS_RESOLUTION)
+	p.SetFloat32_2(float32(value) * AXIS_RESOLUTION)
+	p.SetFloat32_3(float32(value) * AXIS_RESOLUTION)
+	p.SetFloat32_4(float32(value) * AXIS_RESOLUTION)
 	p.SetFloat32_5(-999)
 	p.SetFloat32_6(-999)
 	p.SetFloat32_7(-999)
@@ -500,84 +519,11 @@ func (h *XPlane12) FSSetThrottleFull() error {
 	return nil
 }
 
-func (h *XPlane12) FSSetThrottleCut() error {
-	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
-	p := cmdDataPacket(packet.Data())
-	p.SetType(25)
-	p.SetFloat32_1(0)
-	p.SetFloat32_2(0)
-	p.SetFloat32_3(0)
-	p.SetFloat32_4(0)
-	p.SetFloat32_5(-999)
-	p.SetFloat32_6(-999)
-	p.SetFloat32_7(-999)
-	p.SetFloat32_8(-999)
-	if _, err := h.conn49000.Write(packet[:]); err != nil {
-		return err
-	}
+func (h *XPlane12) FSSetReverseTrust(value float32) error {
 	return nil
 }
 
-func (h *XPlane12) FSSetThrotle(value int) error {
-	value = validateAxisValue(value)
-	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
-	p := cmdDataPacket(packet.Data())
-	p.SetType(25)
-	p.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
-	p.SetFloat32_2(float32(value) / AXIS_RESOLUTION)
-	p.SetFloat32_3(float32(value) / AXIS_RESOLUTION)
-	p.SetFloat32_4(float32(value) / AXIS_RESOLUTION)
-	p.SetFloat32_5(-999)
-	p.SetFloat32_6(-999)
-	p.SetFloat32_7(-999)
-	p.SetFloat32_8(-999)
-	if _, err := h.conn49000.Write(packet[:]); err != nil {
-		return err
-	}
-	return nil
-}
-
-func (h *XPlane12) FSSetReverseTrust(value int) error {
-	return nil
-}
-
-func (h *XPlane12) FSSetMixtureRich() error {
-	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
-	p := cmdDataPacket(packet.Data())
-	p.SetType(29)
-	p.SetFloat32_1(100)
-	p.SetFloat32_1(100)
-	p.SetFloat32_1(100)
-	p.SetFloat32_1(100)
-	p.SetFloat32_5(-999)
-	p.SetFloat32_6(-999)
-	p.SetFloat32_7(-999)
-	p.SetFloat32_8(-999)
-	if _, err := h.conn49000.Write(packet[:]); err != nil {
-		return err
-	}
-	return nil
-}
-
-func (h *XPlane12) FSSetMixtureLean() error {
-	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
-	p := cmdDataPacket(packet.Data())
-	p.SetType(29)
-	p.SetFloat32_1(0)
-	p.SetFloat32_1(0)
-	p.SetFloat32_1(0)
-	p.SetFloat32_1(0)
-	p.SetFloat32_5(-999)
-	p.SetFloat32_6(-999)
-	p.SetFloat32_7(-999)
-	p.SetFloat32_8(-999)
-	if _, err := h.conn49000.Write(packet[:]); err != nil {
-		return err
-	}
-	return nil
-}
-
-func (h *XPlane12) FSSetMixture(value int) error {
+func (h *XPlane12) FSSetMixture(value float32) error {
 	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
 	p := cmdDataPacket(packet.Data())
 	p.SetType(29)
@@ -595,15 +541,7 @@ func (h *XPlane12) FSSetMixture(value int) error {
 	return nil
 }
 
-func (h *XPlane12) FSSetPropellerPitchMax() error {
-	return nil
-}
-
-func (h *XPlane12) FSSetPropellerPitchMin() error {
-	return nil
-}
-
-func (h *XPlane12) FSSetPropellerPitch(value int) error {
+func (h *XPlane12) FSSetPropellerPitch(value float32) error {
 	return nil
 }
 

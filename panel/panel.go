@@ -25,7 +25,6 @@ type Panel struct {
 	PortName  string
 	Comm      Transport
 	PanelCtxt *PanelCtxt
-	err       error
 }
 
 func (h *Panel) Close() error {

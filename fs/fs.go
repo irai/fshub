@@ -162,10 +162,11 @@ type FlightControlSystem interface {
 	FSGearUp() error
 	FSGearDown() error
 	FSFlapsFull() error
+	FSSetFlaps(pos float32) error
 	FSFlaps1() error
 	FSFlaps2() error
 	FSFlapsRetract() error
-	FSSetSpoiler(value int) error
+	FSSetSpoilers(percentage float32) error
 	FSDecAltitude() error
 	FSIncAltitude() error
 	FSPitotHeatOn() error
@@ -193,16 +194,16 @@ type EngineSystem interface {
 	FSBothMags() error
 	// FSSetThrottleFull() error
 	// FSSetThrottleCut() error
-	FSSetThrotle(value int) error
+	FSSetThrotle(percentage float32) error
+	FSSetMixture(percentage float32) error
+	FSSetPropellerPitch(percentage float32) error
+	FSSetReverseTrust(percentage float32) error
 	// FSSetMixtureRich() error
 	// FSSetMixtureLean() error
-	FSSetMixture(value int) error
 	// FSSetPropellerPitchMax() error
 	// FSSetPropellerPitchMin() error
-	FSSetPropellerPitch(value int) error
 	FSCarbyHeatOn() error
 	FSCarbyHeatOff() error
-	FSSetReverseTrust(value int) error
 }
 
 // Global handler to the main flight simulator instance.
@@ -296,6 +297,11 @@ func FSFlapsFull() error {
 	return handler.FSFlapsFull()
 }
 
+func FSSetFlaps(pos float32) error {
+	slog.Info("FSFlaps called", slog.Float64("pos", float64(pos)))
+	return handler.FSSetFlaps(pos)
+}
+
 func FSFlaps1() error {
 	slog.Info("FSFlaps1 called")
 	return handler.FSFlaps1()
@@ -311,9 +317,9 @@ func FSFlapsRetract() error {
 	return handler.FSFlapsRetract()
 }
 
-func FSSetSpoiler(value int) error {
-	slog.Info("FSSetSpoiler called", slog.Int("value", value))
-	return handler.FSSetSpoiler(value)
+func FSSetSpoiler(value float32) error {
+	slog.Info("FSSetSpoiler called", slog.Any("value", value))
+	return handler.FSSetSpoilers(value)
 }
 
 func FSMagsOff() error {
@@ -342,6 +348,10 @@ func FSEngineStart() error {
 	return handler.FSEngineStart()
 }
 
+//	func FSSetParkBrake(value float32) error {
+//		slog.Info("FSParkBrakeOn called", slog.Any("value", value))
+//		return handler.FSSetParkBrake(value)
+//	}
 func FSParkBrakeOn() error {
 	slog.Info("FSParkBrakeOn called")
 	return handler.FSParkBrakeOn()
@@ -497,54 +507,24 @@ func FSAtcOff() error {
 	return handler.FSAtcOff()
 }
 
-// func FSSetThrottleFull() error {
-// 	slog.Info("FSSetThrottleFull called")
-// 	return handler.FSSetThrottleFull()
-// }
-
-// func FSSetThrottleCut() error {
-// 	slog.Info("FSSetThrottleCut called")
-// 	return handler.FSSetThrottleCut()
-// }
-
-func FSSetThrottle(value int) error {
-	slog.Info("FSSetThrotle called", slog.Int("value", value))
-	return handler.FSSetThrotle(value)
+func FSSetThrottle(percentage float32) error {
+	slog.Info("FSSetThrotle called", slog.Float64("percentage", float64(percentage)))
+	return handler.FSSetThrotle(percentage)
 }
 
-func FSSetReverseTrust(value int) error {
-	slog.Info("FSSetReverseThrust called", slog.Int("value", value))
-	return handler.FSSetReverseTrust(value)
+func FSSetReverseTrust(percentage float32) error {
+	slog.Info("FSSetReverseThrust called", slog.Float64("percentage", float64(percentage)))
+	return handler.FSSetReverseTrust(percentage)
 }
 
-// func FSSetMixtureRich() error {
-// 	slog.Info("FSSetMixtureRich called")
-// 	return handler.FSSetMixtureRich()
-// }
-
-// func FSSetMixtureLean() error {
-// 	slog.Info("FSSetMixtureLean called")
-// 	return handler.FSSetMixtureLean()
-// }
-
-func FSSetMixture(value int) error {
-	slog.Info("FSSetMixture called", slog.Int("value", value))
-	return handler.FSSetMixture(value)
+func FSSetMixture(percentage float32) error {
+	slog.Info("FSSetMixture called", slog.Float64("percentage", float64(percentage)))
+	return handler.FSSetMixture(percentage)
 }
 
-// func FSSetPropellerPitchMax() error {
-// 	slog.Info("FSSetPropellerPitchMax called")
-// 	return handler.FSSetPropellerPitchMax()
-// }
-
-// func FSSetPropellerPitchMin() error {
-// 	slog.Info("FSSetPropellerPitchMin called")
-// 	return handler.FSSetPropellerPitchMin()
-// }
-
-func FSSetPropellerPitch(value int) error {
-	slog.Info("FSSetPropellerPitch called", slog.Int("value", value))
-	return handler.FSSetPropellerPitch(value)
+func FSSetPropellerPitch(percentage float32) error {
+	slog.Info("FSSetPropellerPitch called", slog.Float64("percentage", float64(percentage)))
+	return handler.FSSetPropellerPitch(percentage)
 }
 
 func FSElevatorTrimUp() error {
