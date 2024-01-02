@@ -167,7 +167,7 @@ func (h *FSEmpty) FSEngineStart() error {
 	return nil
 }
 
-func (h *FSEmpty) FSParkBrakeOn() error {
+func (h *FSEmpty) FSSetParkBrake(value float32) error {
 	return nil
 }
 

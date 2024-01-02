@@ -172,24 +172,21 @@ var Actions = []SetAction{
 	{Action: "MIXTURE", Set: fs.FSSetMixture},
 	{Action: "PROPELLER_PITCH", Set: fs.FSSetPropellerPitch},
 	{Action: "REVERSE_THRUST", Set: fs.FSSetReverseTrust},
+	{Action: "PARK_BRAKE", Set: fs.FSSetParkBrake},
 }
 
 func DummyAction(value float32) error {
 	return nil
 }
 
-func ActionON(function func(float32) error) func(float32) error {
-	return func(float32) error {
+func ActionON(function func(float32) error) func() error {
+	return func() error {
 		return function(1)
 	}
 }
 
-func ActionOFF(function func(float32) error) func(float32) error {
-	return func(float32) error {
+func ActionOFF(function func(float32) error) func() error {
+	return func() error {
 		return function(0)
 	}
-}
-
-var IncDecActions = []SetAction{
-	{Action: "VERTICAL_SPEED", Set: DummyAction},
 }

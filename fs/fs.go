@@ -171,8 +171,8 @@ type FlightControlSystem interface {
 	FSIncAltitude() error
 	FSPitotHeatOn() error
 	FSPitotHeatOff() error
-	FSParkBrakeOn() error
-	FSParkBrakeOff() error
+	FSSetParkBrake(value float32) error
+	// FSParkBrakeOff() error
 }
 
 type ElectricalSystem interface {
@@ -348,18 +348,9 @@ func FSEngineStart() error {
 	return handler.FSEngineStart()
 }
 
-//	func FSSetParkBrake(value float32) error {
-//		slog.Info("FSParkBrakeOn called", slog.Any("value", value))
-//		return handler.FSSetParkBrake(value)
-//	}
-func FSParkBrakeOn() error {
-	slog.Info("FSParkBrakeOn called")
-	return handler.FSParkBrakeOn()
-}
-
-func FSParkBrakeOff() error {
-	slog.Info("FSParkBrakeOff called")
-	return handler.FSParkBrakeOff()
+func FSSetParkBrake(value float32) error {
+	slog.Info("FSSetParkBrake called", slog.Any("value", value))
+	return handler.FSSetParkBrake(value)
 }
 
 func FSFuelBothTanks() error {

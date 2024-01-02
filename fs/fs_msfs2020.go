@@ -191,12 +191,11 @@ func (h *FS2020) FSEngineStart() error {
 	return nil
 }
 
-func (h *FS2020) FSParkBrakeOn() error {
+func (h *FS2020) FSSetParkBrake(value float32) error {
+	if value != 0 {
+		return h.handler.TransmitClientEvent(h.handler.simEvents["PARKING_BRAKE_SET"], 1)
+	}
 	return h.handler.TransmitClientEvent(h.handler.simEvents["PARKING_BRAKE_SET"], 0)
-}
-
-func (h *FS2020) FSParkBrakeOff() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["PARKING_BRAKE_SET"], 1)
 }
 
 func (h *FS2020) FSFuelBothTanks() error {

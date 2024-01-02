@@ -376,7 +376,7 @@ func (h *XPlane12) FSEngineStart() error {
 	return nil
 }
 
-func (h *XPlane12) FSParkBrakeOn() error {
+func (h *XPlane12) FSSetParkBrake(value float32) error {
 	return nil
 }
 
