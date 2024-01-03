@@ -156,8 +156,7 @@ type AutopilotSystem interface {
 }
 
 type FlightControlSystem interface {
-	FSElevatorTrimUp() error
-	ElevatorTrimDown() error
+	FSSetElevatorTrim(value float32) error
 	FSGearUp() error
 	FSGearDown() error
 	FSSetFlaps(pos float32) error
@@ -474,14 +473,9 @@ func FSSetPropellerPitch(index uint32, percentage float32) error {
 	return handler.FSSetPropellerPitch(index, percentage)
 }
 
-func FSElevatorTrimUp() error {
-	slog.Info("FSElevatorTrimUp called")
-	return handler.FSElevatorTrimUp()
-}
-
-func ElevatorTrimDown() error {
-	slog.Info("ElevatorTrimDown called")
-	return handler.ElevatorTrimDown()
+func FSSetElevatorTrim(value float32) error {
+	slog.Info("FSElevatorTrimUp called", slog.Float64("value", float64(value)))
+	return handler.FSSetElevatorTrim(value)
 }
 
 func FSAutoPilotOn() error {

@@ -362,11 +362,10 @@ func (h *FS2020) FSSetPropellerPitch(index uint32, percentage float32) error {
 	}
 }
 
-func (h *FS2020) FSElevatorTrimUp() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["ELEV_TRIM_UP"], 1)
-}
-
-func (h *FS2020) ElevatorTrimDown() error {
+func (h *FS2020) FSSetElevatorTrim(value float32) error {
+	if value > 0 {
+		return h.handler.TransmitClientEvent(h.handler.simEvents["ELEV_TRIM_UP"], 1)
+	}
 	return h.handler.TransmitClientEvent(h.handler.simEvents["ELEV_TRIM_DN"], 1)
 }
 

@@ -287,11 +287,7 @@ func (h *FSEmpty) FSSetPropellerPitch(index uint32, percentage float32) error {
 	return nil
 }
 
-func (h *FSEmpty) FSElevatorTrimUp() error {
-	return nil
-}
-
-func (h *FSEmpty) ElevatorTrimDown() error {
+func (h *FSEmpty) FSSetElevatorTrim(value float32) error {
 	return nil
 }
 

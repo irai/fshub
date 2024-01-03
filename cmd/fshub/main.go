@@ -25,7 +25,7 @@ var SingleThrottleQuadrantPanel panel.Mapping = panel.Mapping{
 	Switches: []panel.Switch{},
 
 	Rotaries: []panel.Rotary{
-		{Pin: 2, Name: "elevator trim", Value: 0, Increment: fs.FSElevatorTrimUp, Decrement: fs.ElevatorTrimDown},
+		{Pin: 2, Name: "elevator trim", Value: 0, Increment: panel.ActionValue(fs.FSSetElevatorTrim, 1), Decrement: panel.ActionValue(fs.FSSetElevatorTrim, -1)},
 	},
 }
 
@@ -111,7 +111,7 @@ var LightsPanel = panel.Mapping{
 		{Pin: 53, Name: "atc", Value: 0, Off: fs.FSAtcOn, On: fs.NoAction},
 	},
 	Rotaries: []panel.Rotary{
-		{Pin: 6, Name: "elevator trim", Value: 0, Decrement: fs.FSElevatorTrimUp, Increment: fs.ElevatorTrimDown}, // wired the wrong way around?
+		{Pin: 6, Name: "elevator trim", Value: 0, Decrement: panel.ActionValue(fs.FSSetElevatorTrim, 1), Increment: panel.ActionValue(fs.FSSetElevatorTrim, -1)}, // wired the wrong way around?
 	},
 }
 
@@ -167,7 +167,7 @@ func broadcastPlanePos() {
 			// pos.Latitude = float64(int(pos.Latitude*1000000)) / 1000000
 			// pos.Longitude = float64(int(pos.Longitude*1000000)) / 1000000
 
-			if *(&pos) != *(&lastPos) {
+			if pos != lastPos {
 				hostname, _ := os.Hostname()
 				h.SendPacketBECN(hostname)
 				h.SendDataPacket20(float32(pos.Latitude), float32(pos.Longitude),

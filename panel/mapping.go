@@ -208,6 +208,7 @@ var Actions = []SetAction{
 	{Name: "SPOILERS", Set: fs.FSSetSpoiler},
 	{Name: "PARK_BRAKE", Set: fs.FSSetParkBrake},
 	{Name: "PITOT_HEAT", Set: fs.FSSetPitotHeat},
+	{Name: "ELEVATOR_TRIM", Set: fs.FSSetElevatorTrim},
 }
 
 type SetActionN struct {

@@ -496,18 +496,18 @@ func (h *XPlane12) FSSetPropellerPitch(index uint32, value float32) error {
 	return nil
 }
 
-func (h *XPlane12) FSElevatorTrimUp() error {
+func (h *XPlane12) FSSetElevatorTrim(value float32) error {
 	// X-Plane trim command format: "sim/flight_controls/trim_{ailerons, elevators}_set"
-	trimCommand := "sim/flight_controls/trim_up_set"
-	c := append(cmnd, trimCommand...)
-	c = append(c, 0x00)
-	if _, err := h.conn49000.Write([]byte(c)); err != nil {
-		return err
+	if value > 0 {
+		trimCommand := "sim/flight_controls/trim_up_set"
+		c := append(cmnd, trimCommand...)
+		c = append(c, 0x00)
+		if _, err := h.conn49000.Write([]byte(c)); err != nil {
+			return err
+		}
+		return nil
 	}
-	return nil
-}
 
-func (h *XPlane12) ElevatorTrimDown() error {
 	trimCommand := "sim/flight_controls/trim_down_set"
 	c := append(cmnd, trimCommand...)
 	c = append(c, 0x00)
