@@ -104,6 +104,10 @@ func (h *XPlane12) Close() error {
 	return nil
 }
 
+func (h *XPlane12) Name() string {
+	return "xplane"
+}
+
 func (h *XPlane12) GetCoreInstruments() CoreInstruments {
 	return h.coreInstruments
 }
@@ -421,7 +425,7 @@ func (h *XPlane12) FSAtcOff() error {
 	return nil
 }
 
-func (h *XPlane12) FSSetThrotle(index uint32, value float32) error {
+func (h *XPlane12) FSSetThrotle(index uint32, percentage float32) error {
 	// value = validateAxisValue(value)
 	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
 	p := cmdDataPacket(packet.Data())
@@ -436,18 +440,18 @@ func (h *XPlane12) FSSetThrotle(index uint32, value float32) error {
 	p.SetFloat32_8(-999)
 	switch index {
 	case 1:
-		p.SetFloat32_1(value / AXIS_RESOLUTION)
+		p.SetFloat32_1(percentage / 100)
 	case 2:
-		p.SetFloat32_2(value / AXIS_RESOLUTION)
+		p.SetFloat32_2(percentage / 100)
 	case 3:
-		p.SetFloat32_3(value / AXIS_RESOLUTION)
+		p.SetFloat32_3(percentage / 100)
 	case 4:
-		p.SetFloat32_4(value / AXIS_RESOLUTION)
+		p.SetFloat32_4(percentage / 100)
 	default:
-		p.SetFloat32_1(value / AXIS_RESOLUTION)
-		p.SetFloat32_2(value / AXIS_RESOLUTION)
-		p.SetFloat32_3(value / AXIS_RESOLUTION)
-		p.SetFloat32_4(value / AXIS_RESOLUTION)
+		p.SetFloat32_1(percentage / 100)
+		p.SetFloat32_2(percentage / 100)
+		p.SetFloat32_3(percentage / 100)
+		p.SetFloat32_4(percentage / 100)
 	}
 	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
@@ -459,7 +463,7 @@ func (h *XPlane12) FSSetReverseTrust(index uint32, value float32) error {
 	return nil
 }
 
-func (h *XPlane12) FSSetMixture(index uint32, value float32) error {
+func (h *XPlane12) FSSetMixture(index uint32, percentage float32) error {
 	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
 	p := cmdDataPacket(packet.Data())
 	p.SetType(29)
@@ -473,18 +477,18 @@ func (h *XPlane12) FSSetMixture(index uint32, value float32) error {
 	p.SetFloat32_8(-999)
 	switch index {
 	case 1:
-		p.SetFloat32_1(value / AXIS_RESOLUTION)
+		p.SetFloat32_1(percentage / 100)
 	case 2:
-		p.SetFloat32_2(value / AXIS_RESOLUTION)
+		p.SetFloat32_2(percentage / 100)
 	case 3:
-		p.SetFloat32_3(value / AXIS_RESOLUTION)
+		p.SetFloat32_3(percentage / 100)
 	case 4:
-		p.SetFloat32_4(value / AXIS_RESOLUTION)
+		p.SetFloat32_4(percentage / 100)
 	default:
-		p.SetFloat32_1(value / AXIS_RESOLUTION)
-		p.SetFloat32_2(value / AXIS_RESOLUTION)
-		p.SetFloat32_3(value / AXIS_RESOLUTION)
-		p.SetFloat32_4(value / AXIS_RESOLUTION)
+		p.SetFloat32_1(percentage / 100)
+		p.SetFloat32_2(percentage / 100)
+		p.SetFloat32_3(percentage / 100)
+		p.SetFloat32_4(percentage / 100)
 	}
 	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
@@ -492,7 +496,42 @@ func (h *XPlane12) FSSetMixture(index uint32, value float32) error {
 	return nil
 }
 
-func (h *XPlane12) FSSetPropellerPitch(index uint32, value float32) error {
+func (h *XPlane12) FSSetPropellerPitch(index uint32, percentage float32) error {
+	// propeller value in the kingair is
+	const minPro = 699
+	const maxPro = 2699
+
+	value := minPro + (maxPro-minPro)*percentage/100
+
+	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
+	p := cmdDataPacket(packet.Data())
+	p.SetType(28)
+	p.SetFloat32_1(-999)
+	p.SetFloat32_2(-999)
+	p.SetFloat32_3(-999)
+	p.SetFloat32_4(-999)
+	p.SetFloat32_5(-999)
+	p.SetFloat32_6(-999)
+	p.SetFloat32_7(-999)
+	p.SetFloat32_8(-999)
+	switch index {
+	case 1:
+		p.SetFloat32_1(value)
+	case 2:
+		p.SetFloat32_2(value)
+	case 3:
+		p.SetFloat32_3(value)
+	case 4:
+		p.SetFloat32_4(value)
+	default:
+		p.SetFloat32_1(value)
+		p.SetFloat32_2(value)
+		p.SetFloat32_3(value)
+		p.SetFloat32_4(value)
+	}
+	if _, err := h.conn49000.Write(packet[:]); err != nil {
+		return err
+	}
 	return nil
 }
 

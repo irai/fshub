@@ -21,6 +21,10 @@ func (h *FSEmpty) Close() error {
 	return nil
 }
 
+func (h *FSEmpty) Name() string {
+	return ""
+}
+
 func (h *FSEmpty) GetCoreInstruments() CoreInstruments {
 	return CoreInstruments{}
 }

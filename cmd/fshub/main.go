@@ -380,11 +380,13 @@ func main() {
 		slog.Info("starting fshub")
 		wakeup := make(chan bool, 1)
 		fsHandler, err = fs.NewFS2020()
-		// fsHandler, err = fs.NewXplane12Handler()
 		if err != nil {
-			slog.Error("failed to connect to simconnect", "error", err)
-			slog.Info("Flight simulator is not running. Using dummy connection.")
-			fsHandler = fs.NewEmptyHandler()
+			slog.Error("FS2020 is not running", "error", err)
+
+			if fsHandler, err = fs.NewXplane12Handler(); err != nil {
+				slog.Info("Xplane is not running. Using dummy connection.")
+				fsHandler = fs.NewEmptyHandler()
+			}
 		}
 		fs.SetDefaultHandler(fsHandler)
 
@@ -408,7 +410,9 @@ func main() {
 			wakeup <- true
 		}(panelCtxt, fsHandler)
 
-		go broadcastPlanePos()
+		if fsHandler.Name() == "FS2020" {
+			go broadcastPlanePos()
+		}
 
 		// wait for Control-C
 		select {

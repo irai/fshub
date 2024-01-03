@@ -25,6 +25,7 @@ type FlightSimulatorInterface interface {
 
 type Calls interface {
 	Close() error
+	Name() string
 	GetCoreInstruments() CoreInstruments
 	GetFlight() Flight
 	GetLandingGear() LandingGear
@@ -188,12 +189,7 @@ type EngineSystem interface {
 	FSSetMixture(index uint32, percentage float32) error
 	FSSetPropellerPitch(index uint32, percentage float32) error
 	FSSetReverseTrust(index uint32, percentage float32) error
-	// FSSetMixtureRich() error
-	// FSSetMixtureLean() error
-	// FSSetPropellerPitchMax() error
-	// FSSetPropellerPitchMin() error
 	FSSetCarbyHeat(value float32) error
-	// FSCarbyHeatOff() error
 }
 
 // Global handler to the main flight simulator instance.
@@ -474,7 +470,7 @@ func FSSetPropellerPitch(index uint32, percentage float32) error {
 }
 
 func FSSetElevatorTrim(value float32) error {
-	slog.Info("FSElevatorTrimUp called", slog.Float64("value", float64(value)))
+	slog.Info("FSSetElevatorTrim called", slog.Float64("value", float64(value)))
 	return handler.FSSetElevatorTrim(value)
 }
 

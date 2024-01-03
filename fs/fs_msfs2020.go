@@ -37,6 +37,10 @@ func (h *FS2020) Close() error {
 	return err
 }
 
+func (h *FS2020) Name() string {
+	return "FS2020"
+}
+
 func (h *FS2020) GetCoreInstruments() CoreInstruments {
 	return h.handler.coreInstruments
 }
