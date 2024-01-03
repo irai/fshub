@@ -137,34 +137,12 @@ func (h *FS2020) FSIncAltitude() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_VAR_INC"], 1)
 }
 
-func (h *FS2020) FSFlapsFull() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_DOWN"], 1)
-}
-
 func (h *FS2020) FSSetFlaps(pos float32) error {
 	if int(pos) <= h.handler.aircraft.NumberFlapPositions {
 		return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], uint32(int(pos)*AXIS_RESOLUTION/h.handler.aircraft.NumberFlapPositions))
 	}
-	// it is a percentage
+	// if not a position then it is a percentage
 	return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], uint32(pos*AXIS_RESOLUTION/100))
-}
-
-func (h *FS2020) FSFlaps1() error {
-	if h.handler.aircraft.NumberFlapPositions >= 1 {
-		return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], uint32(1*AXIS_RESOLUTION/h.handler.aircraft.NumberFlapPositions))
-	}
-	return nil
-}
-
-func (h *FS2020) FSFlaps2() error {
-	if h.handler.aircraft.NumberFlapPositions >= 2 {
-		return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], uint32(2*AXIS_RESOLUTION/h.handler.aircraft.NumberFlapPositions))
-	}
-	return nil
-}
-
-func (h *FS2020) FSFlapsRetract() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_UP"], 1)
 }
 
 func (h *FS2020) FSSetSpoilers(percentage float32) error {
@@ -258,12 +236,11 @@ func (h *FS2020) FSBeaconLightOff() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["BEACON_LIGHTS_OFF"], 0)
 }
 
-func (h *FS2020) FSPitotHeatOn() error {
+func (h *FS2020) FSSetPitotHeat(value float32) error {
+	if value == 0 {
+		return h.handler.TransmitClientEvent(h.handler.simEvents["PITOT_HEAT_OFF"], 0)
+	}
 	return h.handler.TransmitClientEvent(h.handler.simEvents["PITOT_HEAT_ON"], 0)
-}
-
-func (h *FS2020) FSPitotHeatOff() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["PITOT_HEAT_OFF"], 0)
 }
 
 func (h *FS2020) FSFuelPumpOn() error {
@@ -315,15 +292,14 @@ func (h *FS2020) FSGearDown() error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["GEAR_DOWN"], 1)
 }
 
-func (h *FS2020) FSCarbyHeatOn() error {
+func (h *FS2020) FSSetCarbyHeat(value float32) error {
+	if value == 0 {
+		return h.handler.TransmitClientEvent(h.handler.simEvents["ANTI_ICE_OFF"], 1)
+		// return h.handler.TransmitClientEvent(h.handler.simEvents["ANTI_ICE_SET"], 0)
+	}
 	// not working on diamond da40
 	return h.handler.TransmitClientEvent(h.handler.simEvents["ANTI_ICE_ON"], 0)
 	// return h.handler.TransmitClientEvent(h.handler.simEvents["ANTI_ICE_SET"], 1)
-}
-
-func (h *FS2020) FSCarbyHeatOff() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["ANTI_ICE_OFF"], 1)
-	// return h.handler.TransmitClientEvent(h.handler.simEvents["ANTI_ICE_SET"], 0)
 }
 
 func (h *FS2020) FSAtcOn() error {

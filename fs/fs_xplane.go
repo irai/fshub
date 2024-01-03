@@ -11,6 +11,7 @@ import (
 // XPlane12 implements the FlightSimulatorInterface for Xplane 12.
 type XPlane12 struct {
 	hostIP          net.IP
+	aircraft        AircraftDefinition
 	conn49000       *net.UDPConn
 	conn49002       *net.UDPConn //
 	conn49002Listen *net.UDPConn //
@@ -145,6 +146,8 @@ func (h *XPlane12) ListenAndServe() error {
 		return err
 	}
 
+	h.aircraft.NumberFlapPositions = 3 // hack while we don't capture this
+
 	for {
 		buffer := make([]byte, 1024)
 		n, _, err := h.conn49002Listen.ReadFromUDP(buffer)
@@ -259,91 +262,21 @@ func (h *XPlane12) FSIncAltitude() error {
 	return nil
 }
 
-func (h *XPlane12) FSFlapsFull() error {
-	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
-	p := cmdDataPacket(packet.Data())
-	p.SetType(13)
-	p.SetFloat32_1(-999)
-	p.SetFloat32_2(-999)
-	p.SetFloat32_3(-999)
-	p.SetFloat32_4(1.00) // flaps handle
-	p.SetFloat32_5(1.00) // flaps position
-	p.SetFloat32_6(-999) // speed brakes handle
-	p.SetFloat32_7(-999)
-	p.SetFloat32_8(-999)
-	slog.Info("flaps full", "packet", packet, "len", len(packet))
-	if _, err := h.conn49000.Write(packet[:]); err != nil {
-		return err
-	}
-	return nil
-}
-
 var cmnd = []byte{'C', 'M', 'N', 'D', 0x00}
 
 func (h *XPlane12) FSSetFlaps(pos float32) error {
-	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
-	p := cmdDataPacket(packet.Data())
-	p.SetType(13)
-	p.SetFloat32_1(-999)
-	p.SetFloat32_2(-999)
-	p.SetFloat32_3(-999)
-	p.SetFloat32_4(pos)  // flaps handle
-	p.SetFloat32_5(pos)  // flaps position
-	p.SetFloat32_6(-999) // speed brakes handle
-	p.SetFloat32_7(-999)
-	p.SetFloat32_8(-999)
-	if _, err := h.conn49000.Write(packet[:]); err != nil {
-		return err
+	if int(pos) <= h.aircraft.NumberFlapPositions {
+		pos = pos * 100 / float32(h.aircraft.NumberFlapPositions)
 	}
-	return nil
-}
-
-func (h *XPlane12) FSFlaps1() error {
 	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
 	p := cmdDataPacket(packet.Data())
 	p.SetType(13)
 	p.SetFloat32_1(-999)
 	p.SetFloat32_2(-999)
 	p.SetFloat32_3(-999)
-	p.SetFloat32_4(0.33) // flaps handle
-	p.SetFloat32_5(0.33) // flaps position
-	p.SetFloat32_6(-999) // speed brakes handle
-	p.SetFloat32_7(-999)
-	p.SetFloat32_8(-999)
-	if _, err := h.conn49000.Write(packet[:]); err != nil {
-		return err
-	}
-	return nil
-}
-
-func (h *XPlane12) FSFlaps2() error {
-	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
-	p := cmdDataPacket(packet.Data())
-	p.SetType(13)
-	p.SetFloat32_1(-999)
-	p.SetFloat32_2(-999)
-	p.SetFloat32_3(-999)
-	p.SetFloat32_4(0.66) // flaps handle
-	p.SetFloat32_5(0.66) // flaps position
-	p.SetFloat32_6(-999) // speed brakes handle
-	p.SetFloat32_7(-999)
-	p.SetFloat32_8(-999)
-	if _, err := h.conn49000.Write(packet[:]); err != nil {
-		return err
-	}
-	return nil
-}
-
-func (h *XPlane12) FSFlapsRetract() error {
-	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
-	p := cmdDataPacket(packet.Data())
-	p.SetType(13)
-	p.SetFloat32_1(-999)
-	p.SetFloat32_2(-999)
-	p.SetFloat32_3(-999)
-	p.SetFloat32_4(0)    // flaps handle
-	p.SetFloat32_5(0)    // flaps position
-	p.SetFloat32_6(-999) // speed brakes handle
+	p.SetFloat32_4(pos / 100) // flaps handle
+	p.SetFloat32_5(pos / 100) // flaps position
+	p.SetFloat32_6(-999)      // speed brakes handle
 	p.SetFloat32_7(-999)
 	p.SetFloat32_8(-999)
 	if _, err := h.conn49000.Write(packet[:]); err != nil {
@@ -444,11 +377,7 @@ func (h *XPlane12) FSBeaconLightOff() error {
 	return nil
 }
 
-func (h *XPlane12) FSPitotHeatOn() error {
-	return nil
-}
-
-func (h *XPlane12) FSPitotHeatOff() error {
+func (h *XPlane12) FSSetPitotHeat(value float32) error {
 	return nil
 }
 
@@ -484,11 +413,7 @@ func (h *XPlane12) FSGearDown() error {
 	return nil
 }
 
-func (h *XPlane12) FSCarbyHeatOn() error {
-	return nil
-}
-
-func (h *XPlane12) FSCarbyHeatOff() error {
+func (h *XPlane12) FSSetCarbyHeat(value float32) error {
 	return nil
 }
 

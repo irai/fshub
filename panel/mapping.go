@@ -179,14 +179,9 @@ func DummyAction(value float32) error {
 	return nil
 }
 
-func ActionON(function func(float32) error) func() error {
+func ActionValue(function func(float32) error, value float32) func() error {
 	return func() error {
-		return function(1)
-	}
-}
-
-func ActionOFF(function func(float32) error) func() error {
-	return func() error {
-		return function(0)
+		value := value
+		return function(value)
 	}
 }

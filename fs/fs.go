@@ -161,18 +161,12 @@ type FlightControlSystem interface {
 	ElevatorTrimDown() error
 	FSGearUp() error
 	FSGearDown() error
-	FSFlapsFull() error
 	FSSetFlaps(pos float32) error
-	FSFlaps1() error
-	FSFlaps2() error
-	FSFlapsRetract() error
 	FSSetSpoilers(percentage float32) error
 	FSDecAltitude() error
 	FSIncAltitude() error
-	FSPitotHeatOn() error
-	FSPitotHeatOff() error
+	FSSetPitotHeat(value float32) error
 	FSSetParkBrake(value float32) error
-	// FSParkBrakeOff() error
 }
 
 type ElectricalSystem interface {
@@ -192,8 +186,6 @@ type EngineSystem interface {
 	FSRightMagON() error
 	FSLeftMagON() error
 	FSBothMags() error
-	// FSSetThrottleFull() error
-	// FSSetThrottleCut() error
 	FSSetThrotle(percentage float32) error
 	FSSetMixture(percentage float32) error
 	FSSetPropellerPitch(percentage float32) error
@@ -202,8 +194,8 @@ type EngineSystem interface {
 	// FSSetMixtureLean() error
 	// FSSetPropellerPitchMax() error
 	// FSSetPropellerPitchMin() error
-	FSCarbyHeatOn() error
-	FSCarbyHeatOff() error
+	FSSetCarbyHeat(value float32) error
+	// FSCarbyHeatOff() error
 }
 
 // Global handler to the main flight simulator instance.
@@ -292,29 +284,9 @@ func FSIncAltitude() error {
 	return handler.FSIncAltitude()
 }
 
-func FSFlapsFull() error {
-	slog.Info("FSFlapsFull called")
-	return handler.FSFlapsFull()
-}
-
 func FSSetFlaps(pos float32) error {
 	slog.Info("FSFlaps called", slog.Float64("pos", float64(pos)))
 	return handler.FSSetFlaps(pos)
-}
-
-func FSFlaps1() error {
-	slog.Info("FSFlaps1 called")
-	return handler.FSFlaps1()
-}
-
-func FSFlaps2() error {
-	slog.Info("FSFlaps2 called")
-	return handler.FSFlaps2()
-}
-
-func FSFlapsRetract() error {
-	slog.Info("FSFlapsRetract called")
-	return handler.FSFlapsRetract()
 }
 
 func FSSetSpoiler(value float32) error {
@@ -428,14 +400,9 @@ func FSBeaconLightOff() error {
 	return handler.FSBeaconLightOff()
 }
 
-func FSPitotHeatOn() error {
-	slog.Info("FSPitotHeatOn called")
-	return handler.FSPitotHeatOn()
-}
-
-func FSPitotHeatOff() error {
-	slog.Info("FSPitotHeatOff called")
-	return handler.FSPitotHeatOff()
+func FSSetPitotHeat(value float32) error {
+	slog.Info("FSSetPitotHeat called", slog.Float64("value", float64(value)))
+	return handler.FSSetPitotHeat(value)
 }
 
 func FSFuelPumpOn() error {
@@ -478,14 +445,9 @@ func FSGearDown() error {
 	return handler.FSGearDown()
 }
 
-func FSCarbyHeatOn() error {
-	slog.Info("FSCarbyHeatOn called")
-	return handler.FSCarbyHeatOn()
-}
-
-func FSCarbyHeatOff() error {
-	slog.Info("FSCarbyHeatOff called")
-	return handler.FSCarbyHeatOff()
+func FSSetCarbyHeat(value float32) error {
+	slog.Info("FSSetCarbyHeat called", slog.Float64("value", float64(value)))
+	return handler.FSSetCarbyHeat(value)
 }
 
 func FSAtcOn() error {

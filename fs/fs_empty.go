@@ -123,23 +123,7 @@ func (h *FSEmpty) FSIncAltitude() error {
 	return nil
 }
 
-func (h *FSEmpty) FSFlapsFull() error {
-	return nil
-}
-
 func (h *FSEmpty) FSSetFlaps(pos float32) error {
-	return nil
-}
-
-func (h *FSEmpty) FSFlaps1() error {
-	return nil
-}
-
-func (h *FSEmpty) FSFlaps2() error {
-	return nil
-}
-
-func (h *FSEmpty) FSFlapsRetract() error {
 	return nil
 }
 
@@ -235,7 +219,7 @@ func (h *FSEmpty) FSBeaconLightOff() error {
 	return nil
 }
 
-func (h *FSEmpty) FSPitotHeatOn() error {
+func (h *FSEmpty) FSSetPitotHeat(value float32) error {
 	return nil
 }
 
@@ -275,7 +259,7 @@ func (h *FSEmpty) FSGearDown() error {
 	return nil
 }
 
-func (h *FSEmpty) FSCarbyHeatOn() error {
+func (h *FSEmpty) FSSetCarbyHeat(value float32) error {
 	return nil
 }
 
