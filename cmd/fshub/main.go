@@ -18,9 +18,9 @@ import (
 var SingleThrottleQuadrantPanel panel.Mapping = panel.Mapping{
 	Name: "single.throttle.quadrant",
 	Pots: []panel.Potentiometer{
-		{Pin: 26, Name: "throttle", Set: fs.FSSetThrottle},
-		{Pin: 27, Name: "mixture", Set: fs.FSSetMixture},
-		{Pin: 28, Name: "propeller", Set: fs.FSSetPropellerPitch},
+		{Pin: 26, Name: "throttle", Set: panel.ActionIndex(fs.FSSetThrottle, 0)},
+		{Pin: 27, Name: "mixture", Set: panel.ActionIndex(fs.FSSetMixture, 0)},
+		{Pin: 28, Name: "propeller", Set: panel.ActionIndex(fs.FSSetPropellerPitch, 0)},
 	},
 	Switches: []panel.Switch{},
 
@@ -81,7 +81,7 @@ var FlapsPanel = panel.Mapping{
 		{Pin: 10, Name: "flaps full", Value: 0, On: panel.ActionValue(fs.FSSetFlaps, 100), Off: fs.NoAction},
 		{Pin: 11, Name: "park brake toggle", Value: 0, Off: panel.ActionValue(fs.FSSetParkBrake, 1), On: panel.ActionValue(fs.FSSetParkBrake, 0)},
 		{Pin: 12, Name: "carby heat", Value: 0, Off: panel.ActionValue(fs.FSSetCarbyHeat, 0), On: panel.ActionValue(fs.FSSetCarbyHeat, 1)},
-		{Pin: 13, Name: "fuel pump", Value: 0, Off: fs.FSFuelPumpOn, On: fs.FSFuelPumpOff},
+		{Pin: 13, Name: "fuel pump", Value: 0, Off: panel.ActionIndexValue(fs.FSSetFuelPump, 1, 0), On: panel.ActionIndexValue(fs.FSSetFuelPump, 1, 1)},
 		{Pin: 19, Name: "fuel off/on", Value: 0, On: fs.FSFuelOff, Off: fs.NoAction},
 		{Pin: 20, Name: "fuel left tank", Value: 0, On: fs.FSFuelLeftTank, Off: fs.NoAction},
 		{Pin: 21, Name: "fuel right tank", Value: 0, On: fs.FSFuelRightTank, Off: fs.NoAction},
@@ -91,9 +91,9 @@ var FlapsPanel = panel.Mapping{
 var LightsPanel = panel.Mapping{
 	Name: "LightsPanel",
 	Pots: []panel.Potentiometer{
-		{Pin: 57, Name: "throttle", Set: fs.FSSetThrottle},
-		{Pin: 58, Name: "mixture", Set: fs.FSSetMixture},
-		{Pin: 59, Name: "propeller", Set: fs.FSSetPropellerPitch},
+		{Pin: 57, Name: "throttle", Set: panel.ActionIndex(fs.FSSetThrottle, 0)},
+		{Pin: 58, Name: "mixture", Set: panel.ActionIndex(fs.FSSetMixture, 0)},
+		{Pin: 59, Name: "propeller", Set: panel.ActionIndex(fs.FSSetPropellerPitch, 0)},
 	},
 	// this is my first box and the on / off switches are reversed :-)
 	Switches: []panel.Switch{
@@ -106,7 +106,7 @@ var LightsPanel = panel.Mapping{
 		{Pin: 41, Name: "gear", Value: 0, Off: fs.FSGearUp, On: fs.FSGearDown},
 		{Pin: 42, Name: "pitot heat", Value: 0, Off: panel.ActionValue(fs.FSSetPitotHeat, 0), On: panel.ActionValue(fs.FSSetPitotHeat, 1)},
 		{Pin: 43, Name: "avionics", Value: 0, Off: fs.FSAvionicsOn, On: fs.FSAvionicsOff},
-		{Pin: 44, Name: "fuel pump", Value: 0, Off: fs.FSFuelPumpOn, On: fs.FSFuelPumpOff},
+		{Pin: 44, Name: "fuel pump", Value: 0, Off: panel.ActionIndexValue(fs.FSSetFuelPump, 1, 1), On: panel.ActionIndexValue(fs.FSSetFuelPump, 1, 0)},
 		{Pin: 45, Name: "master battery", Value: 0, Off: fs.MasterBatteryOn, On: fs.MasterBatteryOff},
 		{Pin: 53, Name: "atc", Value: 0, Off: fs.FSAtcOn, On: fs.NoAction},
 	},
@@ -307,6 +307,11 @@ func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 				case "set":
 					if err := m.ProcessSetAction(msg); err != nil {
 						slog.Error("error processing set action", "error", err, "msg", msg)
+					}
+
+				case "set_n":
+					if err := m.ProcessSetActionN(msg); err != nil {
+						slog.Error("error processing set action_n", "error", err, "msg", msg)
 					}
 
 				case "panel":

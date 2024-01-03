@@ -243,27 +243,27 @@ func (h *FS2020) FSSetPitotHeat(value float32) error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["PITOT_HEAT_ON"], 0)
 }
 
-func (h *FS2020) FSFuelPumpOn() error {
-	if h.handler.aircraft.NewFuelSystem { // newer and complex aircraft
-		return h.handler.TransmitClientEvent(h.handler.simEvents["FUELSYSTEM_PUMP_ON"], 1) // FUEL_SYSTEM - P28A fuel pump
-	}
+func (h *FS2020) FSSetFuelPump(index uint32, value float32) error {
+	switch value {
+	case 0: // pump off
+		if h.handler.aircraft.NewFuelSystem { // newer and complex aircraft
+			return h.handler.TransmitClientEvent(h.handler.simEvents["FUELSYSTEM_PUMP_OFF"], 1) // FUEL_SYSTEM - P28A fuel pump
+		}
 
-	// toggle - used in simple aircraft
-	// cessna 182, diamond da40
-	if !h.handler.aircraftEngine1.FuelPump {
-		return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 0)
-	}
-	return nil
+		if h.handler.aircraftEngine1.FuelPump {
+			return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 0) // toggle - legacy FUEL cessna 182 fueld pump
+		}
+	default:
 
-}
+		if h.handler.aircraft.NewFuelSystem { // newer and complex aircraft
+			return h.handler.TransmitClientEvent(h.handler.simEvents["FUELSYSTEM_PUMP_ON"], 1) // FUEL_SYSTEM - P28A fuel pump
+		}
 
-func (h *FS2020) FSFuelPumpOff() error {
-	if h.handler.aircraft.NewFuelSystem { // newer and complex aircraft
-		return h.handler.TransmitClientEvent(h.handler.simEvents["FUELSYSTEM_PUMP_OFF"], 1) // FUEL_SYSTEM - P28A fuel pump
-	}
-
-	if h.handler.aircraftEngine1.FuelPump {
-		return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 0) // toggle - legacy FUEL cessna 182 fueld pump
+		// toggle - used in simple aircraft
+		// cessna 182, diamond da40
+		if !h.handler.aircraftEngine1.FuelPump {
+			return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 0)
+		}
 	}
 	return nil
 }
@@ -310,22 +310,22 @@ func (h *FS2020) FSAtcOff() error {
 	return nil
 }
 
-func (h *FS2020) FSSetThrotle(percentage float32) error {
+func (h *FS2020) FSSetThrotle(index uint32, percentage float32) error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], uint32(AXIS_RESOLUTION*percentage/100))
 }
 
-func (h *FS2020) FSSetReverseTrust(percentage float32) error {
+func (h *FS2020) FSSetReverseTrust(index uint32, percentage float32) error {
 	// negative value sets reverse thrust
 	// tested with King Air 350i and TBM930
 	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], uint32(AXIS_RESOLUTION*percentage/100*-1))
 
 }
 
-func (h *FS2020) FSSetMixture(percentage float32) error {
+func (h *FS2020) FSSetMixture(index uint32, percentage float32) error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE_SET"], uint32(AXIS_RESOLUTION*percentage/100))
 }
 
-func (h *FS2020) FSSetPropellerPitch(percentage float32) error {
+func (h *FS2020) FSSetPropellerPitch(index uint32, percentage float32) error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH_SET"], uint32(AXIS_RESOLUTION*percentage/100))
 }
 

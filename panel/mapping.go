@@ -138,41 +138,89 @@ func (h *Mapping) ProcessRotary(msg []string) error {
 // msg[1] = control id - uniquely identify the panel control (can be used for remapping an action)
 // msg[2] = flight simulator action
 // msg[3] = value
-// msg[4] = checksum
+// msg[4] = optional index to indicate which control to set (for example, which engine to set throttle)
+// msg[5] = checksum
 func (h *Mapping) ProcessSetAction(msg []string) error {
-	if len(msg) != 5 || msg[0] != "set" {
+	if len(msg) != 5 || strings.ToUpper(msg[0]) != "SET" {
 		return ErrMsgInvalid
 	}
 	// id, err := strconv.Atoi(msg[1])
 	// if err != nil {
 	// 	return err
 	// }
+
 	action := strings.ToUpper(msg[2])
 	value, err := strconv.ParseFloat(msg[3], 32)
 	if err != nil {
 		return err
 	}
 	for i := 0; i < len(Actions); i++ {
-		if action == Actions[i].Action {
+		if action == Actions[i].Name {
 			return Actions[i].Set(float32(value))
 		}
 	}
 	return fmt.Errorf("%w %s", ErrActionNotMapped, msg[2])
 }
 
+// ProcessSetAction processes a set msg. All set messages contain at least 3 fields
+// msg[0] = "set_n"
+// msg[1] = control id - uniquely identify the panel control (can be used for remapping an action)
+// msg[2] = flight simulator action
+// msg[3] = index to indicate which control to set (for example, which engine to set throttle)
+// msg[4] = value
+// msg[5] = checksum
+func (h *Mapping) ProcessSetActionN(msg []string) error {
+	if len(msg) != 6 || strings.ToUpper(msg[0]) != "SET_N" {
+		return ErrMsgInvalid
+	}
+	// id, err := strconv.Atoi(msg[1])
+	// if err != nil {
+	// 	return err
+	// }
+
+	action := strings.ToUpper(msg[2])
+	index := uint32(0)
+	if v, err := strconv.Atoi(msg[3]); err == nil {
+		index = uint32(v)
+	}
+	if index > 4 {
+		index = 4
+	}
+	value, err := strconv.ParseFloat(msg[4], 32)
+	if err != nil {
+		return err
+	}
+	for i := 0; i < len(ActionsN); i++ {
+		if action == ActionsN[i].Name {
+			return ActionsN[i].SetN(index, float32(value))
+		}
+	}
+	return fmt.Errorf("%w %s", ErrActionNotMapped, msg[2])
+}
+
 type SetAction struct {
-	Action string
-	Set    func(float32) error
+	Name string
+	Set  func(float32) error
 }
 
 var Actions = []SetAction{
-	{Action: "FLAPS", Set: fs.FSSetFlaps},
-	{Action: "SPOILERS", Set: fs.FSSetSpoiler},
-	{Action: "THROTTLE", Set: fs.FSSetThrottle},
-	{Action: "MIXTURE", Set: fs.FSSetMixture},
-	{Action: "PROPELLER_PITCH", Set: fs.FSSetPropellerPitch},
-	{Action: "REVERSE_THRUST", Set: fs.FSSetReverseTrust},
-	{Action: "PARK_BRAKE", Set: fs.FSSetParkBrake},
+	{Name: "FLAPS", Set: fs.FSSetFlaps},
+	{Name: "SPOILERS", Set: fs.FSSetSpoiler},
+	{Name: "PARK_BRAKE", Set: fs.FSSetParkBrake},
+	{Name: "PITOT_HEAT", Set: fs.FSSetPitotHeat},
+}
+
+type SetActionN struct {
+	Name string
+	SetN func(uint32, float32) error
+}
+
+var ActionsN = []SetActionN{
+	{Name: "THROTTLE", SetN: fs.FSSetThrottle},
+	{Name: "MIXTURE", SetN: fs.FSSetMixture},
+	{Name: "PROPELLER_PITCH", SetN: fs.FSSetPropellerPitch},
+	{Name: "REVERSE_THRUST", SetN: fs.FSSetReverseTrust},
+	{Name: "FUEL_PUMP", SetN: fs.FSSetFuelPump},
 }
 
 func DummyAction(value float32) error {
@@ -183,5 +231,20 @@ func ActionValue(function func(float32) error, value float32) func() error {
 	return func() error {
 		value := value
 		return function(value)
+	}
+}
+
+func ActionIndexValue(function func(uint32, float32) error, index uint32, value float32) func() error {
+	return func() error {
+		index := index
+		value := value
+		return function(index, value)
+	}
+}
+
+func ActionIndex(function func(uint32, float32) error, index uint32) func(value float32) error {
+	return func(value float32) error {
+		index := index
+		return function(index, value)
 	}
 }

@@ -381,11 +381,7 @@ func (h *XPlane12) FSSetPitotHeat(value float32) error {
 	return nil
 }
 
-func (h *XPlane12) FSFuelPumpOn() error {
-	return nil
-}
-
-func (h *XPlane12) FSFuelPumpOff() error {
+func (h *XPlane12) FSSetFuelPump(index uint32, value float32) error {
 	return nil
 }
 
@@ -425,48 +421,78 @@ func (h *XPlane12) FSAtcOff() error {
 	return nil
 }
 
-func (h *XPlane12) FSSetThrotle(value float32) error {
+func (h *XPlane12) FSSetThrotle(index uint32, value float32) error {
 	// value = validateAxisValue(value)
 	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
 	p := cmdDataPacket(packet.Data())
 	p.SetType(25)
-	p.SetFloat32_1(float32(value) * AXIS_RESOLUTION)
-	p.SetFloat32_2(float32(value) * AXIS_RESOLUTION)
-	p.SetFloat32_3(float32(value) * AXIS_RESOLUTION)
-	p.SetFloat32_4(float32(value) * AXIS_RESOLUTION)
+	p.SetFloat32_1(-999)
+	p.SetFloat32_2(-999)
+	p.SetFloat32_3(-999)
+	p.SetFloat32_4(-999)
 	p.SetFloat32_5(-999)
 	p.SetFloat32_6(-999)
 	p.SetFloat32_7(-999)
 	p.SetFloat32_8(-999)
+	switch index {
+	case 1:
+		p.SetFloat32_1(value / AXIS_RESOLUTION)
+	case 2:
+		p.SetFloat32_2(value / AXIS_RESOLUTION)
+	case 3:
+		p.SetFloat32_3(value / AXIS_RESOLUTION)
+	case 4:
+		p.SetFloat32_4(value / AXIS_RESOLUTION)
+	default:
+		p.SetFloat32_1(value / AXIS_RESOLUTION)
+		p.SetFloat32_2(value / AXIS_RESOLUTION)
+		p.SetFloat32_3(value / AXIS_RESOLUTION)
+		p.SetFloat32_4(value / AXIS_RESOLUTION)
+	}
 	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
 	}
 	return nil
 }
 
-func (h *XPlane12) FSSetReverseTrust(value float32) error {
+func (h *XPlane12) FSSetReverseTrust(index uint32, value float32) error {
 	return nil
 }
 
-func (h *XPlane12) FSSetMixture(value float32) error {
+func (h *XPlane12) FSSetMixture(index uint32, value float32) error {
 	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
 	p := cmdDataPacket(packet.Data())
 	p.SetType(29)
-	p.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
-	p.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
-	p.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
-	p.SetFloat32_1(float32(value) / AXIS_RESOLUTION)
+	p.SetFloat32_1(-999)
+	p.SetFloat32_2(-999)
+	p.SetFloat32_3(-999)
+	p.SetFloat32_4(-999)
 	p.SetFloat32_5(-999)
 	p.SetFloat32_6(-999)
 	p.SetFloat32_7(-999)
 	p.SetFloat32_8(-999)
+	switch index {
+	case 1:
+		p.SetFloat32_1(value / AXIS_RESOLUTION)
+	case 2:
+		p.SetFloat32_2(value / AXIS_RESOLUTION)
+	case 3:
+		p.SetFloat32_3(value / AXIS_RESOLUTION)
+	case 4:
+		p.SetFloat32_4(value / AXIS_RESOLUTION)
+	default:
+		p.SetFloat32_1(value / AXIS_RESOLUTION)
+		p.SetFloat32_2(value / AXIS_RESOLUTION)
+		p.SetFloat32_3(value / AXIS_RESOLUTION)
+		p.SetFloat32_4(value / AXIS_RESOLUTION)
+	}
 	if _, err := h.conn49000.Write(packet[:]); err != nil {
 		return err
 	}
 	return nil
 }
 
-func (h *XPlane12) FSSetPropellerPitch(value float32) error {
+func (h *XPlane12) FSSetPropellerPitch(index uint32, value float32) error {
 	return nil
 }
 

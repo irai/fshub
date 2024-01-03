@@ -103,8 +103,7 @@ type FuelSystem interface {
 	FSFuelOn() error
 	FSFuelLeftTank() error
 	FSFuelRightTank() error
-	FSFuelPumpOn() error
-	FSFuelPumpOff() error
+	FSSetFuelPump(index uint32, value float32) error
 }
 
 type LightSystem interface {
@@ -186,10 +185,10 @@ type EngineSystem interface {
 	FSRightMagON() error
 	FSLeftMagON() error
 	FSBothMags() error
-	FSSetThrotle(percentage float32) error
-	FSSetMixture(percentage float32) error
-	FSSetPropellerPitch(percentage float32) error
-	FSSetReverseTrust(percentage float32) error
+	FSSetThrotle(index uint32, percentage float32) error
+	FSSetMixture(index uint32, percentage float32) error
+	FSSetPropellerPitch(index uint32, percentage float32) error
+	FSSetReverseTrust(index uint32, percentage float32) error
 	// FSSetMixtureRich() error
 	// FSSetMixtureLean() error
 	// FSSetPropellerPitchMax() error
@@ -405,14 +404,9 @@ func FSSetPitotHeat(value float32) error {
 	return handler.FSSetPitotHeat(value)
 }
 
-func FSFuelPumpOn() error {
-	slog.Info("FSFuelPumpOn called")
-	return handler.FSFuelPumpOn()
-}
-
-func FSFuelPumpOff() error {
-	slog.Info("FSFuelPumpOff called")
-	return handler.FSFuelPumpOff()
+func FSSetFuelPump(index uint32, value float32) error {
+	slog.Info("FSSetFuelPump called", slog.Any("index", index), slog.Float64("value", float64(value)))
+	return handler.FSSetFuelPump(index, value)
 }
 
 func MasterBatteryOn() error {
@@ -460,24 +454,24 @@ func FSAtcOff() error {
 	return handler.FSAtcOff()
 }
 
-func FSSetThrottle(percentage float32) error {
-	slog.Info("FSSetThrotle called", slog.Float64("percentage", float64(percentage)))
-	return handler.FSSetThrotle(percentage)
+func FSSetThrottle(index uint32, percentage float32) error {
+	slog.Info("FSSetThrotle called", slog.Uint64("index", uint64(index)), slog.Float64("percentage", float64(percentage)))
+	return handler.FSSetThrotle(index, percentage)
 }
 
-func FSSetReverseTrust(percentage float32) error {
-	slog.Info("FSSetReverseThrust called", slog.Float64("percentage", float64(percentage)))
-	return handler.FSSetReverseTrust(percentage)
+func FSSetReverseTrust(index uint32, percentage float32) error {
+	slog.Info("FSSetReverseThrust called", slog.Uint64("index", uint64(index)), slog.Float64("percentage", float64(percentage)))
+	return handler.FSSetReverseTrust(index, percentage)
 }
 
-func FSSetMixture(percentage float32) error {
-	slog.Info("FSSetMixture called", slog.Float64("percentage", float64(percentage)))
-	return handler.FSSetMixture(percentage)
+func FSSetMixture(index uint32, percentage float32) error {
+	slog.Info("FSSetMixture called", slog.Uint64("index", uint64(index)), slog.Float64("percentage", float64(percentage)))
+	return handler.FSSetMixture(index, percentage)
 }
 
-func FSSetPropellerPitch(percentage float32) error {
-	slog.Info("FSSetPropellerPitch called", slog.Float64("percentage", float64(percentage)))
-	return handler.FSSetPropellerPitch(percentage)
+func FSSetPropellerPitch(index uint32, percentage float32) error {
+	slog.Info("FSSetPropellerPitch called", slog.Uint64("index", uint64(index)), slog.Float64("percentage", float64(percentage)))
+	return handler.FSSetPropellerPitch(index, percentage)
 }
 
 func FSElevatorTrimUp() error {

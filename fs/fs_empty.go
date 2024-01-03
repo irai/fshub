@@ -227,11 +227,7 @@ func (h *FSEmpty) FSPitotHeatOff() error {
 	return nil
 }
 
-func (h *FSEmpty) FSFuelPumpOn() error {
-	return nil
-}
-
-func (h *FSEmpty) FSFuelPumpOff() error {
+func (h *FSEmpty) FSSetFuelPump(index uint32, value float32) error {
 	return nil
 }
 
@@ -275,19 +271,19 @@ func (h *FSEmpty) FSAtcOff() error {
 	return nil
 }
 
-func (h *FSEmpty) FSSetThrotle(percentage float32) error {
+func (h *FSEmpty) FSSetThrotle(index uint32, percentage float32) error {
 	return nil
 }
 
-func (h *FSEmpty) FSSetReverseTrust(percentage float32) error {
+func (h *FSEmpty) FSSetReverseTrust(index uint32, percentage float32) error {
 	return nil
 }
 
-func (h *FSEmpty) FSSetMixture(percentage float32) error {
+func (h *FSEmpty) FSSetMixture(index uint32, percentage float32) error {
 	return nil
 }
 
-func (h *FSEmpty) FSSetPropellerPitch(percentage float32) error {
+func (h *FSEmpty) FSSetPropellerPitch(index uint32, percentage float32) error {
 	return nil
 }
 
