@@ -9,6 +9,7 @@ import (
 )
 
 // XPlane12 implements the FlightSimulatorInterface for Xplane 12.
+// All available commands are listed in the <installation_dir>\Resources\plugins\Commands.txt
 type XPlane12 struct {
 	hostIP          net.IP
 	aircraft        AircraftDefinition
@@ -24,6 +25,7 @@ type XPlane12 struct {
 
 var ErrInvalidPacket = fmt.Errorf("invalid packet")
 var ErrInvalidPacketLen = fmt.Errorf("invalid packet len")
+var xplaneCommand = []byte{'C', 'M', 'N', 'D', 0x00}
 
 var _ FlightSimulatorInterface = &XPlane12{}
 
@@ -46,6 +48,15 @@ func lookupHostIPAddress() (net.IP, error) {
 		}
 	}
 	return nil, fmt.Errorf("no IP addresses found for host %s", host)
+}
+
+func (h *XPlane12) sendCommand(command string) error {
+	b := append(xplaneCommand, command...)
+	b = append(b, 0x00)
+	if _, err := h.conn49000.Write([]byte(b)); err != nil {
+		return err
+	}
+	return nil
 }
 
 func NewXplane12Handler() (h *XPlane12, err error) {
@@ -211,23 +222,23 @@ func (h *XPlane12) FSCom1Com2Toggle() error {
 }
 
 func (h *XPlane12) FSComRadioSwap() error {
-	return nil
+	return h.sendCommand("sim/radios/com1_standy_flip")
 }
 
 func (h *XPlane12) FSComRadioWholeDec() error {
-	return nil
+	return h.sendCommand("sim/radios/stby_com1_coarse_down")
 }
 
 func (h *XPlane12) FSComRadioWholeInc() error {
-	return nil
+	return h.sendCommand("sim/radios/stby_com1_coarse_up")
 }
 
 func (h *XPlane12) FSComRadioFractDec() error {
-	return nil
+	return h.sendCommand("sim/radios/stby_com1_fine_down")
 }
 
 func (h *XPlane12) FSComRadioFractInc() error {
-	return nil
+	return h.sendCommand("sim/radios/stby_com1_fine_up")
 }
 
 func (h *XPlane12) FSMasterOn() error {
@@ -265,8 +276,6 @@ func (h *XPlane12) FSDecAltitude() error {
 func (h *XPlane12) FSIncAltitude() error {
 	return nil
 }
-
-var cmnd = []byte{'C', 'M', 'N', 'D', 0x00}
 
 func (h *XPlane12) FSSetFlaps(pos float32) error {
 	if int(pos) <= h.aircraft.NumberFlapPositions {
@@ -314,15 +323,14 @@ func (h *XPlane12) FSEngineStart() error {
 }
 
 func (h *XPlane12) FSSetParkBrake(value float32) error {
-	return nil
-}
-
-func (h *XPlane12) FSParkBrakeOff() error {
-	return nil
+	if value > 0 {
+		return h.sendCommand("sim/flight_controls/brakes_toggle_max")
+	}
+	return h.sendCommand("sim/flight_controls/brakes_max")
 }
 
 func (h *XPlane12) FSFuelBothTanks() error {
-	return nil
+	return h.sendCommand("sim/fuel/fuel_selector_all")
 }
 
 func (h *XPlane12) FSFuelOff() error {
@@ -334,11 +342,11 @@ func (h *XPlane12) FSFuelOn() error {
 }
 
 func (h *XPlane12) FSFuelLeftTank() error {
-	return nil
+	return h.sendCommand("sim/fuel/fuel_selector_lft")
 }
 
 func (h *XPlane12) FSFuelRightTank() error {
-	return nil
+	return h.sendCommand("sim/fuel/fuel_selector_rgt")
 }
 
 func (h *XPlane12) FSStrobeLightOn() error {
@@ -382,11 +390,17 @@ func (h *XPlane12) FSBeaconLightOff() error {
 }
 
 func (h *XPlane12) FSSetPitotHeat(value float32) error {
-	return nil
+	if value == 0 {
+		return h.sendCommand("sim/ice/pitot_heat0_off")
+	}
+	return h.sendCommand("sim/ice/pitot_heat0_on")
 }
 
 func (h *XPlane12) FSSetFuelPump(index uint32, value float32) error {
-	return nil
+	if value > 0 {
+		return h.sendCommand("sim/fuel/fuel_pumps_on")
+	}
+	return h.sendCommand("sim/fuel/fuel_pumps_off")
 }
 
 func (h *XPlane12) MasterBatteryOn() error {
@@ -405,16 +419,25 @@ func (h *XPlane12) FSAvionicsOff() error {
 	return nil
 }
 
+func (h *XPlane12) FSSetGear(value float32) error {
+	if value > 0 {
+		return h.sendCommand("sim/flight_controls/landing_gear_up")
+	}
+	return h.sendCommand("sim/flight_controls/landing_gear_down")
+}
 func (h *XPlane12) FSGearUp() error {
-	return nil
+	return h.FSSetGear(1)
 }
 
 func (h *XPlane12) FSGearDown() error {
-	return nil
+	return h.FSSetGear(0)
 }
 
 func (h *XPlane12) FSSetCarbyHeat(value float32) error {
-	return nil
+	if value > 0 {
+		return h.sendCommand("sim/engines/carb_heat_on")
+	}
+	return h.sendCommand("sim/engines/carb_heat_off")
 }
 
 func (h *XPlane12) FSAtcOn() error {
@@ -537,55 +560,55 @@ func (h *XPlane12) FSSetPropellerPitch(index uint32, percentage float32) error {
 
 func (h *XPlane12) FSSetElevatorTrim(value float32) error {
 	if value > 0 {
-		trimCommand := "sim/flight_controls/pitch_trim_up"
-		c := append(cmnd, trimCommand...)
-		c = append(c, 0x00)
-		if _, err := h.conn49000.Write([]byte(c)); err != nil {
-			return err
-		}
-		return nil
+		return h.sendCommand("sim/flight_controls/pitch_trim_up")
 	}
-
-	trimCommand := "sim/flight_controls/pitch_trim_down"
-	c := append(cmnd, trimCommand...)
-	c = append(c, 0x00)
-	if _, err := h.conn49000.Write([]byte(c)); err != nil {
-		return err
-	}
-	return nil
+	return h.sendCommand("sim/flight_controls/pitch_trim_down")
 }
 
 func (h *XPlane12) FSAutoPilotOn() error {
-	return nil
+	return h.sendCommand("sim/autopilot/electric_master_on")
 }
 
 func (h *XPlane12) FSAutoPilotOff() error {
-	return nil
+	return h.sendCommand("sim/autopilot/electric_master_off")
+}
+
+func (h *XPlane12) FSSetAPHeadingHold(value float32) error {
+	if value > 0 {
+		return h.sendCommand("sim/autopilot/heading_hold")
+	}
+	return h.sendCommand("sim/autopilot/heading_hold")
 }
 
 func (h *XPlane12) FSAPHeadingHoldOn() error {
-
-	return nil
+	return h.FSSetAPHeadingHold(1)
 }
 
 func (h *XPlane12) FSAPHeadingHoldOff() error {
-	return nil
+	return h.FSSetAPHeadingHold(0)
+}
+
+func (h *XPlane12) FSSetAPAltitudeHold(value float32) error {
+	if value > 0 {
+		return h.sendCommand("sim/autopilot/altitude_hold")
+	}
+	return h.sendCommand("sim/autopilot/altitude_hold")
 }
 
 func (h *XPlane12) FSAPAltitudeHoldOn() error {
-	return nil
+	return h.FSSetAPAltitudeHold(1)
 }
 
 func (h *XPlane12) FSAPAltitudeHoldOff() error {
-	return nil
+	return h.FSSetAPAltitudeHold(0)
 }
 
 func (h *XPlane12) FSVerticalSpeedHoldOn() error {
-	return nil
+	return h.sendCommand("sim/autopilot/vertical_speed")
 }
 
 func (h *XPlane12) FSVerticalSpeedHoldOff() error {
-	return nil
+	return h.sendCommand("sim/autopilot/vertical_speed")
 }
 
 func (h *XPlane12) FSAPApproachHoldOn() error {
@@ -605,21 +628,17 @@ func (h *XPlane12) FSAPNavHoldOff() error {
 }
 
 func (h *XPlane12) FSFlightDirectorOn() error {
-
-	return nil
+	return h.sendCommand("sim/autopilot/fdir_on")
 }
 
 func (h *XPlane12) FSFlightDirectorOff() error {
-
-	return nil
+	return h.sendCommand("sim/autopilot/fdir_off")
 }
 
 func (h *XPlane12) FSVerticalSpeedInc() error {
-
-	return nil
+	return h.sendCommand("sim/autopilot/vertical_speed_up")
 }
 
 func (h *XPlane12) FSVerticalSpeedDec() error {
-
-	return nil
+	return h.sendCommand("sim/autopilot/vertical_speed_down")
 }
