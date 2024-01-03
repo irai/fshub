@@ -320,9 +320,21 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	}
 	engineEvents := []*simEvent{
 		{Name: "MIXTURE_SET", DefineID: fs.simConnect.NewEventID()},
+		{Name: "MIXTURE1_SET", DefineID: fs.simConnect.NewEventID()},
+		{Name: "MIXTURE2_SET", DefineID: fs.simConnect.NewEventID()},
+		{Name: "MIXTURE3_SET", DefineID: fs.simConnect.NewEventID()},
+		{Name: "MIXTURE4_SET", DefineID: fs.simConnect.NewEventID()},
 		{Name: "THROTTLE_SET", DefineID: fs.simConnect.NewEventID()}, // original event that accept negative value for reverse thrust
 		// {Name: "AXIS_THROTTLE_SET", DefineID: fs.simConnect.NewEventID()},     // not sure when to use this. it does not work with tbm930
+		{Name: "THROTTLE1_SET", DefineID: fs.simConnect.NewEventID()},
+		{Name: "THROTTLE2_SET", DefineID: fs.simConnect.NewEventID()},
+		{Name: "THROTTLE3_SET", DefineID: fs.simConnect.NewEventID()},
+		{Name: "THROTTLE4_SET", DefineID: fs.simConnect.NewEventID()},
 		{Name: "PROP_PITCH_SET", DefineID: fs.simConnect.NewEventID()},
+		{Name: "PROP_PITCH1_SET", DefineID: fs.simConnect.NewEventID()},
+		{Name: "PROP_PITCH2_SET", DefineID: fs.simConnect.NewEventID()},
+		{Name: "PROP_PITCH3_SET", DefineID: fs.simConnect.NewEventID()},
+		{Name: "PROP_PITCH4_SET", DefineID: fs.simConnect.NewEventID()},
 		{Name: "ANTI_ICE_ON", DefineID: fs.simConnect.NewEventID()},
 		{Name: "ANTI_ICE_OFF", DefineID: fs.simConnect.NewEventID()},
 		{Name: "ANTI_ICE_SET", DefineID: fs.simConnect.NewEventID()},

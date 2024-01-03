@@ -311,7 +311,18 @@ func (h *FS2020) FSAtcOff() error {
 }
 
 func (h *FS2020) FSSetThrotle(index uint32, percentage float32) error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+	switch index {
+	case 1:
+		return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE1_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+	case 2:
+		return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE2_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+	case 3:
+		return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE3_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+	case 4:
+		return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE4_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+	default:
+		return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+	}
 }
 
 func (h *FS2020) FSSetReverseTrust(index uint32, percentage float32) error {
@@ -322,11 +333,33 @@ func (h *FS2020) FSSetReverseTrust(index uint32, percentage float32) error {
 }
 
 func (h *FS2020) FSSetMixture(index uint32, percentage float32) error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+	switch index {
+	case 1:
+		return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE1_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+	case 2:
+		return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE2_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+	case 3:
+		return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE3_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+	case 4:
+		return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE4_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+	default:
+		return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+	}
 }
 
 func (h *FS2020) FSSetPropellerPitch(index uint32, percentage float32) error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+	switch index {
+	case 1:
+		return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH1_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+	case 2:
+		return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH2_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+	case 3:
+		return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH3_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+	case 4:
+		return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH4_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+	default:
+		return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+	}
 }
 
 func (h *FS2020) FSElevatorTrimUp() error {
