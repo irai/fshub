@@ -9,9 +9,9 @@ To install FS Hub, you can use `go get`:
 
 ```bash
 go get github.com/yourusername/fshub
-
-
 ```
+
+```golang
 import "github.com/yourusername/fshub"
 
 // Turn off the alternator
