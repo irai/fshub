@@ -5,17 +5,7 @@ type FS2020 struct {
 	handler *SimConnectHandler
 }
 
-const AXIS_RESOLUTION = 16384 // 14 bits
-
-func validateAxisValue(value int) int {
-	if value >= AXIS_RESOLUTION {
-		value = AXIS_RESOLUTION - 1
-	} else if value < 0 {
-		value = 0
-	}
-
-	return value
-}
+const ms2020AxisResolution = 16384 // 14 bits
 
 var _ FlightSimulatorInterface = &FS2020{}
 
@@ -143,14 +133,14 @@ func (h *FS2020) FSIncAltitude() error {
 
 func (h *FS2020) FSSetFlaps(pos float32) error {
 	if int(pos) <= h.handler.aircraft.NumberFlapPositions {
-		return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], uint32(int(pos)*AXIS_RESOLUTION/h.handler.aircraft.NumberFlapPositions))
+		return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], uint32(int(pos)*ms2020AxisResolution/h.handler.aircraft.NumberFlapPositions))
 	}
 	// if not a position then it is a percentage
-	return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], uint32(pos*AXIS_RESOLUTION/100))
+	return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], uint32(pos*ms2020AxisResolution/100))
 }
 
 func (h *FS2020) FSSetSpoilers(percentage float32) error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["SPOILERS_SET"], uint32(AXIS_RESOLUTION/100*percentage))
+	return h.handler.TransmitClientEvent(h.handler.simEvents["SPOILERS_SET"], uint32(ms2020AxisResolution/100*percentage))
 }
 
 func (h *FS2020) FSMagsOff() error {
@@ -317,52 +307,52 @@ func (h *FS2020) FSAtcOff() error {
 func (h *FS2020) FSSetThrotle(index uint32, percentage float32) error {
 	switch index {
 	case 1:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE1_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+		return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE1_SET"], uint32(ms2020AxisResolution*percentage/100))
 	case 2:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE2_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+		return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE2_SET"], uint32(ms2020AxisResolution*percentage/100))
 	case 3:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE3_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+		return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE3_SET"], uint32(ms2020AxisResolution*percentage/100))
 	case 4:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE4_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+		return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE4_SET"], uint32(ms2020AxisResolution*percentage/100))
 	default:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+		return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], uint32(ms2020AxisResolution*percentage/100))
 	}
 }
 
 func (h *FS2020) FSSetReverseTrust(index uint32, percentage float32) error {
 	// negative value sets reverse thrust
 	// tested with King Air 350i and TBM930
-	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], uint32(AXIS_RESOLUTION*percentage/100*-1))
+	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], uint32(ms2020AxisResolution*percentage/100*-1))
 
 }
 
 func (h *FS2020) FSSetMixture(index uint32, percentage float32) error {
 	switch index {
 	case 1:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE1_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+		return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE1_SET"], uint32(ms2020AxisResolution*percentage/100))
 	case 2:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE2_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+		return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE2_SET"], uint32(ms2020AxisResolution*percentage/100))
 	case 3:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE3_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+		return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE3_SET"], uint32(ms2020AxisResolution*percentage/100))
 	case 4:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE4_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+		return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE4_SET"], uint32(ms2020AxisResolution*percentage/100))
 	default:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+		return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE_SET"], uint32(ms2020AxisResolution*percentage/100))
 	}
 }
 
 func (h *FS2020) FSSetPropellerPitch(index uint32, percentage float32) error {
 	switch index {
 	case 1:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH1_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+		return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH1_SET"], uint32(ms2020AxisResolution*percentage/100))
 	case 2:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH2_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+		return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH2_SET"], uint32(ms2020AxisResolution*percentage/100))
 	case 3:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH3_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+		return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH3_SET"], uint32(ms2020AxisResolution*percentage/100))
 	case 4:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH4_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+		return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH4_SET"], uint32(ms2020AxisResolution*percentage/100))
 	default:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH_SET"], uint32(AXIS_RESOLUTION*percentage/100))
+		return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH_SET"], uint32(ms2020AxisResolution*percentage/100))
 	}
 }
 

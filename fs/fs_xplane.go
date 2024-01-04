@@ -262,11 +262,11 @@ func (h *XPlane12) FSSetHeadingBug() error {
 }
 
 func (h *XPlane12) FSIncHeadingBug() error {
-	return nil
+	return h.sendCommand("sim/autopilot/heading_up")
 }
 
 func (h *XPlane12) FSDecHeadingBug() error {
-	return nil
+	return h.sendCommand("sim/autopilot/heading_down")
 }
 
 func (h *XPlane12) FSDecAltitude() error {
@@ -566,16 +566,19 @@ func (h *XPlane12) FSSetElevatorTrim(value float32) error {
 }
 
 func (h *XPlane12) FSAutoPilotOn() error {
-	return h.sendCommand("sim/autopilot/electric_master_on")
+	// return h.sendCommand("sim/autopilot/electric_master_on")
+	return h.sendCommand("sim/autopilot/servos_on")
 }
 
 func (h *XPlane12) FSAutoPilotOff() error {
-	return h.sendCommand("sim/autopilot/electric_master_off")
+	return h.sendCommand("sim/autopilot/servos_off")
+	// return h.sendCommand("sim/autopilot/electric_master_off")
 }
 
 func (h *XPlane12) FSSetAPHeadingHold(value float32) error {
 	if value > 0 {
-		return h.sendCommand("sim/autopilot/heading_hold")
+		// return h.sendCommand("sim/autopilot/heading_hold")
+		return h.sendCommand("sim/autopilot/heading")
 	}
 	return h.sendCommand("sim/autopilot/heading_hold")
 }
