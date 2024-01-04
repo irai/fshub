@@ -1,27 +1,76 @@
 
-#
-ALlow panel builders to use their own panel, firmware. Essentially use any board you like.
-Board agnostic, choose any board you like as long as it can present itself as a serial USB port when connected to a PC
-Keep simple logic in the micro processor board - these are hard to debug and complex logic takes a long time to get right. 
-Keep the actual logic in the hub via high level go functions.
-Flight simulator agnostic - you can replace the flight simulator interface with your own implementation and all your panels will continue to work
+# FS Hub
 
-#
-Three parts
-.Panel Protocol - panels send events and receive variables. You can access the panel protocl via serial USB or TCP.
-.Simulator interface
-.Connector - configuration to connect Panels to Simulator events and variables
+FS Hub is a Go package that provides a set of functions for interacting with Flight Simulator. It includes functions for controlling various aspects of the simulator such as the alternator, heading bug, altitude, flaps, spoiler, and magnetos.
+
+## Installation
+
+To install FS Hub, you can use `go get`:
+
+```bash
+go get github.com/yourusername/fshub
 
 
-# configure PI 3 for serial panel
-## enable serial and disable console
 ```
-sudo raspi-config
- - Interfacing Options
-   Serial : disable login shell and enable serial
+import "github.com/yourusername/fshub"
 
-vi /boot/config.txt and add the following lines
-enable_uart=1
-dtoverlay=disable-bt
-sudo reboot
+// Turn off the alternator
+err := fshub.FSAlternatorOff()
+if err != nil {
+    log.Fatal(err)
+}
+
+// Set the heading bug to a specific value
+err = fshub.FSSetHeadingBug(90.0)
+if err != nil {
+    log.Fatal(err)
+}
+
+// Increase the heading bug by a specific value
+err = fshub.FSIncHeadingBug(10.0)
+if err != nil {
+    log.Fatal(err)
+}
+
+// Decrease the altitude
+err = fshub.FSDecAltitude()
+if err != nil {
+    log.Fatal(err)
+}
+
+// Increase the altitude
+err = fshub.FSIncAltitude()
+if err != nil {
+    log.Fatal(err)
+}
+
+// Set the flaps to a specific position
+err = fshub.FSSetFlaps(0.5)
+if err != nil {
+    log.Fatal(err)
+}
+
+// Set the spoiler to a specific value
+err = fshub.FSSetSpoiler(1.0)
+if err != nil {
+    log.Fatal(err)
+}
+
+// Turn off the magnetos
+err = fshub.FSMagsOff()
+if err != nil {
+    log.Fatal(err)
+}
+
+// Turn on the right magneto
+err = fshub.FSRightMagON()
+if err != nil {
+    log.Fatal(err)
+}
+
+// Turn on the left magneto
+err = fshub.FSLeftMagON()
+if err != nil {
+    log.Fatal(err)
+}
 ```
