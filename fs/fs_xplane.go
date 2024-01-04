@@ -21,6 +21,9 @@ type XPlane12 struct {
 	notification    *Notification
 	originLatitude  float64
 	originLongitude float64
+	ActiveRadio     string
+	com1Radio       Radio
+	com2Radio       Radio
 }
 
 var ErrInvalidPacket = fmt.Errorf("invalid packet")
@@ -104,6 +107,8 @@ func NewXplane12Handler() (h *XPlane12, err error) {
 	}
 
 	h.notification = NewNotification()
+	h.com1Radio.Name = "COM1"
+	h.com2Radio.Name = "COM2"
 	return h, nil
 }
 
@@ -139,7 +144,10 @@ func (h *XPlane12) GetAutopilot() Autopilot {
 	return Autopilot{}
 }
 func (h *XPlane12) GetRadio() Radio {
-	return Radio{}
+	if h.ActiveRadio == "COM1" {
+		return h.com1Radio
+	}
+	return h.com2Radio
 }
 
 func (h *XPlane12) RegisterNotification(id string, notification string, f func() error) error {
@@ -218,27 +226,47 @@ func (h *XPlane12) ListenAndServe() error {
 }
 
 func (h *XPlane12) FSCom1Com2Toggle() error {
+	if h.ActiveRadio == "COM1" {
+		h.ActiveRadio = "COM2"
+		return nil
+	}
+	h.ActiveRadio = "COM1"
 	return nil
 }
 
 func (h *XPlane12) FSComRadioSwap() error {
-	return h.sendCommand("sim/radios/com1_standy_flip")
+	if h.ActiveRadio == "COM1" {
+		return h.sendCommand("sim/radios/com1_standy_flip")
+	}
+	return h.sendCommand("sim/radios/com2_standy_flip")
 }
 
 func (h *XPlane12) FSComRadioWholeDec() error {
-	return h.sendCommand("sim/radios/stby_com1_coarse_down")
+	if h.ActiveRadio == "COM1" {
+		return h.sendCommand("sim/radios/stby_com1_coarse_down")
+	}
+	return h.sendCommand("sim/radios/stby_com2_coarse_down")
 }
 
 func (h *XPlane12) FSComRadioWholeInc() error {
-	return h.sendCommand("sim/radios/stby_com1_coarse_up")
+	if h.ActiveRadio == "COM1" {
+		return h.sendCommand("sim/radios/stby_com1_coarse_up")
+	}
+	return h.sendCommand("sim/radios/stby_com2_coarse_up")
 }
 
 func (h *XPlane12) FSComRadioFractDec() error {
-	return h.sendCommand("sim/radios/stby_com1_fine_down")
+	if h.ActiveRadio == "COM1" {
+		return h.sendCommand("sim/radios/stby_com1_fine_down")
+	}
+	return h.sendCommand("sim/radios/stby_com2_fine_down")
 }
 
 func (h *XPlane12) FSComRadioFractInc() error {
-	return h.sendCommand("sim/radios/stby_com1_fine_up")
+	if h.ActiveRadio == "COM1" {
+		return h.sendCommand("sim/radios/stby_com1_fine_up")
+	}
+	return h.sendCommand("sim/radios/stby_com2_fine_up")
 }
 
 func (h *XPlane12) FSMasterOn() error {
@@ -257,15 +285,14 @@ func (h *XPlane12) FSAlternatorOff() error {
 	return nil
 }
 
-func (h *XPlane12) FSSetHeadingBug() error {
+func (h *XPlane12) FSSetHeadingBug(value float32) error {
 	return nil
 }
 
-func (h *XPlane12) FSIncHeadingBug() error {
-	return h.sendCommand("sim/autopilot/heading_up")
-}
-
-func (h *XPlane12) FSDecHeadingBug() error {
+func (h *XPlane12) FSIncHeadingBug(value float32) error {
+	if value > 0 {
+		return h.sendCommand("sim/autopilot/heading_up")
+	}
 	return h.sendCommand("sim/autopilot/heading_down")
 }
 
@@ -565,83 +592,52 @@ func (h *XPlane12) FSSetElevatorTrim(value float32) error {
 	return h.sendCommand("sim/flight_controls/pitch_trim_down")
 }
 
-func (h *XPlane12) FSAutoPilotOn() error {
-	// return h.sendCommand("sim/autopilot/electric_master_on")
-	return h.sendCommand("sim/autopilot/servos_on")
-}
-
-func (h *XPlane12) FSAutoPilotOff() error {
-	return h.sendCommand("sim/autopilot/servos_off")
-	// return h.sendCommand("sim/autopilot/electric_master_off")
-}
-
-func (h *XPlane12) FSSetAPHeadingHold(value float32) error {
+func (h *XPlane12) FSAPSetMaster(value float32) error {
 	if value > 0 {
-		// return h.sendCommand("sim/autopilot/heading_hold")
+		return h.sendCommand("sim/autopilot/servos_on")
+	}
+	return h.sendCommand("sim/autopilot/servos_off")
+}
+
+func (h *XPlane12) FSAPSetHeadingHold(value float32) error {
+	if value > 0 {
 		return h.sendCommand("sim/autopilot/heading")
 	}
 	return h.sendCommand("sim/autopilot/heading_hold")
 }
 
-func (h *XPlane12) FSAPHeadingHoldOn() error {
-	return h.FSSetAPHeadingHold(1)
-}
-
-func (h *XPlane12) FSAPHeadingHoldOff() error {
-	return h.FSSetAPHeadingHold(0)
-}
-
-func (h *XPlane12) FSSetAPAltitudeHold(value float32) error {
+func (h *XPlane12) FSAPSetAltitudeHold(value float32) error {
 	if value > 0 {
 		return h.sendCommand("sim/autopilot/altitude_hold")
 	}
 	return h.sendCommand("sim/autopilot/altitude_hold")
 }
 
-func (h *XPlane12) FSAPAltitudeHoldOn() error {
-	return h.FSSetAPAltitudeHold(1)
-}
-
-func (h *XPlane12) FSAPAltitudeHoldOff() error {
-	return h.FSSetAPAltitudeHold(0)
-}
-
-func (h *XPlane12) FSVerticalSpeedHoldOn() error {
+func (h *XPlane12) FSAPSetVerticalSpeedHold(value float32) error {
+	if value > 0 {
+		return h.sendCommand("sim/autopilot/vertical_speed")
+	}
 	return h.sendCommand("sim/autopilot/vertical_speed")
 }
 
-func (h *XPlane12) FSVerticalSpeedHoldOff() error {
-	return h.sendCommand("sim/autopilot/vertical_speed")
-}
-
-func (h *XPlane12) FSAPApproachHoldOn() error {
+func (h *XPlane12) FSAPSetApproachHold(value float32) error {
 	return nil
 }
 
-func (h *XPlane12) FSAPApproachHoldOff() error {
+func (h *XPlane12) FSAPSetNavHold(value float32) error {
 	return nil
 }
 
-func (h *XPlane12) FSAPNavHoldOn() error {
-	return nil
-}
-
-func (h *XPlane12) FSAPNavHoldOff() error {
-	return nil
-}
-
-func (h *XPlane12) FSFlightDirectorOn() error {
-	return h.sendCommand("sim/autopilot/fdir_on")
-}
-
-func (h *XPlane12) FSFlightDirectorOff() error {
+func (h *XPlane12) FSAPSetFlightDirector(value float32) error {
+	if value > 0 {
+		return h.sendCommand("sim/autopilot/fdir_on")
+	}
 	return h.sendCommand("sim/autopilot/fdir_off")
 }
 
-func (h *XPlane12) FSVerticalSpeedInc() error {
-	return h.sendCommand("sim/autopilot/vertical_speed_up")
-}
-
-func (h *XPlane12) FSVerticalSpeedDec() error {
+func (h *XPlane12) FSAPIncVerticalSpeed(value float32) error {
+	if value > 0 {
+		return h.sendCommand("sim/autopilot/vertical_speed_up")
+	}
 	return h.sendCommand("sim/autopilot/vertical_speed_down")
 }

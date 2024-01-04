@@ -170,7 +170,7 @@ var radioVars = []*simVar{
 }
 
 type Radio struct {
-	ActiveCom       string
+	Name            string
 	Com1ActiveFreq  string
 	Com1StandbyFreq string
 	Com2ActiveFreq  string
@@ -685,7 +685,7 @@ func (s *SimConnectHandler) GetNextDispatch() error {
 			// s.aircraftRadio.Com2ActiveFreq = bcd16ToString(data.Com2ActiveFreq[:])
 			// s.aircraftRadio.Com2StandbyFreq = bcd16ToString(data.Com2StandbyFreq[:])
 			s.aircraftRadio = data
-			s.aircraftRadio.ActiveCom = s.ActiveRadio.Name
+			s.aircraftRadio.Name = s.ActiveRadio.Name
 
 			// n := 0
 			// s.aircraftRadio.Com1ActiveFreqId = cstringToString(data.ActiveFreqId[n:])

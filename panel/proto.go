@@ -69,7 +69,7 @@ func (pnl *Panel) ToMsgRadio(ap fs.Radio) []string {
 		ap.Com1StandbyFreq,
 		ap.Com2ActiveFreq,
 		ap.Com2StandbyFreq,
-		ap.ActiveCom,
+		ap.Name,
 	}
 	return msg
 }

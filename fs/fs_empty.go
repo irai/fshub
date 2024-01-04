@@ -107,15 +107,11 @@ func (h *FSEmpty) FSAlternatorOff() error {
 	return nil
 }
 
-func (h *FSEmpty) FSSetHeadingBug() error {
+func (h *FSEmpty) FSSetHeadingBug(value float32) error {
 	return nil
 }
 
-func (h *FSEmpty) FSIncHeadingBug() error {
-	return nil
-}
-
-func (h *FSEmpty) FSDecHeadingBug() error {
+func (h *FSEmpty) FSIncHeadingBug(value float32) error {
 	return nil
 }
 
@@ -295,71 +291,36 @@ func (h *FSEmpty) FSSetElevatorTrim(value float32) error {
 	return nil
 }
 
-func (h *FSEmpty) FSAutoPilotOn() error {
+func (h *FSEmpty) FSAPSetMaster(value float32) error {
 	return nil
 }
 
-func (h *FSEmpty) FSAutoPilotOff() error {
-	return nil
-}
-
-func (h *FSEmpty) FSAPHeadingHoldOn() error {
+func (h *FSEmpty) FSAPSetHeadingHold(value float32) error {
 
 	return nil
 }
 
-func (h *FSEmpty) FSAPHeadingHoldOff() error {
+func (h *FSEmpty) FSAPSetAltitudeHold(value float32) error {
 	return nil
 }
 
-func (h *FSEmpty) FSAPAltitudeHoldOn() error {
+func (h *FSEmpty) FSAPSetVerticalSpeedHold(value float32) error {
 	return nil
 }
 
-func (h *FSEmpty) FSAPAltitudeHoldOff() error {
+func (h *FSEmpty) FSAPSetApproachHold(value float32) error {
 	return nil
 }
 
-func (h *FSEmpty) FSVerticalSpeedHoldOn() error {
+func (h *FSEmpty) FSAPSetNavHold(value float32) error {
 	return nil
 }
 
-func (h *FSEmpty) FSVerticalSpeedHoldOff() error {
-	return nil
-}
-
-func (h *FSEmpty) FSAPApproachHoldOn() error {
-	return nil
-}
-
-func (h *FSEmpty) FSAPApproachHoldOff() error {
-	return nil
-}
-
-func (h *FSEmpty) FSAPNavHoldOn() error {
-	return nil
-}
-
-func (h *FSEmpty) FSAPNavHoldOff() error {
-	return nil
-}
-
-func (h *FSEmpty) FSFlightDirectorOn() error {
+func (h *FSEmpty) FSAPSetFlightDirector(value float32) error {
 
 	return nil
 }
 
-func (h *FSEmpty) FSFlightDirectorOff() error {
-
-	return nil
-}
-
-func (h *FSEmpty) FSVerticalSpeedInc() error {
-
-	return nil
-}
-
-func (h *FSEmpty) FSVerticalSpeedDec() error {
-
+func (h *FSEmpty) FSAPIncVerticalSpeed(value float32) error {
 	return nil
 }

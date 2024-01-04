@@ -131,29 +131,19 @@ type RadioSystem interface {
 }
 
 type InstrumentSystem interface {
-	FSSetHeadingBug() error
-	FSIncHeadingBug() error
-	FSDecHeadingBug() error
+	FSSetHeadingBug(value float32) error
+	FSIncHeadingBug(value float32) error
 }
 
 type AutopilotSystem interface {
-	FSAutoPilotOn() error
-	FSAutoPilotOff() error
-	FSAPHeadingHoldOn() error
-	FSAPHeadingHoldOff() error
-	FSAPAltitudeHoldOn() error
-	FSAPAltitudeHoldOff() error
-
-	FSAPNavHoldOn() error
-	FSAPNavHoldOff() error
-	FSAPApproachHoldOn() error
-	FSAPApproachHoldOff() error
-	FSFlightDirectorOn() error
-	FSFlightDirectorOff() error
-	FSVerticalSpeedHoldOn() error
-	FSVerticalSpeedHoldOff() error
-	FSVerticalSpeedInc() error
-	FSVerticalSpeedDec() error
+	FSAPSetMaster(value float32) error
+	FSAPSetHeadingHold(value float32) error
+	FSAPSetAltitudeHold(value float32) error
+	FSAPSetNavHold(value float32) error
+	FSAPSetApproachHold(value float32) error
+	FSAPSetVerticalSpeedHold(value float32) error
+	FSAPSetFlightDirector(value float32) error
+	FSAPIncVerticalSpeed(value float32) error
 }
 
 type FlightControlSystem interface {
@@ -253,19 +243,14 @@ func FSAlternatorOff() error {
 	return handler.FSAlternatorOff()
 }
 
-func FSSetHeadingBug() error {
-	slog.Info("FSSetHeadingBug called")
-	return handler.FSSetHeadingBug()
+func FSSetHeadingBug(value float32) error {
+	slog.Info("FSSetHeadingBug called", slog.Float64("value", float64(value)))
+	return handler.FSSetHeadingBug(value)
 }
 
-func FSIncHeadingBug() error {
-	slog.Info("FSIncHeadingBug new called")
-	return handler.FSIncHeadingBug()
-}
-
-func FSDecHeadingBug() error {
-	slog.Info("FSDecHeadingBug new called")
-	return handler.FSDecHeadingBug()
+func FSIncHeadingBug(value float32) error {
+	slog.Info("FSIncHeadingBug new called", slog.Float64("value", float64(value)))
+	return handler.FSIncHeadingBug(value)
 }
 
 func FSDecAltitude() error {
@@ -474,77 +459,40 @@ func FSSetElevatorTrim(value float32) error {
 	return handler.FSSetElevatorTrim(value)
 }
 
-func FSAutoPilotOn() error {
-	slog.Info("FSAutoPilotToggle called")
-	return handler.FSAutoPilotOn()
+func FSAPSet(value float32) error {
+	slog.Info("FSAutoPilot set called", slog.Float64("value", float64(value)))
+	return handler.FSAPSetMaster(value)
 }
 
-func FSAutoPilotOff() error {
-	slog.Info("FSAutoPilotOff called")
-	return handler.FSAutoPilotOff()
+func FSAPSetHeadingHold(value float32) error {
+	slog.Info("FSAPHeadingHoldToggle called", slog.Float64("value", float64(value)))
+	return handler.FSAPSetHeadingHold(value)
 }
 
-func FSAPHeadingHoldOn() error {
-	slog.Info("FSAPHeadingHoldToggle called")
-	return handler.FSAPHeadingHoldOn()
+func FSAPSetAltitudeHold(value float32) error {
+	slog.Info("FSAPAltitudeHoldToggle called", slog.Float64("value", float64(value)))
+	return handler.FSAPSetAltitudeHold(value)
 }
 
-func FSAPHeadingHoldOff() error {
-	slog.Info("FSAPHeadingHoldToggle called")
-	return handler.FSAPHeadingHoldOff()
+func FSAPSetVerticalSpeedHold(value float32) error {
+	slog.Info("FSVerticalSpeedHoldOn called", slog.Float64("value", float64(value)))
+	return handler.FSAPSetVerticalSpeedHold(value)
+}
+func FSAPSetApproachHold(value float32) error {
+	slog.Info("FSAPApproachHoldOff called", slog.Float64("value", float64(value)))
+	return handler.FSAPSetApproachHold(value)
+}
+func FSAPSetNavHold(value float32) error {
+	slog.Info("FSAPNavHoldOn called", slog.Float64("value", float64(value)))
+	return handler.FSAPSetNavHold(value)
 }
 
-func FSAPAltitudeHoldOn() error {
-	slog.Info("FSAPAltitudeHoldToggle called")
-	return handler.FSAPAltitudeHoldOn()
+func FSAPSetFlightDirector(value float32) error {
+	slog.Info("FSFlightDirectorOn called", slog.Float64("value", float64(value)))
+	return handler.FSAPSetFlightDirector(value)
 }
 
-func FSAPAltitudeHoldOff() error {
-	slog.Info("FSAPAltitudeHoldToggle called")
-	return handler.FSAPAltitudeHoldOff()
-}
-
-func FSVerticalSpeedHoldOn() error {
-	slog.Info("FSVerticalSpeedHoldOn called")
-	return handler.FSVerticalSpeedHoldOn()
-}
-func FSVerticalSpeedHoldOff() error {
-	slog.Info("FSVerticalSpeedHoldOff called")
-	return handler.FSVerticalSpeedHoldOff()
-}
-func FSAPApproachHoldOn() error {
-	slog.Info("FSAPApproachHoldOff called")
-	return handler.FSAPApproachHoldOn()
-}
-func FSAPApproachHoldOff() error {
-	slog.Info("FSAPApproachHoldOff called")
-	return handler.FSAPApproachHoldOff()
-}
-func FSAPNavHoldOn() error {
-	slog.Info("FSAPNavHoldOn called")
-	return handler.FSAPNavHoldOn()
-}
-func FSAPNavHoldOff() error {
-	slog.Info("FSAPNavHoldOff called")
-	return handler.FSAPNavHoldOff()
-}
-
-func FSFlightDirectorOn() error {
-	slog.Info("FSFlightDirectorOn called")
-	return handler.FSFlightDirectorOn()
-}
-
-func FSFlightDirectorOff() error {
-	slog.Info("FSFlightDirectorOff called")
-	return handler.FSFlightDirectorOff()
-}
-
-func FSVerticalSpeedInc() error {
-	slog.Info("FSVerticalSpeedInc called")
-	return handler.FSVerticalSpeedInc()
-}
-
-func FSVerticalSpeedDec() error {
-	slog.Info("FSVerticalSpeedDec called")
-	return handler.FSVerticalSpeedDec()
+func FSAPIncVerticalSpeed(value float32) error {
+	slog.Info("FSVerticalSpeedInc called", slog.Float64("value", float64(value)))
+	return handler.FSAPIncVerticalSpeed(value)
 }

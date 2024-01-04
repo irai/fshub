@@ -42,25 +42,25 @@ var G1000Panel panel.Mapping = panel.Mapping{
 	Name: "G1000Panel",
 	Switches: []panel.Switch{
 		{Pin: 1, Name: "com 1/2 toggle", Value: 0, On: fs.FSCom1Com2Toggle, Off: fs.NoAction},
-		{Pin: 11, Name: "heading bug", Value: 0, On: fs.FSSetHeadingBug, Off: fs.FSSetHeadingBug},
+		{Pin: 11, Name: "heading bug", Value: 0, On: panel.ActionValue(fs.FSSetHeadingBug, 0), Off: panel.ActionValue(fs.FSSetHeadingBug, 0)},
 		{Pin: 26, Name: "com swap", Value: 0, On: fs.FSComRadioSwap, Off: fs.NoAction},
-		{Pin: 40, Name: "auto pilot on/off", Value: 0, On: fs.FSAutoPilotOn, Off: fs.NoAction},
-		{Pin: 41, Name: "ap heading hold toggle", Value: 0, On: fs.FSAPHeadingHoldOn, Off: fs.NoAction},
-		{Pin: 42, Name: "com swap", Value: 0, On: fs.FSAPNavHoldOn, Off: fs.NoAction},
-		{Pin: 43, Name: "com swap", Value: 0, On: fs.FSAPApproachHoldOn, Off: fs.NoAction},
-		{Pin: 44, Name: "vertical speed", Value: 0, On: fs.FSVerticalSpeedHoldOn, Off: fs.NoAction},
+		{Pin: 40, Name: "auto pilot on/off", Value: 0, On: panel.ActionValue(fs.FSAPSet, 1), Off: fs.NoAction},
+		{Pin: 41, Name: "ap heading hold toggle", Value: 0, On: panel.ActionValue(fs.FSAPSetHeadingHold, 1), Off: fs.NoAction},
+		{Pin: 21, Name: "ap altitude hold toggle", Value: 0, On: panel.ActionValue(fs.FSAPSetAltitudeHold, 1), Off: fs.NoAction},
+		{Pin: 42, Name: "com swap", Value: 0, On: panel.ActionValue(fs.FSAPSetNavHold, 1), Off: fs.NoAction},
+		{Pin: 43, Name: "com swap", Value: 0, On: panel.ActionValue(fs.FSAPSetApproachHold, 1), Off: fs.NoAction},
+		{Pin: 44, Name: "vertical speed", Value: 0, On: panel.ActionValue(fs.FSAPSetVerticalSpeedHold, 1), Off: fs.NoAction},
 		{Pin: 45, Name: "com swap", Value: 0, On: fs.FSComRadioSwap, Off: fs.NoAction},
-		{Pin: 20, Name: "flight director", Value: 0, On: fs.FSFlightDirectorOn, Off: fs.NoAction},
-		{Pin: 21, Name: "ap altitude hold toggle", Value: 0, On: fs.FSAPAltitudeHoldOn, Off: fs.NoAction},
+		{Pin: 20, Name: "flight director", Value: 0, On: panel.ActionValue(fs.FSAPSetFlightDirector, 1), Off: fs.NoAction},
 		{Pin: 22, Name: "com swap", Value: 0, On: fs.FSComRadioSwap, Off: fs.NoAction},
 		{Pin: 23, Name: "com swap", Value: 0, On: fs.FSComRadioSwap, Off: fs.NoAction},
-		{Pin: 24, Name: "com swap", Value: 0, On: fs.FSVerticalSpeedInc, Off: fs.NoAction},
-		{Pin: 25, Name: "com swap", Value: 0, On: fs.FSVerticalSpeedDec, Off: fs.NoAction},
+		{Pin: 24, Name: "vertical speed in", Value: 0, On: panel.ActionValue(fs.FSAPIncVerticalSpeed, 1), Off: fs.NoAction},
+		{Pin: 25, Name: "vertical speed dec", Value: 0, On: panel.ActionValue(fs.FSAPIncVerticalSpeed, -1), Off: fs.NoAction},
 	},
 	Rotaries: []panel.Rotary{
 		{Pin: 7, Name: "com radio fraction increment", Value: 0, Increment: fs.FSComRadioFractInc, Decrement: fs.FSComRadioFractDec},
 		{Pin: 27, Name: "com radio whole increment", Value: 0, Increment: fs.FSComRadioWholeInc, Decrement: fs.FSComRadioWholeDec},
-		{Pin: 9, Name: "heading bug", Value: 0, Increment: fs.FSIncHeadingBug, Decrement: fs.FSDecHeadingBug},
+		{Pin: 9, Name: "heading bug", Value: 0, Increment: panel.ActionValue(fs.FSIncHeadingBug, 1), Decrement: panel.ActionValue(fs.FSIncHeadingBug, -1)},
 		{Pin: 12, Name: "increase altitude", Value: 0, Increment: fs.FSIncAltitude, Decrement: fs.FSDecAltitude},
 		{Pin: 14, Name: "increase altitude", Value: 0, Increment: fs.NoAction, Decrement: fs.NoAction},
 	},
@@ -312,6 +312,11 @@ func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 				case "set_n":
 					if err := m.ProcessSetActionN(msg); err != nil {
 						slog.Error("error processing set action_n", "error", err, "msg", msg)
+					}
+
+				case "inc":
+					if err := m.ProcessIncAction(msg); err != nil {
+						slog.Error("error processing inc action", "error", err, "msg", msg)
 					}
 
 				case "panel":

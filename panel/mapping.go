@@ -162,6 +162,30 @@ func (h *Mapping) ProcessSetAction(msg []string) error {
 	return fmt.Errorf("%w %s", ErrActionNotMapped, msg[2])
 }
 
+// ProcessIncAction processes an inc msg.
+// msg[0] = "inc"
+// msg[1] = control id - uniquely identify the panel control (can be used for remapping an action)
+// msg[2] = flight simulator action
+// msg[3] = value
+// msg[4] = checksum
+func (h *Mapping) ProcessIncAction(msg []string) error {
+	if len(msg) != 5 || strings.ToLower(msg[0]) != "inc" {
+		return ErrMsgInvalid
+	}
+
+	action := strings.ToUpper(msg[2])
+	value, err := strconv.ParseFloat(msg[3], 32)
+	if err != nil {
+		return err
+	}
+	for i := 0; i < len(ActionsInc); i++ {
+		if action == ActionsInc[i].Name {
+			return Actions[i].Set(float32(value))
+		}
+	}
+	return fmt.Errorf("%w %s", ErrActionNotMapped, msg[2])
+}
+
 // ProcessSetAction processes a set msg. All set messages contain at least 3 fields
 // msg[0] = "set_n"
 // msg[1] = control id - uniquely identify the panel control (can be used for remapping an action)
@@ -203,25 +227,40 @@ type SetAction struct {
 	Set  func(float32) error
 }
 
+// Actions is a list of all actions that can be set
 var Actions = []SetAction{
+	{Name: "HEADING_BUG", Set: fs.FSSetHeadingBug},
 	{Name: "FLAPS", Set: fs.FSSetFlaps},
 	{Name: "SPOILERS", Set: fs.FSSetSpoiler},
 	{Name: "PARK_BRAKE", Set: fs.FSSetParkBrake},
 	{Name: "PITOT_HEAT", Set: fs.FSSetPitotHeat},
+	{Name: "AP_ON_OFF", Set: fs.FSAPSet},
+	{Name: "AP_HEADING_HOLD", Set: fs.FSAPSetHeadingHold},
+	{Name: "AP_ALTITUDE_HOLD", Set: fs.FSAPSetAltitudeHold},
+	{Name: "AP_VERTICAL_SPEED_HOLD", Set: fs.FSAPSetVerticalSpeedHold},
+	{Name: "AP_NAV_HOLD", Set: fs.FSAPSetNavHold},
+	{Name: "AP_FLIGHT_DIR_HOLD", Set: fs.FSAPSetFlightDirector},
+}
+
+// ActionsInc is a list of all actions that can be incremented
+var ActionsInc = []SetAction{
+	{Name: "HEADING_BUG", Set: fs.FSIncHeadingBug},
 	{Name: "ELEVATOR_TRIM", Set: fs.FSSetElevatorTrim},
+	{Name: "AP_VERTICAL_SPEED", Set: fs.FSAPIncVerticalSpeed},
 }
 
-type SetActionN struct {
-	Name string
-	SetN func(uint32, float32) error
-}
-
+// ActionsN is a list of all actions that can be set with an index
 var ActionsN = []SetActionN{
 	{Name: "THROTTLE", SetN: fs.FSSetThrottle},
 	{Name: "MIXTURE", SetN: fs.FSSetMixture},
 	{Name: "PROPELLER_PITCH", SetN: fs.FSSetPropellerPitch},
 	{Name: "REVERSE_THRUST", SetN: fs.FSSetReverseTrust},
 	{Name: "FUEL_PUMP", SetN: fs.FSSetFuelPump},
+}
+
+type SetActionN struct {
+	Name string
+	SetN func(uint32, float32) error
 }
 
 func DummyAction(value float32) error {

@@ -111,15 +111,14 @@ func (h *FS2020) FSAlternatorOff() error {
 	return nil
 }
 
-func (h *FS2020) FSSetHeadingBug() error {
+func (h *FS2020) FSSetHeadingBug(value float32) error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_SET"], uint32(h.handler.coreInstruments.HeadingIndicator))
 }
 
-func (h *FS2020) FSIncHeadingBug() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_INC"], 1)
-}
-
-func (h *FS2020) FSDecHeadingBug() error {
+func (h *FS2020) FSIncHeadingBug(value float32) error {
+	if value > 0 {
+		return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_INC"], 1)
+	}
 	return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_DEC"], 1)
 }
 
@@ -363,71 +362,44 @@ func (h *FS2020) FSSetElevatorTrim(value float32) error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["ELEV_TRIM_DN"], 1)
 }
 
-func (h *FS2020) FSAutoPilotOn() error {
+func (h *FS2020) FSAPSetMaster(value float32) error {
 	if h.handler.aircraftAutopilot.Master {
-		return h.FSAutoPilotOff()
+		return h.handler.TransmitClientEvent(h.handler.simEvents["AP_MASTER"], 0)
 	}
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_MASTER"], 0)
 }
-func (h *FS2020) FSAutoPilotOff() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_MASTER"], 0)
-}
 
-func (h *FS2020) FSAPHeadingHoldOn() error {
+func (h *FS2020) FSAPSetHeadingHold(value float32) error {
 	if h.handler.aircraftAutopilot.HeadingHold {
-		return h.FSAPHeadingHoldOff()
+		return h.handler.TransmitClientEvent(h.handler.simEvents["AP_HDG_HOLD"], 0)
 	}
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_HDG_HOLD"], 0)
 }
 
-func (h *FS2020) FSAPHeadingHoldOff() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_HDG_HOLD"], 0)
-}
-
-func (h *FS2020) FSAPAltitudeHoldOn() error {
+func (h *FS2020) FSAPSetAltitudeHold(value float32) error {
 	if h.handler.aircraftAutopilot.AltitudeHold {
-		return h.FSAPAltitudeHoldOff()
+		return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_HOLD"], 0)
 	}
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_HOLD"], 0)
 }
 
-func (h *FS2020) FSAPAltitudeHoldOff() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_HOLD"], 0)
-}
-
-func (h *FS2020) FSVerticalSpeedHoldOn() error {
+func (h *FS2020) FSAPSetVerticalSpeedHold(value float32) error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_VS_HOLD"], 0)
 }
-func (h *FS2020) FSVerticalSpeedHoldOff() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_VS_HOLD"], 0)
-}
-func (h *FS2020) FSAPApproachHoldOn() error {
+func (h *FS2020) FSAPSetApproachHold(value float32) error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_APR_HOLD"], 0)
 }
-func (h *FS2020) FSAPApproachHoldOff() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_APR_HOLD"], 0)
-}
-func (h *FS2020) FSAPNavHoldOn() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_NAV1_HOLD"], 0)
-}
-func (h *FS2020) FSAPNavHoldOff() error {
+func (h *FS2020) FSAPSetNavHold(value float32) error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_NAV1_HOLD"], 0)
 }
 
-func (h *FS2020) FSFlightDirectorOn() error {
+func (h *FS2020) FSAPSetFlightDirector(value float32) error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["TOGGLE_FLIGHT_DIRECTOR"], 0)
 }
 
-func (h *FS2020) FSFlightDirectorOff() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["TOGGLE_FLIGHT_DIRECTOR"], 0)
-}
-
-// FSVerticalSpeedInc() error
-func (h *FS2020) FSVerticalSpeedInc() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_VS_VAR_INC"], 0)
-}
-
-// FSVerticalSpeedDec() error
-func (h *FS2020) FSVerticalSpeedDec() error {
+func (h *FS2020) FSAPIncVerticalSpeed(value float32) error {
+	if value > 0 {
+		return h.handler.TransmitClientEvent(h.handler.simEvents["AP_VS_VAR_INC"], 0)
+	}
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_VS_VAR_DEC"], 0)
 }
