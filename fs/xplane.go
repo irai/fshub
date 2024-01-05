@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"net"
+	"os"
 	"strconv"
 )
 
@@ -16,6 +17,52 @@ import (
 var xplaneCMND = []byte{'C', 'M', 'N', 'D', 0x00}
 var xplaneRREF = []byte{'R', 'R', 'E', 'F', 0x00}
 var xplaneDATA = []byte{'D', 'A', 'T', 'A', 0x00}
+
+type dataRef struct {
+	id   int32
+	freq int32
+	name string
+}
+
+func lookupHostIPAddress() (net.IP, error) {
+	host, err := os.Hostname()
+	if err != nil {
+		return nil, err
+	}
+
+	addresses, err := net.LookupIP(host)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, addr := range addresses {
+		if addr.To4() != nil {
+			return addr, nil
+		}
+	}
+	return nil, fmt.Errorf("no IP addresses found for host %s", host)
+}
+
+func (h *XPlane12) sendCMND(command string) error {
+	b := append(xplaneCMND, command...)
+	b = append(b, 0x00)
+	if _, err := h.conn.WriteTo(b, &udp49000BroadcastAddr); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (h *XPlane12) sendRREF(freq int32, id int32, dataref string) error {
+	b := make([]byte, 5+4+4+400)
+	copy(b[:5], xplaneRREF)
+	binary.LittleEndian.PutUint32(b[5:9], uint32(freq))
+	binary.LittleEndian.PutUint32(b[9:13], uint32(id))
+	copy(b[13:], dataref)
+	if _, err := h.conn.WriteTo(b, &udp49000BroadcastAddr); err != nil {
+		return err
+	}
+	return nil
+}
 
 type xplaneUDPPacket []byte
 

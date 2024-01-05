@@ -7,29 +7,22 @@ import (
 	"log/slog"
 	"math"
 	"net"
-	"os"
 	"sync/atomic"
 )
 
 // XPlane12 implements the FlightSimulatorInterface for Xplane 12.
 // All available commands are listed in the <installation_dir>\Resources\plugins\Commands.txt
 type XPlane12 struct {
-	hostAddr         net.UDPAddr
-	conn             *net.UDPConn //
-	conn49707        net.Conn     //
-	aircraft         AircraftDefinition
-	coreInstruments  CoreInstruments
-	flight           Flight
-	notification     *Notification
-	ActiveRadio      string
-	com1Radio        Radio
-	com2Radio        Radio
-	aircraftDataRefs []dataRef
-}
-type dataRef struct {
-	id   int32
-	freq int32
-	name string
+	hostAddr        net.UDPAddr
+	conn            *net.UDPConn //
+	conn49707       net.Conn     //
+	aircraft        AircraftDefinition
+	coreInstruments CoreInstruments
+	flight          Flight
+	notification    *Notification
+	ActiveRadio     string
+	com1Radio       Radio
+	com2Radio       Radio
 }
 
 var ErrInvalidPacket = fmt.Errorf("invalid packet")
@@ -38,46 +31,6 @@ var ErrInvalidPacketLen = fmt.Errorf("invalid packet len")
 var _ FlightSimulatorInterface = &XPlane12{}
 
 const localUDPPort = 49002
-
-func lookupHostIPAddress() (net.IP, error) {
-	host, err := os.Hostname()
-	if err != nil {
-		return nil, err
-	}
-
-	addresses, err := net.LookupIP(host)
-	if err != nil {
-		return nil, err
-	}
-
-	for _, addr := range addresses {
-		if addr.To4() != nil {
-			return addr, nil
-		}
-	}
-	return nil, fmt.Errorf("no IP addresses found for host %s", host)
-}
-
-func (h *XPlane12) sendCMND(command string) error {
-	b := append(xplaneCMND, command...)
-	b = append(b, 0x00)
-	if _, err := h.conn.WriteTo(b, &udp49000BroadcastAddr); err != nil {
-		return err
-	}
-	return nil
-}
-
-func (h *XPlane12) sendRREF(freq int32, id int32, dataref string) error {
-	b := make([]byte, 5+4+4+400)
-	copy(b[:5], xplaneRREF)
-	binary.LittleEndian.PutUint32(b[5:9], uint32(freq))
-	binary.LittleEndian.PutUint32(b[9:13], uint32(id))
-	copy(b[13:], dataref)
-	if _, err := h.conn.WriteTo(b, &udp49000BroadcastAddr); err != nil {
-		return err
-	}
-	return nil
-}
 
 var udp49000BroadcastAddr = net.UDPAddr{IP: net.IPv4(255, 255, 255, 255), Port: 49000}
 var udp49002BroadcastAddr = net.UDPAddr{IP: net.IPv4(255, 255, 255, 255), Port: 49002}
