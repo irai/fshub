@@ -13,7 +13,9 @@ import (
 // useful to enable "live" tracking of flight simulator flights using EFBs such as Avplan.
 // see: https://xppython3.readthedocs.io/en/latest/development/udp/index.html
 
-var cmdDATA = []byte{'D', 'A', 'T', 'A', 0x00}
+var xplaneCMND = []byte{'C', 'M', 'N', 'D', 0x00}
+var xplaneRREF = []byte{'R', 'R', 'E', 'F', 0x00}
+var xplaneDATA = []byte{'D', 'A', 'T', 'A', 0x00}
 
 type xplaneUDPPacket []byte
 
@@ -182,7 +184,7 @@ func (t *XPlane12) SendRPOSResponse(latitude, longitude, elevationMSL float64, e
 		RollDegrees:   airspeed,
 	}
 	packet := createRPOSPacket(msg)
-	_, err := t.conn49000.Write(packet)
+	_, err := t.conn.WriteTo(packet, &udp49002BroadcastAddr)
 	if err != nil {
 		return err
 	}
@@ -234,9 +236,8 @@ func decodeXplaneDataPacket(data []byte) map[string]float32 {
 }
 
 func createDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL, originLatitude, originLongitude float32) []byte {
-	packet := newXPlaneUDPPacket(cmdDATA, cmdDataPacketLen)
-	// packet := make([]byte, 41)
-	// copy(packet[:4], []byte("DATA"))
+	packet := newXPlaneUDPPacket(xplaneDATA, 5+cmdDataPacketLen)
+	copy(packet[:4], []byte("DATA"))
 	// packet[4] = 0x2a                                 // packet marker
 	p := cmdDataPacket(packet.Data())
 	p.SetType(20)                   // packet type - index in Xplane
@@ -270,7 +271,7 @@ func createDataPacket17(pitch, roll, headingTrue, headingMag float32) []byte {
 // latitude, longitude, altitude MSL and altitude AGL.
 func (t *XPlane12) SendDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL, originLatitude, originLongitude float32) error {
 	msg := createDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL, originLatitude, originLongitude)
-	_, err := t.conn49002.Write(msg)
+	_, err := t.conn.Write(msg)
 	if err != nil {
 		return err
 	}
@@ -282,7 +283,7 @@ func (t *XPlane12) SendDataPacket20(latitude, longitude, altitudeMSL, altitudeAG
 // pitch, roll, heading true and heading mag.
 func (t *XPlane12) SendDataPacket17(pitch, roll, heading, heading2 float32) error {
 	msg := createDataPacket17(pitch, roll, heading, heading2)
-	_, err := t.conn49002.Write(msg)
+	_, err := t.conn.Write(msg)
 	if err != nil {
 		return err
 	}
@@ -307,7 +308,7 @@ func createXGPSPacket(latitude, longitude, ias, altitudeMSL float64) []byte {
 func (t *XPlane12) SendXGPS(latitude, longitude, ias, altitudeMSL float64) error {
 	// msg := fmt.Sprintf("XGPS2,%.4f,%.4f,%.1f,%.1f,%.1f", float32(longitude), float32(latitude), float32(ias), float32(altitudeMSL), 0.0)
 	msg := createXGPSPacket(latitude, longitude, ias, altitudeMSL)
-	_, err := t.conn49002.Write([]byte(msg))
+	_, err := t.conn.Write([]byte(msg))
 	if err != nil {
 		return err
 	}
@@ -402,12 +403,12 @@ func (c cmdISE4Packet) SetIP(ip net.IP)          { copy(c[4:4+16], ip.To4().Stri
 func (c cmdISE4Packet) SetPort(port uint16)      { copy(c[20:20+8], strconv.Itoa(int(port))) }
 func (c cmdISE4Packet) SetEnableIP(value uint32) { binary.LittleEndian.PutUint32(c[28:28+4], value) }
 
-func createISE4Packet(ip net.IP, port uint16) xplaneUDPPacket {
+func createISE4Packet(addr net.UDPAddr) xplaneUDPPacket {
 	packet := newXPlaneUDPPacket(cmdISE4, cmdISE4PacketLen)
 	p := cmdISE4Packet(packet.Data())
 	p.SetIndex(64) // udp data
-	p.SetIP(ip)
-	p.SetPort(port)
+	p.SetIP(addr.IP)
+	p.SetPort(uint16(addr.Port))
 	p.SetEnableIP(1) // 1 - enable, 0 - disable
 	return packet
 }
