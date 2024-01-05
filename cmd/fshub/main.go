@@ -61,7 +61,7 @@ var G1000Panel panel.Mapping = panel.Mapping{
 		{Pin: 7, Name: "com radio fraction increment", Value: 0, Increment: fs.FSComRadioFractInc, Decrement: fs.FSComRadioFractDec},
 		{Pin: 27, Name: "com radio whole increment", Value: 0, Increment: fs.FSComRadioWholeInc, Decrement: fs.FSComRadioWholeDec},
 		{Pin: 9, Name: "heading bug", Value: 0, Increment: panel.ActionValue(fs.FSIncHeadingBug, 1), Decrement: panel.ActionValue(fs.FSIncHeadingBug, -1)},
-		{Pin: 12, Name: "increase altitude", Value: 0, Increment: fs.FSIncAltitude, Decrement: fs.FSDecAltitude},
+		{Pin: 12, Name: "increase altitude", Value: 0, Increment: panel.ActionValue(fs.FSIncAltitude, 1), Decrement: panel.ActionValue(fs.FSIncAltitude, -1)},
 		{Pin: 14, Name: "increase altitude", Value: 0, Increment: fs.NoAction, Decrement: fs.NoAction},
 	},
 }

@@ -122,12 +122,11 @@ func (h *FS2020) FSIncHeadingBug(value float32) error {
 	return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_DEC"], 1)
 }
 
-func (h *FS2020) FSDecAltitude() error {
+func (h *FS2020) FSIncAltitude(value float32) error {
+	if value > 0 {
+		return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_VAR_INC"], 1)
+	}
 	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_VAR_DEC"], 1)
-}
-
-func (h *FS2020) FSIncAltitude() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_VAR_INC"], 1)
 }
 
 func (h *FS2020) FSSetFlaps(pos float32) error {

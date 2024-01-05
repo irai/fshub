@@ -115,11 +115,7 @@ func (h *FSEmpty) FSIncHeadingBug(value float32) error {
 	return nil
 }
 
-func (h *FSEmpty) FSDecAltitude() error {
-	return nil
-}
-
-func (h *FSEmpty) FSIncAltitude() error {
+func (h *FSEmpty) FSIncAltitude(value float32) error {
 	return nil
 }
 

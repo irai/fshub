@@ -346,12 +346,11 @@ func (h *XPlane12) FSIncHeadingBug(value float32) error {
 	return h.sendCMND("sim/autopilot/heading_down")
 }
 
-func (h *XPlane12) FSDecAltitude() error {
-	return nil
-}
-
-func (h *XPlane12) FSIncAltitude() error {
-	return nil
+func (h *XPlane12) FSIncAltitude(value float32) error {
+	if value > 0 {
+		return h.sendCMND("sim/autopilot/altitude_up")
+	}
+	return h.sendCMND("sim/autopilot/altitude_down")
 }
 
 func (h *XPlane12) FSSetFlaps(pos float32) error {

@@ -152,8 +152,7 @@ type FlightControlSystem interface {
 	FSGearDown() error
 	FSSetFlaps(pos float32) error
 	FSSetSpoilers(percentage float32) error
-	FSDecAltitude() error
-	FSIncAltitude() error
+	FSIncAltitude(value float32) error
 	FSSetPitotHeat(value float32) error
 	FSSetParkBrake(value float32) error
 }
@@ -253,14 +252,9 @@ func FSIncHeadingBug(value float32) error {
 	return handler.FSIncHeadingBug(value)
 }
 
-func FSDecAltitude() error {
-	slog.Info("FSDecAltitude called")
-	return handler.FSDecAltitude()
-}
-
-func FSIncAltitude() error {
-	slog.Info("FSIncAltitude called")
-	return handler.FSIncAltitude()
+func FSIncAltitude(value float32) error {
+	slog.Info("FSIncAltitude called", slog.Float64("value", float64(value)))
+	return handler.FSIncAltitude(value)
 }
 
 func FSSetFlaps(pos float32) error {
