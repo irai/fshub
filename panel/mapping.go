@@ -180,7 +180,7 @@ func (h *Mapping) ProcessIncAction(msg []string) error {
 	}
 	for i := 0; i < len(ActionsInc); i++ {
 		if action == ActionsInc[i].Name {
-			return Actions[i].Set(float32(value))
+			return ActionsInc[i].Set(float32(value))
 		}
 	}
 	return fmt.Errorf("%w %s", ErrActionNotMapped, msg[2])
