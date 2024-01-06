@@ -67,7 +67,7 @@ func (h *connection) WriteMsg(msg []string) error {
 	var buffer bytes.Buffer
 	writer := csv.NewWriter(&buffer)
 	writer.UseCRLF = false
-	msg = append(msg, VoidChecksum)
+	// msg = append(msg, VoidChecksum)
 
 	if err := writer.Write(msg); err != nil {
 		return err

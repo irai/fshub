@@ -82,7 +82,7 @@ type Mapping struct {
 
 // GetPinValue returns pin and value from a message if the msg is a valid switch, pot or rotary message
 func (panel *Mapping) GetPinValue(msg []string) (pin int, value int, err error) {
-	if len(msg) != 4 || (msg[0] != "rotary" && msg[0] != "switch" && msg[0] != "pot") {
+	if len(msg) != 3 || (msg[0] != "rotary" && msg[0] != "switch" && msg[0] != "pot") {
 		return 0, 0, ErrMsgInvalid
 	}
 	if pin, err = strconv.Atoi(msg[1]); err != nil {
@@ -141,7 +141,7 @@ func (h *Mapping) ProcessRotary(msg []string) error {
 // msg[4] = optional index to indicate which control to set (for example, which engine to set throttle)
 // msg[5] = checksum
 func ProcessSetAction(pnl *Panel, msg []string) error {
-	if len(msg) != 5 || strings.ToUpper(msg[0]) != "SET" {
+	if len(msg) != 4 || strings.ToUpper(msg[0]) != "SET" {
 		return ErrMsgInvalid
 	}
 	// id, err := strconv.Atoi(msg[1])
@@ -169,7 +169,7 @@ func ProcessSetAction(pnl *Panel, msg []string) error {
 // msg[3] = value
 // msg[4] = checksum
 func ProcessIncAction(pnl *Panel, msg []string) error {
-	if len(msg) != 5 || strings.ToLower(msg[0]) != "inc" {
+	if len(msg) != 4 || strings.ToLower(msg[0]) != "inc" {
 		return ErrMsgInvalid
 	}
 
@@ -194,7 +194,7 @@ func ProcessIncAction(pnl *Panel, msg []string) error {
 // msg[4] = value
 // msg[5] = checksum
 func ProcessSetActionN(pnl *Panel, msg []string) error {
-	if len(msg) != 6 || strings.ToUpper(msg[0]) != "SET_N" {
+	if len(msg) != 5 || strings.ToUpper(msg[0]) != "SET_N" {
 		return ErrMsgInvalid
 	}
 	// id, err := strconv.Atoi(msg[1])

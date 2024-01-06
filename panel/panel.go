@@ -74,6 +74,7 @@ func (panel *Panel) ReadMsg() (fields []string, err error) {
 			slog.Error("invalid checksum", slog.String("msg", string(msg[:n])), slog.Int("got", cs1), slog.Int("want", int(cs2)))
 			return nil, fmt.Errorf("invalid checksum: %w", ErrMsgInvalid)
 		}
+		fields = fields[:len(fields)-1] // remove checksum
 	}
 	return fields, nil
 }
