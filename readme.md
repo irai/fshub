@@ -8,11 +8,11 @@ FS Hub is a Go package that provides a set of functions for interacting with Fli
 To install FS Hub, you can use `go get`:
 
 ```bash
-go get github.com/yourusername/fshub
+go get github.com/irai/fshub
 ```
 
 ```golang
-import "github.com/yourusername/fshub"
+import "github.com/irai/fshub"
 
 // Turn off the alternator
 err := fshub.FSAlternatorOff()
