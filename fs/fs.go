@@ -248,7 +248,7 @@ func FSSetHeadingBug(value float32) error {
 }
 
 func FSIncHeadingBug(value float32) error {
-	slog.Info("FSIncHeadingBug new called", slog.Float64("value", float64(value)))
+	slog.Info("FSIncHeadingBug called", slog.Float64("value", float64(value)))
 	return handler.FSIncHeadingBug(value)
 }
 

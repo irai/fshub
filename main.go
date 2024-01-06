@@ -254,7 +254,7 @@ func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 		}
 
 		m := findMapping(p.Name)
-		if p != nil {
+		if m != nil {
 			slog.Info("using legacy panel", "panel", p.Name, "port", p.PortName)
 		}
 
@@ -305,17 +305,17 @@ func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 					}
 
 				case "set":
-					if err := m.ProcessSetAction(msg); err != nil {
+					if err := panel.ProcessSetAction(pnl, msg); err != nil {
 						slog.Error("error processing set action", "error", err, "msg", msg)
 					}
 
 				case "set_n":
-					if err := m.ProcessSetActionN(msg); err != nil {
+					if err := panel.ProcessSetActionN(pnl, msg); err != nil {
 						slog.Error("error processing set action_n", "error", err, "msg", msg)
 					}
 
 				case "inc":
-					if err := m.ProcessIncAction(msg); err != nil {
+					if err := panel.ProcessIncAction(pnl, msg); err != nil {
 						slog.Error("error processing inc action", "error", err, "msg", msg)
 					}
 

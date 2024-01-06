@@ -140,7 +140,7 @@ func (h *Mapping) ProcessRotary(msg []string) error {
 // msg[3] = value
 // msg[4] = optional index to indicate which control to set (for example, which engine to set throttle)
 // msg[5] = checksum
-func (h *Mapping) ProcessSetAction(msg []string) error {
+func ProcessSetAction(pnl *Panel, msg []string) error {
 	if len(msg) != 5 || strings.ToUpper(msg[0]) != "SET" {
 		return ErrMsgInvalid
 	}
@@ -168,7 +168,7 @@ func (h *Mapping) ProcessSetAction(msg []string) error {
 // msg[2] = flight simulator action
 // msg[3] = value
 // msg[4] = checksum
-func (h *Mapping) ProcessIncAction(msg []string) error {
+func ProcessIncAction(pnl *Panel, msg []string) error {
 	if len(msg) != 5 || strings.ToLower(msg[0]) != "inc" {
 		return ErrMsgInvalid
 	}
@@ -193,7 +193,7 @@ func (h *Mapping) ProcessIncAction(msg []string) error {
 // msg[3] = index to indicate which control to set (for example, which engine to set throttle)
 // msg[4] = value
 // msg[5] = checksum
-func (h *Mapping) ProcessSetActionN(msg []string) error {
+func ProcessSetActionN(pnl *Panel, msg []string) error {
 	if len(msg) != 6 || strings.ToUpper(msg[0]) != "SET_N" {
 		return ErrMsgInvalid
 	}
