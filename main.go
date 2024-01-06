@@ -174,7 +174,7 @@ func broadcastPlanePos() {
 					float32(pos.IndicatedAltitute), float32(pos.IndicatedAltitute),
 					float32(flight.OriginLatitude), float32(flight.OriginLongitude))
 				// h.SendDataPacket17(0, 0, float32(pos.HeadingIndicator), float32(pos.HeadingIndicator))
-				slog.Debug("sending position", "pos", pos)
+				// slog.Info("sending position", "pos", pos)
 				lastPos = pos
 			}
 		}

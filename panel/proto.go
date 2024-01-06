@@ -58,6 +58,8 @@ func (pnl *Panel) ToMsgAutopilot(ap fs.Autopilot) []string {
 		strconv.FormatBool(ap.HeadingHold),
 		strconv.FormatBool(ap.NavHold),
 		strconv.FormatBool(ap.VsHold),
+		strconv.Itoa(int(ap.HeadingLock)),
+		strconv.Itoa(int(ap.AltitudeLock)),
 	}
 	return msg
 }

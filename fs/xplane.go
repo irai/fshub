@@ -270,11 +270,11 @@ func createDataPacket17(pitch, roll, headingTrue, headingMag float32) []byte {
 	return packet
 }
 
-// SendDataPacket20 sends a Xplane data packet 20 on the LAN. Data packet 20 contains
+// SendDataPacket20 sends a broadcast Xplane data packet 20 on the LAN. Data packet 20 contains
 // latitude, longitude, altitude MSL and altitude AGL.
 func (t *XPlane12) SendDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL, originLatitude, originLongitude float32) error {
 	msg := createDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL, originLatitude, originLongitude)
-	_, err := t.conn.Write(msg)
+	_, err := t.conn.WriteTo(msg, &udp49002BroadcastAddr)
 	if err != nil {
 		return err
 	}

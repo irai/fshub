@@ -83,6 +83,8 @@ type Autopilot struct {
 	HeadingHold  bool
 	VsHold       bool
 	NavHold      bool
+	HeadingLock  uint32  // same as heading bug
+	AltitudeLock float32 // same as altitude
 }
 
 type Flight struct {

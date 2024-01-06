@@ -129,6 +129,8 @@ var autopilotVars = []*simVar{
 	{Name: "AUTOPILOT HEADING LOCK", Unit: "bool", DataType: simconnect.INT32},
 	{Name: "AUTOPILOT VERTICAL HOLD", Unit: "bool", DataType: simconnect.INT32},
 	{Name: "AUTOPILOT NAV1 LOCK", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "AUTOPILOT HEADING LOCK DIR", Unit: "degrees", DataType: simconnect.INT32}, // same as heading bug
+	{Name: "AUTOPILOT ALTITUDE LOCK VAR", Unit: "feet", DataType: simconnect.INT32},
 }
 
 func MessageToAutopilot(b []byte) Autopilot {
@@ -140,6 +142,7 @@ func MessageToAutopilot(b []byte) Autopilot {
 		HeadingHold:  binary.LittleEndian.Uint32(b[16:20]) == 1,
 		VsHold:       binary.LittleEndian.Uint32(b[20:24]) == 1,
 		NavHold:      binary.LittleEndian.Uint32(b[24:28]) == 1,
+		HeadingLock:  binary.LittleEndian.Uint32(b[28:32]),
 	}
 }
 
@@ -241,6 +244,7 @@ type SimConnectHandler struct {
 	radioGroupID         uint32 // radio event group id
 	fuelGroupID          uint32 // fuel event group id
 	flightControlGroupID uint32 // flight control event group id
+	miscGroupID          uint32 // misc event group id
 	aircraft             AircraftDefinition
 	coreInstruments      CoreInstruments
 	flight               Flight
@@ -339,18 +343,10 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "ANTI_ICE_OFF", DefineID: fs.simConnect.NewEventID()},
 		{Name: "ANTI_ICE_SET", DefineID: fs.simConnect.NewEventID()},
 	}
-	instrumentEvents := []*simEvent{
-		{Name: "HEADING_BUG_DEC", DefineID: fs.simConnect.NewEventID()},
-		{Name: "HEADING_BUG_INC", DefineID: fs.simConnect.NewEventID()},
-		{Name: "HEADING_BUG_SET", DefineID: fs.simConnect.NewEventID()},
-		{Name: "PITOT_HEAT_ON", DefineID: fs.simConnect.NewEventID()},
-		{Name: "PITOT_HEAT_OFF", DefineID: fs.simConnect.NewEventID()},
-	}
 
 	events := []*simEvent{}
 	events = append(events, lightEvents...)
 	events = append(events, engineEvents...)
-	events = append(events, instrumentEvents...)
 
 	fs.notificationGroup = fs.simConnect.NewDefineID()
 	for _, e := range events {
@@ -359,6 +355,21 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		fs.simConnect.AddClientEventToNotificationGroup(fs.notificationGroup, e.DefineID, false)
 	}
 	fs.simConnect.SetNotificationGroupPriority(fs.notificationGroup, simconnect.GROUP_PRIORITY_HIGHEST)
+
+	instrumentEvents := []*simEvent{
+		{Name: "HEADING_BUG_DEC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "HEADING_BUG_INC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "HEADING_BUG_SET", DefineID: fs.simConnect.NewEventID()},
+		{Name: "PITOT_HEAT_ON", DefineID: fs.simConnect.NewEventID()},
+		{Name: "PITOT_HEAT_OFF", DefineID: fs.simConnect.NewEventID()},
+	}
+	fs.miscGroupID = fs.simConnect.NewDefineID()
+	for _, e := range instrumentEvents {
+		simEvents[e.Name] = e
+		fs.simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
+		fs.simConnect.AddClientEventToNotificationGroup(fs.miscGroupID, e.DefineID, false)
+	}
+	fs.simConnect.SetNotificationGroupPriority(fs.miscGroupID, simconnect.GROUP_PRIORITY_HIGHEST)
 
 	flightControlEvents := []*simEvent{
 		{Name: "ELEV_TRIM_DN", DefineID: fs.simConnect.NewEventID()},
@@ -574,6 +585,12 @@ func (s *SimConnectHandler) GetNextDispatch() error {
 		case s.flightControlGroupID:
 			slog.Debug("received flight control event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
 			return nil
+
+		case s.miscGroupID:
+			slog.Debug("received mis event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
+			s.requestVarsByID(s.autopilotVarsID) // to get heading bug changes
+			return nil
+
 		}
 
 		e := s.getSimEventById(evt.EventID)
@@ -651,7 +668,7 @@ func (s *SimConnectHandler) GetNextDispatch() error {
 			previous := s.aircraftAutopilot
 			s.aircraftAutopilot = data
 			if previous != s.aircraftAutopilot {
-				slog.Debug("updated autopilot", "autopilot", s.aircraftAutopilot)
+				slog.Info("updated autopilot", "autopilot", s.aircraftAutopilot)
 				s.notification.notify("AUTOPILOT")
 			}
 
@@ -737,8 +754,8 @@ func (s *SimConnectHandler) requester() {
 			s.requestVarsByID(s.landingGearVarsID)
 
 		case <-sixSecTicker.C:
-			s.requestVarsByID(s.autopilotVarsID)
 			s.requestVarsByID(s.radioVarsID)
+			s.requestVarsByID(s.autopilotVarsID)
 		}
 
 	}
