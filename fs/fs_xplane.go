@@ -231,10 +231,10 @@ func (h *XPlane12) processRREF(b []byte) {
 func (h *XPlane12) FSCom1Com2Toggle() error {
 	if h.ActiveRadio == "COM1" {
 		h.ActiveRadio = "COM2"
-		return nil
+		return h.sendCMND("sim/GPS/g1000n1_com12")
 	}
 	h.ActiveRadio = "COM1"
-	return nil
+	return h.sendCMND("sim/GPS/g1000n1_com12")
 }
 
 func (h *XPlane12) FSComRadioSwap() error {
