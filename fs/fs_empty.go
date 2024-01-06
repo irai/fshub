@@ -3,7 +3,7 @@ package fs
 import (
 	"time"
 
-	"github.com/irai/fshub/fs/simconnect"
+	"github.com/irai/fshub/simconnect"
 )
 
 // FSEmpty is a dummy implementation of the FlightSimulatorInterface used for testing whitout a flight simulator instance running.

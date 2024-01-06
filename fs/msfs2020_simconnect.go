@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/irai/fshub/fs/simconnect"
+	"github.com/irai/fshub/simconnect"
 )
 
 var (
