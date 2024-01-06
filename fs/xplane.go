@@ -238,50 +238,6 @@ func (t *XPlane12) SendRPOSResponse(latitude, longitude, elevationMSL float64, e
 	return nil
 }
 
-// decodeDataMessage returns the fields for a Xplane data message
-// The values will always be 8 floats 32bits.
-// see https://www.x-plane.com/kb/data-set-output-table/
-func decodeXplaneDataPacket(data []byte) map[string]float32 {
-	if !bytes.Equal(data[:4], []byte("DATA")) {
-		fmt.Println("Packet type not implemented.")
-		fmt.Println("  Header:", data[:4])
-		fmt.Println("  Data:", data[5:])
-		return nil
-	}
-
-	message := data[5:]
-	values := make(map[string]float32)
-	const typelen = 4
-	messageType := binary.LittleEndian.Uint32(message[0:typelen])
-	message = message[typelen:]
-
-	dataFLOATS := make([]float32, 8)
-	for i := 0; i < 8; i++ {
-		dataFLOATS[i] = math.Float32frombits(binary.LittleEndian.Uint32(message[i*typelen : (i+1)*typelen]))
-	}
-
-	switch messageType {
-	case 3:
-		values["speed"] = dataFLOATS[0]
-	case 17:
-		values["pitch"] = dataFLOATS[0]
-		values["roll"] = dataFLOATS[1]
-		values["heading true"] = dataFLOATS[2]
-		values["heading mag"] = dataFLOATS[3]
-	case 20:
-		values["latitude"] = dataFLOATS[0]
-		values["longitude"] = dataFLOATS[1]
-		values["altitude MSL"] = dataFLOATS[2]
-		values["altitude AGL"] = dataFLOATS[3]
-		values["altitude 2"] = dataFLOATS[4]
-		values["altitude 3"] = dataFLOATS[5]
-	default:
-		fmt.Println("Type", messageType, "not implemented:", dataFLOATS)
-	}
-
-	return values
-}
-
 func createDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL, originLatitude, originLongitude float32) []byte {
 	packet := newXPlaneUDPPacket(xplaneDATA, 5+cmdDataPacketLen)
 	copy(packet[:4], []byte("DATA"))
