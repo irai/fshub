@@ -587,7 +587,7 @@ func (s *SimConnectHandler) GetNextDispatch() error {
 			return nil
 
 		case s.miscGroupID:
-			slog.Debug("received mis event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
+			slog.Debug("received misc event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
 			s.requestVarsByID(s.autopilotVarsID) // to get heading bug changes
 			return nil
 
