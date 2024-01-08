@@ -37,6 +37,8 @@ func toFloat64(b []byte) float64 {
 // These are flight simulator variables and you can retrieve and (in some cases) set them using the SimConnect API.
 // In contrast, L variables are custom to a specific addon and can only be retrieved/set via a wasm module.
 //
+// https://docs.flightsimulator.com/html/Additional_Information/Reverse_Polish_Notation.htm#EnvironmentVariables
+//
 // We group variables by category and use the same ID for each variable. This allows us to request all variables in a category
 // with a single call to RequestDataOnSimOBjectType.
 //

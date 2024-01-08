@@ -142,9 +142,15 @@ func TestSimConnectSocket_AddToDataDefinition(t *testing.T) {
 		wantPacketType RECV_ID
 		wantDefineID   uint32
 	}{
-		{name: "TestAddToDataDefinition", args: args{defineID: 1, datumName: "Plane Latitude", unitName: "degrees", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_ID_SIMOBJECT_DATA_BYTYPE},
-		{name: "TestAddToDataDefinition", args: args{defineID: 2, datumName: "Plane Longitude", unitName: "degrees", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_ID_SIMOBJECT_DATA_BYTYPE},
-		{name: "TestAddToDataDefinition", args: args{defineID: 3, datumName: "Plane Altitude", unitName: "feet", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_ID_SIMOBJECT_DATA_BYTYPE},
+		{name: "Plane Latitude", args: args{defineID: 1, datumName: "Plane Latitude", unitName: "degrees", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_ID_SIMOBJECT_DATA_BYTYPE},
+		{name: "Plane Longitude", args: args{defineID: 2, datumName: "Plane Longitude", unitName: "degrees", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_ID_SIMOBJECT_DATA_BYTYPE},
+		{name: "Plane Altitude", args: args{defineID: 3, datumName: "Plane Altitude", unitName: "feet", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_ID_SIMOBJECT_DATA_BYTYPE},
+		// environment variables
+		// https://docs.flightsimulator.com/html/Programming_Tools/Programming_APIs.htm#EnvironmentVariables
+		{name: "E variable", args: args{defineID: 4, datumName: "ZULU TIME", unitName: "seconds", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_ID_SIMOBJECT_DATA_BYTYPE},
+		{name: "E variable", args: args{defineID: 5, datumName: "ZULU YEAR", unitName: "number", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_ID_SIMOBJECT_DATA_BYTYPE},
+		{name: "E variable", args: args{defineID: 6, datumName: "ZULU DAY OF WEEK", unitName: "number", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_ID_SIMOBJECT_DATA_BYTYPE},
+		// {name: "E variable", args: args{defineID: 7, datumName: "P:ZULU DAY", unitName: "number", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_ID_SIMOBJECT_DATA_BYTYPE},
 	}
 	h := openSimconnect(t)
 	if h == nil {
