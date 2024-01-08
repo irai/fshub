@@ -1,98 +1,102 @@
 package fs
 
-// FS2020 implements the FlightSimulatorInterface for Microsoft Flight Simulator 2020 using SimConnect.
-type FS2020 struct {
-	handler *SimConnectHandler
-}
+import (
+	"time"
 
-const ms2020AxisResolution = 16384 // 14 bits
+	"github.com/irai/fshub/simconnect"
+)
 
 var _ FlightSimulatorInterface = &FS2020{}
 
 func NewFS2020() (*FS2020, error) {
-	h := &FS2020{}
 	var err error
-	if h.handler, err = NewSimConnectHandler(); err != nil {
+	fs := &FS2020{simEvents: make(map[string]*simEvent)}
+	if fs.simConnect, err = simconnect.Open("fshub", simconnect.DefaultAddr); err != nil {
 		return nil, err
 	}
 
-	return h, nil
+	if err := fs.setupVars(); err != nil {
+		fs.Close()
+		return nil, err
+	}
+
+	if err := fs.setupEvents(); err != nil {
+		fs.Close()
+		return nil, err
+	}
+
+	fs.notification = NewNotification()
+
+	return fs, nil
 }
 
-func (h *FS2020) Close() error {
-	if h.handler == nil {
-		return nil
-	}
-	err := h.handler.Close()
-	return err
+func (s *FS2020) Close() error {
+	s.shutdown = true
+	time.Sleep(500 * time.Millisecond)
+	return s.simConnect.Close()
 }
 
 func (h *FS2020) Name() string {
-	return "FS2020"
+	return "SimConnectHandler"
 }
 
 func (h *FS2020) GetCoreInstruments() CoreInstruments {
-	return h.handler.coreInstruments
+	return h.coreInstruments
 }
 func (h *FS2020) GetFlight() Flight {
-	return h.handler.flight
+	return h.flight
 }
 
 func (h *FS2020) GetLandingGear() LandingGear {
-	return h.handler.aircraftLandingGear
+	return h.aircraftLandingGear
 }
 
 func (h *FS2020) GetEngine(number int) Engine {
-	return h.handler.aircraftEngine1
+	return h.aircraftEngine1
 }
 
 func (h *FS2020) GetAutopilot() Autopilot {
-	return h.handler.aircraftAutopilot
+	return h.aircraftAutopilot
 }
 func (h *FS2020) GetRadio() Radio {
-	return h.handler.aircraftRadio
+	return h.aircraftRadio
 }
 
 func (h *FS2020) RegisterNotification(id string, notification string, f func() error) error {
-	return h.handler.notification.register(id, notification, f)
+	return h.notification.register(id, notification, f)
 }
 
 func (h *FS2020) IsFlying() bool {
-	return h.handler.Running && !h.handler.Paused
-}
-
-func (h *FS2020) ListenAndServe() error {
-	h.handler.ListenAndServe()
-	return nil
+	return h.Running && !h.Paused
 }
 
 func (h *FS2020) FSCom1Com2Toggle() error {
-	if h.handler.ActiveRadio.Name == "COM1" {
-		h.handler.SetCommRadio("COM2")
+	if h.activeRadio.Name == "COM1" {
+		h.SetCommRadio("COM2")
 	} else {
-		h.handler.SetCommRadio("COM1")
+		h.SetCommRadio("COM1")
 	}
 	return nil
 }
 
 func (h *FS2020) FSComRadioSwap() error {
-	return h.handler.TransmitClientEvent(h.handler.ActiveRadio.swap, 0)
+	return h.transmitClientEvent(h.activeRadio.swap, 0)
 }
 
 func (h *FS2020) FSComRadioWholeDec() error {
-	return h.handler.TransmitClientEvent(h.handler.ActiveRadio.wholeDec, 0)
+	return h.transmitClientEvent(h.activeRadio.wholeDec, 0)
 }
 
 func (h *FS2020) FSComRadioWholeInc() error {
-	return h.handler.TransmitClientEvent(h.handler.ActiveRadio.wholeInc, 0)
+	return h.transmitClientEvent(h.activeRadio.wholeInc, 0)
 }
 
 func (h *FS2020) FSComRadioFractDec() error {
-	return h.handler.TransmitClientEvent(h.handler.ActiveRadio.fracDec, 0)
+	return h.transmitClientEvent(h.activeRadio.fracDec, 0)
 }
 
 func (h *FS2020) FSComRadioFractInc() error {
-	return h.handler.TransmitClientEvent(h.handler.ActiveRadio.fracInc, 0)
+	return h.transmitClientEvent(h.activeRadio.fracInc, 0)
 }
 
 func (h *FS2020) FSMasterOn() error {
@@ -112,33 +116,33 @@ func (h *FS2020) FSAlternatorOff() error {
 }
 
 func (h *FS2020) FSSetHeadingBug(value float32) error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_SET"], uint32(h.handler.coreInstruments.HeadingIndicator))
+	return h.transmitClientEvent(h.simEvents["HEADING_BUG_SET"], uint32(h.coreInstruments.HeadingIndicator))
 }
 
 func (h *FS2020) FSIncHeadingBug(value float32) error {
 	if value > 0 {
-		return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_INC"], 1)
+		return h.transmitClientEvent(h.simEvents["HEADING_BUG_INC"], 1)
 	}
-	return h.handler.TransmitClientEvent(h.handler.simEvents["HEADING_BUG_DEC"], 1)
+	return h.transmitClientEvent(h.simEvents["HEADING_BUG_DEC"], 1)
 }
 
 func (h *FS2020) FSIncAltitude(value float32) error {
 	if value > 0 {
-		return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_VAR_INC"], 1)
+		return h.transmitClientEvent(h.simEvents["AP_ALT_VAR_INC"], 1)
 	}
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_VAR_DEC"], 1)
+	return h.transmitClientEvent(h.simEvents["AP_ALT_VAR_DEC"], 1)
 }
 
 func (h *FS2020) FSSetFlaps(pos float32) error {
-	if int(pos) <= h.handler.aircraft.NumberFlapPositions {
-		return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], uint32(int(pos)*ms2020AxisResolution/h.handler.aircraft.NumberFlapPositions))
+	if int(pos) <= h.aircraft.NumberFlapPositions {
+		return h.transmitClientEvent(h.simEvents["FLAPS_SET"], uint32(int(pos)*ms2020AxisResolution/h.aircraft.NumberFlapPositions))
 	}
 	// if not a position then it is a percentage
-	return h.handler.TransmitClientEvent(h.handler.simEvents["FLAPS_SET"], uint32(pos*ms2020AxisResolution/100))
+	return h.transmitClientEvent(h.simEvents["FLAPS_SET"], pToAxis(pos))
 }
 
 func (h *FS2020) FSSetSpoilers(percentage float32) error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["SPOILERS_SET"], uint32(ms2020AxisResolution/100*percentage))
+	return h.transmitClientEvent(h.simEvents["SPOILERS_SET"], pToAxis(percentage))
 }
 
 func (h *FS2020) FSMagsOff() error {
@@ -163,98 +167,98 @@ func (h *FS2020) FSEngineStart() error {
 
 func (h *FS2020) FSSetParkBrake(value float32) error {
 	if value != 0 {
-		return h.handler.TransmitClientEvent(h.handler.simEvents["PARKING_BRAKE_SET"], 1)
+		return h.transmitClientEvent(h.simEvents["PARKING_BRAKE_SET"], 1)
 	}
-	return h.handler.TransmitClientEvent(h.handler.simEvents["PARKING_BRAKE_SET"], 0)
+	return h.transmitClientEvent(h.simEvents["PARKING_BRAKE_SET"], 0)
 }
 
 func (h *FS2020) FSFuelBothTanks() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_SELECTOR_ALL"], 1)
+	return h.transmitClientEvent(h.simEvents["FUEL_SELECTOR_ALL"], 1)
 }
 
 func (h *FS2020) FSFuelOff() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["SHUTOFF_VALVE_TOGGLE"], 1)
+	return h.transmitClientEvent(h.simEvents["SHUTOFF_VALVE_TOGGLE"], 1)
 }
 
 func (h *FS2020) FSFuelOn() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_SELECTOR_ALL"], 1)
+	return h.transmitClientEvent(h.simEvents["FUEL_SELECTOR_ALL"], 1)
 }
 
 func (h *FS2020) FSFuelLeftTank() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_SELECTOR_LEFT"], 1)
+	return h.transmitClientEvent(h.simEvents["FUEL_SELECTOR_LEFT"], 1)
 }
 
 func (h *FS2020) FSFuelRightTank() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_SELECTOR_RIGHT"], 1)
+	return h.transmitClientEvent(h.simEvents["FUEL_SELECTOR_RIGHT"], 1)
 }
 
 func (h *FS2020) FSStrobeLightOn() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["STROBES_ON"], 0)
+	return h.transmitClientEvent(h.simEvents["STROBES_ON"], 0)
 }
 
 func (h *FS2020) FSStrobeLightOff() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["STROBES_OFF"], 0)
+	return h.transmitClientEvent(h.simEvents["STROBES_OFF"], 0)
 }
 
 func (h *FS2020) FSNavLightOn() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["NAV_LIGHTS_ON"], 0)
+	return h.transmitClientEvent(h.simEvents["NAV_LIGHTS_ON"], 0)
 }
 
 func (h *FS2020) FSNavLightOff() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["NAV_LIGHTS_OFF"], 0)
+	return h.transmitClientEvent(h.simEvents["NAV_LIGHTS_OFF"], 0)
 }
 
 func (h *FS2020) FSTaxiLightOn() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["TAXI_LIGHTS_ON"], 0)
+	return h.transmitClientEvent(h.simEvents["TAXI_LIGHTS_ON"], 0)
 }
 
 func (h *FS2020) FSTaxiLightOff() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["TAXI_LIGHTS_OFF"], 0)
+	return h.transmitClientEvent(h.simEvents["TAXI_LIGHTS_OFF"], 0)
 }
 
 func (h *FS2020) FSLandingLightOn() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["LANDING_LIGHTS_ON"], 0)
+	return h.transmitClientEvent(h.simEvents["LANDING_LIGHTS_ON"], 0)
 }
 
 func (h *FS2020) FSLandingLightOff() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["LANDING_LIGHTS_OFF"], 0)
+	return h.transmitClientEvent(h.simEvents["LANDING_LIGHTS_OFF"], 0)
 }
 
 func (h *FS2020) FSBeaconLightOn() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["BEACON_LIGHTS_ON"], 0)
+	return h.transmitClientEvent(h.simEvents["BEACON_LIGHTS_ON"], 0)
 }
 
 func (h *FS2020) FSBeaconLightOff() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["BEACON_LIGHTS_OFF"], 0)
+	return h.transmitClientEvent(h.simEvents["BEACON_LIGHTS_OFF"], 0)
 }
 
 func (h *FS2020) FSSetPitotHeat(value float32) error {
 	if value == 0 {
-		return h.handler.TransmitClientEvent(h.handler.simEvents["PITOT_HEAT_OFF"], 0)
+		return h.transmitClientEvent(h.simEvents["PITOT_HEAT_OFF"], 0)
 	}
-	return h.handler.TransmitClientEvent(h.handler.simEvents["PITOT_HEAT_ON"], 0)
+	return h.transmitClientEvent(h.simEvents["PITOT_HEAT_ON"], 0)
 }
 
 func (h *FS2020) FSSetFuelPump(index uint32, value float32) error {
 	switch value {
 	case 0: // pump off
-		if h.handler.aircraft.NewFuelSystem { // newer and complex aircraft
-			return h.handler.TransmitClientEvent(h.handler.simEvents["FUELSYSTEM_PUMP_OFF"], 1) // FUEL_SYSTEM - P28A fuel pump
+		if h.aircraft.NewFuelSystem { // newer and complex aircraft
+			return h.transmitClientEvent(h.simEvents["FUELSYSTEM_PUMP_OFF"], 1) // FUEL_SYSTEM - P28A fuel pump
 		}
 
-		if h.handler.aircraftEngine1.FuelPump {
-			return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 0) // toggle - legacy FUEL cessna 182 fueld pump
+		if h.aircraftEngine1.FuelPump {
+			return h.transmitClientEvent(h.simEvents["FUEL_PUMP"], 0) // toggle - legacy FUEL cessna 182 fueld pump
 		}
 	default:
 
-		if h.handler.aircraft.NewFuelSystem { // newer and complex aircraft
-			return h.handler.TransmitClientEvent(h.handler.simEvents["FUELSYSTEM_PUMP_ON"], 1) // FUEL_SYSTEM - P28A fuel pump
+		if h.aircraft.NewFuelSystem { // newer and complex aircraft
+			return h.transmitClientEvent(h.simEvents["FUELSYSTEM_PUMP_ON"], 1) // FUEL_SYSTEM - P28A fuel pump
 		}
 
 		// toggle - used in simple aircraft
 		// cessna 182, diamond da40
-		if !h.handler.aircraftEngine1.FuelPump {
-			return h.handler.TransmitClientEvent(h.handler.simEvents["FUEL_PUMP"], 0)
+		if !h.aircraftEngine1.FuelPump {
+			return h.transmitClientEvent(h.simEvents["FUEL_PUMP"], 0)
 		}
 	}
 	return nil
@@ -277,21 +281,21 @@ func (h *FS2020) FSAvionicsOff() error {
 }
 
 func (h *FS2020) FSGearUp() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["GEAR_UP"], 1)
+	return h.transmitClientEvent(h.simEvents["GEAR_UP"], 1)
 }
 
 func (h *FS2020) FSGearDown() error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["GEAR_DOWN"], 1)
+	return h.transmitClientEvent(h.simEvents["GEAR_DOWN"], 1)
 }
 
 func (h *FS2020) FSSetCarbyHeat(value float32) error {
 	if value == 0 {
-		return h.handler.TransmitClientEvent(h.handler.simEvents["ANTI_ICE_OFF"], 1)
-		// return h.handler.TransmitClientEvent(h.handler.simEvents["ANTI_ICE_SET"], 0)
+		return h.transmitClientEvent(h.simEvents["ANTI_ICE_OFF"], 1)
+		// return h.transmitClientEvent(h.simEvents["ANTI_ICE_SET"], 0)
 	}
 	// not working on diamond da40
-	return h.handler.TransmitClientEvent(h.handler.simEvents["ANTI_ICE_ON"], 0)
-	// return h.handler.TransmitClientEvent(h.handler.simEvents["ANTI_ICE_SET"], 1)
+	return h.transmitClientEvent(h.simEvents["ANTI_ICE_ON"], 0)
+	// return h.transmitClientEvent(h.simEvents["ANTI_ICE_SET"], 1)
 }
 
 func (h *FS2020) FSAtcOn() error {
@@ -305,100 +309,100 @@ func (h *FS2020) FSAtcOff() error {
 func (h *FS2020) FSSetThrotle(index uint32, percentage float32) error {
 	switch index {
 	case 1:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE1_SET"], uint32(ms2020AxisResolution*percentage/100))
+		return h.transmitClientEvent(h.simEvents["THROTTLE1_SET"], pToAxis(percentage))
 	case 2:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE2_SET"], uint32(ms2020AxisResolution*percentage/100))
+		return h.transmitClientEvent(h.simEvents["THROTTLE2_SET"], pToAxis(percentage))
 	case 3:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE3_SET"], uint32(ms2020AxisResolution*percentage/100))
+		return h.transmitClientEvent(h.simEvents["THROTTLE3_SET"], pToAxis(percentage))
 	case 4:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE4_SET"], uint32(ms2020AxisResolution*percentage/100))
+		return h.transmitClientEvent(h.simEvents["THROTTLE4_SET"], pToAxis(percentage))
 	default:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], uint32(ms2020AxisResolution*percentage/100))
+		return h.transmitClientEvent(h.simEvents["THROTTLE_SET"], pToAxis(percentage))
 	}
 }
 
 func (h *FS2020) FSSetReverseTrust(index uint32, percentage float32) error {
 	// negative value sets reverse thrust
 	// tested with King Air 350i and TBM930
-	return h.handler.TransmitClientEvent(h.handler.simEvents["THROTTLE_SET"], uint32(ms2020AxisResolution*percentage/100*-1))
+	return h.transmitClientEvent(h.simEvents["THROTTLE_SET"], pToAxis(percentage)-1)
 
 }
 
 func (h *FS2020) FSSetMixture(index uint32, percentage float32) error {
 	switch index {
 	case 1:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE1_SET"], uint32(ms2020AxisResolution*percentage/100))
+		return h.transmitClientEvent(h.simEvents["MIXTURE1_SET"], pToAxis(percentage))
 	case 2:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE2_SET"], uint32(ms2020AxisResolution*percentage/100))
+		return h.transmitClientEvent(h.simEvents["MIXTURE2_SET"], pToAxis(percentage))
 	case 3:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE3_SET"], uint32(ms2020AxisResolution*percentage/100))
+		return h.transmitClientEvent(h.simEvents["MIXTURE3_SET"], pToAxis(percentage))
 	case 4:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE4_SET"], uint32(ms2020AxisResolution*percentage/100))
+		return h.transmitClientEvent(h.simEvents["MIXTURE4_SET"], pToAxis(percentage))
 	default:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["MIXTURE_SET"], uint32(ms2020AxisResolution*percentage/100))
+		return h.transmitClientEvent(h.simEvents["MIXTURE_SET"], pToAxis(percentage))
 	}
 }
 
 func (h *FS2020) FSSetPropellerPitch(index uint32, percentage float32) error {
 	switch index {
 	case 1:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH1_SET"], uint32(ms2020AxisResolution*percentage/100))
+		return h.transmitClientEvent(h.simEvents["PROP_PITCH1_SET"], pToAxis(percentage))
 	case 2:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH2_SET"], uint32(ms2020AxisResolution*percentage/100))
+		return h.transmitClientEvent(h.simEvents["PROP_PITCH2_SET"], pToAxis(percentage))
 	case 3:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH3_SET"], uint32(ms2020AxisResolution*percentage/100))
+		return h.transmitClientEvent(h.simEvents["PROP_PITCH3_SET"], pToAxis(percentage))
 	case 4:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH4_SET"], uint32(ms2020AxisResolution*percentage/100))
+		return h.transmitClientEvent(h.simEvents["PROP_PITCH4_SET"], pToAxis(percentage))
 	default:
-		return h.handler.TransmitClientEvent(h.handler.simEvents["PROP_PITCH_SET"], uint32(ms2020AxisResolution*percentage/100))
+		return h.transmitClientEvent(h.simEvents["PROP_PITCH_SET"], pToAxis(percentage))
 	}
 }
 
 func (h *FS2020) FSSetElevatorTrim(value float32) error {
 	if value > 0 {
-		return h.handler.TransmitClientEvent(h.handler.simEvents["ELEV_TRIM_UP"], 1)
+		return h.transmitClientEvent(h.simEvents["ELEV_TRIM_UP"], 1)
 	}
-	return h.handler.TransmitClientEvent(h.handler.simEvents["ELEV_TRIM_DN"], 1)
+	return h.transmitClientEvent(h.simEvents["ELEV_TRIM_DN"], 1)
 }
 
 func (h *FS2020) FSAPSetMaster(value float32) error {
-	if h.handler.aircraftAutopilot.Master {
-		return h.handler.TransmitClientEvent(h.handler.simEvents["AP_MASTER"], 0)
+	if h.aircraftAutopilot.Master {
+		return h.transmitClientEvent(h.simEvents["AP_MASTER"], 0)
 	}
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_MASTER"], 0)
+	return h.transmitClientEvent(h.simEvents["AP_MASTER"], 0)
 }
 
 func (h *FS2020) FSAPSetHeadingHold(value float32) error {
-	if h.handler.aircraftAutopilot.HeadingHold {
-		return h.handler.TransmitClientEvent(h.handler.simEvents["AP_HDG_HOLD"], 0)
+	if h.aircraftAutopilot.HeadingHold {
+		return h.transmitClientEvent(h.simEvents["AP_HDG_HOLD"], 0)
 	}
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_HDG_HOLD"], 0)
+	return h.transmitClientEvent(h.simEvents["AP_HDG_HOLD"], 0)
 }
 
 func (h *FS2020) FSAPSetAltitudeHold(value float32) error {
-	if h.handler.aircraftAutopilot.AltitudeHold {
-		return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_HOLD"], 0)
+	if h.aircraftAutopilot.AltitudeHold {
+		return h.transmitClientEvent(h.simEvents["AP_ALT_HOLD"], 0)
 	}
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_ALT_HOLD"], 0)
+	return h.transmitClientEvent(h.simEvents["AP_ALT_HOLD"], 0)
 }
 
 func (h *FS2020) FSAPSetVerticalSpeedHold(value float32) error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_VS_HOLD"], 0)
+	return h.transmitClientEvent(h.simEvents["AP_VS_HOLD"], 0)
 }
 func (h *FS2020) FSAPSetApproachHold(value float32) error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_APR_HOLD"], 0)
+	return h.transmitClientEvent(h.simEvents["AP_APR_HOLD"], 0)
 }
 func (h *FS2020) FSAPSetNavHold(value float32) error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_NAV1_HOLD"], 0)
+	return h.transmitClientEvent(h.simEvents["AP_NAV1_HOLD"], 0)
 }
 
 func (h *FS2020) FSAPSetFlightDirector(value float32) error {
-	return h.handler.TransmitClientEvent(h.handler.simEvents["TOGGLE_FLIGHT_DIRECTOR"], 0)
+	return h.transmitClientEvent(h.simEvents["TOGGLE_FLIGHT_DIRECTOR"], 0)
 }
 
 func (h *FS2020) FSAPIncVerticalSpeed(value float32) error {
 	if value > 0 {
-		return h.handler.TransmitClientEvent(h.handler.simEvents["AP_VS_VAR_INC"], 0)
+		return h.transmitClientEvent(h.simEvents["AP_VS_VAR_INC"], 0)
 	}
-	return h.handler.TransmitClientEvent(h.handler.simEvents["AP_VS_VAR_DEC"], 0)
+	return h.transmitClientEvent(h.simEvents["AP_VS_VAR_DEC"], 0)
 }

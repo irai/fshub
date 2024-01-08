@@ -13,10 +13,60 @@ import (
 	"github.com/irai/fshub/simconnect"
 )
 
+const ms2020AxisResolution = 16384 // 14 bits
+
 var (
 	ErrSimconnect                = fmt.Errorf("simconnect error")
 	ErrFlightSimulatorTerminated = fmt.Errorf("flight simulator terminated")
 )
+
+// FS2020 implements the FlightSimulatorInterface for Microsoft Flight Simulator 2020 using SimConnect.
+type FS2020 struct {
+	simConnect            *simconnect.Handler
+	txErrorCount          int
+	shutdown              bool
+	simEvents             map[string]*simEvent
+	notificationGroup     uint32
+	activeRadio           commRadio
+	comm1Radio            commRadio
+	comm2Radio            commRadio
+	Running               bool
+	Paused                bool
+	notification          *Notification
+	coreInstrumentsVarsId uint32
+	aircraftVarsID        uint32
+	landingGearVarsID     uint32
+	autopilotVarsID       uint32
+	engine1VarsID         uint32
+	// engine2VarsID         uint32
+	// engine3VarsID         uint32
+	// engine4VarsID         uint32
+	radioVarsID          uint32
+	autopilotGroupID     uint32 // ap event group id
+	radioGroupID         uint32 // radio event group id
+	fuelGroupID          uint32 // fuel event group id
+	flightControlGroupID uint32 // flight control event group id
+	miscGroupID          uint32 // misc event group id
+	aircraft             AircraftDefinition
+	coreInstruments      CoreInstruments
+	flight               Flight
+	aircraftLandingGear  LandingGear
+	aircraftAutopilot    Autopilot
+	aircraftEngine1      Engine
+	// aircraftEngine2       Engine
+	// aircraftEngine3       Engine
+	// aircraftEngine4       Engine
+	aircraftRadio Radio
+}
+
+type commRadio struct {
+	Name     string
+	wholeInc *simEvent
+	wholeDec *simEvent
+	fracInc  *simEvent
+	fracDec  *simEvent
+	swap     *simEvent
+}
 
 type simVar struct {
 	Name     string
@@ -31,6 +81,11 @@ type simEvent struct {
 
 func toFloat64(b []byte) float64 {
 	return math.Float64frombits(binary.LittleEndian.Uint64(b))
+}
+
+// pToAxis converts a percentage to a uint32 axis value
+func pToAxis(percentage float32) uint32 {
+	return uint32(ms2020AxisResolution * percentage / 100)
 }
 
 // Sim variables - A variables
@@ -56,7 +111,7 @@ var aircraftVars = []*simVar{
 	{Name: "TITLE", Unit: "", DataType: simconnect.STRING256},
 }
 
-func MessageToAircraftDefinition(b []byte) AircraftDefinition {
+func messageToAircraftDefinition(b []byte) AircraftDefinition {
 	return AircraftDefinition{
 		NumberofEngines:     int(binary.LittleEndian.Uint32(b[0 : 0+4])),
 		EngineType:          int(binary.LittleEndian.Uint32(b[4 : 4+4])),
@@ -98,7 +153,7 @@ var coreInstrumentsVars = []*simVar{
 	{Name: "TURN INDICATOR RATE", Unit: "Radians per second", DataType: simconnect.FLOAT64},
 }
 
-func MessageToCoreInstruments(b []byte) CoreInstruments {
+func messageToCoreInstruments(b []byte) CoreInstruments {
 	return CoreInstruments{
 		IAS:               toFloat64(b[0 : 0+8]),
 		IndicatedAltitute: toFloat64(b[8 : 8+8]),
@@ -190,74 +245,12 @@ func bcd16ToString(bcd16 []byte) string {
 	return r
 }
 
-const (
-	EngineTypePiston = iota
-	EngineTypeJet
-	EngineTypeNone
-	EngineTypeHelo
-	EngineTypeUnsupported
-	EngineTypeTurboprop
-)
-
-type SimConnectHandler struct {
-	simConnect            *simconnect.Handler
-	txErrorCount          int
-	shutdown              bool
-	simEvents             map[string]*simEvent
-	notificationGroup     uint32
-	ActiveRadio           commRadio
-	comm1Radio            commRadio
-	comm2Radio            commRadio
-	Running               bool
-	Paused                bool
-	notification          *Notification
-	coreInstrumentsVarsId uint32
-	aircraftVarsID        uint32
-	landingGearVarsID     uint32
-	autopilotVarsID       uint32
-	engine1VarsID         uint32
-	// engine2VarsID         uint32
-	// engine3VarsID         uint32
-	// engine4VarsID         uint32
-	radioVarsID          uint32
-	autopilotGroupID     uint32 // ap event group id
-	radioGroupID         uint32 // radio event group id
-	fuelGroupID          uint32 // fuel event group id
-	flightControlGroupID uint32 // flight control event group id
-	miscGroupID          uint32 // misc event group id
-	aircraft             AircraftDefinition
-	coreInstruments      CoreInstruments
-	flight               Flight
-	aircraftLandingGear  LandingGear
-	aircraftAutopilot    Autopilot
-	aircraftEngine1      Engine
-	// aircraftEngine2       Engine
-	// aircraftEngine3       Engine
-	// aircraftEngine4       Engine
-	aircraftRadio Radio
-}
-
-type commRadio struct {
-	Name     string
-	wholeInc *simEvent
-	wholeDec *simEvent
-	fracInc  *simEvent
-	fracDec  *simEvent
-	swap     *simEvent
-}
-
-func NewSimConnectHandler() (*SimConnectHandler, error) {
-	var err error
-
-	fs := &SimConnectHandler{simEvents: make(map[string]*simEvent)}
-	if fs.simConnect, err = simconnect.Open("fshub", simconnect.DefaultAddr); err != nil {
-		return nil, err
-	}
+func (fs *FS2020) setupVars() error {
 
 	fs.coreInstrumentsVarsId = fs.simConnect.NewDefineID()
 	for _, e := range coreInstrumentsVars {
 		fs.simConnect.AddToDataDefinition(fs.coreInstrumentsVarsId, e.Name, e.Unit, e.DataType, 0, simconnect.UNUSED)
-		slog.Info("added core instrument var: ", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
+		// slog.Info("added core instrument var: ", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.aircraftVarsID = fs.simConnect.NewDefineID()
@@ -284,12 +277,16 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	for _, e := range radioVars {
 		fs.simConnect.AddToDataDefinition(fs.radioVarsID, e.Name, e.Unit, e.DataType, 0, simconnect.UNUSED)
 	}
+	return nil
+}
 
+func (fs *FS2020) setupEvents() error {
 	// Events - K variables
 	// These are events used to trigger actions within the simulator. They are not variables in the traditional sense.
 	//
 	// see: https://docs.flightsimulator.com/html/Programming_Tools/Event_IDs/Event_IDs.htm
-	simEvents := make(map[string]*simEvent)
+	fs.simEvents = make(map[string]*simEvent)
+
 	lightEvents := []*simEvent{
 		{Name: "LANDING_LIGHTS_ON", DefineID: fs.simConnect.NewEventID()},
 		{Name: "LANDING_LIGHTS_OFF", DefineID: fs.simConnect.NewEventID()},
@@ -330,7 +327,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 
 	fs.notificationGroup = fs.simConnect.NewDefineID()
 	for _, e := range events {
-		simEvents[e.Name] = e
+		fs.simEvents[e.Name] = e
 		fs.simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
 		fs.simConnect.AddClientEventToNotificationGroup(fs.notificationGroup, e.DefineID, false)
 	}
@@ -345,7 +342,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	}
 	fs.miscGroupID = fs.simConnect.NewDefineID()
 	for _, e := range instrumentEvents {
-		simEvents[e.Name] = e
+		fs.simEvents[e.Name] = e
 		fs.simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
 		fs.simConnect.AddClientEventToNotificationGroup(fs.miscGroupID, e.DefineID, false)
 	}
@@ -365,7 +362,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	}
 	fs.flightControlGroupID = fs.simConnect.NewDefineID()
 	for _, e := range flightControlEvents {
-		simEvents[e.Name] = e
+		fs.simEvents[e.Name] = e
 		fs.simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
 		fs.simConnect.AddClientEventToNotificationGroup(fs.flightControlGroupID, e.DefineID, false)
 	}
@@ -387,7 +384,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	}
 	fs.autopilotGroupID = fs.simConnect.NewDefineID()
 	for _, e := range apEvents {
-		simEvents[e.Name] = e
+		fs.simEvents[e.Name] = e
 		fs.simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
 		fs.simConnect.AddClientEventToNotificationGroup(fs.autopilotGroupID, e.DefineID, false)
 	}
@@ -409,7 +406,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	}
 	fs.radioGroupID = fs.simConnect.NewDefineID()
 	for _, e := range radioEvents {
-		simEvents[e.Name] = e
+		fs.simEvents[e.Name] = e
 		fs.simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
 		fs.simConnect.AddClientEventToNotificationGroup(fs.radioGroupID, e.DefineID, false)
 	}
@@ -429,7 +426,7 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 	}
 	fs.fuelGroupID = fs.simConnect.NewDefineID()
 	for _, e := range fuelEvents {
-		simEvents[e.Name] = e
+		fs.simEvents[e.Name] = e
 		fs.simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
 		fs.simConnect.AddClientEventToNotificationGroup(fs.fuelGroupID, e.DefineID, false)
 	}
@@ -440,62 +437,53 @@ func NewSimConnectHandler() (*SimConnectHandler, error) {
 		{Name: "SimStop", DefineID: fs.simConnect.NewEventID()},
 		{Name: "Pause", DefineID: fs.simConnect.NewEventID()},
 		{Name: "PositionChanged", DefineID: fs.simConnect.NewEventID()},
-		// {Name: "1sec", DefineID: fs.simConnect.NewEventID()},
 	}
 	for _, event := range simulationEvents {
-		simEvents[event.Name] = event
+		fs.simEvents[event.Name] = event
 		fs.simConnect.SubscribeToSystemEvent(event.DefineID, event.Name)
 	}
-	fs.simEvents = simEvents
-	fs.notification = NewNotification()
 
 	fs.comm1Radio = commRadio{
 		Name:     "COM1",
-		wholeInc: simEvents["COM_RADIO_WHOLE_INC"],
-		wholeDec: simEvents["COM_RADIO_WHOLE_DEC"],
-		fracInc:  simEvents["COM_RADIO_FRACT_INC"],
-		fracDec:  simEvents["COM_RADIO_FRACT_DEC"],
-		swap:     simEvents["COM1_RADIO_SWAP"],
+		wholeInc: fs.simEvents["COM_RADIO_WHOLE_INC"],
+		wholeDec: fs.simEvents["COM_RADIO_WHOLE_DEC"],
+		fracInc:  fs.simEvents["COM_RADIO_FRACT_INC"],
+		fracDec:  fs.simEvents["COM_RADIO_FRACT_DEC"],
+		swap:     fs.simEvents["COM1_RADIO_SWAP"],
 	}
 	fs.comm2Radio = commRadio{
 		Name:     "COM2",
-		wholeInc: simEvents["COM2_RADIO_WHOLE_INC"],
-		wholeDec: simEvents["COM2_RADIO_WHOLE_DEC"],
-		fracInc:  simEvents["COM2_RADIO_FRACT_INC"],
-		fracDec:  simEvents["COM2_RADIO_FRACT_DEC"],
-		swap:     simEvents["COM2_RADIO_SWAP"],
+		wholeInc: fs.simEvents["COM2_RADIO_WHOLE_INC"],
+		wholeDec: fs.simEvents["COM2_RADIO_WHOLE_DEC"],
+		fracInc:  fs.simEvents["COM2_RADIO_FRACT_INC"],
+		fracDec:  fs.simEvents["COM2_RADIO_FRACT_DEC"],
+		swap:     fs.simEvents["COM2_RADIO_SWAP"],
 	}
-	fs.ActiveRadio = fs.comm1Radio
+	fs.activeRadio = fs.comm1Radio
 
-	return fs, nil
+	return nil
 }
 
-func (s *SimConnectHandler) Close() error {
-	s.shutdown = true
-	time.Sleep(500 * time.Millisecond)
-	return s.simConnect.Close()
-}
-
-func (s *SimConnectHandler) SetCommRadio(name string) {
+func (s *FS2020) SetCommRadio(name string) {
 	// hack to set the active com on the G1000 as there is no event/var to show the active com
 	switch name {
 	case "COM1":
-		s.ActiveRadio = s.comm1Radio
+		s.activeRadio = s.comm1Radio
 		s.requestVarsByID(s.radioVarsID)
 		// TODO: the panel arrow indicator is not working on the 182
 		// s.TransmitClientEvent(s.simEvents["COM_RADIO"], 1)
 		// s.TransmitClientEvent(s.simEvents["SELECT_1"], 1)
 	case "COM2":
-		s.ActiveRadio = s.comm2Radio
+		s.activeRadio = s.comm2Radio
 		s.requestVarsByID(s.radioVarsID)
 		// s.TransmitClientEvent(s.simEvents["COM_RADIO"], 1)
 		// s.TransmitClientEvent(s.simEvents["SELECT_2"], 1)
 	default:
-		s.ActiveRadio = s.comm1Radio
+		s.activeRadio = s.comm1Radio
 	}
 }
 
-func (s *SimConnectHandler) getSimEventById(id uint32) *simEvent {
+func (s *FS2020) getSimEventById(id uint32) *simEvent {
 	for e := range s.simEvents {
 		if s.simEvents[e].DefineID == id {
 			return s.simEvents[e]
@@ -504,12 +492,12 @@ func (s *SimConnectHandler) getSimEventById(id uint32) *simEvent {
 	return nil
 }
 
-func (s *SimConnectHandler) requestVarsByID(id uint32) {
+func (s *FS2020) requestVarsByID(id uint32) {
 	rid := s.simConnect.NewRequestID()
 	s.simConnect.RequestDataOnSimObjectType(rid, id, 0, simconnect.SIMCONNECT_SIMOBJECT_TYPE_USER)
 }
 
-func (s *SimConnectHandler) TransmitClientEvent(event *simEvent, value uint32) error {
+func (s *FS2020) transmitClientEvent(event *simEvent, value uint32) error {
 	slog.Debug("TransmitClientEvent called", "name", event.Name, "id", event.DefineID)
 	err := s.simConnect.TransmitClientEvent(uint32(simconnect.OBJECT_ID_USER), uint32(event.DefineID), value, simconnect.GROUP_PRIORITY_HIGHEST, simconnect.EVENT_FLAG_GROUPID_IS_PRIORITY)
 	if err != nil {
@@ -519,197 +507,7 @@ func (s *SimConnectHandler) TransmitClientEvent(event *simEvent, value uint32) e
 	return err
 }
 
-func (s *SimConnectHandler) GetNextDispatch() error {
-	b := make([]byte, 1024*10)
-	msg, err := s.simConnect.GetNextDispatch(b)
-	if err != nil {
-		return err
-	}
-
-	switch msg.Type() {
-	case simconnect.RECV_ID_OPEN:
-		slog.Info("Connected to Flight Simulator")
-
-	case simconnect.RECV_ID_QUIT:
-		slog.Info("Flight Simulator terminated")
-		return ErrFlightSimulatorTerminated
-
-	case simconnect.RECV_ID_EXCEPTION:
-		excp := simconnect.MessageToRecvException(msg)
-		slog.Error("GetNextDispatch exception", "exception", excp)
-
-	case simconnect.RECV_ID_SYSTEM_STATE:
-		// state := (*SIMCONNECT_RECV_SYSTEM_STATE)(pData)
-		// handleStateEvent(state)
-		slog.Info("received system state")
-
-	case simconnect.RECV_ID_EVENT:
-		evt, _ := simconnect.MessageToRecvEvent(msg)
-
-		switch evt.GroupID {
-		case s.autopilotGroupID:
-			slog.Debug("received autopilot event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
-			s.requestVarsByID(s.autopilotVarsID)
-			return nil
-
-		case s.fuelGroupID:
-			slog.Debug("received fuel event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
-			s.requestVarsByID(s.engine1VarsID)
-			return nil
-
-		case s.radioGroupID:
-			slog.Debug("received radio event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
-			s.requestVarsByID(s.radioVarsID)
-			return nil
-
-		case s.flightControlGroupID:
-			slog.Debug("received flight control event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
-			return nil
-
-		case s.miscGroupID:
-			slog.Debug("received misc event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
-			s.requestVarsByID(s.autopilotVarsID) // to get heading bug changes
-			return nil
-
-		}
-
-		e := s.getSimEventById(evt.EventID)
-		if e == nil {
-			slog.Error("received unknown event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
-			return nil
-		}
-		switch e.Name {
-		case "SimStart":
-			slog.Info("Flight started")
-			s.requestVarsByID(s.aircraftVarsID)
-			s.requestVarsByID(s.landingGearVarsID)
-			s.requestVarsByID(s.autopilotVarsID)
-			s.Running = true
-			s.flight.OriginLatitude = 0
-			s.flight.OriginLongitude = 0
-
-		case "SimStop":
-			slog.Info("Flight stopped")
-			s.Running = false
-
-		case "Pause":
-			s.requestVarsByID(s.aircraftVarsID)
-			s.requestVarsByID(s.landingGearVarsID)
-			s.requestVarsByID(s.autopilotVarsID)
-			if evt.Data == 1 {
-				slog.Info("Flight paused")
-				s.Paused = true
-			} else {
-				slog.Info("Flight unpaused")
-				s.Running = true
-				s.Paused = false
-			}
-		case "GEAR_SET":
-			s.requestVarsByID(s.landingGearVarsID)
-			slog.Info("gear event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
-
-		default:
-			slog.Info("received event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
-		}
-
-	case simconnect.RECV_ID_SIMOBJECT_DATA_BYTYPE:
-		msg, data := simconnect.MessageToRecvSimObjectData(msg)
-
-		switch msg.DefineID {
-		case s.coreInstrumentsVarsId:
-			data := MessageToCoreInstruments(data) // override data
-			previous := s.coreInstruments
-			s.coreInstruments = data
-			// slog.Info("temp got core instruments", "core", s.coreInstruments, "previous", previous)
-			// s.coreInstruments.IAS = truncateFloat(data.IAS)
-			// s.coreInstruments.IndicatedAltitute = truncateFloat(data.IndicatedAltitute)
-			// s.coreInstruments.PitchDegrees = truncateFloat(data.PitchDegrees)
-			// s.coreInstruments.HeadingIndicator = truncateFloat(data.HeadingIndicator)
-			// s.coreInstruments.VSI = truncateFloat(data.VSI)
-			// s.coreInstruments.RollDegrees = truncateFloat(data.RollDegrees)
-			// s.coreInstruments.Latitude = data.Latitude
-			// s.coreInstruments.Longitude = data.Longitude
-			// s.coreInstruments.TurnCoordinator = truncateFloat(data.TurnCoordinator)
-			// s.coreInstruments.TurnRate = truncateFloat(data.TurnRate)
-			if previous != s.coreInstruments {
-				s.notification.notify("CORE_INSTRUMENTS")
-			}
-
-		case s.engine1VarsID:
-			data := messageToEngine(data) // override data
-			previous := s.aircraftEngine1
-			s.aircraftEngine1 = data
-			if previous != s.aircraftEngine1 {
-				s.notification.notify("ENGINE1")
-			}
-
-		case s.autopilotVarsID:
-			data := messageToAutopilot(data) //override data
-			previous := s.aircraftAutopilot
-			s.aircraftAutopilot = data
-			if previous != s.aircraftAutopilot {
-				slog.Info("updated autopilot", "autopilot", s.aircraftAutopilot)
-				s.notification.notify("AUTOPILOT")
-			}
-
-		case s.aircraftVarsID:
-			data := MessageToAircraftDefinition(data) // override data
-			previous := s.aircraft
-			s.aircraft = data
-			if previous != s.aircraft {
-				slog.Info("updated aircraft", "aircraft", s.aircraft)
-				s.notification.notify("AIRCRAFT")
-			}
-
-		case s.landingGearVarsID:
-			data := messageToLandingGear(data) // override data
-			previous := s.aircraftLandingGear
-			s.aircraftLandingGear = data
-			// s.aircraftLandingGear.Nose = int(data.nose)
-			// s.aircraftLandingGear.Left = int(data.left)
-			// s.aircraftLandingGear.Right = int(data.right)
-			if previous != s.aircraftLandingGear {
-				slog.Debug("updated landing gear", "landinggear", s.aircraftLandingGear)
-				s.notification.notify("LANDING_GEAR")
-			}
-
-		case s.radioVarsID:
-			data := messageToRadio(data) // override data
-			// slog.Debug("received radio update", "buffer", fmt.Sprintf("% x ", data.ActiveFreqId[:]))
-			previous := s.aircraftRadio
-			// s.aircraftRadio.Com1ActiveFreq = bcd16ToString(data.Com1ActiveFreq[:])
-			// s.aircraftRadio.Com1StandbyFreq = bcd16ToString(data.Com1StandbyFreq[:])
-			// s.aircraftRadio.Com2ActiveFreq = bcd16ToString(data.Com2ActiveFreq[:])
-			// s.aircraftRadio.Com2StandbyFreq = bcd16ToString(data.Com2StandbyFreq[:])
-			s.aircraftRadio = data
-			s.aircraftRadio.Name = s.ActiveRadio.Name
-
-			// n := 0
-			// s.aircraftRadio.Com1ActiveFreqId = cstringToString(data.ActiveFreqId[n:])
-			// n += len(s.aircraftRadio.Com1ActiveFreqId) + 1
-			// s.aircraftRadio.Com1ActiveFreqType = cstringToString(data.ActiveFreqId[n:])
-			// n += len(s.aircraftRadio.Com1ActiveFreqType) + 1
-			// s.aircraftRadio.Com1StandbyFreqId = cstringToString(data.ActiveFreqId[n:])
-			// n += len(s.aircraftRadio.Com1StandbyFreqId) + 1
-			// s.aircraftRadio.Com1StandbyFreqType = cstringToString(data.ActiveFreqId[n:])
-
-			if previous != s.aircraftRadio {
-				slog.Debug("updated radio", "radio", s.aircraftRadio)
-				s.notification.notify("RADIO")
-			}
-
-		default:
-			slog.Error("received unknown simvar", "msg", msg, "data", data)
-		}
-
-		return nil
-	default:
-		slog.Error("GetNextDispatch unexpected msg", "msg", msg)
-	}
-	return nil
-}
-
-func (s *SimConnectHandler) requester() {
+func (s *FS2020) requester() {
 	milli100Ticker := time.NewTicker(time.Millisecond * 100)
 	defer milli100Ticker.Stop()
 	oneSecTicker := time.NewTicker(time.Second)
@@ -741,13 +539,15 @@ func (s *SimConnectHandler) requester() {
 	}
 }
 
-func (s *SimConnectHandler) ListenAndServe() error {
+func (s *FS2020) ListenAndServe() error {
 
 	go s.requester()
 
+	b := make([]byte, 1024*10)
+
 	// loop forever processing messages from the server
 	for {
-		err := s.GetNextDispatch()
+		msg, err := s.simConnect.GetNextDispatch(b)
 		if err != nil {
 			if s.shutdown {
 				return nil
@@ -759,6 +559,160 @@ func (s *SimConnectHandler) ListenAndServe() error {
 			slog.Error("too many simconnect errors, exiting")
 			return errors.Join(ErrSimconnect, errors.New("too many tx errors"))
 		}
+
+		switch msg.Type() {
+		case simconnect.RECV_ID_OPEN:
+			slog.Info("Connected to Flight Simulator")
+
+		case simconnect.RECV_ID_QUIT:
+			slog.Info("Flight Simulator terminated")
+			return ErrFlightSimulatorTerminated
+
+		case simconnect.RECV_ID_EXCEPTION:
+			excp := simconnect.MessageToRecvException(msg)
+			slog.Error("GetNextDispatch exception", "exception", excp)
+
+		case simconnect.RECV_ID_SYSTEM_STATE:
+			slog.Info("received system state")
+
+		case simconnect.RECV_ID_EVENT:
+			s.processEvent(msg)
+
+		case simconnect.RECV_ID_SIMOBJECT_DATA_BYTYPE:
+			s.processData(msg)
+
+		default:
+			slog.Error("GetNextDispatch unexpected msg", "msg", msg)
+		}
 	}
 
+}
+
+func (s *FS2020) processEvent(b []byte) error {
+	evt, _ := simconnect.MessageToRecvEvent(b)
+	switch evt.GroupID {
+	case s.autopilotGroupID:
+		slog.Debug("received autopilot event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
+		s.requestVarsByID(s.autopilotVarsID)
+		return nil
+
+	case s.fuelGroupID:
+		slog.Debug("received fuel event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
+		s.requestVarsByID(s.engine1VarsID)
+		return nil
+
+	case s.radioGroupID:
+		slog.Debug("received radio event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
+		s.requestVarsByID(s.radioVarsID)
+		return nil
+
+	case s.flightControlGroupID:
+		slog.Debug("received flight control event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
+		return nil
+
+	case s.miscGroupID:
+		slog.Debug("received misc event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
+		s.requestVarsByID(s.autopilotVarsID) // to get heading bug changes
+		return nil
+
+	}
+
+	e := s.getSimEventById(evt.EventID)
+	if e == nil {
+		slog.Error("received unknown event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
+		return nil
+	}
+	switch e.Name {
+	case "SimStart":
+		slog.Info("Flight started")
+		s.requestVarsByID(s.aircraftVarsID)
+		s.requestVarsByID(s.landingGearVarsID)
+		s.requestVarsByID(s.autopilotVarsID)
+		s.Running = true
+		s.flight.OriginLatitude = 0
+		s.flight.OriginLongitude = 0
+
+	case "SimStop":
+		slog.Info("Flight stopped")
+		s.Running = false
+
+	case "Pause":
+		s.requestVarsByID(s.aircraftVarsID)
+		s.requestVarsByID(s.landingGearVarsID)
+		s.requestVarsByID(s.autopilotVarsID)
+		if evt.Data == 1 {
+			slog.Info("Flight paused")
+			s.Paused = true
+		} else {
+			slog.Info("Flight unpaused")
+			s.Running = true
+			s.Paused = false
+		}
+	case "GEAR_SET":
+		s.requestVarsByID(s.landingGearVarsID)
+		slog.Info("gear event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
+
+	default:
+		slog.Info("received event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
+	}
+	return nil
+}
+
+func (s *FS2020) processData(b []byte) error {
+	msg, data := simconnect.MessageToRecvSimObjectData(b)
+
+	switch msg.DefineID {
+	case s.coreInstrumentsVarsId:
+		previous := s.coreInstruments
+		s.coreInstruments = messageToCoreInstruments(data)
+		if previous != s.coreInstruments {
+			s.notification.notify("CORE_INSTRUMENTS")
+		}
+
+	case s.engine1VarsID:
+		previous := s.aircraftEngine1
+		s.aircraftEngine1 = messageToEngine(data)
+		if previous != s.aircraftEngine1 {
+			s.notification.notify("ENGINE1")
+		}
+
+	case s.autopilotVarsID:
+		previous := s.aircraftAutopilot
+		s.aircraftAutopilot = messageToAutopilot(data)
+		if previous != s.aircraftAutopilot {
+			slog.Debug("updated autopilot", "autopilot", s.aircraftAutopilot)
+			s.notification.notify("AUTOPILOT")
+		}
+
+	case s.aircraftVarsID:
+		data := messageToAircraftDefinition(data) // override data
+		previous := s.aircraft
+		s.aircraft = data
+		if previous != s.aircraft {
+			slog.Info("updated aircraft", "aircraft", s.aircraft)
+			s.notification.notify("AIRCRAFT")
+		}
+
+	case s.landingGearVarsID:
+		previous := s.aircraftLandingGear
+		s.aircraftLandingGear = messageToLandingGear(data)
+		if previous != s.aircraftLandingGear {
+			slog.Debug("updated landing gear", "landinggear", s.aircraftLandingGear)
+			s.notification.notify("LANDING_GEAR")
+		}
+
+	case s.radioVarsID:
+		previous := s.aircraftRadio
+		s.aircraftRadio = messageToRadio(data)
+		s.aircraftRadio.Name = s.activeRadio.Name
+		if previous != s.aircraftRadio {
+			slog.Debug("updated radio", "radio", s.aircraftRadio)
+			s.notification.notify("RADIO")
+		}
+
+	default:
+		slog.Error("received unknown simvar", "msg", msg, "data", data)
+	}
+
+	return nil
 }
