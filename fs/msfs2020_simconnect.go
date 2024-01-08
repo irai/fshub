@@ -77,7 +77,7 @@ var landingGearVars = []*simVar{
 	{Name: "GEAR POSITION:2", Unit: "number", DataType: simconnect.INT32}, // Right gear : 2
 }
 
-func MessageToLandingGear(b []byte) LandingGear {
+func messageToLandingGear(b []byte) LandingGear {
 	return LandingGear{
 		Left:  int(binary.LittleEndian.Uint32(b[0:4])),
 		Right: int(binary.LittleEndian.Uint32(b[4:8])),
@@ -113,16 +113,6 @@ func MessageToCoreInstruments(b []byte) CoreInstruments {
 	}
 }
 
-// var otherInstrumentsVars = []*simVar{
-// 	{Name: "PLANE ALTITUDE", Unit: Settings.AltitudeUnit, DataType: simconnect.FLOAT64},
-// 	{Name: "PLANE ALT ABOVE GROUND", Unit: Settings.AltitudeUnit, DataType: simconnect.FLOAT64},
-// 	{Name: "GROUND VELOCITY", Unit: Settings.AirspeedUnit, DataType: simconnect.FLOAT64},
-// 	{Name: "PLANE HEADING DEGREES MAGNETIC", Unit: "degrees", DataType: simconnect.FLOAT64},
-// 	{Name: "PLANE HEADING DEGREES TRUE", Unit: "degrees", DataType: simconnect.FLOAT64},
-// 	{Name: "MAGNETIC COMPASS", Unit: "degrees", DataType: simconnect.FLOAT64},
-// 	{Name: "PLANE HEADING DEGREES GYRO", Unit: "degrees", DataType: simconnect.FLOAT64},
-// }
-
 var autopilotVars = []*simVar{
 	{Name: "AUTOPILOT MASTER", Unit: "bool", DataType: simconnect.INT32},
 	{Name: "AUTOPILOT AIRSPEED HOLD", Unit: "bool", DataType: simconnect.INT32},
@@ -135,7 +125,7 @@ var autopilotVars = []*simVar{
 	{Name: "AUTOPILOT ALTITUDE LOCK VAR", Unit: "feet", DataType: simconnect.INT32},
 }
 
-func MessageToAutopilot(b []byte) Autopilot {
+func messageToAutopilot(b []byte) Autopilot {
 	return Autopilot{
 		Master:       binary.LittleEndian.Uint32(b[0:4]) == 1,
 		AirspeedHold: binary.LittleEndian.Uint32(b[4:8]) == 1,
@@ -155,7 +145,7 @@ var engine1Vars = []*simVar{
 	{Name: "GENERAL ENG RPM:1", Unit: "rpm", DataType: simconnect.INT32},
 }
 
-func MessageToEngine(b []byte) (e Engine) {
+func messageToEngine(b []byte) (e Engine) {
 	e.FuelPump = binary.LittleEndian.Uint32(b[0:4]) == 1
 	e.AntiIce = binary.LittleEndian.Uint32(b[4:4+4]) == 1
 	e.FuelValve = binary.LittleEndian.Uint32(b[8:8+4]) == 1
@@ -174,19 +164,7 @@ var radioVars = []*simVar{
 	// {Name: "COM STANDBY FREQ TYPE:1", Unit: "string", DataType: simconnect.STRING256},
 }
 
-type Radio struct {
-	Name            string
-	Com1ActiveFreq  string
-	Com1StandbyFreq string
-	Com2ActiveFreq  string
-	Com2StandbyFreq string
-	// Com1ActiveFreqId    string
-	// Com1ActiveFreqType  string
-	// Com1StandbyFreqId   string
-	// Com1StandbyFreqType string
-}
-
-func MessageToRadio(b []byte) (r Radio) {
+func messageToRadio(b []byte) (r Radio) {
 	return Radio{
 		// ActiveCom:
 		Com1ActiveFreq:  bcd16ToString(b[0 : 0+4]),
@@ -658,7 +636,7 @@ func (s *SimConnectHandler) GetNextDispatch() error {
 			}
 
 		case s.engine1VarsID:
-			data := MessageToEngine(data) // override data
+			data := messageToEngine(data) // override data
 			previous := s.aircraftEngine1
 			s.aircraftEngine1 = data
 			if previous != s.aircraftEngine1 {
@@ -666,7 +644,7 @@ func (s *SimConnectHandler) GetNextDispatch() error {
 			}
 
 		case s.autopilotVarsID:
-			data := MessageToAutopilot(data) //override data
+			data := messageToAutopilot(data) //override data
 			previous := s.aircraftAutopilot
 			s.aircraftAutopilot = data
 			if previous != s.aircraftAutopilot {
@@ -684,7 +662,7 @@ func (s *SimConnectHandler) GetNextDispatch() error {
 			}
 
 		case s.landingGearVarsID:
-			data := MessageToLandingGear(data) // override data
+			data := messageToLandingGear(data) // override data
 			previous := s.aircraftLandingGear
 			s.aircraftLandingGear = data
 			// s.aircraftLandingGear.Nose = int(data.nose)
@@ -696,7 +674,7 @@ func (s *SimConnectHandler) GetNextDispatch() error {
 			}
 
 		case s.radioVarsID:
-			data := MessageToRadio(data) // override data
+			data := messageToRadio(data) // override data
 			// slog.Debug("received radio update", "buffer", fmt.Sprintf("% x ", data.ActiveFreqId[:]))
 			previous := s.aircraftRadio
 			// s.aircraftRadio.Com1ActiveFreq = bcd16ToString(data.Com1ActiveFreq[:])

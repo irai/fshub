@@ -29,7 +29,6 @@ type Calls interface {
 	GetCoreInstruments() CoreInstruments
 	GetFlight() Flight
 	GetLandingGear() LandingGear
-	GetAutopilot() Autopilot
 	GetRadio() Radio
 	GetEngine(int) Engine
 	RegisterNotification(id string, notification string, f func() error) error
@@ -87,6 +86,18 @@ type Autopilot struct {
 	AltitudeLock float32 // same as altitude
 }
 
+type AutopilotSystem interface {
+	GetAutopilot() Autopilot
+	FSAPSetMaster(value float32) error
+	FSAPSetHeadingHold(value float32) error
+	FSAPSetAltitudeHold(value float32) error
+	FSAPSetNavHold(value float32) error
+	FSAPSetApproachHold(value float32) error
+	FSAPSetVerticalSpeedHold(value float32) error
+	FSAPSetFlightDirector(value float32) error
+	FSAPIncVerticalSpeed(value float32) error
+}
+
 type Flight struct {
 	OriginLatitude  float64
 	OriginLongitude float64
@@ -121,6 +132,14 @@ type LightSystem interface {
 	FSBeaconLightOn() error
 	FSBeaconLightOff() error
 }
+type Radio struct {
+	Name            string
+	Com1ActiveFreq  string
+	Com1StandbyFreq string
+	Com2ActiveFreq  string
+	Com2StandbyFreq string
+}
+
 type RadioSystem interface {
 	FSCom1Com2Toggle() error
 	FSComRadioSwap() error
@@ -135,17 +154,6 @@ type RadioSystem interface {
 type InstrumentSystem interface {
 	FSSetHeadingBug(value float32) error
 	FSIncHeadingBug(value float32) error
-}
-
-type AutopilotSystem interface {
-	FSAPSetMaster(value float32) error
-	FSAPSetHeadingHold(value float32) error
-	FSAPSetAltitudeHold(value float32) error
-	FSAPSetNavHold(value float32) error
-	FSAPSetApproachHold(value float32) error
-	FSAPSetVerticalSpeedHold(value float32) error
-	FSAPSetFlightDirector(value float32) error
-	FSAPIncVerticalSpeed(value float32) error
 }
 
 type FlightControlSystem interface {
