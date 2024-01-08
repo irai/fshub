@@ -126,12 +126,10 @@ func newDataRefID() int32 {
 func (h *XPlane12) ListenAndServe() error {
 
 	// request data packets
-	packet := createISE4Packet(h.hostAddr)
-	if _, err := h.conn.WriteTo(packet[:], &udp49000BroadcastAddr); err != nil {
+	if err := h.sendISE4(h.hostAddr); err != nil {
 		return err
 	}
-	packet = createDSELPacket([]int{3, 17, 20})
-	if _, err := h.conn.WriteTo(packet[:], &udp49000BroadcastAddr); err != nil {
+	if err := h.sendDSEL([]int{3, 17, 20}); err != nil {
 		return err
 	}
 
@@ -307,24 +305,35 @@ func (h *XPlane12) FSIncAltitude(value float32) error {
 }
 
 func (h *XPlane12) FSSetFlaps(pos float32) error {
-	if int(pos) <= h.aircraft.NumberFlapPositions {
-		pos = pos * 100 / float32(h.aircraft.NumberFlapPositions)
+	switch pos {
+	case 0:
+		h.sendCMND("sim/flight_controls/flaps_up_full")
+		return nil
+	case 1:
+		h.sendCMND("sim/flight_controls/flaps_detent_1")
+		return nil
+	case 2:
+		h.sendCMND("sim/flight_controls/flaps_detent_2")
+		return nil
+	case 3:
+		h.sendCMND("sim/flight_controls/flaps_down_full")
+		return nil
 	}
-	packet := newXPlaneUDPPacket(xplaneDATA, cmdDataPacketLen)
-	p := cmdDataPacket(packet.Data())
-	p.SetType(13)
-	p.SetFloat32_1(-999)
-	p.SetFloat32_2(-999)
-	p.SetFloat32_3(-999)
-	p.SetFloat32_4(pos / 100) // flaps handle
-	p.SetFloat32_5(pos / 100) // flaps position
-	p.SetFloat32_6(-999)      // speed brakes handle
-	p.SetFloat32_7(-999)
-	p.SetFloat32_8(-999)
-	if _, err := h.conn.WriteTo(packet[:], &udp49000BroadcastAddr); err != nil {
-		return err
-	}
-	return nil
+	return h.sendDATA(13, -999, -999, -999, pos/100, pos/100, -999, -999, -999)
+	// packet := newXPlaneUDPPacket(xplaneDATA, cmdDataPacketLen)
+	// p := cmdDataPacket(packet.Data())
+	// p.SetType(13)
+	// p.SetFloat32_1(-999)
+	// p.SetFloat32_2(-999)
+	// p.SetFloat32_3(-999)
+	// p.SetFloat32_4(pos / 100) // flaps handle
+	// p.SetFloat32_5(pos / 100) // flaps position
+	// p.SetFloat32_6(-999)      // speed brakes handle
+	// p.SetFloat32_7(-999)
+	// p.SetFloat32_8(-999)
+	// if _, err := h.conn.WriteTo(packet[:], &udp49000BroadcastAddr); err != nil {
+	// 	return err
+	// }
 }
 
 func (h *XPlane12) FSSetSpoilers(percentage float32) error {
@@ -478,37 +487,27 @@ func (h *XPlane12) FSAtcOff() error {
 }
 
 func (h *XPlane12) FSSetThrotle(index uint32, percentage float32) error {
-	// value = validateAxisValue(value)
-	packet := newXPlaneUDPPacket(xplaneDATA, cmdDataPacketLen)
-	p := cmdDataPacket(packet.Data())
-	p.SetType(25)
-	p.SetFloat32_1(-999)
-	p.SetFloat32_2(-999)
-	p.SetFloat32_3(-999)
-	p.SetFloat32_4(-999)
-	p.SetFloat32_5(-999)
-	p.SetFloat32_6(-999)
-	p.SetFloat32_7(-999)
-	p.SetFloat32_8(-999)
+	var throttle1, throttle2, throttle3, throttle4 float32
+	throttle1 = -999
+	throttle2 = throttle1
+	throttle3 = throttle1
+	throttle4 = throttle1
 	switch index {
 	case 1:
-		p.SetFloat32_1(percentage / 100)
+		throttle1 = percentage / 100
 	case 2:
-		p.SetFloat32_2(percentage / 100)
+		throttle2 = percentage / 100
 	case 3:
-		p.SetFloat32_3(percentage / 100)
+		throttle3 = percentage / 100
 	case 4:
-		p.SetFloat32_4(percentage / 100)
+		throttle4 = percentage / 100
 	default:
-		p.SetFloat32_1(percentage / 100)
-		p.SetFloat32_2(percentage / 100)
-		p.SetFloat32_3(percentage / 100)
-		p.SetFloat32_4(percentage / 100)
+		throttle1 = percentage / 100
+		throttle2 = throttle1
+		throttle3 = throttle1
+		throttle4 = throttle1
 	}
-	if _, err := h.conn.WriteTo(packet[:], &udp49000BroadcastAddr); err != nil {
-		return err
-	}
-	return nil
+	return h.sendDATA(25, throttle1, throttle2, throttle3, throttle4, -999, -999, -999, -999)
 }
 
 func (h *XPlane12) FSSetReverseTrust(index uint32, value float32) error {
@@ -516,36 +515,27 @@ func (h *XPlane12) FSSetReverseTrust(index uint32, value float32) error {
 }
 
 func (h *XPlane12) FSSetMixture(index uint32, percentage float32) error {
-	packet := newXPlaneUDPPacket(xplaneDATA, cmdDataPacketLen)
-	p := cmdDataPacket(packet.Data())
-	p.SetType(29)
-	p.SetFloat32_1(-999)
-	p.SetFloat32_2(-999)
-	p.SetFloat32_3(-999)
-	p.SetFloat32_4(-999)
-	p.SetFloat32_5(-999)
-	p.SetFloat32_6(-999)
-	p.SetFloat32_7(-999)
-	p.SetFloat32_8(-999)
+	var mix1, mix2, mix3, mix4 float32
+	mix1 = -999
+	mix2 = mix1
+	mix3 = mix1
+	mix4 = mix1
 	switch index {
 	case 1:
-		p.SetFloat32_1(percentage / 100)
+		mix1 = percentage / 100
 	case 2:
-		p.SetFloat32_2(percentage / 100)
+		mix2 = percentage / 100
 	case 3:
-		p.SetFloat32_3(percentage / 100)
+		mix3 = percentage / 100
 	case 4:
-		p.SetFloat32_4(percentage / 100)
+		mix4 = percentage / 100
 	default:
-		p.SetFloat32_1(percentage / 100)
-		p.SetFloat32_2(percentage / 100)
-		p.SetFloat32_3(percentage / 100)
-		p.SetFloat32_4(percentage / 100)
+		mix1 = percentage / 100
+		mix2 = mix1
+		mix3 = mix1
+		mix4 = mix1
 	}
-	if _, err := h.conn.WriteTo(packet[:], &udp49000BroadcastAddr); err != nil {
-		return err
-	}
-	return nil
+	return h.sendDATA(29, mix1, mix2, mix3, mix4, -999, -999, -999, -999)
 }
 
 func (h *XPlane12) FSSetPropellerPitch(index uint32, percentage float32) error {
@@ -555,36 +545,27 @@ func (h *XPlane12) FSSetPropellerPitch(index uint32, percentage float32) error {
 
 	value := minPro + (maxPro-minPro)*percentage/100
 
-	packet := newXPlaneUDPPacket(xplaneDATA, cmdDataPacketLen)
-	p := cmdDataPacket(packet.Data())
-	p.SetType(28)
-	p.SetFloat32_1(-999)
-	p.SetFloat32_2(-999)
-	p.SetFloat32_3(-999)
-	p.SetFloat32_4(-999)
-	p.SetFloat32_5(-999)
-	p.SetFloat32_6(-999)
-	p.SetFloat32_7(-999)
-	p.SetFloat32_8(-999)
+	var mix1, mix2, mix3, mix4 float32
+	mix1 = -999
+	mix2 = mix1
+	mix3 = mix1
+	mix4 = mix1
 	switch index {
 	case 1:
-		p.SetFloat32_1(value)
+		mix1 = value
 	case 2:
-		p.SetFloat32_2(value)
+		mix2 = value
 	case 3:
-		p.SetFloat32_3(value)
+		mix3 = value
 	case 4:
-		p.SetFloat32_4(value)
+		mix4 = value
 	default:
-		p.SetFloat32_1(value)
-		p.SetFloat32_2(value)
-		p.SetFloat32_3(value)
-		p.SetFloat32_4(value)
+		mix1 = value
+		mix2 = mix1
+		mix3 = mix1
+		mix4 = mix1
 	}
-	if _, err := h.conn.WriteTo(packet[:], &udp49000BroadcastAddr); err != nil {
-		return err
-	}
-	return nil
+	return h.sendDATA(28, mix1, mix2, mix3, mix4, -999, -999, -999, -999)
 }
 
 func (h *XPlane12) FSSetElevatorTrim(value float32) error {

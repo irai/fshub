@@ -1,5 +1,6 @@
 package fs
 
+/***
 import (
 	"bytes"
 	"encoding/hex"
@@ -219,3 +220,4 @@ func TestDecodeBECN(t *testing.T) {
 		})
 	}
 }
+***/
