@@ -8,6 +8,7 @@ import (
 	"math"
 	"net"
 	"sync/atomic"
+	"time"
 )
 
 // XPlane12 implements the FlightSimulatorInterface for Xplane 12.
@@ -133,15 +134,15 @@ func (h *XPlane12) ListenAndServe() error {
 		return err
 	}
 
-	// request data packets
-	// TODO: this is not very efficient, should change to datarefs
-	for _, dataref := range aircraftDataRefs {
-		if err := h.sendRREF(dataref.freq, dataref.id, dataref.name); err != nil {
-			return err
+	// request data refs
+	go func() {
+		time.Sleep(time.Millisecond * 100) // wait for reader to start
+		for _, dataref := range aircraftDataRefs {
+			if err := h.sendRREF(dataref.freq, dataref.id, dataref.name); err != nil {
+				slog.Error("error sending RREF", "dataref", dataref, "err", err)
+			}
 		}
-	}
-
-	h.aircraft.NumberFlapPositions = 3 // hack while we don't capture this
+	}()
 
 	for {
 		buffer := make([]byte, 1024)
