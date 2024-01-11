@@ -508,7 +508,6 @@ func (s *FS2020) transmitClientEvent(event *simEvent, value uint32) error {
 
 func (s *FS2020) ListenAndServe() error {
 
-	// go s.requester()
 	s.requestVarsForUserAircraf(s.aircraftVarsID, simconnect.SIMOBJECT_PERIOD_SECOND, simconnect.SIMCONNECT_DATA_REQUEST_FLAG_CHANGED, 0)
 	s.requestVarsForUserAircraf(s.coreInstrumentsVarsId, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.SIMCONNECT_DATA_REQUEST_FLAG_CHANGED, 4)
 	s.requestVarsForUserAircraf(s.engine1VarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.SIMCONNECT_DATA_REQUEST_FLAG_CHANGED, 4)
@@ -569,17 +568,14 @@ func (s *FS2020) processEvent(b []byte) error {
 	switch evt.GroupID {
 	case s.autopilotGroupID:
 		slog.Debug("received autopilot event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
-		// s.requestVarsByID(s.autopilotVarsID)
 		return nil
 
 	case s.fuelGroupID:
 		slog.Debug("received fuel event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
-		// s.requestVarsByID(s.engine1VarsID)
 		return nil
 
 	case s.radioGroupID:
 		slog.Debug("received radio event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
-		// s.requestVarsByID(s.radioVarsID)
 		return nil
 
 	case s.flightControlGroupID:
@@ -588,9 +584,7 @@ func (s *FS2020) processEvent(b []byte) error {
 
 	case s.miscGroupID:
 		slog.Debug("received misc event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
-		// s.requestVarsByID(s.autopilotVarsID) // to get heading bug changes
 		return nil
-
 	}
 
 	e := s.getSimEventById(evt.EventID)
@@ -601,9 +595,6 @@ func (s *FS2020) processEvent(b []byte) error {
 	switch e.Name {
 	case "SimStart":
 		slog.Info("Flight started")
-		// s.requestVarsByID(s.aircraftVarsID)
-		// s.requestVarsByID(s.landingGearVarsID)
-		// s.requestVarsByID(s.autopilotVarsID)
 		s.Running = true
 		s.flight.OriginLatitude = 0
 		s.flight.OriginLongitude = 0
@@ -613,9 +604,6 @@ func (s *FS2020) processEvent(b []byte) error {
 		s.Running = false
 
 	case "Pause":
-		// s.requestVarsByID(s.aircraftVarsID)
-		// s.requestVarsByID(s.landingGearVarsID)
-		// s.requestVarsByID(s.autopilotVarsID)
 		if evt.Data == 1 {
 			slog.Info("Flight paused")
 			s.Paused = true
@@ -625,7 +613,6 @@ func (s *FS2020) processEvent(b []byte) error {
 			s.Paused = false
 		}
 	case "GEAR_SET":
-		// s.requestVarsByID(s.landingGearVarsID)
 		slog.Info("gear event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
 
 	default:
