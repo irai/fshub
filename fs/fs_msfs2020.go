@@ -39,7 +39,7 @@ func (s *FS2020) Close() error {
 }
 
 func (h *FS2020) Name() string {
-	return "SimConnectHandler"
+	return "FS2020"
 }
 
 func (h *FS2020) GetCoreInstruments() CoreInstruments {

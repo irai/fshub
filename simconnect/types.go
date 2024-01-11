@@ -223,7 +223,8 @@ var protos = map[string]Protocol{
 }
 
 const (
-	SIMCONNECT_SIMOBJECT_TYPE_USER = 0
+	SIMCONNECT_SIMOBJECT_TYPE_USER = 0 // used in RequestDataOnSimObjectType
+	SIMCONNECT_OBJECT_ID_USER      = 0 // used in RequestDataOnSimObject
 )
 
 type SimConnectDataType int
@@ -307,6 +308,20 @@ const (
 	EVENT_FLAG_FAST_REPEAT_TIMER   = 0x00000001 // set event repeat timer to simulate fast repeat
 	EVENT_FLAG_SLOW_REPEAT_TIMER   = 0x00000002 // set event repeat timer to simulate slow repeat
 	EVENT_FLAG_GROUPID_IS_PRIORITY = 0x00000010 // interpret GroupID parameter as priority value
+)
+
+const (
+	SIMOBJECT_PERIOD_NEVER        = 0 // never
+	SIMOBJECT_PERIOD_ONCE         = 1 // once
+	SIMOBJECT_PERIOD_VISUAL_FRAME = 2 // once per visual frame
+	SIMOBJECT_PERIOD_SIM_FRAME    = 3 // once per simulation frame
+	SIMOBJECT_PERIOD_SECOND       = 4 // once per second
+)
+
+const (
+	SIMCONNECT_DATA_REQUEST_FLAG_DEFAULT = 0x00000000 // default
+	SIMCONNECT_DATA_REQUEST_FLAG_CHANGED = 0x00000001 // send requested data when value(s) change
+	SIMCONNECT_DATA_REQUEST_FLAG_TAGGED  = 0x00000002 // send requested data in tagged format
 )
 
 const (

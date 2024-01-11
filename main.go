@@ -111,55 +111,11 @@ var FlapsPanel = panel.Mapping{
 	},
 }
 
-// var LightsPanel = panel.Mapping{
-// 	Name: "LightsPanel",
-// 	Pots: []panel.Potentiometer{
-// 		{Pin: 57, Name: "throttle", Set: panel.ActionIndex(fs.FSSetThrottle, 0)},
-// 		{Pin: 58, Name: "mixture", Set: panel.ActionIndex(fs.FSSetMixture, 0)},
-// 		{Pin: 59, Name: "propeller", Set: panel.ActionIndex(fs.FSSetPropellerPitch, 0)},
-// 	},
-// 	// this is my first box and the on / off switches are reversed :-)
-// 	Switches: []panel.Switch{
-// 		{Pin: 32, Name: "strobe light", Value: 0, Off: actionSet(fs.StrobeLightsID, 0), On: actionSet(fs.StrobeLightsID, 1)},
-// 		{Pin: 34, Name: "nav light", Value: 0, Off: actionSet(fs.NavLightsID, 0), On: actionSet(fs.NavLightsID, 1)},
-// 		{Pin: 36, Name: "taxi light", Value: 0, Off: actionSet(fs.TaxiLightsID, 0), On: actionSet(fs.TaxiLightsID, 1)},
-// 		{Pin: 38, Name: "landing light", Value: 0, Off: actionSet(fs.LandingLightsID, 0), On: actionSet(fs.LandingLightsID, 1)},
-// 		{Pin: 39, Name: "carby heat", Value: 0, Off: panel.ActionValue(fs.FSSetCarbyHeat, 0), On: panel.ActionValue(fs.FSSetCarbyHeat, 1)},
-// 		{Pin: 40, Name: "beacon light", Value: 0, Off: actionSet(fs.BeaconLightsID, 0), On: actionSet(fs.BeaconLightsID, 1)},
-// 		{Pin: 41, Name: "gear", Value: 0, Off: fs.FSGearUp, On: fs.FSGearDown},
-// 		{Pin: 42, Name: "pitot heat", Value: 0, Off: actionSet(fs.PitotHeatID, 0), On: actionSet(fs.PitotHeatID, 1)},
-// 		{Pin: 43, Name: "avionics", Value: 0, Off: fs.FSAvionicsOn, On: fs.FSAvionicsOff},
-// 		{Pin: 44, Name: "fuel pump", Value: 0, Off: panel.ActionIndexValue(fs.FSSetFuelPump, 1, 1), On: panel.ActionIndexValue(fs.FSSetFuelPump, 1, 0)},
-// 		{Pin: 45, Name: "master battery", Value: 0, Off: fs.MasterBatteryOn, On: fs.MasterBatteryOff},
-// 		{Pin: 53, Name: "atc", Value: 0, Off: fs.FSAtcOn, On: fs.NoAction},
-// 	},
-// 	Rotaries: []panel.Rotary{
-// 		{Pin: 6, Name: "elevator trim", Value: 0, Decrement: panel.ActionValue(fs.FSSetElevatorTrim, 1), Increment: panel.ActionValue(fs.FSSetElevatorTrim, -1)}, // wired the wrong way around?
-// 	},
-// }
-
-// var TestPanel = panel.Mapping{
-// 	Name: "TestPanel",
-// 	Pots: []panel.Potentiometer{
-// 		// {Pin: 6, Name: "set trust reverse", Set: fs.FSSetReverseTrust},
-// 	},
-// 	Switches: []panel.Switch{
-// 		// {Pin: 1, Name: "flaps retract", Value: 0, On: fs.FSFlapsRetract, Off: fs.NoAction},
-// 		// {Pin: 2, Name: "flaps full", Value: 0, On: fs.FSFlapsFull, Off: fs.NoAction},
-// 		// {Pin: 3, Name: "flaps 10%", Value: 0, On: fs.FSFlaps1, Off: fs.NoAction},
-// 		// {Pin: 4, Name: "flaps 20%", Value: 0, On: fs.FSFlaps2, Off: fs.NoAction},
-// 		// {Pin: 5, Name: "flaps full", Value: 0, On: fs.FSFlapsFull, Off: fs.NoAction},
-// 	},
-// 	Rotaries: []panel.Rotary{},
-// }
-
 var mappings = []panel.Mapping{
 	G1000Panel,
 	FlapsPanel,
 	SingleThrottleQuadrantPanel,
 	LandingGearPanel,
-	// LightsPanel,
-	// TestPanel,
 }
 
 func findMapping(name string) *panel.Mapping {
@@ -175,7 +131,8 @@ func broadcastPlanePos() {
 	var lastPos fs.CoreInstruments
 	h, err := fs.NewXplane12Handler() // emulate xplane
 	if err != nil {
-		panic(err)
+		slog.Error("error creating xplane handler", "error", err)
+		return
 	}
 	defer h.Close()
 	for {
@@ -185,10 +142,6 @@ func broadcastPlanePos() {
 		if fsHandler.IsFlying() {
 			pos := fsHandler.GetCoreInstruments()
 			flight := fsHandler.GetFlight()
-			// pos.HeadingIndicator = float64(int(pos.HeadingIndicator)) // truncate heading
-			// pos.PitchDegrees = float64(int(pos.PitchDegrees))         // truncate altitude
-			// pos.Latitude = float64(int(pos.Latitude*1000000)) / 1000000
-			// pos.Longitude = float64(int(pos.Longitude*1000000)) / 1000000
 
 			if pos != lastPos {
 				hostname, _ := os.Hostname()

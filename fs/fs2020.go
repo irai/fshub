@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"math"
 	"strconv"
-	"time"
 
 	"github.com/irai/fshub/simconnect"
 )
@@ -469,13 +468,13 @@ func (s *FS2020) SetCommRadio(name string) {
 	switch name {
 	case "COM1":
 		s.activeRadio = s.comm1Radio
-		s.requestVarsByID(s.radioVarsID)
+		// s.requestVarsByID(s.radioVarsID)
 		// TODO: the panel arrow indicator is not working on the 182
 		// s.TransmitClientEvent(s.simEvents["COM_RADIO"], 1)
 		// s.TransmitClientEvent(s.simEvents["SELECT_1"], 1)
 	case "COM2":
 		s.activeRadio = s.comm2Radio
-		s.requestVarsByID(s.radioVarsID)
+		// s.requestVarsByID(s.radioVarsID)
 		// s.TransmitClientEvent(s.simEvents["COM_RADIO"], 1)
 		// s.TransmitClientEvent(s.simEvents["SELECT_2"], 1)
 	default:
@@ -492,9 +491,9 @@ func (s *FS2020) getSimEventById(id uint32) *simEvent {
 	return nil
 }
 
-func (s *FS2020) requestVarsByID(id uint32) {
+func (s *FS2020) requestVarsForUserAircraf(id uint32, period uint32, flags uint32, interval uint32) {
 	rid := s.simConnect.NewRequestID()
-	s.simConnect.RequestDataOnSimObjectType(rid, id, 0, simconnect.SIMCONNECT_SIMOBJECT_TYPE_USER)
+	s.simConnect.RequestDataOnSimObject(rid, id, simconnect.SIMCONNECT_OBJECT_ID_USER, period, flags, 0, interval, 0)
 }
 
 func (s *FS2020) transmitClientEvent(event *simEvent, value uint32) error {
@@ -507,41 +506,15 @@ func (s *FS2020) transmitClientEvent(event *simEvent, value uint32) error {
 	return err
 }
 
-func (s *FS2020) requester() {
-	milli100Ticker := time.NewTicker(time.Millisecond * 100)
-	defer milli100Ticker.Stop()
-	oneSecTicker := time.NewTicker(time.Second)
-	defer oneSecTicker.Stop()
-	sixSecTicker := time.NewTicker(time.Second * 6)
-	defer sixSecTicker.Stop()
-
-	s.requestVarsByID(s.aircraftVarsID)
-	s.requestVarsByID(s.autopilotVarsID)
-	s.requestVarsByID(s.radioVarsID)
-
-	for {
-		if s.shutdown {
-			return
-		}
-		select {
-		case <-milli100Ticker.C:
-			s.requestVarsByID(s.coreInstrumentsVarsId)
-			s.requestVarsByID(s.engine1VarsID)
-
-		case <-oneSecTicker.C:
-			s.requestVarsByID(s.landingGearVarsID)
-
-		case <-sixSecTicker.C:
-			s.requestVarsByID(s.radioVarsID)
-			s.requestVarsByID(s.autopilotVarsID)
-		}
-
-	}
-}
-
 func (s *FS2020) ListenAndServe() error {
 
-	go s.requester()
+	// go s.requester()
+	s.requestVarsForUserAircraf(s.aircraftVarsID, simconnect.SIMOBJECT_PERIOD_SECOND, simconnect.SIMCONNECT_DATA_REQUEST_FLAG_CHANGED, 0)
+	s.requestVarsForUserAircraf(s.coreInstrumentsVarsId, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.SIMCONNECT_DATA_REQUEST_FLAG_CHANGED, 4)
+	s.requestVarsForUserAircraf(s.engine1VarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.SIMCONNECT_DATA_REQUEST_FLAG_CHANGED, 4)
+	s.requestVarsForUserAircraf(s.radioVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.SIMCONNECT_DATA_REQUEST_FLAG_CHANGED, 8)
+	s.requestVarsForUserAircraf(s.autopilotVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.SIMCONNECT_DATA_REQUEST_FLAG_CHANGED, 8)
+	s.requestVarsForUserAircraf(s.landingGearVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.SIMCONNECT_DATA_REQUEST_FLAG_CHANGED, 8)
 
 	b := make([]byte, 1024*10)
 
@@ -581,8 +554,11 @@ func (s *FS2020) ListenAndServe() error {
 		case simconnect.RECV_ID_SIMOBJECT_DATA_BYTYPE:
 			s.processData(msg)
 
+		case simconnect.RECV_ID_SIMOBJECT_DATA:
+			s.processData(msg)
+
 		default:
-			slog.Error("GetNextDispatch unexpected msg", "msg", msg)
+			slog.Error("GetNextDispatch unexpected msg", "msg", msg.Type(), "msg", msg)
 		}
 	}
 
@@ -593,17 +569,17 @@ func (s *FS2020) processEvent(b []byte) error {
 	switch evt.GroupID {
 	case s.autopilotGroupID:
 		slog.Debug("received autopilot event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
-		s.requestVarsByID(s.autopilotVarsID)
+		// s.requestVarsByID(s.autopilotVarsID)
 		return nil
 
 	case s.fuelGroupID:
 		slog.Debug("received fuel event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
-		s.requestVarsByID(s.engine1VarsID)
+		// s.requestVarsByID(s.engine1VarsID)
 		return nil
 
 	case s.radioGroupID:
 		slog.Debug("received radio event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
-		s.requestVarsByID(s.radioVarsID)
+		// s.requestVarsByID(s.radioVarsID)
 		return nil
 
 	case s.flightControlGroupID:
@@ -612,7 +588,7 @@ func (s *FS2020) processEvent(b []byte) error {
 
 	case s.miscGroupID:
 		slog.Debug("received misc event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
-		s.requestVarsByID(s.autopilotVarsID) // to get heading bug changes
+		// s.requestVarsByID(s.autopilotVarsID) // to get heading bug changes
 		return nil
 
 	}
@@ -625,9 +601,9 @@ func (s *FS2020) processEvent(b []byte) error {
 	switch e.Name {
 	case "SimStart":
 		slog.Info("Flight started")
-		s.requestVarsByID(s.aircraftVarsID)
-		s.requestVarsByID(s.landingGearVarsID)
-		s.requestVarsByID(s.autopilotVarsID)
+		// s.requestVarsByID(s.aircraftVarsID)
+		// s.requestVarsByID(s.landingGearVarsID)
+		// s.requestVarsByID(s.autopilotVarsID)
 		s.Running = true
 		s.flight.OriginLatitude = 0
 		s.flight.OriginLongitude = 0
@@ -637,9 +613,9 @@ func (s *FS2020) processEvent(b []byte) error {
 		s.Running = false
 
 	case "Pause":
-		s.requestVarsByID(s.aircraftVarsID)
-		s.requestVarsByID(s.landingGearVarsID)
-		s.requestVarsByID(s.autopilotVarsID)
+		// s.requestVarsByID(s.aircraftVarsID)
+		// s.requestVarsByID(s.landingGearVarsID)
+		// s.requestVarsByID(s.autopilotVarsID)
 		if evt.Data == 1 {
 			slog.Info("Flight paused")
 			s.Paused = true
@@ -649,7 +625,7 @@ func (s *FS2020) processEvent(b []byte) error {
 			s.Paused = false
 		}
 	case "GEAR_SET":
-		s.requestVarsByID(s.landingGearVarsID)
+		// s.requestVarsByID(s.landingGearVarsID)
 		slog.Info("gear event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
 
 	default:
