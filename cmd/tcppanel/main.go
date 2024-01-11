@@ -114,10 +114,12 @@ func main() {
 	conn := NewConnection()
 
 	fmt.Println("Enter a valid msg :")
-	fmt.Println("  switch,<pin>,<value>")
-	fmt.Println("  pot,<pin>,<value>")
-	fmt.Println("  rotary,<pin>,<value>")
-	fmt.Println("  set,<control_id>,<action>,<value>")
+	// fmt.Println("  switch,<pin>,<value>")
+	// fmt.Println("  pot,<pin>,<value>")
+	// fmt.Println("  rotary,<pin>,<value>")
+	fmt.Println("  set,<variable>,<value>")
+	fmt.Println("  inc,<variable>,<value>")
+	fmt.Println("  set_n,<variable>,<index>,<value>")
 	fmt.Println("0. Exit")
 	for {
 		choice := getUserInput("Enter your choice: ")

@@ -282,17 +282,17 @@ func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 
 				case "set":
 					if err := panel.ProcessSetAction(fsHandler, pnl, msg); err != nil {
-						slog.Error("error processing set action", "error", err, "msg", msg)
+						slog.Error("action failed", "panel", pnl.Name, "action", "set", "error", err, "msg", msg)
 					}
 
 				case "set_n":
 					if err := panel.ProcessSetActionN(fsHandler, pnl, msg); err != nil {
-						slog.Error("error processing set action_n", "error", err, "msg", msg)
+						slog.Error("action failed", "panel", pnl.Name, "action", "set_n", "error", err, "msg", msg)
 					}
 
 				case "inc":
 					if err := panel.ProcessIncAction(fsHandler, pnl, msg); err != nil {
-						slog.Error("error processing inc action", "error", err, "msg", msg)
+						slog.Error("action failed", "panel", pnl.Name, "action", "inc", "error", err, "msg", msg)
 					}
 
 				case "panel":
@@ -336,7 +336,7 @@ func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 					}
 
 				default:
-					slog.Error("unexpected msg type", slog.String("msg", msg[0]), slog.Any("fields", msg))
+					slog.Error("invalid action", slog.String("action", msg[0]), slog.Any("msg", msg))
 				}
 			}
 		}(p, m)
