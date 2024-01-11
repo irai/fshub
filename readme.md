@@ -14,63 +14,29 @@ go get github.com/irai/fshub
 ```golang
 import "github.com/irai/fshub"
 
+h:= fs.NewFS2020()
+
 // Turn off the alternator
-err := fshub.FSAlternatorOff()
-if err != nil {
+if err := h.FSSet(fs.AlternatorID, 1); err != nil{
     log.Fatal(err)
 }
 
-// Set the heading bug to a specific value
-err = fshub.FSSetHeadingBug(90.0)
-if err != nil {
+// Set the heading bug to 90 degrees
+if err := h.FSet(fs.HeadingBugID, i90); err != nil {
     log.Fatal(err)
 }
 
-// Increase the heading bug by a specific value
-err = fshub.FSIncHeadingBug(10.0)
-if err != nil {
-    log.Fatal(err)
+// Increase the heading bug 
+if err := h.FSInc(fs.HeadingBug,+1); err != nil {
+    log.Fatal(error)
 }
 
-// Decrease the altitude
-err = fshub.FSDecAltitude()
-if err != nil {
-    log.Fatal(err)
-}
 
-// Increase the altitude
-err = fshub.FSIncAltitude()
-if err != nil {
-    log.Fatal(err)
-}
+// Set the flaps to detent 1
+err = h.FSSet(fs.FlapsID, 1)
 
-// Set the flaps to a specific position
-err = fshub.FSSetFlaps(0.5)
-if err != nil {
-    log.Fatal(err)
-}
+// Set engine 1 trottle to 30%
+err = h.FSSetN(fs.ThrottleID, 1, 30)
 
-// Set the spoiler to a specific value
-err = fshub.FSSetSpoiler(1.0)
-if err != nil {
-    log.Fatal(err)
-}
 
-// Turn off the magnetos
-err = fshub.FSMagsOff()
-if err != nil {
-    log.Fatal(err)
-}
-
-// Turn on the right magneto
-err = fshub.FSRightMagON()
-if err != nil {
-    log.Fatal(err)
-}
-
-// Turn on the left magneto
-err = fshub.FSLeftMagON()
-if err != nil {
-    log.Fatal(err)
-}
 ```

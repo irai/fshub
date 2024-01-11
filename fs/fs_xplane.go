@@ -28,6 +28,7 @@ type XPlane12 struct {
 
 var ErrInvalidPacket = fmt.Errorf("invalid packet")
 var ErrInvalidPacketLen = fmt.Errorf("invalid packet len")
+var ErrInvalidVariable = fmt.Errorf("invalid variable id")
 
 var _ FlightSimulatorInterface = &XPlane12{}
 
@@ -182,9 +183,9 @@ func (h *XPlane12) processDATA(b []byte) {
 		case 17:
 			h.coreInstruments.PitchDegrees = float64(packet.Float32_1())
 			h.coreInstruments.RollDegrees = float64(packet.Float32_2())
-			h.coreInstruments.HeadingIndicator = float64(packet.Float32_3()) // heading true
-			// h.coreInstruments.HeadingIndicator = float64(packet.Float32_4()) // heading magnetic
-			// h.coreInstruments.MagneticVariation = float64(packet.Float32_5()) // magnetic variation
+			h.coreInstruments.HeadingIndicatorTrue = float64(packet.Float32_3()) // heading true
+			h.coreInstruments.HeadingIndicator = float64(packet.Float32_5())     // heading magnetic
+			h.coreInstruments.MagneticVariation = float64(packet.Float32_6())    // magnetic variation
 			// h.coreInstruments.MagneticCompass = float64(packet.Float32_6()) // magnetic compass
 		case 20:
 			h.coreInstruments.Latitude = float64(packet.Float32_1())
@@ -271,41 +272,114 @@ func (h *XPlane12) FSComRadioFractInc() error {
 	return h.sendCMND("sim/radios/stby_com2_fine_up")
 }
 
-func (h *XPlane12) FSMasterOn() error {
-	return nil
+type xplaneActionN struct {
+	id int
+	f  func(h *XPlane12, index uint32, value float32) error
 }
 
-func (h *XPlane12) FSMasterOff() error {
-	return nil
-}
-
-func (h *XPlane12) FSAlternatorOn() error {
-	return nil
-}
-
-func (h *XPlane12) FSAlternatorOff() error {
-	return nil
-}
-
-func (h *XPlane12) FSSetHeadingBug(value float32) error {
-	return nil
-}
-
-func (h *XPlane12) FSIncHeadingBug(value float32) error {
-	if value > 0 {
-		return h.sendCMND("sim/autopilot/heading_up")
+func xplaneSetN(index uint32, on, off string) func(h *XPlane12, index uint32, value float32) error {
+	return func(h *XPlane12, index uint32, value float32) error {
+		if value > 0 {
+			return h.sendCMND(on)
+		}
+		return h.sendCMND(off)
 	}
-	return h.sendCMND("sim/autopilot/heading_down")
 }
 
-func (h *XPlane12) FSIncAltitude(value float32) error {
-	if value > 0 {
-		return h.sendCMND("sim/autopilot/altitude_up")
+var actionsSetN = []xplaneActionN{
+	{id: ThrottleID, f: xplaneSetThrotle},
+	{id: ReverseThrustID, f: xplaneSetReverseTrust},
+	{id: MixtureID, f: xplaneSetMixture},
+	{id: PropellerPitchID, f: xplaneSetPropellerPitch},
+	{id: FuelPumpID, f: xplaneSetN(0, "sim/fuel/fuel_pumps_on", "sim/fuel/fuel_pumps_off")},
+}
+
+func (h *XPlane12) FSSetN(variable int, index uint32, value float32) error {
+	for i := 0; i < len(actionsSetN); i++ {
+		if variable == actionsSetN[i].id {
+			return actionsSetN[i].f(h, index, value)
+		}
 	}
-	return h.sendCMND("sim/autopilot/altitude_down")
+	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
 }
 
-func (h *XPlane12) FSSetFlaps(pos float32) error {
+func (h *XPlane12) FSIncN(variable int, index uint32, value float32) error {
+	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
+}
+
+type xplaneAction struct {
+	id int
+	f  func(h *XPlane12, value float32) error
+}
+
+var actionsSet = []xplaneAction{
+	{id: MasterBatteryID, f: incCMND("sim/electrical/battery_1_on", "sim/electrical/battery_1_off")},  // copilot
+	{id: AlternatorID, f: incCMND("sim/electrical/generator_1_on", "sim/electrical/generator_1_off")}, // copilot
+	{id: FuelTankID, f: xplaneSetFuelTanks},
+	{id: PitotHeatID, f: incCMND("sim/ice/pitot_heat0_on", "sim/ice/pitot_heat0_off")},
+	{id: ParkingBrakeID, f: setDREF("sim/flightmodel/controls/parkbrake")},
+	{id: FlapsID, f: xplaneSetFlaps},
+	{id: LandingGearID, f: incCMND("sim/flight_controls/landing_gear_up", "sim/flight_controls/landing_gear_down")},
+	{id: CarbyHeatID, f: incCMND("sim/engines/carb_heat_on", "sim/engines/carb_heat_off")},
+	{id: AutopiloMasterID, f: incCMND("sim/autopilot/servos_on", "sim/autopilot/servos_off")},
+	{id: AutopilotHeadingHoldID, f: incCMND("sim/autopilot/heading", "sim/autopilot/heading_hold")},
+	{id: AutopilotAltitudeHoldID, f: incCMND("sim/autopilot/altitude_hold", "sim/autopilot/altitude_hold")},
+	{id: AutopilotVerticalSpeedHoldID, f: incCMND("sim/autopilot/vertical_speed", "sim/autopilot/vertical_speed")},
+	{id: AutopilotNavHoldID, f: incCMND("sim/autopilot/nav", "sim/autopilot/nav")},
+	{id: AutopilotFlightDirHoldID, f: incCMND("sim/autopilot/fdir_on", "sim/autopilot/fdir_off")},
+	{id: AutopilotApproachHoldID, f: incCMND("sim/autopilot/approach", "sim/autopilot/approach")},
+	{id: HeadingBugID, f: xplaneSetHeadingBug},
+
+	{id: LandingLightsID, f: incCMND("sim/lights/landing_lights_on", "sim/lights/landing_lights_off")},
+	{id: StrobeLightsID, f: incCMND("sim/lights/strobe_lights_on", "sim/lights/strobe_lights_off")},
+	{id: TaxiLightsID, f: incCMND("sim/lights/taxi_lights_on", "sim/lights/taxi_lights_off")},
+	{id: BeaconLightsID, f: incCMND("sim/lights/beacon_lights_on", "sim/lights/beacon_lights_off")},
+	{id: NavLightsID, f: incCMND("sim/lights/nav_lights_on", "sim/lights/nav_lights_off")},
+}
+
+func (h *XPlane12) FSSet(variable int, value float32) error {
+	for i := 0; i < len(actionsSet); i++ {
+		if variable == actionsSet[i].id {
+			return actionsSet[i].f(h, value)
+		}
+	}
+	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
+}
+
+func incCMND(inc, dec string) func(h *XPlane12, value float32) error {
+	return func(h *XPlane12, value float32) error {
+		if value > 0 {
+			return h.sendCMND(inc)
+		}
+		return h.sendCMND(dec)
+	}
+}
+
+func setDREF(dref string) func(h *XPlane12, value float32) error {
+	return func(h *XPlane12, value float32) error {
+		dref := dref
+		slog.Info("setDREF", "dref", dref, "value", value)
+		return h.sendDREF(dref, value)
+	}
+}
+
+var actionsInc = []xplaneAction{
+	{id: HeadingBugID, f: incCMND("sim/autopilot/heading_up", "sim/autopilot/heading_down")},
+	{id: AltitudeID, f: incCMND("sim/autopilot/altitude_up", "sim/autopilot/altitude_down")},
+	{id: AutopilotVerticalSpeedID, f: incCMND("sim/autopilot/vertical_speed_up", "sim/autopilot/vertical_speed_down")},
+	{id: ElevatorTrimID, f: incCMND("sim/flight_controls/pitch_trim_up", "sim/flight_controls/pitch_trim_down")},
+}
+
+func (h *XPlane12) FSInc(variable int, value float32) error {
+	for i := 0; i < len(actionsInc); i++ {
+		if variable == actionsInc[i].id {
+			return actionsInc[i].f(h, value)
+		}
+	}
+	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
+}
+
+func xplaneSetFlaps(h *XPlane12, pos float32) error {
 	switch pos {
 	case 0:
 		h.sendCMND("sim/flight_controls/flaps_up_full")
@@ -321,173 +395,20 @@ func (h *XPlane12) FSSetFlaps(pos float32) error {
 		return nil
 	}
 	return h.sendDATA(13, -999, -999, -999, pos/100, pos/100, -999, -999, -999)
-	// packet := newXPlaneUDPPacket(xplaneDATA, cmdDataPacketLen)
-	// p := cmdDataPacket(packet.Data())
-	// p.SetType(13)
-	// p.SetFloat32_1(-999)
-	// p.SetFloat32_2(-999)
-	// p.SetFloat32_3(-999)
-	// p.SetFloat32_4(pos / 100) // flaps handle
-	// p.SetFloat32_5(pos / 100) // flaps position
-	// p.SetFloat32_6(-999)      // speed brakes handle
-	// p.SetFloat32_7(-999)
-	// p.SetFloat32_8(-999)
-	// if _, err := h.conn.WriteTo(packet[:], &udp49000BroadcastAddr); err != nil {
-	// 	return err
-	// }
 }
 
-func (h *XPlane12) FSSetSpoilers(percentage float32) error {
-	return nil
-}
-
-func (h *XPlane12) FSMagsOff() error {
-	return nil
-}
-
-func (h *XPlane12) FSRightMagON() error {
-	return nil
-}
-
-func (h *XPlane12) FSLeftMagON() error {
-	return nil
-}
-
-func (h *XPlane12) FSBothMags() error {
-	return nil
-}
-
-func (h *XPlane12) FSEngineStart() error {
-	return nil
-}
-
-func (h *XPlane12) FSSetParkBrake(value float32) error {
-	if value > 0 {
-		return h.sendCMND("sim/flight_controls/brakes_toggle_max")
+func xplaneSetFuelTanks(h *XPlane12, value float32) error {
+	switch value {
+	case 1:
+		return h.sendCMND("sim/fuel/fuel_selector_lft")
+	case 2:
+		return h.sendCMND("sim/fuel/fuel_selector_rgt")
+	default:
+		return h.sendCMND("sim/fuel/fuel_selector_all")
 	}
-	return h.sendCMND("sim/flight_controls/brakes_max")
 }
 
-func (h *XPlane12) FSFuelBothTanks() error {
-	return h.sendCMND("sim/fuel/fuel_selector_all")
-}
-
-func (h *XPlane12) FSFuelOff() error {
-	return nil
-}
-
-func (h *XPlane12) FSFuelOn() error {
-	return nil
-}
-
-func (h *XPlane12) FSFuelLeftTank() error {
-	return h.sendCMND("sim/fuel/fuel_selector_lft")
-}
-
-func (h *XPlane12) FSFuelRightTank() error {
-	return h.sendCMND("sim/fuel/fuel_selector_rgt")
-}
-
-func (h *XPlane12) FSStrobeLightOn() error {
-	return nil
-}
-
-func (h *XPlane12) FSStrobeLightOff() error {
-	return nil
-}
-
-func (h *XPlane12) FSNavLightOn() error {
-	return nil
-}
-
-func (h *XPlane12) FSNavLightOff() error {
-	return nil
-}
-
-func (h *XPlane12) FSTaxiLightOn() error {
-	return nil
-}
-
-func (h *XPlane12) FSTaxiLightOff() error {
-	return nil
-}
-
-func (h *XPlane12) FSLandingLightOn() error {
-	return nil
-}
-
-func (h *XPlane12) FSLandingLightOff() error {
-	return nil
-}
-
-func (h *XPlane12) FSBeaconLightOn() error {
-	return nil
-}
-
-func (h *XPlane12) FSBeaconLightOff() error {
-	return nil
-}
-
-func (h *XPlane12) FSSetPitotHeat(value float32) error {
-	if value == 0 {
-		return h.sendCMND("sim/ice/pitot_heat0_off")
-	}
-	return h.sendCMND("sim/ice/pitot_heat0_on")
-}
-
-func (h *XPlane12) FSSetFuelPump(index uint32, value float32) error {
-	if value > 0 {
-		return h.sendCMND("sim/fuel/fuel_pumps_on")
-	}
-	return h.sendCMND("sim/fuel/fuel_pumps_off")
-}
-
-func (h *XPlane12) MasterBatteryOn() error {
-	return nil
-}
-
-func (h *XPlane12) MasterBatteryOff() error {
-	return nil
-}
-
-func (h *XPlane12) FSAvionicsOn() error {
-	return nil
-}
-
-func (h *XPlane12) FSAvionicsOff() error {
-	return nil
-}
-
-func (h *XPlane12) FSSetGear(value float32) error {
-	if value > 0 {
-		return h.sendCMND("sim/flight_controls/landing_gear_up")
-	}
-	return h.sendCMND("sim/flight_controls/landing_gear_down")
-}
-func (h *XPlane12) FSGearUp() error {
-	return h.FSSetGear(1)
-}
-
-func (h *XPlane12) FSGearDown() error {
-	return h.FSSetGear(0)
-}
-
-func (h *XPlane12) FSSetCarbyHeat(value float32) error {
-	if value > 0 {
-		return h.sendCMND("sim/engines/carb_heat_on")
-	}
-	return h.sendCMND("sim/engines/carb_heat_off")
-}
-
-func (h *XPlane12) FSAtcOn() error {
-	return nil
-}
-
-func (h *XPlane12) FSAtcOff() error {
-	return nil
-}
-
-func (h *XPlane12) FSSetThrotle(index uint32, percentage float32) error {
+func xplaneSetThrotle(h *XPlane12, index uint32, percentage float32) error {
 	var throttle1, throttle2, throttle3, throttle4 float32
 	throttle1 = -999
 	throttle2 = throttle1
@@ -511,11 +432,15 @@ func (h *XPlane12) FSSetThrotle(index uint32, percentage float32) error {
 	return h.sendDATA(25, throttle1, throttle2, throttle3, throttle4, -999, -999, -999, -999)
 }
 
-func (h *XPlane12) FSSetReverseTrust(index uint32, value float32) error {
+func xplaneSetHeadingBug(h *XPlane12, value float32) error {
+	return h.sendDREF("sim/cockpit/autopilot/heading_mag", float32(h.coreInstruments.HeadingIndicator))
+}
+
+func xplaneSetReverseTrust(h *XPlane12, index uint32, value float32) error {
 	return nil
 }
 
-func (h *XPlane12) FSSetMixture(index uint32, percentage float32) error {
+func xplaneSetMixture(h *XPlane12, index uint32, percentage float32) error {
 	var mix1, mix2, mix3, mix4 float32
 	mix1 = -999
 	mix2 = mix1
@@ -539,7 +464,7 @@ func (h *XPlane12) FSSetMixture(index uint32, percentage float32) error {
 	return h.sendDATA(29, mix1, mix2, mix3, mix4, -999, -999, -999, -999)
 }
 
-func (h *XPlane12) FSSetPropellerPitch(index uint32, percentage float32) error {
+func xplaneSetPropellerPitch(h *XPlane12, index uint32, percentage float32) error {
 	// propeller value in the kingair is
 	const minPro = 699
 	const maxPro = 2699
@@ -567,61 +492,4 @@ func (h *XPlane12) FSSetPropellerPitch(index uint32, percentage float32) error {
 		mix4 = mix1
 	}
 	return h.sendDATA(28, mix1, mix2, mix3, mix4, -999, -999, -999, -999)
-}
-
-func (h *XPlane12) FSSetElevatorTrim(value float32) error {
-	if value > 0 {
-		return h.sendCMND("sim/flight_controls/pitch_trim_up")
-	}
-	return h.sendCMND("sim/flight_controls/pitch_trim_down")
-}
-
-func (h *XPlane12) FSAPSetMaster(value float32) error {
-	if value > 0 {
-		return h.sendCMND("sim/autopilot/servos_on")
-	}
-	return h.sendCMND("sim/autopilot/servos_off")
-}
-
-func (h *XPlane12) FSAPSetHeadingHold(value float32) error {
-	if value > 0 {
-		return h.sendCMND("sim/autopilot/heading")
-	}
-	return h.sendCMND("sim/autopilot/heading_hold")
-}
-
-func (h *XPlane12) FSAPSetAltitudeHold(value float32) error {
-	if value > 0 {
-		return h.sendCMND("sim/autopilot/altitude_hold")
-	}
-	return h.sendCMND("sim/autopilot/altitude_hold")
-}
-
-func (h *XPlane12) FSAPSetVerticalSpeedHold(value float32) error {
-	if value > 0 {
-		return h.sendCMND("sim/autopilot/vertical_speed")
-	}
-	return h.sendCMND("sim/autopilot/vertical_speed")
-}
-
-func (h *XPlane12) FSAPSetApproachHold(value float32) error {
-	return nil
-}
-
-func (h *XPlane12) FSAPSetNavHold(value float32) error {
-	return nil
-}
-
-func (h *XPlane12) FSAPSetFlightDirector(value float32) error {
-	if value > 0 {
-		return h.sendCMND("sim/autopilot/fdir_on")
-	}
-	return h.sendCMND("sim/autopilot/fdir_off")
-}
-
-func (h *XPlane12) FSAPIncVerticalSpeed(value float32) error {
-	if value > 0 {
-		return h.sendCMND("sim/autopilot/vertical_speed_up")
-	}
-	return h.sendCMND("sim/autopilot/vertical_speed_down")
 }

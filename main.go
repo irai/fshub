@@ -18,22 +18,46 @@ import (
 var SingleThrottleQuadrantPanel panel.Mapping = panel.Mapping{
 	Name: "single.throttle.quadrant",
 	Pots: []panel.Potentiometer{
-		{Pin: 26, Name: "throttle", Set: panel.ActionIndex(fs.FSSetThrottle, 0)},
-		{Pin: 27, Name: "mixture", Set: panel.ActionIndex(fs.FSSetMixture, 0)},
-		{Pin: 28, Name: "propeller", Set: panel.ActionIndex(fs.FSSetPropellerPitch, 0)},
+		{Pin: 26, Name: "throttle", ID: fs.ThrottleID},
+		{Pin: 27, Name: "mixture", ID: fs.MixtureID},
+		{Pin: 28, Name: "propeller", ID: fs.PropellerPitchID},
 	},
 	Switches: []panel.Switch{},
 
 	Rotaries: []panel.Rotary{
-		{Pin: 2, Name: "elevator trim", Value: 0, Increment: panel.ActionValue(fs.FSSetElevatorTrim, 1), Decrement: panel.ActionValue(fs.FSSetElevatorTrim, -1)},
+		{Pin: 2, Name: "elevator trim", Value: 0, Increment: actionInc(fs.ElevatorTrimID, 1), Decrement: actionInc(fs.ElevatorTrimID, -1)},
 	},
+}
+
+func actionInc(variable int, value float32) func() error {
+	return func() error {
+		variable := variable
+		value := value
+		return fsHandler.FSInc(variable, value)
+	}
+}
+
+func actionSet(variable int, value float32) func() error {
+	return func() error {
+		variable := variable
+		value := value
+		return fsHandler.FSSet(variable, value)
+	}
+}
+
+func actionSetN(variable int, index uint32, value float32) func() error {
+	return func() error {
+		index := index
+		value := value
+		return fsHandler.FSSetN(variable, index, value)
+	}
 }
 
 var LandingGearPanel panel.Mapping = panel.Mapping{
 	Name: "landing.gear.panel",
 	Pots: []panel.Potentiometer{},
 	Switches: []panel.Switch{
-		{Pin: 8, Name: "landing gear", Value: 0, On: fs.FSGearUp, Off: fs.FSGearDown},
+		{Pin: 8, Name: "landing gear", Value: 0, On: actionSet(fs.LandingGearID, 1), Off: actionSet(fs.LandingGearID, 0)},
 	},
 	Rotaries: []panel.Rotary{},
 }
@@ -42,26 +66,26 @@ var G1000Panel panel.Mapping = panel.Mapping{
 	Name: "G1000Panel",
 	Switches: []panel.Switch{
 		{Pin: 1, Name: "com 1/2 toggle", Value: 0, On: fs.FSCom1Com2Toggle, Off: fs.NoAction},
-		{Pin: 11, Name: "heading bug", Value: 0, On: panel.ActionValue(fs.FSSetHeadingBug, 0), Off: panel.ActionValue(fs.FSSetHeadingBug, 0)},
+		{Pin: 11, Name: "heading bug", Value: 0, On: actionSet(fs.HeadingBugID, 0), Off: actionSet(fs.HeadingBugID, 0)},
 		{Pin: 26, Name: "com swap", Value: 0, On: fs.FSComRadioSwap, Off: fs.NoAction},
-		{Pin: 40, Name: "auto pilot on/off", Value: 0, On: panel.ActionValue(fs.FSAPSet, 1), Off: fs.NoAction},
-		{Pin: 41, Name: "ap heading hold toggle", Value: 0, On: panel.ActionValue(fs.FSAPSetHeadingHold, 1), Off: fs.NoAction},
-		{Pin: 21, Name: "ap altitude hold toggle", Value: 0, On: panel.ActionValue(fs.FSAPSetAltitudeHold, 1), Off: fs.NoAction},
-		{Pin: 42, Name: "com swap", Value: 0, On: panel.ActionValue(fs.FSAPSetNavHold, 1), Off: fs.NoAction},
-		{Pin: 43, Name: "com swap", Value: 0, On: panel.ActionValue(fs.FSAPSetApproachHold, 1), Off: fs.NoAction},
-		{Pin: 44, Name: "vertical speed", Value: 0, On: panel.ActionValue(fs.FSAPSetVerticalSpeedHold, 1), Off: fs.NoAction},
+		{Pin: 40, Name: "auto pilot on/off", Value: 0, On: actionSet(fs.AutopiloMasterID, 1), Off: fs.NoAction},
+		{Pin: 41, Name: "ap heading hold toggle", Value: 0, On: actionSet(fs.AutopilotHeadingHoldID, 1), Off: fs.NoAction},
+		{Pin: 21, Name: "ap altitude hold toggle", Value: 0, On: actionSet(fs.AutopilotAltitudeHoldID, 1), Off: fs.NoAction},
+		{Pin: 42, Name: "nav hold", Value: 0, On: actionSet(fs.AutopilotNavHoldID, 1), Off: fs.NoAction},
+		{Pin: 43, Name: "approach hold", Value: 0, On: actionSet(fs.AutopilotApproachHoldID, 1), Off: fs.NoAction},
+		{Pin: 44, Name: "vertical speed", Value: 0, On: actionSet(fs.AutopilotVerticalSpeedHoldID, 1), Off: fs.NoAction},
 		{Pin: 45, Name: "com swap", Value: 0, On: fs.FSComRadioSwap, Off: fs.NoAction},
-		{Pin: 20, Name: "flight director", Value: 0, On: panel.ActionValue(fs.FSAPSetFlightDirector, 1), Off: fs.NoAction},
+		{Pin: 20, Name: "flight director", Value: 0, On: actionSet(fs.AutopilotFlightDirHoldID, 1), Off: fs.NoAction},
 		{Pin: 22, Name: "com swap", Value: 0, On: fs.FSComRadioSwap, Off: fs.NoAction},
 		{Pin: 23, Name: "com swap", Value: 0, On: fs.FSComRadioSwap, Off: fs.NoAction},
-		{Pin: 24, Name: "vertical speed in", Value: 0, On: panel.ActionValue(fs.FSAPIncVerticalSpeed, 1), Off: fs.NoAction},
-		{Pin: 25, Name: "vertical speed dec", Value: 0, On: panel.ActionValue(fs.FSAPIncVerticalSpeed, -1), Off: fs.NoAction},
+		{Pin: 24, Name: "vertical speed in", Value: 0, On: actionInc(fs.AutopilotVerticalSpeedID, 1), Off: fs.NoAction},
+		{Pin: 25, Name: "vertical speed dec", Value: 0, On: actionInc(fs.AutopilotVerticalSpeedID, -1), Off: fs.NoAction},
 	},
 	Rotaries: []panel.Rotary{
 		{Pin: 7, Name: "com radio fraction increment", Value: 0, Increment: fs.FSComRadioFractInc, Decrement: fs.FSComRadioFractDec},
 		{Pin: 27, Name: "com radio whole increment", Value: 0, Increment: fs.FSComRadioWholeInc, Decrement: fs.FSComRadioWholeDec},
-		{Pin: 9, Name: "heading bug", Value: 0, Increment: panel.ActionValue(fs.FSIncHeadingBug, 1), Decrement: panel.ActionValue(fs.FSIncHeadingBug, -1)},
-		{Pin: 12, Name: "increase altitude", Value: 0, Increment: panel.ActionValue(fs.FSIncAltitude, 1), Decrement: panel.ActionValue(fs.FSIncAltitude, -1)},
+		{Pin: 9, Name: "heading bug", Value: 0, Increment: actionInc(fs.HeadingBugID, 1), Decrement: actionInc(fs.HeadingBugID, -1)},
+		{Pin: 12, Name: "increase altitude", Value: 0, Increment: actionInc(fs.AltitudeID, 1), Decrement: actionInc(fs.AltitudeID, -1)},
 		{Pin: 14, Name: "increase altitude", Value: 0, Increment: fs.NoAction, Decrement: fs.NoAction},
 	},
 }
@@ -70,50 +94,49 @@ var FlapsPanel = panel.Mapping{
 	Name: "FlapsPanel",
 	Pots: []panel.Potentiometer{},
 	Switches: []panel.Switch{
-		{Pin: 2, Name: "mags off", Value: 0, On: fs.FSMagsOff, Off: fs.NoAction},
-		{Pin: 3, Name: "right mag", Value: 0, On: fs.FSRightMagON, Off: fs.NoAction},
-		{Pin: 4, Name: "left mag", Value: 0, On: fs.FSLeftMagON, Off: fs.NoAction},
-		{Pin: 5, Name: "both mags", Value: 0, On: fs.FSBothMags, Off: fs.NoAction},
-		{Pin: 6, Name: "start engine", Value: 0, On: fs.FSEngineStart, Off: fs.NoAction},
-		{Pin: 7, Name: "flaps retract", Value: 0, On: panel.ActionValue(fs.FSSetFlaps, 0), Off: fs.NoAction},
-		{Pin: 8, Name: "flaps 10%", Value: 0, On: panel.ActionValue(fs.FSSetFlaps, 1), Off: fs.NoAction},
-		{Pin: 9, Name: "flaps 20%", Value: 0, On: panel.ActionValue(fs.FSSetFlaps, 2), Off: fs.NoAction},
-		{Pin: 10, Name: "flaps full", Value: 0, On: panel.ActionValue(fs.FSSetFlaps, 100), Off: fs.NoAction},
-		{Pin: 11, Name: "park brake toggle", Value: 0, Off: panel.ActionValue(fs.FSSetParkBrake, 1), On: panel.ActionValue(fs.FSSetParkBrake, 0)},
-		{Pin: 12, Name: "carby heat", Value: 0, Off: panel.ActionValue(fs.FSSetCarbyHeat, 0), On: panel.ActionValue(fs.FSSetCarbyHeat, 1)},
-		{Pin: 13, Name: "fuel pump", Value: 0, Off: panel.ActionIndexValue(fs.FSSetFuelPump, 1, 1), On: panel.ActionIndexValue(fs.FSSetFuelPump, 1, 0)},
-		{Pin: 19, Name: "fuel off/on", Value: 0, On: fs.FSFuelOff, Off: fs.NoAction},
-		{Pin: 20, Name: "fuel left tank", Value: 0, On: fs.FSFuelLeftTank, Off: fs.NoAction},
-		{Pin: 21, Name: "fuel right tank", Value: 0, On: fs.FSFuelRightTank, Off: fs.NoAction},
+		{Pin: 2, Name: "both mag", Value: 0, On: actionSet(fs.MagnetoBothID, 0), Off: fs.NoAction},
+		{Pin: 3, Name: "right mag", Value: 0, On: actionSet(fs.MagnetoRightID, 1), Off: fs.NoAction},
+		{Pin: 4, Name: "left mag", Value: 0, On: actionSet(fs.MagnetoLeftID, 1), Off: fs.NoAction},
+		// {Pin: 6, Name: "start engine", Value: 0, On: fs.FSEngineStart, Off: fs.NoAction},
+		{Pin: 7, Name: "flaps retract", Value: 0, On: actionSet(fs.FlapsID, 0), Off: fs.NoAction},
+		{Pin: 8, Name: "flaps 10%", Value: 0, On: actionSet(fs.FlapsID, 1), Off: fs.NoAction},
+		{Pin: 9, Name: "flaps 20%", Value: 0, On: actionSet(fs.FlapsID, 2), Off: fs.NoAction},
+		{Pin: 10, Name: "flaps full", Value: 0, On: actionSet(fs.FlapsID, 100), Off: fs.NoAction},
+		{Pin: 11, Name: "park brake ", Value: 0, Off: actionSet(fs.ParkingBrakeID, 1), On: actionSet(fs.ParkingBrakeID, 0)}, // reversed on panel
+		{Pin: 12, Name: "carby heat", Value: 0, Off: actionSet(fs.CarbyHeatID, 0), On: actionSet(fs.CarbyHeatID, 1)},
+		{Pin: 13, Name: "fuel pump", Value: 0, Off: actionSetN(fs.FuelPumpID, 1, 1), On: actionSetN(fs.FuelPumpID, 1, 0)},
+		{Pin: 19, Name: "fuel off/on", Value: 0, On: actionSet(fs.FuelTankID, 0), Off: fs.NoAction},
+		{Pin: 20, Name: "fuel left tank", Value: 0, On: actionSet(fs.FuelTankID, 1), Off: fs.NoAction},
+		{Pin: 21, Name: "fuel right tank", Value: 0, On: actionSet(fs.FuelTankID, 2), Off: fs.NoAction},
 	},
 }
 
-var LightsPanel = panel.Mapping{
-	Name: "LightsPanel",
-	Pots: []panel.Potentiometer{
-		{Pin: 57, Name: "throttle", Set: panel.ActionIndex(fs.FSSetThrottle, 0)},
-		{Pin: 58, Name: "mixture", Set: panel.ActionIndex(fs.FSSetMixture, 0)},
-		{Pin: 59, Name: "propeller", Set: panel.ActionIndex(fs.FSSetPropellerPitch, 0)},
-	},
-	// this is my first box and the on / off switches are reversed :-)
-	Switches: []panel.Switch{
-		{Pin: 32, Name: "strobe light", Value: 0, Off: fs.FSStrobeLightOn, On: fs.FSStrobeLightOff},
-		{Pin: 34, Name: "nav light", Value: 0, Off: fs.FSNavLightOn, On: fs.FSNavLightOff},
-		{Pin: 36, Name: "taxi light", Value: 0, Off: fs.FSTaxiLightOn, On: fs.FSTaxiLightOff},
-		{Pin: 38, Name: "landing light", Value: 0, Off: fs.FSLandingLightOn, On: fs.FSLandingLightOff},
-		{Pin: 39, Name: "carby heat", Value: 0, Off: panel.ActionValue(fs.FSSetCarbyHeat, 0), On: panel.ActionValue(fs.FSSetCarbyHeat, 1)},
-		{Pin: 40, Name: "beacon light", Value: 0, Off: fs.FSBeaconLightOn, On: fs.FSBeaconLightOff},
-		{Pin: 41, Name: "gear", Value: 0, Off: fs.FSGearUp, On: fs.FSGearDown},
-		{Pin: 42, Name: "pitot heat", Value: 0, Off: panel.ActionValue(fs.FSSetPitotHeat, 0), On: panel.ActionValue(fs.FSSetPitotHeat, 1)},
-		{Pin: 43, Name: "avionics", Value: 0, Off: fs.FSAvionicsOn, On: fs.FSAvionicsOff},
-		{Pin: 44, Name: "fuel pump", Value: 0, Off: panel.ActionIndexValue(fs.FSSetFuelPump, 1, 1), On: panel.ActionIndexValue(fs.FSSetFuelPump, 1, 0)},
-		{Pin: 45, Name: "master battery", Value: 0, Off: fs.MasterBatteryOn, On: fs.MasterBatteryOff},
-		{Pin: 53, Name: "atc", Value: 0, Off: fs.FSAtcOn, On: fs.NoAction},
-	},
-	Rotaries: []panel.Rotary{
-		{Pin: 6, Name: "elevator trim", Value: 0, Decrement: panel.ActionValue(fs.FSSetElevatorTrim, 1), Increment: panel.ActionValue(fs.FSSetElevatorTrim, -1)}, // wired the wrong way around?
-	},
-}
+// var LightsPanel = panel.Mapping{
+// 	Name: "LightsPanel",
+// 	Pots: []panel.Potentiometer{
+// 		{Pin: 57, Name: "throttle", Set: panel.ActionIndex(fs.FSSetThrottle, 0)},
+// 		{Pin: 58, Name: "mixture", Set: panel.ActionIndex(fs.FSSetMixture, 0)},
+// 		{Pin: 59, Name: "propeller", Set: panel.ActionIndex(fs.FSSetPropellerPitch, 0)},
+// 	},
+// 	// this is my first box and the on / off switches are reversed :-)
+// 	Switches: []panel.Switch{
+// 		{Pin: 32, Name: "strobe light", Value: 0, Off: actionSet(fs.StrobeLightsID, 0), On: actionSet(fs.StrobeLightsID, 1)},
+// 		{Pin: 34, Name: "nav light", Value: 0, Off: actionSet(fs.NavLightsID, 0), On: actionSet(fs.NavLightsID, 1)},
+// 		{Pin: 36, Name: "taxi light", Value: 0, Off: actionSet(fs.TaxiLightsID, 0), On: actionSet(fs.TaxiLightsID, 1)},
+// 		{Pin: 38, Name: "landing light", Value: 0, Off: actionSet(fs.LandingLightsID, 0), On: actionSet(fs.LandingLightsID, 1)},
+// 		{Pin: 39, Name: "carby heat", Value: 0, Off: panel.ActionValue(fs.FSSetCarbyHeat, 0), On: panel.ActionValue(fs.FSSetCarbyHeat, 1)},
+// 		{Pin: 40, Name: "beacon light", Value: 0, Off: actionSet(fs.BeaconLightsID, 0), On: actionSet(fs.BeaconLightsID, 1)},
+// 		{Pin: 41, Name: "gear", Value: 0, Off: fs.FSGearUp, On: fs.FSGearDown},
+// 		{Pin: 42, Name: "pitot heat", Value: 0, Off: actionSet(fs.PitotHeatID, 0), On: actionSet(fs.PitotHeatID, 1)},
+// 		{Pin: 43, Name: "avionics", Value: 0, Off: fs.FSAvionicsOn, On: fs.FSAvionicsOff},
+// 		{Pin: 44, Name: "fuel pump", Value: 0, Off: panel.ActionIndexValue(fs.FSSetFuelPump, 1, 1), On: panel.ActionIndexValue(fs.FSSetFuelPump, 1, 0)},
+// 		{Pin: 45, Name: "master battery", Value: 0, Off: fs.MasterBatteryOn, On: fs.MasterBatteryOff},
+// 		{Pin: 53, Name: "atc", Value: 0, Off: fs.FSAtcOn, On: fs.NoAction},
+// 	},
+// 	Rotaries: []panel.Rotary{
+// 		{Pin: 6, Name: "elevator trim", Value: 0, Decrement: panel.ActionValue(fs.FSSetElevatorTrim, 1), Increment: panel.ActionValue(fs.FSSetElevatorTrim, -1)}, // wired the wrong way around?
+// 	},
+// }
 
 // var TestPanel = panel.Mapping{
 // 	Name: "TestPanel",
@@ -135,7 +158,7 @@ var mappings = []panel.Mapping{
 	FlapsPanel,
 	SingleThrottleQuadrantPanel,
 	LandingGearPanel,
-	LightsPanel,
+	// LightsPanel,
 	// TestPanel,
 }
 
@@ -291,7 +314,7 @@ func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 						slog.Error("pot not supported", "panel", pnl.Name, "port", pnl.PortName, "msg", msg)
 						break
 					}
-					if err := m.ProcessPot(msg); err != nil {
+					if err := m.ProcessPot(fsHandler, msg); err != nil {
 						slog.Error("error processing pot", "error", err, "msg", msg)
 					}
 
@@ -305,17 +328,17 @@ func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 					}
 
 				case "set":
-					if err := panel.ProcessSetAction(pnl, msg); err != nil {
+					if err := panel.ProcessSetAction(fsHandler, pnl, msg); err != nil {
 						slog.Error("error processing set action", "error", err, "msg", msg)
 					}
 
 				case "set_n":
-					if err := panel.ProcessSetActionN(pnl, msg); err != nil {
+					if err := panel.ProcessSetActionN(fsHandler, pnl, msg); err != nil {
 						slog.Error("error processing set action_n", "error", err, "msg", msg)
 					}
 
 				case "inc":
-					if err := panel.ProcessIncAction(pnl, msg); err != nil {
+					if err := panel.ProcessIncAction(fsHandler, pnl, msg); err != nil {
 						slog.Error("error processing inc action", "error", err, "msg", msg)
 					}
 

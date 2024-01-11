@@ -13,6 +13,7 @@ import (
 var (
 	xplaneCMND = []byte{'C', 'M', 'N', 'D', 0x00}
 	xplaneRREF = []byte{'R', 'R', 'E', 'F', 0x00}
+	xplaneDREF = []byte{'D', 'R', 'E', 'F', 0x00}
 	xplaneDATA = []byte{'D', 'A', 'T', 'A', 0x00}
 	xplaneDSEL = []byte{'D', 'S', 'E', 'L', 0x00}
 	xplaneISE4 = []byte{'I', 'S', 'E', '4', 0x00}
@@ -58,6 +59,16 @@ func (h *XPlane12) sendRREF(freq int32, id int32, dataref string) error {
 	binary.LittleEndian.PutUint32(b[5:9], uint32(freq))
 	binary.LittleEndian.PutUint32(b[9:13], uint32(id))
 	copy(b[13:], dataref)
+	if _, err := h.conn.WriteTo(b, &udp49000BroadcastAddr); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (h *XPlane12) sendDREF(dataref string, value float32) error {
+	b := newXPlaneUDPPacket(xplaneDREF, 4+500)
+	binary.LittleEndian.PutUint32(b[5:9], math.Float32bits(value))
+	copy(b[9:], dataref)
 	if _, err := h.conn.WriteTo(b, &udp49000BroadcastAddr); err != nil {
 		return err
 	}
@@ -171,6 +182,7 @@ func (c cmdDataPacket) Float32_8() float32 {
 
 // SendDataPacket20 sends a broadcast Xplane data packet 20 on port 49002 on the LAN. Data packet 20 contains
 // latitude, longitude, altitude MSL and altitude AGL.
+// AVPlan on the iOS listens for this packet.
 func (t *XPlane12) SendDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL, originLatitude, originLongitude float32) error {
 	p := newXPlaneUDPPacket(xplaneDATA, 5+cmdDataPacketLen)
 	binary.LittleEndian.PutUint32(p[5:5+4], 20) // packet type - index in xplane
