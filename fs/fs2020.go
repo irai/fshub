@@ -189,6 +189,7 @@ func messageToAutopilot(b []byte) Autopilot {
 		VsHold:       binary.LittleEndian.Uint32(b[20:24]) == 1,
 		NavHold:      binary.LittleEndian.Uint32(b[24:28]) == 1,
 		HeadingLock:  binary.LittleEndian.Uint32(b[28:32]),
+		AltitudeLock: binary.LittleEndian.Uint32(b[32:36]),
 	}
 }
 
@@ -493,7 +494,9 @@ func (s *FS2020) getSimEventById(id uint32) *simEvent {
 
 func (s *FS2020) requestVarsForUserAircraf(id uint32, period uint32, flags uint32, interval uint32) {
 	rid := s.simConnect.NewRequestID()
-	s.simConnect.RequestDataOnSimObject(rid, id, simconnect.SIMCONNECT_OBJECT_ID_USER, period, flags, 0, interval, 0)
+	if err := s.simConnect.RequestDataOnSimObject(rid, id, simconnect.SIMCONNECT_OBJECT_ID_USER, period, flags, 0, interval, 0); err != nil {
+		slog.Error("RequestDataOnSimObject error", "error", err)
+	}
 }
 
 func (s *FS2020) transmitClientEvent(event *simEvent, value uint32) error {
@@ -502,6 +505,7 @@ func (s *FS2020) transmitClientEvent(event *simEvent, value uint32) error {
 	if err != nil {
 		err = errors.Join(ErrSimconnect, err)
 		s.txErrorCount++
+		slog.Error("TransmitClientEvent error", "error", err)
 	}
 	return err
 }
@@ -643,7 +647,7 @@ func (s *FS2020) processData(b []byte) error {
 		previous := s.aircraftAutopilot
 		s.aircraftAutopilot = messageToAutopilot(data)
 		if previous != s.aircraftAutopilot {
-			slog.Debug("updated autopilot", "autopilot", s.aircraftAutopilot)
+			slog.Info("updated autopilot", "autopilot", s.aircraftAutopilot)
 			s.notification.notify("AUTOPILOT")
 		}
 
