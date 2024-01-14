@@ -177,19 +177,21 @@ var autopilotVars = []*simVar{
 	{Name: "AUTOPILOT NAV1 LOCK", Unit: "bool", DataType: simconnect.INT32},
 	{Name: "AUTOPILOT HEADING LOCK DIR", Unit: "degrees", DataType: simconnect.INT32}, // same as heading bug
 	{Name: "AUTOPILOT ALTITUDE LOCK VAR", Unit: "feet", DataType: simconnect.INT32},
+	{Name: "AUTOPILOT VERTICAL HOLD VAR", Unit: "feet", DataType: simconnect.INT32},
 }
 
 func messageToAutopilot(b []byte) Autopilot {
 	return Autopilot{
-		Master:       binary.LittleEndian.Uint32(b[0:4]) == 1,
-		AirspeedHold: binary.LittleEndian.Uint32(b[4:8]) == 1,
-		AltitudeHold: binary.LittleEndian.Uint32(b[8:12]) == 1,
-		AttitudeHold: binary.LittleEndian.Uint32(b[12:16]) == 1,
-		HeadingHold:  binary.LittleEndian.Uint32(b[16:20]) == 1,
-		VsHold:       binary.LittleEndian.Uint32(b[20:24]) == 1,
-		NavHold:      binary.LittleEndian.Uint32(b[24:28]) == 1,
-		HeadingLock:  binary.LittleEndian.Uint32(b[28:32]),
-		AltitudeLock: binary.LittleEndian.Uint32(b[32:36]),
+		Master:           binary.LittleEndian.Uint32(b[0:4]) == 1,
+		AirspeedHold:     binary.LittleEndian.Uint32(b[4:8]) == 1,
+		AltitudeHold:     binary.LittleEndian.Uint32(b[8:12]) == 1,
+		AttitudeHold:     binary.LittleEndian.Uint32(b[12:16]) == 1,
+		HeadingHold:      binary.LittleEndian.Uint32(b[16:20]) == 1,
+		VsHold:           binary.LittleEndian.Uint32(b[20:24]) == 1,
+		NavHold:          binary.LittleEndian.Uint32(b[24:28]) == 1,
+		HeadingLock:      binary.LittleEndian.Uint32(b[28:32]),
+		AltitudeLock:     binary.LittleEndian.Uint32(b[32:36]),
+		VerticalHoldLock: int32(binary.LittleEndian.Uint32(b[36:40]) * 100), // fs2020 is sending this in hundreds
 	}
 }
 

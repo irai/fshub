@@ -119,15 +119,16 @@ type LandingGear struct {
 }
 
 type Autopilot struct {
-	Master       bool
-	AirspeedHold bool
-	AltitudeHold bool
-	AttitudeHold bool
-	HeadingHold  bool
-	VsHold       bool
-	NavHold      bool
-	HeadingLock  uint32 // same as heading bug
-	AltitudeLock uint32
+	Master           bool
+	AirspeedHold     bool
+	AltitudeHold     bool
+	AttitudeHold     bool
+	HeadingHold      bool
+	VsHold           bool
+	NavHold          bool
+	HeadingLock      uint32 // same as heading bug
+	AltitudeLock     uint32
+	VerticalHoldLock int32
 }
 
 type Flight struct {
