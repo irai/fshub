@@ -31,14 +31,6 @@ func actionSet(variable int, value float32) func() error {
 	}
 }
 
-func actionSetN(variable int, index uint32, value float32) func() error {
-	return func() error {
-		index := index
-		value := value
-		return fsHandler.FSSetN(variable, index, value)
-	}
-}
-
 var G1000Panel panel.Mapping = panel.Mapping{
 	Name: "G1000Panel",
 	Switches: []panel.Switch{
@@ -67,30 +59,8 @@ var G1000Panel panel.Mapping = panel.Mapping{
 	},
 }
 
-var FlapsPanel = panel.Mapping{
-	Name: "FlapsPanel",
-	Pots: []panel.Potentiometer{},
-	Switches: []panel.Switch{
-		{Pin: 2, Name: "both mag", Value: 0, On: actionSet(fs.MagnetoBothID, 0), Off: fs.NoAction},
-		{Pin: 3, Name: "right mag", Value: 0, On: actionSet(fs.MagnetoRightID, 1), Off: fs.NoAction},
-		{Pin: 4, Name: "left mag", Value: 0, On: actionSet(fs.MagnetoLeftID, 1), Off: fs.NoAction},
-		// {Pin: 6, Name: "start engine", Value: 0, On: fs.FSEngineStart, Off: fs.NoAction},
-		{Pin: 7, Name: "flaps retract", Value: 0, On: actionSet(fs.FlapsID, 0), Off: fs.NoAction},
-		{Pin: 8, Name: "flaps 10%", Value: 0, On: actionSet(fs.FlapsID, 1), Off: fs.NoAction},
-		{Pin: 9, Name: "flaps 20%", Value: 0, On: actionSet(fs.FlapsID, 2), Off: fs.NoAction},
-		{Pin: 10, Name: "flaps full", Value: 0, On: actionSet(fs.FlapsID, 100), Off: fs.NoAction},
-		{Pin: 11, Name: "park brake ", Value: 0, Off: actionSet(fs.ParkingBrakeID, 1), On: actionSet(fs.ParkingBrakeID, 0)}, // reversed on panel
-		{Pin: 12, Name: "carby heat", Value: 0, Off: actionSet(fs.CarbyHeatID, 1), On: actionSet(fs.CarbyHeatID, 0)},
-		{Pin: 13, Name: "fuel pump", Value: 0, Off: actionSetN(fs.FuelPumpID, 1, 1), On: actionSetN(fs.FuelPumpID, 1, 0)},
-		{Pin: 19, Name: "fuel off/on", Value: 0, On: actionSet(fs.FuelTankID, 0), Off: fs.NoAction},
-		{Pin: 20, Name: "fuel left tank", Value: 0, On: actionSet(fs.FuelTankID, 1), Off: fs.NoAction},
-		{Pin: 21, Name: "fuel right tank", Value: 0, On: actionSet(fs.FuelTankID, 2), Off: fs.NoAction},
-	},
-}
-
 var mappings = []panel.Mapping{
 	G1000Panel,
-	FlapsPanel,
 }
 
 func findMapping(name string) *panel.Mapping {
