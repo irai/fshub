@@ -41,6 +41,7 @@ func (h *Notification) register(id string, notification string, f func() error) 
 	}
 	slog.Debug("register notification", "id", id, "notification", notification)
 	set[id+notification] = notificationHolder{id: id, notification: notification, f: f}
+	h.notify(notification)
 	return nil
 }
 
