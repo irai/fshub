@@ -133,7 +133,7 @@ var actionsList = []setAction{
 	{name: "NAV_LIGHTS", id: fs.NavLightsID},
 	{name: "PARKING_BRAKE", id: fs.ParkingBrakeID},
 	{name: "PITOT_HEAT", id: fs.PitotHeatID},
-	{name: "LANDING_GEAR", id: fs.LandingGearID},
+	{name: "LANDING_GEAR_DOWN", id: fs.LandingGearID},
 	{name: "CARB_HEAT", id: fs.CarbyHeatID},
 	// Autopilot
 	{name: "AP_ON_OFF", id: fs.AutopiloMasterID},
@@ -169,7 +169,7 @@ func ProcessSetAction(handler fs.FlightSimulatorInterface, pnl *Panel, msg []str
 
 	for i := 0; i < len(actionsList); i++ {
 		if variable == actionsList[i].name {
-			slog.Info("set", "variable", variable, "value", value)
+			slog.Info("set", "panel", pnl.Name, "variable", variable, "value", value)
 			return handler.FSSet(actionsList[i].id, float32(value))
 		}
 	}
@@ -199,7 +199,7 @@ func ProcessIncAction(handler fs.FlightSimulatorInterface, pnl *Panel, msg []str
 
 	for i := 0; i < len(actionsIncList); i++ {
 		if variable == actionsIncList[i].name {
-			slog.Info("set", "variable", variable, "value", value)
+			slog.Info("set", "panel", pnl.Name, "variable", variable, "value", value)
 			return handler.FSInc(actionsIncList[i].id, float32(value))
 		}
 	}
@@ -243,7 +243,7 @@ func ProcessSetActionN(handler fs.FlightSimulatorInterface, pnl *Panel, msg []st
 	}
 	for i := 0; i < len(ActionsN); i++ {
 		if variable == ActionsN[i].name {
-			slog.Info("increase", "variable", variable, "index", index, "value", value)
+			slog.Info("increase", "panel", pnl.Name, "variable", variable, "index", index, "value", value)
 			return handler.FSSetN(ActionsN[i].id, index, float32(value))
 		}
 	}

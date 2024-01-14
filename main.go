@@ -15,20 +15,6 @@ import (
 	"github.com/irai/fshub/panel"
 )
 
-var SingleThrottleQuadrantPanel panel.Mapping = panel.Mapping{
-	Name: "single.throttle.quadrant",
-	Pots: []panel.Potentiometer{
-		{Pin: 26, Name: "throttle", ID: fs.ThrottleID},
-		{Pin: 27, Name: "mixture", ID: fs.MixtureID},
-		{Pin: 28, Name: "propeller", ID: fs.PropellerPitchID},
-	},
-	Switches: []panel.Switch{},
-
-	Rotaries: []panel.Rotary{
-		{Pin: 2, Name: "elevator trim", Value: 0, Increment: actionInc(fs.ElevatorTrimID, 1), Decrement: actionInc(fs.ElevatorTrimID, -1)},
-	},
-}
-
 func actionInc(variable int, value float32) func() error {
 	return func() error {
 		variable := variable
@@ -51,15 +37,6 @@ func actionSetN(variable int, index uint32, value float32) func() error {
 		value := value
 		return fsHandler.FSSetN(variable, index, value)
 	}
-}
-
-var LandingGearPanel panel.Mapping = panel.Mapping{
-	Name: "landing.gear.panel",
-	Pots: []panel.Potentiometer{},
-	Switches: []panel.Switch{
-		{Pin: 8, Name: "landing gear", Value: 0, On: actionSet(fs.LandingGearID, 1), Off: actionSet(fs.LandingGearID, 0)},
-	},
-	Rotaries: []panel.Rotary{},
 }
 
 var G1000Panel panel.Mapping = panel.Mapping{
@@ -114,8 +91,6 @@ var FlapsPanel = panel.Mapping{
 var mappings = []panel.Mapping{
 	G1000Panel,
 	FlapsPanel,
-	SingleThrottleQuadrantPanel,
-	LandingGearPanel,
 }
 
 func findMapping(name string) *panel.Mapping {
