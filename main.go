@@ -103,7 +103,7 @@ var FlapsPanel = panel.Mapping{
 		{Pin: 9, Name: "flaps 20%", Value: 0, On: actionSet(fs.FlapsID, 2), Off: fs.NoAction},
 		{Pin: 10, Name: "flaps full", Value: 0, On: actionSet(fs.FlapsID, 100), Off: fs.NoAction},
 		{Pin: 11, Name: "park brake ", Value: 0, Off: actionSet(fs.ParkingBrakeID, 1), On: actionSet(fs.ParkingBrakeID, 0)}, // reversed on panel
-		{Pin: 12, Name: "carby heat", Value: 0, Off: actionSet(fs.CarbyHeatID, 0), On: actionSet(fs.CarbyHeatID, 1)},
+		{Pin: 12, Name: "carby heat", Value: 0, Off: actionSet(fs.CarbyHeatID, 1), On: actionSet(fs.CarbyHeatID, 0)},
 		{Pin: 13, Name: "fuel pump", Value: 0, Off: actionSetN(fs.FuelPumpID, 1, 1), On: actionSetN(fs.FuelPumpID, 1, 0)},
 		{Pin: 19, Name: "fuel off/on", Value: 0, On: actionSet(fs.FuelTankID, 0), Off: fs.NoAction},
 		{Pin: 20, Name: "fuel left tank", Value: 0, On: actionSet(fs.FuelTankID, 1), Off: fs.NoAction},
