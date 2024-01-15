@@ -540,7 +540,7 @@ func (s *FS2020) ListenAndServe() error {
 
 		switch msg.Type() {
 		case simconnect.RECV_ID_OPEN:
-			slog.Info("Connected to Flight Simulator")
+			slog.Debug("recv_id_open from simconnect")
 
 		case simconnect.RECV_ID_QUIT:
 			slog.Info("Flight Simulator terminated")

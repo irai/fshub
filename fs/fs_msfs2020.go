@@ -2,7 +2,6 @@ package fs
 
 import (
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/irai/fshub/simconnect"
@@ -72,33 +71,51 @@ func (h *FS2020) IsFlying() bool {
 	return h.Running && !h.Paused
 }
 
+func (h *FS2020) FSSet(variable int, value float32) error {
+	for _, action := range fs2020ActionsSet {
+		if variable == action.name {
+			return action.f(h, value)
+		}
+	}
+	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
+}
+
+func (h *FS2020) FSSetN(variable int, index uint32, value float32) error {
+	for _, action := range fs2020ActionsSetN {
+		if variable == action.name {
+			return action.f(h, index, value)
+		}
+	}
+	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
+}
+
+func (h *FS2020) FSIncN(variable int, index uint32, value float32) error {
+	for _, action := range fs2020ActionsIncN {
+		if variable == action.name && index == action.index {
+			return action.f(h, index, value)
+		}
+	}
+	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
+}
+
+func (h *FS2020) FSInc(variable int, value float32) error {
+	for _, action := range fs2020ActionsInc {
+		if variable == action.name {
+			return action.f(h, value)
+		}
+	}
+	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
+}
+
 type fs2020Action struct {
 	name int
 	f    func(h *FS2020, value float32) error
 }
 
-func fs2020SetOnOff(on, off string) func(h *FS2020, value float32) error {
-	return func(h *FS2020, value float32) error {
-		if value > 0 {
-			return h.transmitClientEvent(h.simEvents[on], 1)
-		}
-		return h.transmitClientEvent(h.simEvents[off], 0)
-	}
-}
-
-func fs2020Inc(inc, dec string) func(h *FS2020, value float32) error {
-	return func(h *FS2020, value float32) error {
-		if value > 0 {
-			return h.transmitClientEvent(h.simEvents[inc], 1)
-		}
-		return h.transmitClientEvent(h.simEvents[dec], 1)
-	}
-}
-
-func fs2020Percentage(s string) func(h *FS2020, value float32) error {
-	return func(h *FS2020, value float32) error {
-		return h.transmitClientEvent(h.simEvents[s], pToAxis(value))
-	}
+type fs2020ActionN struct {
+	name  int
+	index uint32
+	f     func(h *FS2020, index uint32, value float32) error
 }
 
 var fs2020ActionsInc = []fs2020Action{
@@ -107,6 +124,7 @@ var fs2020ActionsInc = []fs2020Action{
 	{name: AutopilotVerticalSpeedID, f: fs2020Inc("AP_VS_VAR_INC", "AP_VS_VAR_DEC")},
 	{name: ElevatorTrimID, f: fs2020Inc("ELEV_TRIM_UP", "ELEV_TRIM_DN")},
 }
+
 var fs2020ActionsSet = []fs2020Action{
 	{name: HeadingBugID, f: fs2020SetHeadingBug},
 	{name: StrobeLightsID, f: fs2020SetOnOff("STROBES_ON", "STROBES_OFF")},
@@ -135,22 +153,6 @@ var fs2020ActionsSet = []fs2020Action{
 	{name: ComRadioActiveToggleID, f: fs2020Com1Com2Toggle},
 }
 
-func (h *FS2020) FSSet(variable int, value float32) error {
-	for _, action := range fs2020ActionsSet {
-		if variable == action.name {
-			slog.Info("FSSet", "variable", variable, "value", value)
-			return action.f(h, value)
-		}
-	}
-	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
-}
-
-type fs2020ActionN struct {
-	name  int
-	index uint32
-	f     func(h *FS2020, index uint32, value float32) error
-}
-
 var fs2020ActionsSetN = []fs2020ActionN{
 	{name: FuelPumpID, f: ms2020SetFuelPump},
 	{name: ThrottleID, f: ms2020SetThrotle},
@@ -160,8 +162,26 @@ var fs2020ActionsSetN = []fs2020ActionN{
 	{name: ComRadioSwapID, f: fs2020ComRadioSwap},
 }
 
-func fs2020IncN(inc, dec string) func(h *FS2020, index uint32, value float32) error {
-	return func(h *FS2020, index uint32, value float32) error {
+var fs2020ActionsIncN = []fs2020ActionN{
+	{name: ComRadioWholeID, index: 0, f: fs2020IncNComRadioWhole},
+	{name: ComRadioWholeID, index: 1, f: fs2020IncNComRadioWhole},
+	{name: ComRadioWholeID, index: 2, f: fs2020IncNComRadioWhole},
+	{name: ComRadioFractID, index: 0, f: fs2020IncNComRadioFract},
+	{name: ComRadioFractID, index: 1, f: fs2020IncNComRadioFract},
+	{name: ComRadioFractID, index: 2, f: fs2020IncNComRadioFract},
+}
+
+func fs2020SetOnOff(on, off string) func(h *FS2020, value float32) error {
+	return func(h *FS2020, value float32) error {
+		if value > 0 {
+			return h.transmitClientEvent(h.simEvents[on], 1)
+		}
+		return h.transmitClientEvent(h.simEvents[off], 0)
+	}
+}
+
+func fs2020Inc(inc, dec string) func(h *FS2020, value float32) error {
+	return func(h *FS2020, value float32) error {
 		if value > 0 {
 			return h.transmitClientEvent(h.simEvents[inc], 1)
 		}
@@ -169,42 +189,10 @@ func fs2020IncN(inc, dec string) func(h *FS2020, index uint32, value float32) er
 	}
 }
 
-func (h *FS2020) FSSetN(variable int, index uint32, value float32) error {
-	for _, action := range fs2020ActionsSetN {
-		if variable == action.name {
-			slog.Info("FSSetN", "variable", variable, "value", value)
-			return action.f(h, index, value)
-		}
+func fs2020Percentage(s string) func(h *FS2020, value float32) error {
+	return func(h *FS2020, value float32) error {
+		return h.transmitClientEvent(h.simEvents[s], pToAxis(value))
 	}
-	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
-}
-
-var fs2020ActionsIncN = []fs2020ActionN{
-	{name: ComRadioWholeID, index: 0, f: fs2020IncNComRadioWholeIncN},
-	{name: ComRadioWholeID, index: 1, f: fs2020IncNComRadioWholeIncN},
-	{name: ComRadioWholeID, index: 2, f: fs2020IncNComRadioWholeIncN},
-	{name: ComRadioFractID, index: 0, f: fs2020IncNComRadioFractIncN},
-	{name: ComRadioFractID, index: 1, f: fs2020IncNComRadioFractIncN},
-	{name: ComRadioFractID, index: 2, f: fs2020IncNComRadioFractIncN},
-}
-
-func (h *FS2020) FSIncN(variable int, index uint32, value float32) error {
-	for _, action := range fs2020ActionsIncN {
-		if variable == action.name && index == action.index {
-			slog.Info("FSIncN", "variable", variable, "value", value)
-			return action.f(h, index, value)
-		}
-	}
-	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
-}
-
-func (h *FS2020) FSInc(variable int, value float32) error {
-	for _, action := range fs2020ActionsInc {
-		if variable == action.name {
-			return action.f(h, value)
-		}
-	}
-	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
 }
 
 func fs2020SetHeadingBug(h *FS2020, value float32) error {
@@ -230,7 +218,6 @@ func fs2020FuelTanks(h *FS2020, value float32) error {
 	}
 }
 
-// ms2020SetFuelPump sets the fuel pump on or off using a more complex logic
 func ms2020SetFuelPump(h *FS2020, index uint32, value float32) error {
 	switch value {
 	case 0: // pump off
@@ -321,7 +308,7 @@ func fs2020ComRadioSwap(h *FS2020, index uint32, value float32) error {
 	return h.transmitClientEvent(h.activeRadio.swap, 0)
 }
 
-func fs2020IncNComRadioWholeIncN(h *FS2020, index uint32, value float32) error {
+func fs2020IncNComRadioWhole(h *FS2020, index uint32, value float32) error {
 	switch index {
 	case 1:
 		if value > 0 {
@@ -341,7 +328,7 @@ func fs2020IncNComRadioWholeIncN(h *FS2020, index uint32, value float32) error {
 	}
 }
 
-func fs2020IncNComRadioFractIncN(h *FS2020, index uint32, value float32) error {
+func fs2020IncNComRadioFract(h *FS2020, index uint32, value float32) error {
 	switch index {
 	case 1:
 		if value > 0 {
