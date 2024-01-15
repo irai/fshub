@@ -55,7 +55,6 @@ func (h *XPlane12) sendCMND(command string) error {
 
 func (h *XPlane12) sendRREF(freq int32, id int32, dataref string) error {
 	b := newXPlaneUDPPacket(xplaneRREF, 4+4+400)
-	// b := make([]byte, 5+4+4+400)
 	binary.LittleEndian.PutUint32(b[5:9], uint32(freq))
 	binary.LittleEndian.PutUint32(b[9:13], uint32(id))
 	copy(b[13:], dataref)

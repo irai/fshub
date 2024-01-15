@@ -29,12 +29,14 @@ type XPlane12 struct {
 var ErrInvalidPacket = fmt.Errorf("invalid packet")
 var ErrInvalidPacketLen = fmt.Errorf("invalid packet len")
 var ErrInvalidVariable = fmt.Errorf("invalid variable id")
+var ErrNotRunning = fmt.Errorf("not running")
 
 var _ FlightSimulatorInterface = &XPlane12{}
 
 const localUDPPort = 49002
+const xplaneUDPPort = 49000
 
-var udp49000BroadcastAddr = net.UDPAddr{IP: net.IPv4(255, 255, 255, 255), Port: 49000}
+var udp49000BroadcastAddr = net.UDPAddr{IP: net.IPv4(255, 255, 255, 255), Port: xplaneUDPPort}
 var udp49002BroadcastAddr = net.UDPAddr{IP: net.IPv4(255, 255, 255, 255), Port: 49002}
 
 var (
@@ -49,7 +51,51 @@ var aircraftDataRefs = []dataRef{
 	varAircraftFlapsPos,
 }
 
+func xplaneIsRunning() bool {
+	var err error
+
+	h := &XPlane12{}
+	h.conn, err = net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(0, 0, 0, 0), Port: localUDPPort})
+	if err != nil {
+		return false
+	}
+	defer h.conn.Close()
+
+	id := int32(1)
+	h.sendRREF(20, id, "sim/network/dataout/network_data_rate")
+
+	defer func() {
+		h.sendRREF(0, id, "sim/network/dataout/network_data_rate") // force stop sending
+		h.sendRREF(0, id, "sim/network/dataout/network_data_rate") // force stop sending
+		h.conn.Close()
+	}()
+
+	buffer := make([]byte, 1024)
+	for i := 0; i < 5; i++ {
+		h.conn.SetReadDeadline(time.Now().Add(time.Millisecond * 100))
+		n, _, err := h.conn.ReadFrom(buffer)
+		if err != nil {
+			if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
+				continue
+			}
+			slog.Error("error reading from xplane", "err", err)
+			return false
+		}
+		if n > 0 {
+			switch {
+			case bytes.Equal(buffer[:4], xplaneRREF[:4]):
+				h.processRREF(buffer[:n])
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func NewXplane12Handler() (h *XPlane12, err error) {
+	if !xplaneIsRunning() {
+		return nil, fmt.Errorf("xplane %w", ErrNotRunning)
+	}
 	h = &XPlane12{}
 	if h.hostAddr.IP, err = lookupHostIPAddress(); err != nil {
 		return nil, err

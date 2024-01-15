@@ -34,7 +34,7 @@ func (h *FSEmpty) FSInc(variable int, value float32) error {
 }
 
 func (h *FSEmpty) Name() string {
-	return ""
+	return "dummy connection"
 }
 
 func (h *FSEmpty) GetCoreInstruments() CoreInstruments {
@@ -74,6 +74,9 @@ func (h *FSEmpty) ListenAndServe() error {
 		simConnect, err := simconnect.Open("test", simconnect.DefaultAddr)
 		if err == nil {
 			simConnect.Close()
+			return nil
+		}
+		if xplaneIsRunning() {
 			return nil
 		}
 	}

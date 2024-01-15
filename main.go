@@ -238,10 +238,10 @@ func main() {
 		wakeup := make(chan bool, 1)
 		fsHandler, err = fs.NewFS2020()
 		if err != nil {
-			slog.Error("FS2020 is not running", "error", err)
+			slog.Info("FS2020 is not running")
 
 			if fsHandler, err = fs.NewXplane12Handler(); err != nil {
-				slog.Info("Xplane is not running. Using dummy connection.")
+				slog.Info("Xplane is not running")
 				fsHandler = fs.NewEmptyHandler()
 			}
 		}
