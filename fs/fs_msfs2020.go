@@ -72,35 +72,6 @@ func (h *FS2020) IsFlying() bool {
 	return h.Running && !h.Paused
 }
 
-func (h *FS2020) FSCom1Com2Toggle() error {
-	if h.activeRadio.Name == "COM1" {
-		h.SetCommRadio("COM2")
-	} else {
-		h.SetCommRadio("COM1")
-	}
-	return nil
-}
-
-func (h *FS2020) FSComRadioSwap() error {
-	return h.transmitClientEvent(h.activeRadio.swap, 0)
-}
-
-func (h *FS2020) FSComRadioWholeDec() error {
-	return h.transmitClientEvent(h.activeRadio.wholeDec, 0)
-}
-
-func (h *FS2020) FSComRadioWholeInc() error {
-	return h.transmitClientEvent(h.activeRadio.wholeInc, 0)
-}
-
-func (h *FS2020) FSComRadioFractDec() error {
-	return h.transmitClientEvent(h.activeRadio.fracDec, 0)
-}
-
-func (h *FS2020) FSComRadioFractInc() error {
-	return h.transmitClientEvent(h.activeRadio.fracInc, 0)
-}
-
 type fs2020Action struct {
 	name int
 	f    func(h *FS2020, value float32) error
@@ -160,6 +131,8 @@ var fs2020ActionsSet = []fs2020Action{
 	// fuel
 	{name: FuelTankID, f: fs2020FuelTanks},
 	{name: FuelShutoffValveID, f: fs2020SetOnOff("SHUTOFF_VALVE_TOGGLE", "SHUTOFF_VALVE_TOGGLE")},
+	//radio
+	{name: ComRadioActiveToggleID, f: fs2020Com1Com2Toggle},
 }
 
 func (h *FS2020) FSSet(variable int, value float32) error {
@@ -173,8 +146,9 @@ func (h *FS2020) FSSet(variable int, value float32) error {
 }
 
 type fs2020ActionN struct {
-	name int
-	f    func(h *FS2020, index uint32, value float32) error
+	name  int
+	index uint32
+	f     func(h *FS2020, index uint32, value float32) error
 }
 
 var fs2020ActionsSetN = []fs2020ActionN{
@@ -183,9 +157,17 @@ var fs2020ActionsSetN = []fs2020ActionN{
 	{name: MixtureID, f: fs2020SetMixture},
 	{name: PropellerPitchID, f: fs2020SetPropellerPitch},
 	{name: ReverseThrustID, f: fs2020SetReverseTrust},
+	{name: ComRadioSwapID, f: fs2020ComRadioSwap},
 }
 
-var fs2020ActionsIncN = []fs2020ActionN{}
+func fs2020IncN(inc, dec string) func(h *FS2020, index uint32, value float32) error {
+	return func(h *FS2020, index uint32, value float32) error {
+		if value > 0 {
+			return h.transmitClientEvent(h.simEvents[inc], 1)
+		}
+		return h.transmitClientEvent(h.simEvents[dec], 1)
+	}
+}
 
 func (h *FS2020) FSSetN(variable int, index uint32, value float32) error {
 	for _, action := range fs2020ActionsSetN {
@@ -197,9 +179,18 @@ func (h *FS2020) FSSetN(variable int, index uint32, value float32) error {
 	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
 }
 
+var fs2020ActionsIncN = []fs2020ActionN{
+	{name: ComRadioWholeID, index: 0, f: fs2020IncNComRadioWholeIncN},
+	{name: ComRadioWholeID, index: 1, f: fs2020IncNComRadioWholeIncN},
+	{name: ComRadioWholeID, index: 2, f: fs2020IncNComRadioWholeIncN},
+	{name: ComRadioFractID, index: 0, f: fs2020IncNComRadioFractIncN},
+	{name: ComRadioFractID, index: 1, f: fs2020IncNComRadioFractIncN},
+	{name: ComRadioFractID, index: 2, f: fs2020IncNComRadioFractIncN},
+}
+
 func (h *FS2020) FSIncN(variable int, index uint32, value float32) error {
 	for _, action := range fs2020ActionsIncN {
-		if variable == action.name {
+		if variable == action.name && index == action.index {
 			slog.Info("FSIncN", "variable", variable, "value", value)
 			return action.f(h, index, value)
 		}
@@ -265,16 +256,6 @@ func ms2020SetFuelPump(h *FS2020, index uint32, value float32) error {
 	return nil
 }
 
-// func (h *FS2020) FSSetCarbyHeat(value float32) error {
-// 	if value == 0 {
-// 		return h.transmitClientEvent(h.simEvents["ANTI_ICE_OFF"], 1)
-// 		// return h.transmitClientEvent(h.simEvents["ANTI_ICE_SET"], 0)
-// 	}
-// 	// not working on diamond da40
-// 	return h.transmitClientEvent(h.simEvents["ANTI_ICE_ON"], 0)
-// 	// return h.transmitClientEvent(h.simEvents["ANTI_ICE_SET"], 1)
-// }
-
 func ms2020SetThrotle(h *FS2020, index uint32, percentage float32) error {
 	switch index {
 	case 1:
@@ -324,5 +305,58 @@ func fs2020SetPropellerPitch(h *FS2020, index uint32, percentage float32) error 
 		return h.transmitClientEvent(h.simEvents["PROP_PITCH4_SET"], pToAxis(percentage))
 	default:
 		return h.transmitClientEvent(h.simEvents["PROP_PITCH_SET"], pToAxis(percentage))
+	}
+}
+
+func fs2020Com1Com2Toggle(h *FS2020, value float32) error {
+	if h.activeRadio.Name == "COM1" {
+		h.SetCommRadio("COM2")
+	} else {
+		h.SetCommRadio("COM1")
+	}
+	return nil
+}
+
+func fs2020ComRadioSwap(h *FS2020, index uint32, value float32) error {
+	return h.transmitClientEvent(h.activeRadio.swap, 0)
+}
+
+func fs2020IncNComRadioWholeIncN(h *FS2020, index uint32, value float32) error {
+	switch index {
+	case 1:
+		if value > 0 {
+			return h.transmitClientEvent(h.comm1Radio.wholeInc, 1)
+		}
+		return h.transmitClientEvent(h.comm1Radio.wholeDec, 1)
+	case 2:
+		if value > 0 {
+			return h.transmitClientEvent(h.comm2Radio.wholeInc, 1)
+		}
+		return h.transmitClientEvent(h.comm2Radio.wholeDec, 1)
+	default:
+		if value > 0 {
+			return h.transmitClientEvent(h.activeRadio.wholeInc, 0)
+		}
+		return h.transmitClientEvent(h.activeRadio.wholeDec, 0)
+	}
+}
+
+func fs2020IncNComRadioFractIncN(h *FS2020, index uint32, value float32) error {
+	switch index {
+	case 1:
+		if value > 0 {
+			return h.transmitClientEvent(h.comm1Radio.fracInc, 1)
+		}
+		return h.transmitClientEvent(h.comm1Radio.fracDec, 1)
+	case 2:
+		if value > 0 {
+			return h.transmitClientEvent(h.comm2Radio.fracInc, 1)
+		}
+		return h.transmitClientEvent(h.comm2Radio.fracDec, 1)
+	default:
+		if value > 0 {
+			return h.transmitClientEvent(h.activeRadio.fracInc, 0)
+		}
+		return h.transmitClientEvent(h.activeRadio.fracDec, 0)
 	}
 }

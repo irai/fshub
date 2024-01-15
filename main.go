@@ -31,47 +31,6 @@ func actionSet(variable int, value float32) func() error {
 	}
 }
 
-var G1000Panel panel.Mapping = panel.Mapping{
-	Name: "G1000Panel",
-	Switches: []panel.Switch{
-		{Pin: 1, Name: "com 1/2 toggle", Value: 0, On: fs.FSCom1Com2Toggle, Off: fs.NoAction},
-		{Pin: 11, Name: "heading bug", Value: 0, On: actionSet(fs.HeadingBugID, 0), Off: actionSet(fs.HeadingBugID, 0)},
-		{Pin: 26, Name: "com swap", Value: 0, On: fs.FSComRadioSwap, Off: fs.NoAction},
-		{Pin: 40, Name: "auto pilot on/off", Value: 0, On: actionSet(fs.AutopiloMasterID, 1), Off: fs.NoAction},
-		{Pin: 41, Name: "ap heading hold toggle", Value: 0, On: actionSet(fs.AutopilotHeadingHoldID, 1), Off: fs.NoAction},
-		{Pin: 21, Name: "ap altitude hold toggle", Value: 0, On: actionSet(fs.AutopilotAltitudeHoldID, 1), Off: fs.NoAction},
-		{Pin: 42, Name: "nav hold", Value: 0, On: actionSet(fs.AutopilotNavHoldID, 1), Off: fs.NoAction},
-		{Pin: 43, Name: "approach hold", Value: 0, On: actionSet(fs.AutopilotApproachHoldID, 1), Off: fs.NoAction},
-		{Pin: 44, Name: "vertical speed", Value: 0, On: actionSet(fs.AutopilotVerticalSpeedHoldID, 1), Off: fs.NoAction},
-		{Pin: 45, Name: "com swap", Value: 0, On: fs.FSComRadioSwap, Off: fs.NoAction},
-		{Pin: 20, Name: "flight director", Value: 0, On: actionSet(fs.AutopilotFlightDirHoldID, 1), Off: fs.NoAction},
-		{Pin: 22, Name: "com swap", Value: 0, On: fs.FSComRadioSwap, Off: fs.NoAction},
-		{Pin: 23, Name: "com swap", Value: 0, On: fs.FSComRadioSwap, Off: fs.NoAction},
-		{Pin: 24, Name: "vertical speed in", Value: 0, On: actionInc(fs.AutopilotVerticalSpeedID, 1), Off: fs.NoAction},
-		{Pin: 25, Name: "vertical speed dec", Value: 0, On: actionInc(fs.AutopilotVerticalSpeedID, -1), Off: fs.NoAction},
-	},
-	Rotaries: []panel.Rotary{
-		{Pin: 7, Name: "com radio fraction increment", Value: 0, Increment: fs.FSComRadioFractInc, Decrement: fs.FSComRadioFractDec},
-		{Pin: 27, Name: "com radio whole increment", Value: 0, Increment: fs.FSComRadioWholeInc, Decrement: fs.FSComRadioWholeDec},
-		{Pin: 9, Name: "heading bug", Value: 0, Increment: actionInc(fs.HeadingBugID, 1), Decrement: actionInc(fs.HeadingBugID, -1)},
-		{Pin: 12, Name: "increase altitude", Value: 0, Increment: actionInc(fs.AltitudeID, 1), Decrement: actionInc(fs.AltitudeID, -1)},
-		{Pin: 14, Name: "increase altitude", Value: 0, Increment: fs.NoAction, Decrement: fs.NoAction},
-	},
-}
-
-var mappings = []panel.Mapping{
-	G1000Panel,
-}
-
-func findMapping(name string) *panel.Mapping {
-	for _, p := range mappings {
-		if p.Name == name {
-			return &p
-		}
-	}
-	return nil
-}
-
 func broadcastPlanePos() {
 	var lastPos fs.CoreInstruments
 	h, err := fs.NewXplane12Handler() // emulate xplane
@@ -174,13 +133,8 @@ func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 			return
 		}
 
-		m := findMapping(p.Name)
-		if m != nil {
-			slog.Info("using legacy panel", "panel", p.Name, "port", p.PortName)
-		}
-
 		// create a goroutine to process the panel
-		go func(pnl *panel.Panel, m *panel.Mapping) {
+		go func(pnl *panel.Panel) {
 			defer pnl.Close()
 
 			// slog.Info("panel connected", "name", pnl.Name, "port", pnl.PortName)
@@ -198,46 +152,23 @@ func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 					break
 				}
 				switch strings.ToLower(msg[0]) {
-				case "switch":
-					if m == nil {
-						slog.Error("switch not supported", "panel", pnl.Name, "port", pnl.PortName, "msg", msg)
-						break
-					}
-					if err := m.ProcessSwitch(msg); err != nil {
-						slog.Error("error processing switch", "error", err, "msg", msg)
-					}
-
-				case "pot":
-					if m == nil {
-						slog.Error("pot not supported", "panel", pnl.Name, "port", pnl.PortName, "msg", msg)
-						break
-					}
-					if err := m.ProcessPot(fsHandler, msg); err != nil {
-						slog.Error("error processing pot", "error", err, "msg", msg)
-					}
-
-				case "rotary":
-					if m == nil {
-						slog.Error("rotary not supported", "panel", pnl.Name, "port", pnl.PortName, "msg", msg)
-						break
-					}
-					if err := m.ProcessRotary(msg); err != nil {
-						slog.Error("error processing rotary", "error", err, "msg", msg)
-					}
-
 				case "set":
 					if err := panel.ProcessSetAction(fsHandler, pnl, msg); err != nil {
 						slog.Error("action failed", "panel", pnl.Name, "action", "set", "error", err, "msg", msg)
 					}
 
 				case "set_n":
-					if err := panel.ProcessSetActionN(fsHandler, pnl, msg); err != nil {
+					if err := panel.ProcessSetIndexAction(fsHandler, pnl, msg); err != nil {
 						slog.Error("action failed", "panel", pnl.Name, "action", "set_n", "error", err, "msg", msg)
 					}
 
 				case "inc":
 					if err := panel.ProcessIncAction(fsHandler, pnl, msg); err != nil {
 						slog.Error("action failed", "panel", pnl.Name, "action", "inc", "error", err, "msg", msg)
+					}
+				case "inc_n":
+					if err := panel.ProcessIncIndexAction(fsHandler, pnl, msg); err != nil {
+						slog.Error("action failed", "panel", pnl.Name, "action", "inc_n", "error", err, "msg", msg)
 					}
 
 				case "panel":
@@ -284,7 +215,7 @@ func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 					slog.Error("invalid action", slog.String("action", msg[0]), slog.Any("msg", msg))
 				}
 			}
-		}(p, m)
+		}(p)
 	}
 }
 
@@ -303,7 +234,7 @@ func main() {
 	signal.Notify(sigterm, os.Interrupt, syscall.SIGTERM)
 
 	for {
-		slog.Info("starting fshub")
+		// slog.Info("starting fshub")
 		wakeup := make(chan bool, 1)
 		fsHandler, err = fs.NewFS2020()
 		if err != nil {
@@ -329,6 +260,8 @@ func main() {
 			slog.Error("error creating panel context", "error", err)
 			os.Exit(1)
 		}
+
+		slog.Info("fshub connected", "name", fsHandler.Name())
 
 		go func(panelCtxt *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 			processPanels(panelCtxt, fsHandler)

@@ -2,7 +2,6 @@ package fs
 
 import (
 	"errors"
-	"log/slog"
 )
 
 var (
@@ -51,6 +50,7 @@ const (
 	ComRadioSwapID
 	ComRadioWholeID
 	ComRadioFractID
+	ComRadioActiveToggleID
 	AtcID
 	// Fueld
 	FuelTankID
@@ -75,7 +75,7 @@ type FlightSimulatorInterface interface {
 	FSSet(id int, value float32) error
 	FSSetN(id int, index uint32, value float32) error
 	FSIncN(id int, index uint32, value float32) error
-	RadioSystem
+	// RadioSystem
 }
 
 type AircraftDefinition struct {
@@ -152,14 +152,14 @@ type Radio struct {
 	Com2StandbyFreq string
 }
 
-type RadioSystem interface {
-	FSCom1Com2Toggle() error
-	FSComRadioSwap() error
-	FSComRadioWholeDec() error
-	FSComRadioWholeInc() error
-	FSComRadioFractDec() error
-	FSComRadioFractInc() error
-}
+// type RadioSystem interface {
+// 	FSCom1Com2Toggle() error
+// 	FSComRadioSwap() error
+// 	FSComRadioWholeDec() error
+// 	FSComRadioWholeInc() error
+// 	FSComRadioFractDec() error
+// 	FSComRadioFractInc() error
+// }
 
 // Global handler to the main flight simulator instance.
 var handler FlightSimulatorInterface = &FSEmpty{}
@@ -170,34 +170,4 @@ func SetDefaultHandler(h FlightSimulatorInterface) {
 
 func GetDefaultHandler() FlightSimulatorInterface {
 	return handler
-}
-
-func FSCom1Com2Toggle() error {
-	slog.Info("FSCom1Com2Toggle called")
-	return handler.FSCom1Com2Toggle()
-}
-
-func FSComRadioSwap() error {
-	slog.Info("FSComRadioSwap called")
-	return handler.FSComRadioSwap()
-}
-
-func FSComRadioWholeDec() error {
-	slog.Info("FSComRadioWholeDec called")
-	return handler.FSComRadioWholeDec()
-}
-
-func FSComRadioWholeInc() error {
-	slog.Info("FSComRadioWholeInc called")
-	return handler.FSComRadioWholeInc()
-}
-
-func FSComRadioFractDec() error {
-	slog.Info("FSComRadioFractDec called")
-	return handler.FSComRadioFractDec()
-}
-
-func FSComRadioFractInc() error {
-	slog.Info("FSComRadioFractInc called")
-	return handler.FSComRadioFractInc()
 }
