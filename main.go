@@ -15,25 +15,9 @@ import (
 	"github.com/irai/fshub/panel"
 )
 
-func actionInc(variable int, value float32) func() error {
-	return func() error {
-		variable := variable
-		value := value
-		return fsHandler.FSInc(variable, value)
-	}
-}
-
-func actionSet(variable int, value float32) func() error {
-	return func() error {
-		variable := variable
-		value := value
-		return fsHandler.FSSet(variable, value)
-	}
-}
-
 func broadcastPlanePos() {
 	var lastPos fs.CoreInstruments
-	h, err := fs.NewXplane12Handler() // emulate xplane
+	h, err := fs.NewXplane12Client() // emulate xplane
 	if err != nil {
 		slog.Error("error creating xplane handler", "error", err)
 		return

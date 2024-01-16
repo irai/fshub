@@ -96,6 +96,10 @@ func NewXplane12Handler() (h *XPlane12, err error) {
 	if !xplaneIsRunning() {
 		return nil, fmt.Errorf("xplane %w", ErrNotRunning)
 	}
+	return NewXplane12Client()
+}
+
+func NewXplane12Client() (h *XPlane12, err error) {
 	h = &XPlane12{}
 	if h.hostAddr.IP, err = lookupHostIPAddress(); err != nil {
 		return nil, err
