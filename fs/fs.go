@@ -151,23 +151,3 @@ type Radio struct {
 	Com2ActiveFreq  string
 	Com2StandbyFreq string
 }
-
-// type RadioSystem interface {
-// 	FSCom1Com2Toggle() error
-// 	FSComRadioSwap() error
-// 	FSComRadioWholeDec() error
-// 	FSComRadioWholeInc() error
-// 	FSComRadioFractDec() error
-// 	FSComRadioFractInc() error
-// }
-
-// Global handler to the main flight simulator instance.
-var handler FlightSimulatorInterface = &FSEmpty{}
-
-func SetDefaultHandler(h FlightSimulatorInterface) {
-	handler = h
-}
-
-func GetDefaultHandler() FlightSimulatorInterface {
-	return handler
-}

@@ -229,7 +229,6 @@ func main() {
 				fsHandler = fs.NewEmptyHandler()
 			}
 		}
-		fs.SetDefaultHandler(fsHandler)
 
 		go func(fsHandler fs.FlightSimulatorInterface) {
 			if err := fsHandler.ListenAndServe(); err != nil {
