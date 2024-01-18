@@ -8,6 +8,8 @@ import (
 	"net"
 	"os"
 	"strconv"
+
+	"github.com/irai/fshub/simconnect"
 )
 
 var (
@@ -136,30 +138,30 @@ func (c cmdDataPacket) String() string {
 	return fmt.Sprintf("type %d, f1 %f, f2 %f, f3 %f, f4 %f, f5 %f, f6 %f, f7 %f, f8 %f", c.Type(), c.Float32_1(), c.Float32_2(), c.Float32_3(), c.Float32_4(), c.Float32_5(), c.Float32_6(), c.Float32_7(), c.Float32_8())
 }
 
-func (c cmdDataPacket) Type() uint32 { return binary.LittleEndian.Uint32(c[0 : 0+4]) }
+func (c cmdDataPacket) Type() uint32 { return simconnect.ToUint32(c[0 : 0+4]) }
 func (c cmdDataPacket) Float32_1() float32 {
-	return math.Float32frombits(binary.LittleEndian.Uint32(c[4 : 4+4]))
+	return math.Float32frombits(simconnect.ToUint32(c[4 : 4+4]))
 }
 func (c cmdDataPacket) Float32_2() float32 {
-	return math.Float32frombits(binary.LittleEndian.Uint32(c[8 : 8+4]))
+	return math.Float32frombits(simconnect.ToUint32(c[8 : 8+4]))
 }
 func (c cmdDataPacket) Float32_3() float32 {
-	return math.Float32frombits(binary.LittleEndian.Uint32(c[12 : 12+4]))
+	return math.Float32frombits(simconnect.ToUint32(c[12 : 12+4]))
 }
 func (c cmdDataPacket) Float32_4() float32 {
-	return math.Float32frombits(binary.LittleEndian.Uint32(c[16 : 16+4]))
+	return math.Float32frombits(simconnect.ToUint32(c[16 : 16+4]))
 }
 func (c cmdDataPacket) Float32_5() float32 {
-	return math.Float32frombits(binary.LittleEndian.Uint32(c[20 : 20+4]))
+	return math.Float32frombits(simconnect.ToUint32(c[20 : 20+4]))
 }
 func (c cmdDataPacket) Float32_6() float32 {
-	return math.Float32frombits(binary.LittleEndian.Uint32(c[24 : 24+4]))
+	return math.Float32frombits(simconnect.ToUint32(c[24 : 24+4]))
 }
 func (c cmdDataPacket) Float32_7() float32 {
-	return math.Float32frombits(binary.LittleEndian.Uint32(c[28 : 28+4]))
+	return math.Float32frombits(simconnect.ToUint32(c[28 : 28+4]))
 }
 func (c cmdDataPacket) Float32_8() float32 {
-	return math.Float32frombits(binary.LittleEndian.Uint32(c[32 : 32+4]))
+	return math.Float32frombits(simconnect.ToUint32(c[32 : 32+4]))
 }
 
 // func createDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL, originLatitude, originLongitude float32) []byte {

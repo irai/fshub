@@ -2,13 +2,14 @@ package fs
 
 import (
 	"bytes"
-	"encoding/binary"
 	"fmt"
 	"log/slog"
 	"math"
 	"net"
 	"sync/atomic"
 	"time"
+
+	"github.com/irai/fshub/simconnect"
 )
 
 // XPlane12 implements the FlightSimulatorInterface for Xplane 12.
@@ -258,8 +259,8 @@ func (h *XPlane12) processRREF(b []byte) {
 	b = b[5:]
 	n := len(b) / 8
 	for i := 0; i < n; i++ {
-		id := int32(binary.LittleEndian.Uint32(b[i*8:]))
-		value := math.Float32frombits(binary.LittleEndian.Uint32(b[i*8+4:]))
+		id := int32(simconnect.ToUint32(b[i*8:]))
+		value := math.Float32frombits(simconnect.ToUint32(b[i*8+4:]))
 
 		switch id {
 		case varNumEngines.id:
@@ -270,7 +271,7 @@ func (h *XPlane12) processRREF(b []byte) {
 			// slog.Info("received number of flaps pos", "id", id, "value", value, "b", b)
 			h.aircraft.NumberFlapPositions = int(value)
 		case varAircraftTitle.id:
-			h.aircraft.Title = cstringToString(b[i*8 : i*8+250])
+			h.aircraft.Title = simconnect.ToString(b[i*8 : i*8+250])
 			// slog.Info("received aircraft title", "id", id, "title", h.aircraft.Title, "b", b)
 		default:
 			slog.Error("received unknown RREF packet", "id", id, "value", value)

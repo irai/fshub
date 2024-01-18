@@ -3,7 +3,6 @@ package simconnect
 import (
 	"encoding/binary"
 	"log/slog"
-	"math"
 	"testing"
 )
 
@@ -37,13 +36,9 @@ func openSimconnect(t *testing.T) *Handler {
 	return h
 }
 
-func toFloat64(b []byte) float64 {
-	return math.Float64frombits(binary.LittleEndian.Uint64(b))
-}
-
 func getFloat64Variable(h *Handler, name string, unit string) (float64, error) {
 	id := h.NewDefineID()
-	if err := h.AddToDataDefinition(id, name, unit, FLOAT64, 0, UNUSED); err != nil {
+	if err := h.AddToDataDefinition(id, name, unit, FLOAT64, 0, SIMCONNECT_UNUSED); err != nil {
 		slog.Info("AddToDataDefinition", "error", err)
 		return 0, err
 	}
@@ -62,14 +57,14 @@ func getFloat64Variable(h *Handler, name string, unit string) (float64, error) {
 		slog.Info("unexpected packet type", "want", RECV_ID_SIMOBJECT_DATA_BYTYPE, "got", msg.Type())
 		return 0, ErrInvalidMessage
 	}
-	recv, data := MessageToRecvSimObjectData(msg)
+	recv, data := msg.ToRecvSimObjectData()
 	if recv.RequestID != requestID {
 		return 0, ErrInvalidMessage
 	}
 	if recv.DefineID != id {
 		return 0, ErrInvalidMessage
 	}
-	f := toFloat64(data)
+	f := ToFloat64(data)
 	return f, nil
 }
 
@@ -99,7 +94,7 @@ func TestSimConnectSocket_CustomObjectDefinition(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := h.AddToDataDefinition(tt.args.defineID, tt.args.datumName, tt.args.unitName, tt.args.datumType, 0, UNUSED); (err != nil) != tt.wantErr {
+			if err := h.AddToDataDefinition(tt.args.defineID, tt.args.datumName, tt.args.unitName, tt.args.datumType, 0, SIMCONNECT_UNUSED); (err != nil) != tt.wantErr {
 				t.Errorf("SimConnectSocket.AddToDataDefinition() error = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
@@ -116,7 +111,7 @@ func TestSimConnectSocket_CustomObjectDefinition(t *testing.T) {
 	if msg.Type() != RECV_ID_SIMOBJECT_DATA_BYTYPE {
 		t.Errorf("unexpected packet type  got %v want = %v", msg.Type(), RECV_ID_SIMOBJECT_DATA_BYTYPE)
 	}
-	recv, _ := MessageToRecvSimObjectData(msg)
+	recv, _ := msg.ToRecvSimObjectData()
 	if recv.RequestID != requestID {
 		t.Errorf("unexpected define id  got %v want = %v", recv.RequestID, requestID)
 	}
@@ -159,7 +154,7 @@ func TestSimConnectSocket_AddToDataDefinition(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := h.AddToDataDefinition(tt.args.defineID, tt.args.datumName, tt.args.unitName, tt.args.datumType, 0, UNUSED); (err != nil) != tt.wantErr {
+			if err := h.AddToDataDefinition(tt.args.defineID, tt.args.datumName, tt.args.unitName, tt.args.datumType, 0, SIMCONNECT_UNUSED); (err != nil) != tt.wantErr {
 				t.Errorf("SimConnectSocket.AddToDataDefinition() error = %v, wantErr %v", err, tt.wantErr)
 			}
 			requestID := h.NewRequestID()
@@ -174,7 +169,7 @@ func TestSimConnectSocket_AddToDataDefinition(t *testing.T) {
 			if msg.Type() != tt.wantPacketType {
 				t.Errorf("unexpected packet type  got %v want = %v", msg.Type(), tt.wantPacketType)
 			}
-			recv, _ := MessageToRecvSimObjectData(msg)
+			recv, _ := msg.ToRecvSimObjectData()
 			if recv.RequestID != requestID {
 				t.Errorf("unexpected define id  got %v want = %v", recv.RequestID, requestID)
 			}
@@ -259,7 +254,7 @@ func TestSimConnectSocket_TransmitClientEvent(t *testing.T) {
 			if err := h.MapClientEventToSimEvent(tt.args.eventID, tt.args.event); err != nil {
 				t.Errorf("SimConnectSocket.MapClientEventToSimEvent() error = %v, wantErr %v", err, tt.wantErr)
 			}
-			if err := h.TransmitClientEvent(OBJECT_ID_USER, tt.args.eventID, tt.args.value, GROUP_PRIORITY_HIGHEST, EVENT_FLAG_GROUPID_IS_PRIORITY); (err != nil) != tt.wantErr {
+			if err := h.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, tt.args.eventID, tt.args.value, GROUP_PRIORITY_HIGHEST, EVENT_FLAG_GROUPID_IS_PRIORITY); (err != nil) != tt.wantErr {
 				t.Errorf("SimConnectSocket.TransmitClientEvent() error = %v, wantErr %v", err, tt.wantErr)
 			}
 		})

@@ -8,7 +8,10 @@ import (
 	"sync/atomic"
 )
 
-// Implement the simconnect api in pure go using tcp. It does not require the simconnect.dll.
+// package simconnect implement the simconnect api in pure go using tcp.
+// It does not require the simconnect.dll.
+//
+// We keep all simconnect ypes as close to the simconnect api as possible to make it easy to refer to the api documentation.
 //
 // This is inspired by the typescript implementation by Even Rognlien:
 // https://github.com/EvenAR/node-simconnect
@@ -18,11 +21,11 @@ import (
 //
 
 var (
-	ErrInvalidHeader  = errors.New("Invalid header")
-	ErrTooShort       = errors.New("Buffer too long")
-	ErrInvalidMessage = errors.New("Invalid message")
-	ErrInvalidLen     = errors.New("Invalid length")
-	ErrNotImplemented = errors.New("Not implemented")
+	ErrInvalidHeader  = errors.New("invalid header")
+	ErrMsgTooLong     = errors.New("buffer too long")
+	ErrInvalidMessage = errors.New("invalid message")
+	ErrInvalidLen     = errors.New("invalid length")
+	ErrNotImplemented = errors.New("not implemented")
 )
 
 // DefaulAddress is the default tcp port address for MSFS 2020 simconnect
@@ -36,7 +39,7 @@ type Handler struct {
 	requestID uint32 // sequential request id
 }
 
-// Open: Used to send a request to the Flight Simulator server to open up communications with a new client.
+// Open: send a request to the Flight Simulator server to open up communications with a new client.
 // https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/General/SimConnect_Open.htm
 func Open(name string, addr string) (*Handler, error) {
 	h := &Handler{}
@@ -67,7 +70,7 @@ func Open(name string, addr string) (*Handler, error) {
 	return h, nil
 }
 
-// SimConnect_Close: Used to request that the communication with the server is ended.
+// Close: Used to request that the communication with the server is ended.
 // https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/General/SimConnect_Close.htm
 func (h *Handler) Close() error {
 	return h.socket.Close()
@@ -89,7 +92,7 @@ func (s *Handler) getNextPacketID() uint32 {
 	return atomic.AddUint32(&s.packetID, 1)
 }
 
-// SimConnect_GetNextDispatch: Used to process the next SimConnect message received, without the use of a callback function.
+// GetNextDispatch: Used to process the next SimConnect message received, without the use of a callback function.
 // https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/General/SimConnect_GetNextDispatch.htm
 func (h *Handler) GetNextDispatch(b []byte) (msg Message, err error) {
 	n, err := h.read(b)
@@ -98,7 +101,7 @@ func (h *Handler) GetNextDispatch(b []byte) (msg Message, err error) {
 	}
 	msg = Message(b[:n])
 	if msg.Type() == RECV_ID_EXCEPTION {
-		slog.Error("SimConnectSocket.GetNextDispatch", "exception", MessageToRecvException(msg))
+		slog.Error("SimConnectSocket.GetNextDispatch", "exception", msg.ToRecvException())
 	}
 	return msg, nil
 }
@@ -129,7 +132,7 @@ func (h *Handler) MapClientEventToSimEvent(eventID uint32, eventName string) err
 	return nil
 }
 
-// SimConnect_SubscribeToSystemEvent: Used to request that a specific system event is notified to the client.
+// SubscribeToSystemEvent: Used to request that a specific system event is notified to the client.
 // https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/General/SimConnect_SubscribeToSystemEvent.htm
 func (h *Handler) SubscribeToSystemEvent(eventID uint32, systemEventName string) error {
 	msg := Message(make([]byte, 276))
@@ -275,10 +278,17 @@ func (h *Handler) TransmitClientEvent(objectID uint32, eventID uint32, data uint
 // MapClientDataNameToID: Used to associate an ID with a named client date area.
 // https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/Events_And_Data/SimConnect_MapClientDataNameToID.htm
 func (h *Handler) MapClientDataNameToID(clientDataName string, clientDataID uint32) error {
-	return ErrNotImplemented
+	msg := Message(make([]byte, 16+256+4))
+	msg.setTxHeader(0x37, h.getNextPacketID())
+	putString256(msg[16:16+256], clientDataName)
+	binary.LittleEndian.PutUint32(msg[16+256:16+256+4], clientDataID)
+	if _, err := h.write(msg); err != nil {
+		return err
+	}
+	return nil
 }
 
-// SimConnect_RequestClientData: Used to request that the data in an area created by another client be sent to this client.
+// RequestClientData: Used to request that the data in an area created by another client be sent to this client.
 // https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/Events_And_Data/SimConnect_RequestClientData.htm
 func (h *Handler) RequestClientData(clientDataID, requestID, defineID, period, flags, origin, interval, limit uint32) error {
 	msg := Message(make([]byte, 48))
@@ -349,21 +359,10 @@ func (h *Handler) AddToDataDefinition(defineID uint32, datumName string, unitNam
 
 }
 
-// SimConnect_SetClientData: Used to write one or more units of data to a client data area.
+// SetClientData: Used to write one or more units of data to a client data area.
 // https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/Events_And_Data/SimConnect_SetClientData.htm
 func (h *Handler) SetClientData(clientDataID, defineID, flags uint32, b []byte) error {
-	// return this._buildAndSend(
-	// 	this._beginPacket(0x3c)
-	// 		.putInt32(clientDataId)
-	// 		.putInt32(clientDataDefineID)
-	// 		.putInt32(0) // do not use arg
-	// 		.putInt32(1) // do not use arg
-	// 		// TODO: add support for arrays https://github.com/mharj/jsimconnect/blob/master/src/flightsim/simconnect/SimConnect.java#L3803
-	// 		.putInt32(unitSize)
-	// 		.putBytes(data)
-	// );
-
-	msg := Message(make([]byte, txHeaderLen+20+uint32(len(b))))
+	msg := Message(make([]byte, 16+20+uint32(len(b))))
 	msg.setTxHeader(0x3c, h.getNextPacketID())
 	binary.LittleEndian.PutUint32(msg[16:16+4], clientDataID)
 	binary.LittleEndian.PutUint32(msg[20:20+4], defineID)
@@ -405,7 +404,7 @@ func (h *Handler) ClearClientDataDefinition(defineID uint32) error {
 
 }
 
-// SimConnect_ClearDataDefinition: Used to remove all simulation variables from a client defined object.
+// ClearDataDefinition: Used to remove all simulation variables from a client defined object.
 // https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/Events_And_Data/SimConnect_ClearDataDefinition.htm
 func (h *Handler) ClearDataDefinition(defineID uint32) error {
 	msg := Message(make([]byte, 20))
@@ -417,7 +416,7 @@ func (h *Handler) ClearDataDefinition(defineID uint32) error {
 	return nil
 }
 
-// SimConnect_MapInputEventToClientEvent: Used to connect input events (such as keystrokes, joystick or mouse movements) with the sending of appropriate event notifications.
+// MapInputEventToClientEvent: Used to connect input events (such as keystrokes, joystick or mouse movements) with the sending of appropriate event notifications.
 // https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/Events_And_Data/SimConnect_MapInputEventToClientEvent.htm
 func (h *Handler) MapInputEventToClientEvent(groupID uint32, inputDefinition string, downEventID, downValue, upEventID, upValue, maskable uint32) error {
 	if maskable != 0 {

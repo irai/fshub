@@ -2,7 +2,7 @@ package simconnect
 
 func (s *Handler) read(b []byte) (n int, err error) {
 	if len(b) < rxHeaderLen {
-		return 0, ErrTooShort
+		return 0, ErrMsgTooLong
 	}
 
 	if n, err = s.socket.Read(b[:rxHeaderLen]); err != nil {
@@ -17,7 +17,7 @@ func (s *Handler) read(b []byte) (n int, err error) {
 
 	msg := Message(b)
 	if len(b) < int(msg.Size()) {
-		return n, ErrTooShort
+		return n, ErrMsgTooLong
 	}
 
 	if n, err = s.socket.Read(b[rxHeaderLen:msg.Size()]); err != nil {

@@ -11,8 +11,6 @@ func TestSimConnectSocket_Connect(t *testing.T) {
 		args    args
 		wantErr bool
 	}{
-		// {name: "TestConnect", args: args{address: "127.0.0.1:48447"}, wantErr: false},
-		// {name: "TestConnect", args: args{address: "192.168.1.108:500"}, wantErr: false},
 		{name: "TestConnect", args: args{address: "127.0.0.1:500"}, wantErr: false},
 	}
 
@@ -32,7 +30,7 @@ func TestSimConnectSocket_Connect(t *testing.T) {
 			if message.Type() != RECV_ID_OPEN {
 				t.Errorf("SimConnectSocket.GetNextDispatch() error = %v", message.Type())
 			}
-			msg := MessageToRecvOpen(message)
+			msg := message.ToRecvOpen()
 			if msg.ApplicationName != "KittyHawk" {
 				t.Errorf("SimConnectSocket.GetNextDispatch() invalid application name = %v", msg.ApplicationName)
 			}

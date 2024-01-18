@@ -1,13 +1,9 @@
 package fs
 
 import (
-	"bytes"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
-	"strconv"
 
 	"github.com/irai/fshub/simconnect"
 )
@@ -78,10 +74,6 @@ type simEvent struct {
 	Name     string
 }
 
-func toFloat64(b []byte) float64 {
-	return math.Float64frombits(binary.LittleEndian.Uint64(b))
-}
-
 // pToAxis converts a percentage to a uint32 axis value
 func pToAxis(percentage float32) uint32 {
 	return uint32(ms2020AxisResolution * percentage / 100)
@@ -112,16 +104,16 @@ var aircraftVars = []*simVar{
 
 func messageToAircraftDefinition(b []byte) AircraftDefinition {
 	return AircraftDefinition{
-		NumberofEngines:     int(binary.LittleEndian.Uint32(b[0 : 0+4])),
-		EngineType:          int(binary.LittleEndian.Uint32(b[4 : 4+4])),
-		CarbHeatAvailable:   binary.LittleEndian.Uint32(b[8:8+4]) == 1,
-		NewFuelSystem:       binary.LittleEndian.Uint32(b[12:12+4]) == 1,
-		AutopilotAvailable:  binary.LittleEndian.Uint32(b[16:16+4]) == 1,
-		SpoilerAvailable:    binary.LittleEndian.Uint32(b[20:20+4]) == 1,
-		NumberFlapPositions: int(binary.LittleEndian.Uint32(b[24 : 24+4])),
-		VS0:                 int(binary.LittleEndian.Uint32(b[28 : 28+4])),
-		VS1:                 int(binary.LittleEndian.Uint32(b[32 : 32+4])),
-		Title:               cstringToString(b[36 : 36+256]),
+		NumberofEngines:     int(simconnect.ToUint32(b[0 : 0+4])),
+		EngineType:          int(simconnect.ToUint32(b[4 : 4+4])),
+		CarbHeatAvailable:   simconnect.ToUint32(b[8:8+4]) == 1,
+		NewFuelSystem:       simconnect.ToUint32(b[12:12+4]) == 1,
+		AutopilotAvailable:  simconnect.ToUint32(b[16:16+4]) == 1,
+		SpoilerAvailable:    simconnect.ToUint32(b[20:20+4]) == 1,
+		NumberFlapPositions: int(simconnect.ToUint32(b[24 : 24+4])),
+		VS0:                 int(simconnect.ToUint32(b[28 : 28+4])),
+		VS1:                 int(simconnect.ToUint32(b[32 : 32+4])),
+		Title:               simconnect.ToString(b[36 : 36+256]),
 	}
 }
 
@@ -133,9 +125,9 @@ var landingGearVars = []*simVar{
 
 func messageToLandingGear(b []byte) LandingGear {
 	return LandingGear{
-		Left:  int(binary.LittleEndian.Uint32(b[0:4])),
-		Right: int(binary.LittleEndian.Uint32(b[4:8])),
-		Nose:  int(binary.LittleEndian.Uint32(b[8:12])),
+		Left:  int(simconnect.ToUint32(b[0:4])),
+		Right: int(simconnect.ToUint32(b[4:8])),
+		Nose:  int(simconnect.ToUint32(b[8:12])),
 	}
 }
 
@@ -154,16 +146,16 @@ var coreInstrumentsVars = []*simVar{
 
 func messageToCoreInstruments(b []byte) CoreInstruments {
 	return CoreInstruments{
-		IAS:               toFloat64(b[0 : 0+8]),
-		IndicatedAltitute: toFloat64(b[8 : 8+8]),
-		PitchDegrees:      toFloat64(b[16 : 16+8]),
-		HeadingIndicator:  toFloat64(b[24 : 24+8]),
-		VSI:               toFloat64(b[32 : 32+8]),
-		RollDegrees:       toFloat64(b[40 : 40+8]),
-		Latitude:          toFloat64(b[48 : 48+8]),
-		Longitude:         toFloat64(b[56 : 56+8]),
-		TurnCoordinator:   toFloat64(b[64 : 64+8]),
-		TurnRate:          toFloat64(b[72 : 72+8]),
+		IAS:               simconnect.ToFloat64(b[0 : 0+8]),
+		IndicatedAltitute: simconnect.ToFloat64(b[8 : 8+8]),
+		PitchDegrees:      simconnect.ToFloat64(b[16 : 16+8]),
+		HeadingIndicator:  simconnect.ToFloat64(b[24 : 24+8]),
+		VSI:               simconnect.ToFloat64(b[32 : 32+8]),
+		RollDegrees:       simconnect.ToFloat64(b[40 : 40+8]),
+		Latitude:          simconnect.ToFloat64(b[48 : 48+8]),
+		Longitude:         simconnect.ToFloat64(b[56 : 56+8]),
+		TurnCoordinator:   simconnect.ToFloat64(b[64 : 64+8]),
+		TurnRate:          simconnect.ToFloat64(b[72 : 72+8]),
 	}
 }
 
@@ -182,16 +174,16 @@ var autopilotVars = []*simVar{
 
 func messageToAutopilot(b []byte) Autopilot {
 	return Autopilot{
-		Master:           binary.LittleEndian.Uint32(b[0:4]) == 1,
-		AirspeedHold:     binary.LittleEndian.Uint32(b[4:8]) == 1,
-		AltitudeHold:     binary.LittleEndian.Uint32(b[8:12]) == 1,
-		AttitudeHold:     binary.LittleEndian.Uint32(b[12:16]) == 1,
-		HeadingHold:      binary.LittleEndian.Uint32(b[16:20]) == 1,
-		VsHold:           binary.LittleEndian.Uint32(b[20:24]) == 1,
-		NavHold:          binary.LittleEndian.Uint32(b[24:28]) == 1,
-		HeadingLock:      binary.LittleEndian.Uint32(b[28:32]),
-		AltitudeLock:     binary.LittleEndian.Uint32(b[32:36]),
-		VerticalHoldLock: int32(binary.LittleEndian.Uint32(b[36:40])), // fs2020 is sending this in hundreds
+		Master:           simconnect.ToUint32(b[0:4]) == 1,
+		AirspeedHold:     simconnect.ToUint32(b[4:8]) == 1,
+		AltitudeHold:     simconnect.ToUint32(b[8:12]) == 1,
+		AttitudeHold:     simconnect.ToUint32(b[12:16]) == 1,
+		HeadingHold:      simconnect.ToUint32(b[16:20]) == 1,
+		VsHold:           simconnect.ToUint32(b[20:24]) == 1,
+		NavHold:          simconnect.ToUint32(b[24:28]) == 1,
+		HeadingLock:      simconnect.ToUint32(b[28:32]),
+		AltitudeLock:     simconnect.ToUint32(b[32:36]),
+		VerticalHoldLock: int32(simconnect.ToUint32(b[36:40])), // fs2020 is sending this in hundreds
 	}
 }
 
@@ -203,10 +195,10 @@ var engine1Vars = []*simVar{
 }
 
 func messageToEngine(b []byte) (e Engine) {
-	e.FuelPump = binary.LittleEndian.Uint32(b[0:4]) == 1
-	e.AntiIce = binary.LittleEndian.Uint32(b[4:4+4]) == 1
-	e.FuelValve = binary.LittleEndian.Uint32(b[8:8+4]) == 1
-	e.RPM = binary.LittleEndian.Uint32(b[12 : 12+4])
+	e.FuelPump = simconnect.ToUint32(b[0:4]) == 1
+	e.AntiIce = simconnect.ToUint32(b[4:4+4]) == 1
+	e.FuelValve = simconnect.ToUint32(b[8:8+4]) == 1
+	e.RPM = simconnect.ToUint32(b[12 : 12+4])
 	return e
 }
 
@@ -224,60 +216,44 @@ var radioVars = []*simVar{
 func messageToRadio(b []byte) (r Radio) {
 	return Radio{
 		// ActiveCom:
-		Com1ActiveFreq:  bcd16ToString(b[0 : 0+4]),
-		Com1StandbyFreq: bcd16ToString(b[4 : 4+4]),
-		Com2ActiveFreq:  bcd16ToString(b[8 : 8+4]),
-		Com2StandbyFreq: bcd16ToString(b[12 : 12+4]),
+		Com1ActiveFreq:  simconnect.Bcd16ToString(b[0 : 0+4]),
+		Com1StandbyFreq: simconnect.Bcd16ToString(b[4 : 4+4]),
+		Com2ActiveFreq:  simconnect.Bcd16ToString(b[8 : 8+4]),
+		Com2StandbyFreq: simconnect.Bcd16ToString(b[12 : 12+4]),
 	}
-}
-
-// cstringToString converts a null terminated C string to a go string
-func cstringToString(cstr []byte) string {
-	b, _, _ := bytes.Cut(cstr, []byte{0x00})
-	return string(b)
-}
-
-func bcd16ToString(bcd16 []byte) string {
-	r := "1" +
-		strconv.Itoa(int(bcd16[1]>>4)) +
-		strconv.Itoa(int(bcd16[1]&0xf)) +
-		"." +
-		strconv.Itoa(int(bcd16[0]>>4)) +
-		strconv.Itoa(int(bcd16[0]&0xf))
-	return r
 }
 
 func (fs *FS2020) setupVars() error {
 
 	fs.coreInstrumentsVarsId = fs.simConnect.NewDefineID()
 	for _, e := range coreInstrumentsVars {
-		fs.simConnect.AddToDataDefinition(fs.coreInstrumentsVarsId, e.Name, e.Unit, e.DataType, 0, simconnect.UNUSED)
+		fs.simConnect.AddToDataDefinition(fs.coreInstrumentsVarsId, e.Name, e.Unit, e.DataType, 0, simconnect.SIMCONNECT_UNUSED)
 		// slog.Info("added core instrument var: ", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.aircraftVarsID = fs.simConnect.NewDefineID()
 	for _, e := range aircraftVars {
-		fs.simConnect.AddToDataDefinition(fs.aircraftVarsID, e.Name, e.Unit, e.DataType, 0, simconnect.UNUSED)
+		fs.simConnect.AddToDataDefinition(fs.aircraftVarsID, e.Name, e.Unit, e.DataType, 0, simconnect.SIMCONNECT_UNUSED)
 	}
 
 	fs.landingGearVarsID = fs.simConnect.NewDefineID()
 	for _, e := range landingGearVars {
-		fs.simConnect.AddToDataDefinition(fs.landingGearVarsID, e.Name, e.Unit, e.DataType, 0, simconnect.UNUSED)
+		fs.simConnect.AddToDataDefinition(fs.landingGearVarsID, e.Name, e.Unit, e.DataType, 0, simconnect.SIMCONNECT_UNUSED)
 	}
 
 	fs.autopilotVarsID = fs.simConnect.NewDefineID()
 	for _, e := range autopilotVars {
-		fs.simConnect.AddToDataDefinition(fs.autopilotVarsID, e.Name, e.Unit, e.DataType, 0, simconnect.UNUSED)
+		fs.simConnect.AddToDataDefinition(fs.autopilotVarsID, e.Name, e.Unit, e.DataType, 0, simconnect.SIMCONNECT_UNUSED)
 	}
 
 	fs.engine1VarsID = fs.simConnect.NewDefineID()
 	for _, e := range engine1Vars {
-		fs.simConnect.AddToDataDefinition(fs.engine1VarsID, e.Name, e.Unit, e.DataType, 0, simconnect.UNUSED)
+		fs.simConnect.AddToDataDefinition(fs.engine1VarsID, e.Name, e.Unit, e.DataType, 0, simconnect.SIMCONNECT_UNUSED)
 	}
 
 	fs.radioVarsID = fs.simConnect.NewDefineID()
 	for _, e := range radioVars {
-		fs.simConnect.AddToDataDefinition(fs.radioVarsID, e.Name, e.Unit, e.DataType, 0, simconnect.UNUSED)
+		fs.simConnect.AddToDataDefinition(fs.radioVarsID, e.Name, e.Unit, e.DataType, 0, simconnect.SIMCONNECT_UNUSED)
 	}
 	return nil
 }
@@ -503,7 +479,7 @@ func (s *FS2020) requestVarsForUserAircraf(id uint32, period uint32, flags uint3
 
 func (s *FS2020) transmitClientEvent(event *simEvent, value uint32) error {
 	slog.Debug("TransmitClientEvent called", "name", event.Name, "id", event.DefineID)
-	err := s.simConnect.TransmitClientEvent(uint32(simconnect.OBJECT_ID_USER), uint32(event.DefineID), value, simconnect.GROUP_PRIORITY_HIGHEST, simconnect.EVENT_FLAG_GROUPID_IS_PRIORITY)
+	err := s.simConnect.TransmitClientEvent(uint32(simconnect.SIMCONNECT_OBJECT_ID_USER), uint32(event.DefineID), value, simconnect.GROUP_PRIORITY_HIGHEST, simconnect.EVENT_FLAG_GROUPID_IS_PRIORITY)
 	if err != nil {
 		err = errors.Join(ErrSimconnect, err)
 		s.txErrorCount++
@@ -547,7 +523,7 @@ func (s *FS2020) ListenAndServe() error {
 			return ErrFlightSimulatorTerminated
 
 		case simconnect.RECV_ID_EXCEPTION:
-			excp := simconnect.MessageToRecvException(msg)
+			excp := msg.ToRecvException()
 			slog.Error("GetNextDispatch exception", "exception", excp)
 
 		case simconnect.RECV_ID_SYSTEM_STATE:
@@ -569,8 +545,8 @@ func (s *FS2020) ListenAndServe() error {
 
 }
 
-func (s *FS2020) processEvent(b []byte) error {
-	evt, _ := simconnect.MessageToRecvEvent(b)
+func (s *FS2020) processEvent(msg simconnect.Message) error {
+	evt, _ := msg.ToRecvEvent()
 	switch evt.GroupID {
 	case s.autopilotGroupID:
 		slog.Debug("received autopilot event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
@@ -627,10 +603,10 @@ func (s *FS2020) processEvent(b []byte) error {
 	return nil
 }
 
-func (s *FS2020) processData(b []byte) error {
-	msg, data := simconnect.MessageToRecvSimObjectData(b)
+func (s *FS2020) processData(msg simconnect.Message) error {
+	obj, data := msg.ToRecvSimObjectData()
 
-	switch msg.DefineID {
+	switch obj.DefineID {
 	case s.coreInstrumentsVarsId:
 		previous := s.coreInstruments
 		s.coreInstruments = messageToCoreInstruments(data)
@@ -680,7 +656,7 @@ func (s *FS2020) processData(b []byte) error {
 		}
 
 	default:
-		slog.Error("received unknown simvar", "msg", msg, "data", data)
+		slog.Error("received unknown simvar", "msg", obj, "data", data)
 	}
 
 	return nil

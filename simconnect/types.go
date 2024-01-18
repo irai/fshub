@@ -1,48 +1,9 @@
 package simconnect
 
 import (
-	"bytes"
 	"encoding/binary"
-	"fmt"
 	"math"
 )
-
-const (
-	txHeaderLen = 16
-	rxHeaderLen = 12
-)
-
-// Message provides access to 12 byte simconnect packet using a slice to prevent copying.
-type Message []byte
-
-func (m Message) Size() uint32  { return uint32(binary.LittleEndian.Uint32(m[:4])) }
-func (m Message) Proto() uint32 { return uint32(binary.LittleEndian.Uint32(m[4:8])) }
-func (m Message) Type() RECV_ID { return RECV_ID(binary.LittleEndian.Uint32(m[8:12])) & 0x0fffffff }
-func (m Message) Data() []byte  { return m[rxHeaderLen:] }
-
-func (m Message) String() string {
-	return fmt.Sprintf("SimConnectMessage{Size: %d, ProtocolVersion: %d, Type: %d, dataLen %v, Data: %v}", m.Size(), m.Proto(), m.Type(), len(m.Data()), m.Data())
-}
-
-func (m Message) setTxHeader(typeID uint32, packetID uint32) {
-	binary.LittleEndian.PutUint32(m[:4], uint32(len(m)))          // 0 - int32 : total size in bytes of the packet (including header)
-	binary.LittleEndian.PutUint32(m[4:8], protocol)               // 4 - int32 : protocol version. 0x2 for FSX original release; 0x3 for SP1, 0x4 for SP2
-	binary.LittleEndian.PutUint32(m[8:12], (0xf0000000 | typeID)) // 8 - int32 : packet type ID. Each function of the library has a predefined type, usually numbered from 1 to 0x3F. The type is sent OR'ed with 0xF0000000 (unknown meaning).
-	binary.LittleEndian.PutUint32(m[12:16], packetID)             // 12 - int32 : each packet has an unique identifier, which is used to identify erroneous requests when the server sends back an exception. Generally a sequence number.
-}
-
-// cstringToString converts a null terminated C string to a go string
-func cstringToString(cstr []byte) string {
-	b, _, _ := bytes.Cut(cstr, []byte{0x00})
-	return string(b)
-}
-
-func putString256(buf []byte, str string) {
-	copy(buf, str)
-	for i := len(str); i < 256; i++ {
-		buf[i] = 0
-	}
-}
 
 // Header is the base header for all messages exchanged with the simconnect server.
 type Header struct {
@@ -68,12 +29,12 @@ type RecvException struct {
 	Index     uint32 // index of parameter that was source of error
 }
 
-func MessageToRecvException(b []byte) RecvException {
+func (m Message) ToRecvException() RecvException {
 	return RecvException{
-		Header:    msgToHeader(b),
-		Exception: uint32(binary.LittleEndian.Uint32(b[12 : 12+4])),
-		SendID:    uint32(binary.LittleEndian.Uint32(b[16 : 16+4])),
-		Index:     uint32(binary.LittleEndian.Uint32(b[20 : 20+4])),
+		Header:    msgToHeader(m),
+		Exception: uint32(binary.LittleEndian.Uint32(m[12 : 12+4])),
+		SendID:    uint32(binary.LittleEndian.Uint32(m[16 : 16+4])),
+		Index:     uint32(binary.LittleEndian.Uint32(m[20 : 20+4])),
 	}
 }
 
@@ -91,20 +52,20 @@ type RecvSimObjectData struct {
 	// SIMCONNECT_DATAV(dwData, dwDefineID); // data begins here, dwDefineCount data items
 }
 
-// MessageToRecvSimObjectData converts a byte slice to a RecvSimObjectData struct and
+// ToRecvSimObjectData converts a byte slice to a RecvSimObjectData struct and
 // return a slice to the variable data output.
-func MessageToRecvSimObjectData(b []byte) (m RecvSimObjectData, data []byte) {
-	m = RecvSimObjectData{
-		Header:      msgToHeader(b),
-		RequestID:   binary.LittleEndian.Uint32(b[12 : 12+4]),
-		ObjectID:    binary.LittleEndian.Uint32(b[16 : 16+4]),
-		DefineID:    binary.LittleEndian.Uint32(b[20 : 20+4]),
-		Flags:       binary.LittleEndian.Uint32(b[24 : 24+4]),
-		EntryNumber: binary.LittleEndian.Uint32(b[28 : 28+4]),
-		OutOf:       binary.LittleEndian.Uint32(b[32 : 32+4]),
-		DefineCount: binary.LittleEndian.Uint32(b[36 : 36+4]),
+func (m Message) ToRecvSimObjectData() (r RecvSimObjectData, data []byte) {
+	r = RecvSimObjectData{
+		Header:      msgToHeader(m),
+		RequestID:   binary.LittleEndian.Uint32(m[12 : 12+4]),
+		ObjectID:    binary.LittleEndian.Uint32(m[16 : 16+4]),
+		DefineID:    binary.LittleEndian.Uint32(m[20 : 20+4]),
+		Flags:       binary.LittleEndian.Uint32(m[24 : 24+4]),
+		EntryNumber: binary.LittleEndian.Uint32(m[28 : 28+4]),
+		OutOf:       binary.LittleEndian.Uint32(m[32 : 32+4]),
+		DefineCount: binary.LittleEndian.Uint32(m[36 : 36+4]),
 	}
-	return m, b[40:]
+	return r, m[40:]
 }
 
 // SIMCONNECT_RECV_SIMOBJECT_DATA_BYTYPE: when dwID == SIMCONNECT_RECV_ID_SIMOBJECT_DATA_BYTYPE
@@ -121,24 +82,15 @@ type RecvEvent struct {
 	Data    uint32 // uEventID-dependent context
 }
 
-func MessageToRecvEvent(b []byte) (e RecvEvent, data []byte) {
+func (m Message) ToRecvEvent() (e RecvEvent, data []byte) {
 	e = RecvEvent{
-		Header:  msgToHeader(b),
-		GroupID: binary.LittleEndian.Uint32(b[12 : 12+4]),
-		EventID: binary.LittleEndian.Uint32(b[16 : 16+4]),
-		Data:    binary.LittleEndian.Uint32(b[20 : 20+4]),
+		Header:  msgToHeader(m),
+		GroupID: binary.LittleEndian.Uint32(m[12 : 12+4]),
+		EventID: binary.LittleEndian.Uint32(m[16 : 16+4]),
+		Data:    binary.LittleEndian.Uint32(m[20 : 20+4]),
 	}
-	return e, b[24:]
+	return e, m[24:]
 }
-
-const (
-	E_FAIL            uint32  = 0x80004005      // E_FAIL
-	UNUSED            uint32  = 0xffffffff      // SIMCONNECT_UNUSED
-	OBJECT_ID_USER    uint32  = 0               // SIMCONNECT_OBJECT_ID_USER
-	CameraIgnoreField float32 = math.MaxFloat32 // SIMCONNECT_CAMERA_IGNORE_FIELD: Used to tell the Camera API to NOT modify the value in this part of the argument.
-	ClientDataMaxSize uint32  = 8192            // SIMCONNECT_CLIENTDATA_MAX_SIZE: maximum value for SimConnect_CreateClientData dwSize parameter
-	WmUserSimConnect  uint32  = 0x0402          // WM_USER_SIMCONNECT
-)
 
 // RecvOpen is received by the client after a successful call to SimConnect_Open.
 // https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/Structures_And_Enumerations/SIMCONNECT_RECV_OPEN.htm
@@ -157,20 +109,21 @@ type RecvOpen struct {
 	Reserved2               uint32
 }
 
-func MessageToRecvOpen(b []byte) RecvOpen {
+// ToRecvOpen converts a simconnect Message to a RecvOpen struct.
+func (m Message) ToRecvOpen() RecvOpen {
 	return RecvOpen{
-		Header:                  msgToHeader(b),
-		ApplicationName:         cstringToString(b[12 : 12+256]), // 256 bytes
-		ApplicationVersionMajor: binary.LittleEndian.Uint32(b[268 : 268+4]),
-		ApplicationVersionMinor: binary.LittleEndian.Uint32(b[272 : 272+4]),
-		ApplicationBuildMajor:   binary.LittleEndian.Uint32(b[276 : 276+4]),
-		ApplicationBuildMinor:   binary.LittleEndian.Uint32(b[280 : 280+4]),
-		SimConnectVersionMajor:  binary.LittleEndian.Uint32(b[284 : 284+4]),
-		SimConnectVersionMinor:  binary.LittleEndian.Uint32(b[288 : 288+4]),
-		SimConnectBuildMajor:    binary.LittleEndian.Uint32(b[292 : 292+4]),
-		SimConnectBuildMinor:    binary.LittleEndian.Uint32(b[296 : 296+4]),
-		Reserved1:               binary.LittleEndian.Uint32(b[300 : 300+4]),
-		Reserved2:               binary.LittleEndian.Uint32(b[304 : 304+4]),
+		Header:                  msgToHeader(m),
+		ApplicationName:         ToString(m[12 : 12+256]), // 256 bytes
+		ApplicationVersionMajor: binary.LittleEndian.Uint32(m[268 : 268+4]),
+		ApplicationVersionMinor: binary.LittleEndian.Uint32(m[272 : 272+4]),
+		ApplicationBuildMajor:   binary.LittleEndian.Uint32(m[276 : 276+4]),
+		ApplicationBuildMinor:   binary.LittleEndian.Uint32(m[280 : 280+4]),
+		SimConnectVersionMajor:  binary.LittleEndian.Uint32(m[284 : 284+4]),
+		SimConnectVersionMinor:  binary.LittleEndian.Uint32(m[288 : 288+4]),
+		SimConnectBuildMajor:    binary.LittleEndian.Uint32(m[292 : 292+4]),
+		SimConnectBuildMinor:    binary.LittleEndian.Uint32(m[296 : 296+4]),
+		Reserved1:               binary.LittleEndian.Uint32(m[300 : 300+4]),
+		Reserved2:               binary.LittleEndian.Uint32(m[304 : 304+4]),
 	}
 }
 
@@ -223,8 +176,13 @@ var protos = map[string]Protocol{
 }
 
 const (
-	SIMCONNECT_SIMOBJECT_TYPE_USER = 0 // used in RequestDataOnSimObjectType
-	SIMCONNECT_OBJECT_ID_USER      = 0 // used in RequestDataOnSimObject
+	E_FAIL                         uint32  = 0x80004005      // E_FAIL
+	SIMCONNECT_UNUSED              uint32  = 0xffffffff      // SIMCONNECT_UNUSED
+	SIMCONNECT_SIMOBJECT_TYPE_USER         = 0               // used in RequestDataOnSimObjectType
+	SIMCONNECT_OBJECT_ID_USER              = 0               // used in RequestDataOnSimObject
+	SIMCONNECT_CAMERA_IGNORE_FIELD float32 = math.MaxFloat32 // SIMCONNECT_CAMERA_IGNORE_FIELD: Used to tell the Camera API to NOT modify the value in this part of the argument.
+	SIMCONNECT_CLIENTDATA_MAX_SIZE uint32  = 8192            // SIMCONNECT_CLIENTDATA_MAX_SIZE: maximum value for SimConnect_CreateClientData dwSize parameter
+	WM_USER_SIMCONNECT             uint32  = 0x0402          // WM_USER_SIMCONNECT
 )
 
 type SimConnectDataType int
