@@ -21,7 +21,6 @@ type FS2020 struct {
 	txErrorCount          int
 	shutdown              bool
 	simEvents             map[string]*simEvent
-	notificationGroup     uint32
 	activeRadio           commRadio
 	comm1Radio            commRadio
 	comm2Radio            commRadio
@@ -32,11 +31,13 @@ type FS2020 struct {
 	aircraftVarsID        uint32
 	landingGearVarsID     uint32
 	autopilotVarsID       uint32
+	radioVarsID           uint32
 	engine1VarsID         uint32
 	// engine2VarsID         uint32
 	// engine3VarsID         uint32
 	// engine4VarsID         uint32
-	radioVarsID          uint32
+	engineGroupID        uint32 // engine event group id
+	lightsGroupID        uint32 // lights event group id
 	autopilotGroupID     uint32 // ap event group id
 	radioGroupID         uint32 // radio event group id
 	fuelGroupID          uint32 // fuel event group id
@@ -277,6 +278,15 @@ func (fs *FS2020) setupEvents() error {
 		{Name: "TAXI_LIGHTS_ON", DefineID: fs.simConnect.NewEventID()},
 		{Name: "TAXI_LIGHTS_OFF", DefineID: fs.simConnect.NewEventID()},
 	}
+
+	fs.lightsGroupID = fs.simConnect.NewDefineID()
+	for _, e := range lightEvents {
+		fs.simEvents[e.Name] = e
+		fs.simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
+		fs.simConnect.AddClientEventToNotificationGroup(fs.lightsGroupID, e.DefineID, false)
+	}
+	fs.simConnect.SetNotificationGroupPriority(fs.lightsGroupID, simconnect.GROUP_PRIORITY_HIGHEST)
+
 	engineEvents := []*simEvent{
 		{Name: "MIXTURE_SET", DefineID: fs.simConnect.NewEventID()},
 		{Name: "MIXTURE1_SET", DefineID: fs.simConnect.NewEventID()},
@@ -299,17 +309,13 @@ func (fs *FS2020) setupEvents() error {
 		{Name: "ANTI_ICE_SET", DefineID: fs.simConnect.NewEventID()},
 	}
 
-	events := []*simEvent{}
-	events = append(events, lightEvents...)
-	events = append(events, engineEvents...)
-
-	fs.notificationGroup = fs.simConnect.NewDefineID()
-	for _, e := range events {
+	fs.engineGroupID = fs.simConnect.NewDefineID()
+	for _, e := range engineEvents {
 		fs.simEvents[e.Name] = e
 		fs.simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
-		fs.simConnect.AddClientEventToNotificationGroup(fs.notificationGroup, e.DefineID, false)
+		// fs.simConnect.AddClientEventToNotificationGroup(fs.engineGroupID, e.DefineID, false)
 	}
-	fs.simConnect.SetNotificationGroupPriority(fs.notificationGroup, simconnect.GROUP_PRIORITY_HIGHEST)
+	// fs.simConnect.SetNotificationGroupPriority(fs.engineGroupID, simconnect.GROUP_PRIORITY_HIGHEST)
 
 	instrumentEvents := []*simEvent{
 		{Name: "HEADING_BUG_DEC", DefineID: fs.simConnect.NewEventID()},
