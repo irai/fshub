@@ -1,78 +1,40 @@
+//go:build integration
+
 package simconnect
 
 import (
-	"encoding/binary"
 	"log/slog"
 	"testing"
 )
 
-func TestSimConnectSocket_Connect(t *testing.T) {
-	type args struct {
-		address string
-	}
-	tests := []struct {
-		name    string
-		args    args
-		wantErr bool
-	}{
-		{name: "TestConnect", args: args{address: "127.0.0.1:500"}, wantErr: false},
-	}
+// Integration tests for Microsoft Flight Simulator 2020.
+//
+// To run these tests, Flight Simulator must be running and you must disable test caching with:
+//    go test ./... --count=1 --tags=integration
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			s, err := Open(tt.name, tt.args.address)
-			if err != nil {
-				t.Errorf("SimConnectSocket.Connect() error = %v, wantErr %v", err, tt.wantErr)
-				return
-			}
-			defer s.Close()
-			b := make([]byte, 1024)
-			message, err := s.GetNextDispatch(b)
-			if err != nil {
-				t.Errorf("SimConnectSocket.GetNextDispatch() error = %v", err)
-			}
-			if message.Type() != RECV_OPEN {
-				t.Errorf("SimConnectSocket.GetNextDispatch() error = %v", message.Type())
-			}
-			msg := message.ToRecvOpen()
-			if msg.ApplicationName != "KittyHawk" {
-				t.Errorf("SimConnectSocket.GetNextDispatch() invalid application name = %v", msg.ApplicationName)
-			}
-			proto := protos[KittyHawk]
-			if msg.SimConnectVersionMajor != proto.Major || msg.SimConnectVersionMinor != proto.Minor {
-				t.Errorf("SimConnectSocket.GetNextDispatch() invalid simconnect version = %v", msg)
-			}
-
-		})
-	}
-}
-
-func TestSimConnectSocket_Conversion(t *testing.T) {
-	b := make([]byte, 4)
-	value := int32(-1)
-	binary.LittleEndian.PutUint32(b[0:4], uint32(value))
-	value2 := int32(binary.LittleEndian.Uint32(b[0:4]))
-	if value != value2 {
-		t.Errorf("SimConnectSocket.Conversion() error = %v, %v != %v", b, value, value2)
-	}
-}
-
-func openSimconnect(t *testing.T) *Handler {
+func openSimconnect(t *testing.T, addr string) *Handler {
 	// simconnectAddr := "127.0.0.1:500"
 	h, err := Open("test", DefaultAddr)
 	if err != nil {
-		t.Errorf("SimConnectSocket.Connect() error = %v", err)
-		return nil
+		t.Fatalf("SimConnectSocket.Connect() error = %v", err)
 	}
 	b := make([]byte, 1024)
+
+	// first message must be RECV_OPEN
 	msg, err := h.GetNextDispatch(b)
 	if err != nil {
-		t.Errorf("SimConnectSocket.GetNextDispatch() error = %v", err)
-		return nil
+		t.Fatalf("SimConnectSocket.GetNextDispatch() error = %v", err)
 	}
 	if msg.Type() != RECV_OPEN {
-		t.Errorf("unexpected packet type  want = %v got = %v", RECV_OPEN, msg.Type())
-		return nil
+		t.Fatalf("unexpected packet type  want = %v got = %v", RECV_OPEN, msg.Type())
+	}
+	openMsg := msg.ToRecvOpen()
+	if openMsg.ApplicationName != "KittyHawk" {
+		t.Fatalf("SimConnectSocket.GetNextDispatch() invalid application name = %v", openMsg.ApplicationName)
+	}
+	proto := protos[KittyHawk]
+	if openMsg.SimConnectVersionMajor != proto.Major || openMsg.SimConnectVersionMinor != proto.Minor {
+		t.Fatalf("SimConnectSocket.GetNextDispatch() invalid simconnect version = %v", msg)
 	}
 	return h
 }
@@ -109,8 +71,31 @@ func getFloat64Variable(h *Handler, name string, unit string) (float64, error) {
 	return f, nil
 }
 
+func TestSimConnectSocket_Connect(t *testing.T) {
+	type args struct {
+		address string
+	}
+	tests := []struct {
+		name    string
+		args    args
+		wantErr bool
+	}{
+		{name: "TestConnect", args: args{address: DefaultAddr}, wantErr: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := openSimconnect(t, tt.args.address)
+			if s == nil {
+				return
+			}
+			defer s.Close()
+		})
+	}
+}
+
 func TestSimConnectSocket_CustomObjectDefinition(t *testing.T) {
-	h := openSimconnect(t)
+	h := openSimconnect(t, DefaultAddr)
 	if h == nil {
 		return
 	}
@@ -188,7 +173,7 @@ func TestSimConnectSocket_AddToDataDefinition(t *testing.T) {
 		{name: "E variable", args: args{defineID: 6, datumName: "ZULU DAY OF WEEK", unitName: "number", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_SIMOBJECT_DATA_BYTYPE},
 		// {name: "E variable", args: args{defineID: 7, datumName: "P:ZULU DAY", unitName: "number", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_SIMOBJECT_DATA_BYTYPE},
 	}
-	h := openSimconnect(t)
+	h := openSimconnect(t, DefaultAddr)
 	if h == nil {
 		return
 	}
@@ -238,7 +223,7 @@ func TestSimConnectSocket_SubscribeToSystemEvent(t *testing.T) {
 		{name: "Crashed", args: args{eventID: 4, systemEventName: "Crashed"}, wantErr: false},
 		{name: "PositionChanged", args: args{eventID: 5, systemEventName: "PositionChanged"}, wantErr: false},
 	}
-	h := openSimconnect(t)
+	h := openSimconnect(t, DefaultAddr)
 	if h == nil {
 		return
 	}
@@ -286,7 +271,7 @@ func TestSimConnectSocket_TransmitClientEvent(t *testing.T) {
 		{name: "HeadingBug", args: args{eventID: 2, event: "HEADING_BUG_DEC", value: 1, groupID: 1}, wantErr: false},
 		{name: "BeaconLights", args: args{eventID: 3, event: "BEACON_LIGHTS_ON", value: 1, groupID: 1}, wantErr: false},
 	}
-	h := openSimconnect(t)
+	h := openSimconnect(t, DefaultAddr)
 	if h == nil {
 		return
 	}
@@ -306,7 +291,7 @@ func TestSimConnectSocket_TransmitClientEvent(t *testing.T) {
 }
 
 func TestSimConnectSocket_NotificationGroupPriority(t *testing.T) {
-	h := openSimconnect(t)
+	h := openSimconnect(t, DefaultAddr)
 	if h == nil {
 		return
 	}
@@ -348,7 +333,7 @@ func TestSimConnectSocket_NotificationGroupPriority(t *testing.T) {
 }
 
 func TestHandler_RequestSystemState(t *testing.T) {
-	h := openSimconnect(t)
+	h := openSimconnect(t, DefaultAddr)
 	if h == nil {
 		return
 	}

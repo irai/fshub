@@ -1,3 +1,5 @@
+//go:build xplane
+
 package fs
 
 import "testing"
