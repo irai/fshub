@@ -487,14 +487,14 @@ func (s *FS2020) getSimEventById(id uint32) *simEvent {
 
 func (s *FS2020) requestVarsForUserAircraf(id uint32, period uint32, flags uint32, interval uint32) {
 	rid := s.simConnect.NewRequestID()
-	if err := s.simConnect.RequestDataOnSimObject(rid, id, simconnect.SIMCONNECT_OBJECT_ID_USER, period, flags, 0, interval, 0); err != nil {
+	if err := s.simConnect.RequestDataOnSimObject(rid, id, simconnect.OBJECT_ID_USER, period, flags, 0, interval, 0); err != nil {
 		slog.Error("RequestDataOnSimObject error", "error", err)
 	}
 }
 
 func (s *FS2020) transmitClientEvent(event *simEvent, value uint32) error {
 	slog.Debug("TransmitClientEvent called", "name", event.Name, "id", event.DefineID)
-	err := s.simConnect.TransmitClientEvent(uint32(simconnect.SIMCONNECT_OBJECT_ID_USER), uint32(event.DefineID), value, simconnect.GROUP_PRIORITY_HIGHEST, simconnect.EVENT_FLAG_GROUPID_IS_PRIORITY)
+	err := s.simConnect.TransmitClientEvent(uint32(simconnect.OBJECT_ID_USER), uint32(event.DefineID), value, simconnect.GROUP_PRIORITY_HIGHEST, simconnect.EVENT_FLAG_GROUPID_IS_PRIORITY)
 	if err != nil {
 		err = errors.Join(ErrSimconnect, err)
 		s.txErrorCount++
@@ -505,12 +505,12 @@ func (s *FS2020) transmitClientEvent(event *simEvent, value uint32) error {
 
 func (s *FS2020) ListenAndServe() error {
 
-	s.requestVarsForUserAircraf(s.aircraftVarsID, simconnect.SIMOBJECT_PERIOD_SECOND, simconnect.SIMCONNECT_DATA_REQUEST_FLAG_CHANGED, 0)
-	s.requestVarsForUserAircraf(s.coreInstrumentsVarsId, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.SIMCONNECT_DATA_REQUEST_FLAG_CHANGED, 4)
-	s.requestVarsForUserAircraf(s.engine1VarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.SIMCONNECT_DATA_REQUEST_FLAG_CHANGED, 4)
-	s.requestVarsForUserAircraf(s.radioVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.SIMCONNECT_DATA_REQUEST_FLAG_CHANGED, 8)
-	s.requestVarsForUserAircraf(s.autopilotVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.SIMCONNECT_DATA_REQUEST_FLAG_CHANGED, 8)
-	s.requestVarsForUserAircraf(s.landingGearVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.SIMCONNECT_DATA_REQUEST_FLAG_CHANGED, 8)
+	s.requestVarsForUserAircraf(s.aircraftVarsID, simconnect.SIMOBJECT_PERIOD_SECOND, simconnect.DATA_REQUEST_FLAG_CHANGED, 0)
+	s.requestVarsForUserAircraf(s.coreInstrumentsVarsId, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 4)
+	s.requestVarsForUserAircraf(s.engine1VarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 4)
+	s.requestVarsForUserAircraf(s.radioVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
+	s.requestVarsForUserAircraf(s.autopilotVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
+	s.requestVarsForUserAircraf(s.landingGearVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
 
 	b := make([]byte, 1024*10)
 
@@ -530,27 +530,27 @@ func (s *FS2020) ListenAndServe() error {
 		}
 
 		switch msg.Type() {
-		case simconnect.RECV_ID_OPEN:
+		case simconnect.RECV_OPEN:
 			slog.Debug("recv_id_open from simconnect")
 
-		case simconnect.RECV_ID_QUIT:
+		case simconnect.RECV_QUIT:
 			slog.Info("Flight Simulator terminated")
 			return ErrFlightSimulatorTerminated
 
-		case simconnect.RECV_ID_EXCEPTION:
+		case simconnect.RECV_EXCEPTION:
 			excp := msg.ToRecvException()
 			slog.Error("GetNextDispatch exception", "exception", excp)
 
-		case simconnect.RECV_ID_SYSTEM_STATE:
+		case simconnect.RECV_SYSTEM_STATE:
 			slog.Info("received system state")
 
-		case simconnect.RECV_ID_EVENT:
+		case simconnect.RECV_EVENT:
 			s.processEvent(msg)
 
-		case simconnect.RECV_ID_SIMOBJECT_DATA_BYTYPE:
+		case simconnect.RECV_SIMOBJECT_DATA_BYTYPE:
 			s.processData(msg)
 
-		case simconnect.RECV_ID_SIMOBJECT_DATA:
+		case simconnect.RECV_SIMOBJECT_DATA:
 			s.processData(msg)
 
 		default:

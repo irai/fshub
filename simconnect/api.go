@@ -101,7 +101,7 @@ func (h *Handler) GetNextDispatch(b []byte) (msg Message, err error) {
 		return nil, err
 	}
 	msg = Message(b[:n])
-	if msg.Type() == RECV_ID_EXCEPTION {
+	if msg.Type() == RECV_EXCEPTION {
 		slog.Error("SimConnectSocket.GetNextDispatch", "exception", msg.ToRecvException())
 	}
 	return msg, nil

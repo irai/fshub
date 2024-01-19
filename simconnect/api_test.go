@@ -31,7 +31,7 @@ func TestSimConnectSocket_Connect(t *testing.T) {
 			if err != nil {
 				t.Errorf("SimConnectSocket.GetNextDispatch() error = %v", err)
 			}
-			if message.Type() != RECV_ID_OPEN {
+			if message.Type() != RECV_OPEN {
 				t.Errorf("SimConnectSocket.GetNextDispatch() error = %v", message.Type())
 			}
 			msg := message.ToRecvOpen()
@@ -70,8 +70,8 @@ func openSimconnect(t *testing.T) *Handler {
 		t.Errorf("SimConnectSocket.GetNextDispatch() error = %v", err)
 		return nil
 	}
-	if msg.Type() != RECV_ID_OPEN {
-		t.Errorf("unexpected packet type  want = %v got = %v", RECV_ID_OPEN, msg.Type())
+	if msg.Type() != RECV_OPEN {
+		t.Errorf("unexpected packet type  want = %v got = %v", RECV_OPEN, msg.Type())
 		return nil
 	}
 	return h
@@ -84,7 +84,7 @@ func getFloat64Variable(h *Handler, name string, unit string) (float64, error) {
 		return 0, err
 	}
 	requestID := h.NewRequestID()
-	if err := h.RequestDataOnSimObjectType(requestID, id, 0, SIMCONNECT_SIMOBJECT_TYPE_USER); err != nil {
+	if err := h.RequestDataOnSimObjectType(requestID, id, 0, SIMOBJECT_TYPE_USER); err != nil {
 		slog.Info("RequestDataOnSimObjectType", "error", err)
 		return 0, err
 	}
@@ -94,8 +94,8 @@ func getFloat64Variable(h *Handler, name string, unit string) (float64, error) {
 		slog.Info("GetNextDispatch", "error", err)
 		return 0, err
 	}
-	if msg.Type() != RECV_ID_SIMOBJECT_DATA_BYTYPE {
-		slog.Info("unexpected packet type", "want", RECV_ID_SIMOBJECT_DATA_BYTYPE, "got", msg.Type())
+	if msg.Type() != RECV_SIMOBJECT_DATA_BYTYPE {
+		slog.Info("unexpected packet type", "want", RECV_SIMOBJECT_DATA_BYTYPE, "got", msg.Type())
 		return 0, ErrInvalidMessage
 	}
 	recv, data := msg.ToRecvSimObjectData()
@@ -128,9 +128,9 @@ func TestSimConnectSocket_CustomObjectDefinition(t *testing.T) {
 		wantPacketType RECV_ID
 		wantDefineID   uint32
 	}{
-		{name: "TestAddToDataDefinition", args: args{defineID: objectID, datumName: "Plane Latitude", unitName: "degrees", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_ID_SIMOBJECT_DATA_BYTYPE},
-		{name: "TestAddToDataDefinition", args: args{defineID: objectID, datumName: "Plane Longitude", unitName: "degrees", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_ID_SIMOBJECT_DATA_BYTYPE},
-		{name: "TestAddToDataDefinition", args: args{defineID: objectID, datumName: "Plane Altitude", unitName: "feet", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_ID_SIMOBJECT_DATA_BYTYPE},
+		{name: "TestAddToDataDefinition", args: args{defineID: objectID, datumName: "Plane Latitude", unitName: "degrees", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_SIMOBJECT_DATA_BYTYPE},
+		{name: "TestAddToDataDefinition", args: args{defineID: objectID, datumName: "Plane Longitude", unitName: "degrees", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_SIMOBJECT_DATA_BYTYPE},
+		{name: "TestAddToDataDefinition", args: args{defineID: objectID, datumName: "Plane Altitude", unitName: "feet", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_SIMOBJECT_DATA_BYTYPE},
 	}
 
 	for _, tt := range tests {
@@ -141,7 +141,7 @@ func TestSimConnectSocket_CustomObjectDefinition(t *testing.T) {
 		})
 	}
 	requestID := h.NewRequestID()
-	if err := h.RequestDataOnSimObjectType(requestID, objectID, 0, SIMCONNECT_SIMOBJECT_TYPE_USER); err != nil {
+	if err := h.RequestDataOnSimObjectType(requestID, objectID, 0, SIMOBJECT_TYPE_USER); err != nil {
 		t.Errorf("SimConnectSocket.RequestDataOnSimObjectType() error = %v", err)
 	}
 	b := make([]byte, 1024)
@@ -149,8 +149,8 @@ func TestSimConnectSocket_CustomObjectDefinition(t *testing.T) {
 	if err != nil {
 		t.Errorf("SimConnectSocket.GetNextDispatch() error = %v", err)
 	}
-	if msg.Type() != RECV_ID_SIMOBJECT_DATA_BYTYPE {
-		t.Errorf("unexpected packet type  got %v want = %v", msg.Type(), RECV_ID_SIMOBJECT_DATA_BYTYPE)
+	if msg.Type() != RECV_SIMOBJECT_DATA_BYTYPE {
+		t.Errorf("unexpected packet type  got %v want = %v", msg.Type(), RECV_SIMOBJECT_DATA_BYTYPE)
 	}
 	recv, _ := msg.ToRecvSimObjectData()
 	if recv.RequestID != requestID {
@@ -178,15 +178,15 @@ func TestSimConnectSocket_AddToDataDefinition(t *testing.T) {
 		wantPacketType RECV_ID
 		wantDefineID   uint32
 	}{
-		{name: "Plane Latitude", args: args{defineID: 1, datumName: "Plane Latitude", unitName: "degrees", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_ID_SIMOBJECT_DATA_BYTYPE},
-		{name: "Plane Longitude", args: args{defineID: 2, datumName: "Plane Longitude", unitName: "degrees", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_ID_SIMOBJECT_DATA_BYTYPE},
-		{name: "Plane Altitude", args: args{defineID: 3, datumName: "Plane Altitude", unitName: "feet", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_ID_SIMOBJECT_DATA_BYTYPE},
+		{name: "Plane Latitude", args: args{defineID: 1, datumName: "Plane Latitude", unitName: "degrees", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_SIMOBJECT_DATA_BYTYPE},
+		{name: "Plane Longitude", args: args{defineID: 2, datumName: "Plane Longitude", unitName: "degrees", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_SIMOBJECT_DATA_BYTYPE},
+		{name: "Plane Altitude", args: args{defineID: 3, datumName: "Plane Altitude", unitName: "feet", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_SIMOBJECT_DATA_BYTYPE},
 		// environment variables
 		// https://docs.flightsimulator.com/html/Programming_Tools/Programming_APIs.htm#EnvironmentVariables
-		{name: "E variable", args: args{defineID: 4, datumName: "ZULU TIME", unitName: "seconds", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_ID_SIMOBJECT_DATA_BYTYPE},
-		{name: "E variable", args: args{defineID: 5, datumName: "ZULU YEAR", unitName: "number", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_ID_SIMOBJECT_DATA_BYTYPE},
-		{name: "E variable", args: args{defineID: 6, datumName: "ZULU DAY OF WEEK", unitName: "number", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_ID_SIMOBJECT_DATA_BYTYPE},
-		// {name: "E variable", args: args{defineID: 7, datumName: "P:ZULU DAY", unitName: "number", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_ID_SIMOBJECT_DATA_BYTYPE},
+		{name: "E variable", args: args{defineID: 4, datumName: "ZULU TIME", unitName: "seconds", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_SIMOBJECT_DATA_BYTYPE},
+		{name: "E variable", args: args{defineID: 5, datumName: "ZULU YEAR", unitName: "number", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_SIMOBJECT_DATA_BYTYPE},
+		{name: "E variable", args: args{defineID: 6, datumName: "ZULU DAY OF WEEK", unitName: "number", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_SIMOBJECT_DATA_BYTYPE},
+		// {name: "E variable", args: args{defineID: 7, datumName: "P:ZULU DAY", unitName: "number", datumType: FLOAT64}, wantErr: false, wantPacketType: RECV_SIMOBJECT_DATA_BYTYPE},
 	}
 	h := openSimconnect(t)
 	if h == nil {
@@ -199,7 +199,7 @@ func TestSimConnectSocket_AddToDataDefinition(t *testing.T) {
 				t.Errorf("SimConnectSocket.AddToDataDefinition() error = %v, wantErr %v", err, tt.wantErr)
 			}
 			requestID := h.NewRequestID()
-			if err := h.RequestDataOnSimObjectType(requestID, tt.args.defineID, 0, SIMCONNECT_SIMOBJECT_TYPE_USER); (err != nil) != tt.wantErr {
+			if err := h.RequestDataOnSimObjectType(requestID, tt.args.defineID, 0, SIMOBJECT_TYPE_USER); (err != nil) != tt.wantErr {
 				t.Errorf("SimConnectSocket.RequestDataOnSimObjectType() error = %v, wantErr %v", err, tt.wantErr)
 			}
 			b := make([]byte, 1024)
@@ -261,8 +261,8 @@ func TestSimConnectSocket_SubscribeToSystemEvent(t *testing.T) {
 	if err != nil {
 		t.Errorf("SimConnectSocket.GetNextDispatch() error = %v", err)
 	}
-	if msg.Type() != RECV_ID_EVENT {
-		t.Errorf("unexpected packet type  got %v want = %v", msg.Type(), RECV_ID_EVENT)
+	if msg.Type() != RECV_EVENT {
+		t.Errorf("unexpected packet type  got %v want = %v", msg.Type(), RECV_EVENT)
 	}
 	if _, err := getFloat64Variable(h, "Plane Latitude", "degrees"); err != nil {
 		t.Errorf("SimConnectSocket.GetFloat64Variable() error = %v", err)
@@ -295,7 +295,7 @@ func TestSimConnectSocket_TransmitClientEvent(t *testing.T) {
 			if err := h.MapClientEventToSimEvent(tt.args.eventID, tt.args.event); err != nil {
 				t.Errorf("SimConnectSocket.MapClientEventToSimEvent() error = %v, wantErr %v", err, tt.wantErr)
 			}
-			if err := h.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, tt.args.eventID, tt.args.value, GROUP_PRIORITY_HIGHEST, EVENT_FLAG_GROUPID_IS_PRIORITY); (err != nil) != tt.wantErr {
+			if err := h.TransmitClientEvent(OBJECT_ID_USER, tt.args.eventID, tt.args.value, GROUP_PRIORITY_HIGHEST, EVENT_FLAG_GROUPID_IS_PRIORITY); (err != nil) != tt.wantErr {
 				t.Errorf("SimConnectSocket.TransmitClientEvent() error = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
@@ -374,8 +374,8 @@ func TestHandler_RequestSystemState(t *testing.T) {
 			if err != nil {
 				t.Errorf("SimConnectSocket.GetNextDispatch() error = %v", err)
 			}
-			if msg.Type() != RECV_ID_SYSTEM_STATE {
-				t.Errorf("unexpected packet type  got %v want = %v", msg.Type(), RECV_ID_SYSTEM_STATE)
+			if msg.Type() != RECV_SYSTEM_STATE {
+				t.Errorf("unexpected packet type  got %v want = %v", msg.Type(), RECV_SYSTEM_STATE)
 			}
 		})
 	}
