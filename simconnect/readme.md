@@ -19,7 +19,7 @@ this is a static port and you will need to update the file if your PC changes IP
 
 Example:
     
-'''
+```
 <SimBase.Document Type="SimConnect" version="1,0">
     <Descr>SimConnect Server Configuration</Descr>
     <Filename>SimConnect.xml</Filename>
@@ -45,7 +45,7 @@ Example:
 </SimBase.Document>
 ```
 
-See:  https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/SimConnect_XML_Definition.htm
+reference:  https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/SimConnect_XML_Definition.htm
 
 ## update windows firewall 
 
