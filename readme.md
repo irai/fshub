@@ -22,7 +22,7 @@ if err := h.FSSet(fs.AlternatorID, 1); err != nil{
 }
 
 // Set the heading bug to 90 degrees
-if err := h.FSet(fs.HeadingBugID, i90); err != nil {
+if err := h.FSet(fs.HeadingBugID, 90); err != nil {
     log.Fatal(err)
 }
 

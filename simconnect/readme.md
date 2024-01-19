@@ -1,13 +1,24 @@
-<!-- 
- To enable TCP on the server, add the local IP address to the SimConnect.xml file.
- This file would go in the roaming folder for the server, which will be different depending on which source installed Microsoft Flight Simulator:
+
+
+# Connecting from another computer
+As a native go library, you are able to connect directly to FlightSimulator from another computer or Raspberry PI. 
+
+You need to enable the TCP port on the FlightConnect machine and update the Windows Firewall to let traffic through.
+
+## enabling TCP connections
+To enable TCP on the server, add the local IP address to the SimConnect.xml file.  This file would go in the roaming folder for the 
+server, which will be different depending on which source installed Microsoft Flight Simulator:
      Microsoft Store:
         C:\Users\<user_name>\AppData\Local\Packages\Microsoft.FlightSimulator_8wekyb3d8bbwe\LocalCache\
      Steam:
         C:\Users\<user_name>\AppData\Roaming\Microsoft Flight Simulator\
 
 See:  https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/SimConnect_XML_Definition.htm
--->
+
+Add the IPv4 entry that matches your host IP address. Optionally, you can also add an IPv6 entry but this is not required for most users.  
+Example:
+    
+    ```
 <SimBase.Document Type="SimConnect" version="1,0">
     <Descr>SimConnect Server Configuration</Descr>
     <Filename>SimConnect.xml</Filename>
@@ -21,15 +32,6 @@ See:  https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/SimConn
         <MaxClients>64</MaxClients>
         <MaxRecvSize>41088</MaxRecvSize>
     </SimConnect.Comm>
-        <SimConnect.Comm>
-        <Disabled>False</Disabled>
-        <Descr>Static IP4 port</Descr>
-        <Protocol>IPv4</Protocol>
-        <Scope>local</Scope>
-        <Port>500</Port>
-        <MaxClients>64</MaxClients>
-        <MaxRecvSize>41088</MaxRecvSize>
-    </SimConnect.Comm>
     <SimConnect.Comm>
         <Disabled>False</Disabled>
         <Descr>Static IP6 port</Descr>
@@ -39,5 +41,11 @@ See:  https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/SimConn
         <MaxClients>64</MaxClients>
         <MaxRecvSize>41088</MaxRecvSize>
     </SimConnect.Comm>
-
 </SimBase.Document>
+    ```
+
+## update windows firewall 
+
+Update windows firewall to allow incoming traffic on tcp port 500.
+
+

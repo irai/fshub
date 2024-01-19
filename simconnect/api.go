@@ -8,12 +8,13 @@ import (
 	"sync/atomic"
 )
 
-// package simconnect implement the simconnect api in pure go using tcp.
+// package simconnect implements the simconnect api in pure go using tcp and simconnect native protocol.
 // It does not require the simconnect.dll.
 //
-// We keep all simconnect ypes as close to the simconnect api as possible to make it easy to refer to the api documentation.
+// Most events and data apis are implemented however Flights, AI and Facilities apis are not. These should be easy to add if someone has a need.
+// We keep all types as close to the simconnect api as possible to make it easy to refer to the api documentation (i.e. upper and camel case).
 //
-// This is inspired by the typescript implementation by Even Rognlien:
+// The go version was realised inspired by the typescript implementation by Even Rognlien:
 // https://github.com/EvenAR/node-simconnect
 //
 // and the java implementation by Marko Harjula:
