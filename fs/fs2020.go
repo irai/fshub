@@ -80,16 +80,25 @@ func pToAxis(percentage float32) uint32 {
 	return uint32(ms2020AxisResolution * percentage / 100)
 }
 
-// Sim variables - A variables
+// A variables
 // These are flight simulator variables and you can retrieve and (in some cases) set them using the SimConnect API.
-// In contrast, L variables are custom to a specific addon and can only be retrieved/set via a wasm module.
 //
-// https://docs.flightsimulator.com/html/Additional_Information/Reverse_Polish_Notation.htm#EnvironmentVariables
+//	see: https://docs.flightsimulator.com/html/Programming_Tools/SimVars/Simulation_Variables.htm
 //
-// We group variables by category and use the same ID for each variable. This allows us to request all variables in a category
-// with a single call to RequestDataOnSimOBjectType.
+// L variables
+// These are custom to a specific addon. In MSFS 2020, it is possible to get and/or set an RPN "L" variable
+// through SimConnect using the SimConnect_AddToDataDefinition function, for example:
 //
-// see: https://docs.flightsimulator.com/html/Programming_Tools/SimVars/Simulation_Variables.htm
+//		    SimConnect_AddToDataDefinition(hSimConnect, DataDefinitionID, "L:VARIABLE_NAME", "number", SIMCONNECT_DATATYPE_FLOAT64);
+//	     see: https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/Events_And_Data/SimConnect_AddToDataDefinition.htm
+//
+// E variables
+// These are environmental variables that are set by the simulator and can be retrieved using the SimConnect API.
+//
+//	see: https://docs.flightsimulator.com/html/Programming_Tools/Programming_APIs.htm#EnvironmentVariables
+//
+// During variable registration, we group variables by category using the same define ID. Simconnect will then send all variables in a group
+// when any of the variables in the group changes and is much more efficient than requesting each variable individually.
 var aircraftVars = []*simVar{
 	{Name: "NUMBER OF ENGINES", Unit: "number", DataType: simconnect.INT32},
 	{Name: "ENGINE TYPE", Unit: "number", DataType: simconnect.INT32},
