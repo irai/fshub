@@ -1,7 +1,6 @@
 package fs
 
 import (
-	"bytes"
 	"encoding/binary"
 	"fmt"
 	"math"
@@ -241,35 +240,35 @@ func createBECNPacket(hostname string, port uint16) []byte {
 	return packet
 }
 
-func decodeBECNPacket(data []byte) (hostname string, port uint16, err error) {
-	// uchar[5]	BECN0x00
-	// uchar beacon_major_version;	// 1 at the time of X-Plane 10.40
-	// uchar beacon_minor_version;	// 1 at the time of X-Plane 10.40
-	// xint application_host_id;		// 1 for X-Plane, 2 for PlaneMaker
-	// xint version_number;		// 104103 for X-Plane 10.41r3
-	// uint role;					// 1 for master, 2 for extern visual, 3 for IOS
-	// ushort port;				// port number X-Plane is listening on, 49000 by default
-	// xchr	computer_name[500];	// the hostname of the computer, e.g. “Joe’s Macbook”
-	if len(data) < 21+2+1+1+1 {
-		return "", 0, ErrInvalidPacketLen
-	}
+// func decodeBECNPacket(data []byte) (hostname string, port uint16, err error) {
+// 	// uchar[5]	BECN0x00
+// 	// uchar beacon_major_version;	// 1 at the time of X-Plane 10.40
+// 	// uchar beacon_minor_version;	// 1 at the time of X-Plane 10.40
+// 	// xint application_host_id;		// 1 for X-Plane, 2 for PlaneMaker
+// 	// xint version_number;		// 104103 for X-Plane 10.41r3
+// 	// uint role;					// 1 for master, 2 for extern visual, 3 for IOS
+// 	// ushort port;				// port number X-Plane is listening on, 49000 by default
+// 	// xchr	computer_name[500];	// the hostname of the computer, e.g. “Joe’s Macbook”
+// 	if len(data) < 21+2+1+1+1 {
+// 		return "", 0, ErrInvalidPacketLen
+// 	}
 
-	if !bytes.Equal(data[:4], []byte("BECN")) || data[4] != 0x00 {
-		fmt.Println("Packet type not implemented.")
-		fmt.Printf("  Header: %s\n", data[:4])
-		fmt.Printf("  Data: %x\n", data[4:])
-		return "", 0, ErrInvalidPacket
-	}
+// 	if !bytes.Equal(data[:4], []byte("BECN")) || data[4] != 0x00 {
+// 		fmt.Println("Packet type not implemented.")
+// 		fmt.Printf("  Header: %s\n", data[:4])
+// 		fmt.Printf("  Data: %x\n", data[4:])
+// 		return "", 0, ErrInvalidPacket
+// 	}
 
-	port = binary.LittleEndian.Uint16(data[19 : 19+2])
+// 	port = binary.LittleEndian.Uint16(data[19 : 19+2])
 
-	endName := len(data) - 2 - 1
-	if endName < 21 || data[endName] != 0 {
-		return "", 0, ErrInvalidPacket
-	}
-	hostname = string(data[21:endName])
-	return hostname, port, nil
-}
+// 	endName := len(data) - 2 - 1
+// 	if endName < 21 || data[endName] != 0 {
+// 		return "", 0, ErrInvalidPacket
+// 	}
+// 	hostname = string(data[21:endName])
+// 	return hostname, port, nil
+// }
 
 func (t *XPlane12) SendPacketBECN(hostname string) error {
 	msg := createBECNPacket(hostname, 49000) // hard coded port number
