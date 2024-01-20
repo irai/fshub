@@ -68,6 +68,7 @@ type simVar struct {
 	Name     string
 	DataType simconnect.SimConnectDataType
 	Unit     string
+	epsilon  float32 // only send changes greather than epsilon
 }
 
 type simEvent struct {
@@ -142,16 +143,16 @@ func messageToLandingGear(b []byte) LandingGear {
 }
 
 var coreInstrumentsVars = []*simVar{
-	{Name: "AIRSPEED INDICATED", Unit: Settings.AirspeedUnit, DataType: simconnect.FLOAT64},
-	{Name: "INDICATED ALTITUDE", Unit: Settings.AltitudeUnit, DataType: simconnect.FLOAT64},
-	{Name: "ATTITUDE INDICATOR PITCH DEGREES", Unit: "degrees", DataType: simconnect.FLOAT64},
-	{Name: "HEADING INDICATOR", Unit: "degrees", DataType: simconnect.FLOAT64},
-	{Name: "VERTICAL SPEED", Unit: Settings.VerticalSpeedUnit, DataType: simconnect.FLOAT64},
-	{Name: "PLANE BANK DEGREES", Unit: "degrees", DataType: simconnect.FLOAT64},
-	{Name: "PLANE LATITUDE", Unit: "degrees", DataType: simconnect.FLOAT64},
-	{Name: "PLANE LONGITUDE", Unit: "degrees", DataType: simconnect.FLOAT64},
-	{Name: "TURN COORDINATOR BALL", Unit: "Position 128", DataType: simconnect.FLOAT64},
-	{Name: "TURN INDICATOR RATE", Unit: "Radians per second", DataType: simconnect.FLOAT64},
+	{Name: "AIRSPEED INDICATED", Unit: Settings.AirspeedUnit, DataType: simconnect.FLOAT64, epsilon: 1.00},    // notify changes greather than 1.0 knot
+	{Name: "INDICATED ALTITUDE", Unit: Settings.AirspeedUnit, DataType: simconnect.FLOAT64, epsilon: 1.00},    // notify changes greather than 1.0 knot
+	{Name: "ATTITUDE INDICATOR PITCH DEGREES", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.001}, // notify changes greather than 0.001 degrees
+	{Name: "HEADING INDICATOR", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 1},                    // notify changes greather than 1 degree
+	{Name: "VERTICAL SPEED", Unit: Settings.VerticalSpeedUnit, DataType: simconnect.FLOAT64, epsilon: 10},     // notify changes greather than 10 feet/minute
+	{Name: "PLANE BANK DEGREES", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.001},               // notify changes greather than 0.001 degrees
+	{Name: "PLANE LATITUDE", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.0001},                  // notify changes greather than 0.0001 degrees
+	{Name: "PLANE LONGITUDE", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.0001},                 // notify changes greather than 0.0001 degrees
+	{Name: "TURN COORDINATOR BALL", Unit: "Position 128", DataType: simconnect.FLOAT64, epsilon: 1},           //nofity changes greather than 1 position
+	{Name: "TURN INDICATOR RATE", Unit: "Radians per second", DataType: simconnect.FLOAT64, epsilon: 1},       //nofity changes greather than 1 radian/second
 }
 
 func messageToCoreInstruments(b []byte) CoreInstruments {
@@ -237,33 +238,33 @@ func (fs *FS2020) setupVars() error {
 
 	fs.coreInstrumentsVarsId = fs.simConnect.NewDefineID()
 	for _, e := range coreInstrumentsVars {
-		fs.simConnect.AddToDataDefinition(fs.coreInstrumentsVarsId, e.Name, e.Unit, e.DataType, 0, simconnect.SIMCONNECT_UNUSED)
+		fs.simConnect.AddToDataDefinition(fs.coreInstrumentsVarsId, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.SIMCONNECT_UNUSED)
 		// slog.Info("added core instrument var: ", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.aircraftVarsID = fs.simConnect.NewDefineID()
 	for _, e := range aircraftVars {
-		fs.simConnect.AddToDataDefinition(fs.aircraftVarsID, e.Name, e.Unit, e.DataType, 0, simconnect.SIMCONNECT_UNUSED)
+		fs.simConnect.AddToDataDefinition(fs.aircraftVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.SIMCONNECT_UNUSED)
 	}
 
 	fs.landingGearVarsID = fs.simConnect.NewDefineID()
 	for _, e := range landingGearVars {
-		fs.simConnect.AddToDataDefinition(fs.landingGearVarsID, e.Name, e.Unit, e.DataType, 0, simconnect.SIMCONNECT_UNUSED)
+		fs.simConnect.AddToDataDefinition(fs.landingGearVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.SIMCONNECT_UNUSED)
 	}
 
 	fs.autopilotVarsID = fs.simConnect.NewDefineID()
 	for _, e := range autopilotVars {
-		fs.simConnect.AddToDataDefinition(fs.autopilotVarsID, e.Name, e.Unit, e.DataType, 0, simconnect.SIMCONNECT_UNUSED)
+		fs.simConnect.AddToDataDefinition(fs.autopilotVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.SIMCONNECT_UNUSED)
 	}
 
 	fs.engine1VarsID = fs.simConnect.NewDefineID()
 	for _, e := range engine1Vars {
-		fs.simConnect.AddToDataDefinition(fs.engine1VarsID, e.Name, e.Unit, e.DataType, 0, simconnect.SIMCONNECT_UNUSED)
+		fs.simConnect.AddToDataDefinition(fs.engine1VarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.SIMCONNECT_UNUSED)
 	}
 
 	fs.radioVarsID = fs.simConnect.NewDefineID()
 	for _, e := range radioVars {
-		fs.simConnect.AddToDataDefinition(fs.radioVarsID, e.Name, e.Unit, e.DataType, 0, simconnect.SIMCONNECT_UNUSED)
+		fs.simConnect.AddToDataDefinition(fs.radioVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.SIMCONNECT_UNUSED)
 	}
 	return nil
 }

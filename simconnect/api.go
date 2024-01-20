@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"log/slog"
+	"math"
 	"net"
 	"sync/atomic"
 )
@@ -12,9 +13,8 @@ import (
 // It does not require the simconnect.dll.
 //
 // Most events and data apis are implemented however Flights, AI and Facilities apis are not. These should be easy to add if someone has a need.
-// We keep all types as close to the simconnect api as possible to make it easy to refer to the api documentation (i.e. upper and camel case).
 //
-// The go version was realised inspired by the typescript implementation by Even Rognlien:
+// The go version was inspired by the typescript implementation by Even Rognlien:
 // https://github.com/EvenAR/node-simconnect
 //
 // and the java implementation by Marko Harjula:
@@ -23,7 +23,7 @@ import (
 
 var (
 	ErrInvalidHeader  = errors.New("invalid header")
-	ErrMsgTooLong     = errors.New("buffer too long")
+	ErrMsgTooLong     = errors.New("message too long")
 	ErrInvalidMessage = errors.New("invalid message")
 	ErrInvalidLen     = errors.New("invalid length")
 	ErrNotImplemented = errors.New("not implemented")
@@ -102,7 +102,7 @@ func (h *Handler) GetNextDispatch(b []byte) (msg Message, err error) {
 	}
 	msg = Message(b[:n])
 	if msg.Type() == RECV_EXCEPTION {
-		slog.Error("SimConnectSocket.GetNextDispatch", "exception", msg.ToRecvException())
+		slog.Debug("SimConnectSocket.GetNextDispatch", "exception", msg.ToRecvException())
 	}
 	return msg, nil
 }
@@ -327,13 +327,13 @@ func (h *Handler) CreateClientData(clientDataID, size, flags uint32) error {
 
 // AddToClientDataDefinition: Used to add an offset and a size in bytes, or a type, to a client data definition.
 // https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/Events_And_Data/SimConnect_AddToClientDataDefinition.htm
-func (h *Handler) AddToClientDataDefinition(defineID, offset, sizeOrType, epsilon, datumID uint32) error {
+func (h *Handler) AddToClientDataDefinition(defineID, offset, sizeOrType uint32, epsilon float32, datumID uint32) error {
 	msg := Message(make([]byte, 36))
 	msg.setTxHeader(0x39, h.getNextPacketID())
 	binary.LittleEndian.PutUint32(msg[16:16+4], defineID)
 	binary.LittleEndian.PutUint32(msg[20:20+4], offset)
 	binary.LittleEndian.PutUint32(msg[24:24+4], sizeOrType)
-	binary.LittleEndian.PutUint32(msg[28:28+4], epsilon)
+	binary.LittleEndian.PutUint32(msg[28:28+4], math.Float32bits(epsilon))
 	binary.LittleEndian.PutUint32(msg[32:32+4], datumID)
 	if _, err := h.write(msg); err != nil {
 		return err
@@ -351,7 +351,7 @@ func (h *Handler) AddToDataDefinition(defineID uint32, datumName string, unitNam
 	putString256(msg[20:20+256], datumName)
 	putString256(msg[276:276+256], unitName)
 	binary.LittleEndian.PutUint32(msg[532:532+4], uint32(datumType))
-	binary.LittleEndian.PutUint32(msg[536:536+4], uint32(fEpisolon))
+	binary.LittleEndian.PutUint32(msg[536:536+4], math.Float32bits(fEpisolon))
 	binary.LittleEndian.PutUint32(msg[540:540+4], datumID)
 	if _, err := h.write(msg); err != nil {
 		return err
@@ -380,7 +380,7 @@ func (h *Handler) SetClientData(clientDataID, defineID, flags uint32, b []byte) 
 
 // SetDataOnSimObject: Used to make changes to the data properties of an object.
 // https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/Events_And_Data/SimConnect_SetDataOnSimObject.htm
-func (h *Handler) SetDataOnSimObject(defineID, objectID, flags, arrayCount, b []byte) error {
+func (h *Handler) SetDataOnSimObject(defineID, objectID, flags, arrayCount uint32, b []byte) error {
 	// SimConnect_SetDataOnSimObject(
 	// 	HANDLE hSimConnect,
 	// 	SIMCONNECT_DATA_DEFINITION_ID DefineID,

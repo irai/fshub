@@ -13,7 +13,7 @@ const (
 	rxHeaderLen = 12
 )
 
-// Message provides access to 12 byte simconnect message using a slice to prevent copying.
+// Message provides access to the 12 byte simconnect header using a slice to prevent copying.
 // simconnect fields are in little endian order so must be converted to host before use.
 type Message []byte
 
