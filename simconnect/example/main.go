@@ -15,24 +15,22 @@ func main() {
 	}
 	defer h.Close()
 
+	// Demonstrate variable request at every 8 visual frames
 	groupID := h.NewDefineID()
 	h.AddToDataDefinition(groupID, "Plane Latitude", "degrees", simconnect.FLOAT64, 0.01, simconnect.SIMCONNECT_UNUSED)  // send when change by 0.01 degrees
 	h.AddToDataDefinition(groupID, "Plane Longitude", "degrees", simconnect.FLOAT64, 0.01, simconnect.SIMCONNECT_UNUSED) // send when change by 0.01 degrees
 	h.AddToDataDefinition(groupID, "AIRSPEED INDICATED", "knot", simconnect.FLOAT64, 5, simconnect.SIMCONNECT_UNUSED)    // send when change by 5 knots
 	h.AddToDataDefinition(groupID, "INDICATED ALTITUDE", "feet", simconnect.FLOAT64, 100, simconnect.SIMCONNECT_UNUSED)  // send when change by 100 feet
-
-	// request check variables at every 8 visual frames
 	rid := h.NewRequestID()
 	h.RequestDataOnSimObject(rid, groupID, simconnect.OBJECT_ID_USER, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 0, 8, 0)
 
-	// Demonstrate event setting
-	eventLandingLightOn := h.NewEventID()
-	h.MapClientEventToSimEvent(eventLandingLightOn, "LANDING_LIGHTS_ON")
-	eventLandingLightOff := h.NewEventID()
-	h.MapClientEventToSimEvent(eventLandingLightOff, "LANDING_LIGHTS_OFF")
-
+	// Demonstrate event setting by flicking landing lights on and off every 10 seconds
+	// in a parallel goroutine
 	go func() {
-		// demonstrate event setting by flicking landing lights on and off every 10 seconds
+		eventLandingLightOn := h.NewEventID()
+		h.MapClientEventToSimEvent(eventLandingLightOn, "LANDING_LIGHTS_ON")
+		eventLandingLightOff := h.NewEventID()
+		h.MapClientEventToSimEvent(eventLandingLightOff, "LANDING_LIGHTS_OFF")
 		for {
 			time.Sleep(time.Second * 5)
 			h.TransmitClientEvent(simconnect.OBJECT_ID_USER, eventLandingLightOn, 0, simconnect.GROUP_PRIORITY_HIGHEST, simconnect.EVENT_FLAG_GROUPID_IS_PRIORITY)
