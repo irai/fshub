@@ -1,21 +1,22 @@
 # irai/fshub/simconnect
 
-Package simconnect is a pure go implementation of the simconnect protocol. It allows native go connection to Microsoft
-Flight Simulator 2020 using TCP. The library does not use the simconnect.dll.
+Package simconnect is a pure go implementation of the simconnect protocol. It allows native go connection to Microsoft Flight Simulator 2020 using TCP. 
 
-Import the package
-
-```
-import "github.com/irai/fshub/simconnect"
-```
-
-Basic usage 
+The library does not use the simconnect.dll.
 
 Simconnect is a client server messaging protocol. That is, the client send messages to the simulator using one of the various api functions and the client receive messages from the simulator via the GetNextDispatch function. 
 
-There is no client side validation when sending messages. Errors, if any, are reported via an exception message from the simulator to the client. For example, when the client sends an invalid variable name, the simulator will responde with an exception message.
+There is no client side validation when sending messages. Errors, if any, are reported via an exception message from the simulator to the client. For example, the simulator will respond with an exception message when the client sends an invalid variable name.
+
+In go, there is no need to have a call back function as the client can simply use a goroutine to process GetNextDispatch() in a loop.
+
+
+Basic usage 
 
 ```
+  import "github.com/irai/fshub/simconnect"
+  // ...
+
   h, err := simconnect.Open("client_name", simconnect.DefaultAddr)
   // error checking removed for brevity
 
@@ -26,11 +27,13 @@ There is no client side validation when sending messages. Errors, if any, are re
   h.RequestDataOnSimObject(rid, groupID, simconnect.OBJECT_ID_USER, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 0, 0, 0)
 
   // loop reading messages from flight connect
-  b := make([]byte, 1024*10)
-  for {
-    msg, err := h.GetNextDispatch(b)
-    fmt.Println("got message", msg)
-  }
+  go func() {
+    b := make([]byte, 1024*10)
+    for {
+      msg, err := h.GetNextDispatch(b)
+      fmt.Println("got message", msg)
+    }
+  }()
 ```
 
 For a working demo, see the example application.
