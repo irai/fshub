@@ -143,16 +143,16 @@ func messageToLandingGear(b []byte) LandingGear {
 }
 
 var coreInstrumentsVars = []*simVar{
-	{Name: "AIRSPEED INDICATED", Unit: Settings.AirspeedUnit, DataType: simconnect.FLOAT64, epsilon: 1.00},    // notify changes greather than 1.0 knot
-	{Name: "INDICATED ALTITUDE", Unit: Settings.AirspeedUnit, DataType: simconnect.FLOAT64, epsilon: 1.00},    // notify changes greather than 1.0 knot
-	{Name: "ATTITUDE INDICATOR PITCH DEGREES", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.001}, // notify changes greather than 0.001 degrees
-	{Name: "HEADING INDICATOR", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 1},                    // notify changes greather than 1 degree
-	{Name: "VERTICAL SPEED", Unit: Settings.VerticalSpeedUnit, DataType: simconnect.FLOAT64, epsilon: 10},     // notify changes greather than 10 feet/minute
-	{Name: "PLANE BANK DEGREES", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.001},               // notify changes greather than 0.001 degrees
-	{Name: "PLANE LATITUDE", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.0001},                  // notify changes greather than 0.0001 degrees
-	{Name: "PLANE LONGITUDE", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.0001},                 // notify changes greather than 0.0001 degrees
-	{Name: "TURN COORDINATOR BALL", Unit: "Position 128", DataType: simconnect.FLOAT64, epsilon: 1},           //nofity changes greather than 1 position
-	{Name: "TURN INDICATOR RATE", Unit: "Radians per second", DataType: simconnect.FLOAT64, epsilon: 1},       //nofity changes greather than 1 radian/second
+	{Name: "AIRSPEED INDICATED", Unit: Settings.AirspeedUnit, DataType: simconnect.FLOAT64, epsilon: 1.00},  // notify changes greather than 1.0 knot
+	{Name: "INDICATED ALTITUDE", Unit: Settings.AirspeedUnit, DataType: simconnect.FLOAT64, epsilon: 1.00},  // notify changes greather than 1.0 knot
+	{Name: "ATTITUDE INDICATOR PITCH DEGREES", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.3}, // notify changes greather than 0.3 degrees
+	{Name: "HEADING INDICATOR", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 1},                  // notify changes greather than 1 degree
+	{Name: "VERTICAL SPEED", Unit: Settings.VerticalSpeedUnit, DataType: simconnect.FLOAT64, epsilon: 10},   // notify changes greather than 10 feet/minute
+	{Name: "PLANE BANK DEGREES", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.3},               // notify changes greather than 0.3 degrees
+	{Name: "PLANE LATITUDE", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.0001},                // notify changes greather than 0.0001 degrees
+	{Name: "PLANE LONGITUDE", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.0001},               // notify changes greather than 0.0001 degrees
+	{Name: "TURN COORDINATOR BALL", Unit: "Position 128", DataType: simconnect.FLOAT64, epsilon: 1},         //nofity changes greather than 1 position
+	{Name: "TURN INDICATOR RATE", Unit: "Radians per second", DataType: simconnect.FLOAT64, epsilon: 1},     //nofity changes greather than 1 radian/second
 }
 
 func messageToCoreInstruments(b []byte) CoreInstruments {

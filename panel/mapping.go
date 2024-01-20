@@ -31,7 +31,7 @@ var setList = []setAction{
 	{name: "NAV_LIGHTS", id: fs.NavLightsID},
 	{name: "PARKING_BRAKE", id: fs.ParkingBrakeID},
 	{name: "PITOT_HEAT", id: fs.PitotHeatID},
-	{name: "LANDING_GEAR_DOWN", id: fs.LandingGearID},
+	{name: "LANDING_GEAR_DOWN", id: fs.LandingGearDownID},
 	{name: "CARB_HEAT", id: fs.CarbyHeatID},
 	// Autopilot
 	{name: "AP_MASTER", id: fs.AutopiloMasterID},

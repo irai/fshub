@@ -134,7 +134,7 @@ var fs2020ActionsSet = []fs2020Action{
 	{name: NavLightsID, f: fs2020SetOnOff("NAV_LIGHTS_ON", "NAV_LIGHTS_OFF")},
 	{name: ParkingBrakeID, f: fs2020SetOnOff("PARKING_BRAKE_SET", "PARKING_BRAKE_SET")},
 	{name: PitotHeatID, f: fs2020SetOnOff("PITOT_HEAT_ON", "PITOT_HEAT_OFF")},
-	{name: LandingGearID, f: fs2020SetOnOff("GEAR_UP", "GEAR_DOWN")},
+	{name: LandingGearDownID, f: fs2020SetOnOff("GEAR_DOWN", "GEAR_UP")},
 	{name: CarbyHeatID, f: fs2020SetOnOff("ANTI_ICE_ON", "ANTI_ICE_OFF")},
 	{name: FlapsID, f: fs2020SetFlaps},
 	{name: SpoilersID, f: fs2020Percentage("SPOILERS_SET")},

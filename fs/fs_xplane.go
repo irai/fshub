@@ -370,7 +370,7 @@ var actionsSet = []xplaneAction{
 	{id: PitotHeatID, f: incCMND("sim/ice/pitot_heat0_on", "sim/ice/pitot_heat0_off")},
 	{id: ParkingBrakeID, f: setDREF("sim/flightmodel/controls/parkbrake")},
 	{id: FlapsID, f: xplaneSetFlaps},
-	{id: LandingGearID, f: incCMND("sim/flight_controls/landing_gear_up", "sim/flight_controls/landing_gear_down")},
+	{id: LandingGearDownID, f: incCMND("sim/flight_controls/landing_gear_down", "sim/flight_controls/landing_gear_up")},
 	{id: CarbyHeatID, f: incCMND("sim/engines/carb_heat_on", "sim/engines/carb_heat_off")},
 	{id: AutopiloMasterID, f: incCMND("sim/autopilot/servos_on", "sim/autopilot/servos_off")},
 	{id: AutopilotHeadingHoldID, f: incCMND("sim/autopilot/heading", "sim/autopilot/heading_hold")},

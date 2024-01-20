@@ -26,7 +26,7 @@ const (
 	AutopilotFlightDirHoldID
 	AutopilotApproachHoldID
 	AutopilotVerticalSpeedID
-	LandingGearID
+	LandingGearDownID
 	CarbyHeatID
 	FuelPumpID
 	// flighcontrol
