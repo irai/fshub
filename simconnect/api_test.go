@@ -13,7 +13,6 @@ import (
 //    go test ./... --count=1 --tags=integration
 
 func openSimconnect(t *testing.T, addr string) *Handler {
-	// simconnectAddr := "127.0.0.1:500"
 	h, err := Open("test", DefaultAddr)
 	if err != nil {
 		t.Fatalf("SimConnectSocket.Connect() error = %v", err)

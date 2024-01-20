@@ -114,10 +114,8 @@ func (h *Handler) RequestSystemState(requestID uint32, state string) error {
 	msg.setTxHeader(0x35, h.getNextPacketID())
 	binary.LittleEndian.PutUint32(msg[16:16+4], requestID)
 	putString256(msg[20:20+256], state)
-	if _, err := h.write(msg); err != nil {
-		return err
-	}
-	return nil
+	_, err := h.write(msg)
+	return err
 }
 
 // MapClientEventToSimEvent: Used to associate a client defined event ID with a Flight Simulator event name.
@@ -127,10 +125,8 @@ func (h *Handler) MapClientEventToSimEvent(eventID uint32, eventName string) err
 	msg.setTxHeader(0x04, h.getNextPacketID())
 	binary.LittleEndian.PutUint32(msg[16:16+4], eventID)
 	putString256(msg[20:20+256], eventName)
-	if _, err := h.write(msg); err != nil {
-		return err
-	}
-	return nil
+	_, err := h.write(msg)
+	return err
 }
 
 // SubscribeToSystemEvent: Used to request that a specific system event is notified to the client.
@@ -140,10 +136,8 @@ func (h *Handler) SubscribeToSystemEvent(eventID uint32, systemEventName string)
 	msg.setTxHeader(0x17, h.getNextPacketID())
 	binary.LittleEndian.PutUint32(msg[16:16+4], eventID)
 	putString256(msg[20:20+256], systemEventName)
-	if _, err := h.write(msg); err != nil {
-		return err
-	}
-	return nil
+	_, err := h.write(msg)
+	return err
 }
 
 // SetSystemEventState: Used to turn requests for event information from the server on and off.
@@ -156,10 +150,8 @@ func (h *Handler) SetSystemEventState(eventID, state uint32) error {
 	msg.setTxHeader(0x06, h.getNextPacketID())
 	binary.LittleEndian.PutUint32(msg[16:16+4], eventID)
 	binary.LittleEndian.PutUint32(msg[20:20+4], state) // 1 or 0
-	if _, err := h.write(msg); err != nil {
-		return err
-	}
-	return nil
+	_, err := h.write(msg)
+	return err
 }
 
 // UnsubscribeFromSystemEvent: Used to request that notifications are no longer received for the specified system event.
@@ -168,10 +160,8 @@ func (h *Handler) UnsubscribeFromSystemEvent(eventID uint32) error {
 	msg := Message(make([]byte, txHeaderLen+4))
 	msg.setTxHeader(0x18, h.getNextPacketID())
 	binary.LittleEndian.PutUint32(msg[16:16+4], eventID)
-	if _, err := h.write(msg); err != nil {
-		return err
-	}
-	return nil
+	_, err := h.write(msg)
+	return err
 }
 
 // SetNotificationGroupPriority: Used to set the priority of a notification group.
@@ -181,10 +171,8 @@ func (h *Handler) SetNotificationGroupPriority(groupID, priority uint32) error {
 	msg.setTxHeader(0x09, h.getNextPacketID())
 	binary.LittleEndian.PutUint32(msg[16:16+4], groupID)
 	binary.LittleEndian.PutUint32(msg[20:20+4], priority)
-	if _, err := h.write(msg); err != nil {
-		return err
-	}
-	return nil
+	_, err := h.write(msg)
+	return err
 }
 
 // Text: Displays text to the user. (This function is not currently available for use.)
@@ -208,10 +196,8 @@ func (h *Handler) RequestDataOnSimObject(requestID, defineID, objectID, period, 
 	binary.LittleEndian.PutUint32(msg[36:36+4], origin)
 	binary.LittleEndian.PutUint32(msg[40:40+4], interval)
 	binary.LittleEndian.PutUint32(msg[44:44+4], limit)
-	if _, err := h.write(msg[:txHeaderLen+32]); err != nil {
-		return err
-	}
-	return nil
+	_, err := h.write(msg)
+	return err
 }
 
 // RequestDataOnSimObjectType: Used to retrieve information about simulation objects of a given type that are within a specified radius of the user's aircraft.
@@ -223,10 +209,8 @@ func (h *Handler) RequestDataOnSimObjectType(requestID, defineID, radius, simobj
 	binary.LittleEndian.PutUint32(msg[20:20+4], defineID)
 	binary.LittleEndian.PutUint32(msg[24:24+4], radius)
 	binary.LittleEndian.PutUint32(msg[28:28+4], simobjectType)
-	if _, err := h.write(msg); err != nil {
-		return err
-	}
-	return nil
+	_, err := h.write(msg)
+	return err
 }
 
 // AddClientEventToNotificationGroup: Used to add an individual client defined event to a notification group.
@@ -241,10 +225,8 @@ func (h *Handler) AddClientEventToNotificationGroup(groupID, eventID uint32, mas
 	binary.LittleEndian.PutUint32(msg[16:16+4], groupID)
 	binary.LittleEndian.PutUint32(msg[20:20+4], eventID)
 	binary.LittleEndian.PutUint32(msg[24:24+4], uint32(_maskable))
-	if _, err := h.write(msg[:txHeaderLen+12]); err != nil {
-		return err
-	}
-	return nil
+	_, err := h.write(msg)
+	return err
 }
 
 // RemoveClientEvent: Used to remove a client defined event from a notification group.
@@ -254,10 +236,8 @@ func (h *Handler) RemoveClientEvent(groupID, eventID uint32) error {
 	msg.setTxHeader(0x08, h.getNextPacketID())
 	binary.LittleEndian.PutUint32(msg[16:16+4], groupID)
 	binary.LittleEndian.PutUint32(msg[20:20+4], eventID)
-	if _, err := h.write(msg); err != nil {
-		return err
-	}
-	return nil
+	_, err := h.write(msg)
+	return err
 }
 
 // TransmitClientEvent: Used to request that the Flight Simulator server transmit to all SimConnect clients the specified client event.
@@ -270,10 +250,8 @@ func (h *Handler) TransmitClientEvent(objectID uint32, eventID uint32, data uint
 	binary.LittleEndian.PutUint32(msg[24:24+4], data)
 	binary.LittleEndian.PutUint32(msg[28:28+4], groupID)
 	binary.LittleEndian.PutUint32(msg[32:32+4], flags)
-	if _, err := h.write(msg); err != nil {
-		return err
-	}
-	return nil
+	_, err := h.write(msg)
+	return err
 }
 
 // MapClientDataNameToID: Used to associate an ID with a named client date area.
@@ -283,10 +261,8 @@ func (h *Handler) MapClientDataNameToID(clientDataName string, clientDataID uint
 	msg.setTxHeader(0x37, h.getNextPacketID())
 	putString256(msg[16:16+256], clientDataName)
 	binary.LittleEndian.PutUint32(msg[16+256:16+256+4], clientDataID)
-	if _, err := h.write(msg); err != nil {
-		return err
-	}
-	return nil
+	_, err := h.write(msg)
+	return err
 }
 
 // RequestClientData: Used to request that the data in an area created by another client be sent to this client.
@@ -302,10 +278,8 @@ func (h *Handler) RequestClientData(clientDataID, requestID, defineID, period, f
 	binary.LittleEndian.PutUint32(msg[36:36+4], origin)
 	binary.LittleEndian.PutUint32(msg[40:40+4], interval)
 	binary.LittleEndian.PutUint32(msg[44:44+4], limit)
-	if _, err := h.write(msg); err != nil {
-		return err
-	}
-	return nil
+	_, err := h.write(msg)
+	return err
 }
 
 // CreateClientData: Used to request the creation of a reserved data area for this client.
@@ -319,10 +293,8 @@ func (h *Handler) CreateClientData(clientDataID, size, flags uint32) error {
 	binary.LittleEndian.PutUint32(msg[16:16+4], clientDataID)
 	binary.LittleEndian.PutUint32(msg[20:20+4], size)
 	binary.LittleEndian.PutUint32(msg[24:24+4], flags) // readonly 1 or zero
-	if _, err := h.write(msg); err != nil {
-		return err
-	}
-	return nil
+	_, err := h.write(msg)
+	return err
 }
 
 // AddToClientDataDefinition: Used to add an offset and a size in bytes, or a type, to a client data definition.
@@ -335,10 +307,8 @@ func (h *Handler) AddToClientDataDefinition(defineID, offset, sizeOrType uint32,
 	binary.LittleEndian.PutUint32(msg[24:24+4], sizeOrType)
 	binary.LittleEndian.PutUint32(msg[28:28+4], math.Float32bits(epsilon))
 	binary.LittleEndian.PutUint32(msg[32:32+4], datumID)
-	if _, err := h.write(msg); err != nil {
-		return err
-	}
-	return nil
+	_, err := h.write(msg)
+	return err
 
 }
 
@@ -353,10 +323,8 @@ func (h *Handler) AddToDataDefinition(defineID uint32, datumName string, unitNam
 	binary.LittleEndian.PutUint32(msg[532:532+4], uint32(datumType))
 	binary.LittleEndian.PutUint32(msg[536:536+4], math.Float32bits(fEpisolon))
 	binary.LittleEndian.PutUint32(msg[540:540+4], datumID)
-	if _, err := h.write(msg); err != nil {
-		return err
-	}
-	return nil
+	_, err := h.write(msg)
+	return err
 
 }
 
@@ -371,10 +339,8 @@ func (h *Handler) SetClientData(clientDataID, defineID, flags uint32, b []byte) 
 	binary.LittleEndian.PutUint32(msg[28:28+4], 0)
 	binary.LittleEndian.PutUint32(msg[32:32+4], uint32(len(b)))
 	copy(msg[36:], b)
-	if _, err := h.write(msg); err != nil {
-		return err
-	}
-	return nil
+	_, err := h.write(msg)
+	return err
 
 }
 
@@ -411,10 +377,8 @@ func (h *Handler) ClearDataDefinition(defineID uint32) error {
 	msg := Message(make([]byte, 20))
 	msg.setTxHeader(0x3a, h.getNextPacketID())
 	binary.LittleEndian.PutUint32(msg[16:16+4], defineID)
-	if _, err := h.write(msg); err != nil {
-		return err
-	}
-	return nil
+	_, err := h.write(msg)
+	return err
 }
 
 // MapInputEventToClientEvent: Used to connect input events (such as keystrokes, joystick or mouse movements) with the sending of appropriate event notifications.
@@ -432,10 +396,8 @@ func (h *Handler) MapInputEventToClientEvent(groupID uint32, inputDefinition str
 	binary.LittleEndian.PutUint32(msg[284:284+4], upEventID)
 	binary.LittleEndian.PutUint32(msg[288:288+4], upValue)
 	binary.LittleEndian.PutUint32(msg[292:292+4], maskable)
-	if _, err := h.write(msg[:txHeaderLen+280]); err != nil {
-		return err
-	}
-	return nil
+	_, err := h.write(msg)
+	return err
 
 }
 
@@ -447,10 +409,8 @@ func (h *Handler) RequestNotificationGroup(groupID, reserved, flags uint32) erro
 	binary.LittleEndian.PutUint32(msg[16:16+4], groupID)
 	binary.LittleEndian.PutUint32(msg[20:20+4], reserved)
 	binary.LittleEndian.PutUint32(msg[24:24+4], flags)
-	if _, err := h.write(msg); err != nil {
-		return err
-	}
-	return nil
+	_, err := h.write(msg)
+	return err
 
 }
 
@@ -470,10 +430,8 @@ func (h *Handler) ClearNotificationGroup(groupID uint32) error {
 	msg := Message(make([]byte, 20))
 	msg.setTxHeader(0x0a, h.getNextPacketID())
 	binary.LittleEndian.PutUint32(msg[16:16+4], groupID)
-	if _, err := h.write(msg); err != nil {
-		return err
-	}
-	return nil
+	_, err := h.write(msg)
+	return err
 }
 
 // RequestReservedKey: Used to request a specific keyboard TAB-key combination applies only to this client.
