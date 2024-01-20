@@ -17,10 +17,10 @@ func main() {
 
 	// Demonstrate variable request at every 8 visual frames
 	groupID := h.NewDefineID()
-	h.AddToDataDefinition(groupID, "Plane Latitude", "degrees", simconnect.FLOAT64, 0.01, simconnect.SIMCONNECT_UNUSED)  // send when change by 0.01 degrees
-	h.AddToDataDefinition(groupID, "Plane Longitude", "degrees", simconnect.FLOAT64, 0.01, simconnect.SIMCONNECT_UNUSED) // send when change by 0.01 degrees
-	h.AddToDataDefinition(groupID, "AIRSPEED INDICATED", "knot", simconnect.FLOAT64, 5, simconnect.SIMCONNECT_UNUSED)    // send when change by 5 knots
-	h.AddToDataDefinition(groupID, "INDICATED ALTITUDE", "feet", simconnect.FLOAT64, 100, simconnect.SIMCONNECT_UNUSED)  // send when change by 100 feet
+	h.AddToDataDefinition(groupID, "Plane Latitude", "degrees", simconnect.FLOAT64, 0.01, simconnect.UNUSED)  // send when change by 0.01 degrees
+	h.AddToDataDefinition(groupID, "Plane Longitude", "degrees", simconnect.FLOAT64, 0.01, simconnect.UNUSED) // send when change by 0.01 degrees
+	h.AddToDataDefinition(groupID, "AIRSPEED INDICATED", "knot", simconnect.FLOAT64, 5, simconnect.UNUSED)    // send when change by 5 knots
+	h.AddToDataDefinition(groupID, "INDICATED ALTITUDE", "feet", simconnect.FLOAT64, 100, simconnect.UNUSED)  // send when change by 100 feet
 	rid := h.NewRequestID()
 	h.RequestDataOnSimObject(rid, groupID, simconnect.OBJECT_ID_USER, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 0, 8, 0)
 

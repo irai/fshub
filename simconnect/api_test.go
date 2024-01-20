@@ -41,7 +41,7 @@ func openSimconnect(t *testing.T, addr string) *Handler {
 
 func getFloat64Variable(h *Handler, name string, unit string) (float64, error) {
 	id := h.NewDefineID()
-	if err := h.AddToDataDefinition(id, name, unit, FLOAT64, 0, SIMCONNECT_UNUSED); err != nil {
+	if err := h.AddToDataDefinition(id, name, unit, FLOAT64, 0, UNUSED); err != nil {
 		slog.Info("AddToDataDefinition", "error", err)
 		return 0, err
 	}
@@ -120,7 +120,7 @@ func TestSimConnectSocket_CustomObjectDefinition(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := h.AddToDataDefinition(tt.args.defineID, tt.args.datumName, tt.args.unitName, tt.args.datumType, 0, SIMCONNECT_UNUSED); (err != nil) != tt.wantErr {
+			if err := h.AddToDataDefinition(tt.args.defineID, tt.args.datumName, tt.args.unitName, tt.args.datumType, 0, UNUSED); (err != nil) != tt.wantErr {
 				t.Errorf("SimConnectSocket.AddToDataDefinition() error = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
@@ -180,7 +180,7 @@ func TestSimConnectSocket_AddToDataDefinition(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := h.AddToDataDefinition(tt.args.defineID, tt.args.datumName, tt.args.unitName, tt.args.datumType, 0, SIMCONNECT_UNUSED); (err != nil) != tt.wantErr {
+			if err := h.AddToDataDefinition(tt.args.defineID, tt.args.datumName, tt.args.unitName, tt.args.datumType, 0, UNUSED); (err != nil) != tt.wantErr {
 				t.Errorf("SimConnectSocket.AddToDataDefinition() error = %v, wantErr %v", err, tt.wantErr)
 			}
 			requestID := h.NewRequestID()

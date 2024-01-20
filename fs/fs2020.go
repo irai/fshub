@@ -238,33 +238,33 @@ func (fs *FS2020) setupVars() error {
 
 	fs.coreInstrumentsVarsId = fs.simConnect.NewDefineID()
 	for _, e := range coreInstrumentsVars {
-		fs.simConnect.AddToDataDefinition(fs.coreInstrumentsVarsId, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.SIMCONNECT_UNUSED)
+		fs.simConnect.AddToDataDefinition(fs.coreInstrumentsVarsId, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
 		// slog.Info("added core instrument var: ", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.aircraftVarsID = fs.simConnect.NewDefineID()
 	for _, e := range aircraftVars {
-		fs.simConnect.AddToDataDefinition(fs.aircraftVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.SIMCONNECT_UNUSED)
+		fs.simConnect.AddToDataDefinition(fs.aircraftVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
 	}
 
 	fs.landingGearVarsID = fs.simConnect.NewDefineID()
 	for _, e := range landingGearVars {
-		fs.simConnect.AddToDataDefinition(fs.landingGearVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.SIMCONNECT_UNUSED)
+		fs.simConnect.AddToDataDefinition(fs.landingGearVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
 	}
 
 	fs.autopilotVarsID = fs.simConnect.NewDefineID()
 	for _, e := range autopilotVars {
-		fs.simConnect.AddToDataDefinition(fs.autopilotVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.SIMCONNECT_UNUSED)
+		fs.simConnect.AddToDataDefinition(fs.autopilotVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
 	}
 
 	fs.engine1VarsID = fs.simConnect.NewDefineID()
 	for _, e := range engine1Vars {
-		fs.simConnect.AddToDataDefinition(fs.engine1VarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.SIMCONNECT_UNUSED)
+		fs.simConnect.AddToDataDefinition(fs.engine1VarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
 	}
 
 	fs.radioVarsID = fs.simConnect.NewDefineID()
 	for _, e := range radioVars {
-		fs.simConnect.AddToDataDefinition(fs.radioVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.SIMCONNECT_UNUSED)
+		fs.simConnect.AddToDataDefinition(fs.radioVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
 	}
 	return nil
 }
