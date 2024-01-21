@@ -17,26 +17,26 @@ import "github.com/irai/fshub"
 h:= fs.NewFS2020()
 
 // Turn off the alternator
-if err := h.FSSet(fs.AlternatorID, 1); err != nil{
+if err := h.FSSet(fs.Alternator, 0, 1); err != nil{
     log.Fatal(err)
 }
 
 // Set the heading bug to 90 degrees
-if err := h.FSet(fs.HeadingBugID, 90); err != nil {
+if err := h.FSet(fs.InstrumentHeadingBug, 0, 90); err != nil {
     log.Fatal(err)
 }
 
 // Increase the heading bug 
-if err := h.FSInc(fs.HeadingBug,+1); err != nil {
+if err := h.FSInc(fs.InstrumentHeadingBug, 0, +1); err != nil {
     log.Fatal(error)
 }
 
 
 // Set the flaps to detent 1
-err = h.FSSet(fs.FlapsID, 1)
+err = h.FSSet(fs.ControlFlaps, 0, 1)
 
 // Set engine 1 trottle to 30%
-err = h.FSSetN(fs.ThrottleID, 1, 30)
+err = h.FSSet(fs.EngineThrotte, 1, 30)
 
 
 ```

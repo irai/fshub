@@ -21,8 +21,8 @@ var (
 	}
 
 	InstrumentHeadingBug = mustFindVar(_electricalList, "HEADING_BUG")
-	MasterBatteryVar     = mustFindVar(_electricalList, "MASTER_BATTERY")
-	AlternatorVar        = mustFindVar(_electricalList, "ALTERNATOR")
+	MasterBattery        = mustFindVar(_electricalList, "MASTER_BATTERY")
+	Alternator           = mustFindVar(_electricalList, "ALTERNATOR")
 )
 
 // Lights
