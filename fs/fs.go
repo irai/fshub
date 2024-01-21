@@ -82,14 +82,6 @@ type Flight struct {
 	OriginLongitude float64
 }
 
-type OtherInstruments struct {
-	Latitude  float64
-	Longitude float64
-	Altitude  float64
-	Heading   float64
-	IAS       float64
-}
-
 type Radio struct {
 	Name            string
 	Com1ActiveFreq  string
