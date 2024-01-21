@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -46,9 +47,13 @@ func ProcessSetIndexAction(handler fs.FlightSimulatorInterface, pnl *Panel, msg 
 			return err
 		}
 	default:
-		return ErrMsgInvalid
+		return fmt.Errorf("%w: invalid action [%s]", ErrMsgInvalid, msg[0])
 	}
+
 	variable := fs.FindVariable(msg[1])
+	if variable == fs.InvalidVariable {
+		return fmt.Errorf("%w: invalid variable name [%s]", ErrMsgInvalid, msg[1])
+	}
 	slog.Info("set", "panel", pnl.Name, "variable", variable.Name, "index", index, "value", value)
 	return handler.FSSet(variable, index, float32(value))
 }
@@ -89,12 +94,14 @@ func ProcessIncIndexAction(handler fs.FlightSimulatorInterface, pnl *Panel, msg 
 		if err != nil {
 			return err
 		}
-
 	default:
-		return ErrMsgInvalid
+		return fmt.Errorf("%w: invalid action [%s]", ErrMsgInvalid, msg[0])
 	}
 
 	variable := fs.FindVariable(msg[1])
+	if variable == fs.InvalidVariable {
+		return fmt.Errorf("%w: invalid variable name [%s]", ErrMsgInvalid, msg[1])
+	}
 	slog.Info("increase", "panel", pnl.Name, "variable", variable.Name, "index", index, "value", value)
 
 	return handler.FSInc(variable, index, float32(value))
