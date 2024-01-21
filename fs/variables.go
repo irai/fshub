@@ -1,0 +1,163 @@
+package fs
+
+type Variable struct {
+	Name string
+	ID   int
+}
+
+var _id = 0 // unique sequential var id
+func id() int {
+	_id = _id + 1
+	return _id
+}
+
+var (
+	_electricalList = []Variable{
+		{Name: "HEADING_BUG", ID: id()},
+		{Name: "MASTER_BATTERY", ID: id()},
+		{Name: "ALTERNATOR", ID: id()},
+	}
+
+	VariableHeadingBugVar = mustFindVar(_electricalList, "HEADING_BUG")
+	MasterBatteryVar      = mustFindVar(_electricalList, "MASTER_BATTERY")
+	AlternatorVar         = mustFindVar(_electricalList, "ALTERNATOR")
+)
+
+// Lights
+var (
+	_lightsList = []Variable{
+		{Name: "STROBE_LIGHTS", ID: id()},
+		{Name: "LANDING_LIGHTS", ID: id()},
+		{Name: "TAXI_LIGHTS", ID: id()},
+		{Name: "BEACON_LIGHTS", ID: id()},
+		{Name: "NAV_LIGHTS", ID: id()},
+		{Name: "PARKING_BRAKE", ID: id()},
+		{Name: "LANDING_GEAR_DOWN", ID: id()},
+	}
+
+	LightsStrobeLights    = mustFindVar(_lightsList, "STROBE_LIGHTS")
+	LightsLandingLights   = mustFindVar(_lightsList, "LANDING_LIGHTS")
+	LightsTaxiLights      = mustFindVar(_lightsList, "TAXI_LIGHTS")
+	LightsBeaconLights    = mustFindVar(_lightsList, "BEACON_LIGHTS")
+	LightsNavLights       = mustFindVar(_lightsList, "NAV_LIGHTS")
+	LightsParkingBrake    = mustFindVar(_lightsList, "PARKING_BRAKE")
+	LightsLandingGearDown = mustFindVar(_lightsList, "LANDING_GEAR_DOWN")
+)
+
+// Autopilot
+var (
+	_apList = []Variable{
+		{Name: "AP_MASTER", ID: id()},
+		{Name: "AP_HEADING_HOLD", ID: id()},
+		{Name: "AP_ALTITUDE_HOLD", ID: id()},
+		{Name: "AP_VERTICAL_SPEED_HOLD", ID: id()},
+		{Name: "AP_NAV_HOLD", ID: id()},
+		{Name: "AP_FLIGHT_DIR_HOLD", ID: id()},
+		{Name: "AP_APPROACH_HOLD", ID: id()},
+		{Name: "AP_VERTICAL_SPEED", ID: id()},
+		{Name: "AP_ALTITUDE", ID: id()},
+	}
+
+	AutopilotMaster            = mustFindVar(_apList, "AP_MASTER")
+	AutopilotHeadingHold       = mustFindVar(_apList, "AP_HEADING_HOLD")
+	AutopilotAltitudeHold      = mustFindVar(_apList, "AP_ALTITUDE_HOLD")
+	AutopilotVerticalSpeedHold = mustFindVar(_apList, "AP_VERTICAL_SPEED_HOLD")
+	AutopilotNavHold           = mustFindVar(_apList, "AP_NAV_HOLD")
+	AutopilotFlightDir         = mustFindVar(_apList, "AP_FLIGHT_DIR_HOLD")
+	AutopilotApproachHold      = mustFindVar(_apList, "AP_APPROACH_HOLD")
+	AutopilotVerticalSpeed     = mustFindVar(_apList, "AP_VERTICAL_SPEED")
+	AutopilotAltitude          = mustFindVar(_apList, "AP_ALTITUDE")
+)
+
+// control surfaces
+var (
+	_controlList = []Variable{
+		{Name: "FLAPS", ID: id()},
+		{Name: "SPOILERS", ID: id()},
+		{Name: "ELEVATOR_TRIM", ID: id()},
+		{Name: "PITOT_HEAT", ID: id()},
+	}
+	ControlFlaps        = mustFindVar(_controlList, "FLAPS")
+	ControlSpoiler      = mustFindVar(_controlList, "SPOILERS")
+	ControlElevatorTrim = mustFindVar(_controlList, "ELEVATOR_TRIM")
+	ControlPitotHeat    = mustFindVar(_controlList, "PITOT_HEAT")
+)
+
+// Fuel
+var (
+	_fuelList = []Variable{
+		{Name: "FUEL_PUMP", ID: id()},
+		{Name: "FUEL_SHUTOFF_VALVE", ID: id()},
+		{Name: "FUEL_TANK_SELECTOR", ID: id()},
+	}
+	FuelPump         = mustFindVar(_fuelList, "FUEL_PUMP")
+	FuelShutoffValve = mustFindVar(_fuelList, "FUEL_SHUTOFF_VALVE")
+	FuelTankSelector = mustFindVar(_fuelList, "FUEL_TANK_SELECTOR")
+)
+
+// engine variables
+var (
+	_engineList = []Variable{
+		{Name: "THROTTLE", ID: id()},
+		{Name: "MIXTURE", ID: id()},
+		{Name: "PROPELLER_PITCH", ID: id()},
+		{Name: "REVERSE_THRUST", ID: id()},
+		{Name: "MAGNETO_BOTH", ID: id()},
+		{Name: "MAGNETO_RIGHT", ID: id()},
+		{Name: "MAGNETO_LEFT", ID: id()},
+		{Name: "CARB_HEAT", ID: id()},
+	}
+
+	EngineThrotte        = mustFindVar(_engineList, "THROTTLE")
+	EngineMixture        = mustFindVar(_engineList, "MIXTURE")
+	EnginePropellerPitch = mustFindVar(_engineList, "PROPELLER_PITCH")
+	EngineReverseThrust  = mustFindVar(_engineList, "REVERSE_THRUST")
+	EngineMagnetoBoth    = mustFindVar(_engineList, "MAGNETO_BOTH")
+	EngineMagnetoRight   = mustFindVar(_engineList, "MAGNETO_RIGHT")
+	EngineMagnetoLeft    = mustFindVar(_engineList, "MAGNETO_LEFT")
+	EngineCarbHeat       = mustFindVar(_engineList, "CARB_HEAT")
+)
+
+func mustFindVar(list []Variable, name string) Variable {
+	for _, v := range list {
+		if v.Name == name {
+			return v
+		}
+	}
+	panic("variable not found " + name)
+}
+
+// radios
+var (
+	_comList = []Variable{
+		{Name: "COM_RADIO_ACTIVE_TOGGLE", ID: id()},
+		{Name: "COM_RADIO_STANDBY_SWAP", ID: id()},
+		{Name: "COM_RADIO_FREQ_WHOLE", ID: id()},
+		{Name: "COM_RADIO_FREQ_FRACT", ID: id()},
+	}
+
+	ComRadioActiveToggle = mustFindVar(_comList, "COM_RADIO_ACTIVE_TOGGLE")
+	ComRadioStandbySwap  = mustFindVar(_comList, "COM_RADIO_STANDBY_SWAP")
+	ComRadioFreqWhole    = mustFindVar(_comList, "COM_RADIO_FREQ_WHOLE")
+	ComRadioFreqFract    = mustFindVar(_comList, "COM_RADIO_FREQ_FRACT")
+)
+
+var allVariables []Variable
+
+func init() {
+	allVariables = append(allVariables, []Variable{{Name: "INVALID", ID: 0}}...)
+	allVariables = append(allVariables, _electricalList...)
+	allVariables = append(allVariables, _lightsList...)
+	allVariables = append(allVariables, _apList...)
+	allVariables = append(allVariables, _controlList...)
+	allVariables = append(allVariables, _fuelList...)
+	allVariables = append(allVariables, _engineList...)
+	allVariables = append(allVariables, _comList...)
+	// ID must match index in slice to allow for fast lookup so
+	// run a quick check to make sure all IDs are sequential during startup
+	for i := 0; i < len(allVariables); i++ {
+		if allVariables[i].ID != i {
+			panic("variable id not sequential " + allVariables[i].Name)
+		}
+	}
+}
