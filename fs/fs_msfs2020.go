@@ -1,7 +1,7 @@
 package fs
 
 import (
-	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/irai/fshub/simconnect"
@@ -71,108 +71,85 @@ func (h *FS2020) IsFlying() bool {
 	return h.Running && !h.Paused
 }
 
-func (h *FS2020) FSSet(variable int, value float32) error {
-	for _, action := range fs2020ActionsSet {
-		if variable == action.name {
-			return action.f(h, value)
-		}
-	}
-	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
+func (h *FS2020) FSSet(variable Variable, index uint32, value float32) error {
+	return fs2020Actions[variable.ID].set(h, index, value)
 }
 
-func (h *FS2020) FSSetN(variable int, index uint32, value float32) error {
-	for _, action := range fs2020ActionsSetN {
-		if variable == action.name {
-			return action.f(h, index, value)
-		}
-	}
-	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
-}
-
-func (h *FS2020) FSIncN(variable int, index uint32, value float32) error {
-	for _, action := range fs2020ActionsIncN {
-		if variable == action.name && index == action.index {
-			return action.f(h, index, value)
-		}
-	}
-	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
-}
-
-func (h *FS2020) FSInc(variable int, value float32) error {
-	for _, action := range fs2020ActionsInc {
-		if variable == action.name {
-			return action.f(h, value)
-		}
-	}
-	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
+func (h *FS2020) FSInc(variable Variable, index uint32, value float32) error {
+	return fs2020Actions[variable.ID].inc(h, index, value)
 }
 
 type fs2020Action struct {
-	name int
-	f    func(h *FS2020, value float32) error
+	id  Variable
+	set func(h *FS2020, index uint32, value float32) error
+	inc func(h *FS2020, index uint32, value float32) error
 }
 
-type fs2020ActionN struct {
-	name  int
-	index uint32
-	f     func(h *FS2020, index uint32, value float32) error
+var fs2020Actions [256]fs2020Action // 256 entry is enough for now
+
+func fs2020NoAction(h *FS2020, index uint32, value float32) error {
+	slog.Error("invalid", "index", index, "value", value)
+	return nil
 }
 
-var fs2020ActionsInc = []fs2020Action{
-	{name: HeadingBugID, f: fs2020Inc("HEADING_BUG_INC", "HEADING_BUG_DEC")},
-	{name: AltitudeID, f: fs2020Inc("AP_ALT_VAR_INC", "AP_ALT_VAR_DEC")},
-	{name: AutopilotVerticalSpeedID, f: fs2020Inc("AP_VS_VAR_INC", "AP_VS_VAR_DEC")},
-	{name: ElevatorTrimID, f: fs2020Inc("ELEV_TRIM_UP", "ELEV_TRIM_DN")},
-}
+func init() {
+	fs2020Actions[InstrumentHeadingBug.ID] = fs2020Action{id: InstrumentHeadingBug,
+		set: fs2020SetHeadingBug, inc: fs2020Inc("HEADING_BUG_INC", "HEADING_BUG_DEC")}
+	fs2020Actions[ControlElevatorTrim.ID] = fs2020Action{id: ControlElevatorTrim, inc: fs2020Inc("ELEV_TRIM_UP", "ELEV_TRIM_DN")}
 
-var fs2020ActionsSet = []fs2020Action{
-	{name: HeadingBugID, f: fs2020SetHeadingBug},
-	{name: StrobeLightsID, f: fs2020SetOnOff("STROBES_ON", "STROBES_OFF")},
-	{name: LandingLightsID, f: fs2020SetOnOff("LANDING_LIGHTS_ON", "LANDING_LIGHTS_OFF")},
-	{name: TaxiLightsID, f: fs2020SetOnOff("TAXI_LIGHTS_ON", "TAXI_LIGHTS_OFF")},
-	{name: BeaconLightsID, f: fs2020SetOnOff("BEACON_LIGHTS_ON", "BEACON_LIGHTS_OFF")},
-	{name: NavLightsID, f: fs2020SetOnOff("NAV_LIGHTS_ON", "NAV_LIGHTS_OFF")},
-	{name: ParkingBrakeID, f: fs2020SetOnOff("PARKING_BRAKE_SET", "PARKING_BRAKE_SET")},
-	{name: PitotHeatID, f: fs2020SetOnOff("PITOT_HEAT_ON", "PITOT_HEAT_OFF")},
-	{name: LandingGearDownID, f: fs2020SetOnOff("GEAR_DOWN", "GEAR_UP")},
-	{name: CarbyHeatID, f: fs2020SetOnOff("ANTI_ICE_ON", "ANTI_ICE_OFF")},
-	{name: FlapsID, f: fs2020SetFlaps},
-	{name: SpoilersID, f: fs2020Percentage("SPOILERS_SET")},
+	fs2020Actions[LightsStrobeLights.ID] = fs2020Action{id: LightsStrobeLights, set: fs2020SetOnOff("STROBES_ON", "STROBES_OFF")}
+	fs2020Actions[LightsLandingLights.ID] = fs2020Action{id: LightsLandingLights, set: fs2020SetOnOff("LANDING_LIGHTS_ON", "LANDING_LIGHTS_OFF")}
+	fs2020Actions[LightsTaxiLights.ID] = fs2020Action{id: LightsTaxiLights, set: fs2020SetOnOff("TAXI_LIGHTS_ON", "TAXI_LIGHTS_OFF")}
+	fs2020Actions[LightsBeaconLights.ID] = fs2020Action{id: LightsBeaconLights, set: fs2020SetOnOff("BEACON_LIGHTS_ON", "BEACON_LIGHTS_OFF")}
+	fs2020Actions[LightsNavLights.ID] = fs2020Action{id: LightsNavLights, set: fs2020SetOnOff("NAV_LIGHTS_ON", "NAV_LIGHTS_OFF")}
+	fs2020Actions[LightsParkingBrake.ID] = fs2020Action{id: LightsParkingBrake, set: fs2020SetOnOff("PARKING_BRAKE_SET", "PARKING_BRAKE_SET")}
+	fs2020Actions[ControlPitotHeat.ID] = fs2020Action{id: ControlPitotHeat, set: fs2020SetOnOff("PITOT_HEAT_ON", "PITOT_HEAT_OFF")}
+	fs2020Actions[LightsLandingGearDown.ID] = fs2020Action{id: LightsLandingGearDown, set: fs2020SetOnOff("GEAR_DOWN", "GEAR_UP")}
+	fs2020Actions[EngineCarbHeat.ID] = fs2020Action{id: EngineCarbHeat, set: fs2020SetOnOff("ANTI_ICE_ON", "ANTI_ICE_OFF")}
+	fs2020Actions[ControlFlaps.ID] = fs2020Action{id: ControlFlaps, set: fs2020SetFlaps}
+	fs2020Actions[ControlSpoilers.ID] = fs2020Action{id: ControlSpoilers, set: fs2020Percentage("SPOILERS_SET")}
+
 	// autopilot
-	{name: AutopiloMasterID, f: fs2020SetOnOff("AP_MASTER", "AP_MASTER")},
-	{name: AutopilotHeadingHoldID, f: fs2020SetOnOff("AP_HDG_HOLD", "AP_HDG_HOLD")},
-	{name: AutopilotAltitudeHoldID, f: fs2020SetOnOff("AP_ALT_HOLD", "AP_ALT_HOLD")},
-	{name: AutopilotVerticalSpeedHoldID, f: fs2020SetOnOff("AP_VS_HOLD", "AP_VS_HOLD")},
-	{name: AutopilotNavHoldID, f: fs2020SetOnOff("AP_NAV1_HOLD", "AP_NAV1_HOLD")},
-	{name: AutopilotFlightDirHoldID, f: fs2020SetOnOff("TOGGLE_FLIGHT_DIRECTOR", "TOGGLE_FLIGHT_DIRECTOR")},
-	{name: AutopilotApproachHoldID, f: fs2020SetOnOff("AP_APR_HOLD", "AP_APR_HOLD")},
+	fs2020Actions[AutopilotMaster.ID] = fs2020Action{id: AutopilotMaster, set: fs2020SetOnOff("AP_MASTER", "AP_MASTER")}
+	fs2020Actions[AutopilotHeadingHold.ID] = fs2020Action{id: AutopilotHeadingHold, set: fs2020SetOnOff("AP_HDG_HOLD", "AP_HDG_HOLD")}
+	fs2020Actions[AutopilotAltitudeHold.ID] = fs2020Action{id: AutopilotAltitudeHold, set: fs2020SetOnOff("AP_ALT_HOLD", "AP_ALT_HOLD")}
+	fs2020Actions[AutopilotVerticalSpeedHold.ID] = fs2020Action{id: AutopilotVerticalSpeedHold, set: fs2020SetOnOff("AP_VS_HOLD", "AP_VS_HOLD")}
+	fs2020Actions[AutopilotNavHold.ID] = fs2020Action{id: AutopilotNavHold, set: fs2020SetOnOff("AP_NAV1_HOLD", "AP_NAV1_HOLD")}
+	fs2020Actions[AutopilotFlightDir.ID] = fs2020Action{id: AutopilotFlightDir, set: fs2020SetOnOff("TOGGLE_FLIGHT_DIRECTOR", "TOGGLE_FLIGHT_DIRECTOR")}
+	fs2020Actions[AutopilotApproachHold.ID] = fs2020Action{id: AutopilotApproachHold, set: fs2020SetOnOff("AP_APR_HOLD", "AP_APR_HOLD")}
+	fs2020Actions[AutopilotAltitude.ID] = fs2020Action{id: AutopilotAltitude, inc: fs2020Inc("AP_ALT_VAR_INC", "AP_ALT_VAR_DEC")}
+	fs2020Actions[AutopilotVerticalSpeed.ID] = fs2020Action{id: AutopilotVerticalSpeed, inc: fs2020Inc("AP_VS_VAR_INC", "AP_VS_VAR_DEC")}
+
 	// fuel
-	{name: FuelTankID, f: fs2020FuelTanks},
-	{name: FuelShutoffValveID, f: fs2020SetOnOff("SHUTOFF_VALVE_TOGGLE", "SHUTOFF_VALVE_TOGGLE")},
+	fs2020Actions[FuelTankSelector.ID] = fs2020Action{id: FuelTankSelector, set: fs2020FuelTanks}
+	fs2020Actions[FuelShutoffValve.ID] = fs2020Action{id: FuelShutoffValve, set: fs2020SetOnOff("SHUTOFF_VALVE_TOGGLE", "SHUTOFF_VALVE_TOGGLE")}
+	fs2020Actions[FuelPump.ID] = fs2020Action{id: FuelPump, set: ms2020SetFuelPump}
+
+	// engine
+	fs2020Actions[EngineThrotte.ID] = fs2020Action{id: EngineThrotte, set: ms2020SetThrotle}
+	fs2020Actions[EngineMixture.ID] = fs2020Action{id: EngineMixture, set: fs2020SetMixture}
+	fs2020Actions[EnginePropellerPitch.ID] = fs2020Action{id: EnginePropellerPitch, set: fs2020SetPropellerPitch}
+	fs2020Actions[EngineReverseThrust.ID] = fs2020Action{id: EngineReverseThrust, set: fs2020SetReverseTrust}
+
 	//radio
-	{name: ComRadioActiveToggleID, f: fs2020Com1Com2Toggle},
+	fs2020Actions[ComRadioActiveToggle.ID] = fs2020Action{id: ComRadioActiveToggle, set: fs2020Com1Com2Toggle}
+	fs2020Actions[ComRadioStandbySwap.ID] = fs2020Action{id: ComRadioStandbySwap, set: fs2020ComRadioSwap}
+	fs2020Actions[ComRadioFreqWhole.ID] = fs2020Action{id: ComRadioFreqWhole, inc: fs2020IncNComRadioWhole}
+	fs2020Actions[ComRadioFreqFract.ID] = fs2020Action{id: ComRadioFreqFract, inc: fs2020IncNComRadioFract}
+
+	// to be safe populate all empty actions with a default
+	for i := range fs2020Actions {
+		if fs2020Actions[i].set == nil {
+			fs2020Actions[i].set = fs2020NoAction
+		}
+		if fs2020Actions[i].inc == nil {
+			fs2020Actions[i].inc = fs2020NoAction
+		}
+	}
 }
 
-var fs2020ActionsSetN = []fs2020ActionN{
-	{name: FuelPumpID, f: ms2020SetFuelPump},
-	{name: ThrottleID, f: ms2020SetThrotle},
-	{name: MixtureID, f: fs2020SetMixture},
-	{name: PropellerPitchID, f: fs2020SetPropellerPitch},
-	{name: ReverseThrustID, f: fs2020SetReverseTrust},
-	{name: ComRadioSwapID, f: fs2020ComRadioSwap},
-}
-
-var fs2020ActionsIncN = []fs2020ActionN{
-	{name: ComRadioWholeID, index: 0, f: fs2020IncNComRadioWhole},
-	{name: ComRadioWholeID, index: 1, f: fs2020IncNComRadioWhole},
-	{name: ComRadioWholeID, index: 2, f: fs2020IncNComRadioWhole},
-	{name: ComRadioFractID, index: 0, f: fs2020IncNComRadioFract},
-	{name: ComRadioFractID, index: 1, f: fs2020IncNComRadioFract},
-	{name: ComRadioFractID, index: 2, f: fs2020IncNComRadioFract},
-}
-
-func fs2020SetOnOff(on, off string) func(h *FS2020, value float32) error {
-	return func(h *FS2020, value float32) error {
+func fs2020SetOnOff(on, off string) func(h *FS2020, index uint32, value float32) error {
+	return func(h *FS2020, index uint32, value float32) error {
 		if value > 0 {
 			return h.transmitClientEvent(h.simEvents[on], 1)
 		}
@@ -180,8 +157,8 @@ func fs2020SetOnOff(on, off string) func(h *FS2020, value float32) error {
 	}
 }
 
-func fs2020Inc(inc, dec string) func(h *FS2020, value float32) error {
-	return func(h *FS2020, value float32) error {
+func fs2020Inc(inc, dec string) func(h *FS2020, index uint32, value float32) error {
+	return func(h *FS2020, index uint32, value float32) error {
 		if value > 0 {
 			return h.transmitClientEvent(h.simEvents[inc], 1)
 		}
@@ -189,17 +166,17 @@ func fs2020Inc(inc, dec string) func(h *FS2020, value float32) error {
 	}
 }
 
-func fs2020Percentage(s string) func(h *FS2020, value float32) error {
-	return func(h *FS2020, value float32) error {
+func fs2020Percentage(s string) func(h *FS2020, index uint32, value float32) error {
+	return func(h *FS2020, index uint32, value float32) error {
 		return h.transmitClientEvent(h.simEvents[s], pToAxis(value))
 	}
 }
 
-func fs2020SetHeadingBug(h *FS2020, value float32) error {
+func fs2020SetHeadingBug(h *FS2020, index uint32, value float32) error {
 	return h.transmitClientEvent(h.simEvents["HEADING_BUG_SET"], uint32(h.coreInstruments.HeadingIndicator))
 }
 
-func fs2020SetFlaps(h *FS2020, pos float32) error {
+func fs2020SetFlaps(h *FS2020, index uint32, pos float32) error {
 	if int(pos) <= h.aircraft.NumberFlapPositions {
 		return h.transmitClientEvent(h.simEvents["FLAPS_SET"], uint32(int(pos)*ms2020AxisResolution/h.aircraft.NumberFlapPositions))
 	}
@@ -207,7 +184,7 @@ func fs2020SetFlaps(h *FS2020, pos float32) error {
 	return h.transmitClientEvent(h.simEvents["FLAPS_SET"], pToAxis(pos))
 }
 
-func fs2020FuelTanks(h *FS2020, value float32) error {
+func fs2020FuelTanks(h *FS2020, index uint32, value float32) error {
 	switch value {
 	case 1:
 		return h.transmitClientEvent(h.simEvents["FUEL_SELECTOR_LEFT"], 1)
@@ -295,7 +272,7 @@ func fs2020SetPropellerPitch(h *FS2020, index uint32, percentage float32) error 
 	}
 }
 
-func fs2020Com1Com2Toggle(h *FS2020, value float32) error {
+func fs2020Com1Com2Toggle(h *FS2020, index uint32, value float32) error {
 	if h.activeRadio.Name == "COM1" {
 		h.SetCommRadio("COM2")
 	} else {

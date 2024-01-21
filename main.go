@@ -135,27 +135,18 @@ func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 					}
 					break
 				}
-				switch strings.ToLower(msg[0]) {
-				case "set":
-					if err := panel.ProcessSetAction(fsHandler, pnl, msg); err != nil {
-						slog.Error("action failed", "panel", pnl.Name, "action", "set", "error", err, "msg", msg)
-					}
-
-				case "set_n":
+				switch strings.ToUpper(msg[0]) {
+				case "SET", "SET_N":
 					if err := panel.ProcessSetIndexAction(fsHandler, pnl, msg); err != nil {
-						slog.Error("action failed", "panel", pnl.Name, "action", "set_n", "error", err, "msg", msg)
+						slog.Error("action failed", "panel", pnl.Name, "action", msg[0], "error", err, "msg", msg)
 					}
 
-				case "inc":
-					if err := panel.ProcessIncAction(fsHandler, pnl, msg); err != nil {
-						slog.Error("action failed", "panel", pnl.Name, "action", "inc", "error", err, "msg", msg)
-					}
-				case "inc_n":
+				case "INC", "INC_N":
 					if err := panel.ProcessIncIndexAction(fsHandler, pnl, msg); err != nil {
-						slog.Error("action failed", "panel", pnl.Name, "action", "inc_n", "error", err, "msg", msg)
+						slog.Error("action failed", "panel", pnl.Name, "action", msg[0], "error", err, "msg", msg)
 					}
 
-				case "panel":
+				case "PANEL":
 					if len(msg) < 4 {
 						slog.Error("invalid panel request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))
 					}
@@ -163,14 +154,14 @@ func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 						slog.String("protocol", msg[2]),
 						slog.String("version", msg[3]))
 
-				case "notification": // panel want to be notified of events
+				case "NOTIFICATION": // panel want to be notified of events
 					if len(msg) < 2 {
 						slog.Error("invalid notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))
 						continue
 					}
 
 					slog.Debug("notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))
-					switch msg[1] {
+					switch strings.ToUpper(msg[1]) {
 					case "CORE_INSTRUMENTS":
 						fsHandler.RegisterNotification(pnl.Name, "CORE_INSTRUMENTS", handleCoreInstrumentsNotification(pnl))
 						defer fsHandler.RegisterNotification(pnl.Name, "CORE_INSTRUMENTS", nil) // clear handler on exit

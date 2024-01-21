@@ -1,5 +1,7 @@
 package fs
 
+import "strings"
+
 type Variable struct {
 	Name string
 	ID   int
@@ -18,9 +20,9 @@ var (
 		{Name: "ALTERNATOR", ID: id()},
 	}
 
-	VariableHeadingBugVar = mustFindVar(_electricalList, "HEADING_BUG")
-	MasterBatteryVar      = mustFindVar(_electricalList, "MASTER_BATTERY")
-	AlternatorVar         = mustFindVar(_electricalList, "ALTERNATOR")
+	InstrumentHeadingBug = mustFindVar(_electricalList, "HEADING_BUG")
+	MasterBatteryVar     = mustFindVar(_electricalList, "MASTER_BATTERY")
+	AlternatorVar        = mustFindVar(_electricalList, "ALTERNATOR")
 )
 
 // Lights
@@ -78,7 +80,7 @@ var (
 		{Name: "PITOT_HEAT", ID: id()},
 	}
 	ControlFlaps        = mustFindVar(_controlList, "FLAPS")
-	ControlSpoiler      = mustFindVar(_controlList, "SPOILERS")
+	ControlSpoilers     = mustFindVar(_controlList, "SPOILERS")
 	ControlElevatorTrim = mustFindVar(_controlList, "ELEVATOR_TRIM")
 	ControlPitotHeat    = mustFindVar(_controlList, "PITOT_HEAT")
 )
@@ -160,4 +162,14 @@ func init() {
 			panic("variable id not sequential " + allVariables[i].Name)
 		}
 	}
+}
+
+// FindVariable returns the variable with the given name or an empty struct if it does not exist.
+func FindVariable(name string) Variable {
+	for _, v := range allVariables {
+		if v.Name == strings.ToUpper(name) {
+			return v
+		}
+	}
+	return Variable{}
 }

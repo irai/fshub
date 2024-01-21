@@ -12,6 +12,55 @@ import (
 	"github.com/irai/fshub/simconnect"
 )
 
+const (
+	HeadingBugID = iota
+	AltitudeID
+	ParkingBrakeID
+	PitotHeatID
+	StrobeLightsID
+	NavLightsID
+	TaxiLightsID
+	LandingLightsID
+	BeaconLightsID
+	AutopiloMasterID
+	AutopilotHeadingHoldID
+	AutopilotAltitudeHoldID
+	AutopilotVerticalSpeedHoldID
+	AutopilotNavHoldID
+	AutopilotFlightDirHoldID
+	AutopilotApproachHoldID
+	AutopilotVerticalSpeedID
+	LandingGearDownID
+	CarbyHeatID
+	FuelPumpID
+	// flighcontrol
+	ThrottleID
+	MixtureID
+	PropellerPitchID
+	ReverseThrustID
+	ElevatorTrimID
+	FlapsID
+	SpoilersID
+	// engine
+	MagnetoRightID
+	MagnetoLeftID
+	MagnetoBothID
+	// electrical
+	MasterBatteryID
+	AlternatorID
+	AvionicsID
+	// radio
+	Com1Com2ToggleID
+	ComRadioSwapID
+	ComRadioWholeID
+	ComRadioFractID
+	ComRadioActiveToggleID
+	AtcID
+	// Fueld
+	FuelTankID
+	FuelShutoffValveID
+)
+
 // XPlane12 implements the FlightSimulatorInterface for Xplane 12.
 // All available commands are listed in the <installation_dir>\Resources\plugins\Commands.txt
 type XPlane12 struct {
@@ -345,18 +394,14 @@ var actionsSetN = []xplaneActionN{
 	{id: FuelPumpID, f: xplaneSetN(0, "sim/fuel/fuel_pumps_on", "sim/fuel/fuel_pumps_off")},
 }
 
-func (h *XPlane12) FSSetN(variable int, index uint32, value float32) error {
-	for i := 0; i < len(actionsSetN); i++ {
-		if variable == actionsSetN[i].id {
-			return actionsSetN[i].f(h, index, value)
-		}
-	}
-	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
-}
-
-func (h *XPlane12) FSIncN(variable int, index uint32, value float32) error {
-	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
-}
+// func (h *XPlane12) FSSetN(variable int, index uint32, value float32) error {
+// 	for i := 0; i < len(actionsSetN); i++ {
+// 		if variable == actionsSetN[i].id {
+// 			return actionsSetN[i].f(h, index, value)
+// 		}
+// 	}
+// 	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
+// }
 
 type xplaneAction struct {
 	id int
@@ -388,13 +433,13 @@ var actionsSet = []xplaneAction{
 	{id: NavLightsID, f: incCMND("sim/lights/nav_lights_on", "sim/lights/nav_lights_off")},
 }
 
-func (h *XPlane12) FSSet(variable int, value float32) error {
+func (h *XPlane12) FSSet(variable Variable, index uint32, value float32) error {
 	for i := 0; i < len(actionsSet); i++ {
-		if variable == actionsSet[i].id {
+		if variable.ID == actionsSet[i].id {
 			return actionsSet[i].f(h, value)
 		}
 	}
-	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
+	return fmt.Errorf("%w %s", ErrInvalidVariable, variable.Name)
 }
 
 func incCMND(inc, dec string) func(h *XPlane12, value float32) error {
@@ -421,13 +466,13 @@ var actionsInc = []xplaneAction{
 	{id: ElevatorTrimID, f: incCMND("sim/flight_controls/pitch_trim_up", "sim/flight_controls/pitch_trim_down")},
 }
 
-func (h *XPlane12) FSInc(variable int, value float32) error {
+func (h *XPlane12) FSInc(variable Variable, index uint32, value float32) error {
 	for i := 0; i < len(actionsInc); i++ {
-		if variable == actionsInc[i].id {
+		if variable.ID == actionsInc[i].id {
 			return actionsInc[i].f(h, value)
 		}
 	}
-	return fmt.Errorf("%w %d", ErrInvalidVariable, variable)
+	return fmt.Errorf("%w %s", ErrInvalidVariable, variable.Name)
 }
 
 func xplaneSetFlaps(h *XPlane12, pos float32) error {

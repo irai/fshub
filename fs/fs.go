@@ -8,57 +8,6 @@ var (
 	ErrInvalidNotification = errors.New("invalid notification")
 )
 
-const (
-	HeadingBugID = iota
-	AltitudeID
-	ParkingBrakeID
-	PitotHeatID
-	StrobeLightsID
-	NavLightsID
-	TaxiLightsID
-	LandingLightsID
-	BeaconLightsID
-	AutopiloMasterID
-	AutopilotHeadingHoldID
-	AutopilotAltitudeHoldID
-	AutopilotVerticalSpeedHoldID
-	AutopilotNavHoldID
-	AutopilotFlightDirHoldID
-	AutopilotApproachHoldID
-	AutopilotVerticalSpeedID
-	LandingGearDownID
-	CarbyHeatID
-	FuelPumpID
-	// flighcontrol
-	ThrottleID
-	MixtureID
-	PropellerPitchID
-	ReverseThrustID
-	ElevatorTrimID
-	FlapsID
-	SpoilersID
-	// engine
-	MagnetoRightID
-	MagnetoLeftID
-	MagnetoBothID
-	// electrical
-	MasterBatteryID
-	AlternatorID
-	AvionicsID
-	// radio
-	Com1Com2ToggleID
-	ComRadioSwapID
-	ComRadioWholeID
-	ComRadioFractID
-	ComRadioActiveToggleID
-	AtcID
-	// Fueld
-	FuelTankID
-	FuelShutoffValveID
-)
-
-func NoAction() error { return nil }
-
 type FlightSimulatorInterface interface {
 	Close() error
 	Name() string
@@ -71,11 +20,8 @@ type FlightSimulatorInterface interface {
 	RegisterNotification(id string, notification string, f func() error) error
 	IsFlying() bool
 	ListenAndServe() error
-	FSInc(id int, value float32) error
-	FSSet(id int, value float32) error
-	FSSetN(id int, index uint32, value float32) error
-	FSIncN(id int, index uint32, value float32) error
-	// RadioSystem
+	FSInc(variable Variable, index uint32, value float32) error
+	FSSet(variable Variable, index uint32, value float32) error
 }
 
 type AircraftDefinition struct {

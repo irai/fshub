@@ -20,16 +20,10 @@ func NewEmptyHandler() *FSEmpty {
 func (h *FSEmpty) Close() error {
 	return nil
 }
-func (h *FSEmpty) FSSet(variable int, value float32) error {
+func (h *FSEmpty) FSSet(variable Variable, index uint32, value float32) error {
 	return nil
 }
-func (h *FSEmpty) FSSetN(variable int, index uint32, value float32) error {
-	return nil
-}
-func (h *FSEmpty) FSIncN(variable int, index uint32, value float32) error {
-	return nil
-}
-func (h *FSEmpty) FSInc(variable int, value float32) error {
+func (h *FSEmpty) FSInc(variable Variable, index uint32, value float32) error {
 	return nil
 }
 
