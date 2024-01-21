@@ -93,21 +93,16 @@ func fs2020NoAction(h *FS2020, index uint32, value float32) error {
 }
 
 func init() {
+	// instruments
 	fs2020Actions[InstrumentHeadingBug.ID] = fs2020Action{id: InstrumentHeadingBug,
 		set: fs2020SetHeadingBug, inc: fs2020Inc("HEADING_BUG_INC", "HEADING_BUG_DEC")}
-	fs2020Actions[ControlElevatorTrim.ID] = fs2020Action{id: ControlElevatorTrim, inc: fs2020Inc("ELEV_TRIM_UP", "ELEV_TRIM_DN")}
 
+	// lights
 	fs2020Actions[LightsStrobeLights.ID] = fs2020Action{id: LightsStrobeLights, set: fs2020SetOnOff("STROBES_ON", "STROBES_OFF")}
 	fs2020Actions[LightsLandingLights.ID] = fs2020Action{id: LightsLandingLights, set: fs2020SetOnOff("LANDING_LIGHTS_ON", "LANDING_LIGHTS_OFF")}
 	fs2020Actions[LightsTaxiLights.ID] = fs2020Action{id: LightsTaxiLights, set: fs2020SetOnOff("TAXI_LIGHTS_ON", "TAXI_LIGHTS_OFF")}
 	fs2020Actions[LightsBeaconLights.ID] = fs2020Action{id: LightsBeaconLights, set: fs2020SetOnOff("BEACON_LIGHTS_ON", "BEACON_LIGHTS_OFF")}
 	fs2020Actions[LightsNavLights.ID] = fs2020Action{id: LightsNavLights, set: fs2020SetOnOff("NAV_LIGHTS_ON", "NAV_LIGHTS_OFF")}
-	fs2020Actions[ControlParkingBrake.ID] = fs2020Action{id: ControlParkingBrake, set: fs2020SetOnOff("PARKING_BRAKE_SET", "PARKING_BRAKE_SET")}
-	fs2020Actions[ControlPitotHeat.ID] = fs2020Action{id: ControlPitotHeat, set: fs2020SetOnOff("PITOT_HEAT_ON", "PITOT_HEAT_OFF")}
-	fs2020Actions[ControlLandingGearDown.ID] = fs2020Action{id: ControlLandingGearDown, set: fs2020SetOnOff("GEAR_DOWN", "GEAR_UP")}
-	fs2020Actions[EngineCarbHeat.ID] = fs2020Action{id: EngineCarbHeat, set: fs2020SetOnOff("ANTI_ICE_ON", "ANTI_ICE_OFF")}
-	fs2020Actions[ControlFlaps.ID] = fs2020Action{id: ControlFlaps, set: fs2020SetFlaps}
-	fs2020Actions[ControlSpoilers.ID] = fs2020Action{id: ControlSpoilers, set: fs2020Percentage("SPOILERS_SET")}
 
 	// autopilot
 	fs2020Actions[AutopilotMaster.ID] = fs2020Action{id: AutopilotMaster, set: fs2020SetOnOff("AP_MASTER", "AP_MASTER")}
@@ -117,19 +112,28 @@ func init() {
 	fs2020Actions[AutopilotNavHold.ID] = fs2020Action{id: AutopilotNavHold, set: fs2020SetOnOff("AP_NAV1_HOLD", "AP_NAV1_HOLD")}
 	fs2020Actions[AutopilotFlightDir.ID] = fs2020Action{id: AutopilotFlightDir, set: fs2020SetOnOff("TOGGLE_FLIGHT_DIRECTOR", "TOGGLE_FLIGHT_DIRECTOR")}
 	fs2020Actions[AutopilotApproachHold.ID] = fs2020Action{id: AutopilotApproachHold, set: fs2020SetOnOff("AP_APR_HOLD", "AP_APR_HOLD")}
-	fs2020Actions[AutopilotAltitude.ID] = fs2020Action{id: AutopilotAltitude, inc: fs2020Inc("AP_ALT_VAR_INC", "AP_ALT_VAR_DEC")}
 	fs2020Actions[AutopilotVerticalSpeed.ID] = fs2020Action{id: AutopilotVerticalSpeed, inc: fs2020Inc("AP_VS_VAR_INC", "AP_VS_VAR_DEC")}
+	fs2020Actions[AutopilotAltitude.ID] = fs2020Action{id: AutopilotAltitude, inc: fs2020Inc("AP_ALT_VAR_INC", "AP_ALT_VAR_DEC")}
+
+	// controls
+	fs2020Actions[ControlFlaps.ID] = fs2020Action{id: ControlFlaps, set: fs2020SetFlaps}
+	fs2020Actions[ControlSpoilers.ID] = fs2020Action{id: ControlSpoilers, set: fs2020Percentage("SPOILERS_SET")}
+	fs2020Actions[ControlElevatorTrim.ID] = fs2020Action{id: ControlElevatorTrim, inc: fs2020Inc("ELEV_TRIM_UP", "ELEV_TRIM_DN")}
+	fs2020Actions[ControlPitotHeat.ID] = fs2020Action{id: ControlPitotHeat, set: fs2020SetOnOff("PITOT_HEAT_ON", "PITOT_HEAT_OFF")}
+	fs2020Actions[ControlParkingBrake.ID] = fs2020Action{id: ControlParkingBrake, set: fs2020SetOnOff("PARKING_BRAKE_SET", "PARKING_BRAKE_SET")}
+	fs2020Actions[ControlLandingGearDown.ID] = fs2020Action{id: ControlLandingGearDown, set: fs2020SetOnOff("GEAR_DOWN", "GEAR_UP")}
 
 	// fuel
-	fs2020Actions[FuelTankSelector.ID] = fs2020Action{id: FuelTankSelector, set: fs2020FuelTanks}
-	fs2020Actions[FuelShutoffValve.ID] = fs2020Action{id: FuelShutoffValve, set: fs2020SetOnOff("SHUTOFF_VALVE_TOGGLE", "SHUTOFF_VALVE_TOGGLE")}
 	fs2020Actions[FuelPump.ID] = fs2020Action{id: FuelPump, set: ms2020SetFuelPump}
+	fs2020Actions[FuelShutoffValve.ID] = fs2020Action{id: FuelShutoffValve, set: fs2020SetOnOff("SHUTOFF_VALVE_TOGGLE", "SHUTOFF_VALVE_TOGGLE")}
+	fs2020Actions[FuelTankSelector.ID] = fs2020Action{id: FuelTankSelector, set: fs2020FuelTanks}
 
 	// engine
 	fs2020Actions[EngineThrotte.ID] = fs2020Action{id: EngineThrotte, set: ms2020SetThrotle}
 	fs2020Actions[EngineMixture.ID] = fs2020Action{id: EngineMixture, set: fs2020SetMixture}
 	fs2020Actions[EnginePropellerPitch.ID] = fs2020Action{id: EnginePropellerPitch, set: fs2020SetPropellerPitch}
 	fs2020Actions[EngineReverseThrust.ID] = fs2020Action{id: EngineReverseThrust, set: fs2020SetReverseTrust}
+	fs2020Actions[EngineCarbHeat.ID] = fs2020Action{id: EngineCarbHeat, set: fs2020SetOnOff("ANTI_ICE_ON", "ANTI_ICE_OFF")}
 
 	//radio
 	fs2020Actions[ComRadioActiveToggle.ID] = fs2020Action{id: ComRadioActiveToggle, set: fs2020Com1Com2Toggle}
