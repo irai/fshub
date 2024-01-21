@@ -1,15 +1,37 @@
 package fs
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
+	"log/slog"
 	"math"
 	"net"
 	"os"
 	"strconv"
+	"sync/atomic"
+	"time"
 
 	"github.com/irai/fshub/simconnect"
 )
+
+const localUDPPort = 49002
+const xplaneUDPPort = 49000
+
+var udp49000BroadcastAddr = net.UDPAddr{IP: net.IPv4(255, 255, 255, 255), Port: xplaneUDPPort}
+var udp49002BroadcastAddr = net.UDPAddr{IP: net.IPv4(255, 255, 255, 255), Port: 49002}
+
+var (
+	varNumEngines       = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/engine/acf_num_engines"}
+	varAircraftTitle    = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/view/acf_ui_name"}          // 250 bytes
+	varAircraftFlapsPos = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/controls/acf_flap_detents"} // 250 bytes
+)
+
+var aircraftDataRefs = []dataRef{
+	varNumEngines,
+	varAircraftTitle,
+	varAircraftFlapsPos,
+}
 
 var (
 	xplaneCMND = []byte{'C', 'M', 'N', 'D', 0x00}
@@ -19,6 +41,12 @@ var (
 	xplaneDSEL = []byte{'D', 'S', 'E', 'L', 0x00}
 	xplaneISE4 = []byte{'I', 'S', 'E', '4', 0x00}
 )
+
+var nextDataRef int32
+
+func newDataRefID() int32 {
+	return atomic.AddInt32(&nextDataRef, 1)
+}
 
 type dataRef struct {
 	id   int32
@@ -43,6 +71,47 @@ func lookupHostIPAddress() (net.IP, error) {
 		}
 	}
 	return nil, fmt.Errorf("no IP addresses found for host %s", host)
+}
+
+func xplaneIsRunning() bool {
+	var err error
+
+	h := &XPlane12{}
+	h.conn, err = net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(0, 0, 0, 0), Port: localUDPPort})
+	if err != nil {
+		return false
+	}
+	defer h.conn.Close()
+
+	id := int32(1)
+	h.sendRREF(20, id, "sim/network/dataout/network_data_rate")
+
+	defer func() {
+		h.sendRREF(0, id, "sim/network/dataout/network_data_rate") // force stop sending
+		h.sendRREF(0, id, "sim/network/dataout/network_data_rate") // force stop sending
+		h.conn.Close()
+	}()
+
+	buffer := make([]byte, 1024)
+	for i := 0; i < 5; i++ {
+		h.conn.SetReadDeadline(time.Now().Add(time.Millisecond * 100))
+		n, _, err := h.conn.ReadFrom(buffer)
+		if err != nil {
+			if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
+				continue
+			}
+			slog.Error("error reading from xplane", "err", err)
+			return false
+		}
+		if n > 0 {
+			switch {
+			case bytes.Equal(buffer[:4], xplaneRREF[:4]):
+				h.processRREF(buffer[:n])
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (h *XPlane12) sendCMND(command string) error {
@@ -274,4 +343,107 @@ func (t *XPlane12) SendPacketBECN(hostname string) error {
 	msg := createBECNPacket(hostname, 49000) // hard coded port number
 	_, err := t.conn49707.Write(msg)
 	return err
+}
+
+func (h *XPlane12) ListenAndServe() error {
+
+	// request data packets
+	if err := h.sendISE4(h.hostAddr); err != nil {
+		return err
+	}
+	if err := h.sendDSEL([]int{3, 17, 20}); err != nil {
+		return err
+	}
+
+	// request data refs
+	go func() {
+		time.Sleep(time.Millisecond * 100) // wait for reader to start
+		for _, dataref := range aircraftDataRefs {
+			if err := h.sendRREF(dataref.freq, dataref.id, dataref.name); err != nil {
+				slog.Error("error sending RREF", "dataref", dataref, "err", err)
+			}
+		}
+	}()
+
+	for {
+		buffer := make([]byte, 1024)
+		n, addr, err := h.conn.ReadFrom(buffer)
+		if err != nil {
+			return err
+		}
+		if n < 5 {
+			slog.Info("received invalid packet", "from", addr, "packet", buffer)
+			continue
+		}
+		switch {
+		case bytes.Equal(buffer[:4], xplaneDATA[:4]):
+			h.processDATA(buffer[:n])
+		case bytes.Equal(buffer[:4], xplaneRREF[:4]):
+			h.processRREF(buffer[:n])
+		default:
+			slog.Info("received unknown packet", "from", addr, "len", n, "packet", buffer[:n])
+		}
+	}
+}
+
+func (h *XPlane12) processDATA(b []byte) {
+	previous := h.coreInstruments
+	b = b[5:] // remove DATA0x00
+	n := len(b) / cmdDataPacketLen
+	for i := 0; i < n; i++ {
+		packet := cmdDataPacket(b[i*cmdDataPacketLen:])
+		if len(packet) < cmdDataPacketLen {
+			slog.Info("received invalid cmdData packet", "packet", b, "len", len(packet))
+			break
+		}
+		// slog.Info("received cmdData packet", "len", n, "type", packet.Type(), "packet", b)
+		switch packet.Type() {
+		case 3:
+			h.coreInstruments.IAS = float64(packet.Float32_1())
+		case 17:
+			h.coreInstruments.PitchDegrees = float64(packet.Float32_1())
+			h.coreInstruments.RollDegrees = float64(packet.Float32_2())
+			h.coreInstruments.HeadingIndicatorTrue = float64(packet.Float32_3()) // heading true
+			h.coreInstruments.HeadingIndicator = float64(packet.Float32_5())     // heading magnetic
+			h.coreInstruments.MagneticVariation = float64(packet.Float32_6())    // magnetic variation
+			// h.coreInstruments.MagneticCompass = float64(packet.Float32_6()) // magnetic compass
+		case 20:
+			h.coreInstruments.Latitude = float64(packet.Float32_1())
+			h.coreInstruments.Longitude = float64(packet.Float32_2())
+			h.coreInstruments.IndicatedAltitute = float64(packet.Float32_3())
+			h.flight.OriginLatitude = float64(packet.Float32_7())
+			h.flight.OriginLongitude = float64(packet.Float32_8())
+			// h.coreInstruments.IndicatedAltitute = float64(packet.Float32_6()) //p-alt,ftMSL
+		default:
+			slog.Info("received unknown data packet", "len", len(packet), "type", packet.Type(), "packet", packet.String())
+		}
+	}
+	if previous != h.coreInstruments {
+		// slog.Info("core instruments changed", "previous", previous, "current", h.coreInstruments)
+		h.notification.notify("CORE_INSTRUMENTS")
+	}
+}
+
+func (h *XPlane12) processRREF(b []byte) {
+	b = b[5:]
+	n := len(b) / 8
+	for i := 0; i < n; i++ {
+		id := int32(simconnect.ToUint32(b[i*8:]))
+		value := math.Float32frombits(simconnect.ToUint32(b[i*8+4:]))
+
+		switch id {
+		case varNumEngines.id:
+			// slog.Info("received number of engines ", "id", id, "value", value, "b", b)
+			h.aircraft.NumberofEngines = int(value)
+
+		case varAircraftFlapsPos.id:
+			// slog.Info("received number of flaps pos", "id", id, "value", value, "b", b)
+			h.aircraft.NumberFlapPositions = int(value)
+		case varAircraftTitle.id:
+			h.aircraft.Title = simconnect.ToString(b[i*8 : i*8+250])
+			// slog.Info("received aircraft title", "id", id, "title", h.aircraft.Title, "b", b)
+		default:
+			slog.Error("received unknown RREF packet", "id", id, "value", value)
+		}
+	}
 }

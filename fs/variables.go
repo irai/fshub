@@ -13,16 +13,35 @@ func id() int {
 	return _id
 }
 
+func mustFindVar(list []Variable, name string) Variable {
+	for _, v := range list {
+		if v.Name == name {
+			return v
+		}
+	}
+	panic("variable not found " + name)
+}
+
+var (
+	InvalidVariable = Variable{Name: "INVALID_VARIABLE", ID: 0}
+)
+
+var (
+	_instrumentsList = []Variable{
+		{Name: "HEADING_BUG", ID: id()},
+	}
+
+	InstrumentHeadingBug = mustFindVar(_instrumentsList, "HEADING_BUG")
+)
+
 var (
 	_electricalList = []Variable{
-		{Name: "HEADING_BUG", ID: id()},
 		{Name: "MASTER_BATTERY", ID: id()},
 		{Name: "ALTERNATOR", ID: id()},
 	}
 
-	InstrumentHeadingBug = mustFindVar(_electricalList, "HEADING_BUG")
-	MasterBattery        = mustFindVar(_electricalList, "MASTER_BATTERY")
-	Alternator           = mustFindVar(_electricalList, "ALTERNATOR")
+	ElectricalMasterBattery = mustFindVar(_electricalList, "MASTER_BATTERY")
+	ElectricalAlternator    = mustFindVar(_electricalList, "ALTERNATOR")
 )
 
 // Lights
@@ -33,17 +52,13 @@ var (
 		{Name: "TAXI_LIGHTS", ID: id()},
 		{Name: "BEACON_LIGHTS", ID: id()},
 		{Name: "NAV_LIGHTS", ID: id()},
-		{Name: "PARKING_BRAKE", ID: id()},
-		{Name: "LANDING_GEAR_DOWN", ID: id()},
 	}
 
-	LightsStrobeLights    = mustFindVar(_lightsList, "STROBE_LIGHTS")
-	LightsLandingLights   = mustFindVar(_lightsList, "LANDING_LIGHTS")
-	LightsTaxiLights      = mustFindVar(_lightsList, "TAXI_LIGHTS")
-	LightsBeaconLights    = mustFindVar(_lightsList, "BEACON_LIGHTS")
-	LightsNavLights       = mustFindVar(_lightsList, "NAV_LIGHTS")
-	LightsParkingBrake    = mustFindVar(_lightsList, "PARKING_BRAKE")
-	LightsLandingGearDown = mustFindVar(_lightsList, "LANDING_GEAR_DOWN")
+	LightsStrobeLights  = mustFindVar(_lightsList, "STROBE_LIGHTS")
+	LightsLandingLights = mustFindVar(_lightsList, "LANDING_LIGHTS")
+	LightsTaxiLights    = mustFindVar(_lightsList, "TAXI_LIGHTS")
+	LightsBeaconLights  = mustFindVar(_lightsList, "BEACON_LIGHTS")
+	LightsNavLights     = mustFindVar(_lightsList, "NAV_LIGHTS")
 )
 
 // Autopilot
@@ -78,11 +93,15 @@ var (
 		{Name: "SPOILERS", ID: id()},
 		{Name: "ELEVATOR_TRIM", ID: id()},
 		{Name: "PITOT_HEAT", ID: id()},
+		{Name: "PARKING_BRAKE", ID: id()},
+		{Name: "LANDING_GEAR_DOWN", ID: id()},
 	}
-	ControlFlaps        = mustFindVar(_controlList, "FLAPS")
-	ControlSpoilers     = mustFindVar(_controlList, "SPOILERS")
-	ControlElevatorTrim = mustFindVar(_controlList, "ELEVATOR_TRIM")
-	ControlPitotHeat    = mustFindVar(_controlList, "PITOT_HEAT")
+	ControlFlaps           = mustFindVar(_controlList, "FLAPS")
+	ControlSpoilers        = mustFindVar(_controlList, "SPOILERS")
+	ControlElevatorTrim    = mustFindVar(_controlList, "ELEVATOR_TRIM")
+	ControlPitotHeat       = mustFindVar(_controlList, "PITOT_HEAT")
+	ControlParkingBrake    = mustFindVar(_controlList, "PARKING_BRAKE")
+	ControlLandingGearDown = mustFindVar(_controlList, "LANDING_GEAR_DOWN")
 )
 
 // Fuel
@@ -120,15 +139,6 @@ var (
 	EngineCarbHeat       = mustFindVar(_engineList, "CARB_HEAT")
 )
 
-func mustFindVar(list []Variable, name string) Variable {
-	for _, v := range list {
-		if v.Name == name {
-			return v
-		}
-	}
-	panic("variable not found " + name)
-}
-
 // radios
 var (
 	_comList = []Variable{
@@ -147,7 +157,8 @@ var (
 var allVariables []Variable
 
 func init() {
-	allVariables = append(allVariables, []Variable{{Name: "INVALID", ID: 0}}...)
+	allVariables = append(allVariables, []Variable{InvalidVariable}...)
+	allVariables = append(allVariables, _instrumentsList...)
 	allVariables = append(allVariables, _electricalList...)
 	allVariables = append(allVariables, _lightsList...)
 	allVariables = append(allVariables, _apList...)
@@ -164,12 +175,12 @@ func init() {
 	}
 }
 
-// FindVariable returns the variable with the given name or an empty struct if it does not exist.
+// FindVariable returns the variable with the given name or InvalidVariable if it does not exist.
 func FindVariable(name string) Variable {
 	for _, v := range allVariables {
 		if v.Name == strings.ToUpper(name) {
 			return v
 		}
 	}
-	return Variable{}
+	return InvalidVariable
 }

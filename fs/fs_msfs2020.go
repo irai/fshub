@@ -102,9 +102,9 @@ func init() {
 	fs2020Actions[LightsTaxiLights.ID] = fs2020Action{id: LightsTaxiLights, set: fs2020SetOnOff("TAXI_LIGHTS_ON", "TAXI_LIGHTS_OFF")}
 	fs2020Actions[LightsBeaconLights.ID] = fs2020Action{id: LightsBeaconLights, set: fs2020SetOnOff("BEACON_LIGHTS_ON", "BEACON_LIGHTS_OFF")}
 	fs2020Actions[LightsNavLights.ID] = fs2020Action{id: LightsNavLights, set: fs2020SetOnOff("NAV_LIGHTS_ON", "NAV_LIGHTS_OFF")}
-	fs2020Actions[LightsParkingBrake.ID] = fs2020Action{id: LightsParkingBrake, set: fs2020SetOnOff("PARKING_BRAKE_SET", "PARKING_BRAKE_SET")}
+	fs2020Actions[ControlParkingBrake.ID] = fs2020Action{id: ControlParkingBrake, set: fs2020SetOnOff("PARKING_BRAKE_SET", "PARKING_BRAKE_SET")}
 	fs2020Actions[ControlPitotHeat.ID] = fs2020Action{id: ControlPitotHeat, set: fs2020SetOnOff("PITOT_HEAT_ON", "PITOT_HEAT_OFF")}
-	fs2020Actions[LightsLandingGearDown.ID] = fs2020Action{id: LightsLandingGearDown, set: fs2020SetOnOff("GEAR_DOWN", "GEAR_UP")}
+	fs2020Actions[ControlLandingGearDown.ID] = fs2020Action{id: ControlLandingGearDown, set: fs2020SetOnOff("GEAR_DOWN", "GEAR_UP")}
 	fs2020Actions[EngineCarbHeat.ID] = fs2020Action{id: EngineCarbHeat, set: fs2020SetOnOff("ANTI_ICE_ON", "ANTI_ICE_OFF")}
 	fs2020Actions[ControlFlaps.ID] = fs2020Action{id: ControlFlaps, set: fs2020SetFlaps}
 	fs2020Actions[ControlSpoilers.ID] = fs2020Action{id: ControlSpoilers, set: fs2020Percentage("SPOILERS_SET")}

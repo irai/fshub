@@ -75,27 +75,3 @@ func (h *FSEmpty) ListenAndServe() error {
 		}
 	}
 }
-
-func (h *FSEmpty) FSCom1Com2Toggle() error {
-	return nil
-}
-
-func (h *FSEmpty) FSComRadioSwap() error {
-	return nil
-}
-
-func (h *FSEmpty) FSComRadioWholeDec() error {
-	return nil
-}
-
-func (h *FSEmpty) FSComRadioWholeInc() error {
-	return nil
-}
-
-func (h *FSEmpty) FSComRadioFractDec() error {
-	return nil
-}
-
-func (h *FSEmpty) FSComRadioFractInc() error {
-	return nil
-}
