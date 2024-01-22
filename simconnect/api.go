@@ -346,18 +346,20 @@ func (h *Handler) SetClientData(clientDataID, defineID, flags uint32, b []byte) 
 
 // SetDataOnSimObject: Used to make changes to the data properties of an object.
 // https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/Events_And_Data/SimConnect_SetDataOnSimObject.htm
-func (h *Handler) SetDataOnSimObject(defineID, objectID, flags, arrayCount uint32, b []byte) error {
-	// SimConnect_SetDataOnSimObject(
-	// 	HANDLE hSimConnect,
-	// 	SIMCONNECT_DATA_DEFINITION_ID DefineID,
-	// 	SIMCONNECT_OBJECT_ID ObjectID,
-	// 	SIMCONNECT_DATA_SET_FLAG Flags,
-	// 	uint32 ArrayCount,
-	// 	uint32 cbUnitSize,
-	// 	void * pDataSet)
-
-	return ErrNotImplemented
-
+func (h *Handler) SetDataOnSimObject(defineID, objectID, flags, arrayCount, cbUnitSize uint32, b []byte) error {
+	if arrayCount*cbUnitSize != uint32(len(b)) {
+		return ErrInvalidLen
+	}
+	msg := Message(make([]byte, 16+20+uint32(len(b))))
+	msg.setTxHeader(0x10, h.getNextPacketID())
+	binary.LittleEndian.PutUint32(msg[16:16+4], defineID)
+	binary.LittleEndian.PutUint32(msg[20:20+4], objectID)
+	binary.LittleEndian.PutUint32(msg[24:24+4], DATA_REQUEST_FLAG_DEFAULT)
+	binary.LittleEndian.PutUint32(msg[28:28+4], arrayCount)
+	binary.LittleEndian.PutUint32(msg[32:32+4], cbUnitSize)
+	copy(msg[36:], b)
+	_, err := h.write(msg)
+	return err
 }
 
 // ClearClientDataDefinition: Used to clear the definition of the specified client data.
