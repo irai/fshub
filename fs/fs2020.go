@@ -24,8 +24,9 @@ type FS2020 struct {
 	activeRadio           commRadio
 	comm1Radio            commRadio
 	comm2Radio            commRadio
-	Running               bool
-	Paused                bool
+	flightPlan            string // identify if the main menu flight plan is running
+	running               bool
+	paused                bool
 	notification          *Notification
 	coreInstrumentsVarsId uint32
 	aircraftVarsID        uint32
@@ -113,8 +114,8 @@ var aircraftVars = []*simVar{
 	{Name: "TITLE", Unit: "", DataType: simconnect.STRING256},
 }
 
-func messageToAircraftDefinition(b []byte) AircraftDefinition {
-	return AircraftDefinition{
+func (s *FS2020) messageToAircraftDefinition(b []byte) AircraftDefinition {
+	ret := AircraftDefinition{
 		NumberofEngines:     int(simconnect.ToUint32(b[0 : 0+4])),
 		EngineType:          int(simconnect.ToUint32(b[4 : 4+4])),
 		CarbHeatAvailable:   simconnect.ToUint32(b[8:8+4]) == 1,
@@ -126,6 +127,7 @@ func messageToAircraftDefinition(b []byte) AircraftDefinition {
 		VS1:                 int(simconnect.ToUint32(b[32 : 32+4])),
 		Title:               simconnect.ToString(b[36 : 36+256]),
 	}
+	return ret
 }
 
 var landingGearVars = []*simVar{
@@ -245,6 +247,7 @@ func (fs *FS2020) setupVars() error {
 	fs.aircraftVarsID = fs.simConnect.NewDefineID()
 	for _, e := range aircraftVars {
 		fs.simConnect.AddToDataDefinition(fs.aircraftVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+		// slog.Info("added core instrument var: ", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.landingGearVarsID = fs.simConnect.NewDefineID()
@@ -431,6 +434,7 @@ func (fs *FS2020) setupEvents() error {
 		{Name: "SimStop", DefineID: fs.simConnect.NewEventID()},
 		{Name: "Pause", DefineID: fs.simConnect.NewEventID()},
 		{Name: "PositionChanged", DefineID: fs.simConnect.NewEventID()},
+		{Name: "FlightLoaded", DefineID: fs.simConnect.NewEventID()},
 	}
 	for _, event := range simulationEvents {
 		fs.simEvents[event.Name] = event
@@ -513,6 +517,9 @@ func (s *FS2020) ListenAndServe() error {
 	s.requestVarsForUserAircraf(s.autopilotVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
 	s.requestVarsForUserAircraf(s.landingGearVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
 
+	flpReqID := s.simConnect.NewRequestID()
+	s.simConnect.RequestSystemState(flpReqID, "FlightLoaded")
+
 	b := make([]byte, 1024*10)
 
 	// loop forever processing messages from the server
@@ -542,9 +549,6 @@ func (s *FS2020) ListenAndServe() error {
 			excp := msg.ToRecvException()
 			slog.Error("GetNextDispatch exception", "exception", excp)
 
-		case simconnect.RECV_SYSTEM_STATE:
-			slog.Info("received system state")
-
 		case simconnect.RECV_EVENT:
 			s.processEvent(msg)
 
@@ -553,6 +557,19 @@ func (s *FS2020) ListenAndServe() error {
 
 		case simconnect.RECV_SIMOBJECT_DATA:
 			s.processData(msg)
+
+		case simconnect.RECV_SYSTEM_STATE:
+			// at the moment we only request the flight plan
+			// the first time we start
+			_, data := msg.ToRecvEvent()
+			s.flightPlan = simconnect.ToString(data)
+			slog.Info("Flight loaded", "name", s.flightPlan)
+
+		case simconnect.RECV_EVENT_FILENAME:
+			// this occurs when the flight plan changes after initial start
+			_, data := msg.ToRecvEvent()
+			s.flightPlan = simconnect.ToString(data)
+			slog.Info("Flight loaded", "name", s.flightPlan)
 
 		default:
 			slog.Error("GetNextDispatch unexpected msg", "msg", msg.Type(), "msg", msg)
@@ -593,23 +610,24 @@ func (s *FS2020) processEvent(msg simconnect.Message) error {
 	switch e.Name {
 	case "SimStart":
 		slog.Info("Flight started")
-		s.Running = true
+		s.running = true
 		s.flight.OriginLatitude = 0
 		s.flight.OriginLongitude = 0
 
 	case "SimStop":
 		slog.Info("Flight stopped")
-		s.Running = false
+		s.running = false
 
 	case "Pause":
 		if evt.Data == 1 {
 			slog.Info("Flight paused")
-			s.Paused = true
+			s.paused = true
 		} else {
 			slog.Info("Flight unpaused")
-			s.Running = true
-			s.Paused = false
+			s.running = true
+			s.paused = false
 		}
+
 	case "GEAR_SET":
 		slog.Info("gear event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
 
@@ -626,7 +644,9 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 	case s.coreInstrumentsVarsId:
 		previous := s.coreInstruments
 		s.coreInstruments = messageToCoreInstruments(data)
-		if previous != s.coreInstruments {
+
+		// ignore updates if the aircraft is not flying
+		if s.IsFlying() && previous != s.coreInstruments {
 			s.notification.notify("CORE_INSTRUMENTS")
 		}
 
@@ -646,7 +666,7 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 		}
 
 	case s.aircraftVarsID:
-		data := messageToAircraftDefinition(data) // override data
+		data := s.messageToAircraftDefinition(data) // override data
 		previous := s.aircraft
 		s.aircraft = data
 		if previous != s.aircraft {

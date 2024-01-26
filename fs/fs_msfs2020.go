@@ -2,6 +2,7 @@ package fs
 
 import (
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/irai/fshub/simconnect"
@@ -68,7 +69,12 @@ func (h *FS2020) RegisterNotification(id string, notification string, f func() e
 }
 
 func (h *FS2020) IsFlying() bool {
-	return h.Running && !h.Paused
+	// Flightsimulator automatically start a demo flight plan during the main menu screen.
+	// ignore it.
+	if h.flightPlan == "" || strings.Contains(h.flightPlan, "MainMenu.FLT") {
+		return false
+	}
+	return h.running && !h.paused
 }
 
 func (h *FS2020) FSSet(variable Variable, index uint32, value float32) error {
