@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"os"
 	"os/signal"
 	"strings"
@@ -199,9 +200,24 @@ var shutdown bool
 var fsHandler fs.FlightSimulatorInterface
 
 func main() {
-	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: programLevel}))
-	slog.SetDefault(log)
-	programLevel.Set(slog.LevelInfo)
+	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: programLevel}))
+	slog.SetDefault(logger)
+	// programLevel.Set(slog.LevelInfo)
+
+	var logLevel string
+	flag.StringVar(&logLevel, "l", "error", "set log level to error, info, debug")
+	flag.Parse()
+
+	// Convert the log level string to the appropriate slog.Level
+	switch logLevel {
+	case "debug":
+		programLevel.Set(slog.LevelDebug)
+	case "info":
+		programLevel.Set(slog.LevelInfo)
+	default:
+		programLevel.Set(slog.LevelError)
+	}
+
 	var err error
 
 	sigterm := make(chan os.Signal, 1)
