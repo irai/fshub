@@ -498,7 +498,7 @@ func (s *FS2020) requestVarsForUserAircraf(id uint32, period uint32, flags uint3
 }
 
 func (s *FS2020) transmitClientEvent(event *simEvent, value uint32) error {
-	slog.Debug("TransmitClientEvent called", "name", event.Name, "id", event.DefineID)
+	// slog.Debug("TransmitClientEvent called", "name", event.Name, "id", event.DefineID)
 	err := s.simConnect.TransmitClientEvent(uint32(simconnect.OBJECT_ID_USER), uint32(event.DefineID), value, simconnect.GROUP_PRIORITY_HIGHEST, simconnect.EVENT_FLAG_GROUPID_IS_PRIORITY)
 	if err != nil {
 		err = errors.Join(ErrSimconnect, err)
@@ -542,7 +542,7 @@ func (s *FS2020) ListenAndServe() error {
 			slog.Debug("recv_id_open from simconnect")
 
 		case simconnect.RECV_QUIT:
-			slog.Info("Flight Simulator terminated")
+			slog.Debug("Flight Simulator terminated")
 			return ErrFlightSimulatorTerminated
 
 		case simconnect.RECV_EXCEPTION:
@@ -563,13 +563,13 @@ func (s *FS2020) ListenAndServe() error {
 			// the first time we start
 			_, data := msg.ToRecvEvent()
 			s.flightPlan = simconnect.ToString(data)
-			slog.Info("Flight loaded", "name", s.flightPlan)
+			slog.Debug("Flight loaded", "name", s.flightPlan)
 
 		case simconnect.RECV_EVENT_FILENAME:
 			// this occurs when the flight plan changes after initial start
 			_, data := msg.ToRecvEvent()
 			s.flightPlan = simconnect.ToString(data)
-			slog.Info("Flight loaded", "name", s.flightPlan)
+			slog.Debug("Flight loaded", "name", s.flightPlan)
 
 		default:
 			slog.Error("GetNextDispatch unexpected msg", "msg", msg.Type(), "msg", msg)
@@ -609,21 +609,21 @@ func (s *FS2020) processEvent(msg simconnect.Message) error {
 	}
 	switch e.Name {
 	case "SimStart":
-		slog.Info("Flight started")
+		slog.Debug("Flight started")
 		s.running = true
 		s.flight.OriginLatitude = 0
 		s.flight.OriginLongitude = 0
 
 	case "SimStop":
-		slog.Info("Flight stopped")
+		slog.Debug("Flight stopped")
 		s.running = false
 
 	case "Pause":
 		if evt.Data == 1 {
-			slog.Info("Flight paused")
+			slog.Debug("Flight paused")
 			s.paused = true
 		} else {
-			slog.Info("Flight unpaused")
+			slog.Debug("Flight unpaused")
 			s.running = true
 			s.paused = false
 		}
@@ -661,7 +661,7 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 		previous := s.aircraftAutopilot
 		s.aircraftAutopilot = messageToAutopilot(data)
 		if previous != s.aircraftAutopilot {
-			slog.Info("updated autopilot", "autopilot", s.aircraftAutopilot)
+			slog.Debug("updated autopilot", "autopilot", s.aircraftAutopilot)
 			s.notification.notify("AUTOPILOT")
 		}
 
@@ -670,7 +670,7 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 		previous := s.aircraft
 		s.aircraft = data
 		if previous != s.aircraft {
-			slog.Info("updated aircraft", "aircraft", s.aircraft)
+			slog.Debug("updated aircraft", "aircraft", s.aircraft)
 			s.notification.notify("AIRCRAFT")
 		}
 

@@ -59,7 +59,6 @@ func (h *PanelCtxt) AcceptSerial() (*Panel, error) {
 				h.serialPortInUse[p.Name] = port{name: p.Name, retry: time.Now().Add(time.Second * 30), panel: nil}
 				continue
 			}
-			slog.Debug("identifying serial port", slog.String("port", p.Name))
 			panel, err := h.identify(comm)
 			if err != nil {
 				slog.Error("fail to get panel identifier", "port", p.Name, "error", err)

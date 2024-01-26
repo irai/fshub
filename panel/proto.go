@@ -26,13 +26,13 @@ func (pnl *Panel) ToMsgCoreInstruments(c fs.CoreInstruments) []string {
 
 func (pnl *Panel) ToMsgLandingGear(lg fs.LandingGear) []string {
 	if lg.Nose == 0 && lg.Left == 0 && lg.Right == 0 {
-		slog.Info("landing gear is up")
+		slog.Debug("landing gear is up")
 		return []string{"notification", "LANDING_GEAR", "up", "up", "up"}
 	} else if lg.Left == 1 && lg.Right == 1 { // don't check nose wheel in case it is tail wheel
-		slog.Info("landing gear is down")
+		slog.Debug("landing gear is down")
 		return []string{"notification", "LANDING_GEAR", "down", "down", "down"}
 	}
-	slog.Info("landing gear is unknown")
+	slog.Error("landing gear is unknown")
 	return []string{"notification", "LANDING_GEAR", "unknown", "unknown", "unknown"}
 }
 

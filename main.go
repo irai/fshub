@@ -16,6 +16,12 @@ import (
 	"github.com/irai/fshub/panel"
 )
 
+var (
+	version     = "0.9.0"
+	date        = "Jan 2024"
+	downloadURL = "https://github.com/irai/fshub-bin"
+)
+
 func broadcastPlanePos() {
 	var lastPos fs.CoreInstruments
 	h, err := fs.NewXplane12Client() // emulate xplane
@@ -61,7 +67,7 @@ func handleCoreInstrumentsNotification(pnl *panel.Panel) func() error {
 
 func handleLandingGearNotification(pnl *panel.Panel) func() error {
 	return func() error {
-		slog.Info("landing gear notification")
+		slog.Debug("landing gear notification")
 		lg := fsHandler.GetLandingGear()
 		msg := pnl.ToMsgLandingGear(lg)
 		if err := pnl.WriteMsg(msg); err != nil {
@@ -202,13 +208,9 @@ var fsHandler fs.FlightSimulatorInterface
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: programLevel}))
 	slog.SetDefault(logger)
-	// programLevel.Set(slog.LevelInfo)
-
 	var logLevel string
-	flag.StringVar(&logLevel, "l", "error", "set log level to error, info, debug")
+	flag.StringVar(&logLevel, "l", "info", "set log level to error, info, debug")
 	flag.Parse()
-
-	// Convert the log level string to the appropriate slog.Level
 	switch logLevel {
 	case "debug":
 		programLevel.Set(slog.LevelDebug)
@@ -224,6 +226,7 @@ func main() {
 	defer close(sigterm)
 	signal.Notify(sigterm, os.Interrupt, syscall.SIGTERM)
 
+	slog.Info("fshub: flight simulator hub", "version", version, "date", date, "url", downloadURL)
 	for {
 		// slog.Info("starting fshub")
 		wakeup := make(chan bool, 1)

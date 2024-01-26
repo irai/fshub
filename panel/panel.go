@@ -63,7 +63,6 @@ func (panel *Panel) ReadMsg() (fields []string, err error) {
 	// TODO: move this to SerialTransport
 	if _, ok := panel.Comm.(*SerialTransport); ok {
 		if len(fields) <= 2 { // must have id and checksum
-			slog.Debug("usb msg", "msg", string(msg[:n]))
 			return nil, fmt.Errorf("invalid msg [%s]: %w", string(msg[:n]), ErrMsgInvalid)
 		}
 		cs1, _ := strconv.Atoi(fields[len(fields)-1]) // checksum
