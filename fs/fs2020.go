@@ -111,21 +111,23 @@ var aircraftVars = []*simVar{
 	{Name: "FLAPS NUM HANDLE POSITIONS", Unit: "", DataType: simconnect.INT32},
 	{Name: "DESIGN SPEED VS0", Unit: "number", DataType: simconnect.INT32},
 	{Name: "DESIGN SPEED VS1", Unit: "number", DataType: simconnect.INT32},
+	{Name: "TRANSPONDER AVAILABLE", Unit: "bool", DataType: simconnect.INT32},
 	{Name: "TITLE", Unit: "", DataType: simconnect.STRING256},
 }
 
 func (s *FS2020) messageToAircraftDefinition(b []byte) AircraftDefinition {
 	ret := AircraftDefinition{
-		NumberofEngines:     int(simconnect.ToUint32(b[0 : 0+4])),
-		EngineType:          int(simconnect.ToUint32(b[4 : 4+4])),
-		CarbHeatAvailable:   simconnect.ToUint32(b[8:8+4]) == 1,
-		NewFuelSystem:       simconnect.ToUint32(b[12:12+4]) == 1,
-		AutopilotAvailable:  simconnect.ToUint32(b[16:16+4]) == 1,
-		SpoilerAvailable:    simconnect.ToUint32(b[20:20+4]) == 1,
-		NumberFlapPositions: int(simconnect.ToUint32(b[24 : 24+4])),
-		VS0:                 int(simconnect.ToUint32(b[28 : 28+4])),
-		VS1:                 int(simconnect.ToUint32(b[32 : 32+4])),
-		Title:               simconnect.ToString(b[36 : 36+256]),
+		NumberofEngines:      int(simconnect.ToUint32(b[0 : 0+4])),
+		EngineType:           int(simconnect.ToUint32(b[4 : 4+4])),
+		CarbHeatAvailable:    simconnect.ToUint32(b[8:8+4]) == 1,
+		NewFuelSystem:        simconnect.ToUint32(b[12:12+4]) == 1,
+		AutopilotAvailable:   simconnect.ToUint32(b[16:16+4]) == 1,
+		SpoilerAvailable:     simconnect.ToUint32(b[20:20+4]) == 1,
+		NumberFlapPositions:  int(simconnect.ToUint32(b[24 : 24+4])),
+		VS0:                  int(simconnect.ToUint32(b[28 : 28+4])),
+		VS1:                  int(simconnect.ToUint32(b[32 : 32+4])),
+		TransponderAvailable: simconnect.ToUint32(b[36:36+4]) == 1,
+		Title:                simconnect.ToString(b[40 : 40+256]),
 	}
 	return ret
 }
@@ -222,6 +224,8 @@ var radioVars = []*simVar{
 	{Name: "COM STANDBY FREQUENCY:1", Unit: "Frequency BCD16", DataType: simconnect.INT32},
 	{Name: "COM ACTIVE FREQUENCY:2", Unit: "Frequency BCD16", DataType: simconnect.INT32},
 	{Name: "COM STANDBY FREQUENCY:2", Unit: "Frequency BCD16", DataType: simconnect.INT32},
+	{Name: "TRANSPONDER CODE:1", Unit: "BCO16", DataType: simconnect.INT32},   // use BCO16 instead of BCD16 which is wrongly documented
+	{Name: "TRANSPONDER STATE:1", Unit: "number", DataType: simconnect.INT32}, // 0 = off, 1 = standby, 2 = test, 3 = on, 4 = altitude, 5 = ground
 	// {Name: "COM ACTIVE FREQ IDENT:1", Unit: "string", DataType: simconnect.STRING256},
 	// {Name: "COM ACTIVE FREQ TYPE:1", Unit: "string", DataType: simconnect.STRING256},
 	// {Name: "COM STANDBY FREQ IDENT:1", Unit: "string", DataType: simconnect.STRING256},
@@ -231,10 +235,12 @@ var radioVars = []*simVar{
 func messageToRadio(b []byte) (r Radio) {
 	return Radio{
 		// ActiveCom:
-		Com1ActiveFreq:  simconnect.Bcd16ToString(b[0 : 0+4]),
-		Com1StandbyFreq: simconnect.Bcd16ToString(b[4 : 4+4]),
-		Com2ActiveFreq:  simconnect.Bcd16ToString(b[8 : 8+4]),
-		Com2StandbyFreq: simconnect.Bcd16ToString(b[12 : 12+4]),
+		Com1ActiveFreq:   simconnect.Bcd16ToRadioString(b[0 : 0+4]),
+		Com1StandbyFreq:  simconnect.Bcd16ToRadioString(b[4 : 4+4]),
+		Com2ActiveFreq:   simconnect.Bcd16ToRadioString(b[8 : 8+4]),
+		Com2StandbyFreq:  simconnect.Bcd16ToRadioString(b[12 : 12+4]),
+		Transponder:      simconnect.Bcd16ToString(b[16 : 16+4]),
+		TransponderState: simconnect.ToUint32(b[20 : 20+4]),
 	}
 }
 
@@ -403,14 +409,22 @@ func (fs *FS2020) setupEvents() error {
 		{Name: "COM2_RADIO_WHOLE_DEC", DefineID: fs.simConnect.NewEventID()},
 		{Name: "COM2_RADIO_WHOLE_INC", DefineID: fs.simConnect.NewEventID()},
 		{Name: "COM2_RADIO_SWAP", DefineID: fs.simConnect.NewEventID()},
+		{Name: "XPNDR_1_DEC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "XPNDR_1_INC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "XPNDR_10_DEC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "XPNDR_10_INC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "XPNDR_100_DEC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "XPNDR_100_INC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "XPNDR_1000_DEC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "XPNDR_1000_INC", DefineID: fs.simConnect.NewEventID()},
 	}
 	fs.radioGroupID = fs.simConnect.NewDefineID()
 	for _, e := range radioEvents {
 		fs.simEvents[e.Name] = e
 		fs.simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
-		fs.simConnect.AddClientEventToNotificationGroup(fs.radioGroupID, e.DefineID, false)
+		// fs.simConnect.AddClientEventToNotificationGroup(fs.radioGroupID, e.DefineID, false)
 	}
-	fs.simConnect.SetNotificationGroupPriority(fs.radioGroupID, simconnect.GROUP_PRIORITY_HIGHEST)
+	// fs.simConnect.SetNotificationGroupPriority(fs.radioGroupID, simconnect.GROUP_PRIORITY_HIGHEST)
 
 	fuelEvents := []*simEvent{
 		{Name: "FUEL_SELECTOR_ALL", DefineID: fs.simConnect.NewEventID()},

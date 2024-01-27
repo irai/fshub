@@ -73,6 +73,8 @@ func (pnl *Panel) ToMsgRadio(ap fs.Radio) []string {
 		ap.Com2ActiveFreq,
 		ap.Com2StandbyFreq,
 		ap.Name,
+		ap.Transponder,
+		strconv.Itoa(int(ap.TransponderState)),
 	}
 	return msg
 }

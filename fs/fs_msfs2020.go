@@ -118,9 +118,9 @@ func init() {
 	fs2020Actions[AutopilotNavHold.ID] = fs2020Action{id: AutopilotNavHold, set: fs2020SetOnOff("AP_NAV1_HOLD", "AP_NAV1_HOLD")}
 	fs2020Actions[AutopilotFlightDir.ID] = fs2020Action{id: AutopilotFlightDir, set: fs2020SetOnOff("TOGGLE_FLIGHT_DIRECTOR", "TOGGLE_FLIGHT_DIRECTOR")}
 	fs2020Actions[AutopilotApproachHold.ID] = fs2020Action{id: AutopilotApproachHold, set: fs2020SetOnOff("AP_APR_HOLD", "AP_APR_HOLD")}
+	fs2020Actions[AutopilotFLC.ID] = fs2020Action{id: AutopilotFlightDir, set: fs2020SetOnOff("FLIGHT_LEVEL_CHANGE", "FLIGHT_LEVEL_CHANGE")}
 	fs2020Actions[AutopilotVerticalSpeed.ID] = fs2020Action{id: AutopilotVerticalSpeed, inc: fs2020Inc("AP_VS_VAR_INC", "AP_VS_VAR_DEC")}
 	fs2020Actions[AutopilotAltitude.ID] = fs2020Action{id: AutopilotAltitude, inc: fs2020Inc("AP_ALT_VAR_INC", "AP_ALT_VAR_DEC")}
-	fs2020Actions[AutopilotFLC.ID] = fs2020Action{id: AutopilotFlightDir, set: fs2020SetOnOff("FLIGHT_LEVEL_CHANGE", "FLIGHT_LEVEL_CHANGE")}
 
 	// controls
 	fs2020Actions[ControlFlaps.ID] = fs2020Action{id: ControlFlaps, set: fs2020SetFlaps}
@@ -147,6 +147,10 @@ func init() {
 	fs2020Actions[ComRadioStandbySwap.ID] = fs2020Action{id: ComRadioStandbySwap, set: fs2020ComRadioSwap}
 	fs2020Actions[ComRadioFreqWhole.ID] = fs2020Action{id: ComRadioFreqWhole, inc: fs2020IncNComRadioWhole}
 	fs2020Actions[ComRadioFreqFract.ID] = fs2020Action{id: ComRadioFreqFract, inc: fs2020IncNComRadioFract}
+	fs2020Actions[TransponderDigit1.ID] = fs2020Action{id: TransponderDigit1, inc: fs2020Inc("XPNDR_1_INC", "XPNDR_1_DEC")}
+	fs2020Actions[TransponderDigit2.ID] = fs2020Action{id: TransponderDigit2, inc: fs2020Inc("XPNDR_10_INC", "XPNDR_10_DEC")}
+	fs2020Actions[TransponderDigit3.ID] = fs2020Action{id: TransponderDigit3, inc: fs2020Inc("XPNDR_100_INC", "XPNDR_100_DEC")}
+	fs2020Actions[TransponderDigit4.ID] = fs2020Action{id: TransponderDigit4, inc: fs2020Inc("XPNDR_1000_INC", "XPNDR_1000_DEC")}
 
 	// to be safe populate all empty actions with a default
 	for i := range fs2020Actions {

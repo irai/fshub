@@ -42,14 +42,24 @@ func ToUint32(b []byte) uint32 {
 	return binary.LittleEndian.Uint32(b[:])
 }
 
-// Bcd16ToString converts a simconnect [2]byte bcd16 encoded value to a string
-func Bcd16ToString(bcd16 []byte) string {
+// Bcd16ToRadioString converts a simconnect [2]byte bcd16 encoded value to a string
+func Bcd16ToRadioString(bcd16 []byte) string {
 	r := "1" +
 		strconv.Itoa(int(bcd16[1]>>4)) +
 		strconv.Itoa(int(bcd16[1]&0xf)) +
 		"." +
 		strconv.Itoa(int(bcd16[0]>>4)) +
 		strconv.Itoa(int(bcd16[0]&0xf))
+	return r
+}
+
+// Bcd16ToRadioString converts a simconnect [2]byte bcd16 encoded value to a string
+func Bcd16ToString(bcd16 []byte) string {
+	r :=
+		strconv.Itoa(int(bcd16[1]>>4)) +
+			strconv.Itoa(int(bcd16[1]&0xf)) +
+			strconv.Itoa(int(bcd16[0]>>4)) +
+			strconv.Itoa(int(bcd16[0]&0xf))
 	return r
 }
 

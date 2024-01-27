@@ -148,12 +148,30 @@ var (
 		{Name: "COM_RADIO_STANDBY_SWAP", ID: id()},
 		{Name: "COM_RADIO_FREQ_WHOLE", ID: id()},
 		{Name: "COM_RADIO_FREQ_FRACT", ID: id()},
+		{Name: "TRANSPONDER_DIGIT_1", ID: id()},
+		{Name: "TRANSPONDER_DIGIT_2", ID: id()},
+		{Name: "TRANSPONDER_DIGIT_3", ID: id()},
+		{Name: "TRANSPONDER_DIGIT_4", ID: id()},
+		{Name: "TRANSPONDER_STATE", ID: id()},
 	}
 
 	ComRadioActiveToggle = mustFindVar(_comList, "COM_RADIO_ACTIVE_TOGGLE")
 	ComRadioStandbySwap  = mustFindVar(_comList, "COM_RADIO_STANDBY_SWAP")
 	ComRadioFreqWhole    = mustFindVar(_comList, "COM_RADIO_FREQ_WHOLE")
 	ComRadioFreqFract    = mustFindVar(_comList, "COM_RADIO_FREQ_FRACT")
+	TransponderDigit1    = mustFindVar(_comList, "TRANSPONDER_DIGIT_1")
+	TransponderDigit2    = mustFindVar(_comList, "TRANSPONDER_DIGIT_2")
+	TransponderDigit3    = mustFindVar(_comList, "TRANSPONDER_DIGIT_3")
+	TransponderDigit4    = mustFindVar(_comList, "TRANSPONDER_DIGIT_4")
+	TransponderState     = mustFindVar(_comList, "TRANSPONDER_STATE")
+
+	TransponderStateValidation = map[int]string{
+		0: "OFF",
+		1: "STBY",
+		2: "ON",
+		3: "TEST",
+		4: "ALT",
+	}
 )
 
 var allVariables []Variable

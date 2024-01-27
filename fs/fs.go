@@ -25,16 +25,17 @@ type FlightSimulatorInterface interface {
 }
 
 type AircraftDefinition struct {
-	Title               string
-	EngineType          int
-	NumberofEngines     int
-	CarbHeatAvailable   bool
-	NewFuelSystem       bool
-	AutopilotAvailable  bool
-	SpoilerAvailable    bool
-	NumberFlapPositions int
-	VS0                 int
-	VS1                 int
+	Title                string
+	EngineType           int
+	NumberofEngines      int
+	CarbHeatAvailable    bool
+	NewFuelSystem        bool
+	AutopilotAvailable   bool
+	SpoilerAvailable     bool
+	TransponderAvailable bool
+	NumberFlapPositions  int
+	VS0                  int
+	VS1                  int
 }
 
 type CoreInstruments struct {
@@ -84,9 +85,11 @@ type Flight struct {
 }
 
 type Radio struct {
-	Name            string
-	Com1ActiveFreq  string
-	Com1StandbyFreq string
-	Com2ActiveFreq  string
-	Com2StandbyFreq string
+	Name             string
+	Com1ActiveFreq   string
+	Com1StandbyFreq  string
+	Com2ActiveFreq   string
+	Com2StandbyFreq  string
+	Transponder      string
+	TransponderState uint32
 }
