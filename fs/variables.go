@@ -71,6 +71,7 @@ var (
 		{Name: "AP_NAV_HOLD", ID: id()},
 		{Name: "AP_FLIGHT_DIR_HOLD", ID: id()},
 		{Name: "AP_APPROACH_HOLD", ID: id()},
+		{Name: "AP_FLC_HOLD", ID: id()},
 		{Name: "AP_VERTICAL_SPEED", ID: id()},
 		{Name: "AP_ALTITUDE", ID: id()},
 	}
@@ -82,6 +83,7 @@ var (
 	AutopilotNavHold           = mustFindVar(_apList, "AP_NAV_HOLD")
 	AutopilotFlightDir         = mustFindVar(_apList, "AP_FLIGHT_DIR_HOLD")
 	AutopilotApproachHold      = mustFindVar(_apList, "AP_APPROACH_HOLD")
+	AutopilotFLC               = mustFindVar(_apList, "AP_FLC_HOLD")
 	AutopilotVerticalSpeed     = mustFindVar(_apList, "AP_VERTICAL_SPEED")
 	AutopilotAltitude          = mustFindVar(_apList, "AP_ALTITUDE")
 )

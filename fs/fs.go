@@ -72,6 +72,7 @@ type Autopilot struct {
 	HeadingHold      bool
 	VsHold           bool
 	NavHold          bool
+	FLC              bool   // flight level change
 	HeadingLock      uint32 // same as heading bug
 	AltitudeLock     uint32
 	VerticalHoldLock int32

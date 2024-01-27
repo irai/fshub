@@ -120,6 +120,7 @@ func init() {
 	fs2020Actions[AutopilotApproachHold.ID] = fs2020Action{id: AutopilotApproachHold, set: fs2020SetOnOff("AP_APR_HOLD", "AP_APR_HOLD")}
 	fs2020Actions[AutopilotVerticalSpeed.ID] = fs2020Action{id: AutopilotVerticalSpeed, inc: fs2020Inc("AP_VS_VAR_INC", "AP_VS_VAR_DEC")}
 	fs2020Actions[AutopilotAltitude.ID] = fs2020Action{id: AutopilotAltitude, inc: fs2020Inc("AP_ALT_VAR_INC", "AP_ALT_VAR_DEC")}
+	fs2020Actions[AutopilotFLC.ID] = fs2020Action{id: AutopilotFlightDir, set: fs2020SetOnOff("FLIGHT_LEVEL_CHANGE", "FLIGHT_LEVEL_CHANGE")}
 
 	// controls
 	fs2020Actions[ControlFlaps.ID] = fs2020Action{id: ControlFlaps, set: fs2020SetFlaps}

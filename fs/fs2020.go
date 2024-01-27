@@ -183,6 +183,7 @@ var autopilotVars = []*simVar{
 	{Name: "AUTOPILOT HEADING LOCK DIR", Unit: "degrees", DataType: simconnect.INT32}, // same as heading bug
 	{Name: "AUTOPILOT ALTITUDE LOCK VAR", Unit: "feet", DataType: simconnect.INT32},
 	{Name: "AUTOPILOT VERTICAL HOLD VAR", Unit: "feet/minute", DataType: simconnect.INT32},
+	{Name: "AUTOPILOT FLIGHT LEVEL CHANGE", Unit: "bool", DataType: simconnect.INT32},
 }
 
 func messageToAutopilot(b []byte) Autopilot {
@@ -197,6 +198,7 @@ func messageToAutopilot(b []byte) Autopilot {
 		HeadingLock:      simconnect.ToUint32(b[28:32]),
 		AltitudeLock:     simconnect.ToUint32(b[32:36]),
 		VerticalHoldLock: int32(simconnect.ToUint32(b[36:40])), // fs2020 is sending this in hundreds
+		FLC:              simconnect.ToUint32(b[40:44]) == 1,
 	}
 }
 
@@ -378,6 +380,7 @@ func (fs *FS2020) setupEvents() error {
 		{Name: "AP_APR_HOLD", DefineID: fs.simConnect.NewEventID()},  // toggle
 		{Name: "AP_ALT_VAR_DEC", DefineID: fs.simConnect.NewEventID()},
 		{Name: "AP_ALT_VAR_INC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "FLIGHT_LEVEL_CHANGE", DefineID: fs.simConnect.NewEventID()}, // toggle
 	}
 	fs.autopilotGroupID = fs.simConnect.NewDefineID()
 	for _, e := range apEvents {
