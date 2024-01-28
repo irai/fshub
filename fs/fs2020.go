@@ -148,7 +148,7 @@ func messageToLandingGear(b []byte) LandingGear {
 
 var coreInstrumentsVars = []*simVar{
 	{Name: "AIRSPEED INDICATED", Unit: Settings.AirspeedUnit, DataType: simconnect.FLOAT64, epsilon: 1.00},  // notify changes greather than 1.0 knot
-	{Name: "INDICATED ALTITUDE", Unit: Settings.AirspeedUnit, DataType: simconnect.FLOAT64, epsilon: 1.00},  // notify changes greather than 1.0 knot
+	{Name: "INDICATED ALTITUDE", Unit: Settings.AltitudeUnit, DataType: simconnect.FLOAT64, epsilon: 1.00},  // notify changes greather than 1.0 knot
 	{Name: "ATTITUDE INDICATOR PITCH DEGREES", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.3}, // notify changes greather than 0.3 degrees
 	{Name: "PLANE HEADING DEGREES MAGNETIC", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 1},     // notify changes greather than 1 degree
 	{Name: "VERTICAL SPEED", Unit: Settings.VerticalSpeedUnit, DataType: simconnect.FLOAT64, epsilon: 10},   // notify changes greather than 10 feet/minute
