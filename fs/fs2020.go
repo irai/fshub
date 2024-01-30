@@ -115,7 +115,7 @@ var aircraftVars = []*simVar{
 	{Name: "TITLE", Unit: "", DataType: simconnect.STRING256},
 }
 
-func (s *FS2020) messageToAircraftDefinition(b []byte) AircraftDefinition {
+func (s *FS2020) varsToAircraftDefinition(b []byte) AircraftDefinition {
 	ret := AircraftDefinition{
 		NumberofEngines:      int(simconnect.ToUint32(b[0 : 0+4])),
 		EngineType:           int(simconnect.ToUint32(b[4 : 4+4])),
@@ -138,7 +138,7 @@ var landingGearVars = []*simVar{
 	{Name: "GEAR POSITION:2", Unit: "number", DataType: simconnect.INT32}, // Right gear : 2
 }
 
-func messageToLandingGear(b []byte) LandingGear {
+func (s *FS2020) varsToLandingGear(b []byte) LandingGear {
 	return LandingGear{
 		Left:  int(simconnect.ToUint32(b[0:4])),
 		Right: int(simconnect.ToUint32(b[4:8])),
@@ -159,7 +159,7 @@ var coreInstrumentsVars = []*simVar{
 	{Name: "TURN INDICATOR RATE", Unit: "Radians per second", DataType: simconnect.FLOAT64, epsilon: 1},     //nofity changes greather than 1 radian/second
 }
 
-func messageToCoreInstruments(b []byte) CoreInstruments {
+func (s *FS2020) varsToCoreInstruments(b []byte) CoreInstruments {
 	return CoreInstruments{
 		IAS:               simconnect.ToFloat64(b[0 : 0+8]),
 		IndicatedAltitute: simconnect.ToFloat64(b[8 : 8+8]),
@@ -188,7 +188,7 @@ var autopilotVars = []*simVar{
 	{Name: "AUTOPILOT FLIGHT LEVEL CHANGE", Unit: "bool", DataType: simconnect.INT32},
 }
 
-func messageToAutopilot(b []byte) Autopilot {
+func (s *FS2020) varsToAutopilot(b []byte) Autopilot {
 	return Autopilot{
 		Master:           simconnect.ToUint32(b[0:4]) == 1,
 		AirspeedHold:     simconnect.ToUint32(b[4:8]) == 1,
@@ -211,7 +211,7 @@ var engine1Vars = []*simVar{
 	{Name: "GENERAL ENG RPM:1", Unit: "rpm", DataType: simconnect.INT32},
 }
 
-func messageToEngine(b []byte) (e Engine) {
+func (s *FS2020) varsToEngine(b []byte) (e Engine) {
 	e.FuelPump = simconnect.ToUint32(b[0:4]) == 1
 	e.AntiIce = simconnect.ToUint32(b[4:4+4]) == 1
 	e.FuelValve = simconnect.ToUint32(b[8:8+4]) == 1
@@ -232,7 +232,7 @@ var radioVars = []*simVar{
 	// {Name: "COM STANDBY FREQ TYPE:1", Unit: "string", DataType: simconnect.STRING256},
 }
 
-func messageToRadio(b []byte) (r Radio) {
+func (s *FS2020) varsToRadio(b []byte) (r Radio) {
 	return Radio{
 		// ActiveCom:
 		Com1ActiveFreq:   simconnect.Bcd16ToRadioString(b[0 : 0+4]),
@@ -660,7 +660,7 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 	switch obj.DefineID {
 	case s.coreInstrumentsVarsId:
 		previous := s.coreInstruments
-		s.coreInstruments = messageToCoreInstruments(data)
+		s.coreInstruments = s.varsToCoreInstruments(data)
 
 		// ignore updates if the aircraft is not flying
 		if s.IsFlying() && previous != s.coreInstruments {
@@ -669,21 +669,21 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 
 	case s.engine1VarsID:
 		previous := s.aircraftEngine1
-		s.aircraftEngine1 = messageToEngine(data)
+		s.aircraftEngine1 = s.varsToEngine(data)
 		if previous != s.aircraftEngine1 {
 			s.notification.notify("ENGINE1")
 		}
 
 	case s.autopilotVarsID:
 		previous := s.aircraftAutopilot
-		s.aircraftAutopilot = messageToAutopilot(data)
+		s.aircraftAutopilot = s.varsToAutopilot(data)
 		if previous != s.aircraftAutopilot {
 			slog.Debug("updated autopilot", "autopilot", s.aircraftAutopilot)
 			s.notification.notify("AUTOPILOT")
 		}
 
 	case s.aircraftVarsID:
-		data := s.messageToAircraftDefinition(data) // override data
+		data := s.varsToAircraftDefinition(data) // override data
 		previous := s.aircraft
 		s.aircraft = data
 		if previous != s.aircraft {
@@ -693,7 +693,7 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 
 	case s.landingGearVarsID:
 		previous := s.aircraftLandingGear
-		s.aircraftLandingGear = messageToLandingGear(data)
+		s.aircraftLandingGear = s.varsToLandingGear(data)
 		if previous != s.aircraftLandingGear {
 			slog.Debug("updated landing gear", "landinggear", s.aircraftLandingGear)
 			s.notification.notify("LANDING_GEAR")
@@ -701,7 +701,7 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 
 	case s.radioVarsID:
 		previous := s.aircraftRadio
-		s.aircraftRadio = messageToRadio(data)
+		s.aircraftRadio = s.varsToRadio(data)
 		s.aircraftRadio.Name = s.activeRadio.Name
 		if previous != s.aircraftRadio {
 			slog.Debug("updated radio", "radio", s.aircraftRadio)
