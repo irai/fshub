@@ -43,8 +43,8 @@ func (h *FSEmpty) GetLandingGear() LandingGear {
 	return LandingGear{}
 }
 
-func (h *FSEmpty) GetEngine(number int) Engine {
-	return Engine{}
+func (h *FSEmpty) GetEngines() []Engine {
+	return []Engine{}
 }
 
 func (h *FSEmpty) GetAutopilot() Autopilot {

@@ -15,7 +15,7 @@ type FlightSimulatorInterface interface {
 	GetFlight() Flight
 	GetLandingGear() LandingGear
 	GetRadio() Radio
-	GetEngine(int) Engine
+	GetEngines() []Engine
 	GetAutopilot() Autopilot
 	RegisterNotification(id string, notification string, f func() error) error
 	IsFlying() bool

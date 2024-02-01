@@ -33,27 +33,21 @@ type FS2020 struct {
 	landingGearVarsID     uint32
 	autopilotVarsID       uint32
 	radioVarsID           uint32
-	engine1VarsID         uint32
-	// engine2VarsID         uint32
-	// engine3VarsID         uint32
-	// engine4VarsID         uint32
-	engineGroupID        uint32 // engine event group id
-	lightsGroupID        uint32 // lights event group id
-	autopilotGroupID     uint32 // ap event group id
-	radioGroupID         uint32 // radio event group id
-	fuelGroupID          uint32 // fuel event group id
-	flightControlGroupID uint32 // flight control event group id
-	miscGroupID          uint32 // misc event group id
-	aircraft             AircraftDefinition
-	coreInstruments      CoreInstruments
-	flight               Flight
-	aircraftLandingGear  LandingGear
-	aircraftAutopilot    Autopilot
-	aircraftEngine1      Engine
-	// aircraftEngine2       Engine
-	// aircraftEngine3       Engine
-	// aircraftEngine4       Engine
-	aircraftRadio Radio
+	engineVarsID          uint32
+	engineGroupID         uint32 // engine event group id
+	lightsGroupID         uint32 // lights event group id
+	autopilotGroupID      uint32 // ap event group id
+	radioGroupID          uint32 // radio event group id
+	fuelGroupID           uint32 // fuel event group id
+	flightControlGroupID  uint32 // flight control event group id
+	miscGroupID           uint32 // misc event group id
+	aircraft              AircraftDefinition
+	coreInstruments       CoreInstruments
+	flight                Flight
+	aircraftLandingGear   LandingGear
+	aircraftAutopilot     Autopilot
+	aircraftEngines       [4]Engine
+	aircraftRadio         Radio
 }
 
 type commRadio struct {
@@ -204,18 +198,36 @@ func (s *FS2020) varsToAutopilot(b []byte) Autopilot {
 	}
 }
 
-var engine1Vars = []*simVar{
+var engineVars = []*simVar{
 	{Name: "GENERAL ENG FUEL PUMP ON:1", Unit: "bool", DataType: simconnect.INT32},
 	{Name: "GENERAL ENG ANTI ICE POSITION:1", Unit: "bool", DataType: simconnect.INT32},
 	{Name: "GENERAL ENG FUEL VALVE:1", Unit: "bool", DataType: simconnect.INT32},
 	{Name: "GENERAL ENG RPM:1", Unit: "rpm", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG FUEL PUMP ON:2", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG ANTI ICE POSITION:2", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG FUEL VALVE:2", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG RPM:2", Unit: "rpm", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG FUEL PUMP ON:3", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG ANTI ICE POSITION:3", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG FUEL VALVE:3", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG RPM:3", Unit: "rpm", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG FUEL PUMP ON:4", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG ANTI ICE POSITION:4", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG FUEL VALVE:4", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG RPM:4", Unit: "rpm", DataType: simconnect.INT32},
 }
 
-func (s *FS2020) varsToEngine(b []byte) (e Engine) {
-	e.FuelPump = simconnect.ToUint32(b[0:4]) == 1
-	e.AntiIce = simconnect.ToUint32(b[4:4+4]) == 1
-	e.FuelValve = simconnect.ToUint32(b[8:8+4]) == 1
-	e.RPM = simconnect.ToUint32(b[12 : 12+4])
+func (s *FS2020) varsToEngines(b []byte) (e [4]Engine) {
+	for i := 0; i < 4; i++ {
+		e[i].FuelPump = simconnect.ToUint32(b[i*16:i*16+4]) == 1
+		e[i].AntiIce = simconnect.ToUint32(b[i*16+4:i*16+8]) == 1
+		e[i].FuelValve = simconnect.ToUint32(b[i*16+8:i*16+12]) == 1
+		e[i].RPM = simconnect.ToUint32(b[i*16+12 : i*16+16])
+	}
+	// e[0].FuelPump = simconnect.ToUint32(b[0:4]) == 1
+	// e[0].AntiIce = simconnect.ToUint32(b[4:4+4]) == 1
+	// e[0].FuelValve = simconnect.ToUint32(b[8:8+4]) == 1
+	// e[0].RPM = simconnect.ToUint32(b[12 : 12+4])
 	return e
 }
 
@@ -268,9 +280,9 @@ func (fs *FS2020) setupVars() error {
 		fs.simConnect.AddToDataDefinition(fs.autopilotVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
 	}
 
-	fs.engine1VarsID = fs.simConnect.NewDefineID()
-	for _, e := range engine1Vars {
-		fs.simConnect.AddToDataDefinition(fs.engine1VarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+	fs.engineVarsID = fs.simConnect.NewDefineID()
+	for _, e := range engineVars {
+		fs.simConnect.AddToDataDefinition(fs.engineVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
 	}
 
 	fs.radioVarsID = fs.simConnect.NewDefineID()
@@ -529,7 +541,7 @@ func (s *FS2020) ListenAndServe() error {
 
 	s.requestVarsForUserAircraf(s.aircraftVarsID, simconnect.SIMOBJECT_PERIOD_SECOND, simconnect.DATA_REQUEST_FLAG_CHANGED, 0)
 	s.requestVarsForUserAircraf(s.coreInstrumentsVarsId, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 4)
-	s.requestVarsForUserAircraf(s.engine1VarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 4)
+	s.requestVarsForUserAircraf(s.engineVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 4)
 	s.requestVarsForUserAircraf(s.radioVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
 	s.requestVarsForUserAircraf(s.autopilotVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
 	s.requestVarsForUserAircraf(s.landingGearVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
@@ -667,11 +679,11 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 			s.notification.notify("CORE_INSTRUMENTS")
 		}
 
-	case s.engine1VarsID:
-		previous := s.aircraftEngine1
-		s.aircraftEngine1 = s.varsToEngine(data)
-		if previous != s.aircraftEngine1 {
-			s.notification.notify("ENGINE1")
+	case s.engineVarsID:
+		previous := s.aircraftEngines
+		s.aircraftEngines = s.varsToEngines(data)
+		if previous != s.aircraftEngines {
+			s.notification.notify("ENGINES")
 		}
 
 	case s.autopilotVarsID:

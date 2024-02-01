@@ -53,8 +53,10 @@ func (h *FS2020) GetLandingGear() LandingGear {
 	return h.aircraftLandingGear
 }
 
-func (h *FS2020) GetEngine(number int) Engine {
-	return h.aircraftEngine1
+func (h *FS2020) GetEngines() []Engine {
+	engines := make([]Engine, h.aircraft.NumberofEngines)
+	copy(engines, h.aircraftEngines[:h.aircraft.NumberofEngines])
+	return engines
 }
 
 func (h *FS2020) GetAutopilot() Autopilot {
@@ -217,7 +219,7 @@ func ms2020SetFuelPump(h *FS2020, index uint32, value float32) error {
 			return h.transmitClientEvent(h.simEvents["FUELSYSTEM_PUMP_OFF"], 1) // FUEL_SYSTEM - P28A fuel pump
 		}
 
-		if h.aircraftEngine1.FuelPump {
+		if h.aircraftEngines[0].FuelPump {
 			return h.transmitClientEvent(h.simEvents["FUEL_PUMP"], 0) // toggle - legacy FUEL cessna 182 fueld pump
 		}
 	default:
@@ -228,7 +230,7 @@ func ms2020SetFuelPump(h *FS2020, index uint32, value float32) error {
 
 		// toggle - used in simple aircraft
 		// cessna 182, diamond da40
-		if !h.aircraftEngine1.FuelPump {
+		if !h.aircraftEngines[0].FuelPump {
 			return h.transmitClientEvent(h.simEvents["FUEL_PUMP"], 0)
 		}
 	}

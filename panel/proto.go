@@ -36,14 +36,16 @@ func (pnl *Panel) ToMsgLandingGear(lg fs.LandingGear) []string {
 	return []string{"notification", "LANDING_GEAR", "unknown", "unknown", "unknown"}
 }
 
-func (pnl *Panel) ToMsgEngine(number int, engine fs.Engine) []string {
+func (pnl *Panel) ToMsgEngines(number int, engine []fs.Engine) []string {
 	msg := []string{
-		"notification", "ENGINE",
-		strconv.Itoa(number),
-		strconv.FormatBool(engine.FuelPump),
-		strconv.FormatBool(engine.AntiIce),
-		strconv.FormatBool(engine.FuelValve),
-		strconv.Itoa(int(engine.RPM)),
+		"notification", "ENGINES",
+		strconv.Itoa(len(engine)),
+	}
+	for _, e := range engine {
+		msg = append(msg, strconv.FormatBool(e.FuelPump))
+		msg = append(msg, strconv.FormatBool(e.AntiIce))
+		msg = append(msg, strconv.FormatBool(e.FuelValve))
+		msg = append(msg, strconv.Itoa(int(e.RPM)))
 	}
 	return msg
 }

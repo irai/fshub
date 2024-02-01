@@ -80,8 +80,8 @@ func (h *XPlane12) GetLandingGear() LandingGear {
 	return LandingGear{}
 }
 
-func (h *XPlane12) GetEngine(number int) Engine {
-	return Engine{}
+func (h *XPlane12) GetEngines() []Engine {
+	return []Engine{}
 }
 
 func (h *XPlane12) GetAutopilot() Autopilot {
