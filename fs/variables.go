@@ -29,9 +29,11 @@ var (
 var (
 	_instrumentsList = []Variable{
 		{Name: "HEADING_BUG", ID: id()},
+		{Name: "PRESSURE_ALTITUDE", ID: id()},
 	}
 
 	InstrumentHeadingBug = mustFindVar(_instrumentsList, "HEADING_BUG")
+	PressureAltitude     = mustFindVar(_instrumentsList, "PRESSURE_ALTITUDE")
 )
 
 var (

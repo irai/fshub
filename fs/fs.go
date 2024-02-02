@@ -51,6 +51,7 @@ type CoreInstruments struct {
 	Longitude            float64
 	TurnCoordinator      float64
 	TurnRate             float64
+	PressureAltitude     uint32
 }
 type Engine struct {
 	FuelPump  bool

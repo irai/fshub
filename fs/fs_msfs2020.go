@@ -104,6 +104,8 @@ func init() {
 	// instruments
 	fs2020Actions[InstrumentHeadingBug.ID] = fs2020Action{id: InstrumentHeadingBug,
 		set: fs2020SetHeadingBug, inc: fs2020Inc("HEADING_BUG_INC", "HEADING_BUG_DEC")}
+	fs2020Actions[PressureAltitude.ID] = fs2020Action{id: PressureAltitude,
+		set: nil, inc: fs2020Inc("KOHLSMAN_INC", "KOHLSMAN_DEC")}
 
 	// lights
 	fs2020Actions[LightsStrobeLights.ID] = fs2020Action{id: LightsStrobeLights, set: fs2020SetOnOff("STROBES_ON", "STROBES_OFF")}

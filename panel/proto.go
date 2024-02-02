@@ -20,6 +20,7 @@ func (pnl *Panel) ToMsgCoreInstruments(c fs.CoreInstruments) []string {
 		strconv.FormatFloat(c.Longitude, 'f', -1, 32),
 		strconv.FormatFloat(c.TurnCoordinator, 'f', -1, 32),
 		strconv.FormatFloat(c.TurnRate, 'f', -1, 32),
+		strconv.FormatFloat(float64(c.PressureAltitude), 'f', -1, 32),
 	}
 	return msg
 }

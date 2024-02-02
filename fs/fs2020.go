@@ -151,6 +151,7 @@ var coreInstrumentsVars = []*simVar{
 	{Name: "PLANE LONGITUDE", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.0001},               // notify changes greather than 0.0001 degrees
 	{Name: "TURN COORDINATOR BALL", Unit: "Position 128", DataType: simconnect.FLOAT64, epsilon: 1},         //nofity changes greather than 1 position
 	{Name: "TURN INDICATOR RATE", Unit: "Radians per second", DataType: simconnect.FLOAT64, epsilon: 1},     //nofity changes greather than 1 radian/second
+	{Name: "KOHLSMAN SETTING MB:1", Unit: "Millibars", DataType: simconnect.INT32, epsilon: 1},              //nofity changes greather than 1 radian/second
 }
 
 func (s *FS2020) varsToCoreInstruments(b []byte) CoreInstruments {
@@ -165,6 +166,7 @@ func (s *FS2020) varsToCoreInstruments(b []byte) CoreInstruments {
 		Longitude:         simconnect.ToFloat64(b[56 : 56+8]),
 		TurnCoordinator:   simconnect.ToFloat64(b[64 : 64+8]),
 		TurnRate:          simconnect.ToFloat64(b[72 : 72+8]),
+		PressureAltitude:  simconnect.ToUint32(b[80 : 80+8]),
 	}
 }
 
@@ -356,6 +358,8 @@ func (fs *FS2020) setupEvents() error {
 		{Name: "HEADING_BUG_SET", DefineID: fs.simConnect.NewEventID()},
 		{Name: "PITOT_HEAT_ON", DefineID: fs.simConnect.NewEventID()},
 		{Name: "PITOT_HEAT_OFF", DefineID: fs.simConnect.NewEventID()},
+		{Name: "KOHLSMAN_INC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "KOHLSMAN_DEC", DefineID: fs.simConnect.NewEventID()},
 	}
 	fs.miscGroupID = fs.simConnect.NewDefineID()
 	for _, e := range instrumentEvents {
@@ -676,6 +680,7 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 
 		// ignore updates if the aircraft is not flying
 		if s.IsFlying() && previous != s.coreInstruments {
+			slog.Debug("updated core instruments", "instruments", s.coreInstruments)
 			s.notification.notify("CORE_INSTRUMENTS")
 		}
 
