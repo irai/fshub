@@ -50,8 +50,13 @@ func (h *FSEmpty) GetEngines() []Engine {
 func (h *FSEmpty) GetAutopilot() Autopilot {
 	return Autopilot{}
 }
+
 func (h *FSEmpty) GetRadio() Radio {
 	return Radio{}
+}
+
+func (h *FSEmpty) GetWeather() Weather {
+	return Weather{}
 }
 
 func (h *FSEmpty) RegisterNotification(id string, notification string, f func() error) error {

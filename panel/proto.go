@@ -81,3 +81,15 @@ func (pnl *Panel) ToMsgRadio(ap fs.Radio) []string {
 	}
 	return msg
 }
+
+func (pnl *Panel) ToMsgWeather(ap fs.Weather) []string {
+	msg := []string{
+		"notification", "WEATHER",
+		strconv.Itoa(int(ap.OutsideAirTemperature)),
+		strconv.Itoa(int(ap.WindDirection)),
+		strconv.Itoa(int(ap.WindSpeed)),
+		strconv.Itoa(int(ap.WindNorthSouthSpeed)),
+		strconv.Itoa(int(ap.WindEastWestSpeed)),
+	}
+	return msg
+}

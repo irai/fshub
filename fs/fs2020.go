@@ -33,6 +33,7 @@ type FS2020 struct {
 	landingGearVarsID     uint32
 	autopilotVarsID       uint32
 	radioVarsID           uint32
+	weatherVarsID         uint32
 	engineVarsID          uint32
 	engineGroupID         uint32 // engine event group id
 	lightsGroupID         uint32 // lights event group id
@@ -48,6 +49,7 @@ type FS2020 struct {
 	aircraftAutopilot     Autopilot
 	aircraftEngines       [4]Engine
 	aircraftRadio         Radio
+	weather               Weather
 }
 
 type commRadio struct {
@@ -226,10 +228,6 @@ func (s *FS2020) varsToEngines(b []byte) (e [4]Engine) {
 		e[i].FuelValve = simconnect.ToUint32(b[i*16+8:i*16+12]) == 1
 		e[i].RPM = simconnect.ToUint32(b[i*16+12 : i*16+16])
 	}
-	// e[0].FuelPump = simconnect.ToUint32(b[0:4]) == 1
-	// e[0].AntiIce = simconnect.ToUint32(b[4:4+4]) == 1
-	// e[0].FuelValve = simconnect.ToUint32(b[8:8+4]) == 1
-	// e[0].RPM = simconnect.ToUint32(b[12 : 12+4])
 	return e
 }
 
@@ -256,6 +254,20 @@ func (s *FS2020) varsToRadio(b []byte) (r Radio) {
 		Transponder:      simconnect.Bcd16ToString(b[16 : 16+4]),
 		TransponderState: simconnect.ToUint32(b[20 : 20+4]),
 	}
+}
+
+var weatherVars = []*simVar{
+	// integers are sufficient for these values; they do not need to be very precise
+	{Name: "AMBIENT WIND DIRECTION", Unit: "Degrees", DataType: simconnect.INT32, epsilon: 1},
+	{Name: "AMBIENT WIND VELOCITY", Unit: "knots", DataType: simconnect.INT32, epsilon: 1},
+	{Name: "AMBIENT TEMPERATURE", Unit: "celsius", DataType: simconnect.INT32, epsilon: 1},
+}
+
+func (s *FS2020) varsToWeather(b []byte) (w Weather) {
+	w.WindDirection = int32(simconnect.ToUint32(b[0 : 0+4]))
+	w.WindSpeed = int32(simconnect.ToUint32(b[4 : 4+4]))
+	w.OutsideAirTemperature = int32(simconnect.ToUint32(b[8 : 8+4]))
+	return w
 }
 
 func (fs *FS2020) setupVars() error {
@@ -290,6 +302,11 @@ func (fs *FS2020) setupVars() error {
 	fs.radioVarsID = fs.simConnect.NewDefineID()
 	for _, e := range radioVars {
 		fs.simConnect.AddToDataDefinition(fs.radioVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+	}
+
+	fs.weatherVarsID = fs.simConnect.NewDefineID()
+	for _, e := range weatherVars {
+		fs.simConnect.AddToDataDefinition(fs.weatherVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
 	}
 	return nil
 }
@@ -549,6 +566,7 @@ func (s *FS2020) ListenAndServe() error {
 	s.requestVarsForUserAircraf(s.radioVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
 	s.requestVarsForUserAircraf(s.autopilotVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
 	s.requestVarsForUserAircraf(s.landingGearVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
+	s.requestVarsForUserAircraf(s.weatherVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
 
 	flpReqID := s.simConnect.NewRequestID()
 	s.simConnect.RequestSystemState(flpReqID, "FlightLoaded")
@@ -683,7 +701,7 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 
 		// ignore updates if the aircraft is not flying
 		if s.IsFlying() && previous != s.coreInstruments {
-			slog.Debug("updated core instruments", "instruments", s.coreInstruments)
+			// slog.Debug("updated core instruments", "instruments", s.coreInstruments)
 			s.notification.notify("CORE_INSTRUMENTS")
 		}
 
@@ -726,6 +744,16 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 		if previous != s.aircraftRadio {
 			slog.Debug("updated radio", "radio", s.aircraftRadio)
 			s.notification.notify("RADIO")
+		}
+
+	case s.weatherVarsID:
+		previous := s.weather
+		s.weather = s.varsToWeather(data)
+		hw, xw := calculateCrosswindComponent(float64(s.weather.WindSpeed), float64(s.weather.WindDirection), s.coreInstruments.HeadingIndicator)
+		s.weather.WindNorthSouthSpeed, s.weather.WindEastWestSpeed = int32(hw), int32(xw)
+		if previous != s.weather {
+			slog.Debug("updated weather", "weather", s.weather)
+			s.notification.notify("WEATHER")
 		}
 
 	default:

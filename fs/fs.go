@@ -17,6 +17,7 @@ type FlightSimulatorInterface interface {
 	GetRadio() Radio
 	GetEngines() []Engine
 	GetAutopilot() Autopilot
+	GetWeather() Weather
 	RegisterNotification(id string, notification string, f func() error) error
 	IsFlying() bool
 	ListenAndServe() error
@@ -93,4 +94,12 @@ type Radio struct {
 	Com2StandbyFreq  string
 	Transponder      string
 	TransponderState uint32
+}
+
+type Weather struct {
+	OutsideAirTemperature int32
+	WindDirection         int32
+	WindSpeed             int32
+	WindNorthSouthSpeed   int32
+	WindEastWestSpeed     int32
 }

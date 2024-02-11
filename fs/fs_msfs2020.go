@@ -66,6 +66,10 @@ func (h *FS2020) GetRadio() Radio {
 	return h.aircraftRadio
 }
 
+func (h *FS2020) GetWeather() Weather {
+	return h.weather
+}
+
 func (h *FS2020) RegisterNotification(id string, notification string, f func() error) error {
 	return h.notification.register(id, notification, f)
 }

@@ -87,6 +87,11 @@ func (h *XPlane12) GetEngines() []Engine {
 func (h *XPlane12) GetAutopilot() Autopilot {
 	return Autopilot{}
 }
+
+func (h *XPlane12) GetWeather() Weather {
+	return Weather{}
+}
+
 func (h *XPlane12) GetRadio() Radio {
 	if h.ActiveRadio == "COM1" {
 		return h.com1Radio
