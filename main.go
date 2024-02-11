@@ -114,6 +114,18 @@ func handleRadioNotification(pnl *panel.Panel) func() error {
 	}
 }
 
+func handleWeatherNotification(pnl *panel.Panel) func() error {
+	return func() error {
+		a := fsHandler.GetWeather()
+		msg := pnl.ToMsgWeather(a)
+		if err := pnl.WriteMsg(msg); err != nil {
+			slog.Error("error writing weather", "error", err)
+			return err
+		}
+		return nil
+	}
+}
+
 func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 	for {
 		p, err := h.Accept()
@@ -188,6 +200,10 @@ func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 					case "RADIO":
 						fsHandler.RegisterNotification(pnl.Name, "RADIO", handleRadioNotification(pnl))
 						defer fsHandler.RegisterNotification(pnl.Name, "RADIO", nil) // clear handler on exit
+
+					case "WEATHER":
+						fsHandler.RegisterNotification(pnl.Name, "WEATHER", handleWeatherNotification(pnl))
+						defer fsHandler.RegisterNotification(pnl.Name, "WEATHER", nil) // clear handler on exit
 
 					default:
 						slog.Error("unknown notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))
