@@ -613,33 +613,39 @@ func (s *FS2020) ListenAndServe() error {
 
 func (s *FS2020) processEvent(msg simconnect.Message) error {
 	evt, _ := msg.ToRecvEvent()
-	switch evt.GroupID {
-	case s.autopilotGroupID:
-		slog.Debug("received autopilot event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
-		return nil
-
-	case s.fuelGroupID:
-		slog.Debug("received fuel event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
-		return nil
-
-	case s.radioGroupID:
-		slog.Debug("received radio event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
-		return nil
-
-	case s.flightControlGroupID:
-		slog.Debug("received flight control event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
-		return nil
-
-	case s.miscGroupID:
-		slog.Debug("received misc event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
-		return nil
-	}
 
 	e := s.getSimEventById(evt.EventID)
 	if e == nil {
 		slog.Error("received unknown event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
 		return nil
 	}
+
+	switch evt.GroupID {
+	case s.autopilotGroupID:
+		slog.Debug("received autopilot event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
+		return nil
+
+	case s.fuelGroupID:
+		slog.Debug("received fuel event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
+		return nil
+
+	case s.radioGroupID:
+		slog.Debug("received radio event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
+		return nil
+
+	case s.flightControlGroupID:
+		slog.Debug("received flight control event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
+		return nil
+
+	case s.lightsGroupID:
+		slog.Debug("received lights event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
+		return nil
+
+	case s.miscGroupID:
+		slog.Debug("received misc event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
+		return nil
+	}
+
 	switch e.Name {
 	case "SimStart":
 		slog.Debug("Flight started")
@@ -661,11 +667,8 @@ func (s *FS2020) processEvent(msg simconnect.Message) error {
 			s.paused = false
 		}
 
-	case "GEAR_SET":
-		slog.Info("gear event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
-
 	default:
-		slog.Info("received event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
+		slog.Error("received unexpected event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
 	}
 	return nil
 }
