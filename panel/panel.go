@@ -31,7 +31,7 @@ func (h *Panel) Close() error {
 	if _, found := h.PanelCtxt.panels[h.PortName]; !found {
 		return nil
 	}
-	slog.Info("closing panel", slog.String("panel", h.Name), slog.String("port", h.PortName))
+	slog.Info("panel disconnected", slog.String("port", h.PortName), slog.String("panel", h.Name))
 	delete(h.PanelCtxt.panels, h.PortName)
 
 	if _, ok := h.Comm.(*SerialTransport); ok {
