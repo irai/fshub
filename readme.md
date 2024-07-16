@@ -36,7 +36,7 @@ if err := h.FSInc(fs.InstrumentHeadingBug, 0, +1); err != nil {
 err = h.FSSet(fs.ControlFlaps, 0, 1)
 
 // Set engine 1 trottle to 30%
-err = h.FSSet(fs.EngineThrotte, 1, 30)
+err = h.FSSet(fs.EngineThrottle, 1, 30)
 
 
 ```
