@@ -133,7 +133,7 @@ var (
 		{Name: "CARB_HEAT", ID: id()},
 	}
 
-	EngineThrotte        = mustFindVar(_engineList, "THROTTLE")
+	EngineThrottle       = mustFindVar(_engineList, "THROTTLE")
 	EngineMixture        = mustFindVar(_engineList, "MIXTURE")
 	EnginePropellerPitch = mustFindVar(_engineList, "PROPELLER_PITCH")
 	EngineReverseThrust  = mustFindVar(_engineList, "REVERSE_THRUST")

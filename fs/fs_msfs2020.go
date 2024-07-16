@@ -144,7 +144,7 @@ func init() {
 	fs2020Actions[FuelTankSelector.ID] = fs2020Action{id: FuelTankSelector, set: fs2020FuelTanks}
 
 	// engine
-	fs2020Actions[EngineThrotte.ID] = fs2020Action{id: EngineThrotte, set: ms2020SetThrotle}
+	fs2020Actions[EngineThrottle.ID] = fs2020Action{id: EngineThrottle, set: ms2020SetThrotle}
 	fs2020Actions[EngineMixture.ID] = fs2020Action{id: EngineMixture, set: fs2020SetMixture}
 	fs2020Actions[EnginePropellerPitch.ID] = fs2020Action{id: EnginePropellerPitch, set: fs2020SetPropellerPitch}
 	fs2020Actions[EngineReverseThrust.ID] = fs2020Action{id: EngineReverseThrust, set: fs2020SetReverseTrust}

@@ -166,7 +166,7 @@ func init() {
 	xplaneActions[FuelTankSelector.ID] = xplaneAction{id: FuelTankSelector, set: xplaneSetFuelTanks}
 
 	// engine
-	xplaneActions[EngineThrotte.ID] = xplaneAction{id: EngineThrotte, set: xplaneSetThrotle}
+	xplaneActions[EngineThrottle.ID] = xplaneAction{id: EngineThrottle, set: xplaneSetThrotle}
 	xplaneActions[EngineMixture.ID] = xplaneAction{id: EngineMixture, set: xplaneSetMixture}
 	xplaneActions[EnginePropellerPitch.ID] = xplaneAction{id: EnginePropellerPitch, set: xplaneSetPropellerPitch}
 	xplaneActions[EngineReverseThrust.ID] = xplaneAction{id: EngineReverseThrust, set: xplaneSetReverseTrust}
