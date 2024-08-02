@@ -92,9 +92,10 @@ func (h *connection) processMsg() error {
 		case "panel":
 			h.WriteMsg([]string{"panel", panelName, panelProtocol, panelVersion, "0"})
 			h.WriteMsg([]string{"notification", "CORE_INSTRUMENTS"})
+			h.WriteMsg([]string{"notification", "RADIO"})
 
 		case "notification":
-			// slog.Info("Notification", slog.Any("msg", fields))
+			slog.Info("Notification", slog.Any("msg", fields))
 
 		default:
 			slog.Info("Unknown message", slog.String("msg", fields[0]))

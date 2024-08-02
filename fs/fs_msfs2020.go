@@ -153,8 +153,12 @@ func init() {
 	//radio
 	fs2020Actions[ComRadioActiveToggle.ID] = fs2020Action{id: ComRadioActiveToggle, set: fs2020Com1Com2Toggle}
 	fs2020Actions[ComRadioStandbySwap.ID] = fs2020Action{id: ComRadioStandbySwap, set: fs2020ComRadioSwap}
-	fs2020Actions[ComRadioFreqWhole.ID] = fs2020Action{id: ComRadioFreqWhole, inc: fs2020IncNComRadioWhole}
-	fs2020Actions[ComRadioFreqFract.ID] = fs2020Action{id: ComRadioFreqFract, inc: fs2020IncNComRadioFract}
+	fs2020Actions[ComRadioFreqWhole.ID] = fs2020Action{id: ComRadioFreqWhole, inc: fs2020IncComRadioWhole}
+	fs2020Actions[ComRadioFreqFract.ID] = fs2020Action{id: ComRadioFreqFract, inc: fs2020IncComRadioFract}
+	fs2020Actions[NavRadioActiveToggle.ID] = fs2020Action{id: NavRadioActiveToggle, set: fs2020Nav1Nav2Toggle}
+	fs2020Actions[NavRadioStandbySwap.ID] = fs2020Action{id: NavRadioStandbySwap, set: fs2020NavRadioSwap}
+	fs2020Actions[NavRadioFreqWhole.ID] = fs2020Action{id: NavRadioFreqWhole, inc: fs2020IncNavRadioWhole}
+	fs2020Actions[NavRadioFreqFract.ID] = fs2020Action{id: NavRadioFreqFract, inc: fs2020IncNavRadioFract}
 	fs2020Actions[TransponderDigit1.ID] = fs2020Action{id: TransponderDigit1, inc: fs2020Inc("XPNDR_1_INC", "XPNDR_1_DEC")}
 	fs2020Actions[TransponderDigit2.ID] = fs2020Action{id: TransponderDigit2, inc: fs2020Inc("XPNDR_10_INC", "XPNDR_10_DEC")}
 	fs2020Actions[TransponderDigit3.ID] = fs2020Action{id: TransponderDigit3, inc: fs2020Inc("XPNDR_100_INC", "XPNDR_100_DEC")}
@@ -296,54 +300,121 @@ func fs2020SetPropellerPitch(h *FS2020, index uint32, percentage float32) error 
 }
 
 func fs2020Com1Com2Toggle(h *FS2020, index uint32, value float32) error {
-	if h.activeRadio.Name == "COM1" {
-		h.SetCommRadio("COM2")
+	if h.radioComSelected.Name == "COM1" {
+		h.SetComRadio("COM2")
 	} else {
-		h.SetCommRadio("COM1")
+		h.SetComRadio("COM1")
 	}
 	return nil
 }
 
 func fs2020ComRadioSwap(h *FS2020, index uint32, value float32) error {
-	return h.transmitClientEvent(h.activeRadio.swap, 0)
-}
-
-func fs2020IncNComRadioWhole(h *FS2020, index uint32, value float32) error {
 	switch index {
 	case 1:
-		if value > 0 {
-			return h.transmitClientEvent(h.comm1Radio.wholeInc, 1)
-		}
-		return h.transmitClientEvent(h.comm1Radio.wholeDec, 1)
+		return h.transmitClientEvent(h.radioCom1.swap, 1)
 	case 2:
-		if value > 0 {
-			return h.transmitClientEvent(h.comm2Radio.wholeInc, 1)
-		}
-		return h.transmitClientEvent(h.comm2Radio.wholeDec, 1)
+		return h.transmitClientEvent(h.radioCom2.swap, 1)
 	default:
-		if value > 0 {
-			return h.transmitClientEvent(h.activeRadio.wholeInc, 0)
-		}
-		return h.transmitClientEvent(h.activeRadio.wholeDec, 0)
+		return h.transmitClientEvent(h.radioComSelected.swap, 0)
 	}
 }
 
-func fs2020IncNComRadioFract(h *FS2020, index uint32, value float32) error {
+func fs2020IncComRadioWhole(h *FS2020, index uint32, value float32) error {
 	switch index {
 	case 1:
 		if value > 0 {
-			return h.transmitClientEvent(h.comm1Radio.fracInc, 1)
+			return h.transmitClientEvent(h.radioCom1.wholeInc, 1)
 		}
-		return h.transmitClientEvent(h.comm1Radio.fracDec, 1)
+		return h.transmitClientEvent(h.radioCom1.wholeDec, 1)
 	case 2:
 		if value > 0 {
-			return h.transmitClientEvent(h.comm2Radio.fracInc, 1)
+			return h.transmitClientEvent(h.radioCom2.wholeInc, 1)
 		}
-		return h.transmitClientEvent(h.comm2Radio.fracDec, 1)
+		return h.transmitClientEvent(h.radioCom2.wholeDec, 1)
 	default:
 		if value > 0 {
-			return h.transmitClientEvent(h.activeRadio.fracInc, 0)
+			return h.transmitClientEvent(h.radioComSelected.wholeInc, 0)
 		}
-		return h.transmitClientEvent(h.activeRadio.fracDec, 0)
+		return h.transmitClientEvent(h.radioComSelected.wholeDec, 0)
+	}
+}
+
+func fs2020IncComRadioFract(h *FS2020, index uint32, value float32) error {
+	switch index {
+	case 1:
+		if value > 0 {
+			return h.transmitClientEvent(h.radioCom1.fracInc, 1)
+		}
+		return h.transmitClientEvent(h.radioCom1.fracDec, 1)
+	case 2:
+		if value > 0 {
+			return h.transmitClientEvent(h.radioCom2.fracInc, 1)
+		}
+		return h.transmitClientEvent(h.radioCom2.fracDec, 1)
+	default:
+		if value > 0 {
+			return h.transmitClientEvent(h.radioComSelected.fracInc, 0)
+		}
+		return h.transmitClientEvent(h.radioComSelected.fracDec, 0)
+	}
+}
+
+func fs2020Nav1Nav2Toggle(h *FS2020, index uint32, value float32) error {
+	if h.radioNavSelected.Name == "NAV1" {
+		h.SetNavRadio("NAV2")
+	} else {
+		h.SetNavRadio("NAV1")
+	}
+	return nil
+}
+
+func fs2020NavRadioSwap(h *FS2020, index uint32, value float32) error {
+	switch index {
+	case 1:
+		return h.transmitClientEvent(h.radioNav1.swap, 1)
+	case 2:
+		return h.transmitClientEvent(h.radioNav2.swap, 1)
+	default:
+		return h.transmitClientEvent(h.radioNavSelected.swap, 0)
+	}
+}
+
+func fs2020IncNavRadioWhole(h *FS2020, index uint32, value float32) error {
+	switch index {
+	case 1:
+		if value > 0 {
+			return h.transmitClientEvent(h.radioNav1.wholeInc, 1)
+		}
+		return h.transmitClientEvent(h.radioNav1.wholeDec, 1)
+	case 2:
+		if value > 0 {
+			return h.transmitClientEvent(h.radioNav2.wholeInc, 1)
+		}
+		return h.transmitClientEvent(h.radioNav2.wholeDec, 1)
+	default:
+		if value > 0 {
+			return h.transmitClientEvent(h.radioNavSelected.wholeInc, 0)
+		}
+		return h.transmitClientEvent(h.radioNavSelected.wholeDec, 0)
+	}
+}
+
+func fs2020IncNavRadioFract(h *FS2020, index uint32, value float32) error {
+	switch index {
+	case 1:
+		if value > 0 {
+			return h.transmitClientEvent(h.radioNav1.fracInc, 1)
+		}
+		return h.transmitClientEvent(h.radioNav1.fracDec, 1)
+	case 2:
+		if value > 0 {
+			return h.transmitClientEvent(h.radioNav2.fracInc, 1)
+		}
+		return h.transmitClientEvent(h.radioNav2.fracDec, 1)
+	default:
+		if value > 0 {
+			return h.transmitClientEvent(h.radioNavSelected.fracInc, 0)
+		}
+		return h.transmitClientEvent(h.radioNavSelected.fracDec, 0)
 	}
 }

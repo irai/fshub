@@ -87,13 +87,18 @@ type Flight struct {
 }
 
 type Radio struct {
-	Name             string
+	ComName          string
 	Com1ActiveFreq   string
 	Com1StandbyFreq  string
 	Com2ActiveFreq   string
 	Com2StandbyFreq  string
 	Transponder      string
 	TransponderState uint32
+	NavName          string
+	Nav1ActiveFreq   string
+	Nav1StandbyFreq  string
+	Nav2ActiveFreq   string
+	Nav2StandbyFreq  string
 }
 
 type Weather struct {

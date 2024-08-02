@@ -52,8 +52,8 @@ func NewXplane12Client() (h *XPlane12, err error) {
 	}
 
 	h.notification = NewNotification()
-	h.com1Radio.Name = "COM1"
-	h.com2Radio.Name = "COM2"
+	h.com1Radio.ComName = "COM1"
+	h.com2Radio.ComName = "COM2"
 
 	return h, nil
 }

@@ -21,9 +21,12 @@ type FS2020 struct {
 	txErrorCount          int
 	shutdown              bool
 	simEvents             map[string]*simEvent
-	activeRadio           commRadio
-	comm1Radio            commRadio
-	comm2Radio            commRadio
+	radioComSelected      commRadio // G1000 digital selection of com1 or com2
+	radioCom1             commRadio
+	radioCom2             commRadio
+	radioNavSelected      commRadio // G1000 digital selection of nav1 or nav2
+	radioNav1             commRadio
+	radioNav2             commRadio
 	flightPlan            string // identify if the main menu flight plan is running
 	running               bool
 	paused                bool
@@ -238,21 +241,24 @@ var radioVars = []*simVar{
 	{Name: "COM STANDBY FREQUENCY:2", Unit: "Frequency BCD16", DataType: simconnect.INT32},
 	{Name: "TRANSPONDER CODE:1", Unit: "BCO16", DataType: simconnect.INT32},   // use BCO16 instead of BCD16 which is wrongly documented
 	{Name: "TRANSPONDER STATE:1", Unit: "number", DataType: simconnect.INT32}, // 0 = off, 1 = standby, 2 = test, 3 = on, 4 = altitude, 5 = ground
-	// {Name: "COM ACTIVE FREQ IDENT:1", Unit: "string", DataType: simconnect.STRING256},
-	// {Name: "COM ACTIVE FREQ TYPE:1", Unit: "string", DataType: simconnect.STRING256},
-	// {Name: "COM STANDBY FREQ IDENT:1", Unit: "string", DataType: simconnect.STRING256},
-	// {Name: "COM STANDBY FREQ TYPE:1", Unit: "string", DataType: simconnect.STRING256},
+	{Name: "NAV ACTIVE FREQUENCY:1", Unit: "Frequency BCD16", DataType: simconnect.INT32},
+	{Name: "NAV STANDBY FREQUENCY:1", Unit: "Frequency BCD16", DataType: simconnect.INT32},
+	{Name: "NAV ACTIVE FREQUENCY:2", Unit: "Frequency BCD16", DataType: simconnect.INT32},
+	{Name: "NAV STANDBY FREQUENCY:2", Unit: "Frequency BCD16", DataType: simconnect.INT32},
 }
 
 func (s *FS2020) varsToRadio(b []byte) (r Radio) {
 	return Radio{
-		// ActiveCom:
 		Com1ActiveFreq:   simconnect.Bcd16ToRadioString(b[0 : 0+4]),
 		Com1StandbyFreq:  simconnect.Bcd16ToRadioString(b[4 : 4+4]),
 		Com2ActiveFreq:   simconnect.Bcd16ToRadioString(b[8 : 8+4]),
 		Com2StandbyFreq:  simconnect.Bcd16ToRadioString(b[12 : 12+4]),
 		Transponder:      simconnect.Bcd16ToString(b[16 : 16+4]),
 		TransponderState: simconnect.ToUint32(b[20 : 20+4]),
+		Nav1ActiveFreq:   simconnect.Bcd16ToRadioString(b[24 : 24+4]),
+		Nav1StandbyFreq:  simconnect.Bcd16ToRadioString(b[28 : 28+4]),
+		Nav2ActiveFreq:   simconnect.Bcd16ToRadioString(b[32 : 32+4]),
+		Nav2StandbyFreq:  simconnect.Bcd16ToRadioString(b[36 : 36+4]),
 	}
 }
 
@@ -442,6 +448,18 @@ func (fs *FS2020) setupEvents() error {
 		{Name: "COM2_RADIO_WHOLE_DEC", DefineID: fs.simConnect.NewEventID()},
 		{Name: "COM2_RADIO_WHOLE_INC", DefineID: fs.simConnect.NewEventID()},
 		{Name: "COM2_RADIO_SWAP", DefineID: fs.simConnect.NewEventID()},
+
+		{Name: "NAV1_RADIO_FRACT_DEC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "NAV1_RADIO_FRACT_INC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "NAV1_RADIO_WHOLE_DEC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "NAV1_RADIO_WHOLE_INC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "NAV1_RADIO_SWAP", DefineID: fs.simConnect.NewEventID()},
+		{Name: "NAV2_RADIO_FRACT_DEC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "NAV2_RADIO_FRACT_INC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "NAV2_RADIO_WHOLE_DEC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "NAV2_RADIO_WHOLE_INC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "NAV2_RADIO_SWAP", DefineID: fs.simConnect.NewEventID()},
+
 		{Name: "XPNDR_1_DEC", DefineID: fs.simConnect.NewEventID()},
 		{Name: "XPNDR_1_INC", DefineID: fs.simConnect.NewEventID()},
 		{Name: "XPNDR_10_DEC", DefineID: fs.simConnect.NewEventID()},
@@ -491,7 +509,7 @@ func (fs *FS2020) setupEvents() error {
 		fs.simConnect.SubscribeToSystemEvent(event.DefineID, event.Name)
 	}
 
-	fs.comm1Radio = commRadio{
+	fs.radioCom1 = commRadio{
 		Name:     "COM1",
 		wholeInc: fs.simEvents["COM_RADIO_WHOLE_INC"],
 		wholeDec: fs.simEvents["COM_RADIO_WHOLE_DEC"],
@@ -499,7 +517,7 @@ func (fs *FS2020) setupEvents() error {
 		fracDec:  fs.simEvents["COM_RADIO_FRACT_DEC"],
 		swap:     fs.simEvents["COM1_RADIO_SWAP"],
 	}
-	fs.comm2Radio = commRadio{
+	fs.radioCom2 = commRadio{
 		Name:     "COM2",
 		wholeInc: fs.simEvents["COM2_RADIO_WHOLE_INC"],
 		wholeDec: fs.simEvents["COM2_RADIO_WHOLE_DEC"],
@@ -507,27 +525,64 @@ func (fs *FS2020) setupEvents() error {
 		fracDec:  fs.simEvents["COM2_RADIO_FRACT_DEC"],
 		swap:     fs.simEvents["COM2_RADIO_SWAP"],
 	}
-	fs.activeRadio = fs.comm1Radio
+	fs.radioComSelected = fs.radioCom1
+
+	fs.radioNav1 = commRadio{
+		Name:     "NAV1",
+		wholeInc: fs.simEvents["NAV1_RADIO_WHOLE_INC"],
+		wholeDec: fs.simEvents["NAV1_RADIO_WHOLE_DEC"],
+		fracInc:  fs.simEvents["NAV1_RADIO_FRACT_INC"],
+		fracDec:  fs.simEvents["NAV1_RADIO_FRACT_DEC"],
+		swap:     fs.simEvents["NAV1_RADIO_SWAP"],
+	}
+	fs.radioNav2 = commRadio{
+		Name:     "NAV2",
+		wholeInc: fs.simEvents["NAV2_RADIO_WHOLE_INC"],
+		wholeDec: fs.simEvents["NAV2_RADIO_WHOLE_DEC"],
+		fracInc:  fs.simEvents["NAV2_RADIO_FRACT_INC"],
+		fracDec:  fs.simEvents["NAV2_RADIO_FRACT_DEC"],
+		swap:     fs.simEvents["NAV2_RADIO_SWAP"],
+	}
+	fs.radioNavSelected = fs.radioNav1
 
 	return nil
 }
 
-func (s *FS2020) SetCommRadio(name string) {
-	// hack to set the active com on the G1000 as there is no event/var to show the active com
+func (s *FS2020) SetComRadio(name string) {
+	// G1000 hack to set the active com on the G1000 as there is no event/var to show the selected com
 	switch name {
 	case "COM1":
-		s.activeRadio = s.comm1Radio
+		s.radioComSelected = s.radioCom1
 		// s.requestVarsByID(s.radioVarsID)
 		// TODO: the panel arrow indicator is not working on the 182
 		// s.TransmitClientEvent(s.simEvents["COM_RADIO"], 1)
 		// s.TransmitClientEvent(s.simEvents["SELECT_1"], 1)
 	case "COM2":
-		s.activeRadio = s.comm2Radio
+		s.radioComSelected = s.radioCom2
 		// s.requestVarsByID(s.radioVarsID)
 		// s.TransmitClientEvent(s.simEvents["COM_RADIO"], 1)
 		// s.TransmitClientEvent(s.simEvents["SELECT_2"], 1)
 	default:
-		s.activeRadio = s.comm1Radio
+		s.radioComSelected = s.radioCom1
+	}
+}
+
+func (s *FS2020) SetNavRadio(name string) {
+	// G1000 hack to set the active nav on the G1000 as there is no event/var to show the selected com
+	switch name {
+	case "NAV1":
+		s.radioNavSelected = s.radioNav1
+		// s.requestVarsByID(s.radioVarsID)
+		// TODO: the panel arrow indicator is not working on the 182
+		// s.TransmitClientEvent(s.simEvents["COM_RADIO"], 1)
+		// s.TransmitClientEvent(s.simEvents["SELECT_1"], 1)
+	case "NAV2":
+		s.radioNavSelected = s.radioNav2
+		// s.requestVarsByID(s.radioVarsID)
+		// s.TransmitClientEvent(s.simEvents["COM_RADIO"], 1)
+		// s.TransmitClientEvent(s.simEvents["SELECT_2"], 1)
+	default:
+		s.radioComSelected = s.radioCom1
 	}
 }
 
@@ -740,7 +795,8 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 	case s.radioVarsID:
 		previous := s.aircraftRadio
 		s.aircraftRadio = s.varsToRadio(data)
-		s.aircraftRadio.Name = s.activeRadio.Name
+		s.aircraftRadio.ComName = s.radioComSelected.Name
+		s.aircraftRadio.NavName = s.radioNavSelected.Name
 		if previous != s.aircraftRadio {
 			slog.Debug("updated radio", "radio", s.aircraftRadio)
 			s.notification.notify("RADIO")

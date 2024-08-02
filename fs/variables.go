@@ -145,11 +145,15 @@ var (
 
 // radios
 var (
-	_comList = []Variable{
+	_radioList = []Variable{
 		{Name: "COM_RADIO_ACTIVE_TOGGLE", ID: id()},
 		{Name: "COM_RADIO_STANDBY_SWAP", ID: id()},
 		{Name: "COM_RADIO_FREQ_WHOLE", ID: id()},
 		{Name: "COM_RADIO_FREQ_FRACT", ID: id()},
+		{Name: "NAV_RADIO_ACTIVE_TOGGLE", ID: id()},
+		{Name: "NAV_RADIO_STANDBY_SWAP", ID: id()},
+		{Name: "NAV_RADIO_FREQ_WHOLE", ID: id()},
+		{Name: "NAV_RADIO_FREQ_FRACT", ID: id()},
 		{Name: "TRANSPONDER_DIGIT_1", ID: id()},
 		{Name: "TRANSPONDER_DIGIT_2", ID: id()},
 		{Name: "TRANSPONDER_DIGIT_3", ID: id()},
@@ -157,15 +161,19 @@ var (
 		{Name: "TRANSPONDER_STATE", ID: id()},
 	}
 
-	ComRadioActiveToggle = mustFindVar(_comList, "COM_RADIO_ACTIVE_TOGGLE")
-	ComRadioStandbySwap  = mustFindVar(_comList, "COM_RADIO_STANDBY_SWAP")
-	ComRadioFreqWhole    = mustFindVar(_comList, "COM_RADIO_FREQ_WHOLE")
-	ComRadioFreqFract    = mustFindVar(_comList, "COM_RADIO_FREQ_FRACT")
-	TransponderDigit1    = mustFindVar(_comList, "TRANSPONDER_DIGIT_1")
-	TransponderDigit2    = mustFindVar(_comList, "TRANSPONDER_DIGIT_2")
-	TransponderDigit3    = mustFindVar(_comList, "TRANSPONDER_DIGIT_3")
-	TransponderDigit4    = mustFindVar(_comList, "TRANSPONDER_DIGIT_4")
-	TransponderState     = mustFindVar(_comList, "TRANSPONDER_STATE")
+	ComRadioActiveToggle = mustFindVar(_radioList, "COM_RADIO_ACTIVE_TOGGLE") // G1000 digital selector push knob
+	ComRadioStandbySwap  = mustFindVar(_radioList, "COM_RADIO_STANDBY_SWAP")
+	ComRadioFreqWhole    = mustFindVar(_radioList, "COM_RADIO_FREQ_WHOLE")
+	ComRadioFreqFract    = mustFindVar(_radioList, "COM_RADIO_FREQ_FRACT")
+	NavRadioActiveToggle = mustFindVar(_radioList, "NAV_RADIO_ACTIVE_TOGGLE") // G1000 digital selector push knob
+	NavRadioStandbySwap  = mustFindVar(_radioList, "NAV_RADIO_STANDBY_SWAP")
+	NavRadioFreqWhole    = mustFindVar(_radioList, "NAV_RADIO_FREQ_WHOLE")
+	NavRadioFreqFract    = mustFindVar(_radioList, "NAV_RADIO_FREQ_FRACT")
+	TransponderDigit1    = mustFindVar(_radioList, "TRANSPONDER_DIGIT_1")
+	TransponderDigit2    = mustFindVar(_radioList, "TRANSPONDER_DIGIT_2")
+	TransponderDigit3    = mustFindVar(_radioList, "TRANSPONDER_DIGIT_3")
+	TransponderDigit4    = mustFindVar(_radioList, "TRANSPONDER_DIGIT_4")
+	TransponderState     = mustFindVar(_radioList, "TRANSPONDER_STATE")
 
 	TransponderStateValidation = map[int]string{
 		0: "OFF",
@@ -187,7 +195,7 @@ func init() {
 	allVariables = append(allVariables, _controlList...)
 	allVariables = append(allVariables, _fuelList...)
 	allVariables = append(allVariables, _engineList...)
-	allVariables = append(allVariables, _comList...)
+	allVariables = append(allVariables, _radioList...)
 	// ID must match index in slice to allow for fast lookup so
 	// run a quick check to make sure all IDs are sequential during startup
 	for i := 0; i < len(allVariables); i++ {
@@ -200,7 +208,7 @@ func init() {
 // FindVariable returns the variable with the given name or InvalidVariable if it does not exist.
 func FindVariable(name string) Variable {
 	for _, v := range allVariables {
-		if v.Name == strings.ToUpper(name) {
+		if v.Name == strings.ToUpper(strings.TrimSpace(name)) {
 			return v
 		}
 	}
