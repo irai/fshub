@@ -35,6 +35,8 @@ type AircraftDefinition struct {
 	SpoilerAvailable     bool
 	TransponderAvailable bool
 	NumberFlapPositions  int
+	NumberofComRadios    int
+	NumberofNavRadios    int
 	VS0                  int
 	VS1                  int
 }

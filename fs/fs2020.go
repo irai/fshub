@@ -21,12 +21,12 @@ type FS2020 struct {
 	txErrorCount          int
 	shutdown              bool
 	simEvents             map[string]*simEvent
-	radioComSelected      commRadio // G1000 digital selection of com1 or com2
-	radioCom1             commRadio
-	radioCom2             commRadio
-	radioNavSelected      commRadio // G1000 digital selection of nav1 or nav2
-	radioNav1             commRadio
-	radioNav2             commRadio
+	radioComSelected      msfs2020Radio // G1000 digital selection of com1 or com2
+	radioCom1             msfs2020Radio
+	radioCom2             msfs2020Radio
+	radioNavSelected      msfs2020Radio // G1000 digital selection of nav1 or nav2
+	radioNav1             msfs2020Radio
+	radioNav2             msfs2020Radio
 	flightPlan            string // identify if the main menu flight plan is running
 	running               bool
 	paused                bool
@@ -55,7 +55,7 @@ type FS2020 struct {
 	weather               Weather
 }
 
-type commRadio struct {
+type msfs2020Radio struct {
 	Name     string
 	wholeInc *simEvent
 	wholeDec *simEvent
@@ -509,7 +509,7 @@ func (fs *FS2020) setupEvents() error {
 		fs.simConnect.SubscribeToSystemEvent(event.DefineID, event.Name)
 	}
 
-	fs.radioCom1 = commRadio{
+	fs.radioCom1 = msfs2020Radio{
 		Name:     "COM1",
 		wholeInc: fs.simEvents["COM_RADIO_WHOLE_INC"],
 		wholeDec: fs.simEvents["COM_RADIO_WHOLE_DEC"],
@@ -517,7 +517,7 @@ func (fs *FS2020) setupEvents() error {
 		fracDec:  fs.simEvents["COM_RADIO_FRACT_DEC"],
 		swap:     fs.simEvents["COM1_RADIO_SWAP"],
 	}
-	fs.radioCom2 = commRadio{
+	fs.radioCom2 = msfs2020Radio{
 		Name:     "COM2",
 		wholeInc: fs.simEvents["COM2_RADIO_WHOLE_INC"],
 		wholeDec: fs.simEvents["COM2_RADIO_WHOLE_DEC"],
@@ -527,7 +527,7 @@ func (fs *FS2020) setupEvents() error {
 	}
 	fs.radioComSelected = fs.radioCom1
 
-	fs.radioNav1 = commRadio{
+	fs.radioNav1 = msfs2020Radio{
 		Name:     "NAV1",
 		wholeInc: fs.simEvents["NAV1_RADIO_WHOLE_INC"],
 		wholeDec: fs.simEvents["NAV1_RADIO_WHOLE_DEC"],
@@ -535,7 +535,7 @@ func (fs *FS2020) setupEvents() error {
 		fracDec:  fs.simEvents["NAV1_RADIO_FRACT_DEC"],
 		swap:     fs.simEvents["NAV1_RADIO_SWAP"],
 	}
-	fs.radioNav2 = commRadio{
+	fs.radioNav2 = msfs2020Radio{
 		Name:     "NAV2",
 		wholeInc: fs.simEvents["NAV2_RADIO_WHOLE_INC"],
 		wholeDec: fs.simEvents["NAV2_RADIO_WHOLE_DEC"],

@@ -22,15 +22,31 @@ var udp49000BroadcastAddr = net.UDPAddr{IP: net.IPv4(255, 255, 255, 255), Port: 
 var udp49002BroadcastAddr = net.UDPAddr{IP: net.IPv4(255, 255, 255, 255), Port: 49002}
 
 var (
-	varNumEngines       = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/engine/acf_num_engines"}
-	varAircraftTitle    = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/view/acf_ui_name"}          // 250 bytes
-	varAircraftFlapsPos = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/controls/acf_flap_detents"} // 250 bytes
+	varNumEngines               = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/engine/acf_num_engines"}
+	varAircraftTitle            = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/view/acf_ui_name"}          // 250 bytes
+	varAircraftFlapsPos         = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/controls/acf_flap_detents"} // 250 bytes
+	varAircraftRadioCom1        = dataRef{id: newDataRefID(), freq: 4, name: "sim/cockpit/radios/com1_freq_hz"}        // 250 bytes
+	varAircraftRadioCom2        = dataRef{id: newDataRefID(), freq: 4, name: "sim/cockpit/radios/com2_freq_hz"}        // 250 bytes
+	varAircraftRadioNav1        = dataRef{id: newDataRefID(), freq: 4, name: "sim/cockpit/radios/nav1_freq_hz"}        // 250 bytes
+	varAircraftRadioNav2        = dataRef{id: newDataRefID(), freq: 4, name: "sim/cockpit/radios/nav2_freq_hz"}        // 250 bytes
+	varAircraftRadioCom1Standby = dataRef{id: newDataRefID(), freq: 16, name: "sim/cockpit/radios/com1_stdby_freq_hz"} // 250 bytes
+	varAircraftRadioCom2Standby = dataRef{id: newDataRefID(), freq: 16, name: "sim/cockpit/radios/com2_stdby_freq_hz"} // 250 bytes
+	varAircraftRadioNav1Standby = dataRef{id: newDataRefID(), freq: 16, name: "sim/cockpit/radios/nav1_stdby_freq_hz"} // 250 bytes
+	varAircraftRadioNav2Standby = dataRef{id: newDataRefID(), freq: 16, name: "sim/cockpit/radios/nav2_stdby_freq_hz"} // 250 bytes
 )
 
 var aircraftDataRefs = []dataRef{
 	varNumEngines,
 	varAircraftTitle,
 	varAircraftFlapsPos,
+	varAircraftRadioCom1,
+	varAircraftRadioCom2,
+	varAircraftRadioNav1,
+	varAircraftRadioNav2,
+	varAircraftRadioCom1Standby,
+	varAircraftRadioCom2Standby,
+	varAircraftRadioNav1Standby,
+	varAircraftRadioNav2Standby,
 }
 
 var (
@@ -441,7 +457,66 @@ func (h *XPlane12) processRREF(b []byte) {
 			h.aircraft.NumberFlapPositions = int(value)
 		case varAircraftTitle.id:
 			h.aircraft.Title = simconnect.ToString(b[i*8 : i*8+250])
-			// slog.Info("received aircraft title", "id", id, "title", h.aircraft.Title, "b", b)
+		// slog.Info("received aircraft title", "id", id, "title", h.aircraft.Title, "b", b)
+		case varAircraftRadioCom1.id:
+			previous := h.aircraftRadio.Com1ActiveFreq
+			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
+			h.aircraftRadio.Com1ActiveFreq = v
+			if previous != h.aircraftRadio.Com1ActiveFreq {
+				h.notification.notify("RADIO")
+			}
+		case varAircraftRadioCom2.id:
+			previous := h.aircraftRadio.Com2ActiveFreq
+			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
+			h.aircraftRadio.Com2ActiveFreq = v
+			if previous != h.aircraftRadio.Com2ActiveFreq {
+				h.notification.notify("RADIO")
+			}
+		case varAircraftRadioNav1.id:
+			previous := h.aircraftRadio.Nav1ActiveFreq
+			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
+			h.aircraftRadio.Nav1ActiveFreq = v
+			if previous != h.aircraftRadio.Nav1ActiveFreq {
+				h.notification.notify("RADIO")
+			}
+
+		case varAircraftRadioNav2.id:
+			previous := h.aircraftRadio.Nav2ActiveFreq
+			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
+			h.aircraftRadio.Nav2ActiveFreq = v
+			if previous != h.aircraftRadio.Nav2ActiveFreq {
+				h.notification.notify("RADIO")
+			}
+		case varAircraftRadioCom1Standby.id:
+			previous := h.aircraftRadio.Com1StandbyFreq
+			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
+			h.aircraftRadio.Com1StandbyFreq = v
+			if previous != h.aircraftRadio.Com1StandbyFreq {
+				h.notification.notify("RADIO")
+			}
+		case varAircraftRadioCom2Standby.id:
+			previous := h.aircraftRadio.Com2StandbyFreq
+			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
+			h.aircraftRadio.Com2StandbyFreq = v
+			if previous != h.aircraftRadio.Com2StandbyFreq {
+				h.notification.notify("RADIO")
+			}
+		case varAircraftRadioNav1Standby.id:
+			previous := h.aircraftRadio.Nav1StandbyFreq
+			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
+			h.aircraftRadio.Nav1StandbyFreq = v
+			if previous != h.aircraftRadio.Nav1StandbyFreq {
+				h.notification.notify("RADIO")
+			}
+
+		case varAircraftRadioNav2Standby.id:
+			previous := h.aircraftRadio.Nav2StandbyFreq
+			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
+			h.aircraftRadio.Nav2StandbyFreq = v
+			if previous != h.aircraftRadio.Nav2StandbyFreq {
+				h.notification.notify("RADIO")
+			}
+
 		default:
 			slog.Error("received unknown RREF packet", "id", id, "value", value)
 		}

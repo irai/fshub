@@ -11,16 +11,29 @@ var ErrNotRunning = fmt.Errorf("not running")
 // XPlane12 implements the FlightSimulatorInterface for Xplane 12.
 // All available commands are listed in the <installation_dir>\Resources\plugins\Commands.txt
 type XPlane12 struct {
-	hostAddr        net.UDPAddr
-	conn            *net.UDPConn //
-	conn49707       net.Conn     //
-	aircraft        AircraftDefinition
-	coreInstruments CoreInstruments
-	flight          Flight
-	notification    *Notification
-	ActiveRadio     string
-	com1Radio       Radio
-	com2Radio       Radio
+	hostAddr         net.UDPAddr
+	conn             *net.UDPConn //
+	conn49707        net.Conn     //
+	aircraft         AircraftDefinition
+	coreInstruments  CoreInstruments
+	flight           Flight
+	notification     *Notification
+	ActiveRadio      xplaneRadio
+	com1Radio        xplaneRadio
+	com2Radio        xplaneRadio
+	radioNavSelected xplaneRadio // G1000 digital selection of nav1 or nav2
+	radioNav1        xplaneRadio
+	radioNav2        xplaneRadio
+	aircraftRadio    Radio
+}
+
+type xplaneRadio struct {
+	Name     string
+	wholeInc string
+	wholeDec string
+	fracInc  string
+	fracDec  string
+	swap     string
 }
 
 var _ FlightSimulatorInterface = &XPlane12{}
@@ -52,8 +65,44 @@ func NewXplane12Client() (h *XPlane12, err error) {
 	}
 
 	h.notification = NewNotification()
-	h.com1Radio.ComName = "COM1"
-	h.com2Radio.ComName = "COM2"
+	h.com1Radio = xplaneRadio{
+		Name:     "COM1",
+		wholeInc: "sim/radios/stby_com1_coarse_up",
+		wholeDec: "sim/radios/stby_com1_coarse_down",
+		fracInc:  "sim/radios/stby_com1_fine_up",
+		fracDec:  "sim/radios/stby_com1_fine_down",
+		swap:     "sim/radios/com1_standy_flip",
+	}
+	h.com2Radio = xplaneRadio{
+		Name:     "COM2",
+		wholeInc: "sim/radios/stby_com2_coarse_up",
+		wholeDec: "sim/radios/stby_com2_coarse_down",
+		fracInc:  "sim/radios/stby_com2_fine_up",
+		fracDec:  "sim/radios/stby_com2_fine_down",
+		swap:     "sim/radios/com2_standy_flip",
+	}
+	h.ActiveRadio = h.com1Radio
+
+	h.radioNav1 = xplaneRadio{
+		Name:     "NAV1",
+		wholeInc: "sim/radios/stby_nav1_coarse_up",
+		wholeDec: "sim/radios/stby_nav1_coarse_down",
+		fracInc:  "sim/radios/stby_nav1_fine_up",
+		fracDec:  "sim/radios/stby_nav1_fine_down",
+		swap:     "sim/radios/nav1_standy_flip",
+	}
+
+	h.radioNav2 = xplaneRadio{
+		Name:     "NAV2",
+		wholeInc: "sim/radios/stby_nav2_coarse_up",
+		wholeDec: "sim/radios/stby_nav2_coarse_down",
+		fracInc:  "sim/radios/stby_nav2_fine_up",
+		fracDec:  "sim/radios/stby_nav2_fine_down",
+		swap:     "sim/radios/nav2_standy_flip",
+	}
+	h.radioNavSelected = h.radioNav1
+
+	h.aircraftRadio = Radio{Transponder: "1200", TransponderState: 0, NavName: "NAV1", ComName: "COM1"}
 
 	return h, nil
 }
@@ -93,10 +142,7 @@ func (h *XPlane12) GetWeather() Weather {
 }
 
 func (h *XPlane12) GetRadio() Radio {
-	if h.ActiveRadio == "COM1" {
-		return h.com1Radio
-	}
-	return h.com2Radio
+	return h.aircraftRadio
 }
 
 func (h *XPlane12) RegisterNotification(id string, notification string, f func() error) error {
@@ -177,6 +223,14 @@ func init() {
 	xplaneActions[ComRadioStandbySwap.ID] = xplaneAction{id: ComRadioStandbySwap, set: xplaneComRadioSwap}
 	xplaneActions[ComRadioFreqWhole.ID] = xplaneAction{id: ComRadioFreqWhole, inc: xplaneComRadioWholeInc}
 	xplaneActions[ComRadioFreqFract.ID] = xplaneAction{id: ComRadioFreqFract, inc: xplaneComRadioFractInc}
+	xplaneActions[NavRadioActiveToggle.ID] = xplaneAction{id: NavRadioActiveToggle, set: xplaneNav1Nav2Toggle}
+	xplaneActions[NavRadioStandbySwap.ID] = xplaneAction{id: NavRadioStandbySwap, set: xplaneNavRadioSwap}
+	xplaneActions[NavRadioFreqWhole.ID] = xplaneAction{id: NavRadioFreqWhole, inc: xplaneNavRadioWholeInc}
+	xplaneActions[NavRadioFreqFract.ID] = xplaneAction{id: NavRadioFreqFract, inc: xplaneNavRadioFractInc}
+	// fs2020Actions[TransponderDigit1.ID] = xplaneAction{id: TransponderDigit1, inc: xplaneInc("XPNDR_1_INC", "XPNDR_1_DEC")}
+	// fs2020Actions[TransponderDigit2.ID] = xplaneAction{id: TransponderDigit2, inc: xplaneInc("XPNDR_10_INC", "XPNDR_10_DEC")}
+	// fs2020Actions[TransponderDigit3.ID] = xplaneAction{id: TransponderDigit3, inc: xplaneInc("XPNDR_100_INC", "XPNDR_100_DEC")}
+	// fs2020Actions[TransponderDigit4.ID] = xplaneAction{id: TransponderDigit4, inc: xplaneInc("XPNDR_1000_INC", "XPNDR_1000_DEC")}
 
 	for i := 0; i < len(xplaneActions); i++ {
 		if xplaneActions[i].set == nil {
@@ -329,45 +383,95 @@ func xplaneSetPropellerPitch(h *XPlane12, index uint32, percentage float32) erro
 	return h.sendDATA(28, mix1, mix2, mix3, mix4, -999, -999, -999, -999)
 }
 
+func xplaneSelectComRadio(h *XPlane12, index uint32) xplaneRadio {
+	switch index {
+	case 1:
+		return h.com1Radio
+	case 2:
+		return h.com2Radio
+	}
+	switch h.ActiveRadio.Name {
+	case "COM1":
+		return h.com1Radio
+	case "COM2":
+		return h.com2Radio
+	}
+	return h.com1Radio
+}
+
 func xplaneCom1Com2Toggle(h *XPlane12, index uint32, value float32) error {
-	if h.ActiveRadio == "COM1" {
-		h.ActiveRadio = "COM2"
+	if h.ActiveRadio.Name == "COM1" {
+		h.ActiveRadio = h.com2Radio
 		return h.sendCMND("sim/GPS/g1000n1_com12")
 	}
-	h.ActiveRadio = "COM1"
+	h.ActiveRadio = h.com1Radio
 	return h.sendCMND("sim/GPS/g1000n1_com12")
 }
 
 func xplaneComRadioSwap(h *XPlane12, index uint32, value float32) error {
-	if h.ActiveRadio == "COM1" {
-		return h.sendCMND("sim/radios/com1_standy_flip")
-	}
-	return h.sendCMND("sim/radios/com2_standy_flip")
+	r := xplaneSelectComRadio(h, index)
+	return h.sendCMND(r.swap)
 }
 
 func xplaneComRadioWholeInc(h *XPlane12, index uint32, value float32) error {
+	r := xplaneSelectComRadio(h, index)
 	if value > 0 {
-		if h.ActiveRadio == "COM1" {
-			return h.sendCMND("sim/radios/stby_com1_coarse_up")
-		}
-		return h.sendCMND("sim/radios/stby_com2_coarse_up")
+		return h.sendCMND(r.wholeInc)
 	}
-
-	if h.ActiveRadio == "COM1" {
-		return h.sendCMND("sim/radios/stby_com1_coarse_down")
-	}
-	return h.sendCMND("sim/radios/stby_com2_coarse_down")
+	return h.sendCMND(r.wholeDec)
 }
 
 func xplaneComRadioFractInc(h *XPlane12, index uint32, value float32) error {
+	r := xplaneSelectComRadio(h, index)
 	if value > 0 {
-		if h.ActiveRadio == "COM1" {
-			return h.sendCMND("sim/radios/stby_com1_fine_up")
-		}
-		return h.sendCMND("sim/radios/stby_com2_fine_up")
+		return h.sendCMND(r.fracInc)
 	}
-	if h.ActiveRadio == "COM1" {
-		return h.sendCMND("sim/radios/stby_com1_fine_down")
+	return h.sendCMND(h.com1Radio.fracDec)
+}
+
+func xplaneSelectNavRadio(h *XPlane12, index uint32) xplaneRadio {
+	switch index {
+	case 1:
+		return h.radioNav1
+	case 2:
+		return h.radioNav2
 	}
-	return h.sendCMND("sim/radios/stby_com2_fine_down")
+	switch h.radioNavSelected.Name {
+	case "NAV1":
+		return h.radioNav1
+	case "NAV2":
+		return h.radioNav2
+	}
+	return h.radioNav1
+}
+
+func xplaneNav1Nav2Toggle(h *XPlane12, index uint32, value float32) error {
+	r := xplaneSelectNavRadio(h, index)
+	if r.Name == "NAV1" {
+		h.radioNavSelected = h.radioNav2
+		return h.sendCMND("sim/GPS/g1000n1_nav12")
+	}
+	h.radioNavSelected = h.radioNav1
+	return h.sendCMND("sim/GPS/g1000n1_nav12")
+}
+
+func xplaneNavRadioSwap(h *XPlane12, index uint32, value float32) error {
+	r := xplaneSelectNavRadio(h, index)
+	return h.sendCMND(r.swap)
+}
+
+func xplaneNavRadioWholeInc(h *XPlane12, index uint32, value float32) error {
+	r := xplaneSelectNavRadio(h, index)
+	if value > 0 {
+		return h.sendCMND(r.wholeInc)
+	}
+	return h.sendCMND(r.wholeDec)
+}
+
+func xplaneNavRadioFractInc(h *XPlane12, index uint32, value float32) error {
+	r := xplaneSelectNavRadio(h, index)
+	if value > 0 {
+		return h.sendCMND(r.fracInc)
+	}
+	return h.sendCMND(r.fracDec)
 }
