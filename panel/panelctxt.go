@@ -26,7 +26,7 @@ type PanelCtxt struct {
 	panelChannel    chan *Panel
 	tcpPort         string
 	serialPortInUse map[string]port
-	panels          map[string]*Panel
+	panels          map[string]*Panel // key is panel id (name:port)
 	shutdown        bool
 }
 

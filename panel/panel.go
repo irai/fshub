@@ -20,6 +20,7 @@ const ON = 0
 const OFF = 1
 
 type Panel struct {
+	Id        string
 	Name      string
 	Flags     byte
 	PortName  string
@@ -28,11 +29,11 @@ type Panel struct {
 }
 
 func (h *Panel) Close() error {
-	if _, found := h.PanelCtxt.panels[h.PortName]; !found {
+	if _, found := h.PanelCtxt.panels[h.Id]; !found {
 		return nil
 	}
-	slog.Info("panel disconnected", slog.String("port", h.PortName), slog.String("panel", h.Name))
-	delete(h.PanelCtxt.panels, h.PortName)
+	slog.Info("panel disconnected", slog.String("id", h.Id))
+	delete(h.PanelCtxt.panels, h.Id)
 
 	if _, ok := h.Comm.(*SerialTransport); ok {
 		delete(h.PanelCtxt.serialPortInUse, h.PortName)
@@ -48,7 +49,7 @@ func (panel *Panel) ReadMsg() (fields []string, err error) {
 	n, err := panel.Comm.Read(msg[:])
 	if err != nil {
 		if errors.Is(err, io.EOF) || errors.Is(err, ErrPortClosed) { // usb disconnected
-			slog.Debug("usb disconnected", slog.String("panel", panel.Name), slog.String("port", panel.PortName))
+			slog.Debug("usb disconnected", slog.String("id", panel.Id))
 			return nil, err
 		}
 		return nil, err

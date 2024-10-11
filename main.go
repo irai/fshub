@@ -17,8 +17,8 @@ import (
 )
 
 var (
-	version     = "0.10.2"
-	date        = "Sep 2024"
+	version     = "0.10.3"
+	date        = "Oct 2024"
 	downloadURL = "https://github.com/irai/fshub-bin"
 )
 
@@ -169,9 +169,7 @@ func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 					if len(msg) < 4 {
 						slog.Error("invalid panel request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))
 					}
-					slog.Info("panel connected", slog.String("port", pnl.PortName), slog.String("panel", pnl.Name),
-						slog.String("protocol", msg[2]),
-						slog.String("version", msg[3]))
+					slog.Info("panel connected", slog.String("id", pnl.Id), slog.String("protocol", msg[2]), slog.String("version", msg[3]))
 
 				case "NOTIFICATION": // panel want to be notified of events
 					if len(msg) < 2 {
@@ -182,31 +180,31 @@ func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 					slog.Debug("notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))
 					switch strings.ToUpper(msg[1]) {
 					case "CORE_INSTRUMENTS":
-						fsHandler.RegisterNotification(pnl.Name, "CORE_INSTRUMENTS", handleCoreInstrumentsNotification(pnl))
-						defer fsHandler.RegisterNotification(pnl.Name, "CORE_INSTRUMENTS", nil) // clear handler on exit
+						fsHandler.RegisterNotification(pnl.Id, "CORE_INSTRUMENTS", handleCoreInstrumentsNotification(pnl))
+						defer fsHandler.RegisterNotification(pnl.Id, "CORE_INSTRUMENTS", nil) // clear handler on exit
 
 					case "LANDING_GEAR":
-						fsHandler.RegisterNotification(pnl.Name, "LANDING_GEAR", handleLandingGearNotification(pnl))
-						defer fsHandler.RegisterNotification(pnl.Name, "LANDING_GEAR", nil) // clear handler on exit
+						fsHandler.RegisterNotification(pnl.Id, "LANDING_GEAR", handleLandingGearNotification(pnl))
+						defer fsHandler.RegisterNotification(pnl.Id, "LANDING_GEAR", nil) // clear handler on exit
 
 					case "ENGINES":
-						fsHandler.RegisterNotification(pnl.Name, "ENGINES", handleEngineNotification(pnl))
-						defer fsHandler.RegisterNotification(pnl.Name, "ENGINES", nil) // clear handler on exit
+						fsHandler.RegisterNotification(pnl.Id, "ENGINES", handleEngineNotification(pnl))
+						defer fsHandler.RegisterNotification(pnl.Id, "ENGINES", nil) // clear handler on exit
 
 					case "AUTOPILOT":
-						fsHandler.RegisterNotification(pnl.Name, "AUTOPILOT", handleAutopilotNotification(pnl))
-						defer fsHandler.RegisterNotification(pnl.Name, "AUTOPILOT", nil) // clear handler on exit
+						fsHandler.RegisterNotification(pnl.Id, "AUTOPILOT", handleAutopilotNotification(pnl))
+						defer fsHandler.RegisterNotification(pnl.Id, "AUTOPILOT", nil) // clear handler on exit
 
 					case "RADIO":
-						fsHandler.RegisterNotification(pnl.Name, "RADIO", handleRadioNotification(pnl))
-						defer fsHandler.RegisterNotification(pnl.Name, "RADIO", nil) // clear handler on exit
+						fsHandler.RegisterNotification(pnl.Id, "RADIO", handleRadioNotification(pnl))
+						defer fsHandler.RegisterNotification(pnl.Id, "RADIO", nil) // clear handler on exit
 
 					case "WEATHER":
-						fsHandler.RegisterNotification(pnl.Name, "WEATHER", handleWeatherNotification(pnl))
-						defer fsHandler.RegisterNotification(pnl.Name, "WEATHER", nil) // clear handler on exit
+						fsHandler.RegisterNotification(pnl.Id, "WEATHER", handleWeatherNotification(pnl))
+						defer fsHandler.RegisterNotification(pnl.Id, "WEATHER", nil) // clear handler on exit
 
 					default:
-						slog.Error("unknown notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))
+						slog.Error("unknown notification request", slog.String("panel", pnl.Id), slog.String("port", pnl.PortName), slog.Any("msg", msg))
 					}
 
 				default:
