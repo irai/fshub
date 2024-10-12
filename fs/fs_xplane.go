@@ -426,7 +426,7 @@ func xplaneComRadioFractInc(h *XPlane12, index uint32, value float32) error {
 	if value > 0 {
 		return h.sendCMND(r.fracInc)
 	}
-	return h.sendCMND(h.com1Radio.fracDec)
+	return h.sendCMND(r.fracDec)
 }
 
 func xplaneSelectNavRadio(h *XPlane12, index uint32) xplaneRadio {
