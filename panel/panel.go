@@ -22,6 +22,8 @@ const OFF = 1
 type Panel struct {
 	Id        string
 	Name      string
+	Protocol  string
+	Version   string
 	Flags     byte
 	PortName  string
 	Comm      Transport
@@ -60,21 +62,25 @@ func (panel *Panel) ReadMsg() (fields []string, err error) {
 		return nil, err
 	}
 
-	// validate checksum for serial connections
-	// TODO: move this to SerialTransport
-	if _, ok := panel.Comm.(*SerialTransport); ok {
-		if len(fields) <= 2 { // must have id and checksum
-			return nil, fmt.Errorf("invalid msg [%s]: %w", string(msg[:n]), ErrMsgInvalid)
+	// TODO: remove this after transitioning all panels to usb -  Oct 2024
+	//       checksum is not needed for USB connections
+	if !strings.Contains(panel.Protocol, "usb") {
+		// validate checksum for serial connections
+		// TODO: move this to SerialTransport
+		if _, ok := panel.Comm.(*SerialTransport); ok {
+			if len(fields) <= 2 { // must have id and checksum
+				return nil, fmt.Errorf("invalid msg [%s]: %w", string(msg[:n]), ErrMsgInvalid)
+			}
+			cs1, _ := strconv.Atoi(fields[len(fields)-1]) // checksum
+			tmp := msg[:n-len(fields[len(fields)-1])]
+			cs2 := Checksum(tmp, crc8Table) // check checksum
+			if uint8(cs1) != cs2 {
+				slog.Info("buffer", slog.String("msg", string(tmp)))
+				slog.Error("invalid checksum", slog.String("msg", string(msg[:n])), slog.Int("got", cs1), slog.Int("want", int(cs2)))
+				return nil, fmt.Errorf("invalid checksum: %w", ErrMsgInvalid)
+			}
+			fields = fields[:len(fields)-1] // remove checksum
 		}
-		cs1, _ := strconv.Atoi(fields[len(fields)-1]) // checksum
-		tmp := msg[:n-len(fields[len(fields)-1])]
-		cs2 := Checksum(tmp, crc8Table) // check checksum
-		if uint8(cs1) != cs2 {
-			slog.Info("buffer", slog.String("msg", string(tmp)))
-			slog.Error("invalid checksum", slog.String("msg", string(msg[:n])), slog.Int("got", cs1), slog.Int("want", int(cs2)))
-			return nil, fmt.Errorf("invalid checksum: %w", ErrMsgInvalid)
-		}
-		fields = fields[:len(fields)-1] // remove checksum
 	}
 	return fields, nil
 }

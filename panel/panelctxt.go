@@ -113,9 +113,13 @@ func (h *PanelCtxt) identify(comm Transport) (panel *Panel, err error) {
 			slog.Error("panel id invalid identifier")
 			continue
 		}
+		if len(records) < 4 {
+			slog.Error("invalid panel request", slog.String("panel", records[1]), slog.Any("msg", records))
+			continue
+		}
 		comm.SetReadtimeout(-1)
 
-		panel = &Panel{Name: records[1], Comm: comm, PanelCtxt: h}
+		panel = &Panel{Name: records[1], Protocol: records[2], Version: records[3], Comm: comm, PanelCtxt: h}
 
 		return panel, nil
 	}

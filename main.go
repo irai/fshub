@@ -169,7 +169,7 @@ func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
 					if len(msg) < 4 {
 						slog.Error("invalid panel request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))
 					}
-					slog.Info("panel connected", slog.String("id", pnl.Id), slog.String("protocol", msg[2]), slog.String("version", msg[3]))
+					slog.Info("panel connected", slog.String("id", pnl.Id), slog.String("protocol", pnl.Protocol), slog.String("version", pnl.Version))
 
 				case "NOTIFICATION": // panel want to be notified of events
 					if len(msg) < 2 {

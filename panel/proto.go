@@ -87,6 +87,25 @@ func (pnl *Panel) ToMsgRadio(ap fs.Radio) []string {
 	return msg
 }
 
+func (pn *Panel) FromMsgRadio(msg []string) fs.Radio {
+	r := fs.Radio{}
+	r.Com1ActiveFreq = msg[0]
+	r.Com1StandbyFreq = msg[1]
+	r.Com2ActiveFreq = msg[2]
+	r.Com2StandbyFreq = msg[3]
+	r.ComName = msg[4]
+	r.Transponder = msg[5]
+	if v, err := strconv.Atoi(msg[6]); err == nil {
+		r.TransponderState = uint32(v)
+	}
+	r.Nav1ActiveFreq = msg[7]
+	r.Nav1StandbyFreq = msg[8]
+	r.Nav2ActiveFreq = msg[9]
+	r.Nav2StandbyFreq = msg[10]
+	r.NavName = msg[11]
+	return r
+}
+
 func (pnl *Panel) ToMsgWeather(ap fs.Weather) []string {
 	msg := []string{
 		"notification", "WEATHER",
