@@ -204,7 +204,7 @@ func fs2020SetHeadingBug(h *FS2020, index uint32, value float32) error {
 }
 
 func fs2020SetFlaps(h *FS2020, index uint32, pos float32) error {
-	if int(pos) <= h.aircraft.NumberFlapPositions {
+	if int(pos) <= h.aircraft.NumberFlapPositions && h.aircraft.NumberFlapPositions > 0 {
 		return h.transmitClientEvent(h.simEvents["FLAPS_SET"], uint32(int(pos)*ms2020AxisResolution/h.aircraft.NumberFlapPositions))
 	}
 	// if not a position then it is a percentage
