@@ -63,6 +63,33 @@ func Bcd16ToString(bcd16 []byte) string {
 	return r
 }
 
+// StringToBcd16 converts a string to a BCD16 byte array.
+// The input string should be exactly 4 digits long.
+func StringToBcd16(s string) [4]byte {
+	if len(s) > 4 {
+		s = s[:4]
+	}
+	if len(s) < 4 {
+		tmp := "0000"
+		tmp = tmp[:4-len(s)] + s
+		s = tmp
+	}
+
+	bcd16 := [4]byte{0, 0, 0, 0}
+	for i := 0; i < 2; i++ {
+		highNibble, _ := strconv.Atoi(string(s[i*2]))
+		lowNibble, _ := strconv.Atoi(string(s[i*2+1]))
+		bcd16[1-i] = byte((highNibble << 4) | lowNibble)
+	}
+	return bcd16
+}
+
+func FloatToBCD16(f float32) uint32 {
+	s := strconv.Itoa(int(f))
+	v := StringToBcd16(s)
+	return binary.LittleEndian.Uint32(v[:])
+}
+
 func (m Message) setTxHeader(typeID uint32, packetID uint32) {
 	binary.LittleEndian.PutUint32(m[:4], uint32(len(m)))          // 0 - int32 : total size in bytes of the packet (including header)
 	binary.LittleEndian.PutUint32(m[4:8], protocol)               // 4 - int32 : protocol version. 0x05 for kittyhawk; 0x2 for FSX original; 0x3 for SP1, 0x4 for SP2

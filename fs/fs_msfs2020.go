@@ -162,7 +162,9 @@ func init() {
 	fs2020Actions[TransponderDigit1.ID] = fs2020Action{id: TransponderDigit1, inc: fs2020Inc("XPNDR_1_INC", "XPNDR_1_DEC")}
 	fs2020Actions[TransponderDigit2.ID] = fs2020Action{id: TransponderDigit2, inc: fs2020Inc("XPNDR_10_INC", "XPNDR_10_DEC")}
 	fs2020Actions[TransponderDigit3.ID] = fs2020Action{id: TransponderDigit3, inc: fs2020Inc("XPNDR_100_INC", "XPNDR_100_DEC")}
-	fs2020Actions[TransponderDigit4.ID] = fs2020Action{id: TransponderDigit4, inc: fs2020Inc("XPNDR_1000_INC", "XPNDR_1000_DEC")}
+	fs2020Actions[Transponder.ID] = fs2020Action{id: Transponder, set: fs2020SetTransponder}
+	fs2020Actions[TransponderIdent.ID] = fs2020Action{id: TransponderIdent, set: fs2020SetOnOff("XPNDR_IDENT_ON", "XPNDR_IDENT_OFF")}
+	fs2020Actions[TransponderState.ID] = fs2020Action{id: TransponderState, set: fs2020SetTransponderState}
 
 	// to be safe populate all empty actions with a default
 	for i := range fs2020Actions {
@@ -417,4 +419,13 @@ func fs2020IncNavRadioFract(h *FS2020, index uint32, value float32) error {
 		}
 		return h.transmitClientEvent(h.radioNavSelected.fracDec, 0)
 	}
+}
+
+func fs2020SetTransponder(h *FS2020, index uint32, value float32) error {
+	return h.transmitClientEvent(h.simEvents["XPNDR_SET"], simconnect.FloatToBCD16(value))
+}
+
+func fs2020SetTransponderState(h *FS2020, index uint32, value float32) error {
+	v := uint32(value)
+	return h.setClientData(h.transponderStateVarID, v)
 }

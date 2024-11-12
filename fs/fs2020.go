@@ -1,6 +1,7 @@
 package fs
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -36,6 +37,7 @@ type FS2020 struct {
 	landingGearVarsID     uint32
 	autopilotVarsID       uint32
 	radioVarsID           uint32
+	transponderStateVarID uint32 // single var to setup transponder state
 	weatherVarsID         uint32
 	engineVarsID          uint32
 	engineGroupID         uint32 // engine event group id
@@ -234,13 +236,16 @@ func (s *FS2020) varsToEngines(b []byte) (e [4]Engine) {
 	return e
 }
 
+var radioTransponderStateVar = &simVar{Name: "TRANSPONDER STATE:1", Unit: "number", DataType: simconnect.INT32} // 0 = off, 1 = standby, 2 = test, 3 = on, 4 = altitude, 5 = ground
+
 var radioVars = []*simVar{
 	{Name: "COM ACTIVE FREQUENCY:1", Unit: "Frequency BCD16", DataType: simconnect.INT32},
 	{Name: "COM STANDBY FREQUENCY:1", Unit: "Frequency BCD16", DataType: simconnect.INT32},
 	{Name: "COM ACTIVE FREQUENCY:2", Unit: "Frequency BCD16", DataType: simconnect.INT32},
 	{Name: "COM STANDBY FREQUENCY:2", Unit: "Frequency BCD16", DataType: simconnect.INT32},
-	{Name: "TRANSPONDER CODE:1", Unit: "BCO16", DataType: simconnect.INT32},   // use BCO16 instead of BCD16 which is wrongly documented
-	{Name: "TRANSPONDER STATE:1", Unit: "number", DataType: simconnect.INT32}, // 0 = off, 1 = standby, 2 = test, 3 = on, 4 = altitude, 5 = ground
+	{Name: "TRANSPONDER CODE:1", Unit: "BCO16", DataType: simconnect.INT32}, // use BCO16 instead of BCD16 which is wrongly documented
+	radioTransponderStateVar,
+	// {Name: "TRANSPONDER STATE:1", Unit: "number", DataType: simconnect.INT32}, // 0 = off, 1 = standby, 2 = test, 3 = on, 4 = altitude, 5 = ground
 	{Name: "NAV ACTIVE FREQUENCY:1", Unit: "Frequency BCD16", DataType: simconnect.INT32},
 	{Name: "NAV STANDBY FREQUENCY:1", Unit: "Frequency BCD16", DataType: simconnect.INT32},
 	{Name: "NAV ACTIVE FREQUENCY:2", Unit: "Frequency BCD16", DataType: simconnect.INT32},
@@ -314,6 +319,12 @@ func (fs *FS2020) setupVars() error {
 	for _, e := range weatherVars {
 		fs.simConnect.AddToDataDefinition(fs.weatherVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
 	}
+
+	// single var required to set state
+	fs.transponderStateVarID = fs.simConnect.NewDefineID()
+	fs.simConnect.AddToDataDefinition(fs.transponderStateVarID, radioTransponderStateVar.Name,
+		radioTransponderStateVar.Unit,
+		radioTransponderStateVar.DataType, radioTransponderStateVar.epsilon, simconnect.UNUSED)
 	return nil
 }
 
@@ -468,6 +479,8 @@ func (fs *FS2020) setupEvents() error {
 		{Name: "XPNDR_100_INC", DefineID: fs.simConnect.NewEventID()},
 		{Name: "XPNDR_1000_DEC", DefineID: fs.simConnect.NewEventID()},
 		{Name: "XPNDR_1000_INC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "XPNDR_SET", DefineID: fs.simConnect.NewEventID()},
+		{Name: "XPNDR_IDENT_ON", DefineID: fs.simConnect.NewEventID()},
 	}
 	fs.radioGroupID = fs.simConnect.NewDefineID()
 	for _, e := range radioEvents {
@@ -609,6 +622,18 @@ func (s *FS2020) transmitClientEvent(event *simEvent, value uint32) error {
 		err = errors.Join(ErrSimconnect, err)
 		s.txErrorCount++
 		slog.Error("TransmitClientEvent error", "error", err)
+	}
+	return err
+}
+
+func (s *FS2020) setClientData(id uint32, value uint32) error {
+	buf := make([]byte, 4)
+	binary.LittleEndian.PutUint32(buf, value)
+	err := s.simConnect.SetDataOnSimObject(id, simconnect.OBJECT_ID_USER, 0, 1, 4, buf)
+	if err != nil {
+		err = errors.Join(ErrSimconnect, err)
+		s.txErrorCount++
+		slog.Error("SetDataOnSimObject error", "error", err)
 	}
 	return err
 }

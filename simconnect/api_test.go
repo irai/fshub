@@ -77,6 +77,33 @@ func getFloat64Variable(h *Handler, id uint32) (float64, error) {
 	return f, nil
 }
 
+func getUint32Variable(h *Handler, id uint32) (uint32, error) {
+	requestID := h.NewRequestID()
+	if err := h.RequestDataOnSimObjectType(requestID, id, 0, SIMOBJECT_TYPE_USER); err != nil {
+		slog.Info("RequestDataOnSimObjectType", "error", err)
+		return 0, err
+	}
+	b := make([]byte, 1024)
+	msg, err := h.GetNextDispatch(b)
+	if err != nil {
+		slog.Info("GetNextDispatch", "error", err)
+		return 0, err
+	}
+	if msg.Type() != RECV_SIMOBJECT_DATA_BYTYPE {
+		slog.Info("unexpected packet type", "want", RECV_SIMOBJECT_DATA_BYTYPE, "got", msg.Type())
+		return 0, ErrInvalidMessage
+	}
+	recv, data := msg.ToRecvSimObjectData()
+	if recv.RequestID != requestID {
+		return 0, ErrInvalidMessage
+	}
+	if recv.DefineID != id {
+		return 0, ErrInvalidMessage
+	}
+	f := ToUint32(data)
+	return f, nil
+}
+
 func TestSimConnectSocket_Connect(t *testing.T) {
 	type args struct {
 		address string
@@ -399,7 +426,9 @@ func TestHandler_SetDataOnSimObject(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "SetFloat64", args: args{defineID: 1, datumName: "Plane Altitude", unitName: "bool", datumType: FLOAT64, arrayCount: 1, cbUnitSize: 8, value: 5}, wantErr: false},
-		{name: "SetLVariable", args: args{defineID: 8, datumName: "L:XMLVAR_STBYBattery_Test", unitName: "bool", datumType: FLOAT64, arrayCount: 1, cbUnitSize: 8, value: 1}, wantErr: false}, // cesna 172
+		{name: "SetLVariable", args: args{defineID: 2, datumName: "L:XMLVAR_STBYBattery_Test", unitName: "bool", datumType: FLOAT64, arrayCount: 1, cbUnitSize: 8, value: 1}, wantErr: false}, // cesna 172
+		{name: "SetTransponderState", args: args{defineID: 10, datumName: "TRANSPONDER STATE:1", unitName: "number", datumType: INT32, arrayCount: 1, cbUnitSize: 4, value: 1}, wantErr: false},
+		// var radioTransponderStateVar = &simVar{Name: "TRANSPONDER STATE", Unit: "number", DataType: simconnect.FLOAT64, arrayCount: 1, cbUnitSize: 8, value:1}, // 0 = off, 1 = standby, 2 = test, 3 = on, 4 = altitude, 5 = ground
 		// {name: "SetHVariable", args: args{defineID: 8, datumName: "H:AS1000_PFD_COM_Push", unitName: "bool", datumType: FLOAT64, arrayCount: 1, cbUnitSize: 8, value: 1}, wantErr: false},     // cesna 172
 	}
 	for _, tt := range tests {
@@ -407,19 +436,40 @@ func TestHandler_SetDataOnSimObject(t *testing.T) {
 			if err := h.AddToDataDefinition(tt.args.defineID, tt.args.datumName, tt.args.unitName, tt.args.datumType, 0, UNUSED); (err != nil) != tt.wantErr {
 				t.Errorf("SimConnectSocket.AddToDataDefinition() error = %v, wantErr %v", err, tt.wantErr)
 			}
-			value, _ := getFloat64Variable(h, tt.args.defineID)
 
-			b := make([]byte, 8)
-			binary.LittleEndian.PutUint64(b[:], math.Float64bits(tt.args.value))
-			if err := h.SetDataOnSimObject(tt.args.defineID, OBJECT_ID_USER, 0, tt.args.arrayCount, tt.args.cbUnitSize, b); (err != nil) != tt.wantErr {
-				t.Errorf("Handler.SetDataOnSimObject() error = %v, wantErr %v", err, tt.wantErr)
+			switch tt.args.datumType {
+			case FLOAT64:
+				value, _ := getFloat64Variable(h, tt.args.defineID)
+
+				b := make([]byte, 8)
+				binary.LittleEndian.PutUint64(b[:], math.Float64bits(tt.args.value))
+				if err := h.SetDataOnSimObject(tt.args.defineID, OBJECT_ID_USER, 0, tt.args.arrayCount, tt.args.cbUnitSize, b); (err != nil) != tt.wantErr {
+					t.Errorf("Handler.SetDataOnSimObject() error = %v, wantErr %v", err, tt.wantErr)
+				}
+
+				value2, _ := getFloat64Variable(h, tt.args.defineID)
+				if value == value2 {
+					t.Errorf("Handler.SetDataOnSimObject() %s value = %v, want %v", tt.name, value2, value)
+				}
+				fmt.Println(value, value2)
+
+			default:
+				value, err := getUint32Variable(h, tt.args.defineID)
+				fmt.Println("value", tt.args.defineID, value, err)
+
+				b := make([]byte, 4)
+				binary.LittleEndian.PutUint32(b[:], uint32(tt.args.value))
+				if err := h.SetDataOnSimObject(tt.args.defineID, OBJECT_ID_USER, 0, tt.args.arrayCount, tt.args.cbUnitSize, b); (err != nil) != tt.wantErr {
+					t.Errorf("Handler.SetDataOnSimObject() error = %v, wantErr %v", err, tt.wantErr)
+				}
+
+				value2, _ := getUint32Variable(h, tt.args.defineID)
+				if value == value2 {
+					t.Errorf("Handler.SetDataOnSimObject() %s value = %v, want %v", tt.name, value2, value)
+				}
+				fmt.Println(value, value2)
 			}
 
-			value2, _ := getFloat64Variable(h, tt.args.defineID)
-			if value == value2 {
-				t.Errorf("Handler.SetDataOnSimObject() value = %v, want %v", value2, value)
-			}
-			fmt.Println(value, value2)
 		})
 	}
 }
