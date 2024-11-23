@@ -1,6 +1,7 @@
 package fs
 
 import (
+	"errors"
 	"log/slog"
 	"strings"
 	"time"
@@ -16,6 +17,19 @@ func NewFS2020() (*FS2020, error) {
 	if fs.simConnect, err = simconnect.Open("fshub", simconnect.DefaultAddr); err != nil {
 		return nil, err
 	}
+
+	b := make([]byte, 1024*4)
+	msg, err := fs.simConnect.GetNextDispatch(b)
+	if err != nil {
+		return nil, err
+	}
+
+	if msg.Type() != simconnect.RECV_OPEN {
+		return nil, errors.New("unexpected message type")
+	}
+	data := msg.ToRecvOpen()
+	slog.Debug("recv_id_open from simconnect", "data", data)
+	fs.fsVersion = data.Version()
 
 	if err := fs.setupVars(); err != nil {
 		fs.Close()
@@ -39,7 +53,7 @@ func (s *FS2020) Close() error {
 }
 
 func (h *FS2020) Name() string {
-	return "FS2020"
+	return h.fsVersion
 }
 
 func (h *FS2020) GetCoreInstruments() CoreInstruments {

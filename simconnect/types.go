@@ -127,6 +127,13 @@ func (m Message) ToRecvOpen() RecvOpen {
 	}
 }
 
+func (m RecvOpen) Version() string {
+	if proto, ok := protos[m.ApplicationName]; ok {
+		return proto.UserName
+	}
+	return "unknown"
+}
+
 const protocol = 0x05 // kittyhawk msfs 2020
 
 const (
@@ -134,6 +141,7 @@ const (
 	FSX_SP1   = "FSX_SP1"
 	FSX_SP2   = "FSX_SP2"
 	KittyHawk = "KittyHawk"
+	SunRise   = "SunRise"
 )
 
 type Protocol struct {
@@ -142,6 +150,7 @@ type Protocol struct {
 	BuildMajor uint32
 	BuildMinor uint32
 	Alias      string
+	UserName   string
 }
 
 var protos = map[string]Protocol{
@@ -151,6 +160,7 @@ var protos = map[string]Protocol{
 		BuildMajor: 60905,
 		BuildMinor: 0,
 		Alias:      "XSF",
+		UserName:   "XSF",
 	},
 	FSX_SP1: {
 		Major:      10,
@@ -158,6 +168,7 @@ var protos = map[string]Protocol{
 		BuildMajor: 61355,
 		BuildMinor: 0,
 		Alias:      "XSF",
+		UserName:   "XSF.SP1",
 	},
 	FSX_SP2: {
 		Major:      10,
@@ -165,6 +176,7 @@ var protos = map[string]Protocol{
 		BuildMajor: 61259,
 		BuildMinor: 0,
 		Alias:      "XSF",
+		UserName:   "XSF.SP2",
 	},
 	KittyHawk: {
 		Major:      11,
@@ -172,6 +184,15 @@ var protos = map[string]Protocol{
 		BuildMajor: 62651,
 		BuildMinor: 3,
 		Alias:      "HK",
+		UserName:   "FS2020",
+	},
+	SunRise: {
+		Major:      12,
+		Minor:      0,
+		BuildMajor: 0,
+		BuildMinor: 0,
+		Alias:      "SR",
+		UserName:   "FS2024",
 	},
 }
 

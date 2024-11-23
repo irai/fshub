@@ -19,6 +19,7 @@ var (
 // FS2020 implements the FlightSimulatorInterface for Microsoft Flight Simulator 2020 using SimConnect.
 type FS2020 struct {
 	simConnect            *simconnect.Handler
+	fsVersion             string
 	txErrorCount          int
 	shutdown              bool
 	simEvents             map[string]*simEvent
@@ -670,7 +671,8 @@ func (s *FS2020) ListenAndServe() error {
 
 		switch msg.Type() {
 		case simconnect.RECV_OPEN:
-			slog.Debug("recv_id_open from simconnect")
+			data := msg.ToRecvOpen()
+			slog.Debug("recv_id_open from simconnect", "data", data)
 
 		case simconnect.RECV_QUIT:
 			slog.Debug("Flight Simulator terminated")
