@@ -227,6 +227,10 @@ func init() {
 	xplaneActions[NavRadioStandbySwap.ID] = xplaneAction{id: NavRadioStandbySwap, set: xplaneNavRadioSwap}
 	xplaneActions[NavRadioFreqWhole.ID] = xplaneAction{id: NavRadioFreqWhole, inc: xplaneNavRadioWholeInc}
 	xplaneActions[NavRadioFreqFract.ID] = xplaneAction{id: NavRadioFreqFract, inc: xplaneNavRadioFractInc}
+	xplaneActions[Transponder.ID] = xplaneAction{id: Transponder, set: xplaneSetTransponder}
+	xplaneActions[TransponderIdent.ID] = xplaneAction{id: TransponderIdent, set: xplaneSet(0, "sim/transponder/transponder_ident", "sim/transponder/transponder_ident")}
+	xplaneActions[TransponderState.ID] = xplaneAction{id: TransponderState, set: xplaneSetTransponderState}
+	// xplaneActions[FuelPump.ID] = xplaneAction{id: FuelPump, set: xplaneSet(0, "sim/fuel/fuel_pumps_on", "sim/fuel/fuel_pumps_off")}
 	// fs2020Actions[TransponderDigit1.ID] = xplaneAction{id: TransponderDigit1, inc: xplaneInc("XPNDR_1_INC", "XPNDR_1_DEC")}
 	// fs2020Actions[TransponderDigit2.ID] = xplaneAction{id: TransponderDigit2, inc: xplaneInc("XPNDR_10_INC", "XPNDR_10_DEC")}
 	// fs2020Actions[TransponderDigit3.ID] = xplaneAction{id: TransponderDigit3, inc: xplaneInc("XPNDR_100_INC", "XPNDR_100_DEC")}
@@ -474,4 +478,23 @@ func xplaneNavRadioFractInc(h *XPlane12, index uint32, value float32) error {
 		return h.sendCMND(r.fracInc)
 	}
 	return h.sendCMND(r.fracDec)
+}
+
+func xplaneSetTransponderState(h *XPlane12, index uint32, value float32) error {
+	// TODO: this should work on string values : ON, OFF, STBY, ALT, TEST
+	switch value {
+	case 4:
+		return h.sendCMND("sim/transponder/transponder_alt")
+	case 3:
+		return h.sendCMND("sim/transponder/transponder_on")
+	case 2:
+		return h.sendCMND("sim/transponder/transponder_standby")
+	case 1:
+		return h.sendCMND("sim/transponder/transponder_ground")
+	}
+	return h.sendCMND("sim/transponder/transponder_off")
+}
+
+func xplaneSetTransponder(h *XPlane12, index uint32, value float32) error {
+	return h.sendDREF("sim/cockpit/radios/transponder_code", value)
 }
