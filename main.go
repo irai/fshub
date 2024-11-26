@@ -1,19 +1,16 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
 	"log/slog"
 
-	"errors"
-
-	"github.com/irai/fshub/fs"
-	"github.com/irai/fshub/panel"
+	"github.com/irai/fshub/controller"
 )
 
 var (
@@ -22,202 +19,9 @@ var (
 	downloadURL = "https://github.com/irai/fshub-bin"
 )
 
-func broadcastPlanePos() {
-	var lastPos fs.CoreInstruments
-	h, err := fs.NewXplane12Client() // emulate xplane
-	if err != nil {
-		slog.Error("error creating xplane handler", "error", err)
-		return
-	}
-	defer h.Close()
-	for {
-		if shutdown {
-			return
-		}
-		if fsHandler.IsFlying() {
-			pos := fsHandler.GetCoreInstruments()
-			flight := fsHandler.GetFlight()
-
-			if pos != lastPos {
-				hostname, _ := os.Hostname()
-				h.SendPacketBECN(hostname)
-				h.SendDataPacket20(float32(pos.Latitude), float32(pos.Longitude),
-					float32(pos.IndicatedAltitute), float32(pos.IndicatedAltitute),
-					float32(flight.OriginLatitude), float32(flight.OriginLongitude))
-				// h.SendDataPacket17(0, 0, float32(pos.HeadingIndicator), float32(pos.HeadingIndicator))
-				// slog.Info("sending position", "pos", pos)
-				lastPos = pos
-			}
-		}
-		time.Sleep(time.Millisecond * 100)
-	}
-}
-
-func handleCoreInstrumentsNotification(pnl *panel.Panel) func() error {
-	return func() error {
-		pos := fsHandler.GetCoreInstruments()
-		msg := pnl.ToMsgCoreInstruments(pos)
-		if err := pnl.WriteMsg(msg); err != nil {
-			slog.Error("error writing position", "error", err)
-			return err
-		}
-		return nil
-	}
-}
-
-func handleLandingGearNotification(pnl *panel.Panel) func() error {
-	return func() error {
-		slog.Debug("landing gear notification")
-		lg := fsHandler.GetLandingGear()
-		msg := pnl.ToMsgLandingGear(lg)
-		if err := pnl.WriteMsg(msg); err != nil {
-			slog.Error("error writing landing gear", "error", err)
-			return err
-		}
-		return nil
-	}
-}
-
-func handleEngineNotification(pnl *panel.Panel) func() error {
-	return func() error {
-		lg := fsHandler.GetEngines()
-		msg := pnl.ToMsgEngines(1, lg)
-		if err := pnl.WriteMsg(msg); err != nil {
-			slog.Error("error writing landing gear", "error", err)
-			return err
-		}
-		return nil
-	}
-}
-
-func handleAutopilotNotification(pnl *panel.Panel) func() error {
-	return func() error {
-		a := fsHandler.GetAutopilot()
-		msg := pnl.ToMsgAutopilot(a)
-		if err := pnl.WriteMsg(msg); err != nil {
-			slog.Error("error writing autopilot", "error", err)
-			return err
-		}
-		return nil
-	}
-}
-
-func handleRadioNotification(pnl *panel.Panel) func() error {
-	return func() error {
-		a := fsHandler.GetRadio()
-		msg := pnl.ToMsgRadio(a)
-		if err := pnl.WriteMsg(msg); err != nil {
-			slog.Error("error writing autopilot", "error", err)
-			return err
-		}
-		return nil
-	}
-}
-
-func handleWeatherNotification(pnl *panel.Panel) func() error {
-	return func() error {
-		a := fsHandler.GetWeather()
-		msg := pnl.ToMsgWeather(a)
-		if err := pnl.WriteMsg(msg); err != nil {
-			slog.Error("error writing weather", "error", err)
-			return err
-		}
-		return nil
-	}
-}
-
-func processPanels(h *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
-	for {
-		p, err := h.Accept()
-		if err != nil {
-			if err != panel.ErrPanelShutdown {
-				slog.Error("error accepting panel", "error", err)
-			}
-			return
-		}
-
-		// create a goroutine to process the panel
-		go func(pnl *panel.Panel) {
-			defer pnl.Close()
-
-			// slog.Info("panel connected", "name", pnl.Name, "port", pnl.PortName)
-
-			pnl.WriteMsg([]string{"panel"})
-			for {
-				msg, err := pnl.ReadMsg()
-				if err != nil {
-					if errors.Is(err, panel.ErrMsgInvalid) {
-						continue
-					}
-					if !errors.Is(err, panel.ErrPortClosed) {
-						slog.Error("error panel Read", "error", err)
-					}
-					break
-				}
-				switch strings.ToUpper(msg[0]) {
-				case "SET", "SET_N":
-					if err := panel.ProcessSetIndexAction(fsHandler, pnl, msg); err != nil {
-						slog.Error("action failed", "panel", pnl.Name, "action", msg[0], "error", err, "msg", msg)
-					}
-
-				case "INC", "INC_N":
-					if err := panel.ProcessIncIndexAction(fsHandler, pnl, msg); err != nil {
-						slog.Error("action failed", "panel", pnl.Name, "action", msg[0], "error", err, "msg", msg)
-					}
-
-				case "PANEL":
-					if len(msg) < 4 {
-						slog.Error("invalid panel request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))
-					}
-					slog.Info("panel connected", slog.String("id", pnl.Id), slog.String("protocol", pnl.Protocol), slog.String("version", pnl.Version))
-
-				case "NOTIFICATION": // panel want to be notified of events
-					if len(msg) < 2 {
-						slog.Error("invalid notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))
-						continue
-					}
-
-					slog.Debug("notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))
-					switch strings.ToUpper(msg[1]) {
-					case "CORE_INSTRUMENTS":
-						fsHandler.RegisterNotification(pnl.Id, "CORE_INSTRUMENTS", handleCoreInstrumentsNotification(pnl))
-						defer fsHandler.RegisterNotification(pnl.Id, "CORE_INSTRUMENTS", nil) // clear handler on exit
-
-					case "LANDING_GEAR":
-						fsHandler.RegisterNotification(pnl.Id, "LANDING_GEAR", handleLandingGearNotification(pnl))
-						defer fsHandler.RegisterNotification(pnl.Id, "LANDING_GEAR", nil) // clear handler on exit
-
-					case "ENGINES":
-						fsHandler.RegisterNotification(pnl.Id, "ENGINES", handleEngineNotification(pnl))
-						defer fsHandler.RegisterNotification(pnl.Id, "ENGINES", nil) // clear handler on exit
-
-					case "AUTOPILOT":
-						fsHandler.RegisterNotification(pnl.Id, "AUTOPILOT", handleAutopilotNotification(pnl))
-						defer fsHandler.RegisterNotification(pnl.Id, "AUTOPILOT", nil) // clear handler on exit
-
-					case "RADIO":
-						fsHandler.RegisterNotification(pnl.Id, "RADIO", handleRadioNotification(pnl))
-						defer fsHandler.RegisterNotification(pnl.Id, "RADIO", nil) // clear handler on exit
-
-					case "WEATHER":
-						fsHandler.RegisterNotification(pnl.Id, "WEATHER", handleWeatherNotification(pnl))
-						defer fsHandler.RegisterNotification(pnl.Id, "WEATHER", nil) // clear handler on exit
-
-					default:
-						slog.Error("unknown notification request", slog.String("panel", pnl.Id), slog.String("port", pnl.PortName), slog.Any("msg", msg))
-					}
-
-				default:
-					slog.Error("invalid action", slog.String("action", msg[0]), slog.Any("msg", msg))
-				}
-			}
-		}(p)
-	}
-}
-
 var programLevel = new(slog.LevelVar) // Info by default
-var shutdown bool
-var fsHandler fs.FlightSimulatorInterface
+
+var ctrl *controller.Controller
 
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: programLevel}))
@@ -234,69 +38,38 @@ func main() {
 		programLevel.Set(slog.LevelError)
 	}
 
-	var err error
-
-	sigterm := make(chan os.Signal, 1)
-	defer close(sigterm)
-	signal.Notify(sigterm, os.Interrupt, syscall.SIGTERM)
+	// wait for Control-C
+	go func() {
+		sigterm := make(chan os.Signal, 1)
+		defer close(sigterm)
+		signal.Notify(sigterm, os.Interrupt, syscall.SIGTERM)
+		<-sigterm
+		slog.Info("fshub: shutting down")
+		if ctrl != nil {
+			ctrl.Shutdown()
+		}
+		os.Exit(0)
+	}()
 
 	slog.Info("fshub: flight simulator hub", "version", version, "date", date, "url", downloadURL)
+	var err error
 	for {
-		// slog.Info("starting fshub")
-		wakeup := make(chan bool, 1)
-		fsHandler, err = fs.NewFS2020()
-		if err != nil {
-			slog.Info("FS2020 is not running")
-
-			if fsHandler, err = fs.NewXplane12Handler(); err != nil {
-				slog.Info("Xplane is not running")
-				fsHandler = fs.NewEmptyHandler()
-			}
-		}
-
-		go func(fsHandler fs.FlightSimulatorInterface) {
-			if err := fsHandler.ListenAndServe(); err != nil {
-				slog.Error("simconnect closed", "error", err.Error())
-			}
-			slog.Debug("simconnect listen and serve terminated")
-			wakeup <- true
-		}(fsHandler)
-
-		panelCtxt, err := panel.NewCtxt()
-		if err != nil {
-			slog.Error("error creating panel context", "error", err)
+		ctrl, err = controller.NewController()
+		if err != nil && !errors.Is(err, controller.ErrNoFlightSimulator) {
+			slog.Error("error creating controller", "error", err)
 			os.Exit(1)
 		}
+		if ctrl != nil {
+			slog.Info("fshub connected", "name", ctrl.Name())
 
-		slog.Info("fshub connected", "name", fsHandler.Name())
-
-		go func(panelCtxt *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
-			processPanels(panelCtxt, fsHandler)
-			slog.Debug("process panel terminated")
-			wakeup <- true
-		}(panelCtxt, fsHandler)
-
-		if fsHandler.Name() == "FS2020" {
-			go broadcastPlanePos()
+			err = ctrl.ListenAndServe()
+			if err != nil {
+				slog.Error("error in controller", "error", err)
+			}
+			ctrl.Shutdown()
+			ctrl = nil
 		}
 
-		// wait for Control-C
-		select {
-		case <-sigterm:
-			shutdown = true
-			slog.Info("shutting down fshub")
-			panelCtxt.Shutdown()
-			fsHandler.Close()
-			time.Sleep(time.Second * 1)
-			os.Exit(0)
-
-		case <-wakeup:
-			slog.Info("fshub attempting to reconnect...")
-			shutdown = true
-			panelCtxt.Shutdown()
-			fsHandler.Close()
-			time.Sleep(time.Second * 3)
-			shutdown = false
-		}
+		time.Sleep(15 * time.Second)
 	}
 }
