@@ -12,8 +12,9 @@ import (
 )
 
 var (
-	ErrNoFlightSimulator = errors.New("no flight simulator found")
-	ErrPanelContext      = errors.New("error creating panel context")
+	ErrNoFlightSimulator       = errors.New("no flight simulator found")
+	ErrPanelContext            = errors.New("error creating panel context")
+	ErrMsgInvalid        error = errors.New("message invalid")
 )
 
 type Controller struct {
@@ -26,7 +27,7 @@ type Controller struct {
 func NewController() (*Controller, error) {
 	var err error
 
-	h := &Controller{}
+	h := &Controller{wakeup: make(chan bool, 3)} // 3 is the max number of goroutines to wait for
 	h.fsHandler, err = fs.NewFS2020()
 	if err != nil {
 		slog.Debug("FS2020 is not running")
@@ -184,12 +185,12 @@ func (hh *Controller) processPanels() {
 				}
 				switch strings.ToUpper(msg[0]) {
 				case "SET", "SET_N":
-					if err := panel.ProcessSetIndexAction(hh.fsHandler, pnl, msg); err != nil {
+					if err := processSetIndexAction(hh.fsHandler, pnl, msg); err != nil {
 						slog.Error("action failed", "panel", pnl.Name, "action", msg[0], "error", err, "msg", msg)
 					}
 
 				case "INC", "INC_N":
-					if err := panel.ProcessIncIndexAction(hh.fsHandler, pnl, msg); err != nil {
+					if err := processIncIndexAction(hh.fsHandler, pnl, msg); err != nil {
 						slog.Error("action failed", "panel", pnl.Name, "action", msg[0], "error", err, "msg", msg)
 					}
 

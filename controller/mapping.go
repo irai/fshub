@@ -1,4 +1,4 @@
-package panel
+package controller
 
 import (
 	"fmt"
@@ -7,10 +7,11 @@ import (
 	"strings"
 
 	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/panel"
 )
 
-// ProcessSetIndexAction processes a set msg.
-func ProcessSetIndexAction(handler fs.FlightSimulatorInterface, pnl *Panel, msg []string) (err error) {
+// processSetIndexAction processes a set msg.
+func processSetIndexAction(handler fs.FlightSimulatorInterface, pnl *panel.Panel, msg []string) (err error) {
 	index := uint32(0)
 	value := float64(0)
 
@@ -58,8 +59,8 @@ func ProcessSetIndexAction(handler fs.FlightSimulatorInterface, pnl *Panel, msg 
 	return handler.FSSet(variable, index, float32(value))
 }
 
-// ProcessIncIndexAction processes a inc msg.
-func ProcessIncIndexAction(handler fs.FlightSimulatorInterface, pnl *Panel, msg []string) (err error) {
+// processIncIndexAction processes a inc msg.
+func processIncIndexAction(handler fs.FlightSimulatorInterface, pnl *panel.Panel, msg []string) (err error) {
 	index := uint32(0)
 	value := float64(0)
 	switch strings.ToUpper(msg[0]) {
