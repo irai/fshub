@@ -155,14 +155,14 @@ func (hh *Controller) handleWeatherNotification(pnl *panel.Panel) func() error {
 	}
 }
 
-func (hh *Controller) processPanels() {
+func (hh *Controller) processPanels() error {
 	for {
 		p, err := hh.panelCtxt.Accept()
 		if err != nil {
-			if err != panel.ErrPanelShutdown {
-				slog.Error("error accepting panel", "error", err)
+			if err == panel.ErrPanelShutdown {
+				return nil
 			}
-			return
+			return err
 		}
 
 		// create a goroutine to process the panel
@@ -245,8 +245,9 @@ func (hh *Controller) processPanels() {
 }
 
 func (h *Controller) ListenAndServe() error {
+	var err error
 	go func(h *Controller) {
-		if err := h.fsHandler.ListenAndServe(); err != nil {
+		if err = h.fsHandler.ListenAndServe(); err != nil {
 			slog.Error("fs connection closed", "error", err.Error())
 		}
 		slog.Debug("fs listen and serve terminated")
@@ -254,7 +255,9 @@ func (h *Controller) ListenAndServe() error {
 	}(h)
 
 	go func(panelCtxt *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
-		h.processPanels()
+		if err = h.processPanels(); err != nil {
+			slog.Error("error processing panels", "error", err)
+		}
 		slog.Debug("process panel terminated")
 		h.wakeup <- true
 	}(h.panelCtxt, h.fsHandler)
@@ -264,7 +267,7 @@ func (h *Controller) ListenAndServe() error {
 	}
 
 	<-h.wakeup
-	return nil
+	return err
 }
 
 func (h *Controller) Shutdown() {

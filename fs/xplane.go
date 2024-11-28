@@ -385,6 +385,9 @@ func (h *XPlane12) ListenAndServe() error {
 		buffer := make([]byte, 1024)
 		n, addr, err := h.conn.ReadFrom(buffer)
 		if err != nil {
+			if h.shutdown {
+				return nil
+			}
 			return err
 		}
 		if n < 5 {

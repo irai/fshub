@@ -25,6 +25,7 @@ type XPlane12 struct {
 	radioNav1        xplaneRadio
 	radioNav2        xplaneRadio
 	aircraftRadio    Radio
+	shutdown         bool
 }
 
 type xplaneRadio struct {
@@ -108,8 +109,11 @@ func NewXplane12Client() (h *XPlane12, err error) {
 }
 
 func (h *XPlane12) Close() error {
-	h.conn.Close()
-	h.conn49707.Close()
+	if !h.shutdown {
+		h.shutdown = true
+		h.conn.Close()
+		h.conn49707.Close()
+	}
 	return nil
 }
 
