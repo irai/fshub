@@ -2,8 +2,10 @@ package controller
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -47,30 +49,30 @@ func NewController() (*Controller, error) {
 	return h, nil
 }
 
-func (hh *Controller) Name() string {
-	return hh.fsHandler.Name()
+func (h *Controller) Name() string {
+	return h.fsHandler.Name()
 }
 
-func (hh *Controller) broadcastPlanePos() {
+func (h *Controller) broadcastPlanePos() {
 	var lastPos fs.CoreInstruments
-	h, err := fs.NewXplane12Client() // emulate xplane
+	xp, err := fs.NewXplane12Client() // emulate xplane
 	if err != nil {
 		slog.Error("error creating xplane handler", "error", err)
 		return
 	}
-	defer h.Close()
+	defer xp.Close()
 	for {
-		if hh.shutdown {
+		if h.shutdown {
 			return
 		}
-		if hh.fsHandler.IsFlying() {
-			pos := hh.fsHandler.GetCoreInstruments()
-			flight := hh.fsHandler.GetFlight()
+		if h.fsHandler.IsFlying() {
+			pos := h.fsHandler.GetCoreInstruments()
+			flight := h.fsHandler.GetFlight()
 
 			if pos != lastPos {
 				hostname, _ := os.Hostname()
-				h.SendPacketBECN(hostname)
-				h.SendDataPacket20(float32(pos.Latitude), float32(pos.Longitude),
+				xp.SendPacketBECN(hostname)
+				xp.SendDataPacket20(float32(pos.Latitude), float32(pos.Longitude),
 					float32(pos.IndicatedAltitute), float32(pos.IndicatedAltitute),
 					float32(flight.OriginLatitude), float32(flight.OriginLongitude))
 				// h.SendDataPacket17(0, 0, float32(pos.HeadingIndicator), float32(pos.HeadingIndicator))
@@ -82,77 +84,102 @@ func (hh *Controller) broadcastPlanePos() {
 	}
 }
 
-func (hh *Controller) handleCoreInstrumentsNotification(pnl *panel.Panel) func() error {
-	return func() error {
-		pos := hh.fsHandler.GetCoreInstruments()
-		msg := pos.ToMsg()
-		if err := pnl.WriteMsg(msg); err != nil {
-			slog.Error("error writing position", "error", err)
+// processSetIndexAction processes a set msg.
+func (h *Controller) processSetIndexAction(pnl *panel.Panel, msg []string) (err error) {
+	index := uint32(0)
+	value := float64(0)
+
+	switch strings.ToUpper(msg[0]) {
+	case "SET_N":
+		//set_n messages contain at 4 fields
+		// msg[0] = "set_n"
+		// msg[1] = flight simulator variable
+		// msg[2] = index to indicate which control to set (for example, which engine to set throttle)
+		// msg[3] = value
+		if len(msg) != 4 {
+			return ErrMsgInvalid
+		}
+		if v, err := strconv.Atoi(msg[2]); err == nil {
+			index = uint32(v)
+		}
+		if index > 4 {
+			index = 0
+		}
+		value, err = strconv.ParseFloat(msg[3], 32)
+		if err != nil {
 			return err
 		}
-		return nil
+	case "SET":
+		// set messages contain 3 fields
+		// msg[0] = "set"
+		// msg[1] = flight simulator variable
+		// msg[2] = value
+		if len(msg) != 3 {
+			return ErrMsgInvalid
+		}
+		value, err = strconv.ParseFloat(msg[2], 32)
+		if err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("%w: invalid action [%s]", ErrMsgInvalid, msg[0])
 	}
+
+	variable := fs.FindVariable(msg[1])
+	if variable == fs.InvalidVariable {
+		return fmt.Errorf("%w: invalid variable name [%s]", ErrMsgInvalid, msg[1])
+	}
+	slog.Debug("set", "panel", pnl.Name, "variable", variable.Name, "index", index, "value", value)
+	return h.fsHandler.FSSet(variable, index, float32(value))
 }
 
-func (hh *Controller) handleLandingGearNotification(pnl *panel.Panel) func() error {
-	return func() error {
-		slog.Debug("landing gear notification")
-		lg := hh.fsHandler.GetLandingGear()
-		msg := lg.ToMsg()
-		if err := pnl.WriteMsg(msg); err != nil {
-			slog.Error("error writing landing gear", "error", err)
+// processIncIndexAction processes a inc msg.
+func (h *Controller) processIncIndexAction(pnl *panel.Panel, msg []string) (err error) {
+	index := uint32(0)
+	value := float64(0)
+	switch strings.ToUpper(msg[0]) {
+	case "INC_N":
+		//set_n messages contain at 4 fields
+		// msg[0] = "inc_n"
+		// msg[1] = flight simulator variable
+		// msg[2] = index to indicate which control to set (for example, which engine to set throttle)
+		// msg[3] = value
+		if len(msg) != 4 {
+			return ErrMsgInvalid
+		}
+		if v, err := strconv.Atoi(msg[2]); err == nil {
+			index = uint32(v)
+		}
+		if index > 4 {
+			index = 0
+		}
+		value, err = strconv.ParseFloat(msg[3], 32)
+		if err != nil {
 			return err
 		}
-		return nil
+	case "INC":
+		// set messages contain 3 fields
+		// msg[0] = "inc"
+		// msg[1] = flight simulator variable
+		// msg[2] = value
+		if len(msg) != 3 {
+			return ErrMsgInvalid
+		}
+		value, err = strconv.ParseFloat(msg[2], 32)
+		if err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("%w: invalid action [%s]", ErrMsgInvalid, msg[0])
 	}
-}
 
-func (hh *Controller) handleEngineNotification(pnl *panel.Panel) func() error {
-	return func() error {
-		lg := hh.fsHandler.GetEngines()
-		msg := ToMsgEngines(1, lg)
-		if err := pnl.WriteMsg(msg); err != nil {
-			slog.Error("error writing landing gear", "error", err)
-			return err
-		}
-		return nil
+	variable := fs.FindVariable(msg[1])
+	if variable == fs.InvalidVariable {
+		return fmt.Errorf("%w: invalid variable name [%s]", ErrMsgInvalid, msg[1])
 	}
-}
+	slog.Debug("increase", "panel", pnl.Name, "variable", variable.Name, "index", index, "value", value)
 
-func (hh *Controller) handleAutopilotNotification(pnl *panel.Panel) func() error {
-	return func() error {
-		a := hh.fsHandler.GetAutopilot()
-		msg := a.ToMsg()
-		if err := pnl.WriteMsg(msg); err != nil {
-			slog.Error("error writing autopilot", "error", err)
-			return err
-		}
-		return nil
-	}
-}
-
-func (hh *Controller) handleRadioNotification(pnl *panel.Panel) func() error {
-	return func() error {
-		a := hh.fsHandler.GetRadio()
-		msg := a.ToMsg()
-		if err := pnl.WriteMsg(msg); err != nil {
-			slog.Error("error writing autopilot", "error", err)
-			return err
-		}
-		return nil
-	}
-}
-
-func (hh *Controller) handleWeatherNotification(pnl *panel.Panel) func() error {
-	return func() error {
-		a := hh.fsHandler.GetWeather()
-		msg := a.ToMsg()
-		if err := pnl.WriteMsg(msg); err != nil {
-			slog.Error("error writing weather", "error", err)
-			return err
-		}
-		return nil
-	}
+	return h.fsHandler.FSInc(variable, index, float32(value))
 }
 
 func (hh *Controller) processPanels() error {
@@ -185,12 +212,12 @@ func (hh *Controller) processPanels() error {
 				}
 				switch strings.ToUpper(msg[0]) {
 				case "SET", "SET_N":
-					if err := processSetIndexAction(hh.fsHandler, pnl, msg); err != nil {
+					if err := hh.processSetIndexAction(pnl, msg); err != nil {
 						slog.Error("action failed", "panel", pnl.Name, "action", msg[0], "error", err, "msg", msg)
 					}
 
 				case "INC", "INC_N":
-					if err := processIncIndexAction(hh.fsHandler, pnl, msg); err != nil {
+					if err := hh.processIncIndexAction(pnl, msg); err != nil {
 						slog.Error("action failed", "panel", pnl.Name, "action", msg[0], "error", err, "msg", msg)
 					}
 
