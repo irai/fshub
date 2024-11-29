@@ -24,7 +24,7 @@ func Test_calculateCrosswindComponent(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if hw, xw := calculateCrosswindComponent(tt.args.windSpeed, tt.args.windDegrees, tt.args.headingDegrees); hw != tt.wantHW || xw != tt.wantXW {
+			if hw, xw := CalculateCrosswindComponent(tt.args.windSpeed, tt.args.windDegrees, tt.args.headingDegrees); hw != tt.wantHW || xw != tt.wantXW {
 				t.Errorf("calculateCrosswindComponent() HW = %v, wantHW %v, XW = %v, wantXW %v", hw, tt.wantHW, xw, tt.wantXW)
 			}
 		})

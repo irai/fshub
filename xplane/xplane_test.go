@@ -1,6 +1,6 @@
 //go:build xplane
 
-package fs
+package xplane
 
 import "testing"
 

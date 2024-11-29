@@ -1,0 +1,404 @@
+package msfs
+
+import (
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/simconnect"
+)
+
+const ms2020AxisResolution = 16384 // 14 bits
+
+var (
+	ErrSimconnect                = fmt.Errorf("simconnect error")
+	ErrFlightSimulatorTerminated = fmt.Errorf("flight simulator terminated")
+)
+
+var _ fs.FlightSimulatorInterface = &FS2020{}
+
+// FS2020 implements the FlightSimulatorInterface for Microsoft Flight Simulator 2020 using SimConnect.
+type FS2020 struct {
+	simConnect            *simconnect.Handler
+	fsVersion             string
+	txErrorCount          int
+	shutdown              bool
+	simEvents             map[string]*simEvent
+	radioComSelected      msfs2020Radio // G1000 digital selection of com1 or com2
+	radioCom1             msfs2020Radio
+	radioCom2             msfs2020Radio
+	radioNavSelected      msfs2020Radio // G1000 digital selection of nav1 or nav2
+	radioNav1             msfs2020Radio
+	radioNav2             msfs2020Radio
+	flightPlan            string // identify if the main menu flight plan is running
+	running               bool
+	paused                bool
+	notification          *fs.Notification
+	coreInstrumentsVarsId uint32
+	aircraftVarsID        uint32
+	landingGearVarsID     uint32
+	autopilotVarsID       uint32
+	radioVarsID           uint32
+	transponderStateVarID uint32 // single var to setup transponder state
+	weatherVarsID         uint32
+	engineVarsID          uint32
+	engineGroupID         uint32 // engine event group id
+	lightsGroupID         uint32 // lights event group id
+	autopilotGroupID      uint32 // ap event group id
+	radioGroupID          uint32 // radio event group id
+	fuelGroupID           uint32 // fuel event group id
+	flightControlGroupID  uint32 // flight control event group id
+	miscGroupID           uint32 // misc event group id
+	aircraft              fs.AircraftDefinition
+	coreInstruments       fs.CoreInstruments
+	flight                fs.Flight
+	aircraftLandingGear   fs.LandingGear
+	aircraftAutopilot     fs.Autopilot
+	aircraftEngines       [4]fs.Engine
+	aircraftRadio         fs.Radio
+	weather               fs.Weather
+}
+
+type msfs2020Radio struct {
+	Name     string
+	wholeInc *simEvent
+	wholeDec *simEvent
+	fracInc  *simEvent
+	fracDec  *simEvent
+	swap     *simEvent
+}
+
+func NewFS2020() (*FS2020, error) {
+	var err error
+	h := &FS2020{simEvents: make(map[string]*simEvent)}
+	if h.simConnect, err = simconnect.Open("fshub", simconnect.DefaultAddr); err != nil {
+		return nil, err
+	}
+
+	b := make([]byte, 1024*4)
+	msg, err := h.simConnect.GetNextDispatch(b)
+	if err != nil {
+		return nil, err
+	}
+
+	if msg.Type() != simconnect.RECV_OPEN {
+		return nil, errors.New("unexpected message type")
+	}
+	data := msg.ToRecvOpen()
+	slog.Debug("recv_id_open from simconnect", "data", data)
+	h.fsVersion = data.Version()
+
+	if err := h.setupVars(); err != nil {
+		h.Close()
+		return nil, err
+	}
+
+	if err := h.setupEvents(); err != nil {
+		h.Close()
+		return nil, err
+	}
+
+	h.notification = fs.NewNotification()
+
+	return h, nil
+}
+
+func (s *FS2020) Close() error {
+	s.shutdown = true
+	time.Sleep(500 * time.Millisecond)
+	return s.simConnect.Close()
+}
+
+func (h *FS2020) Name() string {
+	return h.fsVersion
+}
+
+func (h *FS2020) GetCoreInstruments() fs.CoreInstruments {
+	return h.coreInstruments
+}
+func (h *FS2020) GetFlight() fs.Flight {
+	return h.flight
+}
+
+func (h *FS2020) GetLandingGear() fs.LandingGear {
+	return h.aircraftLandingGear
+}
+
+func (h *FS2020) GetEngines() []fs.Engine {
+	engines := make([]fs.Engine, h.aircraft.NumberofEngines)
+	copy(engines, h.aircraftEngines[:h.aircraft.NumberofEngines])
+	return engines
+}
+
+func (h *FS2020) GetAutopilot() fs.Autopilot {
+	return h.aircraftAutopilot
+}
+func (h *FS2020) GetRadio() fs.Radio {
+	return h.aircraftRadio
+}
+
+func (h *FS2020) GetWeather() fs.Weather {
+	return h.weather
+}
+
+func (h *FS2020) RegisterNotification(id string, notification string, f func() error) error {
+	return h.notification.Register(id, notification, f)
+}
+
+func (h *FS2020) IsFlying() bool {
+	// Flightsimulator automatically start a demo flight plan during the main menu screen.
+	// ignore it.
+	if h.flightPlan == "" || strings.Contains(h.flightPlan, "MainMenu.FLT") {
+		return false
+	}
+	return h.running && !h.paused
+}
+
+func (h *FS2020) FSSet(variable fs.Variable, index uint32, value float32) error {
+	return fs2020Actions[variable.ID].set(h, index, value)
+}
+
+func (h *FS2020) FSInc(variable fs.Variable, index uint32, value float32) error {
+	return fs2020Actions[variable.ID].inc(h, index, value)
+}
+
+func (s *FS2020) requestVarsForUserAircraf(id uint32, period uint32, flags uint32, interval uint32) {
+	rid := s.simConnect.NewRequestID()
+	if err := s.simConnect.RequestDataOnSimObject(rid, id, simconnect.OBJECT_ID_USER, period, flags, 0, interval, 0); err != nil {
+		slog.Error("RequestDataOnSimObject error", "error", err)
+	}
+}
+
+func (s *FS2020) transmitClientEvent(event *simEvent, value uint32) error {
+	// slog.Debug("TransmitClientEvent called", "name", event.Name, "id", event.DefineID)
+	err := s.simConnect.TransmitClientEvent(uint32(simconnect.OBJECT_ID_USER), uint32(event.DefineID), value, simconnect.GROUP_PRIORITY_HIGHEST, simconnect.EVENT_FLAG_GROUPID_IS_PRIORITY)
+	if err != nil {
+		err = errors.Join(ErrSimconnect, err)
+		s.txErrorCount++
+		slog.Error("TransmitClientEvent error", "error", err)
+	}
+	return err
+}
+
+func (s *FS2020) setClientData(id uint32, value uint32) error {
+	buf := make([]byte, 4)
+	binary.LittleEndian.PutUint32(buf, value)
+	err := s.simConnect.SetDataOnSimObject(id, simconnect.OBJECT_ID_USER, 0, 1, 4, buf)
+	if err != nil {
+		err = errors.Join(ErrSimconnect, err)
+		s.txErrorCount++
+		slog.Error("SetDataOnSimObject error", "error", err)
+	}
+	return err
+}
+
+func (s *FS2020) ListenAndServe() error {
+
+	s.requestVarsForUserAircraf(s.aircraftVarsID, simconnect.SIMOBJECT_PERIOD_SECOND, simconnect.DATA_REQUEST_FLAG_CHANGED, 0)
+	s.requestVarsForUserAircraf(s.coreInstrumentsVarsId, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 4)
+	s.requestVarsForUserAircraf(s.engineVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 4)
+	s.requestVarsForUserAircraf(s.radioVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
+	s.requestVarsForUserAircraf(s.autopilotVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
+	s.requestVarsForUserAircraf(s.landingGearVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
+	s.requestVarsForUserAircraf(s.weatherVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
+
+	flpReqID := s.simConnect.NewRequestID()
+	s.simConnect.RequestSystemState(flpReqID, "FlightLoaded")
+
+	b := make([]byte, 1024*10)
+
+	// loop forever processing messages from the server
+	for {
+		msg, err := s.simConnect.GetNextDispatch(b)
+		if err != nil {
+			if s.shutdown {
+				return nil
+			}
+			slog.Error("GetNextDispatch error", "error", err)
+			return err
+		}
+		if s.txErrorCount > 10 {
+			slog.Error("too many simconnect errors, exiting")
+			return errors.Join(ErrSimconnect, errors.New("too many tx errors"))
+		}
+
+		switch msg.Type() {
+		case simconnect.RECV_OPEN:
+			data := msg.ToRecvOpen()
+			slog.Debug("recv_id_open from simconnect", "data", data)
+
+		case simconnect.RECV_QUIT:
+			slog.Debug("Flight Simulator terminated")
+			return ErrFlightSimulatorTerminated
+
+		case simconnect.RECV_EXCEPTION:
+			excp := msg.ToRecvException()
+			slog.Error("GetNextDispatch exception", "exception", excp)
+
+		case simconnect.RECV_EVENT:
+			s.processEvent(msg)
+
+		case simconnect.RECV_SIMOBJECT_DATA_BYTYPE:
+			s.processData(msg)
+
+		case simconnect.RECV_SIMOBJECT_DATA:
+			s.processData(msg)
+
+		case simconnect.RECV_SYSTEM_STATE:
+			// at the moment we only request the flight plan
+			// the first time we start
+			_, data := msg.ToRecvEvent()
+			s.flightPlan = simconnect.ToString(data)
+			slog.Debug("Flight loaded", "name", s.flightPlan)
+
+		case simconnect.RECV_EVENT_FILENAME:
+			// this occurs when the flight plan changes after initial start
+			_, data := msg.ToRecvEvent()
+			s.flightPlan = simconnect.ToString(data)
+			slog.Debug("Flight loaded", "name", s.flightPlan)
+
+		default:
+			slog.Error("GetNextDispatch unexpected msg", "msg", msg.Type(), "msg", msg)
+		}
+	}
+
+}
+
+func (s *FS2020) processEvent(msg simconnect.Message) error {
+	evt, _ := msg.ToRecvEvent()
+
+	e := s.getSimEventById(evt.EventID)
+	if e == nil {
+		slog.Error("received unknown event", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
+		return nil
+	}
+
+	switch evt.GroupID {
+	case s.autopilotGroupID:
+		slog.Debug("received autopilot event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
+		return nil
+
+	case s.fuelGroupID:
+		slog.Debug("received fuel event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
+		return nil
+
+	case s.radioGroupID:
+		slog.Debug("received radio event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
+		return nil
+
+	case s.flightControlGroupID:
+		slog.Debug("received flight control event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
+		return nil
+
+	case s.lightsGroupID:
+		slog.Debug("received lights event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
+		return nil
+
+	case s.miscGroupID:
+		slog.Debug("received misc event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
+		return nil
+	}
+
+	switch e.Name {
+	case "SimStart":
+		slog.Debug("Flight started")
+		s.running = true
+		s.flight.OriginLatitude = 0
+		s.flight.OriginLongitude = 0
+
+	case "SimStop":
+		slog.Debug("Flight stopped")
+		s.running = false
+
+	case "Pause":
+		if evt.Data == 1 {
+			slog.Debug("Flight paused")
+			s.paused = true
+		} else {
+			slog.Debug("Flight unpaused")
+			s.running = true
+			s.paused = false
+		}
+
+	default:
+		slog.Error("received unexpected event", "name", e.Name, "data", evt.Data, "group", evt.GroupID)
+	}
+	return nil
+}
+
+func (s *FS2020) processData(msg simconnect.Message) error {
+	obj, data := msg.ToRecvSimObjectData()
+
+	switch obj.DefineID {
+	case s.coreInstrumentsVarsId:
+		previous := s.coreInstruments
+		s.coreInstruments = s.varsToCoreInstruments(data)
+
+		// ignore updates if the aircraft is not flying
+		if s.IsFlying() && previous != s.coreInstruments {
+			// slog.Debug("updated core instruments", "instruments", s.coreInstruments)
+			s.notification.Notify("CORE_INSTRUMENTS")
+		}
+
+	case s.engineVarsID:
+		previous := s.aircraftEngines
+		s.aircraftEngines = s.varsToEngines(data)
+		if previous != s.aircraftEngines {
+			s.notification.Notify("ENGINES")
+		}
+
+	case s.autopilotVarsID:
+		previous := s.aircraftAutopilot
+		s.aircraftAutopilot = s.varsToAutopilot(data)
+		if previous != s.aircraftAutopilot {
+			slog.Debug("updated autopilot", "autopilot", s.aircraftAutopilot)
+			s.notification.Notify("AUTOPILOT")
+		}
+
+	case s.aircraftVarsID:
+		data := s.varsToAircraftDefinition(data) // override data
+		previous := s.aircraft
+		s.aircraft = data
+		if previous != s.aircraft {
+			slog.Debug("updated aircraft", "aircraft", s.aircraft)
+			s.notification.Notify("AIRCRAFT")
+		}
+
+	case s.landingGearVarsID:
+		previous := s.aircraftLandingGear
+		s.aircraftLandingGear = s.varsToLandingGear(data)
+		if previous != s.aircraftLandingGear {
+			slog.Debug("updated landing gear", "landinggear", s.aircraftLandingGear)
+			s.notification.Notify("LANDING_GEAR")
+		}
+
+	case s.radioVarsID:
+		previous := s.aircraftRadio
+		s.aircraftRadio = s.varsToRadio(data)
+		s.aircraftRadio.ComName = s.radioComSelected.Name
+		s.aircraftRadio.NavName = s.radioNavSelected.Name
+		if previous != s.aircraftRadio {
+			slog.Debug("updated radio", "radio", s.aircraftRadio)
+			s.notification.Notify("RADIO")
+		}
+
+	case s.weatherVarsID:
+		previous := s.weather
+		s.weather = s.varsToWeather(data)
+		hw, xw := fs.CalculateCrosswindComponent(float64(s.weather.WindSpeed), float64(s.weather.WindDirection), s.coreInstruments.HeadingIndicator)
+		s.weather.WindNorthSouthSpeed, s.weather.WindEastWestSpeed = int32(hw), int32(xw)
+		if previous != s.weather {
+			slog.Debug("updated weather", "weather", s.weather)
+			s.notification.Notify("WEATHER")
+		}
+
+	default:
+		slog.Error("received unknown simvar", "msg", obj, "data", data)
+	}
+
+	return nil
+}

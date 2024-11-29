@@ -1,0 +1,258 @@
+package msfs
+
+import (
+	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/simconnect"
+)
+
+type simVar struct {
+	Name     string
+	DataType simconnect.SimConnectDataType
+	Unit     string
+	epsilon  float32 // only send changes greather than epsilon
+}
+
+// A variables
+// These are flight simulator variables and you can retrieve and (in some cases) set them using the SimConnect API.
+//
+//	see: https://docs.flightsimulator.com/html/Programming_Tools/SimVars/Simulation_Variables.htm
+//
+// L variables
+// These are custom to a specific addon. In MSFS 2020, it is possible to get and/or set an RPN "L" variable
+// through SimConnect using the SimConnect_AddToDataDefinition function, for example:
+//
+//		    SimConnect_AddToDataDefinition(hSimConnect, DataDefinitionID, "L:VARIABLE_NAME", "number", SIMCONNECT_DATATYPE_FLOAT64);
+//	     see: https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/Events_And_Data/SimConnect_AddToDataDefinition.htm
+//
+// E variables
+// These are environmental variables that are set by the simulator and can be retrieved using the SimConnect API.
+//
+//	see: https://docs.flightsimulator.com/html/Programming_Tools/Programming_APIs.htm#EnvironmentVariables
+//
+// During variable registration, we group variables by category using the same define ID. Simconnect will then send all variables in a group
+// when any of the variables in the group changes and is much more efficient than requesting each variable individually.
+var aircraftVars = []*simVar{
+	{Name: "NUMBER OF ENGINES", Unit: "number", DataType: simconnect.INT32},
+	{Name: "ENGINE TYPE", Unit: "number", DataType: simconnect.INT32},
+	{Name: "CARB HEAT AVAILABLE", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "NEW FUEL SYSTEM", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "AUTOPILOT AVAILABLE", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "SPOILER AVAILABLE", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "FLAPS NUM HANDLE POSITIONS", Unit: "", DataType: simconnect.INT32},
+	{Name: "DESIGN SPEED VS0", Unit: "number", DataType: simconnect.INT32},
+	{Name: "DESIGN SPEED VS1", Unit: "number", DataType: simconnect.INT32},
+	{Name: "TRANSPONDER AVAILABLE", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "TITLE", Unit: "", DataType: simconnect.STRING256},
+}
+
+func (s *FS2020) varsToAircraftDefinition(b []byte) fs.AircraftDefinition {
+	ret := fs.AircraftDefinition{
+		NumberofEngines:      int(simconnect.ToUint32(b[0 : 0+4])),
+		EngineType:           int(simconnect.ToUint32(b[4 : 4+4])),
+		CarbHeatAvailable:    simconnect.ToUint32(b[8:8+4]) == 1,
+		NewFuelSystem:        simconnect.ToUint32(b[12:12+4]) == 1,
+		AutopilotAvailable:   simconnect.ToUint32(b[16:16+4]) == 1,
+		SpoilerAvailable:     simconnect.ToUint32(b[20:20+4]) == 1,
+		NumberFlapPositions:  int(simconnect.ToUint32(b[24 : 24+4])),
+		VS0:                  int(simconnect.ToUint32(b[28 : 28+4])),
+		VS1:                  int(simconnect.ToUint32(b[32 : 32+4])),
+		TransponderAvailable: simconnect.ToUint32(b[36:36+4]) == 1,
+		Title:                simconnect.ToString(b[40 : 40+256]),
+	}
+	return ret
+}
+
+var landingGearVars = []*simVar{
+	{Name: "GEAR POSITION:0", Unit: "number", DataType: simconnect.INT32}, // Center gear : 0
+	{Name: "GEAR POSITION:1", Unit: "number", DataType: simconnect.INT32}, // Left gear : 1
+	{Name: "GEAR POSITION:2", Unit: "number", DataType: simconnect.INT32}, // Right gear : 2
+}
+
+func (s *FS2020) varsToLandingGear(b []byte) fs.LandingGear {
+	return fs.LandingGear{
+		Left:  int(simconnect.ToUint32(b[0:4])),
+		Right: int(simconnect.ToUint32(b[4:8])),
+		Nose:  int(simconnect.ToUint32(b[8:12])),
+	}
+}
+
+var coreInstrumentsVars = []*simVar{
+	{Name: "AIRSPEED INDICATED", Unit: fs.Settings.AirspeedUnit, DataType: simconnect.FLOAT64, epsilon: 1.00}, // notify changes greather than 1.0 knot
+	{Name: "INDICATED ALTITUDE", Unit: fs.Settings.AltitudeUnit, DataType: simconnect.FLOAT64, epsilon: 1.00}, // notify changes greather than 1.0 knot
+	{Name: "ATTITUDE INDICATOR PITCH DEGREES", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.3},   // notify changes greather than 0.3 degrees
+	{Name: "PLANE HEADING DEGREES MAGNETIC", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 1},       // notify changes greather than 1 degree
+	{Name: "VERTICAL SPEED", Unit: fs.Settings.VerticalSpeedUnit, DataType: simconnect.FLOAT64, epsilon: 10},  // notify changes greather than 10 feet/minute
+	{Name: "PLANE BANK DEGREES", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.3},                 // notify changes greather than 0.3 degrees
+	{Name: "PLANE LATITUDE", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.0001},                  // notify changes greather than 0.0001 degrees
+	{Name: "PLANE LONGITUDE", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.0001},                 // notify changes greather than 0.0001 degrees
+	{Name: "TURN COORDINATOR BALL", Unit: "Position 128", DataType: simconnect.FLOAT64, epsilon: 1},           //nofity changes greather than 1 position
+	{Name: "TURN INDICATOR RATE", Unit: "Radians per second", DataType: simconnect.FLOAT64, epsilon: 1},       //nofity changes greather than 1 radian/second
+	{Name: "KOHLSMAN SETTING MB:1", Unit: "Millibars", DataType: simconnect.INT32, epsilon: 1},                //nofity changes greather than 1 radian/second
+}
+
+func (s *FS2020) varsToCoreInstruments(b []byte) fs.CoreInstruments {
+	return fs.CoreInstruments{
+		IAS:               simconnect.ToFloat64(b[0 : 0+8]),
+		IndicatedAltitute: simconnect.ToFloat64(b[8 : 8+8]),
+		PitchDegrees:      simconnect.ToFloat64(b[16 : 16+8]),
+		HeadingIndicator:  simconnect.ToFloat64(b[24 : 24+8]),
+		VSI:               simconnect.ToFloat64(b[32 : 32+8]),
+		RollDegrees:       simconnect.ToFloat64(b[40 : 40+8]),
+		Latitude:          simconnect.ToFloat64(b[48 : 48+8]),
+		Longitude:         simconnect.ToFloat64(b[56 : 56+8]),
+		TurnCoordinator:   simconnect.ToFloat64(b[64 : 64+8]),
+		TurnRate:          simconnect.ToFloat64(b[72 : 72+8]),
+		PressureAltitude:  simconnect.ToUint32(b[80 : 80+8]),
+	}
+}
+
+var autopilotVars = []*simVar{
+	{Name: "AUTOPILOT MASTER", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "AUTOPILOT AIRSPEED HOLD", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "AUTOPILOT ALTITUDE LOCK", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "AUTOPILOT ATTITUDE HOLD", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "AUTOPILOT HEADING LOCK", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "AUTOPILOT VERTICAL HOLD", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "AUTOPILOT NAV1 LOCK", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "AUTOPILOT HEADING LOCK DIR", Unit: "degrees", DataType: simconnect.INT32}, // same as heading bug
+	{Name: "AUTOPILOT ALTITUDE LOCK VAR", Unit: "feet", DataType: simconnect.INT32},
+	{Name: "AUTOPILOT VERTICAL HOLD VAR", Unit: "feet/minute", DataType: simconnect.INT32},
+	{Name: "AUTOPILOT FLIGHT LEVEL CHANGE", Unit: "bool", DataType: simconnect.INT32},
+}
+
+func (s *FS2020) varsToAutopilot(b []byte) fs.Autopilot {
+	return fs.Autopilot{
+		Master:           simconnect.ToUint32(b[0:4]) == 1,
+		AirspeedHold:     simconnect.ToUint32(b[4:8]) == 1,
+		AltitudeHold:     simconnect.ToUint32(b[8:12]) == 1,
+		AttitudeHold:     simconnect.ToUint32(b[12:16]) == 1,
+		HeadingHold:      simconnect.ToUint32(b[16:20]) == 1,
+		VsHold:           simconnect.ToUint32(b[20:24]) == 1,
+		NavHold:          simconnect.ToUint32(b[24:28]) == 1,
+		HeadingLock:      simconnect.ToUint32(b[28:32]),
+		AltitudeLock:     simconnect.ToUint32(b[32:36]),
+		VerticalHoldLock: int32(simconnect.ToUint32(b[36:40])), // fs2020 is sending this in hundreds
+		FLC:              simconnect.ToUint32(b[40:44]) == 1,
+	}
+}
+
+var engineVars = []*simVar{
+	{Name: "GENERAL ENG FUEL PUMP ON:1", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG ANTI ICE POSITION:1", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG FUEL VALVE:1", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG RPM:1", Unit: "rpm", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG FUEL PUMP ON:2", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG ANTI ICE POSITION:2", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG FUEL VALVE:2", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG RPM:2", Unit: "rpm", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG FUEL PUMP ON:3", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG ANTI ICE POSITION:3", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG FUEL VALVE:3", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG RPM:3", Unit: "rpm", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG FUEL PUMP ON:4", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG ANTI ICE POSITION:4", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG FUEL VALVE:4", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG RPM:4", Unit: "rpm", DataType: simconnect.INT32},
+}
+
+func (s *FS2020) varsToEngines(b []byte) (e [4]fs.Engine) {
+	for i := 0; i < 4; i++ {
+		e[i].FuelPump = simconnect.ToUint32(b[i*16:i*16+4]) == 1
+		e[i].AntiIce = simconnect.ToUint32(b[i*16+4:i*16+8]) == 1
+		e[i].FuelValve = simconnect.ToUint32(b[i*16+8:i*16+12]) == 1
+		e[i].RPM = simconnect.ToUint32(b[i*16+12 : i*16+16])
+	}
+	return e
+}
+
+var radioTransponderStateVar = &simVar{Name: "TRANSPONDER STATE:1", Unit: "number", DataType: simconnect.INT32} // 0 = off, 1 = standby, 2 = test, 3 = on, 4 = altitude, 5 = ground
+
+var radioVars = []*simVar{
+	{Name: "COM ACTIVE FREQUENCY:1", Unit: "Frequency BCD16", DataType: simconnect.INT32},
+	{Name: "COM STANDBY FREQUENCY:1", Unit: "Frequency BCD16", DataType: simconnect.INT32},
+	{Name: "COM ACTIVE FREQUENCY:2", Unit: "Frequency BCD16", DataType: simconnect.INT32},
+	{Name: "COM STANDBY FREQUENCY:2", Unit: "Frequency BCD16", DataType: simconnect.INT32},
+	{Name: "TRANSPONDER CODE:1", Unit: "BCO16", DataType: simconnect.INT32}, // use BCO16 instead of BCD16 which is wrongly documented
+	radioTransponderStateVar,
+	// {Name: "TRANSPONDER STATE:1", Unit: "number", DataType: simconnect.INT32}, // 0 = off, 1 = standby, 2 = test, 3 = on, 4 = altitude, 5 = ground
+	{Name: "NAV ACTIVE FREQUENCY:1", Unit: "Frequency BCD16", DataType: simconnect.INT32},
+	{Name: "NAV STANDBY FREQUENCY:1", Unit: "Frequency BCD16", DataType: simconnect.INT32},
+	{Name: "NAV ACTIVE FREQUENCY:2", Unit: "Frequency BCD16", DataType: simconnect.INT32},
+	{Name: "NAV STANDBY FREQUENCY:2", Unit: "Frequency BCD16", DataType: simconnect.INT32},
+}
+
+func (s *FS2020) varsToRadio(b []byte) (r fs.Radio) {
+	return fs.Radio{
+		Com1ActiveFreq:   simconnect.Bcd16ToRadioString(b[0 : 0+4]),
+		Com1StandbyFreq:  simconnect.Bcd16ToRadioString(b[4 : 4+4]),
+		Com2ActiveFreq:   simconnect.Bcd16ToRadioString(b[8 : 8+4]),
+		Com2StandbyFreq:  simconnect.Bcd16ToRadioString(b[12 : 12+4]),
+		Transponder:      simconnect.Bcd16ToString(b[16 : 16+4]),
+		TransponderState: simconnect.ToUint32(b[20 : 20+4]),
+		Nav1ActiveFreq:   simconnect.Bcd16ToRadioString(b[24 : 24+4]),
+		Nav1StandbyFreq:  simconnect.Bcd16ToRadioString(b[28 : 28+4]),
+		Nav2ActiveFreq:   simconnect.Bcd16ToRadioString(b[32 : 32+4]),
+		Nav2StandbyFreq:  simconnect.Bcd16ToRadioString(b[36 : 36+4]),
+	}
+}
+
+var weatherVars = []*simVar{
+	// integers are sufficient for these values; they do not need to be very precise
+	{Name: "AMBIENT WIND DIRECTION", Unit: "Degrees", DataType: simconnect.INT32, epsilon: 1},
+	{Name: "AMBIENT WIND VELOCITY", Unit: "knots", DataType: simconnect.INT32, epsilon: 1},
+	{Name: "AMBIENT TEMPERATURE", Unit: "celsius", DataType: simconnect.INT32, epsilon: 1},
+}
+
+func (s *FS2020) varsToWeather(b []byte) (w fs.Weather) {
+	w.WindDirection = int32(simconnect.ToUint32(b[0 : 0+4]))
+	w.WindSpeed = int32(simconnect.ToUint32(b[4 : 4+4]))
+	w.OutsideAirTemperature = int32(simconnect.ToUint32(b[8 : 8+4]))
+	return w
+}
+
+func (fs *FS2020) setupVars() error {
+
+	fs.coreInstrumentsVarsId = fs.simConnect.NewDefineID()
+	for _, e := range coreInstrumentsVars {
+		fs.simConnect.AddToDataDefinition(fs.coreInstrumentsVarsId, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+		// slog.Info("added core instrument var: ", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
+	}
+
+	fs.aircraftVarsID = fs.simConnect.NewDefineID()
+	for _, e := range aircraftVars {
+		fs.simConnect.AddToDataDefinition(fs.aircraftVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+		// slog.Info("added core instrument var: ", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
+	}
+
+	fs.landingGearVarsID = fs.simConnect.NewDefineID()
+	for _, e := range landingGearVars {
+		fs.simConnect.AddToDataDefinition(fs.landingGearVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+	}
+
+	fs.autopilotVarsID = fs.simConnect.NewDefineID()
+	for _, e := range autopilotVars {
+		fs.simConnect.AddToDataDefinition(fs.autopilotVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+	}
+
+	fs.engineVarsID = fs.simConnect.NewDefineID()
+	for _, e := range engineVars {
+		fs.simConnect.AddToDataDefinition(fs.engineVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+	}
+
+	fs.radioVarsID = fs.simConnect.NewDefineID()
+	for _, e := range radioVars {
+		fs.simConnect.AddToDataDefinition(fs.radioVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+	}
+
+	fs.weatherVarsID = fs.simConnect.NewDefineID()
+	for _, e := range weatherVars {
+		fs.simConnect.AddToDataDefinition(fs.weatherVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+	}
+
+	// single var required to set state
+	fs.transponderStateVarID = fs.simConnect.NewDefineID()
+	fs.simConnect.AddToDataDefinition(fs.transponderStateVarID, radioTransponderStateVar.Name,
+		radioTransponderStateVar.Unit,
+		radioTransponderStateVar.DataType, radioTransponderStateVar.epsilon, simconnect.UNUSED)
+	return nil
+}

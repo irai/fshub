@@ -29,7 +29,7 @@ type notificationHolder struct {
 	f            func() error
 }
 
-func (h *Notification) register(id string, notification string, f func() error) error {
+func (h *Notification) Register(id string, notification string, f func() error) error {
 	set := h.notification[notification]
 	if set == nil {
 		return ErrInvalidNotification
@@ -42,11 +42,11 @@ func (h *Notification) register(id string, notification string, f func() error) 
 	}
 	slog.Debug("register notification", "id", id, "notification", notification)
 	set[id+notification] = notificationHolder{id: id, notification: notification, f: f}
-	h.notify(notification)
+	h.Notify(notification)
 	return nil
 }
 
-func (h *Notification) notify(name string) {
+func (h *Notification) Notify(name string) {
 	for _, e := range h.notification[name] {
 		if err := e.f(); err != nil {
 			slog.Error("notification failed", "error", err)

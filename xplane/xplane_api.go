@@ -1,4 +1,4 @@
-package fs
+package xplane
 
 import (
 	"bytes"
@@ -9,7 +9,6 @@ import (
 	"net"
 	"os"
 	"strconv"
-	"sync/atomic"
 	"time"
 
 	"github.com/irai/fshub/simconnect"
@@ -22,34 +21,6 @@ var udp49000BroadcastAddr = net.UDPAddr{IP: net.IPv4(255, 255, 255, 255), Port: 
 var udp49002BroadcastAddr = net.UDPAddr{IP: net.IPv4(255, 255, 255, 255), Port: 49002}
 
 var (
-	varNumEngines               = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/engine/acf_num_engines"}
-	varAircraftTitle            = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/view/acf_ui_name"}          // 250 bytes
-	varAircraftFlapsPos         = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/controls/acf_flap_detents"} // 250 bytes
-	varAircraftRadioCom1        = dataRef{id: newDataRefID(), freq: 4, name: "sim/cockpit/radios/com1_freq_hz"}        // 250 bytes
-	varAircraftRadioCom2        = dataRef{id: newDataRefID(), freq: 4, name: "sim/cockpit/radios/com2_freq_hz"}        // 250 bytes
-	varAircraftRadioNav1        = dataRef{id: newDataRefID(), freq: 4, name: "sim/cockpit/radios/nav1_freq_hz"}        // 250 bytes
-	varAircraftRadioNav2        = dataRef{id: newDataRefID(), freq: 4, name: "sim/cockpit/radios/nav2_freq_hz"}        // 250 bytes
-	varAircraftRadioCom1Standby = dataRef{id: newDataRefID(), freq: 16, name: "sim/cockpit/radios/com1_stdby_freq_hz"} // 250 bytes
-	varAircraftRadioCom2Standby = dataRef{id: newDataRefID(), freq: 16, name: "sim/cockpit/radios/com2_stdby_freq_hz"} // 250 bytes
-	varAircraftRadioNav1Standby = dataRef{id: newDataRefID(), freq: 16, name: "sim/cockpit/radios/nav1_stdby_freq_hz"} // 250 bytes
-	varAircraftRadioNav2Standby = dataRef{id: newDataRefID(), freq: 16, name: "sim/cockpit/radios/nav2_stdby_freq_hz"} // 250 bytes
-)
-
-var aircraftDataRefs = []dataRef{
-	varNumEngines,
-	varAircraftTitle,
-	varAircraftFlapsPos,
-	varAircraftRadioCom1,
-	varAircraftRadioCom2,
-	varAircraftRadioNav1,
-	varAircraftRadioNav2,
-	varAircraftRadioCom1Standby,
-	varAircraftRadioCom2Standby,
-	varAircraftRadioNav1Standby,
-	varAircraftRadioNav2Standby,
-}
-
-var (
 	xplaneCMND = []byte{'C', 'M', 'N', 'D', 0x00}
 	xplaneRREF = []byte{'R', 'R', 'E', 'F', 0x00}
 	xplaneDREF = []byte{'D', 'R', 'E', 'F', 0x00}
@@ -58,16 +29,51 @@ var (
 	xplaneISE4 = []byte{'I', 'S', 'E', '4', 0x00}
 )
 
-var nextDataRef int32
+type xplaneUDPPacket []byte
 
-func newDataRefID() int32 {
-	return atomic.AddInt32(&nextDataRef, 1)
+func newXPlaneUDPPacket(p []byte, n int) xplaneUDPPacket {
+	packet := make([]byte, 5+n)
+	copy(packet[:5], p[:5])
+	return xplaneUDPPacket(packet)
 }
 
-type dataRef struct {
-	id   int32
-	freq int32
-	name string
+func (p xplaneUDPPacket) String() string {
+	return fmt.Sprintf("header %s, data %x", p[:5], p[5:])
+}
+func (p xplaneUDPPacket) Data() []byte { return p[5:] }
+
+const cmdDataPacketLen = 36
+
+type dataPacket []byte
+
+func (c dataPacket) String() string {
+	return fmt.Sprintf("type %d, f1 %f, f2 %f, f3 %f, f4 %f, f5 %f, f6 %f, f7 %f, f8 %f", c.Type(), c.Float32_1(), c.Float32_2(), c.Float32_3(), c.Float32_4(), c.Float32_5(), c.Float32_6(), c.Float32_7(), c.Float32_8())
+}
+
+func (c dataPacket) Type() uint32 { return simconnect.ToUint32(c[0 : 0+4]) }
+func (c dataPacket) Float32_1() float32 {
+	return math.Float32frombits(simconnect.ToUint32(c[4 : 4+4]))
+}
+func (c dataPacket) Float32_2() float32 {
+	return math.Float32frombits(simconnect.ToUint32(c[8 : 8+4]))
+}
+func (c dataPacket) Float32_3() float32 {
+	return math.Float32frombits(simconnect.ToUint32(c[12 : 12+4]))
+}
+func (c dataPacket) Float32_4() float32 {
+	return math.Float32frombits(simconnect.ToUint32(c[16 : 16+4]))
+}
+func (c dataPacket) Float32_5() float32 {
+	return math.Float32frombits(simconnect.ToUint32(c[20 : 20+4]))
+}
+func (c dataPacket) Float32_6() float32 {
+	return math.Float32frombits(simconnect.ToUint32(c[24 : 24+4]))
+}
+func (c dataPacket) Float32_7() float32 {
+	return math.Float32frombits(simconnect.ToUint32(c[28 : 28+4]))
+}
+func (c dataPacket) Float32_8() float32 {
+	return math.Float32frombits(simconnect.ToUint32(c[32 : 32+4]))
 }
 
 func lookupHostIPAddress() (net.IP, error) {
@@ -89,7 +95,7 @@ func lookupHostIPAddress() (net.IP, error) {
 	return nil, fmt.Errorf("no IP addresses found for host %s", host)
 }
 
-func xplaneIsRunning() bool {
+func XplaneIsRunning() bool {
 	var err error
 
 	h := &XPlane12{}
@@ -199,53 +205,6 @@ func (t *XPlane12) sendDSEL(values []int) error {
 		return err
 	}
 	return nil
-}
-
-type xplaneUDPPacket []byte
-
-func newXPlaneUDPPacket(p []byte, n int) xplaneUDPPacket {
-	packet := make([]byte, 5+n)
-	copy(packet[:5], p[:5])
-	return xplaneUDPPacket(packet)
-}
-
-func (p xplaneUDPPacket) String() string {
-	return fmt.Sprintf("header %s, data %x", p[:5], p[5:])
-}
-func (p xplaneUDPPacket) Data() []byte { return p[5:] }
-
-const cmdDataPacketLen = 36
-
-type cmdDataPacket []byte
-
-func (c cmdDataPacket) String() string {
-	return fmt.Sprintf("type %d, f1 %f, f2 %f, f3 %f, f4 %f, f5 %f, f6 %f, f7 %f, f8 %f", c.Type(), c.Float32_1(), c.Float32_2(), c.Float32_3(), c.Float32_4(), c.Float32_5(), c.Float32_6(), c.Float32_7(), c.Float32_8())
-}
-
-func (c cmdDataPacket) Type() uint32 { return simconnect.ToUint32(c[0 : 0+4]) }
-func (c cmdDataPacket) Float32_1() float32 {
-	return math.Float32frombits(simconnect.ToUint32(c[4 : 4+4]))
-}
-func (c cmdDataPacket) Float32_2() float32 {
-	return math.Float32frombits(simconnect.ToUint32(c[8 : 8+4]))
-}
-func (c cmdDataPacket) Float32_3() float32 {
-	return math.Float32frombits(simconnect.ToUint32(c[12 : 12+4]))
-}
-func (c cmdDataPacket) Float32_4() float32 {
-	return math.Float32frombits(simconnect.ToUint32(c[16 : 16+4]))
-}
-func (c cmdDataPacket) Float32_5() float32 {
-	return math.Float32frombits(simconnect.ToUint32(c[20 : 20+4]))
-}
-func (c cmdDataPacket) Float32_6() float32 {
-	return math.Float32frombits(simconnect.ToUint32(c[24 : 24+4]))
-}
-func (c cmdDataPacket) Float32_7() float32 {
-	return math.Float32frombits(simconnect.ToUint32(c[28 : 28+4]))
-}
-func (c cmdDataPacket) Float32_8() float32 {
-	return math.Float32frombits(simconnect.ToUint32(c[32 : 32+4]))
 }
 
 // func createDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL, originLatitude, originLongitude float32) []byte {
@@ -359,169 +318,4 @@ func (t *XPlane12) SendPacketBECN(hostname string) error {
 	msg := createBECNPacket(hostname, 49000) // hard coded port number
 	_, err := t.conn49707.Write(msg)
 	return err
-}
-
-func (h *XPlane12) ListenAndServe() error {
-
-	// request data packets
-	if err := h.sendISE4(h.hostAddr); err != nil {
-		return err
-	}
-	if err := h.sendDSEL([]int{3, 17, 20}); err != nil {
-		return err
-	}
-
-	// request data refs
-	go func() {
-		time.Sleep(time.Millisecond * 100) // wait for reader to start
-		for _, dataref := range aircraftDataRefs {
-			if err := h.sendRREF(dataref.freq, dataref.id, dataref.name); err != nil {
-				slog.Error("error sending RREF", "dataref", dataref, "err", err)
-			}
-		}
-	}()
-
-	for {
-		buffer := make([]byte, 1024)
-		n, addr, err := h.conn.ReadFrom(buffer)
-		if err != nil {
-			if h.shutdown {
-				return nil
-			}
-			return err
-		}
-		if n < 5 {
-			slog.Info("received invalid packet", "from", addr, "packet", buffer)
-			continue
-		}
-		switch {
-		case bytes.Equal(buffer[:4], xplaneDATA[:4]):
-			h.processDATA(buffer[:n])
-		case bytes.Equal(buffer[:4], xplaneRREF[:4]):
-			h.processRREF(buffer[:n])
-		default:
-			slog.Info("received unknown packet", "from", addr, "len", n, "packet", buffer[:n])
-		}
-	}
-}
-
-func (h *XPlane12) processDATA(b []byte) {
-	previous := h.coreInstruments
-	b = b[5:] // remove DATA0x00
-	n := len(b) / cmdDataPacketLen
-	for i := 0; i < n; i++ {
-		packet := cmdDataPacket(b[i*cmdDataPacketLen:])
-		if len(packet) < cmdDataPacketLen {
-			slog.Info("received invalid cmdData packet", "packet", b, "len", len(packet))
-			break
-		}
-		// slog.Info("received cmdData packet", "len", n, "type", packet.Type(), "packet", b)
-		switch packet.Type() {
-		case 3:
-			h.coreInstruments.IAS = float64(packet.Float32_1())
-		case 17:
-			h.coreInstruments.PitchDegrees = float64(packet.Float32_1())
-			h.coreInstruments.RollDegrees = float64(packet.Float32_2())
-			h.coreInstruments.HeadingIndicatorTrue = float64(packet.Float32_3()) // heading true
-			h.coreInstruments.HeadingIndicator = float64(packet.Float32_5())     // heading magnetic
-			h.coreInstruments.MagneticVariation = float64(packet.Float32_6())    // magnetic variation
-			// h.coreInstruments.MagneticCompass = float64(packet.Float32_6()) // magnetic compass
-		case 20:
-			h.coreInstruments.Latitude = float64(packet.Float32_1())
-			h.coreInstruments.Longitude = float64(packet.Float32_2())
-			h.coreInstruments.IndicatedAltitute = float64(packet.Float32_3())
-			h.flight.OriginLatitude = float64(packet.Float32_7())
-			h.flight.OriginLongitude = float64(packet.Float32_8())
-			// h.coreInstruments.IndicatedAltitute = float64(packet.Float32_6()) //p-alt,ftMSL
-		default:
-			slog.Info("received unknown data packet", "len", len(packet), "type", packet.Type(), "packet", packet.String())
-		}
-	}
-	if previous != h.coreInstruments {
-		// slog.Info("core instruments changed", "previous", previous, "current", h.coreInstruments)
-		h.notification.notify("CORE_INSTRUMENTS")
-	}
-}
-
-func (h *XPlane12) processRREF(b []byte) {
-	b = b[5:]
-	n := len(b) / 8
-	for i := 0; i < n; i++ {
-		id := int32(simconnect.ToUint32(b[i*8:]))
-		value := math.Float32frombits(simconnect.ToUint32(b[i*8+4:]))
-
-		switch id {
-		case varNumEngines.id:
-			// slog.Info("received number of engines ", "id", id, "value", value, "b", b)
-			h.aircraft.NumberofEngines = int(value)
-
-		case varAircraftFlapsPos.id:
-			// slog.Info("received number of flaps pos", "id", id, "value", value, "b", b)
-			h.aircraft.NumberFlapPositions = int(value)
-		case varAircraftTitle.id:
-			h.aircraft.Title = simconnect.ToString(b[i*8 : i*8+250])
-		// slog.Info("received aircraft title", "id", id, "title", h.aircraft.Title, "b", b)
-		case varAircraftRadioCom1.id:
-			previous := h.aircraftRadio.Com1ActiveFreq
-			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
-			h.aircraftRadio.Com1ActiveFreq = v
-			if previous != h.aircraftRadio.Com1ActiveFreq {
-				h.notification.notify("RADIO")
-			}
-		case varAircraftRadioCom2.id:
-			previous := h.aircraftRadio.Com2ActiveFreq
-			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
-			h.aircraftRadio.Com2ActiveFreq = v
-			if previous != h.aircraftRadio.Com2ActiveFreq {
-				h.notification.notify("RADIO")
-			}
-		case varAircraftRadioNav1.id:
-			previous := h.aircraftRadio.Nav1ActiveFreq
-			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
-			h.aircraftRadio.Nav1ActiveFreq = v
-			if previous != h.aircraftRadio.Nav1ActiveFreq {
-				h.notification.notify("RADIO")
-			}
-
-		case varAircraftRadioNav2.id:
-			previous := h.aircraftRadio.Nav2ActiveFreq
-			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
-			h.aircraftRadio.Nav2ActiveFreq = v
-			if previous != h.aircraftRadio.Nav2ActiveFreq {
-				h.notification.notify("RADIO")
-			}
-		case varAircraftRadioCom1Standby.id:
-			previous := h.aircraftRadio.Com1StandbyFreq
-			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
-			h.aircraftRadio.Com1StandbyFreq = v
-			if previous != h.aircraftRadio.Com1StandbyFreq {
-				h.notification.notify("RADIO")
-			}
-		case varAircraftRadioCom2Standby.id:
-			previous := h.aircraftRadio.Com2StandbyFreq
-			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
-			h.aircraftRadio.Com2StandbyFreq = v
-			if previous != h.aircraftRadio.Com2StandbyFreq {
-				h.notification.notify("RADIO")
-			}
-		case varAircraftRadioNav1Standby.id:
-			previous := h.aircraftRadio.Nav1StandbyFreq
-			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
-			h.aircraftRadio.Nav1StandbyFreq = v
-			if previous != h.aircraftRadio.Nav1StandbyFreq {
-				h.notification.notify("RADIO")
-			}
-
-		case varAircraftRadioNav2Standby.id:
-			previous := h.aircraftRadio.Nav2StandbyFreq
-			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
-			h.aircraftRadio.Nav2StandbyFreq = v
-			if previous != h.aircraftRadio.Nav2StandbyFreq {
-				h.notification.notify("RADIO")
-			}
-
-		default:
-			slog.Error("received unknown RREF packet", "id", id, "value", value)
-		}
-	}
 }

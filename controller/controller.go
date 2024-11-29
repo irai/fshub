@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/msfs"
 	"github.com/irai/fshub/panel"
+	"github.com/irai/fshub/xplane"
 )
 
 var (
@@ -30,11 +32,11 @@ func NewController() (*Controller, error) {
 	var err error
 
 	h := &Controller{wakeup: make(chan bool, 3)} // 3 is the max number of goroutines to wait for
-	h.fsHandler, err = fs.NewFS2020()
+	h.fsHandler, err = msfs.NewFS2020()
 	if err != nil {
 		slog.Debug("FS2020 is not running")
 
-		if h.fsHandler, err = fs.NewXplane12Handler(); err != nil {
+		if h.fsHandler, err = xplane.NewXplane12Handler(); err != nil {
 			slog.Debug("Xplane is not running")
 			h.fsHandler = fs.NewEmptyHandler()
 			return nil, ErrNoFlightSimulator
@@ -55,7 +57,7 @@ func (h *Controller) Name() string {
 
 func (h *Controller) broadcastPlanePos() {
 	var lastPos fs.CoreInstruments
-	xp, err := fs.NewXplane12Client() // emulate xplane
+	xp, err := xplane.NewXplane12Client() // emulate xplane
 	if err != nil {
 		slog.Error("error creating xplane handler", "error", err)
 		return

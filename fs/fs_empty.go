@@ -1,10 +1,6 @@
 package fs
 
-import (
-	"time"
-
-	"github.com/irai/fshub/simconnect"
-)
+import "time"
 
 // FSEmpty is a dummy implementation of the FlightSimulatorInterface used for testing whitout a flight simulator instance running.
 type FSEmpty struct {
@@ -68,15 +64,6 @@ func (h *FSEmpty) IsFlying() bool {
 
 // ListenAndServe is a blocking function that will wait for a connection to the flight simulator.
 func (h *FSEmpty) ListenAndServe() error {
-	for {
-		time.Sleep(time.Second * 3)
-		simConnect, err := simconnect.Open("test", simconnect.DefaultAddr)
-		if err == nil {
-			simConnect.Close()
-			return nil
-		}
-		if xplaneIsRunning() {
-			return nil
-		}
-	}
+	time.Sleep(time.Minute * 500)
+	return nil
 }
