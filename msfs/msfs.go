@@ -158,6 +158,16 @@ func (h *FS2020) IsFlying() bool {
 	return h.running && !h.paused
 }
 
+// setAircraft is a utility functino to fix incorrect variables in the simulator.
+func (h *FS2020) setAircraft(aircraft fs.AircraftDefinition) {
+	h.aircraft = aircraft
+	switch {
+	case aircraft.Title == "C400 Corvalis" && h.fsVersion == "FS2024": // fix for C400 Corvalis
+		h.aircraft.NewFuelSystem = true
+		h.aircraft.NumberOfFuelSelectors = 1
+	}
+}
+
 func (h *FS2020) FSSet(variable fs.Variable, index uint32, value float32) error {
 	return fs2020Actions[variable.ID].set(h, index, value)
 }
@@ -362,7 +372,7 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 	case s.aircraftVarsID:
 		data := s.varsToAircraftDefinition(data) // override data
 		previous := s.aircraft
-		s.aircraft = data
+		s.setAircraft(data)
 		if previous != s.aircraft {
 			slog.Debug("updated aircraft", "aircraft", s.aircraft)
 			s.notification.Notify("AIRCRAFT")

@@ -42,22 +42,24 @@ var aircraftVars = []*simVar{
 	{Name: "DESIGN SPEED VS0", Unit: "number", DataType: simconnect.INT32},
 	{Name: "DESIGN SPEED VS1", Unit: "number", DataType: simconnect.INT32},
 	{Name: "TRANSPONDER AVAILABLE", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "NUM FUEL SELECTORS", Unit: "bool", DataType: simconnect.INT32},
 	{Name: "TITLE", Unit: "", DataType: simconnect.STRING256},
 }
 
 func (s *FS2020) varsToAircraftDefinition(b []byte) fs.AircraftDefinition {
 	ret := fs.AircraftDefinition{
-		NumberofEngines:      int(simconnect.ToUint32(b[0 : 0+4])),
-		EngineType:           int(simconnect.ToUint32(b[4 : 4+4])),
-		CarbHeatAvailable:    simconnect.ToUint32(b[8:8+4]) == 1,
-		NewFuelSystem:        simconnect.ToUint32(b[12:12+4]) == 1,
-		AutopilotAvailable:   simconnect.ToUint32(b[16:16+4]) == 1,
-		SpoilerAvailable:     simconnect.ToUint32(b[20:20+4]) == 1,
-		NumberFlapPositions:  int(simconnect.ToUint32(b[24 : 24+4])),
-		VS0:                  int(simconnect.ToUint32(b[28 : 28+4])),
-		VS1:                  int(simconnect.ToUint32(b[32 : 32+4])),
-		TransponderAvailable: simconnect.ToUint32(b[36:36+4]) == 1,
-		Title:                simconnect.ToString(b[40 : 40+256]),
+		NumberofEngines:       int(simconnect.ToUint32(b[0 : 0+4])),
+		EngineType:            int(simconnect.ToUint32(b[4 : 4+4])),
+		CarbHeatAvailable:     simconnect.ToUint32(b[8:8+4]) == 1,
+		NewFuelSystem:         simconnect.ToUint32(b[12:12+4]) == 1,
+		AutopilotAvailable:    simconnect.ToUint32(b[16:16+4]) == 1,
+		SpoilerAvailable:      simconnect.ToUint32(b[20:20+4]) == 1,
+		NumberFlapPositions:   int(simconnect.ToUint32(b[24 : 24+4])),
+		VS0:                   int(simconnect.ToUint32(b[28 : 28+4])),
+		VS1:                   int(simconnect.ToUint32(b[32 : 32+4])),
+		TransponderAvailable:  simconnect.ToUint32(b[36:36+4]) == 1,
+		NumberOfFuelSelectors: int(simconnect.ToUint32(b[40 : 40+4])),
+		Title:                 simconnect.ToString(b[44 : 44+256]),
 	}
 	return ret
 }
