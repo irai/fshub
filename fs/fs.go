@@ -27,19 +27,20 @@ type FlightSimulatorInterface interface {
 }
 
 type AircraftDefinition struct {
-	Title                string
-	EngineType           int
-	NumberofEngines      int
-	CarbHeatAvailable    bool
-	NewFuelSystem        bool
-	AutopilotAvailable   bool
-	SpoilerAvailable     bool
-	TransponderAvailable bool
-	NumberFlapPositions  int
-	NumberofComRadios    int
-	NumberofNavRadios    int
-	VS0                  int
-	VS1                  int
+	Title                 string
+	EngineType            int
+	NumberofEngines       int
+	CarbHeatAvailable     bool
+	NewFuelSystem         bool
+	NumberOfFuelSelectors int
+	AutopilotAvailable    bool
+	SpoilerAvailable      bool
+	TransponderAvailable  bool
+	NumberFlapPositions   int
+	NumberofComRadios     int
+	NumberofNavRadios     int
+	VS0                   int
+	VS1                   int
 }
 
 type CoreInstruments struct {
