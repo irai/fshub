@@ -254,6 +254,25 @@ func (h *Handler) TransmitClientEvent(objectID uint32, eventID uint32, data uint
 	return err
 }
 
+// TransmitClientEventEx1: This function is specifically designed to permit the sending of multiple parameters for the key event (up to five),
+// unlike the SimConnect_TransmitClientEvent which only permits one.
+// https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/Events_And_Data/SimConnect_TransmitClientEvent_EX1.htm
+func (h *Handler) TransmitClientEventEx1(objectID uint32, eventID uint32, groupID uint32, flags uint32, data1, data2, data3, data4, data5 uint32) error {
+	msg := Message(make([]byte, 52))
+	msg.setTxHeader(0x44, h.getNextPacketID())
+	binary.LittleEndian.PutUint32(msg[16:16+4], objectID)
+	binary.LittleEndian.PutUint32(msg[20:20+4], eventID)
+	binary.LittleEndian.PutUint32(msg[24:24+4], groupID)
+	binary.LittleEndian.PutUint32(msg[28:28+4], flags)
+	binary.LittleEndian.PutUint32(msg[32:32+4], data1)
+	binary.LittleEndian.PutUint32(msg[36:36+4], data2)
+	binary.LittleEndian.PutUint32(msg[40:40+4], data3)
+	binary.LittleEndian.PutUint32(msg[44:44+4], data4)
+	binary.LittleEndian.PutUint32(msg[48:48+4], data5)
+	_, err := h.write(msg)
+	return err
+}
+
 // MapClientDataNameToID: Used to associate an ID with a named client date area.
 // https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/Events_And_Data/SimConnect_MapClientDataNameToID.htm
 func (h *Handler) MapClientDataNameToID(clientDataName string, clientDataID uint32) error {

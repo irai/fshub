@@ -92,6 +92,27 @@ func (m Message) ToRecvEvent() (e RecvEvent, data []byte) {
 	return e, m[24:]
 }
 
+type RecvEventEx1 struct {
+	Header
+	GroupID uint32
+	EventID uint32
+	Data    [5]uint32
+}
+
+func (m Message) ToRecvEventEx1() (e RecvEventEx1, data []byte) {
+	e = RecvEventEx1{
+		Header:  msgToHeader(m),
+		GroupID: binary.LittleEndian.Uint32(m[12 : 12+4]),
+		EventID: binary.LittleEndian.Uint32(m[16 : 16+4]),
+	}
+	e.Data[0] = binary.LittleEndian.Uint32(m[20 : 20+4])
+	e.Data[1] = binary.LittleEndian.Uint32(m[24 : 24+4])
+	e.Data[2] = binary.LittleEndian.Uint32(m[28 : 28+4])
+	e.Data[3] = binary.LittleEndian.Uint32(m[32 : 32+4])
+	e.Data[4] = binary.LittleEndian.Uint32(m[36 : 36+4])
+	return e, m[40:]
+}
+
 // RecvOpen is received by the client after a successful call to SimConnect_Open.
 // https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/Structures_And_Enumerations/SIMCONNECT_RECV_OPEN.htm
 type RecvOpen struct {
