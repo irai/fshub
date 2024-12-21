@@ -162,9 +162,8 @@ func (h *FS2020) IsFlying() bool {
 func (h *FS2020) setAircraft(aircraft fs.AircraftDefinition) {
 	h.aircraft = aircraft
 	switch {
-	case aircraft.Title == "C400 Corvalis" && h.fsVersion == "FS2024": // fix for C400 Corvalis
+	case h.fsVersion == "FS2024":
 		h.aircraft.NewFuelSystem = true
-		h.aircraft.NumberOfFuelSelectors = 1
 	}
 }
 
@@ -190,6 +189,17 @@ func (s *FS2020) transmitClientEvent(event *simEvent, value uint32) error {
 		err = errors.Join(ErrSimconnect, err)
 		s.txErrorCount++
 		slog.Error("TransmitClientEvent error", "error", err)
+	}
+	return err
+}
+
+func (s *FS2020) transmitClientEventEx1(event *simEvent, value1, value2, value3, value4, value5 uint32) error {
+	// slog.Debug("TransmitClientEventEx1 called", "name", event.Name, "id", event.DefineID)
+	err := s.simConnect.TransmitClientEventEx1(uint32(simconnect.OBJECT_ID_USER), uint32(event.DefineID), simconnect.GROUP_PRIORITY_HIGHEST, simconnect.EVENT_FLAG_GROUPID_IS_PRIORITY, value1, value2, value3, value4, value5)
+	if err != nil {
+		err = errors.Join(ErrSimconnect, err)
+		s.txErrorCount++
+		slog.Error("TransmitClientEventEx1 error", "error", err)
 	}
 	return err
 }
@@ -251,6 +261,15 @@ func (s *FS2020) ListenAndServe() error {
 
 		case simconnect.RECV_EVENT:
 			s.processEvent(msg)
+
+		case simconnect.RECV_EVENT_EX1:
+			evt, _ := msg.ToRecvEvent()
+			e := s.getSimEventById(evt.EventID)
+			if e == nil {
+				slog.Error("received unknown event ex1", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
+				return nil
+			}
+			slog.Debug("received event ex1", "name", e.Name, "data", evt.Data, "group", evt.GroupID, "data", evt.Data)
 
 		case simconnect.RECV_SIMOBJECT_DATA_BYTYPE:
 			s.processData(msg)

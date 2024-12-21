@@ -189,6 +189,7 @@ func (fs *FS2020) setupEvents() error {
 		{Name: "SHUTOFF_VALVE_OFF", DefineID: fs.simConnect.NewEventID()},
 		{Name: "FUELSYSTEM_PUMP_ON", DefineID: fs.simConnect.NewEventID()},
 		{Name: "FUELSYSTEM_PUMP_OFF", DefineID: fs.simConnect.NewEventID()},
+		{Name: "FUELSYSTEM_JUNCTION_SET", DefineID: fs.simConnect.NewEventID()},
 	}
 	fs.fuelGroupID = fs.simConnect.NewDefineID()
 	for _, e := range fuelEvents {

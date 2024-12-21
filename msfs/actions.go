@@ -137,10 +137,20 @@ func fs2020SetFlaps(h *FS2020, index uint32, pos float32) error {
 func fs2020FuelTanks(h *FS2020, index uint32, value float32) error {
 	switch value {
 	case 1:
+		if h.aircraft.NewFuelSystem {
+			// tested on Corvalis 400 & C172 G1000 -(FS2024)
+			h.transmitClientEventEx1(h.simEvents["FUELSYSTEM_JUNCTION_SET"], 1, 2, 0, 0, 0) // left = 2
+		}
 		return h.transmitClientEvent(h.simEvents["FUEL_SELECTOR_LEFT"], 1)
 	case 2:
+		if h.aircraft.NewFuelSystem {
+			h.transmitClientEventEx1(h.simEvents["FUELSYSTEM_JUNCTION_SET"], 1, 3, 0, 0, 0) // right = 3
+		}
 		return h.transmitClientEvent(h.simEvents["FUEL_SELECTOR_RIGHT"], 1)
 	default:
+		if h.aircraft.NewFuelSystem {
+			h.transmitClientEventEx1(h.simEvents["FUELSYSTEM_JUNCTION_SET"], 1, 1, 0, 0, 0) // both = 1
+		}
 		return h.transmitClientEvent(h.simEvents["FUEL_SELECTOR_ALL"], 1)
 	}
 }
