@@ -14,7 +14,7 @@ import (
 )
 
 var (
-	version     = "0.11.1"
+	version     = "0.11.2"
 	date        = "Dec 2024"
 	downloadURL = "https://github.com/irai/fshub-bin"
 )

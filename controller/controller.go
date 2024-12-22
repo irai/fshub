@@ -265,6 +265,16 @@ func (hh *Controller) processPanels() error {
 						slog.Error("unknown notification request", slog.String("panel", pnl.Id), slog.String("port", pnl.PortName), slog.Any("msg", msg))
 					}
 
+				case "ERROR":
+					switch {
+					case len(msg) > 3:
+						slog.Error("panel error", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.String("msg", msg[1]), slog.String("error", msg[2]))
+					case len(msg) > 2:
+						slog.Error("panel error", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.String("msg", msg[1]))
+					default:
+						slog.Error("panel error", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName))
+					}
+
 				default:
 					slog.Error("invalid action", slog.String("action", msg[0]), slog.Any("msg", msg))
 				}
