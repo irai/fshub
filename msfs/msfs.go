@@ -374,14 +374,14 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 		// ignore updates if the aircraft is not flying
 		if s.IsFlying() && previous != s.coreInstruments {
 			// slog.Debug("updated core instruments", "instruments", s.coreInstruments)
-			s.notification.Notify("CORE_INSTRUMENTS")
+			s.notification.Notify(fs.NotificationCoreInstruments)
 		}
 
 	case s.engineVarsID:
 		previous := s.aircraftEngines
 		s.aircraftEngines = s.varsToEngines(data)
 		if previous != s.aircraftEngines {
-			s.notification.Notify("ENGINES")
+			s.notification.Notify(fs.NotificationEngine)
 		}
 
 	case s.autopilotVarsID:
@@ -389,7 +389,7 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 		s.aircraftAutopilot = s.varsToAutopilot(data)
 		if previous != s.aircraftAutopilot {
 			slog.Debug("updated autopilot", "autopilot", s.aircraftAutopilot)
-			s.notification.Notify("AUTOPILOT")
+			s.notification.Notify(fs.NotificationAutoPilot)
 		}
 
 	case s.aircraftVarsID:
@@ -398,7 +398,7 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 		s.setAircraft(data)
 		if previous != s.aircraft {
 			slog.Debug("updated aircraft", "aircraft", s.aircraft)
-			s.notification.Notify("AIRCRAFT")
+			s.notification.Notify(fs.NotificationAircraft)
 		}
 
 	case s.landingGearVarsID:
@@ -406,7 +406,7 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 		s.aircraftLandingGear = s.varsToLandingGear(data)
 		if previous != s.aircraftLandingGear {
 			slog.Debug("updated landing gear", "landinggear", s.aircraftLandingGear)
-			s.notification.Notify("LANDING_GEAR")
+			s.notification.Notify(fs.NotificationLandingGear)
 		}
 
 	case s.radioVarsID:
@@ -416,7 +416,7 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 		s.aircraftRadio.NavName = s.radioNavSelected.Name
 		if previous != s.aircraftRadio {
 			slog.Debug("updated radio", "radio", s.aircraftRadio)
-			s.notification.Notify("RADIO")
+			s.notification.Notify(fs.NotificationRadio)
 		}
 
 	case s.weatherVarsID:
@@ -426,7 +426,7 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 		s.weather.WindNorthSouthSpeed, s.weather.WindEastWestSpeed = int32(hw), int32(xw)
 		if previous != s.weather {
 			slog.Debug("updated weather", "weather", s.weather)
-			s.notification.Notify("WEATHER")
+			s.notification.Notify(fs.NotificationWeather)
 		}
 
 	default:

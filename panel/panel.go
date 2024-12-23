@@ -64,7 +64,7 @@ func (panel *Panel) ReadMsg() (fields []string, err error) {
 
 	// TODO: remove this after transitioning all panels to usb -  Oct 2024
 	//       checksum is not needed for USB connections
-	if !strings.Contains(panel.Protocol, "usb") {
+	if strings.Contains(panel.Protocol, "serial") {
 		// validate checksum for serial connections
 		// TODO: move this to SerialTransport
 		if _, ok := panel.Comm.(*SerialTransport); ok {
