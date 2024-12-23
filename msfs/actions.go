@@ -13,9 +13,10 @@ func pToAxis(percentage float32) uint32 {
 }
 
 type fs2020Action struct {
-	id  fs.Variable
-	set func(h *FS2020, index uint32, value float32) error
-	inc func(h *FS2020, index uint32, value float32) error
+	id        fs.Variable
+	set       func(h *FS2020, index uint32, value float32) error
+	inc       func(h *FS2020, index uint32, value float32) error
+	setString func(h *FS2020, index uint32, value string) error
 }
 
 var fs2020Actions [256]fs2020Action // 256 entry is enough for now
@@ -80,7 +81,7 @@ func init() {
 	fs2020Actions[fs.TransponderDigit3.ID] = fs2020Action{id: fs.TransponderDigit3, inc: fs2020Inc("XPNDR_100_INC", "XPNDR_100_DEC")}
 	fs2020Actions[fs.Transponder.ID] = fs2020Action{id: fs.Transponder, set: fs2020SetTransponder}
 	fs2020Actions[fs.TransponderIdent.ID] = fs2020Action{id: fs.TransponderIdent, set: fs2020SetOnOff("XPNDR_IDENT_ON", "XPNDR_IDENT_OFF")}
-	fs2020Actions[fs.TransponderState.ID] = fs2020Action{id: fs.TransponderState, set: fs2020SetTransponderState}
+	fs2020Actions[fs.TransponderState.ID] = fs2020Action{id: fs.TransponderState, setString: fs2020SetTransponderState}
 
 	// to be safe populate all empty actions with a default
 	for i := range fs2020Actions {
@@ -90,10 +91,18 @@ func init() {
 		if fs2020Actions[i].inc == nil {
 			fs2020Actions[i].inc = fs2020NoAction
 		}
+		if fs2020Actions[i].setString == nil {
+			fs2020Actions[i].setString = fs2020NoActionString
+		}
 	}
 }
 
 func fs2020NoAction(h *FS2020, index uint32, value float32) error {
+	slog.Error("invalid", "index", index, "value", value)
+	return nil
+}
+
+func fs2020NoActionString(h *FS2020, index uint32, value string) error {
 	slog.Error("invalid", "index", index, "value", value)
 	return nil
 }
@@ -356,7 +365,6 @@ func fs2020SetTransponder(h *FS2020, index uint32, value float32) error {
 	return h.transmitClientEvent(h.simEvents["XPNDR_SET"], simconnect.FloatToBCD16(value))
 }
 
-func fs2020SetTransponderState(h *FS2020, index uint32, value float32) error {
-	v := uint32(value)
-	return h.setClientData(h.transponderStateVarID, v)
+func fs2020SetTransponderState(h *FS2020, index uint32, value string) error {
+	return h.setClientData(h.transponderStateVarID, toTransponderState(value))
 }

@@ -184,6 +184,39 @@ func (h *Controller) processIncIndexAction(pnl *panel.Panel, msg []string) (err 
 	return h.fsHandler.FSInc(variable, index, float32(value))
 }
 
+func (h *Controller) processSetStringAction(pnl *panel.Panel, msg []string) (err error) {
+	index := uint32(0)
+	value := ""
+	switch strings.ToUpper(msg[0]) {
+	case "SET_S":
+		//set_n messages contain at 4 fields
+		// msg[0] = "set_s"
+		// msg[1] = flight simulator variable
+		// msg[2] = index to indicate which control to set (for example, which engine to set throttle)
+		// msg[3] = string value
+		if len(msg) != 4 {
+			return ErrMsgInvalid
+		}
+		if v, err := strconv.Atoi(msg[2]); err == nil {
+			index = uint32(v)
+		}
+		if index > 4 {
+			index = 0
+		}
+		value = msg[3]
+	default:
+		return fmt.Errorf("%w: invalid action [%s]", ErrMsgInvalid, msg[0])
+	}
+
+	variable := fs.FindVariable(msg[1])
+	if variable == fs.InvalidVariable {
+		return fmt.Errorf("%w: invalid variable name [%s]", ErrMsgInvalid, msg[1])
+	}
+	slog.Debug("set string", "panel", pnl.Name, "variable", variable.Name, "index", index, "value", value)
+
+	return h.fsHandler.FSSetString(variable, index, value)
+}
+
 func (hh *Controller) processPanels() error {
 	for {
 		p, err := hh.panelCtxt.Accept()
@@ -220,6 +253,11 @@ func (hh *Controller) processPanels() error {
 
 				case "INC", "INC_N":
 					if err := hh.processIncIndexAction(pnl, msg); err != nil {
+						slog.Error("action failed", "panel", pnl.Name, "action", msg[0], "error", err, "msg", msg)
+					}
+
+				case "SET_S":
+					if err := hh.processSetStringAction(pnl, msg); err != nil {
 						slog.Error("action failed", "panel", pnl.Name, "action", msg[0], "error", err, "msg", msg)
 					}
 

@@ -8,13 +8,13 @@ type Notification struct {
 
 // create a notification object and initialize the notification map
 var notificationSet = map[string]map[string]notificationHolder{
-	"LANDING_GEAR":     {},
-	"CORE_INSTRUMENTS": {},
-	"ENGINES":          {},
-	"AUTOPILOT":        {},
-	"AIRCRAFT":         {},
-	"RADIO":            {},
-	"WEATHER":          {},
+	NotificationLandingGear:     {},
+	NotificationCoreInstruments: {},
+	NotificationEngine:          {},
+	NotificationAutoPilot:       {},
+	NotificationAircraft:        {},
+	NotificationRadio:           {},
+	NotificationWeather:         {},
 }
 
 func NewNotification() *Notification {

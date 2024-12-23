@@ -171,6 +171,10 @@ func (h *FS2020) FSSet(variable fs.Variable, index uint32, value float32) error 
 	return fs2020Actions[variable.ID].set(h, index, value)
 }
 
+func (h *FS2020) FSSetString(variable fs.Variable, index uint32, value string) error {
+	return fs2020Actions[variable.ID].setString(h, index, value)
+}
+
 func (h *FS2020) FSInc(variable fs.Variable, index uint32, value float32) error {
 	return fs2020Actions[variable.ID].inc(h, index, value)
 }

@@ -7,9 +7,10 @@ import (
 )
 
 type xplaneAction struct {
-	id  fs.Variable
-	set func(h *XPlane12, index uint32, value float32) error
-	inc func(h *XPlane12, index uint32, value float32) error
+	id        fs.Variable
+	set       func(h *XPlane12, index uint32, value float32) error
+	inc       func(h *XPlane12, index uint32, value float32) error
+	setString func(h *XPlane12, index uint32, value string) error
 }
 
 var xplaneActions [256]xplaneAction // 256 entry is enough for now
@@ -69,7 +70,7 @@ func init() {
 	xplaneActions[fs.NavRadioFreqFract.ID] = xplaneAction{id: fs.NavRadioFreqFract, inc: xplaneNavRadioFractInc}
 	xplaneActions[fs.Transponder.ID] = xplaneAction{id: fs.Transponder, set: xplaneSetTransponder}
 	xplaneActions[fs.TransponderIdent.ID] = xplaneAction{id: fs.TransponderIdent, set: xplaneSet(0, "sim/transponder/transponder_ident", "sim/transponder/transponder_ident")}
-	xplaneActions[fs.TransponderState.ID] = xplaneAction{id: fs.TransponderState, set: xplaneSetTransponderState}
+	xplaneActions[fs.TransponderState.ID] = xplaneAction{id: fs.TransponderState, setString: xplaneSetTransponderState}
 	// xplaneActions[FuelPump.ID] = xplaneAction{id: FuelPump, set: xplaneSet(0, "sim/fuel/fuel_pumps_on", "sim/fuel/fuel_pumps_off")}
 	// fs2020Actions[TransponderDigit1.ID] = xplaneAction{id: TransponderDigit1, inc: xplaneInc("XPNDR_1_INC", "XPNDR_1_DEC")}
 	// fs2020Actions[TransponderDigit2.ID] = xplaneAction{id: TransponderDigit2, inc: xplaneInc("XPNDR_10_INC", "XPNDR_10_DEC")}
@@ -83,10 +84,18 @@ func init() {
 		if xplaneActions[i].inc == nil {
 			xplaneActions[i].inc = xplaneNoAction
 		}
+		if xplaneActions[i].setString == nil {
+			xplaneActions[i].setString = xplaneNoActionString
+		}
 	}
 }
 
 func xplaneNoAction(h *XPlane12, index uint32, value float32) error {
+	slog.Error("invalid xplane action", "index", index, "value", value)
+	return nil
+}
+
+func xplaneNoActionString(h *XPlane12, index uint32, value string) error {
 	slog.Error("invalid xplane action", "index", index, "value", value)
 	return nil
 }
@@ -325,16 +334,15 @@ func xplaneNavRadioFractInc(h *XPlane12, index uint32, value float32) error {
 	return h.sendCMND(r.fracDec)
 }
 
-func xplaneSetTransponderState(h *XPlane12, index uint32, value float32) error {
-	// TODO: this should work on string values : ON, OFF, STBY, ALT, TEST
+func xplaneSetTransponderState(h *XPlane12, index uint32, value string) error {
 	switch value {
-	case 4:
+	case fs.TransponderStateAlt:
 		return h.sendCMND("sim/transponder/transponder_alt")
-	case 3:
+	case fs.TransponderStateOn:
 		return h.sendCMND("sim/transponder/transponder_on")
-	case 2:
+	case fs.TransponderStateStby:
 		return h.sendCMND("sim/transponder/transponder_standby")
-	case 1:
+	case fs.TransponderStateTst:
 		return h.sendCMND("sim/transponder/transponder_ground")
 	}
 	return h.sendCMND("sim/transponder/transponder_off")

@@ -11,7 +11,7 @@ import (
 func (h *Controller) handleCoreInstrumentsNotification(pnl *panel.Panel) func() error {
 	return func() error {
 		pos := h.fsHandler.GetCoreInstruments()
-		msg := pos.ToMsg()
+		msg := append([]string{fs.ProtoNotification, fs.NotificationCoreInstruments}, pos.ToMsg()...)
 		if err := pnl.WriteMsg(msg); err != nil {
 			slog.Error("error writing position", "error", err)
 			return err
@@ -24,7 +24,7 @@ func (h *Controller) handleLandingGearNotification(pnl *panel.Panel) func() erro
 	return func() error {
 		slog.Debug("landing gear notification")
 		lg := h.fsHandler.GetLandingGear()
-		msg := lg.ToMsg()
+		msg := append([]string{fs.ProtoNotification, fs.NotificationLandingGear}, lg.ToMsg()...)
 		if err := pnl.WriteMsg(msg); err != nil {
 			slog.Error("error writing landing gear", "error", err)
 			return err
@@ -35,7 +35,6 @@ func (h *Controller) handleLandingGearNotification(pnl *panel.Panel) func() erro
 
 func toMsgEngines(engine []fs.Engine) []string {
 	msg := []string{
-		"notification", "ENGINES",
 		strconv.Itoa(len(engine)),
 	}
 	for _, e := range engine {
@@ -50,7 +49,7 @@ func toMsgEngines(engine []fs.Engine) []string {
 func (h *Controller) handleEngineNotification(pnl *panel.Panel) func() error {
 	return func() error {
 		lg := h.fsHandler.GetEngines()
-		msg := toMsgEngines(lg)
+		msg := append([]string{fs.ProtoNotification, fs.NotificationEngine}, toMsgEngines(lg)...)
 		if err := pnl.WriteMsg(msg); err != nil {
 			slog.Error("error writing landing gear", "error", err)
 			return err
@@ -62,7 +61,7 @@ func (h *Controller) handleEngineNotification(pnl *panel.Panel) func() error {
 func (h *Controller) handleAutopilotNotification(pnl *panel.Panel) func() error {
 	return func() error {
 		a := h.fsHandler.GetAutopilot()
-		msg := a.ToMsg()
+		msg := append([]string{fs.ProtoNotification, fs.NotificationAutoPilot}, a.ToMsg()...)
 		if err := pnl.WriteMsg(msg); err != nil {
 			slog.Error("error writing autopilot", "error", err)
 			return err
@@ -74,7 +73,7 @@ func (h *Controller) handleAutopilotNotification(pnl *panel.Panel) func() error 
 func (h *Controller) handleRadioNotification(pnl *panel.Panel) func() error {
 	return func() error {
 		a := h.fsHandler.GetRadio()
-		msg := a.ToMsg()
+		msg := append([]string{fs.ProtoNotification, fs.NotificationRadio}, a.ToMsg()...)
 		if err := pnl.WriteMsg(msg); err != nil {
 			slog.Error("error writing autopilot", "error", err)
 			return err
@@ -86,7 +85,7 @@ func (h *Controller) handleRadioNotification(pnl *panel.Panel) func() error {
 func (h *Controller) handleWeatherNotification(pnl *panel.Panel) func() error {
 	return func() error {
 		a := h.fsHandler.GetWeather()
-		msg := a.ToMsg()
+		msg := append([]string{fs.ProtoNotification, fs.NotificationWeather}, a.ToMsg()...)
 		if err := pnl.WriteMsg(msg); err != nil {
 			slog.Error("error writing weather", "error", err)
 			return err

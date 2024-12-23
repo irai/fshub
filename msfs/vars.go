@@ -183,6 +183,39 @@ var radioVars = []*simVar{
 	{Name: "NAV STANDBY FREQUENCY:2", Unit: "Frequency BCD16", DataType: simconnect.INT32},
 }
 
+func fromTransponderState(state uint32) string {
+	switch state {
+	case 0:
+		return fs.TransponderStateOff
+	case 1:
+		return fs.TransponderStateStby
+	case 2:
+		return fs.TransponderStateTst
+	case 3:
+		return fs.TransponderStateOn
+	case 4:
+		return fs.TransponderStateAlt
+	}
+	return ""
+}
+
+func toTransponderState(state string) uint32 {
+	switch state {
+	case fs.TransponderStateOff:
+		return 0
+	case fs.TransponderStateStby:
+		return 1
+	case fs.TransponderStateTst:
+		return 2
+	case fs.TransponderStateOn:
+		return 3
+
+	case fs.TransponderStateAlt:
+		return 4
+	}
+	return 0
+}
+
 func (s *FS2020) varsToRadio(b []byte) (r fs.Radio) {
 	return fs.Radio{
 		Com1ActiveFreq:   simconnect.Bcd16ToRadioString(b[0 : 0+4]),
@@ -190,7 +223,7 @@ func (s *FS2020) varsToRadio(b []byte) (r fs.Radio) {
 		Com2ActiveFreq:   simconnect.Bcd16ToRadioString(b[8 : 8+4]),
 		Com2StandbyFreq:  simconnect.Bcd16ToRadioString(b[12 : 12+4]),
 		Transponder:      simconnect.Bcd16ToString(b[16 : 16+4]),
-		TransponderState: simconnect.ToUint32(b[20 : 20+4]),
+		TransponderState: fromTransponderState(simconnect.ToUint32(b[20 : 20+4])),
 		Nav1ActiveFreq:   simconnect.Bcd16ToRadioString(b[24 : 24+4]),
 		Nav1StandbyFreq:  simconnect.Bcd16ToRadioString(b[28 : 28+4]),
 		Nav2ActiveFreq:   simconnect.Bcd16ToRadioString(b[32 : 32+4]),

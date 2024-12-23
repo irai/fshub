@@ -110,7 +110,7 @@ func NewXplane12Client() (h *XPlane12, err error) {
 	}
 	h.radioNavSelected = h.radioNav1
 
-	h.aircraftRadio = fs.Radio{Transponder: "1200", TransponderState: 0, NavName: "NAV1", ComName: "COM1"}
+	h.aircraftRadio = fs.Radio{Transponder: "1200", TransponderState: fs.TransponderStateOff, NavName: "NAV1", ComName: "COM1"}
 
 	return h, nil
 }
@@ -166,6 +166,10 @@ func (h *XPlane12) IsFlying() bool {
 
 func (h *XPlane12) FSSet(variable fs.Variable, index uint32, value float32) error {
 	return xplaneActions[variable.ID].set(h, index, value)
+}
+
+func (h *XPlane12) FSSetString(variable fs.Variable, index uint32, value string) error {
+	return xplaneActions[variable.ID].setString(h, index, value)
 }
 
 func (h *XPlane12) FSInc(variable fs.Variable, index uint32, value float32) error {

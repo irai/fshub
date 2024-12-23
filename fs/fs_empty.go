@@ -22,6 +22,9 @@ func (h *FSEmpty) FSSet(variable Variable, index uint32, value float32) error {
 func (h *FSEmpty) FSInc(variable Variable, index uint32, value float32) error {
 	return nil
 }
+func (h *FSEmpty) FSSetString(variable Variable, index uint32, value string) error {
+	return nil
+}
 
 func (h *FSEmpty) Name() string {
 	return "dummy connection"
