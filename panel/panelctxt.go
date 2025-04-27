@@ -26,8 +26,15 @@ type PanelCtxt struct {
 	panelChannel    chan *Panel
 	tcpPort         string
 	serialPortInUse map[string]port
-	panels          map[string]*Panel // key is panel id (name:port)
-	shutdown        bool
+	// TODO: must protect this map with a mutex.
+	// fatal error: concurrent map read and map write
+	//
+	// goroutine 20 [running]:
+	// time=2025-02-02T16:16:06.690+11:00 level=INFO msg="panel disconnected" id=kx165.com.nav:COM9
+	// github.com/irai/fshub/panel.(*Panel).Close(0xc000406700)
+	// C:/Users/User/src/fshub/panel/panel.go:34 +0x3a
+	panels   map[string]*Panel // key is panel id (name:port)
+	shutdown bool
 }
 
 func NewCtxt() (ctxt *PanelCtxt, err error) {
