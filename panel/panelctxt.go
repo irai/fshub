@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -26,15 +27,9 @@ type PanelCtxt struct {
 	panelChannel    chan *Panel
 	tcpPort         string
 	serialPortInUse map[string]port
-	// TODO: must protect this map with a mutex.
-	// fatal error: concurrent map read and map write
-	//
-	// goroutine 20 [running]:
-	// time=2025-02-02T16:16:06.690+11:00 level=INFO msg="panel disconnected" id=kx165.com.nav:COM9
-	// github.com/irai/fshub/panel.(*Panel).Close(0xc000406700)
-	// C:/Users/User/src/fshub/panel/panel.go:34 +0x3a
-	panels   map[string]*Panel // key is panel id (name:port)
-	shutdown bool
+	panels          map[string]*Panel // key is panel id (name:port)
+	shutdown        bool
+	mu              sync.RWMutex
 }
 
 func NewCtxt() (ctxt *PanelCtxt, err error) {
@@ -92,9 +87,34 @@ func (h *PanelCtxt) Shutdown() {
 	h.shutdown = true // shutdown serial listener goroutine
 	h.ln.Close()      // shutdown tcp listener goroutine
 
+	panels := make([]*Panel, 0, len(h.panels))
+	h.mu.RLock()
 	for _, p := range h.panels {
+		panels = append(panels, p)
+	}
+	h.mu.RUnlock()
+	for _, p := range panels {
 		p.Close()
 	}
+}
+
+func (h *PanelCtxt) getPanel(id string) (*Panel, bool) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	x, ok := h.panels[id]
+	return x, ok
+}
+
+func (h *PanelCtxt) setPanel(id string, panel *Panel) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.panels[id] = panel
+}
+
+func (h *PanelCtxt) delPanel(id string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.panels, id)
 }
 
 func (h *PanelCtxt) identify(comm Transport) (panel *Panel, err error) {

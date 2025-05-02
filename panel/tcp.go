@@ -34,7 +34,7 @@ func (h *PanelCtxt) AcceptTCP() (panel *Panel, err error) {
 	}
 	panel.PortName = conn.RemoteAddr().String()
 	panel.Id = panel.Name + ":" + panel.PortName
-	h.panels[panel.Id] = panel
+	h.setPanel(panel.Id, panel)
 	return panel, nil
 }
 
