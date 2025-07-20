@@ -45,7 +45,7 @@ func NewController() (*Controller, error) {
 
 	h.panelCtxt, err = panel.NewCtxt()
 	if err != nil {
-		return nil, ErrPanelContext
+		return nil, err
 	}
 
 	return h, nil
