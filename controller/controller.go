@@ -273,7 +273,6 @@ func (hh *Controller) processPanels() error {
 						continue
 					}
 
-					slog.Debug("notification request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))
 					switch strings.ToLower(msg[1]) {
 					case fs.NotificationCoreInstruments:
 						hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationCoreInstruments, hh.handleCoreInstrumentsNotification(pnl))
@@ -300,7 +299,7 @@ func (hh *Controller) processPanels() error {
 						defer hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationWeather, nil) // clear handler on exit
 
 					default:
-						slog.Error("unknown notification request", slog.String("panel", pnl.Id), slog.String("port", pnl.PortName), slog.Any("msg", msg))
+						slog.Error("unknown notification request", slog.String("panel", pnl.Id), slog.String("port", pnl.PortName), slog.String("notification", msg[1]), slog.Any("msg", msg))
 					}
 
 				case "ERROR":

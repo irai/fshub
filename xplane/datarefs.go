@@ -16,16 +16,16 @@ type dataRef struct {
 
 var (
 	varNumEngines               = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/engine/acf_num_engines"}
-	varAircraftTitle            = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/view/acf_ui_name"}          // 250 bytes
-	varAircraftFlapsPos         = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/controls/acf_flap_detents"} // 250 bytes
-	varAircraftRadioCom1        = dataRef{id: newDataRefID(), freq: 4, name: "sim/cockpit/radios/com1_freq_hz"}        // 250 bytes
-	varAircraftRadioCom2        = dataRef{id: newDataRefID(), freq: 4, name: "sim/cockpit/radios/com2_freq_hz"}        // 250 bytes
-	varAircraftRadioNav1        = dataRef{id: newDataRefID(), freq: 4, name: "sim/cockpit/radios/nav1_freq_hz"}        // 250 bytes
-	varAircraftRadioNav2        = dataRef{id: newDataRefID(), freq: 4, name: "sim/cockpit/radios/nav2_freq_hz"}        // 250 bytes
-	varAircraftRadioCom1Standby = dataRef{id: newDataRefID(), freq: 16, name: "sim/cockpit/radios/com1_stdby_freq_hz"} // 250 bytes
-	varAircraftRadioCom2Standby = dataRef{id: newDataRefID(), freq: 16, name: "sim/cockpit/radios/com2_stdby_freq_hz"} // 250 bytes
-	varAircraftRadioNav1Standby = dataRef{id: newDataRefID(), freq: 16, name: "sim/cockpit/radios/nav1_stdby_freq_hz"} // 250 bytes
-	varAircraftRadioNav2Standby = dataRef{id: newDataRefID(), freq: 16, name: "sim/cockpit/radios/nav2_stdby_freq_hz"} // 250 bytes
+	varAircraftTitle            = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/view/acf_ui_name"}                           // 250 bytes
+	varAircraftFlapsPos         = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/controls/acf_flap_detents"}                  // 250 bytes
+	varAircraftRadioCom1        = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit2/radios/actuators/com1_frequency_hz"}         // XPlane 12 dataref for Cessna 172
+	varAircraftRadioCom2        = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit2/radios/actuators/com2_frequency_hz"}         // XPlane 12 dataref for Cessna 172
+	varAircraftRadioNav1        = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit2/radios/actuators/nav1_frequency_hz"}         // XPlane 12 dataref for Cessna 172
+	varAircraftRadioNav2        = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit2/radios/actuators/nav2_frequency_hz"}         // XPlane 12 dataref for Cessna 172
+	varAircraftRadioCom1Standby = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit2/radios/actuators/com1_standby_frequency_hz"} // XPlane 12 dataref for Cessna 172
+	varAircraftRadioCom2Standby = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit2/radios/actuators/com2_standby_frequency_hz"} // XPlane 12 dataref for Cessna 172
+	varAircraftRadioNav1Standby = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit2/radios/actuators/nav1_standby_frequency_hz"} // XPlane 12 dataref for Cessna 172
+	varAircraftRadioNav2Standby = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit2/radios/actuators/nav2_standby_frequency_hz"} // XPlane 12 dataref for Cessna 172
 )
 
 var aircraftDataRefs = []dataRef{

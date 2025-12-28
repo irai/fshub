@@ -47,10 +47,11 @@ func (h *Notification) Register(id string, notification string, f func() error) 
 }
 
 func (h *Notification) Notify(name string) {
-	for _, e := range h.notification[name] {
+	handlers := h.notification[name]
+	for _, e := range handlers {
 		if err := e.f(); err != nil {
-			slog.Error("notification failed", "error", err)
-			delete(h.notification, e.id)
+			slog.Error("notification failed", "error", err, "notification", name, "id", e.id)
+			delete(h.notification[name], e.id+e.notification)
 		}
 	}
 }

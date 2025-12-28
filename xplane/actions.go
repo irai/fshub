@@ -259,10 +259,10 @@ func xplaneSelectComRadio(h *XPlane12, index uint32) xplaneRadio {
 
 func xplaneCom1Com2Toggle(h *XPlane12, index uint32, value float32) error {
 	if h.ActiveRadio.Name == "COM1" {
-		h.ActiveRadio = h.com2Radio
-		return h.sendCMND("sim/GPS/g1000n1_com12")
+		h.SetComRadio("COM2")
+	} else {
+		h.SetComRadio("COM1")
 	}
-	h.ActiveRadio = h.com1Radio
 	return h.sendCMND("sim/GPS/g1000n1_com12")
 }
 
@@ -304,12 +304,11 @@ func xplaneSelectNavRadio(h *XPlane12, index uint32) xplaneRadio {
 }
 
 func xplaneNav1Nav2Toggle(h *XPlane12, index uint32, value float32) error {
-	r := xplaneSelectNavRadio(h, index)
-	if r.Name == "NAV1" {
-		h.radioNavSelected = h.radioNav2
-		return h.sendCMND("sim/GPS/g1000n1_nav12")
+	if h.radioNavSelected.Name == "NAV1" {
+		h.SetNavRadio("NAV2")
+	} else {
+		h.SetNavRadio("NAV1")
 	}
-	h.radioNavSelected = h.radioNav1
 	return h.sendCMND("sim/GPS/g1000n1_nav12")
 }
 

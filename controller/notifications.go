@@ -75,7 +75,7 @@ func (h *Controller) handleRadioNotification(pnl *panel.Panel) func() error {
 		a := h.fsHandler.GetRadio()
 		msg := append([]string{fs.ProtoNotification, fs.NotificationRadio}, a.ToMsg()...)
 		if err := pnl.WriteMsg(msg); err != nil {
-			slog.Error("error writing autopilot", "error", err)
+			slog.Error("error writing radio", "error", err)
 			return err
 		}
 		return nil

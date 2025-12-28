@@ -153,7 +153,39 @@ func (h *XPlane12) GetWeather() fs.Weather {
 }
 
 func (h *XPlane12) GetRadio() fs.Radio {
+	h.aircraftRadio.ComName = h.ActiveRadio.Name
+	h.aircraftRadio.NavName = h.radioNavSelected.Name
 	return h.aircraftRadio
+}
+
+func (h *XPlane12) SetComRadio(name string) {
+	switch name {
+	case "COM1":
+		h.ActiveRadio = h.com1Radio
+		h.aircraftRadio.ComName = "COM1"
+	case "COM2":
+		h.ActiveRadio = h.com2Radio
+		h.aircraftRadio.ComName = "COM2"
+	default:
+		h.ActiveRadio = h.com1Radio
+		h.aircraftRadio.ComName = "COM1"
+	}
+	h.notification.Notify(fs.NotificationRadio)
+}
+
+func (h *XPlane12) SetNavRadio(name string) {
+	switch name {
+	case "NAV1":
+		h.radioNavSelected = h.radioNav1
+		h.aircraftRadio.NavName = "NAV1"
+	case "NAV2":
+		h.radioNavSelected = h.radioNav2
+		h.aircraftRadio.NavName = "NAV2"
+	default:
+		h.radioNavSelected = h.radioNav1
+		h.aircraftRadio.NavName = "NAV1"
+	}
+	h.notification.Notify(fs.NotificationRadio)
 }
 
 func (h *XPlane12) RegisterNotification(id string, notification string, f func() error) error {
@@ -188,12 +220,13 @@ func (h *XPlane12) ListenAndServe() error {
 
 	// request data refs
 	go func() {
-		time.Sleep(time.Millisecond * 100) // wait for reader to start
+		time.Sleep(time.Millisecond * 150) // wait for reader to start
 		for _, dataref := range aircraftDataRefs {
 			if err := h.sendRREF(dataref.freq, dataref.id, dataref.name); err != nil {
 				slog.Error("error sending RREF", "dataref", dataref, "err", err)
 			}
 		}
+
 	}()
 
 	for {
@@ -254,48 +287,46 @@ func (h *XPlane12) processDATA(b []byte) {
 	}
 	if previous != h.coreInstruments {
 		// slog.Info("core instruments changed", "previous", previous, "current", h.coreInstruments)
-		h.notification.Notify("CORE_INSTRUMENTS")
+		h.notification.Notify(fs.NotificationCoreInstruments)
 	}
 }
 
 func (h *XPlane12) processRREF(b []byte) {
 	b = b[5:]
 	n := len(b) / 8
+	radioChanged := false
 	for i := 0; i < n; i++ {
 		id := int32(simconnect.ToUint32(b[i*8:]))
 		value := math.Float32frombits(simconnect.ToUint32(b[i*8+4:]))
 
 		switch id {
 		case varNumEngines.id:
-			// slog.Info("received number of engines ", "id", id, "value", value, "b", b)
 			h.aircraft.NumberofEngines = int(value)
 
 		case varAircraftFlapsPos.id:
-			// slog.Info("received number of flaps pos", "id", id, "value", value, "b", b)
 			h.aircraft.NumberFlapPositions = int(value)
 		case varAircraftTitle.id:
 			h.aircraft.Title = simconnect.ToString(b[i*8 : i*8+250])
-		// slog.Info("received aircraft title", "id", id, "title", h.aircraft.Title, "b", b)
 		case varAircraftRadioCom1.id:
 			previous := h.aircraftRadio.Com1ActiveFreq
 			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
 			h.aircraftRadio.Com1ActiveFreq = v
 			if previous != h.aircraftRadio.Com1ActiveFreq {
-				h.notification.Notify("RADIO")
+				radioChanged = true
 			}
 		case varAircraftRadioCom2.id:
 			previous := h.aircraftRadio.Com2ActiveFreq
 			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
 			h.aircraftRadio.Com2ActiveFreq = v
 			if previous != h.aircraftRadio.Com2ActiveFreq {
-				h.notification.Notify("RADIO")
+				radioChanged = true
 			}
 		case varAircraftRadioNav1.id:
 			previous := h.aircraftRadio.Nav1ActiveFreq
 			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
 			h.aircraftRadio.Nav1ActiveFreq = v
 			if previous != h.aircraftRadio.Nav1ActiveFreq {
-				h.notification.Notify("RADIO")
+				radioChanged = true
 			}
 
 		case varAircraftRadioNav2.id:
@@ -303,28 +334,28 @@ func (h *XPlane12) processRREF(b []byte) {
 			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
 			h.aircraftRadio.Nav2ActiveFreq = v
 			if previous != h.aircraftRadio.Nav2ActiveFreq {
-				h.notification.Notify("RADIO")
+				radioChanged = true
 			}
 		case varAircraftRadioCom1Standby.id:
 			previous := h.aircraftRadio.Com1StandbyFreq
 			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
 			h.aircraftRadio.Com1StandbyFreq = v
 			if previous != h.aircraftRadio.Com1StandbyFreq {
-				h.notification.Notify("RADIO")
+				radioChanged = true
 			}
 		case varAircraftRadioCom2Standby.id:
 			previous := h.aircraftRadio.Com2StandbyFreq
 			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
 			h.aircraftRadio.Com2StandbyFreq = v
 			if previous != h.aircraftRadio.Com2StandbyFreq {
-				h.notification.Notify("RADIO")
+				radioChanged = true
 			}
 		case varAircraftRadioNav1Standby.id:
 			previous := h.aircraftRadio.Nav1StandbyFreq
 			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
 			h.aircraftRadio.Nav1StandbyFreq = v
 			if previous != h.aircraftRadio.Nav1StandbyFreq {
-				h.notification.Notify("RADIO")
+				radioChanged = true
 			}
 
 		case varAircraftRadioNav2Standby.id:
@@ -332,11 +363,17 @@ func (h *XPlane12) processRREF(b []byte) {
 			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
 			h.aircraftRadio.Nav2StandbyFreq = v
 			if previous != h.aircraftRadio.Nav2StandbyFreq {
-				h.notification.Notify("RADIO")
+				radioChanged = true
 			}
 
 		default:
-			slog.Error("received unknown RREF packet", "id", id, "value", value)
+			slog.Debug("received unknown RREF packet", "id", id, "value", value)
 		}
+
+	}
+	if radioChanged {
+		h.aircraftRadio.ComName = h.ActiveRadio.Name
+		h.aircraftRadio.NavName = h.radioNavSelected.Name
+		h.notification.Notify(fs.NotificationRadio)
 	}
 }
