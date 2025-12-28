@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/simconnect"
 )
 
@@ -99,6 +100,8 @@ func XplaneIsRunning() bool {
 	var err error
 
 	h := &XPlane12{}
+	h.notification = fs.NewNotification()
+
 	h.conn, err = net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(0, 0, 0, 0), Port: localUDPPort})
 	if err != nil {
 		return false
