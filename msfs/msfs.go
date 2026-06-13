@@ -45,6 +45,7 @@ type FS2020 struct {
 	radioVarsID           uint32
 	transponderStateVarID uint32 // single var to setup transponder state
 	weatherVarsID         uint32
+	navigationVarsID      uint32
 	engineVarsID          uint32
 	engineGroupID         uint32 // engine event group id
 	lightsGroupID         uint32 // lights event group id
@@ -60,6 +61,8 @@ type FS2020 struct {
 	aircraftAutopilot     fs.Autopilot
 	aircraftEngines       [4]fs.Engine
 	aircraftRadio         fs.Radio
+	navigationRaw         navigationRaw
+	navigation            fs.Navigation
 	weather               fs.Weather
 }
 
@@ -139,6 +142,10 @@ func (h *FS2020) GetAutopilot() fs.Autopilot {
 }
 func (h *FS2020) GetRadio() fs.Radio {
 	return h.aircraftRadio
+}
+
+func (h *FS2020) GetNavigation() fs.Navigation {
+	return h.navigation
 }
 
 func (h *FS2020) GetWeather() fs.Weather {
@@ -229,6 +236,7 @@ func (s *FS2020) ListenAndServe() error {
 	s.requestVarsForUserAircraf(s.autopilotVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
 	s.requestVarsForUserAircraf(s.landingGearVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
 	s.requestVarsForUserAircraf(s.weatherVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
+	s.requestVarsForUserAircraf(s.navigationVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 4)
 
 	flpReqID := s.simConnect.NewRequestID()
 	s.simConnect.RequestSystemState(flpReqID, "FlightLoaded")
@@ -427,6 +435,14 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 		if previous != s.weather {
 			slog.Debug("updated weather", "weather", s.weather)
 			s.notification.Notify(fs.NotificationWeather)
+		}
+
+	case s.navigationVarsID:
+		previous := s.navigationRaw
+		s.navigationRaw = s.varsToNavigationRaw(data)
+		s.navigation = s.buildNavigation(s.navigationRaw)
+		if previous != s.navigationRaw {
+			s.notification.Notify(fs.NotificationNavigation)
 		}
 
 	default:

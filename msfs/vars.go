@@ -104,7 +104,7 @@ func (s *FS2020) varsToCoreInstruments(b []byte) fs.CoreInstruments {
 		Longitude:         simconnect.ToFloat64(b[56 : 56+8]),
 		TurnCoordinator:   simconnect.ToFloat64(b[64 : 64+8]),
 		TurnRate:          simconnect.ToFloat64(b[72 : 72+8]),
-		PressureAltitude:  simconnect.ToUint32(b[80 : 80+8]),
+		BaroSettingMB:     simconnect.ToUint32(b[80 : 80+8]),
 	}
 }
 
@@ -236,13 +236,126 @@ var weatherVars = []*simVar{
 	{Name: "AMBIENT WIND DIRECTION", Unit: "Degrees", DataType: simconnect.INT32, epsilon: 1},
 	{Name: "AMBIENT WIND VELOCITY", Unit: "knots", DataType: simconnect.INT32, epsilon: 1},
 	{Name: "AMBIENT TEMPERATURE", Unit: "celsius", DataType: simconnect.INT32, epsilon: 1},
+	{Name: "ZULU TIME", Unit: "seconds", DataType: simconnect.FLOAT64, epsilon: 1},
 }
 
 func (s *FS2020) varsToWeather(b []byte) (w fs.Weather) {
 	w.WindDirection = int32(simconnect.ToUint32(b[0 : 0+4]))
 	w.WindSpeed = int32(simconnect.ToUint32(b[4 : 4+4]))
 	w.OutsideAirTemperature = int32(simconnect.ToUint32(b[8 : 8+4]))
+	w.ZuluTimeSec = int32(simconnect.ToFloat64(b[12 : 12+8]))
 	return w
+}
+
+var navigationVars = []*simVar{
+	{Name: "HSI CDI NEEDLE", Unit: "number", DataType: simconnect.INT32, epsilon: 1},
+	{Name: "HSI CDI NEEDLE VALID", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GPS OBS ACTIVE", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GPS OBS VALUE", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.5},
+	{Name: "NAV OBS:1", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.5},
+	{Name: "NAV OBS:2", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.5},
+	{Name: "GPS WP DESIRED TRACK", Unit: "radians", DataType: simconnect.FLOAT64, epsilon: 0.01},
+	{Name: "GPS GROUND MAGNETIC TRACK", Unit: "radians", DataType: simconnect.FLOAT64, epsilon: 0.01},
+	{Name: "HSI BEARING", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.5},
+	{Name: "HSI BEARING VALID", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "HSI TF FLAGS", Unit: "number", DataType: simconnect.INT32},
+	{Name: "HSI STATION IDENT", Unit: "", DataType: simconnect.STRING256},
+	{Name: "HSI DISTANCE", Unit: "nautical miles", DataType: simconnect.FLOAT64, epsilon: 0.01},
+	{Name: "GPS WP CROSS TRK", Unit: "meters", DataType: simconnect.FLOAT64, epsilon: 1},
+	{Name: "GPS DRIVES NAV1", Unit: "bool", DataType: simconnect.INT32},
+}
+
+type navigationRaw struct {
+	cdiNeedle       int32
+	cdiValid        bool
+	gpsObsActive    bool
+	gpsObsValue     float64
+	navObs1         float64
+	navObs2         float64
+	desiredTrackRad float64
+	groundTrackRad  float64
+	bearing         float64
+	bearingValid    bool
+	toFromFlags     uint32
+	stationIdent    string
+	distanceNM      float64
+	crossTrackM     float64
+	gpsDrivesNav1   bool
+}
+
+func radToMagDeg(rad float64) float64 {
+	deg := rad * 180 / 3.141592653589793
+	for deg < 0 {
+		deg += 360
+	}
+	for deg >= 360 {
+		deg -= 360
+	}
+	return deg
+}
+
+func hsiToFrom(flags uint32) string {
+	switch flags {
+	case 1:
+		return "FROM"
+	case 2:
+		return "TO"
+	default:
+		return "OFF"
+	}
+}
+
+func (s *FS2020) varsToNavigationRaw(b []byte) navigationRaw {
+	return navigationRaw{
+		cdiNeedle:       int32(simconnect.ToUint32(b[0:4])),
+		cdiValid:        simconnect.ToUint32(b[4:8]) == 1,
+		gpsObsActive:    simconnect.ToUint32(b[8:12]) == 1,
+		gpsObsValue:     simconnect.ToFloat64(b[12:20]),
+		navObs1:         simconnect.ToFloat64(b[20:28]),
+		navObs2:         simconnect.ToFloat64(b[28:36]),
+		desiredTrackRad: simconnect.ToFloat64(b[36:44]),
+		groundTrackRad:  simconnect.ToFloat64(b[44:52]),
+		bearing:         simconnect.ToFloat64(b[52:60]),
+		bearingValid:    simconnect.ToUint32(b[60:64]) == 1,
+		toFromFlags:     simconnect.ToUint32(b[64:68]),
+		stationIdent:    simconnect.ToString(b[68 : 68+256]),
+		distanceNM:      simconnect.ToFloat64(b[324:332]),
+		crossTrackM:     simconnect.ToFloat64(b[332:340]),
+		gpsDrivesNav1:   simconnect.ToUint32(b[340:344]) == 1,
+	}
+}
+
+func (s *FS2020) buildNavigation(raw navigationRaw) fs.Navigation {
+	n := fs.Navigation{
+		CdiNeedle:    raw.cdiNeedle,
+		CdiValid:     raw.cdiValid,
+		GroundTrackMag: radToMagDeg(raw.groundTrackRad),
+		BearingMag:   raw.bearing,
+		BearingValid: raw.bearingValid,
+		ToFrom:       hsiToFrom(raw.toFromFlags),
+		StationIdent: raw.stationIdent,
+		DistanceNM:   raw.distanceNM,
+		CrossTrackM:  raw.crossTrackM,
+	}
+	if raw.gpsDrivesNav1 {
+		n.Source = "GPS"
+		if raw.gpsObsActive {
+			n.ObsActive = true
+			n.ObsCourseMag = raw.gpsObsValue
+			n.DesiredTrackMag = raw.gpsObsValue
+		} else {
+			n.DesiredTrackMag = radToMagDeg(raw.desiredTrackRad)
+		}
+	} else if s.radioNavSelected.Name == "NAV2" {
+		n.Source = "VOR2"
+		n.ObsCourseMag = raw.navObs2
+		n.DesiredTrackMag = raw.navObs2
+	} else {
+		n.Source = "VOR1"
+		n.ObsCourseMag = raw.navObs1
+		n.DesiredTrackMag = raw.navObs1
+	}
+	return n
 }
 
 func (fs *FS2020) setupVars() error {
@@ -282,6 +395,11 @@ func (fs *FS2020) setupVars() error {
 	fs.weatherVarsID = fs.simConnect.NewDefineID()
 	for _, e := range weatherVars {
 		fs.simConnect.AddToDataDefinition(fs.weatherVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+	}
+
+	fs.navigationVarsID = fs.simConnect.NewDefineID()
+	for _, e := range navigationVars {
+		fs.simConnect.AddToDataDefinition(fs.navigationVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
 	}
 
 	// single var required to set state
