@@ -102,7 +102,7 @@ func (s *FS2020) varsToCoreInstruments(b []byte) fs.CoreInstruments {
 		RollDegrees:       simconnect.ToFloat64(b[40 : 40+8]),
 		Latitude:          simconnect.ToFloat64(b[48 : 48+8]),
 		Longitude:         simconnect.ToFloat64(b[56 : 56+8]),
-		TurnCoordinator:   simconnect.ToFloat64(b[64 : 64+8]),
+		TurnCoordinator:   simconnect.ToFloat64(b[64:64+8]) / 127.0 * 6.0,
 		TurnRate:          simconnect.ToFloat64(b[72 : 72+8]),
 		BaroSettingMB:     simconnect.ToUint32(b[80 : 80+8]),
 	}
