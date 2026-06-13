@@ -37,13 +37,13 @@ func init() {
 
 	// autopilot
 	fs2020Actions[fs.AutopilotMaster.ID] = fs2020Action{id: fs.AutopilotMaster, set: fs2020SetOnOff("AP_MASTER", "AP_MASTER")}
-	fs2020Actions[fs.AutopilotHeadingHold.ID] = fs2020Action{id: fs.AutopilotHeadingHold, set: fs2020SetOnOff("AP_HDG_HOLD", "AP_HDG_HOLD")}
+	fs2020Actions[fs.AutopilotHeadingHold.ID] = fs2020Action{id: fs.AutopilotHeadingHold, set: fs2020SetOnOff("AP_PANEL_HEADING_HOLD", "AP_PANEL_HEADING_HOLD")}
 	fs2020Actions[fs.AutopilotAltitudeHold.ID] = fs2020Action{id: fs.AutopilotAltitudeHold, set: fs2020SetOnOff("AP_ALT_HOLD", "AP_ALT_HOLD")}
 	fs2020Actions[fs.AutopilotVerticalSpeedHold.ID] = fs2020Action{id: fs.AutopilotVerticalSpeedHold, set: fs2020SetOnOff("AP_VS_HOLD", "AP_VS_HOLD")}
 	fs2020Actions[fs.AutopilotNavHold.ID] = fs2020Action{id: fs.AutopilotNavHold, set: fs2020SetOnOff("AP_NAV1_HOLD", "AP_NAV1_HOLD")}
 	fs2020Actions[fs.AutopilotFlightDir.ID] = fs2020Action{id: fs.AutopilotFlightDir, set: fs2020SetOnOff("TOGGLE_FLIGHT_DIRECTOR", "TOGGLE_FLIGHT_DIRECTOR")}
 	fs2020Actions[fs.AutopilotApproachHold.ID] = fs2020Action{id: fs.AutopilotApproachHold, set: fs2020SetOnOff("AP_APR_HOLD", "AP_APR_HOLD")}
-	fs2020Actions[fs.AutopilotFLC.ID] = fs2020Action{id: fs.AutopilotFlightDir, set: fs2020SetOnOff("FLIGHT_LEVEL_CHANGE", "FLIGHT_LEVEL_CHANGE")}
+	fs2020Actions[fs.AutopilotFLC.ID] = fs2020Action{id: fs.AutopilotFLC, set: fs2020SetOnOff("FLIGHT_LEVEL_CHANGE", "FLIGHT_LEVEL_CHANGE")}
 	fs2020Actions[fs.AutopilotVerticalSpeed.ID] = fs2020Action{id: fs.AutopilotVerticalSpeed, inc: fs2020Inc("AP_VS_VAR_INC", "AP_VS_VAR_DEC")}
 	fs2020Actions[fs.AutopilotAltitude.ID] = fs2020Action{id: fs.AutopilotAltitude, inc: fs2020Inc("AP_ALT_VAR_INC", "AP_ALT_VAR_DEC")}
 
@@ -132,7 +132,7 @@ func fs2020Percentage(s string) func(h *FS2020, index uint32, value float32) err
 }
 
 func fs2020SetHeadingBug(h *FS2020, index uint32, value float32) error {
-	return h.transmitClientEvent(h.simEvents["HEADING_BUG_SET"], uint32(h.coreInstruments.HeadingIndicator))
+	return h.transmitClientEvent(h.simEvents["HEADING_BUG_SET"], uint32(value))
 }
 
 func fs2020SetFlaps(h *FS2020, index uint32, pos float32) error {

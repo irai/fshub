@@ -120,6 +120,7 @@ var autopilotVars = []*simVar{
 	{Name: "AUTOPILOT ALTITUDE LOCK VAR", Unit: "feet", DataType: simconnect.INT32},
 	{Name: "AUTOPILOT VERTICAL HOLD VAR", Unit: "feet/minute", DataType: simconnect.INT32},
 	{Name: "AUTOPILOT FLIGHT LEVEL CHANGE", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "AUTOPILOT APPROACH HOLD", Unit: "bool", DataType: simconnect.INT32},
 }
 
 func (s *FS2020) varsToAutopilot(b []byte) fs.Autopilot {
@@ -135,6 +136,7 @@ func (s *FS2020) varsToAutopilot(b []byte) fs.Autopilot {
 		AltitudeLock:     simconnect.ToUint32(b[32:36]),
 		VerticalHoldLock: int32(simconnect.ToUint32(b[36:40])), // fs2020 is sending this in hundreds
 		FLC:              simconnect.ToUint32(b[40:44]) == 1,
+		ApproachHold:     simconnect.ToUint32(b[44:48]) == 1,
 	}
 }
 

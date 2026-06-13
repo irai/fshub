@@ -12,6 +12,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"sync"
 
 	"log/slog"
 )
@@ -28,6 +29,7 @@ type Panel struct {
 	PortName  string
 	Comm      Transport
 	PanelCtxt *PanelCtxt
+	writeMu   sync.Mutex
 }
 
 func (h *Panel) Close() error {
@@ -95,6 +97,8 @@ func (panel *Panel) WriteMsg(msg []string) error {
 	}
 	writer.Flush()
 
+	panel.writeMu.Lock()
+	defer panel.writeMu.Unlock()
 	_, err := panel.Comm.Write(buffer.Bytes())
 	return err
 }

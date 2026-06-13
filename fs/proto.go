@@ -183,6 +183,7 @@ type Autopilot struct {
 	VsHold           bool
 	NavHold          bool
 	FLC              bool   // flight level change
+	ApproachHold     bool
 	HeadingLock      uint32 // same as heading bug
 	AltitudeLock     uint32
 	VerticalHoldLock int32
@@ -200,6 +201,8 @@ func (ap Autopilot) ToMsg() []string {
 		strconv.Itoa(int(ap.HeadingLock)),
 		strconv.Itoa(int(ap.AltitudeLock)),
 		strconv.Itoa(int(ap.VerticalHoldLock)),
+		strconv.FormatBool(ap.FLC),
+		strconv.FormatBool(ap.ApproachHold),
 	}
 	return msg
 }

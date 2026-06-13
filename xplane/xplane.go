@@ -61,7 +61,8 @@ type xplaneRREFValues struct {
 	apAltHoldStat  float32
 	apHeadingDial  float32
 	apAltitudeDial float32
-	apVVIDial      float32
+	apVVIDial         float32
+	apApproachStatus  float32
 	hsiSelector    float32
 	hsiHdefDots    float32
 	gpsHdefDots    float32
@@ -463,6 +464,8 @@ func (h *XPlane12) processRREF(b []byte) {
 			h.rref.apAltitudeDial = value
 		case varAPVVIDial.id:
 			h.rref.apVVIDial = value
+		case varAPApproachStatus.id:
+			h.rref.apApproachStatus = value
 		case varHSISelector.id:
 			h.rref.hsiSelector = value
 		case varHSIHdefDots.id:
@@ -523,9 +526,11 @@ func (h *XPlane12) rebuildAutopilot() {
 	h.autopilot = fs.Autopilot{
 		Master:           r.apMode >= 2,
 		HeadingHold:      r.apHeadingMode == 14 || r.apHdgHoldStat == 2,
-		AltitudeHold:     r.apAltHoldStat == 2,
+		AltitudeHold:     r.apAltHoldStat == 2 || r.apAltitudeMode == 6,
 		VsHold:           r.apAltitudeMode == 4,
-		NavHold:          r.apHeadingMode == 2,
+		FLC:              r.apAltitudeMode == 5,
+		NavHold:          r.apHeadingMode == 2 || r.apHeadingMode == 13,
+		ApproachHold:     r.apApproachStatus == 2,
 		HeadingLock:      uint32(r.apHeadingDial),
 		AltitudeLock:     uint32(r.apAltitudeDial),
 		VerticalHoldLock: int32(r.apVVIDial),

@@ -38,6 +38,7 @@ func init() {
 	xplaneActions[fs.AutopilotNavHold.ID] = xplaneAction{id: fs.AutopilotNavHold, set: incCMND("sim/autopilot/nav", "sim/autopilot/nav")}
 	xplaneActions[fs.AutopilotFlightDir.ID] = xplaneAction{id: fs.AutopilotFlightDir, set: incCMND("sim/autopilot/fdir_on", "sim/autopilot/fdir_off")}
 	xplaneActions[fs.AutopilotApproachHold.ID] = xplaneAction{id: fs.AutopilotApproachHold, set: incCMND("sim/autopilot/approach", "sim/autopilot/approach")}
+	xplaneActions[fs.AutopilotFLC.ID] = xplaneAction{id: fs.AutopilotFLC, set: incCMND("sim/autopilot/level_change", "sim/autopilot/level_change")}
 	xplaneActions[fs.AutopilotVerticalSpeed.ID] = xplaneAction{id: fs.AutopilotVerticalSpeed, inc: incCMND("sim/autopilot/vertical_speed_up", "sim/autopilot/vertical_speed_down")}
 	xplaneActions[fs.AutopilotAltitude.ID] = xplaneAction{id: fs.AutopilotAltitude, inc: incCMND("sim/autopilot/altitude_up", "sim/autopilot/altitude_down")}
 
@@ -180,7 +181,7 @@ func xplaneSetThrotle(h *XPlane12, index uint32, percentage float32) error {
 }
 
 func xplaneSetHeadingBug(h *XPlane12, index uint32, value float32) error {
-	return h.sendDREF("sim/cockpit/autopilot/heading_mag", float32(h.coreInstruments.HeadingIndicator))
+	return h.sendDREF("sim/cockpit2/autopilot/heading_dial_deg_mag_pilot", value)
 }
 
 func xplaneSetReverseTrust(h *XPlane12, index uint32, value float32) error {

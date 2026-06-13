@@ -3,6 +3,7 @@ package panel
 import (
 	"encoding/csv"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"strings"
@@ -45,14 +46,19 @@ func NewCtxt() (ctxt *PanelCtxt, err error) {
 
 	go func(ctxt *PanelCtxt) {
 		for {
-			panel, err := ctxt.AcceptSerial()
-			if err != nil {
-				if !ctxt.shutdown {
-					slog.Error("fail to accept serial panel", "error", err)
-				}
-				// continue
+			if ctxt.shutdown {
 				ctxt.panelChannel <- nil
 				return
+			}
+			panel, err := ctxt.AcceptSerial()
+			if err != nil {
+				if ctxt.shutdown {
+					ctxt.panelChannel <- nil
+					return
+				}
+				slog.Error("fail to accept serial panel", "error", err)
+				time.Sleep(time.Second * 5)
+				continue
 			}
 			ctxt.panelChannel <- panel
 		}
@@ -60,19 +66,46 @@ func NewCtxt() (ctxt *PanelCtxt, err error) {
 
 	go func(ctxt *PanelCtxt) {
 		for {
-			panel, err := ctxt.AcceptTCP()
-			if err != nil {
-				if !ctxt.shutdown {
-					slog.Error("fail to accept tcp panel", "error", err)
-				}
-				// continue
+			if ctxt.shutdown {
 				ctxt.panelChannel <- nil
 				return
+			}
+			panel, err := ctxt.AcceptTCP()
+			if err != nil {
+				if ctxt.shutdown {
+					ctxt.panelChannel <- nil
+					return
+				}
+				if errors.Is(err, io.EOF) {
+					slog.Error("tcp panel listener closed", "error", err)
+					if reopenErr := ctxt.reopenTCP(); reopenErr != nil {
+						slog.Error("fail to reopen tcp panel listener", "error", reopenErr)
+						time.Sleep(time.Second)
+					}
+					continue
+				}
+				slog.Error("fail to accept tcp panel", "error", err)
+				time.Sleep(time.Second)
+				continue
 			}
 			ctxt.panelChannel <- panel
 		}
 	}(ctxt)
 	return ctxt, nil
+}
+
+func (h *PanelCtxt) reopenTCP() error {
+	ln, err := net.Listen("tcp", h.tcpPort)
+	if err != nil {
+		return err
+	}
+	h.mu.Lock()
+	if h.ln != nil {
+		h.ln.Close()
+	}
+	h.ln = ln
+	h.mu.Unlock()
+	return nil
 }
 
 func (h *PanelCtxt) Accept() (*Panel, error) {

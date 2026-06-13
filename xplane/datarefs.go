@@ -45,6 +45,7 @@ var (
 	varAPHeadingDial            = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/autopilot/heading_dial_deg_mag_pilot"}
 	varAPAltitudeDial           = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/autopilot/altitude_dial_ft"}
 	varAPVVIDial                = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/autopilot/vvi_dial_fpm"}
+	varAPApproachStatus         = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/autopilot/approach_status"}
 	varHSISelector              = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit/switches/HSI_selector"}
 	varHSIHdefDots              = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/hsi_hdef_dots_pilot"}
 	varGPSHdefDots              = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/gps_hdef_dots_pilot"}
@@ -90,6 +91,7 @@ var aircraftDataRefs = []dataRef{
 	varAPHeadingDial,
 	varAPAltitudeDial,
 	varAPVVIDial,
+	varAPApproachStatus,
 	varHSISelector,
 	varHSIHdefDots,
 	varGPSHdefDots,
