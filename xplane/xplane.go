@@ -30,11 +30,50 @@ type XPlane12 struct {
 	ActiveRadio      xplaneRadio
 	com1Radio        xplaneRadio
 	com2Radio        xplaneRadio
-	radioNavSelected xplaneRadio // G1000 digital selection of nav1 or nav2
+	radioNavSelected xplaneRadio
 	radioNav1        xplaneRadio
 	radioNav2        xplaneRadio
 	aircraftRadio    fs.Radio
+	autopilot        fs.Autopilot
+	weather          fs.Weather
+	engines          [4]fs.Engine
+	navigation       fs.Navigation
+	rref             xplaneRREFValues
+	onGround         bool
 	shutdown         bool
+}
+
+type xplaneRREFValues struct {
+	vvi            float32
+	slipDeg        float32
+	turnRateDeg    float32
+	baroInHg       float32
+	groundTrack    float32
+	zuluTime       float32
+	oat            float32
+	windSpeedKts   float32
+	windDirDeg     float32
+	engineRPM      float32
+	apMode         float32
+	apHeadingMode  float32
+	apAltitudeMode float32
+	apHdgHoldStat  float32
+	apAltHoldStat  float32
+	apHeadingDial  float32
+	apAltitudeDial float32
+	apVVIDial      float32
+	hsiSelector    float32
+	hsiHdefDots    float32
+	gpsHdefDots    float32
+	nav1HdefDots   float32
+	nav2HdefDots   float32
+	nav1Course     float32
+	nav2Course     float32
+	gpsCourse      float32
+	gpsSequencing  float32
+	gpsBearing     float32
+	gpsDistance    float32
+	gpsXtk         float32
 }
 
 type xplaneRadio struct {
@@ -141,15 +180,30 @@ func (h *XPlane12) GetLandingGear() fs.LandingGear {
 }
 
 func (h *XPlane12) GetEngines() []fs.Engine {
-	return []fs.Engine{}
+	n := h.aircraft.NumberofEngines
+	if n < 1 {
+		n = 1
+	}
+	if n > 4 {
+		n = 4
+	}
+	engines := make([]fs.Engine, n)
+	for i := 0; i < n; i++ {
+		engines[i] = h.engines[i]
+	}
+	return engines
 }
 
 func (h *XPlane12) GetAutopilot() fs.Autopilot {
-	return fs.Autopilot{}
+	return h.autopilot
 }
 
 func (h *XPlane12) GetWeather() fs.Weather {
-	return fs.Weather{}
+	return h.weather
+}
+
+func (h *XPlane12) GetNavigation() fs.Navigation {
+	return h.navigation
 }
 
 func (h *XPlane12) GetRadio() fs.Radio {
@@ -186,6 +240,8 @@ func (h *XPlane12) SetNavRadio(name string) {
 		h.aircraftRadio.NavName = "NAV1"
 	}
 	h.notification.Notify(fs.NotificationRadio)
+	h.rebuildNavigation()
+	h.notification.Notify(fs.NotificationNavigation)
 }
 
 func (h *XPlane12) RegisterNotification(id string, notification string, f func() error) error {
@@ -193,7 +249,7 @@ func (h *XPlane12) RegisterNotification(id string, notification string, f func()
 }
 
 func (h *XPlane12) IsFlying() bool {
-	return false
+	return !h.onGround
 }
 
 func (h *XPlane12) FSSet(variable fs.Variable, index uint32, value float32) error {
@@ -294,7 +350,13 @@ func (h *XPlane12) processDATA(b []byte) {
 func (h *XPlane12) processRREF(b []byte) {
 	b = b[5:]
 	n := len(b) / 8
+	prevCore := h.coreInstruments
+	prevAP := h.autopilot
+	prevWeather := h.weather
+	prevNav := h.navigation
+	prevRadio := h.aircraftRadio
 	radioChanged := false
+
 	for i := 0; i < n; i++ {
 		id := int32(simconnect.ToUint32(b[i*8:]))
 		value := math.Float32frombits(simconnect.ToUint32(b[i*8+4:]))
@@ -302,78 +364,226 @@ func (h *XPlane12) processRREF(b []byte) {
 		switch id {
 		case varNumEngines.id:
 			h.aircraft.NumberofEngines = int(value)
-
 		case varAircraftFlapsPos.id:
 			h.aircraft.NumberFlapPositions = int(value)
 		case varAircraftTitle.id:
 			h.aircraft.Title = simconnect.ToString(b[i*8 : i*8+250])
 		case varAircraftRadioCom1.id:
-			previous := h.aircraftRadio.Com1ActiveFreq
 			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
-			h.aircraftRadio.Com1ActiveFreq = v
-			if previous != h.aircraftRadio.Com1ActiveFreq {
+			if h.aircraftRadio.Com1ActiveFreq != v {
+				h.aircraftRadio.Com1ActiveFreq = v
 				radioChanged = true
 			}
 		case varAircraftRadioCom2.id:
-			previous := h.aircraftRadio.Com2ActiveFreq
 			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
-			h.aircraftRadio.Com2ActiveFreq = v
-			if previous != h.aircraftRadio.Com2ActiveFreq {
+			if h.aircraftRadio.Com2ActiveFreq != v {
+				h.aircraftRadio.Com2ActiveFreq = v
 				radioChanged = true
 			}
 		case varAircraftRadioNav1.id:
-			previous := h.aircraftRadio.Nav1ActiveFreq
 			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
-			h.aircraftRadio.Nav1ActiveFreq = v
-			if previous != h.aircraftRadio.Nav1ActiveFreq {
+			if h.aircraftRadio.Nav1ActiveFreq != v {
+				h.aircraftRadio.Nav1ActiveFreq = v
 				radioChanged = true
 			}
-
 		case varAircraftRadioNav2.id:
-			previous := h.aircraftRadio.Nav2ActiveFreq
 			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
-			h.aircraftRadio.Nav2ActiveFreq = v
-			if previous != h.aircraftRadio.Nav2ActiveFreq {
+			if h.aircraftRadio.Nav2ActiveFreq != v {
+				h.aircraftRadio.Nav2ActiveFreq = v
 				radioChanged = true
 			}
 		case varAircraftRadioCom1Standby.id:
-			previous := h.aircraftRadio.Com1StandbyFreq
 			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
-			h.aircraftRadio.Com1StandbyFreq = v
-			if previous != h.aircraftRadio.Com1StandbyFreq {
+			if h.aircraftRadio.Com1StandbyFreq != v {
+				h.aircraftRadio.Com1StandbyFreq = v
 				radioChanged = true
 			}
 		case varAircraftRadioCom2Standby.id:
-			previous := h.aircraftRadio.Com2StandbyFreq
 			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
-			h.aircraftRadio.Com2StandbyFreq = v
-			if previous != h.aircraftRadio.Com2StandbyFreq {
+			if h.aircraftRadio.Com2StandbyFreq != v {
+				h.aircraftRadio.Com2StandbyFreq = v
 				radioChanged = true
 			}
 		case varAircraftRadioNav1Standby.id:
-			previous := h.aircraftRadio.Nav1StandbyFreq
 			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
-			h.aircraftRadio.Nav1StandbyFreq = v
-			if previous != h.aircraftRadio.Nav1StandbyFreq {
+			if h.aircraftRadio.Nav1StandbyFreq != v {
+				h.aircraftRadio.Nav1StandbyFreq = v
 				radioChanged = true
 			}
-
 		case varAircraftRadioNav2Standby.id:
-			previous := h.aircraftRadio.Nav2StandbyFreq
 			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
-			h.aircraftRadio.Nav2StandbyFreq = v
-			if previous != h.aircraftRadio.Nav2StandbyFreq {
+			if h.aircraftRadio.Nav2StandbyFreq != v {
+				h.aircraftRadio.Nav2StandbyFreq = v
 				radioChanged = true
 			}
-
+		case varVVI.id:
+			h.rref.vvi = value
+			h.coreInstruments.VSI = float64(value)
+		case varSlipDeg.id:
+			h.rref.slipDeg = value
+			h.coreInstruments.TurnCoordinator = float64(value)
+		case varTurnRateDeg.id:
+			h.rref.turnRateDeg = value
+			h.coreInstruments.TurnRate = float64(value) * math.Pi / 180 / 6
+		case varBaroInHg.id:
+			h.rref.baroInHg = value
+			h.coreInstruments.BaroSettingMB = uint32(value * 33.8638866667)
+		case varGroundTrack.id:
+			h.rref.groundTrack = value
+		case varOnGround.id:
+			h.onGround = value >= 1
+		case varZuluTime.id:
+			h.rref.zuluTime = value
+			h.weather.ZuluTimeSec = int32(value)
+		case varOAT.id:
+			h.rref.oat = value
+			h.weather.OutsideAirTemperature = int32(value)
+		case varWindSpeedKts.id:
+			h.rref.windSpeedKts = value
+			h.weather.WindSpeed = int32(value)
+		case varWindDirDeg.id:
+			h.rref.windDirDeg = value
+			h.weather.WindDirection = int32(value)
+		case varEngineRPM.id:
+			h.rref.engineRPM = value
+			h.engines[0].RPM = uint32(value)
+		case varAPMode.id:
+			h.rref.apMode = value
+		case varAPHeadingMode.id:
+			h.rref.apHeadingMode = value
+		case varAPAltitudeMode.id:
+			h.rref.apAltitudeMode = value
+		case varAPHeadingHoldStatus.id:
+			h.rref.apHdgHoldStat = value
+		case varAPAltHoldStatus.id:
+			h.rref.apAltHoldStat = value
+		case varAPHeadingDial.id:
+			h.rref.apHeadingDial = value
+		case varAPAltitudeDial.id:
+			h.rref.apAltitudeDial = value
+		case varAPVVIDial.id:
+			h.rref.apVVIDial = value
+		case varHSISelector.id:
+			h.rref.hsiSelector = value
+		case varHSIHdefDots.id:
+			h.rref.hsiHdefDots = value
+		case varGPSHdefDots.id:
+			h.rref.gpsHdefDots = value
+		case varNav1HdefDots.id:
+			h.rref.nav1HdefDots = value
+		case varNav2HdefDots.id:
+			h.rref.nav2HdefDots = value
+		case varNav1Course.id:
+			h.rref.nav1Course = value
+		case varNav2Course.id:
+			h.rref.nav2Course = value
+		case varGPSCourse.id:
+			h.rref.gpsCourse = value
+		case varGPSSequencing.id:
+			h.rref.gpsSequencing = value
+		case varGPSBearing.id:
+			h.rref.gpsBearing = value
+		case varGPSDistance.id:
+			h.rref.gpsDistance = value
+		case varGPSXtk.id:
+			h.rref.gpsXtk = value
 		default:
 			slog.Debug("received unknown RREF packet", "id", id, "value", value)
 		}
-
 	}
+
+	hw, xw := fs.CalculateCrosswindComponent(float64(h.weather.WindSpeed), float64(h.weather.WindDirection), h.coreInstruments.HeadingIndicator)
+	h.weather.WindNorthSouthSpeed, h.weather.WindEastWestSpeed = int32(hw), int32(xw)
+	h.rebuildAutopilot()
+	h.rebuildNavigation()
+
 	if radioChanged {
 		h.aircraftRadio.ComName = h.ActiveRadio.Name
 		h.aircraftRadio.NavName = h.radioNavSelected.Name
+	}
+	if radioChanged && prevRadio != h.aircraftRadio {
 		h.notification.Notify(fs.NotificationRadio)
 	}
+	if prevCore != h.coreInstruments {
+		h.notification.Notify(fs.NotificationCoreInstruments)
+	}
+	if prevAP != h.autopilot {
+		h.notification.Notify(fs.NotificationAutoPilot)
+	}
+	if prevWeather != h.weather {
+		h.notification.Notify(fs.NotificationWeather)
+	}
+	if prevNav != h.navigation {
+		h.notification.Notify(fs.NotificationNavigation)
+	}
+}
+
+func (h *XPlane12) rebuildAutopilot() {
+	r := h.rref
+	h.autopilot = fs.Autopilot{
+		Master:           r.apMode >= 2,
+		HeadingHold:      r.apHeadingMode == 14 || r.apHdgHoldStat == 2,
+		AltitudeHold:     r.apAltHoldStat == 2,
+		VsHold:           r.apAltitudeMode == 4,
+		NavHold:          r.apHeadingMode == 2,
+		HeadingLock:      uint32(r.apHeadingDial),
+		AltitudeLock:     uint32(r.apAltitudeDial),
+		VerticalHoldLock: int32(r.apVVIDial),
+	}
+}
+
+func xplaneDotsToNeedle(dots float32) int32 {
+	const fullScaleDots = 2.5
+	if dots > fullScaleDots {
+		dots = fullScaleDots
+	}
+	if dots < -fullScaleDots {
+		dots = -fullScaleDots
+	}
+	return int32(dots / fullScaleDots * 127)
+}
+
+func xplaneTrueToMag(track, magVar float64) float64 {
+	deg := track - magVar
+	for deg < 0 {
+		deg += 360
+	}
+	for deg >= 360 {
+		deg -= 360
+	}
+	return deg
+}
+
+func (h *XPlane12) rebuildNavigation() {
+	r := h.rref
+	n := fs.Navigation{
+		CdiNeedle:    xplaneDotsToNeedle(r.hsiHdefDots),
+		CdiValid:     true,
+		BearingMag:   float64(r.gpsBearing),
+		BearingValid: r.gpsBearing > 0,
+		DistanceNM:   float64(r.gpsDistance),
+		CrossTrackM:  float64(r.gpsXtk) * 1852,
+		GroundTrackMag: xplaneTrueToMag(float64(r.groundTrack), h.coreInstruments.MagneticVariation),
+	}
+	switch int(r.hsiSelector) {
+	case 2:
+		n.Source = "GPS"
+		n.CdiNeedle = xplaneDotsToNeedle(r.gpsHdefDots)
+		n.DesiredTrackMag = float64(r.gpsCourse)
+		if int(r.gpsSequencing) == 1 {
+			n.ObsActive = true
+			n.ObsCourseMag = float64(r.gpsCourse)
+		}
+	case 1:
+		n.Source = "VOR2"
+		n.CdiNeedle = xplaneDotsToNeedle(r.nav2HdefDots)
+		n.ObsCourseMag = float64(r.nav2Course)
+		n.DesiredTrackMag = float64(r.nav2Course)
+	default:
+		n.Source = "VOR1"
+		n.CdiNeedle = xplaneDotsToNeedle(r.nav1HdefDots)
+		n.ObsCourseMag = float64(r.nav1Course)
+		n.DesiredTrackMag = float64(r.nav1Course)
+	}
+	h.navigation = n
 }
