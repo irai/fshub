@@ -93,3 +93,15 @@ func (h *Controller) handleWeatherNotification(pnl *panel.Panel) func() error {
 		return nil
 	}
 }
+
+func (h *Controller) handleNavigationNotification(pnl *panel.Panel) func() error {
+	return func() error {
+		n := h.fsHandler.GetNavigation()
+		msg := append([]string{fs.ProtoNotification, fs.NotificationNavigation}, n.ToMsg()...)
+		if err := pnl.WriteMsg(msg); err != nil {
+			slog.Error("error writing navigation", "error", err)
+			return err
+		}
+		return nil
+	}
+}
