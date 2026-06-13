@@ -53,7 +53,12 @@ type xplaneRREFValues struct {
 	oat            float32
 	windSpeedKts   float32
 	windDirDeg     float32
-	engineRPM      float32
+	engineRPM       float32
+	engineOilPress  float32
+	engineOilTemp   float32
+	engineFuelFlow  float32
+	engineEGT       float32
+	engineVacuum    float32
 	apMode         float32
 	apHeadingMode  float32
 	apAltitudeMode float32
@@ -351,6 +356,19 @@ func (h *XPlane12) processDATA(b []byte) {
 	}
 }
 
+func xplaneFuelFlowGauge(kgPerSec float64) float64 {
+	const maxGPH = 20.0
+	const kgPerGal = 2.72
+	gph := kgPerSec * 3600 / kgPerGal
+	if gph < 0 {
+		return 0
+	}
+	if gph > maxGPH {
+		return 1
+	}
+	return gph / maxGPH
+}
+
 func (h *XPlane12) processRREF(b []byte) {
 	b = b[5:]
 	n := len(b) / 8
@@ -359,6 +377,7 @@ func (h *XPlane12) processRREF(b []byte) {
 	prevWeather := h.weather
 	prevNav := h.navigation
 	prevRadio := h.aircraftRadio
+	prevEngines := h.engines
 	radioChanged := false
 
 	for i := 0; i < n; i++ {
@@ -451,6 +470,21 @@ func (h *XPlane12) processRREF(b []byte) {
 		case varEngineRPM.id:
 			h.rref.engineRPM = value
 			h.engines[0].RPM = uint32(value)
+		case varEngineOilPress.id:
+			h.rref.engineOilPress = value
+			h.engines[0].OilPressure = float64(value)
+		case varEngineOilTemp.id:
+			h.rref.engineOilTemp = value
+			h.engines[0].OilTemperature = float64(value)
+		case varEngineFuelFlow.id:
+			h.rref.engineFuelFlow = value
+			h.engines[0].FuelFlow = xplaneFuelFlowGauge(float64(value))
+		case varEngineEGT.id:
+			h.rref.engineEGT = value
+			h.engines[0].EGT = float64(value)
+		case varEngineVacuum.id:
+			h.rref.engineVacuum = value
+			h.engines[0].Vacuum = float64(value)
 		case varAPMode.id:
 			h.rref.apMode = value
 		case varAPHeadingMode.id:
@@ -527,6 +561,9 @@ func (h *XPlane12) processRREF(b []byte) {
 	}
 	if prevNav != h.navigation {
 		h.notification.Notify(fs.NotificationNavigation)
+	}
+	if prevEngines != h.engines {
+		h.notification.Notify(fs.NotificationEngine)
 	}
 }
 

@@ -158,6 +158,66 @@ var engineVars = []*simVar{
 	{Name: "GENERAL ENG ANTI ICE POSITION:4", Unit: "bool", DataType: simconnect.INT32},
 	{Name: "GENERAL ENG FUEL VALVE:4", Unit: "bool", DataType: simconnect.INT32},
 	{Name: "GENERAL ENG RPM:4", Unit: "rpm", DataType: simconnect.INT32},
+	{Name: "GENERAL ENG OIL PRESSURE:1", Unit: "psi", DataType: simconnect.FLOAT64},
+	{Name: "GENERAL ENG OIL TEMPERATURE:1", Unit: "celsius", DataType: simconnect.FLOAT64},
+	{Name: "ENG FUEL FLOW GPH:1", Unit: "gallons per hour", DataType: simconnect.FLOAT64},
+	{Name: "ENG EXHAUST GAS TEMPERATURE:1", Unit: "rankine", DataType: simconnect.FLOAT64},
+	{Name: "SUCTION PRESSURE", Unit: "inches of mercury", DataType: simconnect.FLOAT64},
+}
+
+func msfsOilPressureGauge(psi float64) float64 {
+	const maxPSI = 120
+	if psi < 0 {
+		return 0
+	}
+	if psi > maxPSI {
+		return 1
+	}
+	return psi / maxPSI
+}
+
+func msfsOilTempGauge(c float64) float64 {
+	const lo, hi = 40, 120
+	if c <= lo {
+		return 0
+	}
+	if c >= hi {
+		return 1
+	}
+	return (c - lo) / (hi - lo)
+}
+
+func msfsFuelFlowGauge(gph float64) float64 {
+	const maxGPH = 20.0
+	if gph < 0 {
+		return 0
+	}
+	if gph > maxGPH {
+		return 1
+	}
+	return gph / maxGPH
+}
+
+func msfsEGTGauge(rankine float64) float64 {
+	const maxRankine = 2000.0
+	if rankine < 0 {
+		return 0
+	}
+	if rankine > maxRankine {
+		return 1
+	}
+	return rankine / maxRankine
+}
+
+func msfsVacuumGauge(inHg float64) float64 {
+	const maxInHg = 8.0
+	if inHg < 0 {
+		return 0
+	}
+	if inHg > maxInHg {
+		return 1
+	}
+	return inHg / maxInHg
 }
 
 func (s *FS2020) varsToEngines(b []byte) (e [4]fs.Engine) {
@@ -166,6 +226,15 @@ func (s *FS2020) varsToEngines(b []byte) (e [4]fs.Engine) {
 		e[i].AntiIce = simconnect.ToUint32(b[i*16+4:i*16+8]) == 1
 		e[i].FuelValve = simconnect.ToUint32(b[i*16+8:i*16+12]) == 1
 		e[i].RPM = simconnect.ToUint32(b[i*16+12 : i*16+16])
+	}
+	if len(b) >= 64+16 {
+		e[0].OilPressure = msfsOilPressureGauge(simconnect.ToFloat64(b[64 : 64+8]))
+		e[0].OilTemperature = msfsOilTempGauge(simconnect.ToFloat64(b[72 : 72+8]))
+	}
+	if len(b) >= 80+24 {
+		e[0].FuelFlow = msfsFuelFlowGauge(simconnect.ToFloat64(b[80 : 80+8]))
+		e[0].EGT = msfsEGTGauge(simconnect.ToFloat64(b[88 : 88+8]))
+		e[0].Vacuum = msfsVacuumGauge(simconnect.ToFloat64(b[96 : 96+8]))
 	}
 	return e
 }

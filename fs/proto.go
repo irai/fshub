@@ -153,10 +153,15 @@ func FromMsgNavigation(msg []string) Navigation {
 }
 
 type Engine struct {
-	FuelPump  bool
-	AntiIce   bool
-	FuelValve bool
-	RPM       uint32
+	FuelPump       bool
+	AntiIce        bool
+	FuelValve      bool
+	RPM            uint32
+	OilPressure    float64 // 0..1 gauge position
+	OilTemperature float64 // 0..1 gauge position
+	FuelFlow       float64 // 0..1 (0–20 GPH)
+	EGT            float64 // 0..1
+	Vacuum         float64 // 0..1
 }
 
 type LandingGear struct {

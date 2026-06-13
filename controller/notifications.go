@@ -42,6 +42,11 @@ func toMsgEngines(engine []fs.Engine) []string {
 		msg = append(msg, strconv.FormatBool(e.AntiIce))
 		msg = append(msg, strconv.FormatBool(e.FuelValve))
 		msg = append(msg, strconv.Itoa(int(e.RPM)))
+		msg = append(msg, strconv.FormatFloat(e.OilPressure, 'f', -1, 64))
+		msg = append(msg, strconv.FormatFloat(e.OilTemperature, 'f', -1, 64))
+		msg = append(msg, strconv.FormatFloat(e.FuelFlow, 'f', -1, 64))
+		msg = append(msg, strconv.FormatFloat(e.EGT, 'f', -1, 64))
+		msg = append(msg, strconv.FormatFloat(e.Vacuum, 'f', -1, 64))
 	}
 	return msg
 }
