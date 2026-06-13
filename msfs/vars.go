@@ -399,15 +399,15 @@ func (s *FS2020) varsToNavigationRaw(b []byte) navigationRaw {
 
 func (s *FS2020) buildNavigation(raw navigationRaw) fs.Navigation {
 	n := fs.Navigation{
-		CdiNeedle:    raw.cdiNeedle,
-		CdiValid:     raw.cdiValid,
+		CdiNeedle:      raw.cdiNeedle,
+		CdiValid:       raw.cdiValid,
 		GroundTrackMag: radToMagDeg(raw.groundTrackRad),
-		BearingMag:   raw.bearing,
-		BearingValid: raw.bearingValid,
-		ToFrom:       hsiToFrom(raw.toFromFlags),
-		StationIdent: raw.stationIdent,
-		DistanceNM:   raw.distanceNM,
-		CrossTrackM:  raw.crossTrackM,
+		BearingMag:     raw.bearing,
+		BearingValid:   raw.bearingValid,
+		ToFrom:         hsiToFrom(raw.toFromFlags),
+		StationIdent:   raw.stationIdent,
+		DistanceNM:     raw.distanceNM,
+		CrossTrackM:    raw.crossTrackM,
 	}
 	if raw.gpsDrivesNav1 {
 		n.Source = "GPS"
