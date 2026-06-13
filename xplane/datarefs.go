@@ -44,6 +44,8 @@ var (
 	varAPAltHoldStatus          = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/autopilot/altitude_hold_status"}
 	varAPHeadingDial            = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/autopilot/heading_dial_deg_mag_pilot"}
 	varAPAltitudeDial           = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/autopilot/altitude_dial_ft"}
+	varAPAltitudeHoldFt         = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/autopilot/altitude_hold_ft"}
+	varAPAltHoldIsAltSel        = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/autopilot/alt_hold_is_alt_sel_any"}
 	varAPVVIDial                = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/autopilot/vvi_dial_fpm"}
 	varAPApproachStatus         = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/autopilot/approach_status"}
 	varHSISelector              = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit/switches/HSI_selector"}
@@ -54,6 +56,7 @@ var (
 	varNav1Course               = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/actuators/nav1_course_deg_mag_pilot"}
 	varNav2Course               = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/actuators/nav2_course_deg_mag_pilot"}
 	varGPSCourse                = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit/radios/gps_course_degtm"}
+	varGPSRelativeHeading       = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/gps_relative_heading_AHARS_deg_pilot"}
 	varGPSSequencing            = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit/radios/gps_sequencing"}
 	varGPSBearing               = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/gps_bearing_deg_mag"}
 	varGPSDistance              = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit/radios/gps_dme_dist_m"}
@@ -90,6 +93,8 @@ var aircraftDataRefs = []dataRef{
 	varAPAltHoldStatus,
 	varAPHeadingDial,
 	varAPAltitudeDial,
+	varAPAltitudeHoldFt,
+	varAPAltHoldIsAltSel,
 	varAPVVIDial,
 	varAPApproachStatus,
 	varHSISelector,
@@ -100,6 +105,7 @@ var aircraftDataRefs = []dataRef{
 	varNav1Course,
 	varNav2Course,
 	varGPSCourse,
+	varGPSRelativeHeading,
 	varGPSSequencing,
 	varGPSBearing,
 	varGPSDistance,

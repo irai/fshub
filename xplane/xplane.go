@@ -59,10 +59,12 @@ type xplaneRREFValues struct {
 	apAltitudeMode float32
 	apHdgHoldStat  float32
 	apAltHoldStat  float32
-	apHeadingDial  float32
-	apAltitudeDial float32
-	apVVIDial         float32
-	apApproachStatus  float32
+	apHeadingDial      float32
+	apAltitudeDial     float32
+	apAltitudeHoldFt   float32
+	apAltHoldIsAltSel  float32
+	apVVIDial          float32
+	apApproachStatus   float32
 	hsiSelector    float32
 	hsiHdefDots    float32
 	gpsHdefDots    float32
@@ -70,8 +72,9 @@ type xplaneRREFValues struct {
 	nav2HdefDots   float32
 	nav1Course     float32
 	nav2Course     float32
-	gpsCourse      float32
-	gpsSequencing  float32
+	gpsCourse         float32
+	gpsRelativeHeading float32
+	gpsSequencing     float32
 	gpsBearing     float32
 	gpsDistance    float32
 	gpsXtk         float32
@@ -462,6 +465,10 @@ func (h *XPlane12) processRREF(b []byte) {
 			h.rref.apHeadingDial = value
 		case varAPAltitudeDial.id:
 			h.rref.apAltitudeDial = value
+		case varAPAltitudeHoldFt.id:
+			h.rref.apAltitudeHoldFt = value
+		case varAPAltHoldIsAltSel.id:
+			h.rref.apAltHoldIsAltSel = value
 		case varAPVVIDial.id:
 			h.rref.apVVIDial = value
 		case varAPApproachStatus.id:
@@ -482,6 +489,8 @@ func (h *XPlane12) processRREF(b []byte) {
 			h.rref.nav2Course = value
 		case varGPSCourse.id:
 			h.rref.gpsCourse = value
+		case varGPSRelativeHeading.id:
+			h.rref.gpsRelativeHeading = value
 		case varGPSSequencing.id:
 			h.rref.gpsSequencing = value
 		case varGPSBearing.id:
@@ -523,16 +532,22 @@ func (h *XPlane12) processRREF(b []byte) {
 
 func (h *XPlane12) rebuildAutopilot() {
 	r := h.rref
+	altLock := uint32(r.apAltitudeDial)
+	if r.apAltHoldIsAltSel < 1 && r.apAltitudeHoldFt > 0 {
+		altLock = uint32(r.apAltitudeHoldFt)
+	} else if altLock == 0 && r.apAltitudeHoldFt > 0 {
+		altLock = uint32(r.apAltitudeHoldFt)
+	}
 	h.autopilot = fs.Autopilot{
 		Master:           r.apMode >= 2,
-		HeadingHold:      r.apHeadingMode == 14 || r.apHdgHoldStat == 2,
-		AltitudeHold:     r.apAltHoldStat == 2 || r.apAltitudeMode == 6,
+		HeadingHold:      r.apHeadingMode == 1 || r.apHeadingMode == 14 || r.apHdgHoldStat == 2,
+		AltitudeHold:     r.apAltHoldStat >= 1 || r.apAltitudeMode == 6,
 		VsHold:           r.apAltitudeMode == 4,
 		FLC:              r.apAltitudeMode == 5,
 		NavHold:          r.apHeadingMode == 2 || r.apHeadingMode == 13,
 		ApproachHold:     r.apApproachStatus == 2,
 		HeadingLock:      uint32(r.apHeadingDial),
-		AltitudeLock:     uint32(r.apAltitudeDial),
+		AltitudeLock:     altLock,
 		VerticalHoldLock: int32(r.apVVIDial),
 	}
 }
@@ -559,25 +574,37 @@ func xplaneTrueToMag(track, magVar float64) float64 {
 	return deg
 }
 
+func xplaneMagDeg(deg float64) float64 {
+	for deg < 0 {
+		deg += 360
+	}
+	for deg >= 360 {
+		deg -= 360
+	}
+	return deg
+}
+
 func (h *XPlane12) rebuildNavigation() {
 	r := h.rref
 	n := fs.Navigation{
-		CdiNeedle:    xplaneDotsToNeedle(r.hsiHdefDots),
-		CdiValid:     true,
-		BearingMag:   float64(r.gpsBearing),
-		BearingValid: r.gpsBearing > 0,
-		DistanceNM:   float64(r.gpsDistance),
-		CrossTrackM:  float64(r.gpsXtk) * 1852,
+		CdiNeedle:      xplaneDotsToNeedle(r.hsiHdefDots),
+		CdiValid:       true,
+		BearingMag:     float64(r.gpsBearing),
+		BearingValid:   r.gpsBearing > 0,
+		DistanceNM:     float64(r.gpsDistance) / 1852,
+		CrossTrackM:    float64(r.gpsXtk) * 1852,
 		GroundTrackMag: xplaneTrueToMag(float64(r.groundTrack), h.coreInstruments.MagneticVariation),
 	}
 	switch int(r.hsiSelector) {
-	case 2:
+	case 2, 3:
 		n.Source = "GPS"
 		n.CdiNeedle = xplaneDotsToNeedle(r.gpsHdefDots)
-		n.DesiredTrackMag = float64(r.gpsCourse)
 		if int(r.gpsSequencing) == 1 {
 			n.ObsActive = true
 			n.ObsCourseMag = float64(r.gpsCourse)
+			n.DesiredTrackMag = float64(r.gpsCourse)
+		} else {
+			n.DesiredTrackMag = xplaneMagDeg(h.coreInstruments.HeadingIndicator + float64(r.gpsRelativeHeading))
 		}
 	case 1:
 		n.Source = "VOR2"
