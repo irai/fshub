@@ -134,6 +134,7 @@ func (s *FS2020) varsToAutopilot(b []byte) fs.Autopilot {
 		NavHold:          simconnect.ToUint32(b[24:28]) == 1,
 		HeadingLock:      simconnect.ToUint32(b[28:32]),
 		AltitudeLock:     simconnect.ToUint32(b[32:36]),
+		AltitudeTarget:   simconnect.ToUint32(b[32:36]),
 		VerticalHoldLock: int32(simconnect.ToUint32(b[36:40])), // fs2020 is sending this in hundreds
 		FLC:              simconnect.ToUint32(b[40:44]) == 1,
 		ApproachHold:     simconnect.ToUint32(b[44:48]) == 1,

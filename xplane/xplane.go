@@ -532,11 +532,10 @@ func (h *XPlane12) processRREF(b []byte) {
 
 func (h *XPlane12) rebuildAutopilot() {
 	r := h.rref
-	altLock := uint32(r.apAltitudeDial)
-	if r.apAltHoldIsAltSel < 1 && r.apAltitudeHoldFt > 0 {
-		altLock = uint32(r.apAltitudeHoldFt)
-	} else if altLock == 0 && r.apAltitudeHoldFt > 0 {
-		altLock = uint32(r.apAltitudeHoldFt)
+	altTarget := uint32(r.apAltitudeDial)
+	altHold := altTarget
+	if r.apAltHoldStat >= 1 && r.apAltitudeHoldFt > 0 {
+		altHold = uint32(r.apAltitudeHoldFt)
 	}
 	h.autopilot = fs.Autopilot{
 		Master:           r.apMode >= 2,
@@ -547,7 +546,8 @@ func (h *XPlane12) rebuildAutopilot() {
 		NavHold:          r.apHeadingMode == 2 || r.apHeadingMode == 13,
 		ApproachHold:     r.apApproachStatus == 2,
 		HeadingLock:      uint32(r.apHeadingDial),
-		AltitudeLock:     altLock,
+		AltitudeLock:     altHold,
+		AltitudeTarget:   altTarget,
 		VerticalHoldLock: int32(r.apVVIDial),
 	}
 }
