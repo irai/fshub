@@ -54,6 +54,10 @@ func (h *FSEmpty) GetRadio() Radio {
 	return Radio{}
 }
 
+func (h *FSEmpty) GetNavigation() Navigation {
+	return Navigation{}
+}
+
 func (h *FSEmpty) GetWeather() Weather {
 	return Weather{}
 }

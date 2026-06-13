@@ -15,6 +15,7 @@ var notificationSet = map[string]map[string]notificationHolder{
 	NotificationAircraft:        {},
 	NotificationRadio:           {},
 	NotificationWeather:         {},
+	NotificationNavigation:      {},
 }
 
 func NewNotification() *Notification {

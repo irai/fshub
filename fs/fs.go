@@ -15,6 +15,7 @@ type FlightSimulatorInterface interface {
 	GetFlight() Flight
 	GetLandingGear() LandingGear
 	GetRadio() Radio
+	GetNavigation() Navigation
 	GetEngines() []Engine
 	GetAutopilot() Autopilot
 	GetWeather() Weather

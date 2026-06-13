@@ -15,6 +15,7 @@ const (
 	NotificationWeather         = "weather"
 	NotificationLandingGear     = "landing_gear"
 	NotificationAircraft        = "aircraft"
+	NotificationNavigation      = "navigation"
 )
 
 const (
@@ -75,7 +76,7 @@ type CoreInstruments struct {
 	Longitude            float64
 	TurnCoordinator      float64
 	TurnRate             float64
-	PressureAltitude     uint32
+	BaroSettingMB        uint32
 }
 
 func (c CoreInstruments) ToMsg() []string {
@@ -90,9 +91,65 @@ func (c CoreInstruments) ToMsg() []string {
 		strconv.FormatFloat(c.Longitude, 'f', -1, 32),
 		strconv.FormatFloat(c.TurnCoordinator, 'f', -1, 32),
 		strconv.FormatFloat(c.TurnRate, 'f', -1, 32),
-		strconv.FormatFloat(float64(c.PressureAltitude), 'f', -1, 32),
+		strconv.FormatFloat(float64(c.BaroSettingMB), 'f', -1, 32),
 	}
 	return msg
+}
+
+type Navigation struct {
+	Source          string
+	CdiNeedle       int32
+	CdiValid        bool
+	ObsCourseMag    float64
+	ObsActive       bool
+	DesiredTrackMag float64
+	GroundTrackMag  float64
+	BearingMag      float64
+	BearingValid    bool
+	ToFrom          string
+	StationIdent    string
+	DistanceNM      float64
+	CrossTrackM     float64
+}
+
+func (n Navigation) ToMsg() []string {
+	return []string{
+		n.Source,
+		strconv.Itoa(int(n.CdiNeedle)),
+		strconv.FormatBool(n.CdiValid),
+		strconv.FormatFloat(n.ObsCourseMag, 'f', -1, 64),
+		strconv.FormatBool(n.ObsActive),
+		strconv.FormatFloat(n.DesiredTrackMag, 'f', -1, 64),
+		strconv.FormatFloat(n.GroundTrackMag, 'f', -1, 64),
+		strconv.FormatFloat(n.BearingMag, 'f', -1, 64),
+		strconv.FormatBool(n.BearingValid),
+		n.ToFrom,
+		n.StationIdent,
+		strconv.FormatFloat(n.DistanceNM, 'f', -1, 64),
+		strconv.FormatFloat(n.CrossTrackM, 'f', -1, 64),
+	}
+}
+
+func FromMsgNavigation(msg []string) Navigation {
+	n := Navigation{}
+	if len(msg) < 13 {
+		return n
+	}
+	n.Source = msg[0]
+	cdi, _ := strconv.Atoi(msg[1])
+	n.CdiNeedle = int32(cdi)
+	n.CdiValid, _ = strconv.ParseBool(msg[2])
+	n.ObsCourseMag, _ = strconv.ParseFloat(msg[3], 64)
+	n.ObsActive, _ = strconv.ParseBool(msg[4])
+	n.DesiredTrackMag, _ = strconv.ParseFloat(msg[5], 64)
+	n.GroundTrackMag, _ = strconv.ParseFloat(msg[6], 64)
+	n.BearingMag, _ = strconv.ParseFloat(msg[7], 64)
+	n.BearingValid, _ = strconv.ParseBool(msg[8])
+	n.ToFrom = msg[9]
+	n.StationIdent = msg[10]
+	n.DistanceNM, _ = strconv.ParseFloat(msg[11], 64)
+	n.CrossTrackM, _ = strconv.ParseFloat(msg[12], 64)
+	return n
 }
 
 type Engine struct {
@@ -215,6 +272,7 @@ type Weather struct {
 	WindSpeed             int32
 	WindNorthSouthSpeed   int32
 	WindEastWestSpeed     int32
+	ZuluTimeSec           int32
 }
 
 func (ap Weather) ToMsg() []string {
@@ -224,6 +282,7 @@ func (ap Weather) ToMsg() []string {
 		strconv.Itoa(int(ap.WindSpeed)),
 		strconv.Itoa(int(ap.WindNorthSouthSpeed)),
 		strconv.Itoa(int(ap.WindEastWestSpeed)),
+		strconv.Itoa(int(ap.ZuluTimeSec)),
 	}
 	return msg
 }
