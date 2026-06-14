@@ -34,7 +34,7 @@ type FS2020 struct {
 	radioNavSelected      msfs2020Radio // G1000 digital selection of nav1 or nav2
 	radioNav1             msfs2020Radio
 	radioNav2             msfs2020Radio
-	flightPlan            string // identify if the main menu flight plan is running
+	loadedFlightName      string // sim flight file name (MainMenu detection)
 	running               bool
 	paused                bool
 	notification          *fs.Notification
@@ -47,6 +47,7 @@ type FS2020 struct {
 	weatherVarsID         uint32
 	navigationVarsID      uint32
 	engineVarsID          uint32
+	flightPlanVarsID      uint32
 	engineGroupID         uint32 // engine event group id
 	lightsGroupID         uint32 // lights event group id
 	autopilotGroupID      uint32 // ap event group id
@@ -63,6 +64,7 @@ type FS2020 struct {
 	aircraftRadio         fs.Radio
 	navigationRaw         navigationRaw
 	navigation            fs.Navigation
+	gpsFlightPlan         fs.FlightPlan
 	weather               fs.Weather
 }
 
@@ -148,6 +150,10 @@ func (h *FS2020) GetNavigation() fs.Navigation {
 	return h.navigation
 }
 
+func (h *FS2020) GetFlightPlan() fs.FlightPlan {
+	return h.gpsFlightPlan
+}
+
 func (h *FS2020) GetWeather() fs.Weather {
 	return h.weather
 }
@@ -159,7 +165,7 @@ func (h *FS2020) RegisterNotification(id string, notification string, f func() e
 func (h *FS2020) IsFlying() bool {
 	// Flightsimulator automatically start a demo flight plan during the main menu screen.
 	// ignore it.
-	if h.flightPlan == "" || strings.Contains(h.flightPlan, "MainMenu.FLT") {
+	if h.loadedFlightName == "" || strings.Contains(h.loadedFlightName, "MainMenu.FLT") {
 		return false
 	}
 	return h.running && !h.paused
@@ -237,6 +243,7 @@ func (s *FS2020) ListenAndServe() error {
 	s.requestVarsForUserAircraf(s.landingGearVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
 	s.requestVarsForUserAircraf(s.weatherVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
 	s.requestVarsForUserAircraf(s.navigationVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 4)
+	s.requestVarsForUserAircraf(s.flightPlanVarsID, simconnect.SIMOBJECT_PERIOD_SECOND, simconnect.DATA_REQUEST_FLAG_CHANGED, 0)
 
 	flpReqID := s.simConnect.NewRequestID()
 	s.simConnect.RequestSystemState(flpReqID, "FlightLoaded")
@@ -293,14 +300,14 @@ func (s *FS2020) ListenAndServe() error {
 			// at the moment we only request the flight plan
 			// the first time we start
 			_, data := msg.ToRecvEvent()
-			s.flightPlan = simconnect.ToString(data)
-			slog.Debug("Flight loaded", "name", s.flightPlan)
+			s.loadedFlightName = simconnect.ToString(data)
+			slog.Debug("Flight loaded", "name", s.loadedFlightName)
 
 		case simconnect.RECV_EVENT_FILENAME:
 			// this occurs when the flight plan changes after initial start
 			_, data := msg.ToRecvEvent()
-			s.flightPlan = simconnect.ToString(data)
-			slog.Debug("Flight loaded", "name", s.flightPlan)
+			s.loadedFlightName = simconnect.ToString(data)
+			slog.Debug("Flight loaded", "name", s.loadedFlightName)
 
 		default:
 			slog.Error("GetNextDispatch unexpected msg", "msg", msg.Type(), "msg", msg)
@@ -443,6 +450,14 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 		s.navigation = s.buildNavigation(s.navigationRaw)
 		if previous != s.navigationRaw {
 			s.notification.Notify(fs.NotificationNavigation)
+		}
+
+	case s.flightPlanVarsID:
+		raw := s.varsToFlightPlanRaw(data)
+		fp := s.rebuildFlightPlan(raw)
+		if flightPlanChanged(s.gpsFlightPlan, fp) {
+			s.gpsFlightPlan = fp
+			s.notification.Notify(fs.NotificationFlightPlan)
 		}
 
 	default:

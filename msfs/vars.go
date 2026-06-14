@@ -135,7 +135,7 @@ func (s *FS2020) varsToAutopilot(b []byte) fs.Autopilot {
 		HeadingLock:      simconnect.ToUint32(b[28:32]),
 		AltitudeLock:     simconnect.ToUint32(b[32:36]),
 		AltitudeTarget:   simconnect.ToUint32(b[32:36]),
-		VerticalHoldLock: int32(simconnect.ToUint32(b[36:40])), // fs2020 is sending this in hundreds
+		VerticalHoldLock: int32(simconnect.ToUint32(b[36:40])),
 		FLC:              simconnect.ToUint32(b[40:44]) == 1,
 		ApproachHold:     simconnect.ToUint32(b[44:48]) == 1,
 	}
@@ -335,6 +335,10 @@ var navigationVars = []*simVar{
 	{Name: "HSI DISTANCE", Unit: "nautical miles", DataType: simconnect.FLOAT64, epsilon: 0.01},
 	{Name: "GPS WP CROSS TRK", Unit: "meters", DataType: simconnect.FLOAT64, epsilon: 1},
 	{Name: "GPS DRIVES NAV1", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GPS GSI NEEDLE", Unit: "number", DataType: simconnect.INT32, epsilon: 1},
+	{Name: "GPS HAS GLIDEPATH", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GPS IS APPROACH ACTIVE", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GPS APPROACH APPROACH TYPE", Unit: "number", DataType: simconnect.INT32},
 }
 
 type navigationRaw struct {
@@ -353,6 +357,10 @@ type navigationRaw struct {
 	distanceNM      float64
 	crossTrackM     float64
 	gpsDrivesNav1   bool
+	glideslopeDev   int32
+	glideslopeValid bool
+	approachActive  bool
+	approachType    uint32
 }
 
 func radToMagDeg(rad float64) float64 {
@@ -377,6 +385,22 @@ func hsiToFrom(flags uint32) string {
 	}
 }
 
+func msfsFlightPhase(approachActive bool, approachType uint32) string {
+	if !approachActive {
+		return "ENR"
+	}
+	switch approachType {
+	case 1:
+		return "LNAV"
+	case 2:
+		return "L/VNAV"
+	case 3:
+		return "LPV"
+	default:
+		return "APR"
+	}
+}
+
 func (s *FS2020) varsToNavigationRaw(b []byte) navigationRaw {
 	return navigationRaw{
 		cdiNeedle:       int32(simconnect.ToUint32(b[0:4])),
@@ -394,20 +418,27 @@ func (s *FS2020) varsToNavigationRaw(b []byte) navigationRaw {
 		distanceNM:      simconnect.ToFloat64(b[324:332]),
 		crossTrackM:     simconnect.ToFloat64(b[332:340]),
 		gpsDrivesNav1:   simconnect.ToUint32(b[340:344]) == 1,
+		glideslopeDev:   int32(simconnect.ToUint32(b[344:348])),
+		glideslopeValid: simconnect.ToUint32(b[348:352]) == 1,
+		approachActive:  simconnect.ToUint32(b[352:356]) == 1,
+		approachType:    simconnect.ToUint32(b[356:360]),
 	}
 }
 
 func (s *FS2020) buildNavigation(raw navigationRaw) fs.Navigation {
 	n := fs.Navigation{
-		CdiNeedle:      raw.cdiNeedle,
-		CdiValid:       raw.cdiValid,
-		GroundTrackMag: radToMagDeg(raw.groundTrackRad),
-		BearingMag:     raw.bearing,
-		BearingValid:   raw.bearingValid,
-		ToFrom:         hsiToFrom(raw.toFromFlags),
-		StationIdent:   raw.stationIdent,
-		DistanceNM:     raw.distanceNM,
-		CrossTrackM:    raw.crossTrackM,
+		CdiNeedle:       raw.cdiNeedle,
+		CdiValid:        raw.cdiValid,
+		GroundTrackMag:  radToMagDeg(raw.groundTrackRad),
+		BearingMag:      raw.bearing,
+		BearingValid:    raw.bearingValid,
+		ToFrom:          hsiToFrom(raw.toFromFlags),
+		StationIdent:    raw.stationIdent,
+		DistanceNM:      raw.distanceNM,
+		CrossTrackM:     raw.crossTrackM,
+		GlideslopeDev:   raw.glideslopeDev,
+		GlideslopeValid: raw.glideslopeValid,
+		FlightPhase:     msfsFlightPhase(raw.approachActive, raw.approachType),
 	}
 	if raw.gpsDrivesNav1 {
 		n.Source = "GPS"
@@ -472,6 +503,11 @@ func (fs *FS2020) setupVars() error {
 	fs.navigationVarsID = fs.simConnect.NewDefineID()
 	for _, e := range navigationVars {
 		fs.simConnect.AddToDataDefinition(fs.navigationVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+	}
+
+	fs.flightPlanVarsID = fs.simConnect.NewDefineID()
+	for _, e := range flightPlanVars {
+		fs.simConnect.AddToDataDefinition(fs.flightPlanVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
 	}
 
 	// single var required to set state

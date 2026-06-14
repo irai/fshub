@@ -85,6 +85,11 @@ func (fs *FS2020) setupEvents() error {
 		{Name: "PITOT_HEAT_OFF", DefineID: fs.simConnect.NewEventID()},
 		{Name: "KOHLSMAN_INC", DefineID: fs.simConnect.NewEventID()},
 		{Name: "KOHLSMAN_DEC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "KOHLSMAN_SET", DefineID: fs.simConnect.NewEventID()},
+		{Name: "GPS_OBS_SET", DefineID: fs.simConnect.NewEventID()},
+		{Name: "VOR1_OBS_SET", DefineID: fs.simConnect.NewEventID()},
+		{Name: "VOR2_OBS_SET", DefineID: fs.simConnect.NewEventID()},
+		{Name: "GPS_DRIVES_NAV1", DefineID: fs.simConnect.NewEventID()},
 	}
 	fs.miscGroupID = fs.simConnect.NewDefineID()
 	for _, e := range instrumentEvents {

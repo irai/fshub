@@ -27,6 +27,9 @@ func init() {
 		set: fs2020SetHeadingBug, inc: fs2020Inc("HEADING_BUG_INC", "HEADING_BUG_DEC")}
 	fs2020Actions[fs.PressureAltitude.ID] = fs2020Action{id: fs.PressureAltitude,
 		set: nil, inc: fs2020Inc("KOHLSMAN_INC", "KOHLSMAN_DEC")}
+	fs2020Actions[fs.BaroSettingMB.ID] = fs2020Action{id: fs.BaroSettingMB, set: fs2020SetBaroMB}
+	fs2020Actions[fs.NavObs.ID] = fs2020Action{id: fs.NavObs, set: fs2020SetNavObs}
+	fs2020Actions[fs.NavSource.ID] = fs2020Action{id: fs.NavSource, set: fs2020SetNavSource}
 
 	// lights
 	fs2020Actions[fs.LightsStrobeLights.ID] = fs2020Action{id: fs.LightsStrobeLights, set: fs2020SetOnOff("STROBES_ON", "STROBES_OFF")}
@@ -133,6 +136,29 @@ func fs2020Percentage(s string) func(h *FS2020, index uint32, value float32) err
 
 func fs2020SetHeadingBug(h *FS2020, index uint32, value float32) error {
 	return h.transmitClientEvent(h.simEvents["HEADING_BUG_SET"], uint32(value))
+}
+
+func fs2020SetBaroMB(h *FS2020, index uint32, value float32) error {
+	return h.transmitClientEvent(h.simEvents["KOHLSMAN_SET"], uint32(value*16))
+}
+
+func fs2020SetNavObs(h *FS2020, index uint32, value float32) error {
+	switch index {
+	case 2:
+		return h.transmitClientEvent(h.simEvents["VOR2_OBS_SET"], uint32(value))
+	case 1:
+		return h.transmitClientEvent(h.simEvents["VOR1_OBS_SET"], uint32(value))
+	default:
+		return h.transmitClientEvent(h.simEvents["GPS_OBS_SET"], uint32(value))
+	}
+}
+
+func fs2020SetNavSource(h *FS2020, index uint32, value float32) error {
+	_ = index
+	if value > 0 {
+		return h.transmitClientEvent(h.simEvents["GPS_DRIVES_NAV1"], 1)
+	}
+	return h.transmitClientEvent(h.simEvents["GPS_DRIVES_NAV1"], 0)
 }
 
 func fs2020SetFlaps(h *FS2020, index uint32, pos float32) error {
