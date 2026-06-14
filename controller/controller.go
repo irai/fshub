@@ -302,6 +302,10 @@ func (hh *Controller) processPanels() error {
 						hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationNavigation, hh.handleNavigationNotification(pnl))
 						defer hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationNavigation, nil) // clear handler on exit
 
+					case fs.NotificationFlightPlan:
+						hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationFlightPlan, hh.handleFlightPlanNotification(pnl))
+						defer hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationFlightPlan, nil) // clear handler on exit
+
 					default:
 						slog.Error("unknown notification request", slog.String("panel", pnl.Id), slog.String("port", pnl.PortName), slog.String("notification", msg[1]), slog.Any("msg", msg))
 					}

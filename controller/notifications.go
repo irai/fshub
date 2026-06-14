@@ -110,3 +110,15 @@ func (h *Controller) handleNavigationNotification(pnl *panel.Panel) func() error
 		return nil
 	}
 }
+
+func (h *Controller) handleFlightPlanNotification(pnl *panel.Panel) func() error {
+	return func() error {
+		fp := h.fsHandler.GetFlightPlan()
+		msg := append([]string{fs.ProtoNotification, fs.NotificationFlightPlan}, fp.ToMsg()...)
+		if err := pnl.WriteMsg(msg); err != nil {
+			slog.Error("error writing flight plan", "error", err)
+			return err
+		}
+		return nil
+	}
+}

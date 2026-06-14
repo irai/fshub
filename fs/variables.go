@@ -30,10 +30,16 @@ var (
 	_instrumentsList = []Variable{
 		{Name: "HEADING_BUG", ID: id()},
 		{Name: "PRESSURE_ALTITUDE", ID: id()},
+		{Name: "BARO_SETTING_MB", ID: id()},
+		{Name: "NAV_OBS", ID: id()},
+		{Name: "NAV_SOURCE", ID: id()},
 	}
 
 	InstrumentHeadingBug = mustFindVar(_instrumentsList, "HEADING_BUG")
 	PressureAltitude     = mustFindVar(_instrumentsList, "PRESSURE_ALTITUDE")
+	BaroSettingMB        = mustFindVar(_instrumentsList, "BARO_SETTING_MB")
+	NavObs               = mustFindVar(_instrumentsList, "NAV_OBS")
+	NavSource            = mustFindVar(_instrumentsList, "NAV_SOURCE")
 )
 
 var (
