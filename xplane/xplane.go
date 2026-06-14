@@ -38,6 +38,9 @@ type XPlane12 struct {
 	weather          fs.Weather
 	engines          [4]fs.Engine
 	navigation       fs.Navigation
+	gpsFlightPlan    fs.FlightPlan
+	fplLegCount      int
+	fplIdents        map[int]string
 	rref             xplaneRREFValues
 	onGround         bool
 	shutdown         bool
@@ -83,6 +86,13 @@ type xplaneRREFValues struct {
 	gpsBearing     float32
 	gpsDistance    float32
 	gpsXtk         float32
+	destinationIndex float32
+	transponderCode  float32
+	transponderMode  float32
+	gpsVdefDots    float32
+	nav1VdefDots   float32
+	gpsApproachPhase float32
+	nav1ToFrom     float32
 }
 
 type xplaneRadio struct {
@@ -121,6 +131,7 @@ func NewXplane12Client() (h *XPlane12, err error) {
 	}
 
 	h.notification = fs.NewNotification()
+	h.fplIdents = make(map[int]string)
 	h.com1Radio = xplaneRadio{
 		Name:     "COM1",
 		wholeInc: "sim/radios/stby_com1_coarse_up",
@@ -213,6 +224,10 @@ func (h *XPlane12) GetWeather() fs.Weather {
 
 func (h *XPlane12) GetNavigation() fs.Navigation {
 	return h.navigation
+}
+
+func (h *XPlane12) GetFlightPlan() fs.FlightPlan {
+	return h.gpsFlightPlan
 }
 
 func (h *XPlane12) GetRadio() fs.Radio {
@@ -378,6 +393,7 @@ func (h *XPlane12) processRREF(b []byte) {
 	prevNav := h.navigation
 	prevRadio := h.aircraftRadio
 	prevEngines := h.engines
+	prevFlightPlan := h.gpsFlightPlan
 	radioChanged := false
 
 	for i := 0; i < n; i++ {
@@ -533,6 +549,24 @@ func (h *XPlane12) processRREF(b []byte) {
 			h.rref.gpsDistance = value
 		case varGPSXtk.id:
 			h.rref.gpsXtk = value
+		case varDestinationIndex.id:
+			h.rref.destinationIndex = value
+		case varTransponderCode.id:
+			h.rref.transponderCode = value
+			h.aircraftRadio.Transponder = formatTransponderCode(int(value))
+			radioChanged = true
+		case varTransponderMode.id:
+			h.rref.transponderMode = value
+			h.aircraftRadio.TransponderState = xplaneTransponderMode(int(value))
+			radioChanged = true
+		case varGPSVdefDots.id:
+			h.rref.gpsVdefDots = value
+		case varNav1VdefDots.id:
+			h.rref.nav1VdefDots = value
+		case varGPSApproachPhase.id:
+			h.rref.gpsApproachPhase = value
+		case varNav1ToFrom.id:
+			h.rref.nav1ToFrom = value
 		default:
 			slog.Debug("received unknown RREF packet", "id", id, "value", value)
 		}
@@ -542,6 +576,10 @@ func (h *XPlane12) processRREF(b []byte) {
 	h.weather.WindNorthSouthSpeed, h.weather.WindEastWestSpeed = int32(hw), int32(xw)
 	h.rebuildAutopilot()
 	h.rebuildNavigation()
+	fp := h.rebuildFlightPlan()
+	if flightPlanChanged(prevFlightPlan, fp) {
+		h.gpsFlightPlan = fp
+	}
 
 	if radioChanged {
 		h.aircraftRadio.ComName = h.ActiveRadio.Name
@@ -561,6 +599,9 @@ func (h *XPlane12) processRREF(b []byte) {
 	}
 	if prevNav != h.navigation {
 		h.notification.Notify(fs.NotificationNavigation)
+	}
+	if flightPlanChanged(prevFlightPlan, h.gpsFlightPlan) {
+		h.notification.Notify(fs.NotificationFlightPlan)
 	}
 	if prevEngines != h.engines {
 		h.notification.Notify(fs.NotificationEngine)
@@ -631,6 +672,9 @@ func (h *XPlane12) rebuildNavigation() {
 		DistanceNM:     float64(r.gpsDistance) / 1852,
 		CrossTrackM:    float64(r.gpsXtk) * 1852,
 		GroundTrackMag: xplaneTrueToMag(float64(r.groundTrack), h.coreInstruments.MagneticVariation),
+		GlideslopeDev:  xplaneDotsToNeedle(r.gpsVdefDots),
+		GlideslopeValid: math.Abs(float64(r.gpsVdefDots)) <= 2.5,
+		FlightPhase:    xplaneFlightPhase(int(r.gpsApproachPhase)),
 	}
 	switch int(r.hsiSelector) {
 	case 2, 3:
@@ -648,11 +692,39 @@ func (h *XPlane12) rebuildNavigation() {
 		n.CdiNeedle = xplaneDotsToNeedle(r.nav2HdefDots)
 		n.ObsCourseMag = float64(r.nav2Course)
 		n.DesiredTrackMag = float64(r.nav2Course)
+		n.GlideslopeDev = xplaneDotsToNeedle(r.nav1VdefDots)
+		n.ToFrom = xplaneToFrom(int(r.nav1ToFrom))
 	default:
 		n.Source = "VOR1"
 		n.CdiNeedle = xplaneDotsToNeedle(r.nav1HdefDots)
 		n.ObsCourseMag = float64(r.nav1Course)
 		n.DesiredTrackMag = float64(r.nav1Course)
+		n.GlideslopeDev = xplaneDotsToNeedle(r.nav1VdefDots)
+		n.ToFrom = xplaneToFrom(int(r.nav1ToFrom))
 	}
 	h.navigation = n
+}
+
+func xplaneToFrom(v int) string {
+	switch v {
+	case 1:
+		return "TO"
+	case 2:
+		return "FROM"
+	default:
+		return ""
+	}
+}
+
+func xplaneFlightPhase(phase int) string {
+	switch phase {
+	case 1:
+		return "ENR"
+	case 2:
+		return "TERM"
+	case 3, 4:
+		return "APR"
+	default:
+		return ""
+	}
 }

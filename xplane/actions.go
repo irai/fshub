@@ -18,6 +18,9 @@ var xplaneActions [256]xplaneAction // 256 entry is enough for now
 func init() {
 	// instruments
 	xplaneActions[fs.InstrumentHeadingBug.ID] = xplaneAction{id: fs.InstrumentHeadingBug, set: xplaneSetHeadingBug, inc: incCMND("sim/autopilot/heading_up", "sim/autopilot/heading_down")}
+	xplaneActions[fs.BaroSettingMB.ID] = xplaneAction{id: fs.BaroSettingMB, set: xplaneSetBaroMB}
+	xplaneActions[fs.NavObs.ID] = xplaneAction{id: fs.NavObs, set: xplaneSetNavObs}
+	xplaneActions[fs.NavSource.ID] = xplaneAction{id: fs.NavSource, set: xplaneSetNavSource}
 
 	// electrical
 	xplaneActions[fs.ElectricalMasterBattery.ID] = xplaneAction{id: fs.ElectricalMasterBattery, set: incCMND("sim/electrical/battery_1_on", "sim/electrical/battery_1_off")} // copilot
@@ -182,6 +185,30 @@ func xplaneSetThrotle(h *XPlane12, index uint32, percentage float32) error {
 
 func xplaneSetHeadingBug(h *XPlane12, index uint32, value float32) error {
 	return h.sendDREF("sim/cockpit2/autopilot/heading_dial_deg_mag_pilot", value)
+}
+
+func xplaneSetBaroMB(h *XPlane12, index uint32, value float32) error {
+	_ = index
+	return h.sendDREF("sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot", value/33.8638866667)
+}
+
+func xplaneSetNavObs(h *XPlane12, index uint32, value float32) error {
+	switch index {
+	case 2:
+		return h.sendDREF("sim/cockpit2/radios/actuators/nav2_course_deg_mag_pilot", value)
+	case 1:
+		return h.sendDREF("sim/cockpit2/radios/actuators/nav1_course_deg_mag_pilot", value)
+	default:
+		return h.sendDREF("sim/cockpit/radios/gps_course_degtm", value)
+	}
+}
+
+func xplaneSetNavSource(h *XPlane12, index uint32, value float32) error {
+	_ = index
+	if value > 0 {
+		return h.sendCMND("sim/GPS/g1000n1_nav12")
+	}
+	return h.sendCMND("sim/GPS/g1000n1_nav12")
 }
 
 func xplaneSetReverseTrust(h *XPlane12, index uint32, value float32) error {

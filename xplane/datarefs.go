@@ -66,6 +66,13 @@ var (
 	varGPSBearing               = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/gps_bearing_deg_mag"}
 	varGPSDistance              = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit/radios/gps_dme_dist_m"}
 	varGPSXtk                   = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/gps_xtk"}
+	varDestinationIndex         = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit/gps/destination_index"}
+	varTransponderCode          = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/radios/actuators/transponder_code"}
+	varTransponderMode          = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/radios/actuators/transponder_mode"}
+	varGPSVdefDots              = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/gps_vdef_dots_pilot"}
+	varNav1VdefDots             = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/nav1_vdef_dots_pilot"}
+	varGPSApproachPhase         = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/radios/indicators/gps_approach_phase_pilot"}
+	varNav1ToFrom               = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/nav1_to_from_pilot"}
 )
 
 var aircraftDataRefs = []dataRef{
@@ -120,4 +127,11 @@ var aircraftDataRefs = []dataRef{
 	varGPSBearing,
 	varGPSDistance,
 	varGPSXtk,
+	varDestinationIndex,
+	varTransponderCode,
+	varTransponderMode,
+	varGPSVdefDots,
+	varNav1VdefDots,
+	varGPSApproachPhase,
+	varNav1ToFrom,
 }
