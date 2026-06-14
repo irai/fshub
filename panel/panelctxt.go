@@ -76,8 +76,7 @@ func NewCtxt() (ctxt *PanelCtxt, err error) {
 					ctxt.panelChannel <- nil
 					return
 				}
-				if errors.Is(err, io.EOF) {
-					slog.Error("tcp panel listener closed", "error", err)
+				if listenerClosed(err) {
 					if reopenErr := ctxt.reopenTCP(); reopenErr != nil {
 						slog.Error("fail to reopen tcp panel listener", "error", reopenErr)
 						time.Sleep(time.Second)
@@ -94,15 +93,26 @@ func NewCtxt() (ctxt *PanelCtxt, err error) {
 	return ctxt, nil
 }
 
+func listenerClosed(err error) bool {
+	if errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) {
+		return true
+	}
+	return strings.Contains(err.Error(), "use of closed network connection")
+}
+
 func (h *PanelCtxt) reopenTCP() error {
+	h.mu.Lock()
+	old := h.ln
+	h.ln = nil
+	h.mu.Unlock()
+	if old != nil {
+		old.Close()
+	}
 	ln, err := net.Listen("tcp", h.tcpPort)
 	if err != nil {
 		return err
 	}
 	h.mu.Lock()
-	if h.ln != nil {
-		h.ln.Close()
-	}
 	h.ln = ln
 	h.mu.Unlock()
 	return nil

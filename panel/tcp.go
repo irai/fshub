@@ -2,6 +2,7 @@ package panel
 
 import (
 	"bufio"
+	"errors"
 	"io"
 	"net"
 	"strings"
@@ -70,15 +71,30 @@ func (m *TCPTransport) Write(b []byte) (n int, err error) {
 	return n, nil
 }
 
+func (m *TCPTransport) mapError(err error) error {
+	if errors.Is(err, net.ErrClosed) || errors.Is(err, io.EOF) {
+		return ErrPortClosed
+	}
+	if strings.Contains(err.Error(), "use of closed network connection") {
+		return ErrPortClosed
+	}
+	return err
+}
+
 func (m *TCPTransport) Read(b []byte) (n int, err error) {
-	message, err := m.reader.ReadString('\n')
-	if err != nil {
-		return
+	for {
+		message, err := m.reader.ReadString('\n')
+		if err != nil {
+			return 0, m.mapError(err)
+		}
+		message = strings.TrimSpace(message)
+		if message == "" {
+			continue
+		}
+		if len(message) > len(b) {
+			return 0, ErrTooLong
+		}
+		n = copy(b, []byte(message))
+		return n, nil
 	}
-	message = strings.TrimSpace(message)
-	if len(message) > len(b) {
-		err = ErrTooLong
-	}
-	n = copy(b, []byte(message))
-	return n, err
 }

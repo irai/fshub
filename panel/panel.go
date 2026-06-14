@@ -58,9 +58,15 @@ func (panel *Panel) ReadMsg() (fields []string, err error) {
 		}
 		return nil, err
 	}
+	if n == 0 {
+		return nil, ErrMsgInvalid
+	}
 
 	reader := csv.NewReader(strings.NewReader(string(msg[:n])))
 	if fields, err = reader.Read(); err != nil {
+		if errors.Is(err, io.EOF) {
+			return nil, ErrMsgInvalid
+		}
 		return nil, err
 	}
 

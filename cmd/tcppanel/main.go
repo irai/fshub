@@ -21,6 +21,7 @@ const VoidChecksum = "0"
 
 type connection struct {
 	conn    net.Conn
+	reader  *bufio.Reader
 	closing bool
 }
 
@@ -28,7 +29,9 @@ func NewConnection() *connection {
 	conn := &connection{}
 	go func(conn *connection) {
 		for {
-			var err error
+			if conn.closing {
+				return
+			}
 			c, err := net.Dial("tcp", ":8080")
 			if err != nil {
 				slog.Info("Error connecting to fshub..", slog.String("err", err.Error()))
@@ -37,16 +40,21 @@ func NewConnection() *connection {
 			}
 
 			slog.Info("Connected to fshub..")
-			conn.conn = c
-			for {
-				if err := conn.processMsg(); err != nil {
-					slog.Error("Error processing message", slog.String("err", err.Error()))
-					break
-				}
+			if conn.conn != nil {
+				conn.conn.Close()
 			}
+			conn.conn = c
+			conn.reader = bufio.NewReader(c)
+			if err := conn.processMsg(); err != nil && !conn.closing {
+				slog.Error("Error processing message", slog.String("err", err.Error()))
+			}
+			conn.conn.Close()
+			conn.conn = nil
+			conn.reader = nil
 			if conn.closing {
 				return
 			}
+			time.Sleep(time.Second * 10)
 		}
 	}(conn)
 	time.Sleep(time.Second * 1)
@@ -54,8 +62,7 @@ func NewConnection() *connection {
 }
 
 func (h *connection) ReadMsg() (fields []string, err error) {
-	r := bufio.NewReader(h.conn)
-	msg, err := r.ReadString('\n')
+	msg, err := h.reader.ReadString('\n')
 	if err != nil {
 		return nil, err
 	}
@@ -64,6 +71,9 @@ func (h *connection) ReadMsg() (fields []string, err error) {
 }
 
 func (h *connection) WriteMsg(msg []string) error {
+	if len(msg) == 0 || h.conn == nil {
+		return nil
+	}
 	var buffer bytes.Buffer
 	writer := csv.NewWriter(&buffer)
 	writer.UseCRLF = false
