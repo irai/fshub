@@ -58,6 +58,10 @@ func (h *FSEmpty) GetNavigation() Navigation {
 	return Navigation{}
 }
 
+func (h *FSEmpty) GetFlightPlan() FlightPlan {
+	return FlightPlan{}
+}
+
 func (h *FSEmpty) GetWeather() Weather {
 	return Weather{}
 }

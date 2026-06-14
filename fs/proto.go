@@ -16,6 +16,7 @@ const (
 	NotificationLandingGear     = "landing_gear"
 	NotificationAircraft        = "aircraft"
 	NotificationNavigation      = "navigation"
+	NotificationFlightPlan      = "flightplan"
 )
 
 const (
@@ -110,6 +111,9 @@ type Navigation struct {
 	StationIdent    string
 	DistanceNM      float64
 	CrossTrackM     float64
+	GlideslopeDev   int32
+	GlideslopeValid bool
+	FlightPhase     string
 }
 
 func (n Navigation) ToMsg() []string {
@@ -127,6 +131,9 @@ func (n Navigation) ToMsg() []string {
 		n.StationIdent,
 		strconv.FormatFloat(n.DistanceNM, 'f', -1, 64),
 		strconv.FormatFloat(n.CrossTrackM, 'f', -1, 64),
+		strconv.Itoa(int(n.GlideslopeDev)),
+		strconv.FormatBool(n.GlideslopeValid),
+		n.FlightPhase,
 	}
 }
 
@@ -149,7 +156,40 @@ func FromMsgNavigation(msg []string) Navigation {
 	n.StationIdent = msg[10]
 	n.DistanceNM, _ = strconv.ParseFloat(msg[11], 64)
 	n.CrossTrackM, _ = strconv.ParseFloat(msg[12], 64)
+	if len(msg) > 13 {
+		gs, _ := strconv.Atoi(msg[13])
+		n.GlideslopeDev = int32(gs)
+	}
+	if len(msg) > 14 {
+		n.GlideslopeValid, _ = strconv.ParseBool(msg[14])
+	}
+	if len(msg) > 15 {
+		n.FlightPhase = msg[15]
+	}
 	return n
+}
+
+type FlightPlanLeg struct {
+	Ident      string
+	DistanceNM float64
+}
+
+type FlightPlan struct {
+	ActiveLeg int
+	Scroll    int
+	Legs      []FlightPlanLeg
+}
+
+func (fp FlightPlan) ToMsg() []string {
+	msg := []string{
+		strconv.Itoa(fp.ActiveLeg),
+		strconv.Itoa(fp.Scroll),
+		strconv.Itoa(len(fp.Legs)),
+	}
+	for _, leg := range fp.Legs {
+		msg = append(msg, leg.Ident, strconv.FormatFloat(leg.DistanceNM, 'f', -1, 64))
+	}
+	return msg
 }
 
 type Engine struct {
