@@ -1,6 +1,8 @@
 package msfs
 
 import (
+	"log/slog"
+
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/simconnect"
 )
@@ -121,6 +123,9 @@ var autopilotVars = []*simVar{
 	{Name: "AUTOPILOT VERTICAL HOLD VAR", Unit: "feet/minute", DataType: simconnect.INT32},
 	{Name: "AUTOPILOT FLIGHT LEVEL CHANGE", Unit: "bool", DataType: simconnect.INT32},
 	{Name: "AUTOPILOT APPROACH HOLD", Unit: "bool", DataType: simconnect.INT32},
+	// NOTE: MSFS SimConnect does not expose reliable armed-mode simvars.
+	// Armed-mode detection is X-Plane only (via *_status datarefs). The armed
+	// fields in fs.Autopilot stay false for MSFS; the panel defaults to false.
 }
 
 func (s *FS2020) varsToAutopilot(b []byte) fs.Autopilot {
@@ -138,6 +143,7 @@ func (s *FS2020) varsToAutopilot(b []byte) fs.Autopilot {
 		VerticalHoldLock: int32(simconnect.ToUint32(b[36:40])),
 		FLC:              simconnect.ToUint32(b[40:44]) == 1,
 		ApproachHold:     simconnect.ToUint32(b[44:48]) == 1,
+		// Armed fields default to false — MSFS has no readable armed simvars.
 	}
 }
 
@@ -466,48 +472,55 @@ func (fs *FS2020) setupVars() error {
 	fs.coreInstrumentsVarsId = fs.simConnect.NewDefineID()
 	for _, e := range coreInstrumentsVars {
 		fs.simConnect.AddToDataDefinition(fs.coreInstrumentsVarsId, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
-		// slog.Info("added core instrument var: ", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
+		slog.Info("added simvar", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.aircraftVarsID = fs.simConnect.NewDefineID()
 	for _, e := range aircraftVars {
 		fs.simConnect.AddToDataDefinition(fs.aircraftVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
-		// slog.Info("added core instrument var: ", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
+		slog.Info("added simvar", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.landingGearVarsID = fs.simConnect.NewDefineID()
 	for _, e := range landingGearVars {
 		fs.simConnect.AddToDataDefinition(fs.landingGearVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+		slog.Info("added simvar", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.autopilotVarsID = fs.simConnect.NewDefineID()
 	for _, e := range autopilotVars {
 		fs.simConnect.AddToDataDefinition(fs.autopilotVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+		slog.Info("added simvar", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.engineVarsID = fs.simConnect.NewDefineID()
 	for _, e := range engineVars {
 		fs.simConnect.AddToDataDefinition(fs.engineVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+		slog.Info("added simvar", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.radioVarsID = fs.simConnect.NewDefineID()
 	for _, e := range radioVars {
 		fs.simConnect.AddToDataDefinition(fs.radioVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+		slog.Info("added simvar", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.weatherVarsID = fs.simConnect.NewDefineID()
 	for _, e := range weatherVars {
 		fs.simConnect.AddToDataDefinition(fs.weatherVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+		slog.Info("added simvar", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.navigationVarsID = fs.simConnect.NewDefineID()
 	for _, e := range navigationVars {
 		fs.simConnect.AddToDataDefinition(fs.navigationVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+		slog.Info("added simvar", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.flightPlanVarsID = fs.simConnect.NewDefineID()
 	for _, e := range flightPlanVars {
 		fs.simConnect.AddToDataDefinition(fs.flightPlanVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+		slog.Info("added simvar", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	// single var required to set state

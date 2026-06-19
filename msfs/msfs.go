@@ -388,7 +388,7 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 
 		// ignore updates if the aircraft is not flying
 		if s.IsFlying() && previous != s.coreInstruments {
-			// slog.Debug("updated core instruments", "instruments", s.coreInstruments)
+			slog.Debug("updated core instruments", "instruments", s.coreInstruments)
 			s.notification.Notify(fs.NotificationCoreInstruments)
 		}
 
