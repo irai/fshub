@@ -86,7 +86,7 @@ var coreInstrumentsVars = []*simVar{
 	{Name: "ATTITUDE INDICATOR PITCH DEGREES", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.3},   // notify changes greather than 0.3 degrees
 	{Name: "PLANE HEADING DEGREES MAGNETIC", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 1},       // notify changes greather than 1 degree
 	{Name: "VERTICAL SPEED", Unit: fs.Settings.VerticalSpeedUnit, DataType: simconnect.FLOAT64, epsilon: 10},  // notify changes greather than 10 feet/minute
-	{Name: "PLANE BANK DEGREES", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.3},                 // notify changes greather than 0.3 degrees
+	{Name: "PLANE BANK DEGREES", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.3}, // notify changes greather than 0.3 degrees
 	{Name: "PLANE LATITUDE", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.0001},                  // notify changes greather than 0.0001 degrees
 	{Name: "PLANE LONGITUDE", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.0001},                 // notify changes greather than 0.0001 degrees
 	{Name: "TURN COORDINATOR BALL", Unit: "Position 128", DataType: simconnect.FLOAT64, epsilon: 1},           //nofity changes greather than 1 position
@@ -101,7 +101,7 @@ func (s *FS2020) varsToCoreInstruments(b []byte) fs.CoreInstruments {
 		PitchDegrees:      simconnect.ToFloat64(b[16 : 16+8]),
 		HeadingIndicator:  simconnect.ToFloat64(b[24 : 24+8]),
 		VSI:               simconnect.ToFloat64(b[32 : 32+8]),
-		RollDegrees:       simconnect.ToFloat64(b[40 : 40+8]),
+		RollDegrees:       -simconnect.ToFloat64(b[40 : 40+8]), // MSFS sign is opposite X-Plane / panel convention
 		Latitude:          simconnect.ToFloat64(b[48 : 48+8]),
 		Longitude:         simconnect.ToFloat64(b[56 : 56+8]),
 		TurnCoordinator:   simconnect.ToFloat64(b[64:64+8]) / 127.0 * 6.0,
