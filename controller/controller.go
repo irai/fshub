@@ -25,13 +25,13 @@ type Controller struct {
 	fsHandler fs.FlightSimulatorInterface
 	panelCtxt *panel.PanelCtxt
 	shutdown  bool
-	wakeup    chan bool
+	wakeup    chan error
 }
 
 func NewController() (*Controller, error) {
 	var err error
 
-	h := &Controller{wakeup: make(chan bool, 3)} // 3 is the max number of goroutines to wait for
+	h := &Controller{wakeup: make(chan error, 3)} // 3 is the max number of goroutines to wait for
 	h.fsHandler, err = msfs.NewFS2020()
 	if err != nil {
 		slog.Debug("FS2020 is not running")
@@ -329,29 +329,29 @@ func (hh *Controller) processPanels() error {
 }
 
 func (h *Controller) ListenAndServe() error {
-	var err error
 	go func(h *Controller) {
-		if err = h.fsHandler.ListenAndServe(); err != nil {
+		err := h.fsHandler.ListenAndServe()
+		if err != nil {
 			slog.Error("fs connection closed", "error", err.Error())
 		}
 		slog.Debug("fs listen and serve terminated")
-		h.wakeup <- true
+		h.wakeup <- err
 	}(h)
 
 	go func(panelCtxt *panel.PanelCtxt, fsHandler fs.FlightSimulatorInterface) {
-		if err = h.processPanels(); err != nil {
+		err := h.processPanels()
+		if err != nil {
 			slog.Error("error processing panels", "error", err)
 		}
 		slog.Debug("process panel terminated")
-		h.wakeup <- true
+		h.wakeup <- err
 	}(h.panelCtxt, h.fsHandler)
 
 	if h.fsHandler.Name() == "FS2020" || h.fsHandler.Name() == "FS2024" {
 		go h.broadcastPlanePos()
 	}
 
-	<-h.wakeup
-	return err
+	return <-h.wakeup
 }
 
 func (h *Controller) Shutdown() {
@@ -359,7 +359,7 @@ func (h *Controller) Shutdown() {
 		h.shutdown = true
 		h.panelCtxt.Shutdown()
 		h.fsHandler.Close()
-		h.wakeup <- true
+		h.wakeup <- nil
 		time.Sleep(time.Second * 1)
 	}
 }
