@@ -82,6 +82,12 @@ var (
 		{Name: "AP_FLC_HOLD", ID: id()},
 		{Name: "AP_VERTICAL_SPEED", ID: id()},
 		{Name: "AP_ALTITUDE", ID: id()},
+		{Name: "AP_HEADING_ARM", ID: id()},
+		{Name: "AP_NAV_ARM", ID: id()},
+		{Name: "AP_APPROACH_ARM", ID: id()},
+		{Name: "AP_ALTITUDE_ARM", ID: id()},
+		{Name: "AP_VS_ARM", ID: id()},
+		{Name: "AP_FLC_ARM", ID: id()},
 	}
 
 	AutopilotMaster            = mustFindVar(_apList, "AP_MASTER")
@@ -94,6 +100,12 @@ var (
 	AutopilotFLC               = mustFindVar(_apList, "AP_FLC_HOLD")
 	AutopilotVerticalSpeed     = mustFindVar(_apList, "AP_VERTICAL_SPEED")
 	AutopilotAltitude          = mustFindVar(_apList, "AP_ALTITUDE")
+	AutopilotHeadingArm        = mustFindVar(_apList, "AP_HEADING_ARM")
+	AutopilotNavArm            = mustFindVar(_apList, "AP_NAV_ARM")
+	AutopilotApproachArm       = mustFindVar(_apList, "AP_APPROACH_ARM")
+	AutopilotAltitudeArm       = mustFindVar(_apList, "AP_ALTITUDE_ARM")
+	AutopilotVSArm             = mustFindVar(_apList, "AP_VS_ARM")
+	AutopilotFLCArm            = mustFindVar(_apList, "AP_FLC_ARM")
 )
 
 // control surfaces

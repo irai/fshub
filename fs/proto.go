@@ -233,6 +233,13 @@ type Autopilot struct {
 	AltitudeLock     uint32 // captured / active altitude hold (AP annunc)
 	AltitudeTarget   uint32 // pre-selected altitude bug (altimeter)
 	VerticalHoldLock int32
+	// Armed (not yet captured) mode flags — G3X shows these in cyan vs green when engaged.
+	HeadingArm  bool
+	NavArm      bool
+	ApproachArm bool
+	AltitudeArm bool
+	VSArm       bool
+	FLCArm      bool
 }
 
 func (ap Autopilot) ToMsg() []string {
@@ -250,6 +257,12 @@ func (ap Autopilot) ToMsg() []string {
 		strconv.FormatBool(ap.FLC),
 		strconv.FormatBool(ap.ApproachHold),
 		strconv.Itoa(int(ap.AltitudeTarget)),
+		strconv.FormatBool(ap.HeadingArm),
+		strconv.FormatBool(ap.NavArm),
+		strconv.FormatBool(ap.ApproachArm),
+		strconv.FormatBool(ap.AltitudeArm),
+		strconv.FormatBool(ap.VSArm),
+		strconv.FormatBool(ap.FLCArm),
 	}
 	return msg
 }

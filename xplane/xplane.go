@@ -615,18 +615,32 @@ func (h *XPlane12) rebuildAutopilot() {
 	if r.apAltHoldStat >= 1 && r.apAltitudeHoldFt > 0 {
 		altHold = uint32(r.apAltitudeHoldFt)
 	}
+	// X-Plane *_status / *_mode convention: 1 = armed, 2 = engaged.
+	hdgEngaged := r.apHeadingMode == 1 || r.apHeadingMode == 14 || r.apHdgHoldStat == 2
+	navEngaged := r.apHeadingMode == 2 || r.apHeadingMode == 13
+	altEngaged := r.apAltHoldStat >= 1 || r.apAltitudeMode == 6
+	vsEngaged := r.apAltitudeMode == 4
+	flcEngaged := r.apAltitudeMode == 5
+	aprEngaged := r.apApproachStatus == 2
 	h.autopilot = fs.Autopilot{
 		Master:           r.apMode >= 2,
-		HeadingHold:      r.apHeadingMode == 1 || r.apHeadingMode == 14 || r.apHdgHoldStat == 2,
-		AltitudeHold:     r.apAltHoldStat >= 1 || r.apAltitudeMode == 6,
-		VsHold:           r.apAltitudeMode == 4,
-		FLC:              r.apAltitudeMode == 5,
-		NavHold:          r.apHeadingMode == 2 || r.apHeadingMode == 13,
-		ApproachHold:     r.apApproachStatus == 2,
+		HeadingHold:      hdgEngaged,
+		AltitudeHold:     altEngaged,
+		VsHold:           vsEngaged,
+		FLC:              flcEngaged,
+		NavHold:          navEngaged,
+		ApproachHold:     aprEngaged,
 		HeadingLock:      uint32(r.apHeadingDial),
 		AltitudeLock:     altHold,
 		AltitudeTarget:   altTarget,
 		VerticalHoldLock: int32(r.apVVIDial),
+		// Armed = status==1 and not yet engaged.
+		HeadingArm:  r.apHdgHoldStat == 1 && !hdgEngaged,
+		NavArm:      r.apHeadingMode == 0 && r.apHdgHoldStat == 1 && !navEngaged,
+		ApproachArm: r.apApproachStatus == 1 && !aprEngaged,
+		AltitudeArm: r.apAltHoldStat == 0 && r.apAltHoldIsAltSel == 1 && !altEngaged,
+		VSArm:       r.apAltitudeMode == 0 && r.apAltHoldIsAltSel == 1 && !vsEngaged,
+		FLCArm:      false, // X-Plane has no distinct FLC armed dataref
 	}
 }
 
