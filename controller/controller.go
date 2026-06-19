@@ -16,9 +16,9 @@ import (
 )
 
 var (
-	ErrNoFlightSimulator       = errors.New("no flight simulator found")
-	ErrPanelContext            = errors.New("error creating panel context")
-	ErrMsgInvalid        error = errors.New("message invalid")
+	ErrNoFlightSimulator = errors.New("no flight simulator found")
+	ErrPanelContext      = errors.New("error creating panel context")
+	ErrMsgInvalid        = errors.New("message invalid")
 )
 
 type Controller struct {
@@ -26,6 +26,19 @@ type Controller struct {
 	panelCtxt *panel.PanelCtxt
 	shutdown  bool
 	wakeup    chan error
+}
+
+// notificationHandlers maps a notification name to the function that builds a
+// notification handler for a given panel.
+var notificationHandlers = map[string]func(h *Controller, pnl *panel.Panel) func() error{
+	fs.NotificationCoreInstruments: (*Controller).handleCoreInstrumentsNotification,
+	fs.NotificationLandingGear:     (*Controller).handleLandingGearNotification,
+	fs.NotificationEngine:          (*Controller).handleEngineNotification,
+	fs.NotificationAutoPilot:       (*Controller).handleAutopilotNotification,
+	fs.NotificationRadio:           (*Controller).handleRadioNotification,
+	fs.NotificationWeather:         (*Controller).handleWeatherNotification,
+	fs.NotificationNavigation:      (*Controller).handleNavigationNotification,
+	fs.NotificationFlightPlan:      (*Controller).handleFlightPlanNotification,
 }
 
 func NewController() (*Controller, error) {
@@ -38,7 +51,6 @@ func NewController() (*Controller, error) {
 
 		if h.fsHandler, err = xplane.NewXplane12Handler(); err != nil {
 			slog.Debug("Xplane is not running")
-			h.fsHandler = fs.NewEmptyHandler()
 			return nil, ErrNoFlightSimulator
 		}
 	}
@@ -57,12 +69,13 @@ func (h *Controller) Name() string {
 
 func (h *Controller) broadcastPlanePos() {
 	var lastPos fs.CoreInstruments
-	xp, err := xplane.NewXplane12Client() // emulate xplane
+	xp, err := xplane.NewXplane12Client() // broadcast FS position to xplane clients
 	if err != nil {
 		slog.Error("error creating xplane handler", "error", err)
 		return
 	}
 	defer xp.Close()
+	hostname, _ := os.Hostname()
 	for {
 		if h.shutdown {
 			return
@@ -72,7 +85,6 @@ func (h *Controller) broadcastPlanePos() {
 			flight := h.fsHandler.GetFlight()
 
 			if pos != lastPos {
-				hostname, _ := os.Hostname()
 				xp.SendPacketBECN(hostname)
 				xp.SendDataPacket20(float32(pos.Latitude), float32(pos.Longitude),
 					float32(pos.IndicatedAltitute), float32(pos.IndicatedAltitute),
@@ -86,14 +98,26 @@ func (h *Controller) broadcastPlanePos() {
 	}
 }
 
+// parseIndex parses a control index from msg[2]. The index must be in [0, 4].
+func parseIndex(s string) (uint32, error) {
+	v, err := strconv.Atoi(s)
+	if err != nil {
+		return 0, fmt.Errorf("%w: invalid index [%s]: %v", ErrMsgInvalid, s, err)
+	}
+	if v < 0 || v > 4 {
+		return 0, fmt.Errorf("%w: index out of range [%d]", ErrMsgInvalid, v)
+	}
+	return uint32(v), nil
+}
+
 // processSetIndexAction processes a set msg.
-func (h *Controller) processSetIndexAction(pnl *panel.Panel, msg []string) (err error) {
-	index := uint32(0)
-	value := float64(0)
+func (h *Controller) processSetIndexAction(pnl *panel.Panel, msg []string) error {
+	var index uint32
+	var value float64
 
 	switch strings.ToUpper(msg[0]) {
 	case "SET_N":
-		//set_n messages contain at 4 fields
+		// SET_N messages contain 4 fields:
 		// msg[0] = "set_n"
 		// msg[1] = flight simulator variable
 		// msg[2] = index to indicate which control to set (for example, which engine to set throttle)
@@ -101,27 +125,27 @@ func (h *Controller) processSetIndexAction(pnl *panel.Panel, msg []string) (err 
 		if len(msg) != 4 {
 			return ErrMsgInvalid
 		}
-		if v, err := strconv.Atoi(msg[2]); err == nil {
-			index = uint32(v)
-		}
-		if index > 4 {
-			index = 0
-		}
-		value, err = strconv.ParseFloat(msg[3], 32)
+		idx, err := parseIndex(msg[2])
 		if err != nil {
 			return err
 		}
+		index = idx
+		value, err = strconv.ParseFloat(msg[3], 64)
+		if err != nil {
+			return fmt.Errorf("%w: invalid value [%s]: %v", ErrMsgInvalid, msg[3], err)
+		}
 	case "SET":
-		// set messages contain 3 fields
+		// SET messages contain 3 fields:
 		// msg[0] = "set"
 		// msg[1] = flight simulator variable
 		// msg[2] = value
 		if len(msg) != 3 {
 			return ErrMsgInvalid
 		}
-		value, err = strconv.ParseFloat(msg[2], 32)
+		var err error
+		value, err = strconv.ParseFloat(msg[2], 64)
 		if err != nil {
-			return err
+			return fmt.Errorf("%w: invalid value [%s]: %v", ErrMsgInvalid, msg[2], err)
 		}
 	default:
 		return fmt.Errorf("%w: invalid action [%s]", ErrMsgInvalid, msg[0])
@@ -135,13 +159,14 @@ func (h *Controller) processSetIndexAction(pnl *panel.Panel, msg []string) (err 
 	return h.fsHandler.FSSet(variable, index, float32(value))
 }
 
-// processIncIndexAction processes a inc msg.
-func (h *Controller) processIncIndexAction(pnl *panel.Panel, msg []string) (err error) {
-	index := uint32(0)
-	value := float64(0)
+// processIncIndexAction processes an inc msg.
+func (h *Controller) processIncIndexAction(pnl *panel.Panel, msg []string) error {
+	var index uint32
+	var value float64
+
 	switch strings.ToUpper(msg[0]) {
 	case "INC_N":
-		//set_n messages contain at 4 fields
+		// INC_N messages contain 4 fields:
 		// msg[0] = "inc_n"
 		// msg[1] = flight simulator variable
 		// msg[2] = index to indicate which control to set (for example, which engine to set throttle)
@@ -149,27 +174,27 @@ func (h *Controller) processIncIndexAction(pnl *panel.Panel, msg []string) (err 
 		if len(msg) != 4 {
 			return ErrMsgInvalid
 		}
-		if v, err := strconv.Atoi(msg[2]); err == nil {
-			index = uint32(v)
-		}
-		if index > 4 {
-			index = 0
-		}
-		value, err = strconv.ParseFloat(msg[3], 32)
+		idx, err := parseIndex(msg[2])
 		if err != nil {
 			return err
 		}
+		index = idx
+		value, err = strconv.ParseFloat(msg[3], 64)
+		if err != nil {
+			return fmt.Errorf("%w: invalid value [%s]: %v", ErrMsgInvalid, msg[3], err)
+		}
 	case "INC":
-		// set messages contain 3 fields
+		// INC messages contain 3 fields:
 		// msg[0] = "inc"
 		// msg[1] = flight simulator variable
 		// msg[2] = value
 		if len(msg) != 3 {
 			return ErrMsgInvalid
 		}
-		value, err = strconv.ParseFloat(msg[2], 32)
+		var err error
+		value, err = strconv.ParseFloat(msg[2], 64)
 		if err != nil {
-			return err
+			return fmt.Errorf("%w: invalid value [%s]: %v", ErrMsgInvalid, msg[2], err)
 		}
 	default:
 		return fmt.Errorf("%w: invalid action [%s]", ErrMsgInvalid, msg[0])
@@ -184,12 +209,13 @@ func (h *Controller) processIncIndexAction(pnl *panel.Panel, msg []string) (err 
 	return h.fsHandler.FSInc(variable, index, float32(value))
 }
 
-func (h *Controller) processSetStringAction(pnl *panel.Panel, msg []string) (err error) {
-	index := uint32(0)
-	value := ""
+func (h *Controller) processSetStringAction(pnl *panel.Panel, msg []string) error {
+	var index uint32
+	var value string
+
 	switch strings.ToUpper(msg[0]) {
 	case "SET_S":
-		//set_n messages contain at 4 fields
+		// SET_S messages contain 4 fields:
 		// msg[0] = "set_s"
 		// msg[1] = flight simulator variable
 		// msg[2] = index to indicate which control to set (for example, which engine to set throttle)
@@ -197,12 +223,11 @@ func (h *Controller) processSetStringAction(pnl *panel.Panel, msg []string) (err
 		if len(msg) != 4 {
 			return ErrMsgInvalid
 		}
-		if v, err := strconv.Atoi(msg[2]); err == nil {
-			index = uint32(v)
+		idx, err := parseIndex(msg[2])
+		if err != nil {
+			return err
 		}
-		if index > 4 {
-			index = 0
-		}
+		index = idx
 		value = msg[3]
 	default:
 		return fmt.Errorf("%w: invalid action [%s]", ErrMsgInvalid, msg[0])
@@ -217,9 +242,9 @@ func (h *Controller) processSetStringAction(pnl *panel.Panel, msg []string) (err
 	return h.fsHandler.FSSetString(variable, index, value)
 }
 
-func (hh *Controller) processPanels() error {
+func (h *Controller) processPanels() error {
 	for {
-		p, err := hh.panelCtxt.Accept()
+		p, err := h.panelCtxt.Accept()
 		if err != nil {
 			if err == panel.ErrPanelShutdown {
 				return nil
@@ -247,23 +272,24 @@ func (hh *Controller) processPanels() error {
 				}
 				switch strings.ToUpper(msg[0]) {
 				case "SET", "SET_N":
-					if err := hh.processSetIndexAction(pnl, msg); err != nil {
+					if err := h.processSetIndexAction(pnl, msg); err != nil {
 						slog.Error("action failed", "panel", pnl.Name, "action", msg[0], "error", err, "msg", msg)
 					}
 
 				case "INC", "INC_N":
-					if err := hh.processIncIndexAction(pnl, msg); err != nil {
+					if err := h.processIncIndexAction(pnl, msg); err != nil {
 						slog.Error("action failed", "panel", pnl.Name, "action", msg[0], "error", err, "msg", msg)
 					}
 
 				case "SET_S":
-					if err := hh.processSetStringAction(pnl, msg); err != nil {
+					if err := h.processSetStringAction(pnl, msg); err != nil {
 						slog.Error("action failed", "panel", pnl.Name, "action", msg[0], "error", err, "msg", msg)
 					}
 
 				case "PANEL":
 					if len(msg) < 4 {
 						slog.Error("invalid panel request", slog.String("panel", pnl.Name), slog.String("port", pnl.PortName), slog.Any("msg", msg))
+						continue
 					}
 					slog.Info("panel connected", slog.String("id", pnl.Id), slog.String("protocol", pnl.Protocol), slog.String("version", pnl.Version))
 
@@ -273,42 +299,14 @@ func (hh *Controller) processPanels() error {
 						continue
 					}
 
-					switch strings.ToLower(msg[1]) {
-					case fs.NotificationCoreInstruments:
-						hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationCoreInstruments, hh.handleCoreInstrumentsNotification(pnl))
-						defer hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationCoreInstruments, nil) // clear handler on exit
-
-					case fs.NotificationLandingGear:
-						hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationLandingGear, hh.handleLandingGearNotification(pnl))
-						defer hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationLandingGear, nil) // clear handler on exit
-
-					case fs.NotificationEngine:
-						hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationEngine, hh.handleEngineNotification(pnl))
-						defer hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationEngine, nil) // clear handler on exit
-
-					case fs.NotificationAutoPilot:
-						hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationAutoPilot, hh.handleAutopilotNotification(pnl))
-						defer hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationAutoPilot, nil) // clear handler on exit
-
-					case fs.NotificationRadio:
-						hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationRadio, hh.handleRadioNotification(pnl))
-						defer hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationRadio, nil) // clear handler on exit
-
-					case fs.NotificationWeather:
-						hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationWeather, hh.handleWeatherNotification(pnl))
-						defer hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationWeather, nil) // clear handler on exit
-
-					case fs.NotificationNavigation:
-						hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationNavigation, hh.handleNavigationNotification(pnl))
-						defer hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationNavigation, nil) // clear handler on exit
-
-					case fs.NotificationFlightPlan:
-						hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationFlightPlan, hh.handleFlightPlanNotification(pnl))
-						defer hh.fsHandler.RegisterNotification(pnl.Id, fs.NotificationFlightPlan, nil) // clear handler on exit
-
-					default:
-						slog.Error("unknown notification request", slog.String("panel", pnl.Id), slog.String("port", pnl.PortName), slog.String("notification", msg[1]), slog.Any("msg", msg))
+					name := strings.ToLower(msg[1])
+					handlerFn, ok := notificationHandlers[name]
+					if !ok {
+						slog.Error("unknown notification request", slog.String("panel", pnl.Id), slog.String("port", pnl.PortName), slog.String("notification", name), slog.Any("msg", msg))
+						continue
 					}
+					h.fsHandler.RegisterNotification(pnl.Id, name, handlerFn(h, pnl))
+					defer h.fsHandler.RegisterNotification(pnl.Id, name, nil) // clear handler on exit
 
 				case "ERROR":
 					switch {
