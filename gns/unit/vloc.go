@@ -31,6 +31,13 @@ func (u *Unit) SetVLOC(v VLOC) {
 	u.vloc = v
 }
 
+// SetLinkStatus shows the simulator output's Auto result on AUX Setup 2.
+func (u *Unit) SetLinkStatus(s string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.linkStatus = s
+}
+
 // LinkInput is what the simulator output (gns/link) needs from the unit.
 func (u *Unit) LinkInput(headingMag float64) link.Input {
 	u.mu.Lock()

@@ -25,3 +25,10 @@ type GPSDriver interface {
 	// ReleaseGPS hands the GPS back to the simulator.
 	ReleaseGPS() error
 }
+
+// FlightSessioner is implemented by simulator handlers that can tell when a
+// new flight starts: Seq changes on every flight start, Aircraft is the
+// loaded aircraft's title. It is optional: use a type assertion.
+type FlightSessioner interface {
+	FlightSession() (seq uint64, aircraft string)
+}

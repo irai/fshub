@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/irai/fshub/fs"
@@ -71,6 +72,8 @@ type FS2020 struct {
 	gpsOutVarsID     uint32
 	gpsOverrideVarID uint32
 	gpsOverride      bool
+	flightSeq        atomic.Uint64 // incremented on SimStart (fs.FlightSessioner)
+	aircraftTitle    atomic.Value  // string
 }
 
 type msfs2020Radio struct {
@@ -151,6 +154,12 @@ func (h *FS2020) GetRadio() fs.Radio {
 	return h.aircraftRadio
 }
 
+// FlightSession implements fs.FlightSessioner.
+func (h *FS2020) FlightSession() (uint64, string) {
+	title, _ := h.aircraftTitle.Load().(string)
+	return h.flightSeq.Load(), title
+}
+
 func (h *FS2020) GetNavigation() fs.Navigation {
 	return h.navigation
 }
@@ -179,6 +188,7 @@ func (h *FS2020) IsFlying() bool {
 // setAircraft is a utility functino to fix incorrect variables in the simulator.
 func (h *FS2020) setAircraft(aircraft fs.AircraftDefinition) {
 	h.aircraft = aircraft
+	h.aircraftTitle.Store(aircraft.Title)
 	switch {
 	case h.fsVersion == "FS2024":
 		h.aircraft.NewFuelSystem = true
@@ -360,6 +370,7 @@ func (s *FS2020) processEvent(msg simconnect.Message) error {
 	case "SimStart":
 		slog.Debug("Flight started")
 		s.running = true
+		s.flightSeq.Add(1)
 		s.flight.OriginLatitude = 0
 		s.flight.OriginLongitude = 0
 

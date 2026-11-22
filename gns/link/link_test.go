@@ -181,3 +181,88 @@ func TestGPSOverrideAndRelease(t *testing.T) {
 		t.Fatal("mode cycling")
 	}
 }
+
+// autoSim is a simulator for Auto: it either shows the GPS output it is
+// given (accepting) or keeps its own GPS values, and reports flight starts.
+type autoSim struct {
+	*fakeSim
+	accept   bool
+	src      string // HSI source
+	last     fs.GPSOutput
+	override bool
+	seq      uint64
+	aircraft string
+	srcSets  int
+}
+
+func (a *autoSim) SetGPSOutput(o fs.GPSOutput) error {
+	a.last, a.override, a.src = o, true, "GPS"
+	a.outs = append(a.outs, o)
+	return nil
+}
+func (a *autoSim) ReleaseGPS() error               { a.override = false; a.released++; return nil }
+func (a *autoSim) FlightSession() (uint64, string) { return a.seq, a.aircraft }
+func (a *autoSim) GetNavigation() fs.Navigation {
+	n := fs.Navigation{Source: a.src, DesiredTrackMag: 360}
+	if a.accept && a.override {
+		n.DesiredTrackMag = a.last.DesiredTrackMag
+		n.CdiNeedle = int32(-a.last.CrossTrackNM / 2 * 127)
+	}
+	return n
+}
+func (a *autoSim) FSSet(v fs.Variable, index uint32, value float32) error {
+	if v == fs.NavSource && value == 0 {
+		a.src = "VOR1"
+		a.srcSets++
+	}
+	return a.fakeSim.FSSet(v, index, value)
+}
+
+// runAuto steps the coupler every 200 ms for d.
+func runAuto(c *Coupler, tm *time.Time, in Input, d time.Duration) {
+	for end := tm.Add(d); tm.Before(end); *tm = tm.Add(200 * time.Millisecond) {
+		c.Update(in)
+	}
+}
+
+func TestAutoChoosesPerFlight(t *testing.T) {
+	yscn := &navdb.Waypoint{Ident: "YSCN"}
+	sol := nav.Solution{Active: true, ToIdent: "YSCN", ToWaypoint: yscn, DTKMag: 233, SteerMag: 233, TRKMag: 233, GSKt: 100}
+	in := Input{Sol: sol, Valid: true, HeadingMag: 233, Mode: Auto}
+
+	// an aircraft whose avionics ignore the sim GPS variables: GPSS, and
+	// the HSI goes back to NAV1 after the test
+	ign := &autoSim{fakeSim: &fakeSim{}, src: "VOR1", seq: 1, aircraft: "Dakota"}
+	c := New(ign)
+	tm := clock(c)
+	runAuto(c, tm, in, 10*time.Second)
+	if c.Status() != "GPSS: sim GPS ignored" || ign.override || ign.src != "VOR1" || ign.srcSets != 1 {
+		t.Fatalf("ignoring sim: status %q override %v src %s", c.Status(), ign.override, ign.src)
+	}
+	if ign.bug != 233 {
+		t.Fatalf("GPSS bug %v", ign.bug)
+	}
+	if o := ign.outs[0]; o.NextIdent != "TEST" || o.DesiredTrackMag != 323 || o.CrossTrackNM != testXTKNM {
+		t.Fatalf("test output %+v", o)
+	}
+
+	// a new flight in an aircraft that takes the sim GPS: override
+	ign.accept, ign.seq, ign.aircraft = true, 2, "Classic 172"
+	runAuto(c, tm, in, 10*time.Second)
+	if c.Status() != "Sim GPS accepted" || !ign.override || ign.last.NextIdent != "YSCN" {
+		t.Fatalf("accepting sim: status %q override %v last %+v", c.Status(), ign.override, ign.last)
+	}
+
+	// leaving Auto releases the GPS; a sim without GPS input is plain GPSS
+	in.Mode = Off
+	runAuto(c, tm, in, time.Second)
+	if ign.override || c.Status() != "" {
+		t.Fatalf("Off: override %v status %q", ign.override, c.Status())
+	}
+	plain := New(&fakeSim{})
+	clock(plain)
+	plain.Update(Input{Sol: sol, Valid: true, HeadingMag: 233, Mode: Auto})
+	if plain.Status() != "GPSS: no sim GPS input" {
+		t.Fatalf("plain sim: %q", plain.Status())
+	}
+}

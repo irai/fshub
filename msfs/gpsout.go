@@ -107,6 +107,13 @@ func (s *FS2020) ReleaseGPS() error {
 		return nil
 	}
 	s.setupGPSOutput()
+	// MSFS 2024 often keeps reporting GPS OVERRIDDEN after it is cleared,
+	// leaving the last values on the HSI: zero them first (no active
+	// waypoint, centred needle), then clear the override.
+	zero := encodeGPSOutput(fs.GPSOutput{})
+	if err := s.simConnect.SetDataOnSimObject(s.gpsOutVarsID, simconnect.OBJECT_ID_USER, 0, 1, uint32(len(zero)), zero); err != nil {
+		return errors.Join(ErrSimconnect, err)
+	}
 	buf := make([]byte, 8)
 	if err := s.simConnect.SetDataOnSimObject(s.gpsOverrideVarID, simconnect.OBJECT_ID_USER, 0, 1, 8, buf); err != nil {
 		return errors.Join(ErrSimconnect, err)

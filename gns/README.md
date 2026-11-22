@@ -55,7 +55,15 @@ Esc = CLR, d = Direct-To, f = FPL, m = MENU, c = cursor.
 
 AUX > Setup 2 > SIMULATOR OUTPUT:
 
-- **AP COUPLING**: `Off`; `GPSS (HDG bug)` sets the simulator heading bug to
+- **AP COUPLING**: `Auto` (recommended) tests the simulator GPS at the start
+  of each flight and whenever the aircraft changes: after 5 s it writes a
+  test course (heading + 90°, 1 NM right) for 2 s, reads back the sim's GPS
+  DTK and HSI needle, removes the test and restores the HSI source. If the
+  aircraft shows the course it uses `GPS override`, otherwise `GPSS`; the
+  result shows under the setting. Many MSFS 2024 aircraft run their own
+  avionics and ignore the legacy GPS variables (the PA28-236 Dakota takes the
+  cross-track but not the course), so this is decided per aircraft.
+  `Off`; `GPSS (HDG bug)` sets the simulator heading bug to
   the navigator's roll-steering heading (desired track + intercept + drift):
   put the autopilot in HDG mode and it flies the flight plan, in MSFS or
   X-Plane; `GPS override` (MSFS only) writes the navigator's DTK, bearing,
@@ -70,6 +78,7 @@ AUX > Setup 2 > SIMULATOR OUTPUT:
 
 In the demo (`-sim demo`), GPSS makes the demo aircraft fly its heading bug in
 a 10 kt crosswind. Live MSFS 2024 results: gns/checks/2026-11-22-sim-output.md.
+
 ## Scope (first slice)
 
 Implemented:

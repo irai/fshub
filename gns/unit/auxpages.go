@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/irai/fshub/gns/airspace"
@@ -652,4 +653,8 @@ func (p *setup2Page) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	}
 	c.Text(x, y, "HSI COURSE", gfx.Cyan, 1)
 	field(c, x+130, y, hsi, sel(4))
+	if u.setup.simOut == link.Auto && u.linkStatus != "" {
+		y += gfx.CharH + 3
+		c.Text(x, y, strings.ToUpper(u.linkStatus), gfx.Green, gfx.Small)
+	}
 }

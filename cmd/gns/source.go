@@ -95,8 +95,9 @@ type simSource struct {
 	magVar  float64
 	mvAt    time.Time
 
-	coupler *link.Coupler
-	lastErr time.Time
+	coupler    *link.Coupler
+	lastErr    time.Time
+	lastStatus string
 }
 
 func newSim(h fs.FlightSimulatorInterface, u *unit.Unit, db *navdb.DB) *simSource {
@@ -194,7 +195,15 @@ func vlocFrom(n fs.Navigation) unit.VLOC {
 // Couple runs the simulator output for the latest unit state.
 func (s *simSource) Couple() {
 	in := s.u.LinkInput(s.h.GetCoreInstruments().HeadingIndicator)
-	if err := s.coupler.Update(in); err != nil && time.Since(s.lastErr) > 10*time.Second {
+	err := s.coupler.Update(in)
+	if st := s.coupler.Status(); st != s.lastStatus {
+		s.lastStatus = st
+		s.u.SetLinkStatus(st)
+		if st != "" {
+			slog.Info("gns: simulator output", "auto", st)
+		}
+	}
+	if err != nil && time.Since(s.lastErr) > 10*time.Second {
 		s.lastErr = time.Now()
 		slog.Error("gns: simulator output", "mode", in.Mode, "error", err)
 	}
@@ -304,6 +313,7 @@ func (d *demoSource) Couple() {
 	hdgMag := geo.Norm360(d.hdg - d.magVar)
 	d.mu.Unlock()
 	d.coupler.Update(d.u.LinkInput(hdgMag))
+	d.u.SetLinkStatus(d.coupler.Status())
 }
 
 func (d *demoSource) Release() {}
@@ -323,10 +333,10 @@ func (d *demoSource) State() (nav.State, bool) {
 		bug, bugSet := d.ap.bug, d.ap.set
 		d.ap.mu.Unlock()
 		switch {
-		case in.Mode == link.GPSS && bugSet:
+		case (in.Mode == link.GPSS || in.Mode == link.Auto) && bugSet:
 			// autopilot in HDG mode flying the bug the coupler sets
 			want, steer = geo.Norm360(bug+d.magVar), true
-		case in.Mode != link.GPSS && sol.Active && sol.ToFrom == "TO":
+		case in.Mode != link.GPSS && in.Mode != link.Auto && sol.Active && sol.ToFrom == "TO":
 			// built-in "NAV mode": steer the track, correcting for drift
 			corr := math.Max(-30, math.Min(30, -sol.SteerXTKNM*30))
 			want, steer = geo.Norm360(sol.SteerMag+d.magVar+corr+geo.Norm180(d.hdg-d.trk)), true

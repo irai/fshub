@@ -156,9 +156,10 @@ type Unit struct {
 
 	startup int // power-up page being shown (startupDone when running)
 
-	declutter int         // Map page declutter level 0..3
-	mapSet    mapSettings // Map Setup: orientation, auto zoom, symbol ranges (map.go)
-	vloc      VLOC        // simulator NAV1 receiver (vloc.go)
+	declutter  int         // Map page declutter level 0..3
+	mapSet     mapSettings // Map Setup: orientation, auto zoom, symbol ranges (map.go)
+	vloc       VLOC        // simulator NAV1 receiver (vloc.go)
+	linkStatus string      // simulator output Auto result (AUX Setup 2)
 
 	// OnSource, if set, is called (without the lock held) when the CDI key
 	// changes the navigation source, so the simulator HSI can follow.
