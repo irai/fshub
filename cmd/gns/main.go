@@ -4,6 +4,7 @@
 //	go run ./cmd/gns -data D:\ourairports # real open data
 //	go run ./cmd/gns -sim msfs            # follow MSFS (or xplane / auto)
 //	go run ./cmd/gns -data D:\ourairports -cifp D:\FAACIFP18  # + US procedures
+//	go run ./cmd/gns -terrain D:\srtm     # SRTM .hgt tiles for the TERRAIN page
 //
 // Then open http://localhost:8530.
 package main
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/gns/terrain"
 	"github.com/irai/fshub/gns/unit"
 )
 
@@ -26,6 +28,7 @@ func main() {
 	addr := flag.String("addr", "localhost:8530", "HTTP listen address")
 	plansPath := flag.String("plans", "", "file for stored flight plans (default: <user config dir>/fshub/gns-flightplans.json)")
 	cifpPath := flag.String("cifp", "", "FAA CIFP file (FAACIFP18, ARINC 424) for approaches, SIDs and STARs; US only")
+	terrainDir := flag.String("terrain", "", "folder with SRTM .hgt terrain tiles (N34E150.hgt ...) for the TERRAIN page and ESA/MSA; empty shows Ter N/A")
 	flag.Parse()
 
 	db := navdb.Demo()
@@ -54,6 +57,15 @@ func main() {
 			os.Exit(1)
 		}
 		slog.Info("gns: procedures loaded", "airports", u.Procs.Len(), "took", time.Since(start).Round(time.Millisecond))
+	}
+	if *terrainDir != "" {
+		tdb, err := terrain.Open(*terrainDir)
+		if err != nil {
+			slog.Error("gns: terrain data", "error", err)
+			os.Exit(1)
+		}
+		u.SetTerrain(tdb)
+		slog.Info("gns: terrain tiles found", "tiles", tdb.Tiles())
 	}
 	if *plansPath == "" {
 		if dir, err := os.UserConfigDir(); err == nil {

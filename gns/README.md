@@ -13,7 +13,8 @@ Sources allowed:
   presses and what the screen does in response.
 - Public navigation maths (great-circle formulas) and **open data**
   (OurAirports, user-supplied X-Plane `earth_fix.dat` / `earth_nav.dat`, the
-  FAA's public-domain CIFP for procedures).
+  FAA's public-domain CIFP for procedures, user-supplied SRTM `.hgt` terrain
+  tiles).
 
 Never used:
 
@@ -29,6 +30,7 @@ Never used:
 | `gns/geo`      | Great-circle maths: distance, bearing, cross/along track, projection. |
 | `gns/navdb`    | Waypoint database (airports, VOR, NDB, intersections, user wpts) with ident lookup, Spell'N'Find, nearest search; loaders for OurAirports CSV, X-Plane fix files and FAA CIFP procedures (`procedures.go`). |
 | `gns/nav`      | Navigation engine: Direct-To, flight plans, leg sequencing, OBS/SUSP, CDI scaling (ENR/TERM/approach), procedures and their leg types (`procedure.go`), computed data (DTK, BRG, DIS, ETE, ETA, XTK, TKE...). |
+| `gns/terrain`  | Terrain elevation from user-supplied SRTM `.hgt` tiles: interpolated lookup, a coarse max-per-30" grid for drawing, highest terrain within a radius / along a route, Grid-MORA-style safe altitude. |
 | `gns/gfx`      | Minimal raster canvas (lines, circles, bitmap text) used to draw the screen. |
 | `gns/unit`     | The device: keys and knobs, page groups (NAV/WPT/AUX/NRST), FPL and Direct-To pages, COM/VLOC tuning, cursor data entry, messages, and `Draw()` for the 320x234 530W screen. |
 | `cmd/gns`      | Runs a unit in a browser (bezel buttons + live screen), fed by a demo flight, MSFS or X-Plane. |
@@ -40,6 +42,7 @@ go run ./cmd/gns                          # demo flight near Sydney, built-in de
 go run ./cmd/gns -data D:\navdata         # OurAirports CSVs (+ optional earth_fix.dat)
 go run ./cmd/gns -sim msfs -data D:\navdata
 go run ./cmd/gns -data D:\navdata -cifp D:\navdata\FAACIFP18   # + US procedures
+go run ./cmd/gns -terrain D:\srtm         # SRTM tiles: TERRAIN page, ESA, MSA
 ```
 
 Open http://localhost:8530. Keyboard: arrows turn the right knobs, Enter = ENT,
@@ -50,7 +53,17 @@ Esc = CLR, d = Direct-To, f = FPL, m = MENU, c = cursor.
 Implemented:
 - Power-up: database page and instrument panel self-test (ENT, ENT), then Map.
 - NAV: Default NAV (5 configurable fields, boxed CDI), Map (north/track up,
-  CLR declutter, fly-by turn arcs), NAVCOM.
+  CLR declutter, fly-by turn arcs), NAVCOM, TERRAIN (track up, 360°/120°
+  views, 1–100 NM on RNG, red within 100 ft below / yellow 100–1000 ft below
+  the GPS altitude, "ftG" altitude, aviation data on CLR, MENU Inhibit/Enable
+  Terrain, "TERRAIN NOT AVAILABLE").
+- Terrain annunciator (left column): Ter N/A (no data, no fix or outside the
+  tiles), Ter INHB, TERRAIN (yellow caution / red warning) from a simplified
+  forward look-ahead: terrain within the phase clearance (ENR 700 ft, TERM
+  350 ft) in the next 60 s, or within 100 ft below in the next 30 s.
+- ESA (highest terrain within 10 NM of the route ahead) and MSA (within 10 NM
+  of present position) data items, cleared by 1000 ft (2000 ft above 5000 ft)
+  and rounded up to 100 ft, from the terrain tiles rather than Grid MORAs.
 - WPT: airport info/runways/frequencies, intersection, NDB, VOR.
 - NRST: airports (two-line rows, Setup 2 criteria), intersections, NDBs, VORs.
 - AUX: Flight Planning (fuel, trip, density alt / TAS / winds), Utility
@@ -81,10 +94,12 @@ Implemented:
 
 Not yet: holding pattern and procedure turn steering (only the inbound
 course is guided) and the hold timer, procedure headers on the FPL page,
-DPRT/L-VNAV annunciations, ILS auto-switch to VLOC, terrain and obstacles,
-airspace and nearest airspace/center/FSS, base map, ESA/MSA, the 430W screen
-layout, and the trainer's panel styling and fonts. Value entry on AUX/VNAV uses
-knob increments rather than digit-by-digit entry.
+DPRT/L-VNAV annunciations, ILS auto-switch to VLOC, obstacles (FAA Digital
+Obstacle File), terrain pop-up alerts, PDA and the potential-impact-point
+symbol, Ter Test / TER FAIL annunciations, Copernicus GeoTIFF tiles, airspace
+and nearest airspace/center/FSS, base map, the 430W screen layout, and the
+trainer's panel styling and fonts. Value entry on AUX/VNAV uses knob
+increments rather than digit-by-digit entry.
 
 ## Data
 
@@ -99,6 +114,13 @@ cycle from the FAA's "Digital Products / CIFP" page, unzip it and pass the
 `FAACIFP18` file with `-cifp`. Nothing is shipped with this code; the tests
 use a hand-written excerpt for a fictional airport
 (`gns/navdb/testdata/kxmp.cifp`).
+
+Point `-terrain <dir>` at a folder (searched recursively) of SRTM `.hgt`
+tiles named after their south-west corner, e.g. `S34E151.hgt`: 1201x1201
+(3") or 3601x3601 (1") big-endian int16 metres, unzipped. Sources include
+NASA/USGS SRTM via EarthExplorer and the void-filled sets at
+viewfinderpanoramas.org. Missing tiles (open sea) show Ter N/A. Nothing is
+shipped; terrain from the trainer install is never read.
 
 ## Checks
 
