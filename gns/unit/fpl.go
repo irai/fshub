@@ -287,6 +287,9 @@ func (p *fplPage) menu(u *Unit) []menuItem {
 	items := []menuItem{
 		{label: "Activate Leg?", disabled: !u.cursor || i < 1 || i >= len(w), fn: func() { activateLeg(u, i) }},
 		{label: "Crossfill?", disabled: true},
+	}
+	items = append(items, u.efbMenuItems()...)
+	items = append(items, []menuItem{
 		{label: "Copy Flight Plan?", disabled: len(w) == 0, fn: func() {
 			n := u.freeSlot()
 			if n == 0 {
@@ -305,7 +308,7 @@ func (p *fplPage) menu(u *Unit) []menuItem {
 				u.cursor = false
 			})
 		}},
-	}
+	}...)
 	kinds := []navdb.ProcKind{navdb.Approach, navdb.Arrival, navdb.Departure}
 	for _, k := range kinds {
 		k := k

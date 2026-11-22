@@ -178,6 +178,7 @@ type Unit struct {
 	airNotified map[*airspace.Airspace]airspace.Status // last condition a message was given for
 
 	ils ilsState // ILS CDI capture (ilscdi.go)
+	efb efbState // EFB flight plan sync (efb.go)
 }
 
 // New creates a unit using db for its waypoint data.

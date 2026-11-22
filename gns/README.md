@@ -81,6 +81,34 @@ AUX > Setup 2 > SIMULATOR OUTPUT:
   receiver (deviation, TO/FROM, ident, radial, DME), and the simulator HSI is
   switched to NAV1.
 
+### EFB flight plan sync (MSFS 2024)
+
+Needs the `fshub-bridge` Community package (`msfs/bridge/wasm`, see its
+README). Once the bridge connects, the FPL page MENU gains "Activate EFB FPL?"
+and "Send FPL to EFB?". These are our additions: the real 530W has no EFB
+link.
+
+- **EFB → GNS:** pressing "Send Route To Avionics" on the EFB opens an EFB
+  FLIGHT PLAN window ("Activate flight plan?"). If another menu is open, the
+  "EFB flight plan received" message is queued and FPL MENU > "Activate EFB
+  FPL?" opens the window instead. Airports and fixes come from `-data` (the
+  nearest of duplicate idents along the route). The SID, STAR and approach
+  (with its runway and transitions) come from the procedure source and load
+  as the PROC key would. Lat/lon EFB points become user waypoints. Fixes that
+  can't be found are skipped, with a message for each. Airways are not
+  expanded: the plan goes direct to the airway exit fix, and a message says
+  so. The EFB's current route is also offered when the bridge connects, but
+  only while the GNS has no flight plan. A route equal to the active plan is
+  ignored.
+- **GNS → EFB:** pressing "Sync Route From Avionics" on the EFB opens an EFB
+  REQUEST window ("Send active flight plan to the EFB?"); FPL MENU > "Send FPL
+  to EFB?" does the same for 55 s. The EFB expects one answer and the
+  aircraft's own avionics may answer too, so the GNS answers only when the
+  pilot says Yes. Airports go as airports and procedures by name. Other
+  waypoints go as lat/lon points named after the waypoint, because the open
+  data has no ICAO region codes to make VOR, NDB and intersection idents
+  unique.
+
 In the demo (`-sim demo`), GPSS makes the demo aircraft fly its heading bug in
 a 10 kt crosswind. Live MSFS 2024 results: gns/checks/2026-11-22-sim-output.md.
 
