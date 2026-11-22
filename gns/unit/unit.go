@@ -384,6 +384,10 @@ func (u *Unit) press(k Key) {
 
 	switch k {
 	case KeyDirect:
+		if d, ok := u.overlay.(*directPage); ok {
+			d.again(u)
+			return
+		}
 		u.setOverlay(newDirectPage(u))
 		return
 	case KeyFPL:
@@ -442,7 +446,7 @@ func (u *Unit) turn(k Knob, n int) {
 		return
 	}
 	if u.menu != nil {
-		u.menu.sel = clamp(u.menu.sel+n, 0, len(u.menu.items)-1)
+		u.menu.move(n)
 		return
 	}
 	if u.cursor {
@@ -482,25 +486,76 @@ func clamp(v, lo, hi int) int {
 
 // ---- menus ----
 
+// pageMenu is the title of every page options window on the trainer.
+const pageMenu = "PAGE MENU"
+
 type menuItem struct {
-	label string
-	fn    func()
+	label    string
+	fn       func()
+	disabled bool // shown greyed and skipped by the cursor (trainer)
 }
 
 type menu struct {
 	title string
 	items []menuItem
 	sel   int
+	top   int // first visible item of a scrolling menu
+
+	// confirmation window (trainer: REMOVE WAYPOINT, DELETE FLIGHT PLAN,
+	// ACTIVATE LEG): body text above the items, which sit on one line
+	// ("Yes? or No?", or a lone "Activate?" at the right)
+	confirm bool
+	body    []string
+	leg     [2]string // ACTIVATE LEG: from -> to, drawn with a magenta arrow
 }
 
 func (u *Unit) openMenu(title string, items ...menuItem) {
-	u.menu = &menu{title: title, items: items}
+	m := &menu{title: title, items: items}
+	m.sel = -1
+	m.move(1) // the cursor starts on the first available item
+	if m.sel < 0 {
+		m.sel = 0
+	}
+	u.menu = m
+}
+
+// move steps the cursor n items, skipping unavailable ones.
+func (m *menu) move(n int) {
+	step := 1
+	if n < 0 {
+		step, n = -1, -n
+	}
+	for ; n > 0; n-- {
+		for i := m.sel + step; i >= 0 && i < len(m.items); i += step {
+			if !m.items[i].disabled {
+				m.sel = i
+				break
+			}
+		}
+	}
+}
+
+// openConfirm shows a trainer confirmation window: title, body lines and
+// "Yes? or No?" with Yes highlighted.
+func (u *Unit) openConfirm(title string, body []string, yes func()) {
+	u.openMenu(title, menuItem{label: "Yes?", fn: yes}, menuItem{label: "No?"})
+	u.menu.confirm, u.menu.body = true, body
+}
+
+// openActivateLeg shows the ACTIVATE LEG window ("Fly Leg", from -> to,
+// "Activate?"), used by the FPL menu and by pressing direct-to twice.
+func (u *Unit) openActivateLeg(from, to string, activate func()) {
+	u.openMenu("ACTIVATE LEG", menuItem{label: "Activate?", fn: activate})
+	u.menu.confirm, u.menu.body, u.menu.leg = true, []string{"Fly Leg"}, [2]string{from, to}
 }
 
 func (u *Unit) menuKey(k Key) {
 	switch k {
 	case KeyENT:
 		m := u.menu
+		if m.sel < len(m.items) && m.items[m.sel].disabled {
+			return
+		}
 		u.menu = nil
 		if m.sel < len(m.items) && m.items[m.sel].fn != nil {
 			m.items[m.sel].fn()

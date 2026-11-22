@@ -180,6 +180,10 @@ func (u *Unit) drawBar(c *gfx.Canvas) {
 // items, the selected item white-filled with blue text (trainer).
 func (u *Unit) drawMenu(c *gfx.Canvas, r image.Rectangle) {
 	m := u.menu
+	if m.confirm {
+		drawConfirm(c, r, m)
+		return
+	}
 	w := gfx.TextW(m.title, gfx.Normal)
 	for _, it := range m.items {
 		if tw := gfx.TextW(it.label, gfx.Normal); tw > w {
@@ -187,7 +191,24 @@ func (u *Unit) drawMenu(c *gfx.Canvas, r image.Rectangle) {
 		}
 	}
 	w += 20
-	h := (len(m.items)+1)*(gfx.CharH+3) + 10
+	lh := gfx.CharH + 3
+	// long menus scroll (trainer: the FPL PAGE MENU shows 11 of its 15
+	// options with a scroll bar)
+	vis := len(m.items)
+	if max := (r.Dy()-14)/lh - 1; vis > max {
+		vis = max
+	}
+	if m.sel < m.top {
+		m.top = m.sel
+	}
+	if m.sel >= m.top+vis {
+		m.top = m.sel - vis + 1
+	}
+	scroll := vis < len(m.items)
+	if scroll {
+		w += 8
+	}
+	h := (vis+1)*lh + 10
 	if w > r.Dx()-4 {
 		w = r.Dx() - 4
 	}
@@ -198,12 +219,95 @@ func (u *Unit) drawMenu(c *gfx.Canvas, r image.Rectangle) {
 	c.Rect(box.Inset(2), gfx.Cyan)
 	c.TextC(box.Min.X+w/2, box.Min.Y+5, m.title, gfx.Cyan, gfx.Normal)
 	c.HLine(box.Min.X+4, box.Max.X-5, box.Min.Y+5+gfx.CharH+1, gfx.Cyan)
-	for i, it := range m.items {
-		y := box.Min.Y + 7 + (i+1)*(gfx.CharH+3)
-		if i == m.sel {
+	if scroll {
+		top, bot := box.Min.Y+lh+8, box.Max.Y-6
+		x := box.Max.X - 8
+		c.VLine(x, top, bot, gfx.Cyan)
+		span := bot - top
+		y0 := top + span*m.top/len(m.items)
+		y1 := top + span*(m.top+vis)/len(m.items)
+		c.Fill(image.Rect(x-1, y0, x+2, y1), gfx.Cyan)
+	}
+	for i := m.top; i < m.top+vis; i++ {
+		it := m.items[i]
+		y := box.Min.Y + 7 + (i-m.top+1)*lh
+		switch {
+		case it.disabled:
+			c.Text(box.Min.X+10, y, it.label, gfx.DimCyan, gfx.Normal)
+		case i == m.sel:
 			c.TextOn(box.Min.X+10, y, it.label, gfx.Blue, gfx.White, gfx.Normal)
-		} else {
+		default:
 			c.Text(box.Min.X+10, y, it.label, gfx.White, gfx.Normal)
 		}
 	}
+}
+
+// drawConfirm draws a trainer confirmation window: cyan title, a black
+// cyan-outlined body (text, or "from -> to" for ACTIVATE LEG), then the
+// choices on one line ("Yes? or No?") or "Activate?" at the right.
+func drawConfirm(c *gfx.Canvas, r image.Rectangle, m *menu) {
+	lh := gfx.CharH + 3
+	w := gfx.TextW(m.title, gfx.Normal)
+	for _, s := range m.body {
+		if tw := gfx.TextW(s, gfx.Normal); tw > w {
+			w = tw
+		}
+	}
+	if m.leg[1] != "" {
+		w = max(w, gfx.TextW(m.leg[0]+"     "+m.leg[1], gfx.Large))
+	}
+	w += 24
+	if w > r.Dx()-8 {
+		w = r.Dx() - 8
+	}
+	bodyH := len(m.body) * lh
+	if m.leg[1] != "" {
+		bodyH += gfx.LineH(gfx.Large) + 2
+	}
+	h := lh + bodyH + 8 + lh + 6
+	min := image.Pt(r.Min.X+(r.Dx()-w)/2, r.Min.Y+(r.Dy()-h)/2)
+	box := image.Rectangle{Min: min, Max: min.Add(image.Pt(w, h))}
+	c.Fill(box, gfx.Blue)
+	c.Rect(box, gfx.Cyan)
+	cx := box.Min.X + w/2
+	y := box.Min.Y + 2
+	c.TextC(cx, y, m.title, gfx.White, gfx.Normal)
+	y += lh
+	inner := image.Rect(box.Min.X+4, y, box.Max.X-4, y+bodyH+4)
+	c.Fill(inner, gfx.Black)
+	c.Rect(inner, gfx.Cyan)
+	y += 2
+	for _, s := range m.body {
+		c.TextC(cx, y, s, gfx.Green, gfx.Normal)
+		y += lh
+	}
+	if m.leg[1] != "" {
+		lg := gfx.LineH(gfx.Large)
+		c.Text(inner.Min.X+4, y, m.leg[0], gfx.Green, gfx.Large)
+		c.TextR(inner.Max.X-4, y, m.leg[1], gfx.Green, gfx.Large)
+		ay := y + lg/2
+		c.HLine(cx-12, cx+10, ay, gfx.Magenta)
+		c.Line(cx+6, ay-4, cx+10, ay, gfx.Magenta)
+		c.Line(cx+6, ay+4, cx+10, ay, gfx.Magenta)
+		y += lg + 2
+	}
+	y = inner.Max.Y + 3
+	item := func(x, i int) int {
+		s := m.items[i].label
+		if i == m.sel {
+			c.TextOn(x, y, s, gfx.Blue, gfx.White, gfx.Normal)
+		} else {
+			c.Text(x, y, s, gfx.White, gfx.Normal)
+		}
+		return x + gfx.TextW(s, gfx.Normal)
+	}
+	if len(m.items) == 1 {
+		item(box.Max.X-6-gfx.TextW(m.items[0].label, gfx.Normal), 0)
+		return
+	}
+	or := "  or  "
+	total := gfx.TextW(m.items[0].label+or+m.items[1].label, gfx.Normal)
+	x := item(cx-total/2, 0)
+	c.Text(x, y, or, gfx.White, gfx.Normal)
+	item(x+gfx.TextW(or, gfx.Normal), 1)
 }

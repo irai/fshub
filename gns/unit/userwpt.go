@@ -210,7 +210,7 @@ func (p *userPage) key(u *Unit, k Key) bool {
 					u.openMenu("Delete "+w.Ident+"?", confirmItems(func() { u.deleteUserWpt(w) })...)
 				}})
 			}
-			u.openMenu("USER WAYPOINT MENU", items...)
+			u.openMenu(pageMenu, items...)
 			return true
 		}
 		return p.h.key(u, k)

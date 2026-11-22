@@ -194,7 +194,7 @@ func (p *vnavPage) key(u *Unit, k Key) bool {
 		if u.vnav.messages {
 			label = "VNAV Messages Off?"
 		}
-		u.openMenu("VNAV MENU",
+		u.openMenu(pageMenu,
 			menuItem{label: label, fn: func() { u.vnav.messages = !u.vnav.messages }},
 			menuItem{label: "Restore Defaults?", fn: func() { u.vnav = defaultVNAV() }},
 		)

@@ -251,7 +251,7 @@ func (p *mapPage) key(u *Unit, k Key) bool {
 			items = append(items, menuItem{label: "Change Fields?", fn: func() { p.changing, p.sel = true, 0; u.cursor = true }})
 		}
 		items = append(items, menuItem{label: "Restore Defaults?", fn: func() { p.fields = defaultMapFields }})
-		u.openMenu("PAGE MENU", items...)
+		u.openMenu(pageMenu, items...)
 		return true
 	}
 	return false
@@ -409,7 +409,7 @@ func (p *mapSetupPage) key(u *Unit, k Key) bool {
 		u.closeOverlay()
 		return true
 	case KeyMENU:
-		u.openMenu("MAP SETUP MENU", menuItem{label: "Restore Defaults?", fn: func() { u.mapSet = defaultMapSettings() }})
+		u.openMenu(pageMenu, menuItem{label: "Restore Defaults?", fn: func() { u.mapSet = defaultMapSettings() }})
 		return true
 	}
 	return false

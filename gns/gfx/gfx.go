@@ -31,6 +31,8 @@ var (
 	Water   = color.RGBA{0, 0, 255, 255}
 	Brown   = color.RGBA{160, 96, 32, 255}
 	Red     = color.RGBA{255, 0, 0, 255}
+	// DimCyan: unavailable menu items (trainer: greyed, not hidden)
+	DimCyan = color.RGBA{48, 150, 190, 255}
 )
 
 // MaxScale bounds the rendering scale.

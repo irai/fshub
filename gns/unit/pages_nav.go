@@ -140,7 +140,7 @@ func (p *defaultNavPage) key(u *Unit, k Key) bool {
 		if on, _ := u.Nav.OBS(); on {
 			items = append([]menuItem{{label: "Set OBS Course?", fn: func() { u.setOverlay(&obsPage{}) }}}, items...)
 		}
-		u.openMenu("DEFAULT NAV PAGE MENU", items...)
+		u.openMenu(pageMenu, items...)
 		return true
 	case KeyENT, KeyRightPush:
 		if p.changing {

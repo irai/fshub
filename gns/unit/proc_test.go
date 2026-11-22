@@ -90,8 +90,9 @@ func TestProcPage(t *testing.T) {
 	}
 	save("proc_load")
 	u.Press(KeyENT) // Load?
-	if u.overlay != nil {
-		t.Errorf("PROC page still shown after Load?")
+	// trainer: the FPL page appears after Load?
+	if _, ok := u.overlay.(*fplGroup); !ok {
+		t.Errorf("after Load? overlay %T, want the FPL page", u.overlay)
 	}
 	if got := u.planIdents(); got != "KXMP WESTT INTMD FAFIX RW36 3000ft MISSD MISSD" {
 		t.Fatalf("plan after Load %q", got)

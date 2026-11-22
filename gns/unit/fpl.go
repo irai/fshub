@@ -3,6 +3,7 @@ package unit
 import (
 	"fmt"
 	"image"
+	"strings"
 
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
@@ -105,10 +106,15 @@ func (p *fplPage) remove(u *Unit, i int) {
 	u.Nav.RemoveWaypoint(i)
 }
 
-// cursorOn puts the cursor on the first empty row, as the trainer does.
+// cursorOn places the cursor as the trainer does: on the first waypoint of a
+// plan with two or more, else on the first empty row.
 func (p *fplPage) cursorOn(u *Unit) bool {
 	p.ed = identEdit{}
-	p.sel = len(p.wpts(u))
+	if n := len(p.wpts(u)); n >= 2 {
+		p.sel = 0
+	} else {
+		p.sel = n
+	}
 	return true
 }
 
@@ -167,72 +173,92 @@ func (p *fplPage) key(u *Unit, k Key) bool {
 		w := p.wpts(u)
 		if u.cursor && p.sel < len(w) {
 			i := p.sel
-			u.openMenu("Remove "+w[i].Ident+"?", confirmItems(func() { p.remove(u, i) })...)
+			u.openConfirm("REMOVE WAYPOINT", []string{w[i].Ident}, func() { p.remove(u, i) })
 			return true
 		}
 		return false
 	case KeyMENU:
-		u.openMenu(p.menuTitle(), p.menu(u)...)
+		u.openMenu(pageMenu, p.menu(u)...)
 		return true
 	}
 	return false
 }
 
-func (p *fplPage) menuTitle() string {
-	if p.stored != nil {
-		return fmt.Sprintf("FLIGHT PLAN %02d MENU", p.num)
-	}
-	return "ACTIVE FLIGHT PLAN MENU"
+// activateLeg asks "Fly Leg FROM -> TO" for plan waypoint i and, on
+// Activate, makes that leg active and returns to the page under the FPL
+// page (trainer).
+func activateLeg(u *Unit, i int) {
+	w := u.Nav.Plan().Waypoints
+	u.openActivateLeg(w[i-1].Ident, w[i].Ident, func() {
+		u.Nav.ActivateLeg(i)
+		u.sol = u.Nav.Update(u.state)
+		u.closeOverlay()
+	})
 }
 
+// menu is the trainer's Active Flight Plan PAGE MENU: the full list in its
+// order, with options that do not apply (or that this unit does not model)
+// greyed rather than hidden.
 func (p *fplPage) menu(u *Unit) []menuItem {
-	var items []menuItem
 	w := p.wpts(u)
-	if p.stored == nil {
-		if u.cursor && p.sel >= 1 && p.sel < len(w) {
-			i := p.sel
-			items = append(items, menuItem{label: "Activate Leg?", fn: func() { u.Nav.ActivateLeg(i) }})
-		}
-		if len(w) >= 2 {
-			items = append(items, menuItem{label: "Invert Flight Plan?", fn: func() { u.Nav.InvertPlan() }})
-			items = append(items, menuItem{label: "Store Flight Plan?", fn: func() {
-				if n := u.storePlan(u.Nav.Plan().WithoutProcedures()); n > 0 {
-					u.msgs = append(u.msgs, fmt.Sprintf("Stored as flight plan %02d", n))
-				} else {
-					u.msgs = append(u.msgs, "Flight plan catalog full")
-				}
-			}})
-		}
-		// Procedures (pilot guide section 4: Select/Remove Approach, Arrival,
-		// Departure).
-		for _, k := range []navdb.ProcKind{navdb.Approach, navdb.Arrival, navdb.Departure} {
-			k := k
-			items = append(items, menuItem{label: "Select " + k.String() + "?", fn: func() {
-				u.setOverlay(newProcPage(u, k, true))
-			}})
-		}
-		fp := u.Nav.Plan()
-		for _, k := range []navdb.ProcKind{navdb.Approach, navdb.Arrival, navdb.Departure} {
-			k := k
-			if ref := fp.Procedure(k); ref != nil {
-				items = append(items, menuItem{label: "Remove " + k.String() + "?", fn: func() {
-					u.openMenu("Remove "+ref.Name()+"?", confirmItems(func() { u.Nav.RemoveProcedure(k) })...)
-				}})
-			}
-		}
-		if len(w) > 0 {
-			items = append(items, menuItem{label: "Delete Flight Plan?", fn: func() {
-				u.openMenu("Delete flight plan?", confirmItems(func() { u.Nav.DeletePlan(); p.sel = 0 })...)
-			}})
-		}
-		return items
-	}
-	if len(w) >= 2 {
-		items = append(items, menuItem{label: "Activate Flight Plan?", fn: func() {
+	if p.stored != nil {
+		return []menuItem{{label: "Activate Flight Plan?", disabled: len(w) < 2, fn: func() {
 			u.Nav.ActivatePlan(p.stored.Clone())
+		}}}
+	}
+	fp := u.Nav.Plan()
+	i := p.sel
+	items := []menuItem{
+		{label: "Activate Leg?", disabled: !u.cursor || i < 1 || i >= len(w), fn: func() { activateLeg(u, i) }},
+		{label: "Crossfill?", disabled: true},
+		{label: "Copy Flight Plan?", disabled: len(w) == 0, fn: func() {
+			n := u.freeSlot()
+			if n == 0 {
+				u.msgs = append(u.msgs, "Flight plan catalog full")
+				return
+			}
+			u.openConfirm("COPY FLIGHT PLAN", []string{fmt.Sprintf("Copy to flight plan %02d", n)}, func() {
+				u.storePlan(fp.WithoutProcedures())
+			})
+		}},
+		{label: "Invert Flight Plan?", disabled: len(w) == 0, fn: func() { u.Nav.InvertPlan() }},
+		{label: "Delete Flight Plan?", disabled: len(w) == 0, fn: func() {
+			u.openConfirm("DELETE FLIGHT PLAN", []string{"Delete all waypoints in", "flight plan."}, func() {
+				u.Nav.DeletePlan()
+				p.sel = 0
+				u.cursor = false
+			})
+		}},
+	}
+	kinds := []navdb.ProcKind{navdb.Approach, navdb.Arrival, navdb.Departure}
+	for _, k := range kinds {
+		k := k
+		items = append(items, menuItem{label: "Select " + k.String() + "?", fn: func() {
+			u.setOverlay(newProcPage(u, k, true))
 		}})
 	}
+	for _, k := range kinds {
+		k := k
+		ref := fp.Procedure(k)
+		items = append(items, menuItem{label: "Remove " + k.String() + "?", disabled: ref == nil, fn: func() {
+			u.openConfirm("REMOVE "+strings.ToUpper(k.String()), []string{ref.Name()}, func() { u.Nav.RemoveProcedure(k) })
+		}})
+	}
+	// not modelled yet (gns/checks/2026-11-22-fpl-fidelity.md)
+	for _, s := range []string{"Closest Point of FPL?", "Parallel Track?", "Change Fields?", "Restore Defaults?"} {
+		items = append(items, menuItem{label: s, disabled: true})
+	}
 	return items
+}
+
+// freeSlot is the first empty catalog number (1..19), or 0.
+func (u *Unit) freeSlot() int {
+	for i := range u.catalog {
+		if u.catalog[i] == nil {
+			return i + 1
+		}
+	}
+	return 0
 }
 
 func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
@@ -248,14 +274,14 @@ func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	y += gfx.CharH + 1
 	c.Rect(image.Rect(x-2, y-1, x+gfx.TextW("00", 1)+3, y+gfx.CharH+1), gfx.Cyan)
 	c.Text(x, y, fmt.Sprintf("%02d", num), gfx.Green, 1)
-	name := "_____ / _____"
-	if fp != nil && len(fp.Waypoints) > 0 {
-		name = fp.Name()
+	// the header shows the plan comment, except during a direct-to a
+	// waypoint that is not in the plan ("D> YHOX", trainer)
+	offPlan := p.stored == nil && u.Nav.DirectTarget() != nil && u.Nav.ActiveIndex() < 0
+	if offPlan {
+		c.Text(x+30, y, "D> "+u.Nav.DirectTarget().Ident, gfx.Magenta, 1)
+	} else {
+		c.Text(x+30, y, planName(fp), gfx.Green, 1)
 	}
-	if s := u.sol; p.stored == nil && s.DirectTo {
-		name = "D> " + s.ToIdent
-	}
-	c.Text(x+30, y, name, gfx.Green, 1)
 	y += gfx.CharH + 3
 	colDTK, colDIS := x+100, r.Max.X-4
 	c.Text(x+14, y, "WAYPOINT", gfx.Cyan, 1)
@@ -268,31 +294,60 @@ func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	w := p.wpts(u)
 	rowH := gfx.CharH + 3
 	rows := (r.Max.Y - y) / rowH
-	total := len(w) + 1
-	if p.sel < p.top {
-		p.top = p.sel
+	list := fplRows(fp, len(w))
+	selRow := 0
+	for ri, row := range list {
+		if row.wi == p.sel {
+			selRow = ri
+		}
 	}
-	if p.sel >= p.top+rows {
-		p.top = p.sel - rows + 1
+	if selRow < p.top {
+		p.top = selRow
+	}
+	if selRow >= p.top+rows {
+		p.top = selRow - rows + 1
 	}
 	active := -1
 	if p.stored == nil {
 		active = u.Nav.ActiveIndex()
 	}
-	for i := p.top; i < total && i < p.top+rows; i++ {
-		ry := y + (i-p.top)*rowH
+	for ri := p.top; ri < len(list) && ri < p.top+rows; ri++ {
+		row := list[ri]
+		i := row.wi
+		ry := y + (ri-p.top)*rowH
+		if row.hdr != "" {
+			c.Text(x+4, ry, row.hdr, gfx.Cyan, 1)
+			continue
+		}
 		sel := u.cursor && i == p.sel && !p.ed.editing
 		if i == len(w) {
 			field(c, x+14, ry, "_____", sel)
 			continue
 		}
 		field(c, x+14, ry, w[i].Ident, sel)
-		if l := fp.Leg(w[i]); l != nil && l.IsHold() {
-			c.Text(colDTK, ry, "hold", gfx.Green, 1)
-		} else if i > 0 {
-			dtk := geo.Bearing(w[i-1].Pos, w[i].Pos) - u.state.MagVar
-			c.Text(colDTK, ry, fmtDeg(dtk), gfx.Green, 1)
-			c.TextR(colDIS, ry, fmtNM(geo.Distance(w[i-1].Pos, w[i].Pos)), gfx.Green, 1)
+		if tag := fixTag(fp.Leg(w[i])); tag != "" {
+			c.Text(x+16+gfx.TextW(w[i].Ident, 1), ry+2, tag, gfx.Magenta, gfx.Tiny)
+		}
+		// Trainer: legs already flown (and every row during a direct-to off
+		// the plan) show blanks; the active row shows the course being flown
+		// and the distance from the aircraft; later rows the leg course and
+		// length. A stored plan shows legs throughout.
+		switch {
+		case i == 0:
+		case p.stored == nil && (offPlan || (active > 0 && i < active)):
+			c.Text(colDTK, ry, "___", gfx.Green, 1)
+			c.TextR(colDIS, ry, "__._", gfx.Green, 1)
+		case p.stored == nil && i == active:
+			c.Text(colDTK, ry, fmtDeg(u.sol.DTKMag), gfx.Green, 1)
+			c.TextR(colDIS, ry, fmtNM(u.sol.DISNM), gfx.Green, 1)
+		default:
+			if l := fp.Leg(w[i]); l != nil && l.IsHold() {
+				c.Text(colDTK, ry, "hold", gfx.Green, 1)
+			} else {
+				dtk := geo.Bearing(w[i-1].Pos, w[i].Pos) - u.state.MagVar
+				c.Text(colDTK, ry, fmtDeg(dtk), gfx.Green, 1)
+				c.TextR(colDIS, ry, fmtNM(geo.Distance(w[i-1].Pos, w[i].Pos)), gfx.Green, 1)
+			}
 		}
 		if i == active && u.Nav.DirectTarget() == nil && i > 0 {
 			ax := x + 4
@@ -311,6 +366,97 @@ func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	if p.ed.editing {
 		u.drawWaypointPopup(c, r, "WAYPOINT INFORMATION", &p.ed, "PRESS ENT TO ACCEPT")
 	}
+}
+
+// planName is the FPL page comment line as the trainer shows it: first and
+// last waypoint, the first blank while the plan has one waypoint, and the
+// approach airport as the last once an approach is loaded.
+func planName(fp *nav.FlightPlan) string {
+	if fp == nil || len(fp.Waypoints) == 0 {
+		return "_____ / _____"
+	}
+	w := fp.Waypoints
+	first, last := w[0].Ident, ""
+	if len(w) == 1 {
+		first = "_____"
+	}
+	if ref := fp.Procedure(navdb.Approach); ref != nil && ref.Proc != nil && ref.Proc.Airport != nil {
+		last = ref.Proc.Airport.Ident
+	} else {
+		for i := len(w) - 1; i >= 0; i-- {
+			if fp.Leg(w[i]) == nil {
+				last = w[i].Ident
+				break
+			}
+		}
+		if last == "" {
+			last = w[len(w)-1].Ident
+		}
+	}
+	return first + " / " + last
+}
+
+// fplRow is one line of the flight plan list: a section title ("Enroute",
+// "Approach RNAV 11C") or waypoint wi (len(waypoints) is the empty row).
+type fplRow struct {
+	hdr string
+	wi  int
+}
+
+// fplRows lays out the plan as the trainer does: once a procedure is loaded
+// each part gets a cyan title row; the missed approach stays under its
+// approach.
+func fplRows(fp *nav.FlightPlan, n int) []fplRow {
+	var w []*navdb.Waypoint
+	if fp != nil {
+		w = fp.Waypoints
+	}
+	titled := false
+	for _, x := range w {
+		if fp.Leg(x) != nil {
+			titled = true
+			break
+		}
+	}
+	var rows []fplRow
+	last := ""
+	for i, x := range w {
+		if titled {
+			hdr := "Enroute"
+			if l := fp.Leg(x); l != nil && l.Proc != nil {
+				switch l.Seg {
+				case nav.SegDeparture:
+					hdr = "Departure " + l.Proc.Name
+				case nav.SegArrival:
+					hdr = "Arrival " + l.Proc.Name
+				default:
+					hdr = "Approach " + l.Proc.Name
+				}
+			}
+			if hdr != last {
+				rows = append(rows, fplRow{hdr: hdr, wi: -1})
+				last = hdr
+			}
+		}
+		rows = append(rows, fplRow{wi: i})
+	}
+	return append(rows, fplRow{wi: n})
+}
+
+// fixTag is the small magenta role tag after an approach fix: IA, FA, MA.
+func fixTag(l *nav.PlanLeg) string {
+	if l == nil || (l.Seg != nav.SegApproach) {
+		return ""
+	}
+	switch {
+	case l.FAF || l.Src.FAF():
+		return "FA"
+	case l.MAP || l.Src.MAP():
+		return "MA"
+	case l.Src.IAF():
+		return "IA"
+	}
+	return ""
 }
 
 // drawWaypointPopup draws the boxed waypoint entry window used by the FPL
@@ -411,7 +557,7 @@ func (p *catalogPage) key(u *Unit, k Key) bool {
 		}
 		return true
 	case KeyMENU:
-		u.openMenu("FLIGHT PLAN CATALOG MENU", p.menu(u)...)
+		u.openMenu(pageMenu, p.menu(u)...)
 		return true
 	}
 	return false

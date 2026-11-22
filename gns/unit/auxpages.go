@@ -434,7 +434,7 @@ func (p *auxUtilityPage) key(u *Unit, k Key) bool {
 	if k != KeyMENU {
 		return false
 	}
-	u.openMenu("UTILITY MENU",
+	u.openMenu(pageMenu,
 		menuItem{label: "Reset Trip?", fn: func() { u.trip.odometer = 0; u.trip.departed = time.Time{} }},
 		menuItem{label: "Reset Max Speed?", fn: func() { u.trip.maxGS = 0 }},
 	)

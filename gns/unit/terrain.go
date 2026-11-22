@@ -236,7 +236,7 @@ func (p *terrainPage) key(u *Unit, k Key) bool {
 		if t.hideAviation {
 			av = menuItem{label: "Show Aviation Data?", fn: func() { t.hideAviation = false }}
 		}
-		u.openMenu("TERRAIN PAGE MENU", inh, view, av)
+		u.openMenu(pageMenu, inh, view, av)
 		return true
 	case KeyCLR:
 		t.hideAviation = !t.hideAviation

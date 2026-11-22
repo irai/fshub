@@ -171,17 +171,148 @@ func TestBuildFlightPlan(t *testing.T) {
 		t.Fatalf("after remove: %v", fp.Waypoints)
 	}
 
-	// MENU -> Delete Flight Plan? -> Yes?
+	// MENU -> Delete Flight Plan? -> DELETE FLIGHT PLAN window, Yes?
 	u.Press(KeyMENU)
 	u.mu.Lock()
-	items := len(u.menu.items)
+	m := u.menu
+	labels := make([]string, len(m.items))
+	for i, it := range m.items {
+		labels[i] = it.label
+	}
+	first := m.items[m.sel].label
 	u.mu.Unlock()
-	u.Turn(RightOuter, items) // last item = delete
+	if m.title != "PAGE MENU" || labels[0] != "Activate Leg?" || labels[4] != "Delete Flight Plan?" || len(labels) != 15 {
+		t.Fatalf("FPL menu %q %q", m.title, labels)
+	}
+	if first != "Activate Leg?" { // cursor on YWOL: Activate Leg is available
+		t.Fatalf("menu cursor starts on %q", first)
+	}
+	u.Turn(RightOuter, 3) // Crossfill? is greyed and skipped
+	u.mu.Lock()
+	cur := u.menu.items[u.menu.sel].label
+	u.mu.Unlock()
+	if cur != "Delete Flight Plan?" {
+		t.Fatalf("3 clicks down lands on %q", cur)
+	}
 	u.Press(KeyENT)
+	u.mu.Lock()
+	if u.menu == nil || u.menu.title != "DELETE FLIGHT PLAN" || u.menu.items[u.menu.sel].label != "Yes?" {
+		t.Fatalf("delete confirmation %+v", u.menu)
+	}
+	u.mu.Unlock()
 	u.Press(KeyENT)
 	if u.Nav.Plan() != nil {
 		t.Fatal("plan not deleted")
 	}
+	if u.cursor {
+		t.Fatal("cursor still on after Delete Flight Plan")
+	}
+}
+
+// TestFPLTrainerFlows covers the trainer flows recorded in
+// gns/checks/2026-11-22-fpl-fidelity.md.
+func TestFPLTrainerFlows(t *testing.T) {
+	u := newTestUnit(t)
+	at := nav.State{Valid: true, Pos: geo.LatLon{Lat: -33.924, Lon: 150.988}, GSKt: 0, TrackTrue: 0, MagVar: 12.8}
+	u.Update(at)
+	u.Press(KeyFPL)
+	u.Press(KeyRightPush)
+	for _, id := range []string{"YSBK", "YSCN", "YWOL"} {
+		spell(u, id)
+		u.Press(KeyENT)
+	}
+	u.Update(at)
+	u.mu.Lock()
+	name := planName(u.Nav.Plan())
+	u.mu.Unlock()
+	if name != "YSBK / YWOL" {
+		t.Fatalf("plan name %q", name)
+	}
+
+	// cursor on: first waypoint once the plan has two or more
+	u.Press(KeyRightPush)
+	u.Press(KeyRightPush)
+	u.mu.Lock()
+	fp := u.overlay.(*fplGroup).active
+	sel := fp.sel
+	u.mu.Unlock()
+	if sel != 0 {
+		t.Fatalf("cursor on row %d, want 0 (YSBK)", sel)
+	}
+
+	// cursor on YWOL, D-> : Direct-To page with YWOL and "Activate?" selected
+	u.Turn(RightOuter, 2)
+	u.Press(KeyDirect)
+	u.mu.Lock()
+	d := u.overlay.(*directPage)
+	if d.target == nil || d.target.Ident != "YWOL" || d.sel != 3 || d.fplIdx != 2 {
+		t.Fatalf("direct page target %v sel %d fplIdx %d", d.target, d.sel, d.fplIdx)
+	}
+	u.mu.Unlock()
+
+	// D-> again: ACTIVATE LEG "Fly Leg YSCN -> YWOL"; ENT flies that leg
+	u.Press(KeyDirect)
+	u.mu.Lock()
+	if u.menu == nil || u.menu.title != "ACTIVATE LEG" || u.menu.leg != [2]string{"YSCN", "YWOL"} {
+		t.Fatalf("second D->: %+v", u.menu)
+	}
+	u.mu.Unlock()
+	u.Press(KeyENT)
+	u.Update(at)
+	if s := u.Solution(); s.FromIdent != "YSCN" || s.ToIdent != "YWOL" || s.DirectTo {
+		t.Fatalf("after D-> D-> ENT: %s -> %s direct %v", s.FromIdent, s.ToIdent, s.DirectTo)
+	}
+	if u.overlay != nil {
+		t.Fatalf("overlay %T still shown", u.overlay)
+	}
+
+	// D-> from the NAV page: active waypoint, cursor on the ident; ENT
+	// highlights Activate?, ENT flies direct from present position
+	u.Press(KeyDirect)
+	u.mu.Lock()
+	d = u.overlay.(*directPage)
+	if d.target.Ident != "YWOL" || d.sel != 0 {
+		t.Fatalf("NAV page D->: target %s sel %d", d.target.Ident, d.sel)
+	}
+	u.mu.Unlock()
+	u.Press(KeyENT)
+	u.Press(KeyENT)
+	u.Update(at)
+	if s := u.Solution(); !s.DirectTo || s.ToIdent != "YWOL" {
+		t.Fatalf("D-> ENT ENT: %+v", s)
+	}
+	// in-plan direct-to keeps the plan name; FPL Activate Leg asks first
+	u.Press(KeyFPL)
+	u.Press(KeyRightPush)
+	u.Turn(RightOuter, 1) // YSCN
+	u.Press(KeyMENU)
+	u.Press(KeyENT) // Activate Leg?
+	u.mu.Lock()
+	if u.menu == nil || u.menu.leg != [2]string{"YSBK", "YSCN"} {
+		t.Fatalf("Activate Leg window %+v", u.menu)
+	}
+	u.mu.Unlock()
+	u.Press(KeyENT)
+	u.Update(at)
+	if s := u.Solution(); s.ToIdent != "YSCN" || s.DirectTo || u.overlay != nil {
+		t.Fatalf("after Activate Leg: to %s direct %v overlay %T", s.ToIdent, s.DirectTo, u.overlay)
+	}
+
+	// CLR on a waypoint: REMOVE WAYPOINT window with the ident, Yes? first
+	u.Press(KeyFPL)
+	u.Press(KeyRightPush)
+	u.Turn(RightOuter, 2) // YWOL
+	u.Press(KeyCLR)
+	u.mu.Lock()
+	if u.menu == nil || u.menu.title != "REMOVE WAYPOINT" || u.menu.body[0] != "YWOL" || u.menu.sel != 0 {
+		t.Fatalf("remove window %+v", u.menu)
+	}
+	u.mu.Unlock()
+	u.Press(KeyENT)
+	if got := u.planIdents(); got != "YSBK YSCN" {
+		t.Fatalf("after remove %q", got)
+	}
+	u.Draw()
 }
 
 func TestRadios(t *testing.T) {

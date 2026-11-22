@@ -266,13 +266,11 @@ func (p *procPage) load(u *Unit, activate bool) {
 			} else {
 				u.Nav.ActivateApproach()
 			}
-			u.sol = u.Nav.Update(u.state)
-			// The active flight plan page appears after "Activate?".
-			u.setOverlay(newFPLGroup())
-			return
 		}
 		u.sol = u.Nav.Update(u.state)
-		u.closeOverlay()
+		// The active flight plan page appears after "Load?" as well as
+		// "Activate?" (trainer).
+		u.setOverlay(newFPLGroup())
 	}
 	if !ref.Proc.GPS() {
 		// Reminder: GPS guidance on this approach is for monitoring only.

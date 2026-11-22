@@ -15,29 +15,63 @@ type directPage struct {
 	fplIdx  int
 	nrstIdx int
 	target  *navdb.Waypoint
+	picked  bool // target came from the cursor on the page underneath
 }
 
 // newDirectPage preselects the waypoint under the cursor on the current
-// page, else the active waypoint.
+// page (trainer: the cursor then starts on "Activate?"), else the active
+// waypoint (cursor on the ident).
 func newDirectPage(u *Unit) *directPage {
 	p := &directPage{}
 	if s, ok := u.current().(selector); ok && u.cursor {
 		p.target = s.selected(u)
+		p.picked = p.target != nil
 	}
 	if p.target == nil {
 		p.target = u.sol.ToWaypoint
 	}
 	if p.target != nil {
 		p.ed.text = p.target.Ident
+		if i := planIndex(u, p.target); i >= 0 {
+			p.fplIdx = i
+		}
 	}
 	return p
+}
+
+// planIndex is w's index in the active flight plan, or -1.
+func planIndex(u *Unit, w *navdb.Waypoint) int {
+	if fp := u.Nav.Plan(); fp != nil {
+		for i, x := range fp.Waypoints {
+			if x == w {
+				return i
+			}
+		}
+	}
+	return -1
 }
 
 func (p *directPage) title() string { return "DIRECT TO" }
 
 func (p *directPage) cursorOn(u *Unit) bool {
 	p.sel = 0
+	if p.picked {
+		p.sel = 3
+	}
 	return true
+}
+
+// again handles direct-to pressed on the Direct-To page (trainer): for a
+// waypoint of the active plan it offers "Fly Leg" to it (Activate Leg);
+// otherwise the cursor returns to the ident.
+func (p *directPage) again(u *Unit) {
+	if i := planIndex(u, p.target); i >= 1 {
+		activateLeg(u, i)
+		return
+	}
+	p.ed.cancel()
+	p.sel = 0
+	u.cursor = true
 }
 
 func (p *directPage) turn(u *Unit, k Knob, n int) {
@@ -120,7 +154,7 @@ func (p *directPage) key(u *Unit, k Key) bool {
 		return true
 	case KeyMENU:
 		if u.Nav.DirectTarget() != nil {
-			u.openMenu("DIRECT TO MENU", menuItem{label: "Cancel Direct-To NAV?", fn: func() {
+			u.openMenu(pageMenu, menuItem{label: "Cancel Direct-To NAV?", fn: func() {
 				u.Nav.CancelDirect()
 				u.closeOverlay()
 			}})
