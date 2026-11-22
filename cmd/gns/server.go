@@ -45,10 +45,15 @@ func newServer(u *unit.Unit, src Source) http.Handler {
 		w.Write(indexHTML)
 	})
 	mux.Handle("/static/", http.FileServer(http.FS(staticFS)))
+	// screen.png?s=N renders the screen at N device pixels per screen pixel
+	// (1..8), so the browser can ask for exactly the size it displays and
+	// text stays sharp instead of being stretched.
+	enc := png.Encoder{CompressionLevel: png.BestSpeed}
 	mux.HandleFunc("/screen.png", func(w http.ResponseWriter, r *http.Request) {
+		s, _ := strconv.Atoi(r.URL.Query().Get("s"))
 		w.Header().Set("Content-Type", "image/png")
 		w.Header().Set("Cache-Control", "no-store")
-		png.Encode(w, u.Draw())
+		enc.Encode(w, u.DrawScaled(s))
 	})
 	mux.HandleFunc("/key", post(func(w http.ResponseWriter, r *http.Request) {
 		k, ok := unit.ParseKey(r.URL.Query().Get("k"))

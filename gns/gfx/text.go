@@ -3,6 +3,7 @@ package gfx
 import (
 	"image"
 	"image/color"
+	"image/draw"
 	"sync"
 
 	"golang.org/x/image/font"
@@ -36,49 +37,95 @@ type face struct {
 
 var (
 	facesOnce sync.Once
-	faces     map[int]face
+	ttf       *opentype.Font
+	sizePx    map[int]float64 // logical pixel size of each text size
+	faces     map[int]face    // scale-1 faces, used for layout
+
+	scaledMu    sync.Mutex
+	scaledFaces = map[[2]int]face{} // (size, scale) -> face for rendering
 )
 
-func loadFaces() {
-	ft, err := opentype.Parse(gobold.TTF)
+func mkFace(px float64) face {
+	f, err := opentype.NewFace(ttf, &opentype.FaceOptions{Size: px, DPI: 72, Hinting: font.HintingFull})
 	if err != nil {
 		panic("gfx: font: " + err.Error())
 	}
-	mk := func(px float64) face {
-		f, err := opentype.NewFace(ft, &opentype.FaceOptions{Size: px, DPI: 72, Hinting: font.HintingFull})
-		if err != nil {
-			panic("gfx: font: " + err.Error())
+	m := f.Metrics()
+	return face{f: f, ascent: m.Ascent.Ceil(), height: (m.Ascent + m.Descent).Ceil()}
+}
+
+func loadFaces() {
+	var err error
+	if ttf, err = opentype.Parse(gobold.TTF); err != nil {
+		panic("gfx: font: " + err.Error())
+	}
+	sizePx = map[int]float64{Tiny: 8, Small: 9, Normal: 12, Large: 12}
+	// Large: the biggest size (in half pixels) at which any COM frequency
+	// fits the 64 px COM window with a margin.
+	widest := func(f face) int {
+		w := 0
+		for _, s := range []string{"000.000", "118.000", "136.975", "888.888", "121.500"} {
+			if m := font.MeasureString(f.f, s).Ceil(); m > w {
+				w = m
+			}
 		}
-		m := f.Metrics()
-		return face{f: f, ascent: m.Ascent.Ceil(), height: (m.Ascent + m.Descent).Ceil()}
+		return w
 	}
-	faces = map[int]face{
-		Tiny:   mk(8),
-		Small:  mk(9),
-		Normal: mk(12),
-	}
-	// Large: the biggest size that fits "136.975" in the 64 px COM window.
-	for px := 17.0; px >= 12; px-- {
-		f := mk(px)
-		if font.MeasureString(f.f, "136.975").Ceil() <= 59 {
-			faces[Large] = f
+	for px := 17.0; px >= 12; px -= 0.5 {
+		if widest(mkFace(px)) <= 57 {
+			sizePx[Large] = px
 			break
 		}
 	}
-	if _, ok := faces[Large]; !ok {
-		faces[Large] = mk(12)
+	faces = map[int]face{}
+	for k, px := range sizePx {
+		faces[k] = mkFace(px)
 	}
 }
 
+func norm(size int) int {
+	switch {
+	case size >= Large:
+		return Large
+	case size == Tiny || size == Small:
+		return size
+	}
+	return Normal
+}
+
+// faceFor is the scale-1 face, used for all layout metrics.
 func faceFor(size int) face {
 	facesOnce.Do(loadFaces)
-	if size >= Large {
-		return faces[Large]
+	return faces[norm(size)]
+}
+
+// faceAt is the face used to render at scale s: the same design size, s
+// times larger, so glyph shapes come from the font rather than from
+// enlarging pixels.
+func faceAt(size, s int) face {
+	if s <= 1 {
+		return faceFor(size)
 	}
-	if f, ok := faces[size]; ok {
-		return f
+	facesOnce.Do(loadFaces)
+	k := [2]int{norm(size), s}
+	scaledMu.Lock()
+	defer scaledMu.Unlock()
+	f, ok := scaledFaces[k]
+	if !ok {
+		// Hinting rounds advances per size, so a face s times larger is not
+		// exactly s times wider. Shrink it until a sample string is no wider
+		// than at scale 1 times s, keeping every layout identical.
+		const sample = "0123456789.ABCDEFGHIJKLMNOPQRSTUVWXYZ /-°"
+		limit := float64(font.MeasureString(faces[k[0]].f, sample).Ceil() * s)
+		px := sizePx[k[0]] * float64(s)
+		f = mkFace(px)
+		for i := 0; i < 20 && float64(font.MeasureString(f.f, sample).Ceil()) > limit; i++ {
+			px *= 0.985
+			f = mkFace(px)
+		}
+		scaledFaces[k] = f
 	}
-	return faces[Normal]
+	return f
 }
 
 // LineH is the height of one line of the given size.
@@ -108,29 +155,46 @@ func (c *Canvas) Text(x, y int, s string, col color.Color, size int) {
 	if s == "" {
 		return
 	}
-	f := faceFor(size)
-	w := TextW(s, size) + 2
-	h := f.height + 2
+	// Normal text is vertically centred in its CharH line (logical layout).
+	lf := faceFor(size)
+	oy := 0
+	if norm(size) == Normal {
+		oy = (CharH - lf.height) / 2
+	}
+	S := c.S
+	f := faceAt(size, S)
+	// physical origin: top of the logical line, baseline at the scaled ascent
+	px, py := x*S, (y+oy)*S+(lf.ascent*S-f.ascent)
+	w := font.MeasureString(f.f, s).Ceil() + 2*S
+	h := f.height + 2*S
 	mask := image.NewAlpha(image.Rect(0, 0, w, h))
 	d := font.Drawer{Dst: mask, Src: image.Opaque, Face: f.f, Dot: fixed.P(0, f.ascent)}
 	d.DrawString(s)
-	// Normal text is vertically centred in its CharH line.
-	oy := 0
-	if size == Normal || size == 0 {
-		oy = (CharH - f.height) / 2
-	}
-	// crisp, no anti-aliasing; small sizes keep thinner strokes
-	threshold := uint8(110)
-	if size <= Small {
-		threshold = 70
-	}
-	for ty := 0; ty < h; ty++ {
-		for tx := 0; tx < w; tx++ {
-			if mask.AlphaAt(tx, ty).A >= threshold {
-				c.Set(x+tx, y+ty+oy, col)
+
+	clip := c.pclip()
+	if S == 1 {
+		// native size: crisp, no anti-aliasing, so the screen keeps the
+		// trainer's pure colours; small sizes keep thinner strokes
+		threshold := uint8(110)
+		if size <= Small {
+			threshold = 70
+		}
+		for ty := 0; ty < h; ty++ {
+			for tx := 0; tx < w; tx++ {
+				if mask.AlphaAt(tx, ty).A >= threshold && image.Pt(px+tx, py+ty).In(clip) {
+					c.Img.Set(px+tx, py+ty, col)
+				}
 			}
 		}
+		return
 	}
+	// scaled: enough pixels for smooth, anti-aliased glyph edges
+	dst := image.Rect(px, py, px+w, py+h).Intersect(clip)
+	if dst.Empty() {
+		return
+	}
+	draw.DrawMask(c.Img, dst, image.NewUniform(col), image.Point{},
+		mask, dst.Min.Sub(image.Pt(px, py)), draw.Over)
 }
 
 // TextInv draws s in black on a col background (cursor highlight).

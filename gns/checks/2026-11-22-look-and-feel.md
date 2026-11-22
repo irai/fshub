@@ -31,6 +31,17 @@ All of the above (`gns/gfx/text.go`, `gns/unit/frame.go`, Default NAV in
 `pages_nav.go`). Text uses the open **Go Bold** font (BSD) at 8/9/12 px and a
 large size chosen so "136.975" fits the COM box — not Garmin's typeface.
 
+## Scaling (resolution-independent rendering)
+
+The screen is drawn in the 320x234 logical grid but rendered at an integer
+scale S (`Unit.DrawScaled`, `screen.png?s=N`, 1..8): shapes and lines at the
+physical resolution, text from Go Bold at S times the size (shrunk slightly
+where hinting would make it wider, so layout is identical at every scale).
+S=1 keeps the trainer's crisp, un-smoothed pixels; S≥2 anti-aliases glyph
+edges. The browser asks for the scale matching the displayed size in device
+pixels (window size, browser zoom and display scaling) and re-asks on resize.
+Render time measured: 3 ms (1x), 6 ms (2x), 17 ms (4x), 56 ms (8x).
+
 ## Bezel
 
 `go run ./cmd/gns/bezelgen` draws our own SVG artwork (no manufacturer marks

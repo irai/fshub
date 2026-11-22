@@ -1,4 +1,10 @@
-// Package gfx is a tiny raster canvas used to draw the unit's screen.
+// Package gfx is a small raster canvas used to draw the unit's screen.
+//
+// Drawing uses logical coordinates (the unit's 320x234 pixel grid). A canvas
+// can be created at an integer scale S, rendering every logical pixel as SxS
+// physical pixels: shapes are drawn at the physical resolution and text uses
+// the font at S times the size, so the screen stays sharp at any display size
+// instead of being enlarged as blocks.
 package gfx
 
 import (
@@ -27,33 +33,78 @@ var (
 	Red     = color.RGBA{255, 0, 0, 255}
 )
 
-// Canvas wraps an RGBA image.
+// MaxScale bounds the rendering scale.
+const MaxScale = 8
+
+// Canvas is a drawing surface in logical pixels.
 type Canvas struct {
-	Img *image.RGBA
+	Img  *image.RGBA     // physical pixels (logical size x S)
+	S    int             // physical pixels per logical pixel
+	clip image.Rectangle // logical clip rectangle
 }
 
-// New returns a black canvas of w x h pixels.
-func New(w, h int) *Canvas {
-	c := &Canvas{Img: image.NewRGBA(image.Rect(0, 0, w, h))}
-	c.Fill(c.Img.Bounds(), Black)
+// New returns a black canvas of w x h logical pixels at scale 1.
+func New(w, h int) *Canvas { return NewScaled(w, h, 1) }
+
+// NewScaled returns a black canvas of w x h logical pixels rendered at scale s.
+func NewScaled(w, h, s int) *Canvas {
+	if s < 1 {
+		s = 1
+	}
+	if s > MaxScale {
+		s = MaxScale
+	}
+	r := image.Rect(0, 0, w, h)
+	c := &Canvas{Img: image.NewRGBA(image.Rect(0, 0, w*s, h*s)), S: s, clip: r}
+	c.Fill(r, Black)
 	return c
 }
 
-// W and H are the canvas size.
-func (c *Canvas) W() int { return c.Img.Bounds().Dx() }
-func (c *Canvas) H() int { return c.Img.Bounds().Dy() }
+// Sub returns a canvas sharing the same pixels, clipped to logical r.
+func (c *Canvas) Sub(r image.Rectangle) *Canvas {
+	return &Canvas{Img: c.Img, S: c.S, clip: r.Intersect(c.clip)}
+}
 
-// Fill paints r with col.
+// Bounds is the logical clip rectangle.
+func (c *Canvas) Bounds() image.Rectangle { return c.clip }
+
+// W and H are the logical canvas size.
+func (c *Canvas) W() int { return c.clip.Dx() }
+func (c *Canvas) H() int { return c.clip.Dy() }
+
+func (c *Canvas) phys(r image.Rectangle) image.Rectangle {
+	return image.Rect(r.Min.X*c.S, r.Min.Y*c.S, r.Max.X*c.S, r.Max.Y*c.S)
+}
+
+// pclip is the physical clip rectangle.
+func (c *Canvas) pclip() image.Rectangle { return c.phys(c.clip) }
+
+// Fill paints logical rectangle r with col.
 func (c *Canvas) Fill(r image.Rectangle, col color.Color) {
-	draw.Draw(c.Img, r, image.NewUniform(col), image.Point{}, draw.Src)
+	pr := c.phys(r).Intersect(c.pclip())
+	if pr.Empty() {
+		return
+	}
+	draw.Draw(c.Img, pr, image.NewUniform(col), image.Point{}, draw.Src)
 }
 
-// Set paints one pixel.
+// Set paints one logical pixel.
 func (c *Canvas) Set(x, y int, col color.Color) {
-	if image.Pt(x, y).In(c.Img.Bounds()) {
-		c.Img.Set(x, y, col)
-	}
+	c.Fill(image.Rect(x, y, x+1, y+1), col)
 }
+
+// dot paints a filled square of side w physical pixels centred on physical (px,py).
+func (c *Canvas) dot(px, py, w int, col color.Color) {
+	h := w / 2
+	pr := image.Rect(px-h, py-h, px-h+w, py-h+w).Intersect(c.pclip())
+	if pr.Empty() {
+		return
+	}
+	draw.Draw(c.Img, pr, image.NewUniform(col), image.Point{}, draw.Src)
+}
+
+// centre is the physical centre of logical pixel x.
+func (c *Canvas) centre(x int) int { return x*c.S + c.S/2 }
 
 // Rect draws a 1px rectangle outline.
 func (c *Canvas) Rect(r image.Rectangle, col color.Color) {
@@ -63,28 +114,34 @@ func (c *Canvas) Rect(r image.Rectangle, col color.Color) {
 	c.VLine(r.Max.X-1, r.Min.Y, r.Max.Y-1, col)
 }
 
-// HLine draws a horizontal line.
+// HLine draws a horizontal line from x0 to x1 inclusive.
 func (c *Canvas) HLine(x0, x1, y int, col color.Color) {
 	if x0 > x1 {
 		x0, x1 = x1, x0
 	}
-	for x := x0; x <= x1; x++ {
-		c.Set(x, y, col)
-	}
+	c.Fill(image.Rect(x0, y, x1+1, y+1), col)
 }
 
-// VLine draws a vertical line.
+// VLine draws a vertical line from y0 to y1 inclusive.
 func (c *Canvas) VLine(x, y0, y1 int, col color.Color) {
 	if y0 > y1 {
 		y0, y1 = y1, y0
 	}
-	for y := y0; y <= y1; y++ {
-		c.Set(x, y, col)
-	}
+	c.Fill(image.Rect(x, y0, x+1, y1+1), col)
 }
 
-// Line draws a line (Bresenham), clipped to the canvas.
+// Line draws a 1 logical pixel line between logical pixel centres.
 func (c *Canvas) Line(x0, y0, x1, y1 int, col color.Color) {
+	c.pline(c.centre(x0), c.centre(y0), c.centre(x1), c.centre(y1), c.S, col)
+}
+
+// ThickLine draws a line w logical pixels wide.
+func (c *Canvas) ThickLine(x0, y0, x1, y1, w int, col color.Color) {
+	c.pline(c.centre(x0), c.centre(y0), c.centre(x1), c.centre(y1), w*c.S, col)
+}
+
+// pline draws a physical line by stamping w x w squares (Bresenham).
+func (c *Canvas) pline(x0, y0, x1, y1, w int, col color.Color) {
 	dx := abs(x1 - x0)
 	dy := -abs(y1 - y0)
 	sx, sy := 1, 1
@@ -95,8 +152,8 @@ func (c *Canvas) Line(x0, y0, x1, y1 int, col color.Color) {
 		sy = -1
 	}
 	err := dx + dy
-	for n := 0; n < 4000; n++ {
-		c.Set(x0, y0, col)
+	for n := 0; n < 40000; n++ {
+		c.dot(x0, y0, w, col)
 		if x0 == x1 && y0 == y1 {
 			return
 		}
@@ -112,36 +169,30 @@ func (c *Canvas) Line(x0, y0, x1, y1 int, col color.Color) {
 	}
 }
 
-// ThickLine draws a line w pixels wide.
-func (c *Canvas) ThickLine(x0, y0, x1, y1, w int, col color.Color) {
-	for o := -(w / 2); o <= (w-1)/2; o++ {
-		if abs(x1-x0) > abs(y1-y0) {
-			c.Line(x0, y0+o, x1, y1+o, col)
-		} else {
-			c.Line(x0+o, y0, x1+o, y1, col)
-		}
-	}
-}
-
-// Circle draws a circle outline of radius r.
+// Circle draws a circle outline of logical radius r.
 func (c *Canvas) Circle(cx, cy, r int, col color.Color) {
-	steps := int(math.Max(16, float64(r)*7))
-	px, py := cx+r, cy
+	pr := float64(r * c.S)
+	pcx, pcy := float64(c.centre(cx)), float64(c.centre(cy))
+	steps := int(math.Max(24, pr*6))
+	px, py := int(pcx+pr), int(pcy)
 	for i := 1; i <= steps; i++ {
 		a := 2 * math.Pi * float64(i) / float64(steps)
-		x := cx + int(math.Round(float64(r)*math.Cos(a)))
-		y := cy + int(math.Round(float64(r)*math.Sin(a)))
-		c.Line(px, py, x, y, col)
+		x := int(math.Round(pcx + pr*math.Cos(a)))
+		y := int(math.Round(pcy + pr*math.Sin(a)))
+		c.pline(px, py, x, y, c.S, col)
 		px, py = x, y
 	}
 }
 
-// Disc draws a filled circle.
+// Disc draws a filled circle of logical radius r.
 func (c *Canvas) Disc(cx, cy, r int, col color.Color) {
-	for y := -r; y <= r; y++ {
-		for x := -r; x <= r; x++ {
-			if x*x+y*y <= r*r {
-				c.Set(cx+x, cy+y, col)
+	pr := float64(r*c.S) + float64(c.S)/2
+	pcx, pcy := float64(c.centre(cx)), float64(c.centre(cy))
+	ir := int(math.Ceil(pr))
+	for y := -ir; y <= ir; y++ {
+		for x := -ir; x <= ir; x++ {
+			if float64(x*x+y*y) <= pr*pr {
+				c.dot(int(pcx)+x, int(pcy)+y, 1, col)
 			}
 		}
 	}

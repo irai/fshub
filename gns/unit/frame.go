@@ -27,17 +27,22 @@ var (
 	annunBox = image.Rect(0, 171, leftW, barY)
 )
 
-// Draw renders the current screen.
-func (u *Unit) Draw() *image.RGBA {
+// Draw renders the current screen at its native 320x234.
+func (u *Unit) Draw() *image.RGBA { return u.DrawScaled(1) }
+
+// DrawScaled renders the screen at scale s (1..gfx.MaxScale): the image is
+// 320s x 234s, with text and lines drawn at that resolution so it stays
+// sharp when shown larger than native.
+func (u *Unit) DrawScaled(s int) *image.RGBA {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	c := gfx.New(ScreenW, ScreenH)
+	c := gfx.NewScaled(ScreenW, ScreenH, s)
 	if u.startup != startupDone {
 		u.drawStartup(c)
 		return c.Img
 	}
 	u.drawLeft(c)
-	sub := &gfx.Canvas{Img: c.Img.SubImage(gpsRect).(*image.RGBA)}
+	sub := c.Sub(gpsRect)
 	p := u.current()
 	if !isMapPage(p) {
 		framePage(sub, gpsRect)

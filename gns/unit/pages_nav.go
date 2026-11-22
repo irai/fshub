@@ -183,7 +183,7 @@ func (p *defaultNavPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	rng := navRanges[u.navRange]
 	v := mapView{r: mapR, acft: image.Pt(mapR.Min.X+mapR.Dx()/2, mapR.Max.Y-10),
 		pxPerNM: float64(mapR.Dy()-10) / rng, rotation: u.state.TrackTrue, pos: u.state.Pos}
-	sub := &gfx.Canvas{Img: c.Img.SubImage(mapR).(*image.RGBA)}
+	sub := c.Sub(mapR)
 	u.drawMap(sub, v, false, 1)
 	if u.state.Valid {
 		u.drawCompassArc(sub, v.acft, v.acft.Y-mapR.Min.Y-4)
@@ -212,9 +212,11 @@ func (u *Unit) drawCompassArc(c *gfx.Canvas, ac image.Point, r int) {
 		return image.Pt(ac.X+int(math.Round(float64(rad)*math.Sin(a))), ac.Y-int(math.Round(float64(rad)*math.Cos(a))))
 	}
 	const span = 80.0 // degrees each side of track
-	for d := -span; d <= span; d += 1 {
+	prev := pt(trk-span, r)
+	for d := -span + 2; d <= span; d += 2 {
 		p := pt(trk+d, r)
-		c.Set(p.X, p.Y, gfx.Cyan)
+		c.Line(prev.X, prev.Y, p.X, p.Y, gfx.Cyan)
+		prev = p
 	}
 	first := math.Ceil((trk-span)/10) * 10
 	for h := first; h <= trk+span; h += 10 {

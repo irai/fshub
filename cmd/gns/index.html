@@ -15,7 +15,9 @@
   #stage .hot:hover { box-shadow:0 0 0 2px rgba(120,200,255,.35) inset; }
   #stage .hot.down { background:rgba(255,255,255,.12); }
   #stage .key.down + img, #stage img.part.pressed { filter:brightness(.8); transform:translateY(1px); }
-  #scr { position:absolute; image-rendering:pixelated; image-rendering:crisp-edges; }
+  /* the server renders the screen at (at least) the displayed device-pixel
+     size, so the browser only ever shrinks it slightly: smooth sampling */
+  #scr { position:absolute; image-rendering:auto; }
   #demo { position:fixed; right:12px; bottom:10px; display:flex; gap:6px; align-items:center; }
   #demo button { background:#2b2e33; color:var(--txt); border:1px solid #444; border-radius:6px; padding:5px 10px; cursor:pointer; }
   #hint { position:fixed; left:12px; bottom:12px; right:180px; color:#80848b; font-size:11px; }
@@ -28,7 +30,16 @@
 <script>
 const post = (path) => fetch(path, {method: 'POST'}).then(refresh);
 const stage = document.getElementById('stage');
-let scr, busy = false;
+let scr, busy = false, renderScale = 1;
+
+// renderScale is the screen's displayed width in device pixels (CSS size x
+// stage zoom x devicePixelRatio, which includes browser zoom and OS display
+// scaling) over its native 320 px, rounded up, 1..8.
+function updateRenderScale() {
+  if (!scr) return;
+  const w = scr.getBoundingClientRect().width * (window.devicePixelRatio || 1);
+  renderScale = Math.max(1, Math.min(8, Math.ceil(w / 320 - 0.05)));
+}
 
 function refresh() {
   if (busy || !scr) return;
@@ -36,7 +47,7 @@ function refresh() {
   const img = new Image();
   img.onload = () => { scr.src = img.src; busy = false; };
   img.onerror = () => { busy = false; };
-  img.src = 'screen.png?t=' + Date.now();
+  img.src = 'screen.png?s=' + renderScale + '&t=' + Date.now();
 }
 
 // layout.json uses lowercase control fields; accept either spelling
@@ -46,10 +57,12 @@ function norm(c) {
 }
 
 function fit(L) {
-  const k = Math.min((innerWidth - 16) / L.W, (innerHeight - 40) / L.H, 1.6);
+  const k = Math.min((innerWidth - 16) / L.W, (innerHeight - 40) / L.H);
   stage.style.width = L.W + 'px';
   stage.style.height = L.H + 'px';
   stage.style.transform = `scale(${k}) translate(-50%, -50%)`;
+  updateRenderScale();
+  refresh();
 }
 
 function part(src, c) {
