@@ -76,6 +76,7 @@ type FS2020 struct {
 	aircraftTitle    atomic.Value  // string
 
 	fac facilities // airport facility requests (facilities.go)
+	efb efbBridge  // EFB route sync through the fshub bridge (efbroute.go)
 }
 
 type msfs2020Radio struct {
@@ -119,11 +120,17 @@ func NewFS2020() (*FS2020, error) {
 
 	h.notification = fs.NewNotification()
 
+	// optional: works only with the fshub-bridge package installed in MSFS 2024
+	if err := h.setupBridge(); err != nil {
+		slog.Warn("msfs: fshub bridge setup failed", "error", err)
+	}
+
 	return h, nil
 }
 
 func (s *FS2020) Close() error {
 	s.shutdown = true
+	s.stopBridge()
 	time.Sleep(500 * time.Millisecond)
 	return s.simConnect.Close()
 }
@@ -293,7 +300,7 @@ func (s *FS2020) ListenAndServe() error {
 
 		case simconnect.RECV_EXCEPTION:
 			excp := msg.ToRecvException()
-			if !s.facilityException(excp) {
+			if !s.facilityException(excp) && !s.bridgeException(excp) {
 				slog.Error("GetNextDispatch exception", "exception", excp)
 			}
 
@@ -320,6 +327,11 @@ func (s *FS2020) ListenAndServe() error {
 
 		case simconnect.RECV_SIMOBJECT_DATA:
 			s.processData(msg)
+
+		case simconnect.RECV_CLIENT_DATA:
+			if !s.bridgeClientData(msg) {
+				slog.Debug("unexpected client data", "msg", msg.Type())
+			}
 
 		case simconnect.RECV_SYSTEM_STATE:
 			// at the moment we only request the flight plan
