@@ -603,7 +603,7 @@ func (p *setup2Page) turn(u *Unit, k Knob, n int) {
 	}
 	switch p.f {
 	case 0:
-		u.mapTrackUp = !u.mapTrackUp
+		u.mapSet.orient = ((u.mapSet.orient+n)%3 + 3) % 3
 	case 1:
 		u.setup.hardOnly = !u.setup.hardOnly
 		u.nearestAt = time.Time{}
@@ -620,11 +620,7 @@ func (p *setup2Page) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.TextC(r.Min.X+r.Dx()/2, y, "SETUP 2", gfx.White, 1)
 	y += gfx.CharH + 6
 	c.Text(x, y, "MAP ORIENTATION", gfx.Cyan, 1)
-	orient := "North Up"
-	if u.mapTrackUp {
-		orient = "Track Up"
-	}
-	field(c, x+130, y, orient, sel(0))
+	field(c, x+130, y, orientNames[u.mapSet.orient], sel(0))
 	y += gfx.CharH + 8
 	c.Text(x, y, "NEAREST AIRPORT CRITERIA", gfx.White, 1)
 	y += gfx.CharH + 2

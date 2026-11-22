@@ -152,11 +152,12 @@ type Unit struct {
 
 	catalog     [catalogSize]*nav.FlightPlan // stored flight plans 01..19
 	catalogPath string
+	userWpts    []*navdb.Waypoint // user waypoints (stored with the catalog)
 
 	startup int // power-up page being shown (startupDone when running)
 
-	declutter  int  // Map page declutter level 0..3
-	mapTrackUp bool // Map page orientation (AUX setup)
+	declutter int         // Map page declutter level 0..3
+	mapSet    mapSettings // Map Setup: orientation, auto zoom, symbol ranges (map.go)
 
 	vnav  vnavSettings
 	fuel  fuelSettings
@@ -180,15 +181,17 @@ func New(db *navdb.DB) *Unit {
 		navRange: 3,
 		mapRange: 12,
 		vnav:     defaultVNAV(),
+		mapSet:   defaultMapSettings(),
 		terr:     terrainState{rng: 3}, // 10 NM
 		// guide: airspace alert messages are off by default; altitude buffer 200 ft
 		setup: setupSettings{airBufferFt: 200},
 	}
 	u.defaultNav = newDefaultNavPage()
-	u.groups[GroupNAV] = []page{u.defaultNav, &mapPage{}, &navcomPage{}, &terrainPage{}}
+	u.groups[GroupNAV] = []page{u.defaultNav, newMapPage(), &navcomPage{}, &terrainPage{}}
 	u.groups[GroupWPT] = []page{
 		&aptInfoPage{}, &aptRunwayPage{}, &aptFreqPage{},
-		&navaidPage{kind: navdb.Intersection}, &navaidPage{kind: navdb.NDB}, &navaidPage{kind: navdb.VOR},
+		&aptProcPage{kind: navdb.Approach}, &aptProcPage{kind: navdb.Arrival}, &aptProcPage{kind: navdb.Departure},
+		&navaidPage{kind: navdb.Intersection}, &navaidPage{kind: navdb.NDB}, &navaidPage{kind: navdb.VOR}, &userPage{},
 	}
 	// After power-up the trainer shows the Map page (NAV page 2), as the
 	// quick reference also states.
@@ -196,7 +199,7 @@ func New(db *navdb.DB) *Unit {
 	u.groups[GroupAUX] = []page{newAuxPlanningPage(), &auxUtilityPage{}, &setupPage{}, &setup2Page{}}
 	u.groups[GroupNRST] = []page{
 		&nearestPage{kind: navdb.Airport}, &nearestPage{kind: navdb.Intersection},
-		&nearestPage{kind: navdb.NDB}, &nearestPage{kind: navdb.VOR},
+		&nearestPage{kind: navdb.NDB}, &nearestPage{kind: navdb.VOR}, &nearestPage{kind: navdb.User},
 		&nearestAirspacePage{}, // last NRST page (guide)
 	}
 	return u
@@ -213,7 +216,7 @@ func (u *Unit) Update(s nav.State) {
 	if s.Valid && (time.Since(u.nearestAt) > time.Second || geo.Distance(s.Pos, u.nearestPos) > 0.5) {
 		u.nearestAt = time.Now()
 		u.nearestPos = s.Pos
-		for _, k := range []navdb.Kind{navdb.Airport, navdb.VOR, navdb.NDB, navdb.Intersection} {
+		for _, k := range []navdb.Kind{navdb.Airport, navdb.VOR, navdb.NDB, navdb.Intersection, navdb.User} {
 			var filter func(*navdb.Waypoint) bool
 			if k == navdb.Airport {
 				filter = u.nearestFilter // Setup 2 nearest airport criteria
@@ -312,7 +315,7 @@ func (u *Unit) setOverlay(p page) {
 	u.overlay = p
 	if p != nil && p.cursorOn(u) {
 		switch p.(type) {
-		case *directPage, *procPage:
+		case *directPage, *procPage, *obsPage, *mapSetupPage:
 			u.cursor = true
 		}
 	}

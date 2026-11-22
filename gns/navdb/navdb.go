@@ -111,6 +111,28 @@ func (db *DB) Add(w *Waypoint) {
 	db.dirty = true
 }
 
+// Remove deletes w (by identity) from the database.
+func (db *DB) Remove(w *Waypoint) {
+	drop := func(list []*Waypoint) []*Waypoint {
+		out := list[:0]
+		for _, x := range list {
+			if x != w {
+				out = append(out, x)
+			}
+		}
+		return out
+	}
+	db.all = drop(db.all)
+	if l := drop(db.byIdent[w.Ident]); len(l) > 0 {
+		db.byIdent[w.Ident] = l
+	} else {
+		delete(db.byIdent, w.Ident)
+	}
+	c := cellOf(w.Pos)
+	db.grid[c] = drop(db.grid[c])
+	db.dirty = true
+}
+
 // Len returns the number of waypoints.
 func (db *DB) Len() int { return len(db.all) }
 
@@ -213,6 +235,24 @@ func (db *DB) FindByName(prefix string, max int, kinds ...Kind) []*Waypoint {
 			out = append(out, w)
 		}
 	}
+	return out
+}
+
+// FindByCity returns waypoints whose city starts with prefix (case-insensitive),
+// in city then name order.
+func (db *DB) FindByCity(prefix string, max int, kinds ...Kind) []*Waypoint {
+	db.index()
+	prefix = strings.ToUpper(prefix)
+	var out []*Waypoint
+	for _, w := range db.byName {
+		if len(out) >= max {
+			break
+		}
+		if strings.HasPrefix(strings.ToUpper(w.City), prefix) && kindOK(w.Kind, kinds) {
+			out = append(out, w)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return strings.ToUpper(out[i].City) < strings.ToUpper(out[j].City) })
 	return out
 }
 

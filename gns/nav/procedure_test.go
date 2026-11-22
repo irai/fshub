@@ -61,7 +61,7 @@ func (m *sim) step() Solution {
 			m.s.Time.Sub(time.Unix(0, 0)).Seconds(), sol.FromIdent, sol.ToIdent, sol.DISNM, sol.DTKMag, sol.TRKMag,
 			sol.XTKNM, sol.CDIScaleNM, sol.Mode, sol.ToFrom, sol.OBSAnnun, sol.Alert)
 	}
-	corr := math.Max(-30, math.Min(30, -sol.XTKNM*60))
+	corr := math.Max(-30, math.Min(30, -sol.SteerXTKNM*60))
 	want := geo.Norm360(sol.SteerMag + m.s.MagVar + corr)
 	d := math.Max(-3, math.Min(3, geo.Norm180(want-m.s.TrackTrue)))
 	m.s.TrackTrue = geo.Norm360(m.s.TrackTrue + d)
@@ -379,7 +379,12 @@ func TestProcedureTurn(t *testing.T) {
 			t.Fatalf("left the PT leg early (to %s)", sol.ToIdent)
 		}
 	}
-	e.Update(m.s)
+	// steering after the minute: a 180° turn the other way (right), i.e. the
+	// requested course is about 179° to the right of the 45° leg
+	m.s.Time = m.s.Time.Add(2 * time.Second)
+	if sol := e.Update(m.s); geo.Norm180(sol.SteerMag+m.s.MagVar-315) < 170 {
+		t.Errorf("PT steering %.0f°M after one minute, want ~179° right of 312°M", sol.SteerMag)
+	}
 	for i := 0; i < 60; i++ {
 		m.s.TrackTrue = geo.Norm360(m.s.TrackTrue + 3)
 		m.s.Pos = geo.Destination(m.s.Pos, m.s.TrackTrue, m.s.GSKt/3600)

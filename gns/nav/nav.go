@@ -178,6 +178,17 @@ type Solution struct {
 	// An autopilot in NAV/GPSS mode steers this plus a cross-track correction.
 	SteerMag  float64
 	steerTrue float64
+	// SteerXTKNM is the cross-track error from the steering path (positive
+	// = right of it). It equals XTKNM except in holds, where the CDI stays
+	// on the inbound course but steering follows the racetrack.
+	SteerXTKNM float64
+	steerXTK   bool
+
+	// Holding is set while flying a holding pattern (after crossing the
+	// fix); HoldTimer is the time since the last abeam / inbound reset,
+	// shown on the Default NAV page.
+	Holding   bool
+	HoldTimer time.Duration
 }
 
 // Engine is the navigation state machine. Not safe for concurrent use.
@@ -199,15 +210,21 @@ type Engine struct {
 	turnLeg   int
 
 	// procedures
-	vtf         bool        // approach activated with vectors to final
-	aprMode     bool        // approach CDI scaling engaged
-	atMAP       bool        // passed the MAP, suspended there
-	seenIdx     int         // active index when legStart was taken
-	seenPlan    *FlightPlan //
-	legStart    geo.LatLon  // where the active leg was started (DF, heading legs)
-	hasLegStart bool
-	holdLaps    int
-	holdWasTo   bool
+	vtf          bool        // approach activated with vectors to final
+	aprMode      bool        // approach CDI scaling engaged
+	atMAP        bool        // passed the MAP, suspended there
+	seenIdx      int         // active index when legStart was taken
+	seenPlan     *FlightPlan //
+	legStart     geo.LatLon  // where the active leg was started (DF, heading legs)
+	hasLegStart  bool
+	holdLaps     int
+	holdWasTo    bool
+	legStartTime time.Time
+	// holding pattern state (hold.go)
+	holdEntered  bool
+	holdTimer    time.Time
+	holdPhaseOut bool // true from the inbound turn until abeam the fix outbound
+	holdPrevX    float64
 
 	last State
 	sol  Solution
@@ -581,16 +598,16 @@ func (e *Engine) Update(s State) Solution {
 		sol.OBSAnnun = ""
 	}
 	sol.SteerMag = toMag(sol.steerTrue, s.MagVar)
+	if !sol.steerXTK {
+		sol.SteerXTKNM = sol.XTKNM
+	}
 
 	// Flight phase / CDI scaling.
 	if m, full, ok := e.approachScale(s, &sol, solIdx); ok {
 		sol.Mode, sol.CDIScaleNM = m, full
 	} else {
 		sol.Mode = e.phase(s)
-		full := 2.0
-		if sol.Mode == ModeTERM {
-			full = 1.0
-		}
+		full := e.termScale(s)
 		if e.CDIScale != CDIAuto {
 			full = math.Min(full, e.CDIScale.nm())
 		}
@@ -614,6 +631,33 @@ func (fp *FlightPlan) endpoints() (dep, dst *navdb.Waypoint) {
 		dst = r.Proc.Airport
 	}
 	return
+}
+
+// termScale is the automatic en-route/terminal CDI full scale. Guide (AUX
+// Setup 1, CDI / Alarms): "Within 31 NM of your destination airport, the
+// CDI scale gradually ramps down to 1.0 NM (terminal area). Likewise, when
+// leaving your departure airport the CDI scale is set to 1.0 NM and
+// gradually ramps up to 2 NM beyond 30 NM." We ramp linearly over the mile
+// between 30 and 31 NM.
+func (e *Engine) termScale(s State) float64 {
+	ramp := func(d float64) float64 { return 1 + math.Max(0, math.Min(1, d-30)) }
+	full := 2.0
+	if l := e.curLeg(); l != nil && (l.Seg == SegArrival || l.Seg == SegDeparture) {
+		return 1.0
+	}
+	if e.plan != nil && len(e.plan.Waypoints) > 0 {
+		dep, dst := e.plan.endpoints()
+		if dst.Kind == navdb.Airport {
+			full = math.Min(full, ramp(geo.Distance(s.Pos, dst.Pos)))
+		}
+		if dep.Kind == navdb.Airport {
+			full = math.Min(full, ramp(geo.Distance(s.Pos, dep.Pos)))
+		}
+	}
+	if e.direct != nil && e.direct.Kind == navdb.Airport {
+		full = math.Min(full, ramp(geo.Distance(s.Pos, e.direct.Pos)))
+	}
+	return full
 }
 
 func (e *Engine) phase(s State) Mode {

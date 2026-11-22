@@ -51,7 +51,7 @@ func TestFlightLogYSBK(t *testing.T) {
 			lastTo, lastAlert, lastMode = sol.ToIdent, sol.Alert, sol.Mode
 		}
 		// coupled autopilot: steer DTK with cross-track correction, standard rate
-		corr := math.Max(-30, math.Min(30, -sol.XTKNM*30))
+		corr := math.Max(-30, math.Min(30, -sol.SteerXTKNM*30))
 		want := geo.Norm360(sol.SteerMag + s.MagVar + corr)
 		d := math.Max(-3, math.Min(3, geo.Norm180(want-s.TrackTrue)))
 		s.TrackTrue = geo.Norm360(s.TrackTrue + d)

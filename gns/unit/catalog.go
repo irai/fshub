@@ -22,9 +22,10 @@ type savedWaypoint struct {
 
 type savedCatalog struct {
 	Plans [catalogSize][]savedWaypoint `json:"plans"`
+	Users []savedWaypoint              `json:"user_waypoints,omitempty"`
 }
 
-// LoadCatalog reads stored flight plans from path and remembers path so that
+// LoadCatalog reads stored flight plans and user waypoints from path and remembers path so that
 // later catalog changes are saved there. A missing file is not an error.
 func (u *Unit) LoadCatalog(path string) error {
 	u.mu.Lock()
@@ -40,6 +41,12 @@ func (u *Unit) LoadCatalog(path string) error {
 	var sc savedCatalog
 	if err := json.Unmarshal(b, &sc); err != nil {
 		return err
+	}
+	// user waypoints first, so stored plans that use them resolve to them
+	for _, s := range sc.Users {
+		w := &navdb.Waypoint{Ident: s.Ident, Kind: navdb.User, Pos: geo.LatLon{Lat: s.Lat, Lon: s.Lon}, MagVar: math.NaN()}
+		u.DB.Add(w)
+		u.userWpts = append(u.userWpts, w)
 	}
 	for i, wps := range sc.Plans {
 		if len(wps) == 0 {
@@ -81,6 +88,9 @@ func (u *Unit) saveCatalog() {
 		for _, w := range fp.Waypoints {
 			sc.Plans[i] = append(sc.Plans[i], savedWaypoint{Ident: w.Ident, Kind: w.Kind.String(), Lat: w.Pos.Lat, Lon: w.Pos.Lon})
 		}
+	}
+	for _, w := range u.userWpts {
+		sc.Users = append(sc.Users, savedWaypoint{Ident: w.Ident, Kind: w.Kind.String(), Lat: w.Pos.Lat, Lon: w.Pos.Lon})
 	}
 	b, _ := json.MarshalIndent(sc, "", "  ")
 	if err := os.MkdirAll(filepath.Dir(u.catalogPath), 0o755); err == nil {

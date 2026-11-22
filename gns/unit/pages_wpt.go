@@ -141,13 +141,53 @@ func (u *Unit) drawPosition(c *gfx.Canvas, x, y int, w *navdb.Waypoint) int {
 
 // ---- WPT: airport location ----
 
-type aptInfoPage struct{ h wptHeader }
+// aptInfoPage: ident (sel 0), facility name (sel 1) and city (sel 2) are
+// all searchable (quick reference: "Turn the large right knob to highlight
+// the facility name (second line) or the city (third line) field").
+type aptInfoPage struct {
+	h      wptHeader
+	search textSearch
+}
 
-func (p *aptInfoPage) title() string                    { return "APT INFO" }
-func (p *aptInfoPage) cursorOn(u *Unit) bool            { p.h.kind = navdb.Airport; return p.h.on(u) }
-func (p *aptInfoPage) turn(u *Unit, k Knob, n int)      { p.h.turn(u, k, n, 0) }
-func (p *aptInfoPage) key(u *Unit, k Key) bool          { return p.h.key(u, k) }
+func (p *aptInfoPage) title() string { return "APT INFO" }
+func (p *aptInfoPage) cursorOn(u *Unit) bool {
+	p.search = textSearch{}
+	p.h.kind = navdb.Airport
+	return p.h.on(u)
+}
 func (p *aptInfoPage) selected(u *Unit) *navdb.Waypoint { return p.h.selected(u) }
+
+func (p *aptInfoPage) turn(u *Unit, k Knob, n int) {
+	if p.h.sel > 0 && (p.search.editing || k == RightInner) {
+		if k == RightInner {
+			if !p.search.editing {
+				p.search.begin(p.h.sel == 2)
+			}
+			p.search.turnChar(u, n)
+			if p.search.match != nil {
+				u.wptSel[navdb.Airport] = p.search.match
+			}
+		} else {
+			p.search.move(n)
+		}
+		return
+	}
+	p.h.turn(u, k, n, 2)
+}
+
+func (p *aptInfoPage) key(u *Unit, k Key) bool {
+	if p.search.editing {
+		switch k {
+		case KeyENT, KeyRightPush:
+			p.search = textSearch{}
+			return k == KeyENT
+		case KeyCLR:
+			p.search = textSearch{}
+			return true
+		}
+	}
+	return p.h.key(u, k)
+}
 
 func (p *aptInfoPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	p.h.kind = navdb.Airport
@@ -157,6 +197,20 @@ func (p *aptInfoPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		return
 	}
 	x := r.Min.X + 4
+	// highlight the facility name / city line being searched
+	if u.cursor && (p.h.sel == 1 || p.h.sel == 2) {
+		ly := r.Min.Y + 2 + gfx.CharH + 2
+		txt := w.Name
+		if p.h.sel == 2 {
+			ly += gfx.CharH + 1
+			txt = w.City
+		}
+		if p.search.editing {
+			txt = string(p.search.text)
+		}
+		c.Fill(image.Rect(x-1, ly, r.Max.X-4, ly+gfx.CharH), gfx.Black)
+		c.TextInv(x, ly, trunc(txt, 30)+"_", gfx.Green, gfx.Normal)
+	}
 	y = u.drawPosition(c, x, y, w)
 	c.Text(x, y, "ELEV", gfx.Cyan, 1)
 	c.Text(x+70, y, fmt.Sprintf("%.0fft", w.ElevFt), gfx.Green, 1)
@@ -349,7 +403,7 @@ type nearestPage struct {
 }
 
 func (p *nearestPage) title() string {
-	return map[navdb.Kind]string{navdb.Airport: "NRST APT", navdb.Intersection: "NRST INT", navdb.NDB: "NRST NDB", navdb.VOR: "NRST VOR"}[p.kind]
+	return map[navdb.Kind]string{navdb.Airport: "NRST APT", navdb.Intersection: "NRST INT", navdb.NDB: "NRST NDB", navdb.VOR: "NRST VOR", navdb.User: "NRST USER"}[p.kind]
 }
 
 func (p *nearestPage) list(u *Unit) []navdb.Near {

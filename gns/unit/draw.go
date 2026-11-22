@@ -154,37 +154,25 @@ func declutterHides(lvl int, k navdb.Kind) bool {
 	return false
 }
 
-// mapMaxRangeNM is the largest map range at which a waypoint is drawn: the
-// trainer's Map Setup > Waypoint group defaults (large airports 150 NM,
-// medium 50, small 20, intersections 10, NDBs 10, VORs 150, user 150).
-// Heliports and seaplane bases count as small airports.
-func mapMaxRangeNM(w *navdb.Waypoint) float64 {
-	switch w.Kind {
-	case navdb.Airport:
-		switch w.SubType {
-		case "large_airport":
-			return 150
-		case "medium_airport":
-			return 50
-		}
-		return 20
-	case navdb.Intersection, navdb.NDB:
-		return 10
-	}
-	return 150 // VOR, user
-}
-
 // mapWaypoints returns the waypoints to draw on a map of the given range
-// around p, querying only the kinds that range can show.
+// around p, per the Map Setup ranges (map.go), querying only the kinds that
+// range can show.
 func (u *Unit) mapWaypoints(p geo.LatLon, rangeNM float64) []*navdb.Waypoint {
+	rs := u.mapSet.rng
+	limits := map[navdb.Kind]float64{
+		navdb.Airport:      math.Max(rs[mcLargeApt], math.Max(rs[mcMediumApt], rs[mcSmallApt])),
+		navdb.VOR:          rs[mcVOR],
+		navdb.NDB:          rs[mcNDB],
+		navdb.Intersection: rs[mcInt],
+		navdb.User:         rs[mcUser],
+	}
 	var out []*navdb.Waypoint
 	for _, k := range []navdb.Kind{navdb.Airport, navdb.VOR, navdb.NDB, navdb.Intersection, navdb.User} {
-		limit := map[navdb.Kind]float64{navdb.Airport: 150, navdb.VOR: 150, navdb.NDB: 10, navdb.Intersection: 10, navdb.User: 150}[k]
-		if rangeNM > limit {
+		if !u.mapSet.aviation || rangeNM > limits[k] {
 			continue
 		}
 		for _, n := range u.DB.Nearest(p, k, math.MaxInt32, rangeNM*1.2, func(w *navdb.Waypoint) bool {
-			return rangeNM <= mapMaxRangeNM(w)
+			return rangeNM <= u.maxRangeNM(w)
 		}) {
 			out = append(out, n.W)
 		}

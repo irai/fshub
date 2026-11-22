@@ -100,16 +100,33 @@ Implemented:
   0.3 NM and 2° at the FAF, then 2° down to 350 ft; VTF 2° (max 1 NM);
   "Arriving at waypoint" and SUSP/FROM at the MAP, OBS starts the missed
   approach (MAPR, 0.3 NM).
+- Holds and procedure turns: CDI on the inbound course (as the guide says),
+  roll-steering output (`Solution.SteerMag` / `SteerXTKNM`) around the whole
+  racetrack (standard rate or 25° bank) and through the procedure turn; hold
+  timer on the Default NAV page, reset abeam the fix outbound and when turning
+  inbound.
+- CDI scale ramps between 2.0 and 1.0 NM over the mile 30–31 NM from the
+  departure/destination airport; on-unit OBS course page (Default NAV MENU
+  "Set OBS Course?" while in OBS mode; layout ours).
+- Map: MENU Setup Map? (orientation North/Track/DTK up, auto zoom, aviation
+  data, per-type ranges with the trainer's defaults), Measure Dist?, Data
+  Fields On/Off?, Change Fields?; panning pointer (CRSR) with bearing/distance,
+  waypoint under the pointer, Direct-To to it or to "+MAP"; auto zoom on the
+  Map (to 1 NM) and Default NAV (to 5 NM, MENU Enable Auto Zoom?).
+- User waypoints (WPT USER page): create at present position or from a
+  reference waypoint/radial/distance, delete, REF/RAD/DIS from the nearest
+  VOR; NRST USER page; saved with the flight plan catalog.
+- WPT airport approach/arrival/departure pages (list, transition/runway, MENU
+  Load into Active FPL?); APT INFO search by facility name or city.
 
-Not yet: holding pattern and procedure turn steering (only the inbound
-course is guided) and the hold timer, procedure headers on the FPL page,
-DPRT/L-VNAV annunciations, ILS auto-switch to VLOC, obstacles (FAA Digital
-Obstacle File), terrain pop-up alerts, PDA and the potential-impact-point
-symbol, Ter Test / TER FAIL annunciations, Copernicus GeoTIFF tiles, nearest
-center/FSS (not in OpenAir data), map "Review Airspace?" panning, per-class
-map ranges (Map Setup), AGL airspace limits against terrain, base map, the
-430W screen layout, and the trainer's panel styling and fonts. Value entry on
-AUX/VNAV uses knob increments rather than digit-by-digit entry.
+Not yet: procedure headers on the FPL page, DPRT/L-VNAV annunciations, ILS
+auto-switch to VLOC, obstacles (FAA Digital Obstacle File), terrain pop-up
+alerts, PDA and the potential-impact-point symbol, Ter Test / TER FAIL
+annunciations, Copernicus GeoTIFF tiles, nearest center/FSS (not in OpenAir
+data), "Review Airspace?" from the pointer, name/city search on the
+Direct-To page, satellite status page, base map, AGL airspace limits against
+terrain, the 430W screen layout. Value entry on AUX/VNAV uses knob increments
+rather than digit-by-digit entry.
 
 ## Data
 

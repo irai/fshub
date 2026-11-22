@@ -35,7 +35,7 @@ func TestMapWaypointRanges(t *testing.T) {
 	if at100["YSBK"] || !at100["SY"] {
 		t.Fatalf("100 NM map: %v", at100)
 	}
-	if got := mapMaxRangeNM(&navdb.Waypoint{Kind: navdb.Airport, SubType: "heliport"}); got != 20 {
+	if got := u.maxRangeNM(&navdb.Waypoint{Kind: navdb.Airport, SubType: "heliport"}); got != 20 {
 		t.Fatalf("heliport range %v", got)
 	}
 }

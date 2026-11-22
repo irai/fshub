@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"time"
 
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
@@ -671,7 +672,9 @@ func (e *Engine) trackActive(s State) {
 	}
 	e.seenIdx, e.seenPlan = idx, e.plan
 	e.legStart, e.hasLegStart = s.Pos, true
+	e.legStartTime = s.Time
 	e.holdLaps, e.holdWasTo = 0, false
+	e.holdEntered, e.holdTimer, e.holdPhaseOut, e.holdPrevX = false, time.Time{}, false, 0
 	if l := e.activeLeg(); l != nil && l.manual(s.BaroValid) {
 		e.susp = true
 	}
@@ -705,6 +708,7 @@ func (e *Engine) procStep(s State, sol *Solution, l *PlanLeg, to *navdb.Waypoint
 		}
 		return true
 	case l.Type == "PI":
+		e.piSteer(s, sol, l)
 		// Sequence to the inbound leg once turned back toward the final course.
 		if gsOK && !e.susp && math.Abs(geo.Norm180(s.TrackTrue-l.Inbound)) < 90 {
 			e.advance()
@@ -717,6 +721,7 @@ func (e *Engine) procStep(s State, sol *Solution, l *PlanLeg, to *navdb.Waypoint
 		}
 		return true
 	case l.IsHold():
+		e.holdStep(s, sol, l)
 		inbound := math.Abs(geo.Norm180(s.TrackTrue-l.Course)) < 90
 		if sol.ToFrom == "TO" && inbound && gsOK {
 			if secs := sol.DISNM / s.GSKt * 3600; secs <= alertSecs {

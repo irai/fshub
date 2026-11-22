@@ -27,11 +27,12 @@ const (
 	itemTRK
 	itemVSR
 	itemXTK
+	itemWPT // destination waypoint ident (Map page data fields)
 	itemCount
 )
 
 func (d dataItem) label() string {
-	return [...]string{"BRG", "DIS", "DTK", "ESA", "ETA", "ETE", "FLOW", "GS", "MSA", "TKE", "TRK", "VSR", "XTK"}[d]
+	return [...]string{"BRG", "DIS", "DTK", "ESA", "ETA", "ETE", "FLOW", "GS", "MSA", "TKE", "TRK", "VSR", "XTK", "WPT"}[d]
 }
 
 // value returns the formatted value; destination-dependent items are blank
@@ -77,6 +78,8 @@ func (u *Unit) itemValue(d dataItem) string {
 		return "____"
 	}
 	switch d {
+	case itemWPT:
+		return s.ToIdent
 	case itemBRG:
 		return fmtDeg(s.BRGMag)
 	case itemDIS:
@@ -113,6 +116,7 @@ type defaultNavPage struct {
 	fields   [5]dataItem
 	changing bool
 	sel      int
+	autoZoom bool // guide: off by default; 200 NM down to 5 NM approaching the waypoint
 }
 
 func newDefaultNavPage() *defaultNavPage { return &defaultNavPage{fields: defaultNavFields} }
@@ -124,10 +128,19 @@ func (p *defaultNavPage) cursorOn(u *Unit) bool { return p.changing }
 func (p *defaultNavPage) key(u *Unit, k Key) bool {
 	switch k {
 	case KeyMENU:
-		u.openMenu("DEFAULT NAV PAGE MENU",
-			menuItem{label: "Change Fields?", fn: func() { p.changing, p.sel = true, 0; u.cursor = true }},
-			menuItem{label: "Restore Defaults?", fn: func() { p.fields = defaultNavFields }},
-		)
+		items := []menuItem{
+			{label: "Change Fields?", fn: func() { p.changing, p.sel = true, 0; u.cursor = true }},
+			{label: "Restore Defaults?", fn: func() { p.fields = defaultNavFields }},
+		}
+		if p.autoZoom {
+			items = append(items, menuItem{label: "Disable Auto Zoom?", fn: func() { p.autoZoom = false }})
+		} else {
+			items = append(items, menuItem{label: "Enable Auto Zoom?", fn: func() { p.autoZoom = true }})
+		}
+		if on, _ := u.Nav.OBS(); on {
+			items = append([]menuItem{{label: "Set OBS Course?", fn: func() { u.setOverlay(&obsPage{}) }}}, items...)
+		}
+		u.openMenu("DEFAULT NAV PAGE MENU", items...)
 		return true
 	case KeyENT, KeyRightPush:
 		if p.changing {
@@ -180,6 +193,9 @@ func (p *defaultNavPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	// look-ahead map, track up, present position bottom centre
 	cdiH := 22
 	mapR := image.Rect(r.Min.X, r.Min.Y+11+lg, r.Max.X, bottomY-lg-4)
+	if p.autoZoom && u.sol.Active {
+		u.navRange = autoZoomIndex(navRanges, u.sol.DISNM, 5)
+	}
 	rng := navRanges[u.navRange]
 	v := mapView{r: mapR, acft: image.Pt(mapR.Min.X+mapR.Dx()/2, mapR.Max.Y-10),
 		pxPerNM: float64(mapR.Dy()-10) / rng, rotation: u.state.TrackTrue, pos: u.state.Pos}
@@ -189,6 +205,14 @@ func (p *defaultNavPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		u.drawCompassArc(sub, v.acft, v.acft.Y-mapR.Min.Y-4)
 	}
 	c.Text(mapR.Min.X+2, mapR.Max.Y-gfx.CharH-12, fmtRange(rng), gfx.White, gfx.Small)
+	// hold timer (guide: "As you fly the holding pattern, a timer appears on
+	// the Default NAV Page")
+	if u.sol.Holding {
+		m := int(u.sol.HoldTimer.Minutes())
+		s := int(u.sol.HoldTimer.Seconds()) % 60
+		c.TextR(mapR.Max.X-3, mapR.Max.Y-gfx.CharH-12, "HOLD", gfx.Cyan, gfx.Small)
+		c.TextR(mapR.Max.X-3, mapR.Max.Y-gfx.CharH-1, fmt.Sprintf("%02d:%02d", m, s), gfx.White, gfx.Normal)
+	}
 
 	// active leg line above the CDI
 	legY := bottomY - lg - 2
@@ -333,41 +357,6 @@ func (u *Unit) drawCDI(c *gfx.Canvas, r image.Rectangle) {
 		}
 	}
 	c.Fill(image.Rect(nx-1, cy+3, nx+2, r.Max.Y-2), col)
-}
-
-// ---- Map page ----
-
-type mapPage struct{}
-
-func (p *mapPage) title() string               { return "MAP" }
-func (p *mapPage) cursorOn(u *Unit) bool       { return false }
-func (p *mapPage) turn(u *Unit, k Knob, n int) {}
-
-// key: CLR steps through the four declutter levels (quick reference: "Press
-// the CLR key momentarily to change the amount of map detail").
-func (p *mapPage) key(u *Unit, k Key) bool {
-	if k == KeyCLR {
-		u.declutter = (u.declutter + 1) % 4
-		return true
-	}
-	return false
-}
-
-func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
-	rng := mapRanges[u.mapRange]
-	rot, orient := 0.0, "NORTH UP"
-	if u.mapTrackUp {
-		rot, orient = u.state.TrackTrue, "TRACK UP"
-	}
-	v := mapView{r: r, acft: image.Pt(r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2),
-		pxPerNM: float64(r.Dy()) / rng, rotation: rot, pos: u.state.Pos}
-	u.drawMap(c, v, true, u.declutter)
-	label := fmtRange(rng)
-	if u.declutter > 0 {
-		label += fmt.Sprintf(" -%d", u.declutter)
-	}
-	c.Text(r.Min.X+2, r.Max.Y-gfx.CharH-1, label, gfx.Green, 1)
-	c.TextR(r.Max.X-2, r.Min.Y+2, orient, gfx.Cyan, 1)
 }
 
 // ---- NAVCOM page ----

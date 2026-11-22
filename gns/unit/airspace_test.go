@@ -107,7 +107,12 @@ func TestNearestAirspacePage(t *testing.T) {
 	u.Press(KeyRightPush)
 	u.Press(KeyENT) // Airspace Information
 	u.Draw()
-	p := u.groups[GroupNRST][4].(*nearestAirspacePage)
+	var p *nearestAirspacePage
+	for _, pg := range u.groups[GroupNRST] {
+		if a, ok := pg.(*nearestAirspacePage); ok {
+			p = a
+		}
+	}
 	if p.detail == nil || p.detail.Name != "TEST CTR" {
 		t.Fatal("detail not shown")
 	}
