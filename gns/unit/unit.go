@@ -1,0 +1,439 @@
+// Package unit models the GNS 530W-style device: keys and knobs, page
+// groups, cursor data entry, COM/VLOC tuning and the screen.
+//
+// Behaviour is taken from the published 500W pilot guide / quick reference
+// and from observing the trainer; see gns/README.md for the clean-room rules.
+package unit
+
+import (
+	"image"
+	"sync"
+	"time"
+
+	"github.com/irai/fshub/gns/geo"
+	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/gns/nav"
+	"github.com/irai/fshub/gns/navdb"
+)
+
+// Screen size of the 530W display (pilot guide: 320 x 234 pixel colour LCD).
+const (
+	ScreenW = 320
+	ScreenH = 234
+)
+
+// Key is a bezel key or knob push.
+type Key int
+
+const (
+	KeyCOMFlip   Key = iota // COM flip-flop (hold: 121.500)
+	KeyVLOCFlip             // VLOC flip-flop
+	KeyLeftPush             // small left knob push (PUSH C/V): toggle tuning cursor COM/VLOC
+	KeyRightPush            // small right knob push (PUSH CRSR): toggle GPS window cursor
+	KeyRNGUp                // zoom out
+	KeyRNGDown              // zoom in
+	KeyDirect               // direct-to
+	KeyMENU
+	KeyCLR // hold: Default NAV page
+	KeyENT
+	KeyCDI // toggle GPS / VLOC navigation source
+	KeyOBS
+	KeyMSG
+	KeyFPL
+	KeyVNAV
+	KeyPROC
+	keyCount
+)
+
+var keyNames = [...]string{"COMFLIP", "VLOCFLIP", "LEFTPUSH", "RIGHTPUSH", "RNGUP", "RNGDOWN", "DIRECT",
+	"MENU", "CLR", "ENT", "CDI", "OBS", "MSG", "FPL", "VNAV", "PROC"}
+
+func (k Key) String() string {
+	if k >= 0 && k < keyCount {
+		return keyNames[k]
+	}
+	return "?"
+}
+
+// ParseKey returns the key with the given name (as returned by String).
+func ParseKey(s string) (Key, bool) {
+	for i, n := range keyNames {
+		if n == s {
+			return Key(i), true
+		}
+	}
+	return 0, false
+}
+
+// Knob is one of the four concentric knobs.
+type Knob int
+
+const (
+	LeftOuter  Knob = iota // COM/VLOC MHz
+	LeftInner              // COM/VLOC kHz
+	RightOuter             // page group / cursor field
+	RightInner             // page in group / character
+)
+
+// Group is a main page group selected with the large right knob.
+type Group int
+
+const (
+	GroupNAV Group = iota
+	GroupWPT
+	GroupAUX
+	GroupNRST
+	groupCount
+)
+
+func (g Group) String() string { return [...]string{"NAV", "WPT", "AUX", "NRST"}[g] }
+
+// NavSource is the CDI key selection.
+type NavSource int
+
+const (
+	SourceGPS NavSource = iota
+	SourceVLOC
+)
+
+func (s NavSource) String() string { return [...]string{"GPS", "VLOC"}[s] }
+
+// page is one screen of the GPS window.
+type page interface {
+	title() string
+	// key handles a key while this page is shown; returns true if consumed.
+	key(u *Unit, k Key) bool
+	// turn handles the right knobs while the cursor is active.
+	turn(u *Unit, k Knob, n int)
+	// cursorOn is called when the cursor is activated; returns false if the
+	// page has nothing selectable.
+	cursorOn(u *Unit) bool
+	draw(u *Unit, c *gfx.Canvas, r image.Rectangle)
+}
+
+// Unit is one navigator. All exported methods are safe for concurrent use.
+type Unit struct {
+	mu sync.Mutex
+
+	DB  *navdb.DB
+	Nav *nav.Engine
+
+	Radio  Radios
+	Source NavSource
+
+	// OnRadios, if set, is called (without the lock held) after the pilot
+	// changes a frequency, so it can be sent to the simulator.
+	OnRadios func(Radios)
+
+	state nav.State
+	sol   nav.Solution
+
+	groups   [groupCount][]page
+	grp      Group
+	pageIdx  [groupCount]int
+	overlay  page // FPL, Direct-To, MSG... shown instead of the group page
+	cursor   bool
+	menu     *menu
+	msgs     []string
+	msgSeen  int
+	navRange int // Default NAV look-ahead range index
+	mapRange int // Map page range index
+
+	nearestAt   time.Time
+	nearestPos  geo.LatLon
+	nearest     map[navdb.Kind][]navdb.Near
+	wptSel      map[navdb.Kind]*navdb.Waypoint // WPT pages' selected waypoints
+	defaultNav  *defaultNavPage
+	pendingCall func()
+}
+
+// New creates a unit using db for its waypoint data.
+func New(db *navdb.DB) *Unit {
+	u := &Unit{
+		DB:       db,
+		Nav:      nav.New(),
+		Radio:    Radios{ComActive: 118000, ComStandby: 136975, NavActive: 108000, NavStandby: 117950, ComSel: true},
+		nearest:  map[navdb.Kind][]navdb.Near{},
+		wptSel:   map[navdb.Kind]*navdb.Waypoint{},
+		navRange: 3,
+		mapRange: 12,
+	}
+	u.defaultNav = newDefaultNavPage()
+	u.groups[GroupNAV] = []page{u.defaultNav, &mapPage{}, &navcomPage{}}
+	u.groups[GroupWPT] = []page{
+		&aptInfoPage{}, &aptRunwayPage{}, &aptFreqPage{},
+		&navaidPage{kind: navdb.Intersection}, &navaidPage{kind: navdb.NDB}, &navaidPage{kind: navdb.VOR},
+	}
+	u.groups[GroupAUX] = []page{&setupPage{}}
+	u.groups[GroupNRST] = []page{
+		&nearestPage{kind: navdb.Airport}, &nearestPage{kind: navdb.Intersection},
+		&nearestPage{kind: navdb.NDB}, &nearestPage{kind: navdb.VOR},
+	}
+	return u
+}
+
+// Update feeds a new aircraft state (call about once per second or faster).
+func (u *Unit) Update(s nav.State) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.state = s
+	u.sol = u.Nav.Update(s)
+	if s.Valid && (time.Since(u.nearestAt) > time.Second || geo.Distance(s.Pos, u.nearestPos) > 0.5) {
+		u.nearestAt = time.Now()
+		u.nearestPos = s.Pos
+		for _, k := range []navdb.Kind{navdb.Airport, navdb.VOR, navdb.NDB, navdb.Intersection} {
+			u.nearest[k] = u.DB.Nearest(s.Pos, k, 25, 200, nil)
+		}
+	}
+}
+
+// Solution returns the latest navigation solution.
+func (u *Unit) Solution() nav.Solution {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.sol
+}
+
+// Page returns the current page title and group (for tests and the web UI).
+func (u *Unit) Page() (group string, title string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	p := u.current()
+	if u.overlay != nil {
+		return "", p.title()
+	}
+	return u.grp.String(), p.title()
+}
+
+func (u *Unit) current() page {
+	if u.overlay != nil {
+		return u.overlay
+	}
+	return u.groups[u.grp][u.pageIdx[u.grp]]
+}
+
+func (u *Unit) after() {
+	f := u.pendingCall
+	u.pendingCall = nil
+	if f != nil {
+		f()
+	}
+}
+
+// Press handles a momentary key press.
+func (u *Unit) Press(k Key) {
+	u.mu.Lock()
+	u.press(k)
+	u.mu.Unlock()
+	u.after()
+}
+
+// Hold handles a press-and-hold (about two seconds).
+func (u *Unit) Hold(k Key) {
+	u.mu.Lock()
+	switch k {
+	case KeyCLR:
+		u.showDefaultNav()
+	case KeyCOMFlip:
+		// emergency channel
+		u.Radio.ComActive = 121500
+		u.radiosChanged()
+	default:
+		u.press(k)
+	}
+	u.mu.Unlock()
+	u.after()
+}
+
+// Turn rotates a knob n clicks (positive clockwise).
+func (u *Unit) Turn(k Knob, n int) {
+	if n == 0 {
+		return
+	}
+	u.mu.Lock()
+	u.turn(k, n)
+	u.mu.Unlock()
+	u.after()
+}
+
+func (u *Unit) showDefaultNav() {
+	u.overlay = nil
+	u.menu = nil
+	u.cursor = false
+	u.grp = GroupNAV
+	u.pageIdx[GroupNAV] = 0
+}
+
+func (u *Unit) setOverlay(p page) {
+	u.menu = nil
+	u.cursor = false
+	u.overlay = p
+	if p != nil && p.cursorOn(u) {
+		if _, ok := p.(*directPage); ok {
+			u.cursor = true
+		}
+	}
+}
+
+func (u *Unit) closeOverlay() {
+	u.overlay = nil
+	u.menu = nil
+	u.cursor = false
+}
+
+func (u *Unit) press(k Key) {
+	// Radio keys work regardless of page.
+	switch k {
+	case KeyCOMFlip:
+		u.Radio.ComActive, u.Radio.ComStandby = u.Radio.ComStandby, u.Radio.ComActive
+		u.radiosChanged()
+		return
+	case KeyVLOCFlip:
+		u.Radio.NavActive, u.Radio.NavStandby = u.Radio.NavStandby, u.Radio.NavActive
+		u.radiosChanged()
+		return
+	case KeyLeftPush:
+		u.Radio.ComSel = !u.Radio.ComSel
+		return
+	case KeyCDI:
+		u.Source = (u.Source + 1) % 2
+		return
+	case KeyOBS:
+		u.Nav.PressOBS()
+		u.sol = u.Nav.Update(u.state)
+		return
+	case KeyRNGUp, KeyRNGDown:
+		d := 1
+		if k == KeyRNGDown {
+			d = -1
+		}
+		if u.overlay == nil && u.grp == GroupNAV && u.pageIdx[GroupNAV] == 1 {
+			u.mapRange = clamp(u.mapRange+d, 0, len(mapRanges)-1)
+		} else {
+			u.navRange = clamp(u.navRange+d, 0, len(navRanges)-1)
+		}
+		return
+	}
+
+	if u.menu != nil {
+		u.menuKey(k)
+		return
+	}
+
+	switch k {
+	case KeyDirect:
+		u.setOverlay(newDirectPage(u))
+		return
+	case KeyFPL:
+		if _, ok := u.overlay.(*fplPage); ok {
+			u.closeOverlay()
+		} else {
+			u.setOverlay(&fplPage{})
+		}
+		return
+	case KeyMSG:
+		if _, ok := u.overlay.(*msgPage); ok {
+			u.closeOverlay()
+		} else {
+			u.msgSeen = len(u.msgs)
+			u.setOverlay(&msgPage{})
+		}
+		return
+	case KeyPROC, KeyVNAV:
+		u.setOverlay(&todoPage{name: map[Key]string{KeyPROC: "PROCEDURES", KeyVNAV: "VNAV"}[k]})
+		return
+	}
+
+	p := u.current()
+	if k == KeyRightPush {
+		if u.cursor {
+			u.cursor = false
+			p.key(u, KeyRightPush) // let the page cancel edits
+		} else if p.cursorOn(u) {
+			u.cursor = true
+		}
+		return
+	}
+	if p.key(u, k) {
+		return
+	}
+	if k == KeyCLR && u.overlay != nil {
+		u.closeOverlay()
+	}
+}
+
+func (u *Unit) turn(k Knob, n int) {
+	switch k {
+	case LeftOuter, LeftInner:
+		u.Radio.tune(k == LeftOuter, n)
+		return
+	}
+	if u.menu != nil {
+		u.menu.sel = clamp(u.menu.sel+n, 0, len(u.menu.items)-1)
+		return
+	}
+	if u.cursor {
+		u.current().turn(u, k, n)
+		return
+	}
+	if u.overlay != nil {
+		return
+	}
+	if k == RightOuter {
+		u.grp = Group((int(u.grp) + n%int(groupCount) + int(groupCount)) % int(groupCount))
+		return
+	}
+	pages := len(u.groups[u.grp])
+	u.pageIdx[u.grp] = ((u.pageIdx[u.grp]+n)%pages + pages) % pages
+}
+
+// AddMessage queues a system message (MSG annunciator flashes until viewed).
+func (u *Unit) AddMessage(s string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.msgs = append(u.msgs, s)
+}
+
+func clamp(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+// ---- menus ----
+
+type menuItem struct {
+	label string
+	fn    func()
+}
+
+type menu struct {
+	title string
+	items []menuItem
+	sel   int
+}
+
+func (u *Unit) openMenu(title string, items ...menuItem) {
+	u.menu = &menu{title: title, items: items}
+}
+
+func (u *Unit) menuKey(k Key) {
+	switch k {
+	case KeyENT:
+		m := u.menu
+		u.menu = nil
+		if m.sel < len(m.items) && m.items[m.sel].fn != nil {
+			m.items[m.sel].fn()
+		}
+	case KeyCLR, KeyMENU:
+		u.menu = nil
+	}
+}
+
+func confirmItems(yes func()) []menuItem {
+	return []menuItem{{label: "Yes?", fn: yes}, {label: "No?"}}
+}

@@ -1,0 +1,285 @@
+// Package navdb holds the navigator's waypoint database.
+//
+// Data comes only from open sources (OurAirports CSV, user-supplied X-Plane
+// fix files) or is added in code (user waypoints, test fixtures).
+package navdb
+
+import (
+	"math"
+	"sort"
+	"strings"
+
+	"github.com/irai/fshub/gns/geo"
+)
+
+// Kind is the waypoint type.
+type Kind int
+
+const (
+	Airport Kind = iota
+	VOR
+	NDB
+	Intersection
+	User
+)
+
+func (k Kind) String() string {
+	switch k {
+	case Airport:
+		return "APT"
+	case VOR:
+		return "VOR"
+	case NDB:
+		return "NDB"
+	case Intersection:
+		return "INT"
+	case User:
+		return "USR"
+	}
+	return "?"
+}
+
+// Runway is one physical runway.
+type Runway struct {
+	Name     string // e.g. "16R/34L"
+	LengthFt int
+	WidthFt  int
+	Surface  string
+	Hard     bool
+	Lighted  bool
+}
+
+// Frequency is an airport communication frequency.
+type Frequency struct {
+	Type string // ATIS, TWR, GND, APP, CTAF...
+	Desc string
+	MHz  float64
+}
+
+// Waypoint is any navigable point.
+type Waypoint struct {
+	Ident   string
+	Name    string
+	City    string
+	Region  string // ISO country / region
+	Kind    Kind
+	SubType string // e.g. "VORTAC", "large_airport"
+	Pos     geo.LatLon
+	ElevFt  float64
+	MagVar  float64 // degrees, east positive; NaN if unknown
+	FreqKHz float64 // navaid frequency (VOR in kHz, e.g. 112300; NDB e.g. 362)
+
+	Runways []Runway
+	Freqs   []Frequency
+}
+
+// HasMagVar reports whether MagVar is known.
+func (w *Waypoint) HasMagVar() bool { return !math.IsNaN(w.MagVar) }
+
+// DB is an in-memory waypoint database. It is not safe for concurrent
+// mutation; build it fully before sharing.
+type DB struct {
+	all     []*Waypoint
+	byIdent map[string][]*Waypoint
+	sorted  []*Waypoint // sorted by ident for prefix search
+	byName  []*Waypoint // sorted by upper-case name
+	grid    map[cell][]*Waypoint
+	dirty   bool
+}
+
+type cell struct{ lat, lon int }
+
+func cellOf(p geo.LatLon) cell {
+	return cell{int(math.Floor(p.Lat)), int(math.Floor(p.Lon))}
+}
+
+// New returns an empty database.
+func New() *DB {
+	return &DB{byIdent: map[string][]*Waypoint{}, grid: map[cell][]*Waypoint{}}
+}
+
+// Add inserts a waypoint. Ident is upper-cased.
+func (db *DB) Add(w *Waypoint) {
+	w.Ident = strings.ToUpper(strings.TrimSpace(w.Ident))
+	if w.Ident == "" {
+		return
+	}
+	db.all = append(db.all, w)
+	db.byIdent[w.Ident] = append(db.byIdent[w.Ident], w)
+	c := cellOf(w.Pos)
+	db.grid[c] = append(db.grid[c], w)
+	db.dirty = true
+}
+
+// Len returns the number of waypoints.
+func (db *DB) Len() int { return len(db.all) }
+
+func (db *DB) index() {
+	if !db.dirty {
+		return
+	}
+	db.sorted = append(db.sorted[:0], db.all...)
+	sort.SliceStable(db.sorted, func(i, j int) bool {
+		if db.sorted[i].Ident != db.sorted[j].Ident {
+			return db.sorted[i].Ident < db.sorted[j].Ident
+		}
+		return db.sorted[i].Kind < db.sorted[j].Kind
+	})
+	db.byName = append(db.byName[:0], db.all...)
+	sort.SliceStable(db.byName, func(i, j int) bool {
+		return strings.ToUpper(db.byName[i].Name) < strings.ToUpper(db.byName[j].Name)
+	})
+	db.dirty = false
+}
+
+// Find returns all waypoints with exactly this ident. When there are several
+// (duplicate idents) they are ordered nearest first relative to ref.
+func (db *DB) Find(ident string, ref geo.LatLon) []*Waypoint {
+	list := db.byIdent[strings.ToUpper(strings.TrimSpace(ident))]
+	out := append([]*Waypoint(nil), list...)
+	sort.SliceStable(out, func(i, j int) bool {
+		return geo.Distance(ref, out[i].Pos) < geo.Distance(ref, out[j].Pos)
+	})
+	return out
+}
+
+// FindKind is like Find but only returns waypoints of kind k.
+func (db *DB) FindKind(ident string, k Kind, ref geo.LatLon) []*Waypoint {
+	var out []*Waypoint
+	for _, w := range db.Find(ident, ref) {
+		if w.Kind == k {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// SpellNFind returns the first waypoint (in ident order) whose ident starts
+// with prefix, optionally restricted to kinds. Returns nil when none match.
+// This mirrors the unit's behaviour of completing an ident as it is spelled.
+func (db *DB) SpellNFind(prefix string, kinds ...Kind) *Waypoint {
+	db.index()
+	prefix = strings.ToUpper(prefix)
+	i := sort.Search(len(db.sorted), func(i int) bool { return db.sorted[i].Ident >= prefix })
+	for ; i < len(db.sorted); i++ {
+		w := db.sorted[i]
+		if !strings.HasPrefix(w.Ident, prefix) {
+			return nil
+		}
+		if kindOK(w.Kind, kinds) {
+			return w
+		}
+	}
+	return nil
+}
+
+// Step returns the waypoint after (dir>0) or before (dir<0) cur in ident order,
+// restricted to kinds. Used when scrolling the last character of an ident.
+func (db *DB) Step(cur *Waypoint, dir int, kinds ...Kind) *Waypoint {
+	db.index()
+	if cur == nil || len(db.sorted) == 0 {
+		return nil
+	}
+	i := sort.Search(len(db.sorted), func(i int) bool { return db.sorted[i].Ident >= cur.Ident })
+	for i < len(db.sorted) && db.sorted[i] != cur {
+		i++
+	}
+	if i == len(db.sorted) {
+		return nil
+	}
+	for {
+		i += dir
+		if i < 0 || i >= len(db.sorted) {
+			return nil
+		}
+		if kindOK(db.sorted[i].Kind, kinds) {
+			return db.sorted[i]
+		}
+	}
+}
+
+// FindByName returns waypoints whose name starts with prefix (case-insensitive).
+func (db *DB) FindByName(prefix string, max int, kinds ...Kind) []*Waypoint {
+	db.index()
+	prefix = strings.ToUpper(prefix)
+	i := sort.Search(len(db.byName), func(i int) bool { return strings.ToUpper(db.byName[i].Name) >= prefix })
+	var out []*Waypoint
+	for ; i < len(db.byName) && len(out) < max; i++ {
+		w := db.byName[i]
+		if !strings.HasPrefix(strings.ToUpper(w.Name), prefix) {
+			break
+		}
+		if kindOK(w.Kind, kinds) {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+func kindOK(k Kind, kinds []Kind) bool {
+	if len(kinds) == 0 {
+		return true
+	}
+	for _, x := range kinds {
+		if x == k {
+			return true
+		}
+	}
+	return false
+}
+
+// Near is a waypoint with its distance and true bearing from a reference.
+type Near struct {
+	W       *Waypoint
+	DistNM  float64
+	BrgTrue float64
+}
+
+// Nearest returns up to n waypoints of kind k within maxNM of p, nearest first.
+// filter, if non-nil, may reject candidates (e.g. short runways).
+func (db *DB) Nearest(p geo.LatLon, k Kind, n int, maxNM float64, filter func(*Waypoint) bool) []Near {
+	dLat := int(math.Ceil(maxNM/60)) + 1
+	cosLat := math.Max(math.Cos(p.Lat*math.Pi/180), 0.05)
+	dLon := int(math.Ceil(maxNM/(60*cosLat))) + 1
+	if dLon > 180 {
+		dLon = 180
+	}
+	c := cellOf(p)
+	var out []Near
+	for la := c.lat - dLat; la <= c.lat+dLat; la++ {
+		for lo := c.lon - dLon; lo <= c.lon+dLon; lo++ {
+			wlo := lo
+			if wlo < -180 {
+				wlo += 360
+			} else if wlo >= 180 {
+				wlo -= 360
+			}
+			for _, w := range db.grid[cell{la, wlo}] {
+				if w.Kind != k || (filter != nil && !filter(w)) {
+					continue
+				}
+				d := geo.Distance(p, w.Pos)
+				if d <= maxNM {
+					out = append(out, Near{W: w, DistNM: d, BrgTrue: geo.Bearing(p, w.Pos)})
+				}
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].DistNM < out[j].DistNM })
+	if len(out) > n {
+		out = out[:n]
+	}
+	return out
+}
+
+// InBox returns all waypoints within maxNM of p (any kind), unsorted.
+// Used by the map renderer.
+func (db *DB) InBox(p geo.LatLon, maxNM float64) []*Waypoint {
+	var out []*Waypoint
+	for _, k := range []Kind{Airport, VOR, NDB, Intersection, User} {
+		for _, n := range db.Nearest(p, k, math.MaxInt32, maxNM, nil) {
+			out = append(out, n.W)
+		}
+	}
+	return out
+}

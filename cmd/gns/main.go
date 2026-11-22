@@ -1,0 +1,60 @@
+// Command gns runs the clean-room GNS 530W-style navigator in a browser.
+//
+//	go run ./cmd/gns                      # demo flight, built-in demo data
+//	go run ./cmd/gns -data D:\ourairports # real open data
+//	go run ./cmd/gns -sim msfs            # follow MSFS (or xplane / auto)
+//
+// Then open http://localhost:8530.
+package main
+
+import (
+	"flag"
+	"log/slog"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/gns/unit"
+)
+
+func main() {
+	dataDir := flag.String("data", "", "folder with OurAirports CSVs (airports.csv, navaids.csv, ...) and optional earth_fix.dat; empty uses a small demo set")
+	simName := flag.String("sim", "demo", "position source: demo, msfs, xplane or auto")
+	addr := flag.String("addr", "localhost:8530", "HTTP listen address")
+	flag.Parse()
+
+	db := navdb.Demo()
+	if *dataDir != "" {
+		var err error
+		start := time.Now()
+		if db, err = navdb.LoadDir(*dataDir); err != nil {
+			slog.Error("gns: loading data", "error", err)
+			os.Exit(1)
+		}
+		slog.Info("gns: data loaded", "waypoints", db.Len(), "took", time.Since(start).Round(time.Millisecond))
+	} else {
+		slog.Info("gns: using built-in demo data (Sydney area); pass -data for real data")
+	}
+
+	u := unit.New(db)
+	src, err := newSource(*simName, u, db)
+	if err != nil {
+		slog.Error("gns: position source", "error", err)
+		os.Exit(1)
+	}
+	go func() {
+		t := time.NewTicker(200 * time.Millisecond)
+		for range t.C {
+			if s, ok := src.State(); ok {
+				u.Update(s)
+			}
+		}
+	}()
+
+	slog.Info("gns: open the unit in a browser", "url", "http://"+*addr, "source", src.Name())
+	if err := http.ListenAndServe(*addr, newServer(u, src)); err != nil {
+		slog.Error("gns: http", "error", err)
+		os.Exit(1)
+	}
+}

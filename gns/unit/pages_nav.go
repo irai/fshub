@@ -1,0 +1,357 @@
+package unit
+
+import (
+	"fmt"
+	"image"
+	"math"
+
+	"github.com/irai/fshub/gns/geo"
+	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/gns/navdb"
+)
+
+// dataItem is one of the user-selectable data fields (pilot guide, Default NAV Page).
+type dataItem int
+
+const (
+	itemBRG dataItem = iota
+	itemDIS
+	itemDTK
+	itemESA
+	itemETA
+	itemETE
+	itemFLOW
+	itemGS
+	itemMSA
+	itemTKE
+	itemTRK
+	itemVSR
+	itemXTK
+	itemCount
+)
+
+func (d dataItem) label() string {
+	return [...]string{"BRG", "DIS", "DTK", "ESA", "ETA", "ETE", "FLOW", "GS", "MSA", "TKE", "TRK", "VSR", "XTK"}[d]
+}
+
+// value returns the formatted value; destination-dependent items are blank
+// until a destination is selected (guide: "appear as blank lines").
+func (u *Unit) itemValue(d dataItem) string {
+	s := u.sol
+	if !u.state.Valid {
+		return "____"
+	}
+	switch d {
+	case itemGS:
+		return fmt.Sprintf("%.0fkt", s.GSKt)
+	case itemTRK:
+		return fmtDeg(s.TRKMag)
+	case itemESA, itemMSA, itemFLOW, itemVSR:
+		return "____" // needs terrain / fuel / VNAV data not modelled yet
+	}
+	if !s.Active {
+		return "____"
+	}
+	switch d {
+	case itemBRG:
+		return fmtDeg(s.BRGMag)
+	case itemDIS:
+		return fmtNM(s.DISNM)
+	case itemDTK:
+		return fmtDeg(s.DTKMag)
+	case itemETE:
+		return fmtDur(s.ETE)
+	case itemETA:
+		if s.ETA.IsZero() {
+			return "__:__"
+		}
+		return s.ETA.UTC().Format("15:04")
+	case itemTKE:
+		dir := "R"
+		if s.TKE < 0 {
+			dir = "L"
+		}
+		return fmt.Sprintf("%.0f°%s", math.Abs(s.TKE), dir)
+	case itemXTK:
+		dir := "R"
+		if s.XTKNM < 0 {
+			dir = "L"
+		}
+		return fmt.Sprintf("%.2f%s", math.Abs(s.XTKNM), dir)
+	}
+	return "____"
+}
+
+var defaultNavFields = [4]dataItem{itemDTK, itemDIS, itemGS, itemETE}
+
+type defaultNavPage struct {
+	fields   [4]dataItem
+	changing bool
+	sel      int
+}
+
+func newDefaultNavPage() *defaultNavPage { return &defaultNavPage{fields: defaultNavFields} }
+
+func (p *defaultNavPage) title() string { return "DEFAULT NAV" }
+
+func (p *defaultNavPage) cursorOn(u *Unit) bool { return p.changing }
+
+func (p *defaultNavPage) key(u *Unit, k Key) bool {
+	switch k {
+	case KeyMENU:
+		u.openMenu("DEFAULT NAV PAGE MENU",
+			menuItem{label: "Change Fields?", fn: func() { p.changing, p.sel = true, 0; u.cursor = true }},
+			menuItem{label: "Restore Defaults?", fn: func() { p.fields = defaultNavFields }},
+		)
+		return true
+	case KeyENT, KeyRightPush:
+		if p.changing {
+			p.changing = false
+			u.cursor = false
+			return true
+		}
+	}
+	return false
+}
+
+func (p *defaultNavPage) turn(u *Unit, k Knob, n int) {
+	if !p.changing {
+		return
+	}
+	if k == RightOuter {
+		p.sel = clamp(p.sel+n, 0, 3)
+		return
+	}
+	p.fields[p.sel] = dataItem(((int(p.fields[p.sel])+n)%int(itemCount) + int(itemCount)) % int(itemCount))
+}
+
+func (p *defaultNavPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
+	x0, x1 := r.Min.X+3, r.Max.X-3
+	corner := func(i, x, y int, right bool) {
+		lbl := p.fields[i].label()
+		val := u.itemValue(p.fields[i])
+		sel := p.changing && u.cursor && p.sel == i
+		if right {
+			c.TextR(x, y, val, gfx.White, 1)
+			lx := x - gfx.TextW(val, 1) - 4 - gfx.TextW(lbl, 1)
+			if sel {
+				c.TextInv(lx, y, lbl, gfx.Cyan, 1)
+			} else {
+				c.Text(lx, y, lbl, gfx.Grey, 1)
+			}
+			return
+		}
+		if sel {
+			c.TextInv(x, y, lbl, gfx.Cyan, 1)
+		} else {
+			c.Text(x, y, lbl, gfx.Grey, 1)
+		}
+		c.Text(x+gfx.TextW(lbl, 1)+4, y, val, gfx.White, 1)
+	}
+	corner(0, x0, r.Min.Y+2, false)
+	corner(1, x1, r.Min.Y+2, true)
+	bottomY := r.Max.Y - gfx.CharH - 2
+	corner(2, x0, bottomY, false)
+	corner(3, x1, bottomY, true)
+
+	// look-ahead map, track up, present position bottom centre
+	cdiH := 22
+	mapR := image.Rect(r.Min.X, r.Min.Y+gfx.CharH+4, r.Max.X, bottomY-cdiH-gfx.CharH-4)
+	rng := navRanges[u.navRange]
+	v := mapView{r: mapR, acft: image.Pt(mapR.Min.X+mapR.Dx()/2, mapR.Max.Y-10),
+		pxPerNM: float64(mapR.Dy()-10) / rng, rotation: u.state.TrackTrue, pos: u.state.Pos}
+	sub := &gfx.Canvas{Img: c.Img.SubImage(mapR).(*image.RGBA)}
+	u.drawMap(sub, v, false)
+	c.Text(mapR.Min.X+2, mapR.Max.Y-gfx.CharH, fmtRange(rng), gfx.White, 1)
+
+	// active leg line above the CDI
+	legY := bottomY - cdiH - gfx.CharH - 2
+	cx := r.Min.X + r.Dx()/2
+	if u.sol.Active {
+		u.drawActiveLeg(c, cx, legY)
+	}
+
+	// CDI
+	u.drawCDI(c, image.Rect(r.Min.X+40, bottomY-cdiH, r.Max.X-40, bottomY-2))
+}
+
+func (u *Unit) drawActiveLeg(c *gfx.Canvas, cx, y int) {
+	s := u.sol
+	if s.DirectTo || s.FromIdent == "" {
+		// direct-to symbol: a "D" with an arrow through it
+		w := gfx.TextW(s.ToIdent, 1) + 22
+		x := cx - w/2
+		c.Text(x, y, "D", gfx.Magenta, 1)
+		c.ThickLine(x-2, y+6, x+14, y+6, 2, gfx.Magenta)
+		c.Line(x+11, y+3, x+14, y+6, gfx.Magenta)
+		c.Line(x+11, y+9, x+14, y+6, gfx.Magenta)
+		c.Text(x+20, y, s.ToIdent, gfx.Magenta, 1)
+		return
+	}
+	a := s.FromIdent
+	w := gfx.TextW(a, 1) + 24 + gfx.TextW(s.ToIdent, 1)
+	x := cx - w/2
+	c.Text(x, y, a, gfx.Magenta, 1)
+	ax := x + gfx.TextW(a, 1) + 4
+	c.ThickLine(ax, y+6, ax+15, y+6, 2, gfx.Magenta)
+	c.Line(ax+12, y+3, ax+15, y+6, gfx.Magenta)
+	c.Line(ax+12, y+9, ax+15, y+6, gfx.Magenta)
+	c.Text(ax+20, y, s.ToIdent, gfx.Magenta, 1)
+}
+
+// drawCDI draws the graphic CDI: five dots each side, the deviation needle
+// and the TO/FROM arrow in the centre.
+func (u *Unit) drawCDI(c *gfx.Canvas, r image.Rectangle) {
+	cx := r.Min.X + r.Dx()/2
+	cy := r.Min.Y + r.Dy()/2
+	half := r.Dx()/2 - 4
+	for i := -5; i <= 5; i++ {
+		x := cx + i*half/5
+		if i == 0 {
+			continue
+		}
+		c.Disc(x, cy, 1, gfx.White)
+	}
+	if !u.sol.Active {
+		return
+	}
+	// TO / FROM triangle
+	if u.sol.ToFrom == "TO" {
+		c.Line(cx-5, cy+3, cx, cy-4, gfx.White)
+		c.Line(cx+5, cy+3, cx, cy-4, gfx.White)
+		c.HLine(cx-5, cx+5, cy+3, gfx.White)
+	} else if u.sol.ToFrom == "FROM" {
+		c.Line(cx-5, cy-3, cx, cy+4, gfx.White)
+		c.Line(cx+5, cy-3, cx, cy+4, gfx.White)
+		c.HLine(cx-5, cx+5, cy-3, gfx.White)
+	}
+	nx := cx + int(math.Round(u.sol.CDI*float64(half)))
+	c.Fill(image.Rect(nx-1, r.Min.Y, nx+2, r.Max.Y), gfx.Magenta)
+	c.TextR(r.Min.X-4, cy-gfx.CharH/2, fmt.Sprintf("%.1f", u.sol.CDIScaleNM), gfx.Grey, 1)
+}
+
+// ---- Map page ----
+
+type mapPage struct{}
+
+func (p *mapPage) title() string               { return "MAP" }
+func (p *mapPage) cursorOn(u *Unit) bool       { return false }
+func (p *mapPage) turn(u *Unit, k Knob, n int) {}
+func (p *mapPage) key(u *Unit, k Key) bool     { return false }
+
+func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
+	rng := mapRanges[u.mapRange]
+	v := mapView{r: r, acft: image.Pt(r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2),
+		pxPerNM: float64(r.Dy()) / rng, rotation: 0, pos: u.state.Pos}
+	u.drawMap(c, v, true)
+	c.Text(r.Min.X+2, r.Max.Y-gfx.CharH-1, fmtRange(rng), gfx.White, 1)
+	c.TextR(r.Max.X-2, r.Min.Y+2, "NORTH UP", gfx.Grey, 1)
+}
+
+// ---- NAVCOM page ----
+
+// navcomPage lists the frequencies of the departure or arrival airport
+// (or the nearest airport with no plan). ENT loads the highlighted
+// frequency into the COM or VLOC standby field.
+type navcomPage struct {
+	useDeparture bool
+	sel          int
+}
+
+func (p *navcomPage) title() string { return "NAVCOM" }
+
+func (p *navcomPage) airport(u *Unit) *navdb.Waypoint {
+	if fp := u.Nav.Plan(); fp != nil && len(fp.Waypoints) > 0 {
+		w := fp.Waypoints[len(fp.Waypoints)-1]
+		if p.useDeparture {
+			w = fp.Waypoints[0]
+		}
+		if w.Kind == navdb.Airport {
+			return w
+		}
+	}
+	if d := u.Nav.DirectTarget(); d != nil && d.Kind == navdb.Airport {
+		return d
+	}
+	if n := u.nearest[navdb.Airport]; len(n) > 0 {
+		return n[0].W
+	}
+	return nil
+}
+
+func (p *navcomPage) cursorOn(u *Unit) bool {
+	p.sel = 0
+	return true
+}
+
+func (p *navcomPage) turn(u *Unit, k Knob, n int) {
+	a := p.airport(u)
+	if k == RightInner && p.sel == 0 {
+		p.useDeparture = !p.useDeparture
+		return
+	}
+	max := 0
+	if a != nil {
+		max = len(a.Freqs)
+	}
+	p.sel = clamp(p.sel+n, 0, max)
+}
+
+func (p *navcomPage) key(u *Unit, k Key) bool {
+	if k == KeyENT && u.cursor && p.sel > 0 {
+		if a := p.airport(u); a != nil && p.sel <= len(a.Freqs) {
+			if u.Radio.SetStandby(a.Freqs[p.sel-1].MHz) {
+				u.radiosChanged()
+			}
+		}
+		return true
+	}
+	return false
+}
+
+func (p *navcomPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
+	x := r.Min.X + 4
+	y := r.Min.Y + 2
+	a := p.airport(u)
+	which := "ARRIVAL"
+	if p.useDeparture {
+		which = "DEPARTURE"
+	}
+	if a == nil {
+		c.Text(x, y, "NO AIRPORT", gfx.Grey, 1)
+		return
+	}
+	field(c, x, y, a.Ident, u.cursor && p.sel == 0)
+	c.Text(x+50, y, which, gfx.Grey, 1)
+	y += gfx.CharH + 2
+	c.Text(x, y, trunc(a.Name, 32), gfx.White, 1)
+	y += gfx.CharH + 4
+	c.HLine(r.Min.X, r.Max.X, y-2, gfx.Grey)
+	if len(a.Freqs) == 0 {
+		c.Text(x, y, "No frequencies", gfx.Grey, 1)
+	}
+	for i, f := range a.Freqs {
+		if y > r.Max.Y-gfx.CharH {
+			break
+		}
+		c.Text(x, y, trunc(f.Type, 10), gfx.White, 1)
+		field(c, r.Max.X-4-gfx.TextW("000.000", 1), y, fmt.Sprintf("%.3f", f.MHz), u.cursor && p.sel == i+1)
+		y += gfx.CharH + 1
+	}
+}
+
+func trunc(s string, n int) string {
+	r := []rune(s)
+	if len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}
+
+// bearing/distance helper for pages
+func (u *Unit) brgDis(p geo.LatLon) (string, string) {
+	if !u.state.Valid {
+		return "____", "____"
+	}
+	return fmtDeg(geo.Bearing(u.state.Pos, p) - u.state.MagVar), fmtNM(geo.Distance(u.state.Pos, p))
+}

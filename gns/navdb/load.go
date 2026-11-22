@@ -1,0 +1,197 @@
+package navdb
+
+import (
+	"bufio"
+	"encoding/csv"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/irai/fshub/gns/geo"
+)
+
+// LoadDir builds a database from a folder holding OurAirports CSV files
+// (airports.csv, navaids.csv, and optionally runways.csv,
+// airport-frequencies.csv) and optionally an X-Plane earth_fix.dat.
+// Missing optional files are skipped.
+func LoadDir(dir string) (*DB, error) {
+	db := New()
+	apts := map[string]*Waypoint{}
+
+	if err := readCSV(filepath.Join(dir, "airports.csv"), true, func(r rec) {
+		typ := r.get("type")
+		if typ == "closed" || typ == "balloonport" {
+			return
+		}
+		ident := r.get("gps_code")
+		if ident == "" {
+			ident = r.get("ident")
+		}
+		if ident == "" || len(ident) > 5 || strings.ContainsRune(ident, '-') {
+			return
+		}
+		w := &Waypoint{
+			Ident:   ident,
+			Name:    r.get("name"),
+			City:    r.get("municipality"),
+			Region:  r.get("iso_region"),
+			Kind:    Airport,
+			SubType: typ,
+			Pos:     geo.LatLon{Lat: r.float("latitude_deg"), Lon: r.float("longitude_deg")},
+			ElevFt:  r.float("elevation_ft"),
+			MagVar:  math.NaN(),
+		}
+		db.Add(w)
+		apts[r.get("ident")] = w
+	}); err != nil {
+		return nil, err
+	}
+
+	if err := readCSV(filepath.Join(dir, "navaids.csv"), true, func(r rec) {
+		typ := r.get("type")
+		var k Kind
+		switch typ {
+		case "VOR", "VOR-DME", "VORTAC", "TACAN", "DME":
+			k = VOR
+		case "NDB", "NDB-DME":
+			k = NDB
+		default:
+			return
+		}
+		mv := math.NaN()
+		if s := r.get("magnetic_variation_deg"); s != "" {
+			mv = r.float("magnetic_variation_deg")
+		}
+		db.Add(&Waypoint{
+			Ident:   r.get("ident"),
+			Name:    r.get("name"),
+			Region:  r.get("iso_country"),
+			Kind:    k,
+			SubType: typ,
+			Pos:     geo.LatLon{Lat: r.float("latitude_deg"), Lon: r.float("longitude_deg")},
+			ElevFt:  r.float("elevation_ft"),
+			MagVar:  mv,
+			FreqKHz: r.float("frequency_khz"),
+		})
+	}); err != nil {
+		return nil, err
+	}
+
+	_ = readCSV(filepath.Join(dir, "runways.csv"), false, func(r rec) {
+		a := apts[r.get("airport_ident")]
+		if a == nil || r.get("closed") == "1" {
+			return
+		}
+		surf := strings.ToUpper(r.get("surface"))
+		hard := strings.Contains(surf, "ASP") || strings.Contains(surf, "CON") || strings.Contains(surf, "BIT") || strings.Contains(surf, "PEM")
+		name := r.get("le_ident")
+		if he := r.get("he_ident"); he != "" {
+			name += "/" + he
+		}
+		a.Runways = append(a.Runways, Runway{
+			Name:     name,
+			LengthFt: int(r.float("length_ft")),
+			WidthFt:  int(r.float("width_ft")),
+			Surface:  r.get("surface"),
+			Hard:     hard,
+			Lighted:  r.get("lighted") == "1",
+		})
+	})
+
+	_ = readCSV(filepath.Join(dir, "airport-frequencies.csv"), false, func(r rec) {
+		a := apts[r.get("airport_ident")]
+		if a == nil {
+			return
+		}
+		a.Freqs = append(a.Freqs, Frequency{Type: r.get("type"), Desc: r.get("description"), MHz: r.float("frequency_mhz")})
+	})
+
+	if f, err := os.Open(filepath.Join(dir, "earth_fix.dat")); err == nil {
+		defer f.Close()
+		if err := LoadXPlaneFixes(db, f); err != nil {
+			return nil, err
+		}
+	}
+	return db, nil
+}
+
+// LoadXPlaneFixes reads an X-Plane earth_fix.dat (1101/1200 format):
+// header lines, then "lat lon ident ..." per fix, terminated by "99".
+func LoadXPlaneFixes(db *DB, r io.Reader) error {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 64*1024), 1024*1024)
+	for sc.Scan() {
+		f := strings.Fields(sc.Text())
+		if len(f) < 3 {
+			continue
+		}
+		if f[0] == "99" {
+			break
+		}
+		lat, err1 := strconv.ParseFloat(f[0], 64)
+		lon, err2 := strconv.ParseFloat(f[1], 64)
+		if err1 != nil || err2 != nil {
+			continue
+		}
+		region := ""
+		if len(f) >= 5 {
+			region = f[4]
+		}
+		db.Add(&Waypoint{Ident: f[2], Kind: Intersection, Region: region, Pos: geo.LatLon{Lat: lat, Lon: lon}, MagVar: math.NaN()})
+	}
+	return sc.Err()
+}
+
+type rec struct {
+	cols map[string]int
+	row  []string
+}
+
+func (r rec) get(name string) string {
+	i, ok := r.cols[name]
+	if !ok || i >= len(r.row) {
+		return ""
+	}
+	return strings.TrimSpace(r.row[i])
+}
+
+func (r rec) float(name string) float64 {
+	v, _ := strconv.ParseFloat(r.get(name), 64)
+	return v
+}
+
+func readCSV(path string, required bool, fn func(rec)) error {
+	f, err := os.Open(path)
+	if err != nil {
+		if !required && os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("navdb: %w", err)
+	}
+	defer f.Close()
+	cr := csv.NewReader(bufio.NewReader(f))
+	cr.FieldsPerRecord = -1
+	cr.LazyQuotes = true
+	hdr, err := cr.Read()
+	if err != nil {
+		return fmt.Errorf("navdb: %s: %w", path, err)
+	}
+	cols := map[string]int{}
+	for i, h := range hdr {
+		cols[strings.TrimSpace(strings.TrimPrefix(h, string(rune(0xFEFF))))] = i
+	}
+	for {
+		row, err := cr.Read()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			continue
+		}
+		fn(rec{cols: cols, row: row})
+	}
+}
