@@ -45,14 +45,27 @@ Esc = CLR, d = Direct-To, f = FPL, m = MENU, c = cursor.
 
 ## Scope (first slice)
 
-Implemented: Default NAV page, Map page (waypoints + flight plan), NRST
-airport, WPT airport info, Direct-To (ident entry, ENT/ENT), active flight
-plan entry/edit/delete, OBS/SUSP, CDI scaling ENR/TERM, COM/VLOC standby
-tuning and flip-flop (121.5 on hold), CLR-hold to Default NAV.
+Implemented:
+- Power-up: database page and instrument panel self-test (ENT, ENT), then Map.
+- NAV: Default NAV (5 configurable fields, boxed CDI), Map (north/track up,
+  CLR declutter, fly-by turn arcs), NAVCOM.
+- WPT: airport info/runways/frequencies, intersection, NDB, VOR.
+- NRST: airports (two-line rows, Setup 2 criteria), intersections, NDBs, VORs.
+- AUX: Flight Planning (fuel, trip, density alt / TAS / winds), Utility
+  (departure time, flight timer, odometer, max speed), Setup 1 (CDI scale,
+  arrival alarm, UTC/local time), Setup 2 (map orientation, nearest criteria).
+- FPL: active plan (WAYPOINT INFORMATION pop-up entry, activate leg, invert,
+  store, delete) and a 19-plan catalog saved to disk (create, edit,
+  activate, invert & activate, copy, delete).
+- Direct-To, OBS/SUSP (OBS course from the sim's HSI), CDI scaling ENR/TERM,
+  fly-by turn anticipation (15° bank), waypoint/turn/arrival alerts.
+- VNAV page (target altitude, offset, profile, VSR, messages) and VSR/FLOW fields.
+- COM/VLOC tuning and flip-flop (121.5 on hold), auto-tune from lists.
 
-Not yet: approaches/procedures (PROC), VNAV, terrain, airspace, base map,
-flight plan catalog, AUX utilities, MSG queue beyond simple alerts, and the
-430W screen layout (only the 530W 320x234 layout exists).
+Not yet: approaches/departures/arrivals (PROC — needs procedure data),
+terrain and obstacles, airspace and nearest airspace/center/FSS, base map,
+ESA/MSA, the 430W screen layout, and the trainer's panel styling and fonts.
+Value entry on AUX/VNAV uses knob increments rather than digit-by-digit entry.
 
 ## Data
 

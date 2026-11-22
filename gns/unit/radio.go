@@ -76,6 +76,17 @@ func (u *Unit) SetRadios(comActive, comStandby, navActive, navStandby int) {
 	}
 }
 
+// SetExternalOBS feeds the course selected on an external HSI/CDI. It only
+// takes effect while OBS mode is active (guide: the OBS course is set on the
+// external CDI/HSI when OBS is selected).
+func (u *Unit) SetExternalOBS(courseMag float64) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if on, _ := u.Nav.OBS(); on {
+		u.Nav.SetOBSCourse(courseMag)
+	}
+}
+
 // Radios returns a copy of the radio state.
 func (u *Unit) Radios() Radios {
 	u.mu.Lock()

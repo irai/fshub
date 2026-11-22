@@ -50,8 +50,19 @@ func (u *Unit) itemValue(d dataItem) string {
 		return fmt.Sprintf("%.0fkt", s.GSKt)
 	case itemTRK:
 		return fmtDeg(s.TRKMag)
-	case itemESA, itemMSA, itemFLOW, itemVSR:
-		return "____" // needs terrain / fuel / VNAV data not modelled yet
+	case itemVSR:
+		// blank until a VNAV profile is set, and again within 500 ft of the target (guide)
+		if st := u.vnavCompute(); st.valid && !st.nearTarget {
+			return fmt.Sprintf("%.0ffpm", st.vsrFpm)
+		}
+		return "____"
+	case itemFLOW:
+		if u.fuel.flowGPH > 0 {
+			return fmt.Sprintf("%.1fgh", u.fuel.flowGPH)
+		}
+		return "____"
+	case itemESA, itemMSA:
+		return "____" // needs terrain data not modelled yet
 	}
 	if !s.Active {
 		return "____"
@@ -66,10 +77,7 @@ func (u *Unit) itemValue(d dataItem) string {
 	case itemETE:
 		return fmtDur(s.ETE)
 	case itemETA:
-		if s.ETA.IsZero() {
-			return "__:__"
-		}
-		return s.ETA.UTC().Format("15:04")
+		return u.fmtClock(s.ETA)
 	case itemTKE:
 		dir := "R"
 		if s.TKE < 0 {
@@ -182,7 +190,7 @@ func (p *defaultNavPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	v := mapView{r: mapR, acft: image.Pt(mapR.Min.X+mapR.Dx()/2, mapR.Max.Y-10),
 		pxPerNM: float64(mapR.Dy()-10) / rng, rotation: u.state.TrackTrue, pos: u.state.Pos}
 	sub := &gfx.Canvas{Img: c.Img.SubImage(mapR).(*image.RGBA)}
-	u.drawMap(sub, v, false)
+	u.drawMap(sub, v, false, 1)
 	c.Text(mapR.Min.X+2, mapR.Max.Y-gfx.CharH, fmtRange(rng), gfx.Green, 1)
 
 	// active leg line above the CDI
@@ -257,15 +265,32 @@ type mapPage struct{}
 func (p *mapPage) title() string               { return "MAP" }
 func (p *mapPage) cursorOn(u *Unit) bool       { return false }
 func (p *mapPage) turn(u *Unit, k Knob, n int) {}
-func (p *mapPage) key(u *Unit, k Key) bool     { return false }
+
+// key: CLR steps through the four declutter levels (quick reference: "Press
+// the CLR key momentarily to change the amount of map detail").
+func (p *mapPage) key(u *Unit, k Key) bool {
+	if k == KeyCLR {
+		u.declutter = (u.declutter + 1) % 4
+		return true
+	}
+	return false
+}
 
 func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	rng := mapRanges[u.mapRange]
+	rot, orient := 0.0, "NORTH UP"
+	if u.mapTrackUp {
+		rot, orient = u.state.TrackTrue, "TRACK UP"
+	}
 	v := mapView{r: r, acft: image.Pt(r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2),
-		pxPerNM: float64(r.Dy()) / rng, rotation: 0, pos: u.state.Pos}
-	u.drawMap(c, v, true)
-	c.Text(r.Min.X+2, r.Max.Y-gfx.CharH-1, fmtRange(rng), gfx.Green, 1)
-	c.TextR(r.Max.X-2, r.Min.Y+2, "NORTH UP", gfx.Cyan, 1)
+		pxPerNM: float64(r.Dy()) / rng, rotation: rot, pos: u.state.Pos}
+	u.drawMap(c, v, true, u.declutter)
+	label := fmtRange(rng)
+	if u.declutter > 0 {
+		label += fmt.Sprintf(" -%d", u.declutter)
+	}
+	c.Text(r.Min.X+2, r.Max.Y-gfx.CharH-1, label, gfx.Green, 1)
+	c.TextR(r.Max.X-2, r.Min.Y+2, orient, gfx.Cyan, 1)
 }
 
 // ---- NAVCOM page ----

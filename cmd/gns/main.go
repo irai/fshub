@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/irai/fshub/gns/navdb"
@@ -22,6 +23,7 @@ func main() {
 	dataDir := flag.String("data", "", "folder with OurAirports CSVs (airports.csv, navaids.csv, ...) and optional earth_fix.dat; empty uses a small demo set")
 	simName := flag.String("sim", "demo", "position source: demo, msfs, xplane or auto")
 	addr := flag.String("addr", "localhost:8530", "HTTP listen address")
+	plansPath := flag.String("plans", "", "file for stored flight plans (default: <user config dir>/fshub/gns-flightplans.json)")
 	flag.Parse()
 
 	db := navdb.Demo()
@@ -38,6 +40,17 @@ func main() {
 	}
 
 	u := unit.New(db)
+	if *plansPath == "" {
+		if dir, err := os.UserConfigDir(); err == nil {
+			*plansPath = filepath.Join(dir, "fshub", "gns-flightplans.json")
+		}
+	}
+	if *plansPath != "" {
+		if err := u.LoadCatalog(*plansPath); err != nil {
+			slog.Error("gns: loading stored flight plans", "path", *plansPath, "error", err)
+		}
+	}
+	u.PowerOn()
 	src, err := newSource(*simName, u, db)
 	if err != nil {
 		slog.Error("gns: position source", "error", err)

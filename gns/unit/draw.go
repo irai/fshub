@@ -25,6 +25,10 @@ func (u *Unit) Draw() *image.RGBA {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	c := gfx.New(ScreenW, ScreenH)
+	if u.startup != startupDone {
+		u.drawStartup(c)
+		return c.Img
+	}
 	u.drawLeft(c)
 	sub := &gfx.Canvas{Img: c.Img.SubImage(gpsRect).(*image.RGBA)}
 	u.current().draw(u, sub, gpsRect)
@@ -97,20 +101,25 @@ func (u *Unit) drawBar(c *gfx.Canvas) {
 		c.TextR(ScreenW-2, y, u.sol.Alert, gfx.White, 1)
 		return
 	}
+	name, n, cur := u.grp.String(), len(u.groups[u.grp]), u.pageIdx[u.grp]
 	if u.overlay != nil {
-		c.TextR(ScreenW-2, y, u.overlay.title(), gfx.Cyan, 1)
-		return
+		d, ok := u.overlay.(interface{ pageDots() (int, int) })
+		if !ok {
+			c.TextR(ScreenW-2, y, u.overlay.title(), gfx.Cyan, 1)
+			return
+		}
+		name = u.overlay.title()
+		n, cur = d.pageDots()
 	}
-	n := len(u.groups[u.grp])
 	dotsX := ScreenW - 2 - n*6
 	for i := 0; i < n; i++ {
 		col := gfx.Grey
-		if i == u.pageIdx[u.grp] {
+		if i == cur {
 			col = gfx.Cyan
 		}
 		c.Fill(image.Rect(dotsX+i*6, y+5, dotsX+i*6+4, y+9), col)
 	}
-	c.TextR(dotsX-4, y, u.grp.String(), gfx.Cyan, 1)
+	c.TextR(dotsX-4, y, name, gfx.Cyan, 1)
 }
 
 func (u *Unit) drawMenu(c *gfx.Canvas, r image.Rectangle) {
@@ -264,8 +273,23 @@ func (v mapView) project(p geo.LatLon) image.Point {
 	return image.Pt(v.acft.X+int(math.Round(d*math.Sin(a)*v.pxPerNM)), v.acft.Y-int(math.Round(d*math.Cos(a)*v.pxPerNM)))
 }
 
-// drawMap draws waypoints, the flight plan and the aircraft.
-func (u *Unit) drawMap(c *gfx.Canvas, v mapView, labels bool) {
+// declutterHides reports whether declutter level lvl (0 = everything, 3 =
+// least; changed with CLR on the Map page) hides waypoints of kind k.
+func declutterHides(lvl int, k navdb.Kind) bool {
+	switch {
+	case lvl >= 1 && k == navdb.Intersection:
+		return true
+	case lvl >= 2 && k == navdb.NDB:
+		return true
+	case lvl >= 3 && k != navdb.Airport:
+		return true
+	}
+	return false
+}
+
+// drawMap draws waypoints, the flight plan (with fly-by turn arcs) and the
+// aircraft. lvl is the declutter level.
+func (u *Unit) drawMap(c *gfx.Canvas, v mapView, labels bool, lvl int) {
 	if !u.state.Valid {
 		c.TextC(v.r.Min.X+v.r.Dx()/2, v.r.Min.Y+v.r.Dy()/2, "NO GPS POSITION", gfx.Yellow, 1)
 		return
@@ -274,7 +298,7 @@ func (u *Unit) drawMap(c *gfx.Canvas, v mapView, labels bool) {
 	if rangeNM <= 200 {
 		for _, w := range u.DB.InBox(v.pos, rangeNM*1.2) {
 			p := v.project(w.Pos)
-			if !p.In(v.r) {
+			if !p.In(v.r) || declutterHides(lvl, w.Kind) {
 				continue
 			}
 			if w.Kind == navdb.Intersection && rangeNM > 30 {
@@ -284,6 +308,13 @@ func (u *Unit) drawMap(c *gfx.Canvas, v mapView, labels bool) {
 			if labels && (w.Kind != navdb.Intersection || rangeNM <= 15) {
 				c.Text(p.X+5, p.Y-6, w.Ident, gfx.White, 1)
 			}
+		}
+	}
+	// fly-by turn arcs, dashed magenta (as on the trainer)
+	for _, arc := range u.Nav.TurnArcs() {
+		for i := 1; i < len(arc); i += 2 {
+			a, b := v.project(arc[i-1]), v.project(arc[i])
+			c.ThickLine(a.X, a.Y, b.X, b.Y, 2, gfx.Magenta)
 		}
 	}
 	// flight plan / direct-to path

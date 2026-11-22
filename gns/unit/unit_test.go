@@ -2,6 +2,7 @@ package unit
 
 import (
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -34,8 +35,11 @@ func spell(u *Unit, ident string) {
 		switch p := u.current().(type) {
 		case *directPage:
 			ed = &p.ed
-		case *fplPage:
-			ed = &p.ed
+		case *fplGroup:
+			ed = &p.active.ed
+			if p.idx == 1 && p.catalog.edit != nil {
+				ed = &p.catalog.edit.ed
+			}
 		case *aptInfoPage:
 			ed = &p.h.ed
 		}
@@ -232,6 +236,16 @@ func TestOBSKeyAnnunciation(t *testing.T) {
 	u.Update(nav.State{Valid: true, Pos: geo.LatLon{Lat: -33.93, Lon: 151.0}, GSKt: 110, TrackTrue: 180, MagVar: 12.8})
 	if sol := u.Solution(); sol.OBSAnnun != "OBS" {
 		t.Fatalf("annun %q", sol.OBSAnnun)
+	}
+	u.SetExternalOBS(270)
+	u.Update(nav.State{Valid: true, Pos: geo.LatLon{Lat: -33.93, Lon: 151.0}, GSKt: 110, TrackTrue: 180, MagVar: 12.8})
+	if sol := u.Solution(); math.Round(sol.DTKMag) != 270 {
+		t.Fatalf("external OBS course not applied: DTK %.0f", sol.DTKMag)
+	}
+	u.Press(KeyOBS)
+	u.SetExternalOBS(90) // ignored when OBS is off
+	if on, crs := u.Nav.OBS(); on || crs != 270 {
+		t.Fatalf("OBS %v %.0f", on, crs)
 	}
 }
 

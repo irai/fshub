@@ -134,6 +134,11 @@ func (s *simSource) State() (nav.State, bool) {
 		s.mvAt = now
 	}
 
+	// external OBS: the panel CDI/HSI course knob sets the OBS course
+	if n := s.h.GetNavigation(); n.ObsCourseMag != 0 {
+		s.u.SetExternalOBS(n.ObsCourseMag)
+	}
+
 	// radios: the simulator is the source of truth
 	r := s.h.GetRadio()
 	s.u.SetRadios(parseKHz(r.Com1ActiveFreq), parseKHz(r.Com1StandbyFreq), parseKHz(r.Nav1ActiveFreq), parseKHz(r.Nav1StandbyFreq))

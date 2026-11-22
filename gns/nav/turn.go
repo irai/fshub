@@ -215,6 +215,48 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 	}
 }
 
+// TurnArcs returns the fly-by arcs ahead of the aircraft (at the active TO
+// waypoint and later plan waypoints) as polylines, for drawing on the maps.
+func (e *Engine) TurnArcs() [][]geo.LatLon {
+	s := e.last
+	if e.plan == nil || !e.planNav || s.GSKt < 30 {
+		return nil
+	}
+	var out [][]geo.LatLon
+	for i := e.activeIdx; i+1 < len(e.plan.Waypoints); i++ {
+		var prev geo.LatLon
+		if i == e.activeIdx {
+			prev, _ = e.legOrigin() // direct-to origin or previous plan waypoint
+		} else {
+			prev = e.plan.Waypoints[i-1].Pos
+		}
+		t := newTurn(prev, e.plan.Waypoints[i], e.plan.Waypoints[i+1], s.GSKt)
+		if t == nil {
+			continue
+		}
+		out = append(out, t.points(16))
+	}
+	return out
+}
+
+// points samples the arc from the turn start to the roll-out point.
+func (t *turnGeom) points(n int) []geo.LatLon {
+	base := t.inTrue + 90
+	if !t.left() {
+		base = t.inTrue - 90
+	}
+	pts := make([]geo.LatLon, 0, n+1)
+	for i := 0; i <= n; i++ {
+		phi := (base + t.change*float64(i)/float64(n)) * math.Pi / 180
+		x := t.cx + t.r*math.Sin(phi)
+		y := t.cy + t.r*math.Cos(phi)
+		d := math.Hypot(x, y)
+		b := math.Atan2(x, y) * 180 / math.Pi
+		pts = append(pts, geo.Destination(t.wp.Pos, b, d))
+	}
+	return pts
+}
+
 func (e *Engine) advance() {
 	e.direct = nil
 	e.activeIdx++

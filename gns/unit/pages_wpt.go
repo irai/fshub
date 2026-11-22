@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/irai/fshub/gns/gfx"
-	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
 )
 
@@ -406,7 +405,7 @@ func (p *nearestPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.Text(x, y, "IDENT", gfx.Cyan, 1)
 	c.Text(x+56, y, "BRG", gfx.Cyan, 1)
 	c.Text(x+98, y, "DIS", gfx.Cyan, 1)
-	extra := map[navdb.Kind]string{navdb.Airport: "LEN", navdb.VOR: "FREQ", navdb.NDB: "FREQ"}[p.kind]
+	extra := map[navdb.Kind]string{navdb.VOR: "FREQ", navdb.NDB: "FREQ"}[p.kind]
 	c.TextR(r.Max.X-4, y, extra, gfx.Cyan, 1)
 	y += gfx.CharH + 2
 	c.HLine(r.Min.X, r.Max.X, y-1, gfx.Cyan)
@@ -415,7 +414,13 @@ func (p *nearestPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		c.Text(x, y+2, "None within 200nm", gfx.Cyan, 1)
 		return
 	}
-	rows := (r.Max.Y - y) / (gfx.CharH + 1)
+	// Airports take two lines each on the trainer: ident/BRG/DIS, then the
+	// best communication frequency and the longest runway.
+	rowH := gfx.CharH + 1
+	if p.kind == navdb.Airport {
+		rowH = 2*gfx.CharH + 4
+	}
+	rows := (r.Max.Y - y) / rowH
 	if p.sel < p.top {
 		p.top = p.sel
 	}
@@ -429,9 +434,19 @@ func (p *nearestPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		c.Text(x+98, y, fmtNM(n.DistNM), gfx.Green, 1)
 		switch p.kind {
 		case navdb.Airport:
-			if len(n.W.Runways) > 0 {
-				c.TextR(r.Max.X-4, y, fmt.Sprintf("%dft", longest(n.W)), gfx.Green, 1)
+			y2 := y + gfx.CharH + 1
+			if f, ok := bestComm(n.W); ok {
+				c.TextR(x+50, y2, strings.ToLower(trunc(f.Type, 4)), gfx.Green, 1)
+				c.Text(x+56, y2, fmt.Sprintf("%.3f", f.MHz), gfx.Green, 1)
+			} else {
+				c.Text(x+56, y2, "___.___", gfx.Green, 1)
 			}
+			if len(n.W.Runways) > 0 {
+				c.Text(x+134, y2, "rwy", gfx.Green, 1)
+				c.TextR(r.Max.X-4, y2, fmt.Sprintf("%dft", longest(n.W)), gfx.Green, 1)
+			}
+			c.HLine(r.Min.X+2, r.Max.X-2, y+rowH-2, gfx.Cyan)
+			y += rowH - (gfx.CharH + 1) // the common increment below adds the rest
 		case navdb.VOR:
 			c.TextR(r.Max.X-4, y, FmtNav(int(n.W.FreqKHz+0.5)), gfx.Green, 1)
 		case navdb.NDB:
@@ -439,6 +454,22 @@ func (p *nearestPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		}
 		y += gfx.CharH + 1
 	}
+}
+
+// bestComm picks the frequency to show for an airport in the NRST list,
+// preferring tower, then CTAF/UNICOM/multicom, then anything else.
+func bestComm(w *navdb.Waypoint) (navdb.Frequency, bool) {
+	for _, pref := range []string{"TWR", "CTAF", "UNIC", "MULT", "AFIS"} {
+		for _, f := range w.Freqs {
+			if strings.HasPrefix(strings.ToUpper(f.Type), pref) {
+				return f, true
+			}
+		}
+	}
+	if len(w.Freqs) > 0 {
+		return w.Freqs[0], true
+	}
+	return navdb.Frequency{}, false
 }
 
 func longest(w *navdb.Waypoint) int {
@@ -449,40 +480,4 @@ func longest(w *navdb.Waypoint) int {
 		}
 	}
 	return m
-}
-
-// ---- AUX setup ----
-
-type setupPage struct{}
-
-func (p *setupPage) title() string         { return "SETUP" }
-func (p *setupPage) cursorOn(u *Unit) bool { return true }
-func (p *setupPage) key(u *Unit, k Key) bool {
-	return false
-}
-
-func (p *setupPage) turn(u *Unit, k Knob, n int) {
-	if k == RightInner {
-		u.Nav.CDIScale = nav.CDIScale(((int(u.Nav.CDIScale)+n)%4 + 4) % 4)
-	}
-}
-
-func (p *setupPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
-	x := r.Min.X + 4
-	y := r.Min.Y + 2
-	c.Text(x, y, "CDI / ALARMS", gfx.Green, 1)
-	y += gfx.CharH + 4
-	c.Text(x, y, "SELECTED CDI", gfx.Cyan, 1)
-	field(c, x+110, y, u.Nav.CDIScale.String(), u.cursor)
-	y += gfx.CharH + 1
-	c.Text(x, y, "SYSTEM CDI", gfx.Cyan, 1)
-	c.Text(x+110, y, fmt.Sprintf("%.2fnm", u.sol.CDIScaleNM), gfx.Green, 1)
-	y += gfx.CharH + 8
-	c.Text(x, y, "DATABASE", gfx.Green, 1)
-	y += gfx.CharH + 2
-	c.Text(x, y, fmt.Sprintf("%d waypoints", u.DB.Len()), gfx.Cyan, 1)
-	y += gfx.CharH + 1
-	c.Text(x, y, "Open data - not for", gfx.Yellow, 1)
-	y += gfx.CharH + 1
-	c.Text(x, y, "real-world navigation", gfx.Yellow, 1)
 }

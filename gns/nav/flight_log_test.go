@@ -61,6 +61,27 @@ func TestFlightLogYSBK(t *testing.T) {
 	if seqDist == 0 {
 		t.Fatal("never sequenced YSCN -> YWOL")
 	}
+
+	// The drawn arc must start on the inbound leg at the lead distance and end
+	// on the outbound leg, tangent to both.
+	e2 := New()
+	e2.ActivatePlan(&FlightPlan{Waypoints: plan.Waypoints})
+	e2.Update(State{Valid: true, Pos: plan.Waypoints[0].Pos, GSKt: 317, MagVar: 12.8})
+	arcs := e2.TurnArcs()
+	if len(arcs) != 1 {
+		t.Fatalf("arcs = %d", len(arcs))
+	}
+	a := arcs[0]
+	ysbk, yscn, ywol := plan.Waypoints[0].Pos, plan.Waypoints[1].Pos, plan.Waypoints[2].Pos
+	if x := math.Abs(geo.CrossTrack(ysbk, yscn, a[0])); x > 0.05 {
+		t.Errorf("arc start %.2f NM off inbound leg", x)
+	}
+	if x := math.Abs(geo.CrossTrack(yscn, ywol, a[len(a)-1])); x > 0.05 {
+		t.Errorf("arc end %.2f NM off outbound leg", x)
+	}
+	if d := geo.Distance(a[0], yscn); math.Abs(d-4.14) > 0.1 {
+		t.Errorf("arc starts %.2f NM before YSCN, want ~4.14", d)
+	}
 	// Trainer at 317 kt: "in 10 sec" at 5.41 NM, "now" at ~4.5 NM for ~6 s,
 	// sequenced mid-turn ~1.4 NM from YSCN. Ours is within 10%.
 	within := func(name string, got, want, tol float64) {

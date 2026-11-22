@@ -145,6 +145,19 @@ type Unit struct {
 	wptSel      map[navdb.Kind]*navdb.Waypoint // WPT pages' selected waypoints
 	defaultNav  *defaultNavPage
 	pendingCall func()
+
+	catalog     [catalogSize]*nav.FlightPlan // stored flight plans 01..19
+	catalogPath string
+
+	startup int // power-up page being shown (startupDone when running)
+
+	declutter  int  // Map page declutter level 0..3
+	mapTrackUp bool // Map page orientation (AUX setup)
+
+	vnav  vnavSettings
+	fuel  fuelSettings
+	trip  tripStats
+	setup setupSettings
 }
 
 // New creates a unit using db for its waypoint data.
@@ -157,6 +170,7 @@ func New(db *navdb.DB) *Unit {
 		wptSel:   map[navdb.Kind]*navdb.Waypoint{},
 		navRange: 3,
 		mapRange: 12,
+		vnav:     defaultVNAV(),
 	}
 	u.defaultNav = newDefaultNavPage()
 	u.groups[GroupNAV] = []page{u.defaultNav, &mapPage{}, &navcomPage{}}
@@ -167,7 +181,7 @@ func New(db *navdb.DB) *Unit {
 	// After power-up the trainer shows the Map page (NAV page 2), as the
 	// quick reference also states.
 	u.pageIdx[GroupNAV] = 1
-	u.groups[GroupAUX] = []page{&setupPage{}}
+	u.groups[GroupAUX] = []page{newAuxPlanningPage(), &auxUtilityPage{}, &setupPage{}, &setup2Page{}}
 	u.groups[GroupNRST] = []page{
 		&nearestPage{kind: navdb.Airport}, &nearestPage{kind: navdb.Intersection},
 		&nearestPage{kind: navdb.NDB}, &nearestPage{kind: navdb.VOR},
@@ -181,11 +195,17 @@ func (u *Unit) Update(s nav.State) {
 	defer u.mu.Unlock()
 	u.state = s
 	u.sol = u.Nav.Update(s)
+	u.vnavMessages()
+	u.updateTrip(s)
 	if s.Valid && (time.Since(u.nearestAt) > time.Second || geo.Distance(s.Pos, u.nearestPos) > 0.5) {
 		u.nearestAt = time.Now()
 		u.nearestPos = s.Pos
 		for _, k := range []navdb.Kind{navdb.Airport, navdb.VOR, navdb.NDB, navdb.Intersection} {
-			u.nearest[k] = u.DB.Nearest(s.Pos, k, 25, 200, nil)
+			var filter func(*navdb.Waypoint) bool
+			if k == navdb.Airport {
+				filter = u.nearestFilter // Setup 2 nearest airport criteria
+			}
+			u.nearest[k] = u.DB.Nearest(s.Pos, k, 25, 200, filter)
 		}
 	}
 }
@@ -234,10 +254,12 @@ func (u *Unit) Press(k Key) {
 // Hold handles a press-and-hold (about two seconds).
 func (u *Unit) Hold(k Key) {
 	u.mu.Lock()
-	switch k {
-	case KeyCLR:
+	switch {
+	case u.startup != startupDone && k != KeyCOMFlip:
+		// ignored during power-up
+	case k == KeyCLR:
 		u.showDefaultNav()
-	case KeyCOMFlip:
+	case k == KeyCOMFlip:
 		// emergency channel
 		u.Radio.ComActive = 121500
 		u.radiosChanged()
@@ -254,7 +276,9 @@ func (u *Unit) Turn(k Knob, n int) {
 		return
 	}
 	u.mu.Lock()
-	u.turn(k, n)
+	if u.startup == startupDone || k == LeftOuter || k == LeftInner {
+		u.turn(k, n)
+	}
 	u.mu.Unlock()
 	u.after()
 }
@@ -285,6 +309,10 @@ func (u *Unit) closeOverlay() {
 }
 
 func (u *Unit) press(k Key) {
+	if u.startup != startupDone && k != KeyCOMFlip && k != KeyVLOCFlip && k != KeyLeftPush {
+		u.startupKey(k)
+		return
+	}
 	// Radio keys work regardless of page.
 	switch k {
 	case KeyCOMFlip:
@@ -328,10 +356,10 @@ func (u *Unit) press(k Key) {
 		u.setOverlay(newDirectPage(u))
 		return
 	case KeyFPL:
-		if _, ok := u.overlay.(*fplPage); ok {
+		if _, ok := u.overlay.(*fplGroup); ok {
 			u.closeOverlay()
 		} else {
-			u.setOverlay(&fplPage{})
+			u.setOverlay(newFPLGroup())
 		}
 		return
 	case KeyMSG:
@@ -342,8 +370,15 @@ func (u *Unit) press(k Key) {
 			u.setOverlay(&msgPage{})
 		}
 		return
-	case KeyPROC, KeyVNAV:
-		u.setOverlay(&todoPage{name: map[Key]string{KeyPROC: "PROCEDURES", KeyVNAV: "VNAV"}[k]})
+	case KeyVNAV:
+		if _, ok := u.overlay.(*vnavPage); ok {
+			u.closeOverlay()
+		} else {
+			u.setOverlay(&vnavPage{})
+		}
+		return
+	case KeyPROC:
+		u.setOverlay(&todoPage{name: "PROCEDURES"})
 		return
 	}
 
@@ -380,6 +415,9 @@ func (u *Unit) turn(k Knob, n int) {
 		return
 	}
 	if u.overlay != nil {
+		if pg, ok := u.overlay.(pager); ok && k == RightInner {
+			pg.page(u, n)
+		}
 		return
 	}
 	if k == RightOuter {
