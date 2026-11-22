@@ -109,7 +109,7 @@ func (fp *FlightPlan) Procedure(k navdb.ProcKind) *ProcRef {
 // WithoutProcedures returns a copy of the plan with procedure waypoints
 // removed (used when storing a plan in the catalog).
 func (fp *FlightPlan) WithoutProcedures() *FlightPlan {
-	out := &FlightPlan{}
+	out := &FlightPlan{Comment: fp.Comment}
 	for _, w := range fp.Waypoints {
 		if fp.Leg(w) == nil {
 			out.Waypoints = append(out.Waypoints, w)

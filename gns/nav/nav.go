@@ -67,6 +67,9 @@ func (c CDIScale) String() string {
 // procedure carry a PlanLeg (see Leg).
 type FlightPlan struct {
 	Waypoints []*navdb.Waypoint
+	// Comment is the pilot's one-line name for the plan; empty means the
+	// default "FIRST / LAST".
+	Comment string
 
 	legs  map[*navdb.Waypoint]*PlanLeg
 	procs [3]*ProcRef // by navdb.ProcKind
@@ -77,7 +80,7 @@ func (fp *FlightPlan) Clone() *FlightPlan {
 	if fp == nil {
 		return nil
 	}
-	c := &FlightPlan{Waypoints: append([]*navdb.Waypoint(nil), fp.Waypoints...), procs: fp.procs}
+	c := &FlightPlan{Waypoints: append([]*navdb.Waypoint(nil), fp.Waypoints...), Comment: fp.Comment, procs: fp.procs}
 	if fp.legs != nil {
 		c.legs = make(map[*navdb.Waypoint]*PlanLeg, len(fp.legs))
 		for k, v := range fp.legs {
@@ -131,6 +134,9 @@ func (fp *FlightPlan) LegDistance(i int) float64 {
 
 // Name is "FIRST / LAST" as shown in the flight plan catalog.
 func (fp *FlightPlan) Name() string {
+	if fp != nil && fp.Comment != "" {
+		return fp.Comment
+	}
 	if fp == nil || len(fp.Waypoints) == 0 {
 		return "_____ / _____"
 	}
@@ -400,6 +406,28 @@ func (e *Engine) DirectTo(w *navdb.Waypoint) {
 			}
 		}
 	}
+}
+
+// DirectToCourse is a direct-to w flown on a selected course (the
+// Direct-To page CRS field, degrees true): the course line through w on
+// crsTrue, starting behind the aircraft's distance from w, so the CDI shows
+// the cross-track from that line.
+func (e *Engine) DirectToCourse(w *navdb.Waypoint, crsTrue float64) {
+	if w == nil {
+		return
+	}
+	e.DirectTo(w)
+	dist := geo.Distance(e.last.Pos, w.Pos)
+	if dist < 1 {
+		dist = 1
+	}
+	back := crsTrue + 180
+	o := geo.Destination(w.Pos, back, dist)
+	for i := 0; i < 4; i++ { // initial course o -> w == crsTrue
+		back -= geo.Norm180(geo.Bearing(o, w.Pos) - crsTrue)
+		o = geo.Destination(w.Pos, back, dist)
+	}
+	e.directOrigin = o
 }
 
 // CancelDirect removes direct-to navigation, resuming the plan if any.

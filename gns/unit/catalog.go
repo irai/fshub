@@ -21,8 +21,9 @@ type savedWaypoint struct {
 }
 
 type savedCatalog struct {
-	Plans [catalogSize][]savedWaypoint `json:"plans"`
-	Users []savedWaypoint              `json:"user_waypoints,omitempty"`
+	Plans    [catalogSize][]savedWaypoint `json:"plans"`
+	Comments [catalogSize]string          `json:"comments,omitempty"`
+	Users    []savedWaypoint              `json:"user_waypoints,omitempty"`
 }
 
 // LoadCatalog reads stored flight plans and user waypoints from path and remembers path so that
@@ -53,7 +54,7 @@ func (u *Unit) LoadCatalog(path string) error {
 			u.catalog[i] = nil
 			continue
 		}
-		fp := &nav.FlightPlan{}
+		fp := &nav.FlightPlan{Comment: sc.Comments[i]}
 		for _, s := range wps {
 			fp.Waypoints = append(fp.Waypoints, u.resolveSaved(s))
 		}
@@ -85,6 +86,7 @@ func (u *Unit) saveCatalog() {
 		if fp == nil {
 			continue
 		}
+		sc.Comments[i] = fp.Comment
 		for _, w := range fp.Waypoints {
 			sc.Plans[i] = append(sc.Plans[i], savedWaypoint{Ident: w.Ident, Kind: w.Kind.String(), Lat: w.Pos.Lat, Lon: w.Pos.Lon})
 		}

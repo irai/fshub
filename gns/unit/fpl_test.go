@@ -10,7 +10,14 @@ import (
 func TestFPLCursorStartsOnEmptyRow(t *testing.T) {
 	u := newTestUnit(t)
 	u.Press(KeyFPL)
-	u.Press(KeyRightPush)
+	u.Press(KeyRightPush) // empty plan: cursor on the comment line (trainer)
+	u.mu.Lock()
+	sel0 := u.overlay.(*fplGroup).active.sel
+	u.mu.Unlock()
+	if sel0 != -1 {
+		t.Fatalf("empty plan cursor row %d, want the comment line", sel0)
+	}
+	u.Turn(RightOuter, 1)
 	spell(u, "YSBK")
 	u.Press(KeyENT)
 	u.Press(KeyRightPush) // cursor off
@@ -54,7 +61,9 @@ func TestCatalogStoreEditActivatePersist(t *testing.T) {
 	// cursor on plan 01, MENU > Invert & Activate FPL?
 	u.Press(KeyRightPush)
 	u.Press(KeyMENU)
-	u.Turn(RightOuter, 1)
+	// the menu reopens on Create New Flight Plan? (last used on this page);
+	// one up is Invert & Activate FPL?
+	u.Turn(RightOuter, -1)
 	u.Press(KeyENT)
 	if p := u.Nav.Plan(); p == nil || p.Name() != "YSCB / YSBK" {
 		t.Fatalf("active plan %v", p)

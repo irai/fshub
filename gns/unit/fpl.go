@@ -5,7 +5,6 @@ import (
 	"image"
 	"strings"
 
-	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
@@ -64,13 +63,49 @@ func (g *fplGroup) pageDots() (int, int) { return 2, g.idx }
 // ---- flight plan editor (active plan, or a stored plan) ----
 
 type fplPage struct {
-	sel    int
+	sel    int // waypoint row; -1 is the comment line
 	top    int
 	ed     identEdit
+	cmt    commentEdit
+	fields *fieldEdit      // Change Fields? mode
 	stored *nav.FlightPlan // nil: the active flight plan
 	num    int             // catalog number when stored
 	done   bool            // stored editor asked to return to the catalog
 }
+
+// commentChars are the characters of the plan comment line.
+const commentChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /-"
+
+// commentEdit edits the flight plan comment line: the trainer clears the
+// line on the first turn of the small knob and spells it like an ident.
+type commentEdit struct {
+	text    []byte
+	pos     int
+	editing bool
+}
+
+func (e *commentEdit) turn(n int) {
+	if !e.editing {
+		e.text, e.pos, e.editing = nil, 0, true
+	}
+	i := -1 // a new position: the first clockwise click gives "A"
+	if e.pos < len(e.text) {
+		i = strings.IndexByte(commentChars, e.text[e.pos])
+	} else {
+		e.text = append(e.text, ' ')
+		if n < 0 {
+			i = len(commentChars)
+		}
+	}
+	i = ((i+n)%len(commentChars) + len(commentChars)) % len(commentChars)
+	e.text[e.pos] = commentChars[i]
+}
+
+func (e *commentEdit) move(n int) {
+	e.pos = clamp(e.pos+n, 0, min(len(e.text), 19))
+}
+
+func (e *commentEdit) value() string { return strings.TrimSpace(string(e.text)) }
 
 func (p *fplPage) title() string { return "FPL" }
 
@@ -106,19 +141,36 @@ func (p *fplPage) remove(u *Unit, i int) {
 	u.Nav.RemoveWaypoint(i)
 }
 
-// cursorOn places the cursor as the trainer does: on the first waypoint of a
-// plan with two or more, else on the first empty row.
+// cursorOn places the cursor as the trainer does: on the comment line of an
+// empty plan, the first empty row of a one-waypoint plan, else the first
+// waypoint.
 func (p *fplPage) cursorOn(u *Unit) bool {
 	p.ed = identEdit{}
-	if n := len(p.wpts(u)); n >= 2 {
+	p.cmt = commentEdit{}
+	switch n := len(p.wpts(u)); {
+	case n == 0:
+		p.sel = -1
+	case n == 1:
+		p.sel = 1
+	default:
 		p.sel = 0
-	} else {
-		p.sel = n
 	}
 	return true
 }
 
 func (p *fplPage) turn(u *Unit, k Knob, n int) {
+	if p.fields != nil {
+		p.fieldTurn(u, k, n)
+		return
+	}
+	if p.cmt.editing || (p.sel == -1 && k == RightInner) {
+		if k == RightInner {
+			p.cmt.turn(n)
+		} else {
+			p.cmt.move(n)
+		}
+		return
+	}
 	if p.ed.editing {
 		if k == RightInner {
 			p.ed.turnChar(u, n)
@@ -133,18 +185,42 @@ func (p *fplPage) turn(u *Unit, k Knob, n int) {
 		p.ed.turnChar(u, n)
 		return
 	}
-	p.sel = clamp(p.sel+n, 0, len(p.wpts(u)))
+	p.sel = clamp(p.sel+n, -1, len(p.wpts(u)))
 }
 
 func (p *fplPage) selected(u *Unit) *navdb.Waypoint {
 	w := p.wpts(u)
-	if u.cursor && !p.ed.editing && p.sel < len(w) {
+	if u.cursor && !p.ed.editing && p.sel >= 0 && p.sel < len(w) {
 		return w[p.sel]
 	}
 	return nil
 }
 
 func (p *fplPage) key(u *Unit, k Key) bool {
+	if p.fields != nil {
+		return p.fieldKey(u, k)
+	}
+	if p.cmt.editing {
+		switch k {
+		case KeyENT:
+			fp := p.plan(u)
+			if fp == nil {
+				fp = &nav.FlightPlan{}
+				u.Nav.SetPlan(fp)
+			}
+			fp.Comment = p.cmt.value()
+			if p.stored != nil {
+				u.saveCatalog()
+			}
+			p.cmt = commentEdit{}
+		case KeyCLR:
+			p.cmt = commentEdit{}
+		case KeyRightPush:
+			p.cmt = commentEdit{}
+			return false
+		}
+		return true
+	}
 	switch k {
 	case KeyRightPush:
 		p.ed.cancel()
@@ -171,7 +247,7 @@ func (p *fplPage) key(u *Unit, k Key) bool {
 			return true
 		}
 		w := p.wpts(u)
-		if u.cursor && p.sel < len(w) {
+		if u.cursor && p.sel >= 0 && p.sel < len(w) {
 			i := p.sel
 			u.openConfirm("REMOVE WAYPOINT", []string{w[i].Ident}, func() { p.remove(u, i) })
 			return true
@@ -244,10 +320,17 @@ func (p *fplPage) menu(u *Unit) []menuItem {
 			u.openConfirm("REMOVE "+strings.ToUpper(k.String()), []string{ref.Name()}, func() { u.Nav.RemoveProcedure(k) })
 		}})
 	}
-	// not modelled yet (gns/checks/2026-11-22-fpl-fidelity.md)
-	for _, s := range []string{"Closest Point of FPL?", "Parallel Track?", "Change Fields?", "Restore Defaults?"} {
+	// not modelled (gns/checks/2026-11-22-fpl-fidelity.md)
+	for _, s := range []string{"Closest Point of FPL?", "Parallel Track?"} {
 		items = append(items, menuItem{label: s, disabled: true})
 	}
+	items = append(items,
+		menuItem{label: "Change Fields?", fn: func() {
+			p.fields = &fieldEdit{}
+			u.cursor = true
+		}},
+		menuItem{label: "Restore Defaults?", fn: func() { u.fplFields = defaultFPLFields }},
+	)
 	return items
 }
 
@@ -277,16 +360,33 @@ func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	// the header shows the plan comment, except during a direct-to a
 	// waypoint that is not in the plan ("D> YHOX", trainer)
 	offPlan := p.stored == nil && u.Nav.DirectTarget() != nil && u.Nav.ActiveIndex() < 0
-	if offPlan {
+	switch {
+	case p.cmt.editing:
+		s := string(p.cmt.text)
+		c.Text(x+30, y, s, gfx.Green, 1)
+		cx := x + 30 + gfx.TextW(s[:min(p.cmt.pos, len(s))], 1)
+		ch := " "
+		if p.cmt.pos < len(s) {
+			ch = s[p.cmt.pos : p.cmt.pos+1]
+		}
+		c.TextOn(cx, y, ch, gfx.Black, gfx.Green, 1)
+	case offPlan:
 		c.Text(x+30, y, "D> "+u.Nav.DirectTarget().Ident, gfx.Magenta, 1)
-	} else {
-		c.Text(x+30, y, planName(fp), gfx.Green, 1)
+	default:
+		field(c, x+30, y, planName(fp), u.cursor && p.sel == -1 && p.fields == nil)
 	}
 	y += gfx.CharH + 3
-	colDTK, colDIS := x+100, r.Max.X-4
+	// three data columns, right-aligned (Change Fields?)
+	cols := [3]int{r.Min.X + 150, r.Min.X + 202, r.Max.X - 4}
 	c.Text(x+14, y, "WAYPOINT", gfx.Cyan, 1)
-	c.Text(colDTK, y, "DTK", gfx.Cyan, 1)
-	c.TextR(colDIS, y, "DIS", gfx.Cyan, 1)
+	for ci, f := range u.fplFields {
+		if p.fields != nil && p.fields.col == ci {
+			tw := gfx.TextW(f.String(), 1)
+			c.TextOn(cols[ci]-tw, y, f.String(), gfx.Black, gfx.Green, 1)
+			continue
+		}
+		c.TextR(cols[ci], y, f.String(), gfx.Cyan, 1)
+	}
 	y += gfx.CharH + 1
 	c.HLine(r.Min.X, r.Max.X, y, gfx.Cyan)
 	y += 3
@@ -311,6 +411,7 @@ func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	if p.stored == nil {
 		active = u.Nav.ActiveIndex()
 	}
+	data := u.fplData(fp, p.stored != nil)
 	for ri := p.top; ri < len(list) && ri < p.top+rows; ri++ {
 		row := list[ri]
 		i := row.wi
@@ -319,7 +420,7 @@ func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			c.Text(x+4, ry, row.hdr, gfx.Cyan, 1)
 			continue
 		}
-		sel := u.cursor && i == p.sel && !p.ed.editing
+		sel := u.cursor && i == p.sel && !p.ed.editing && p.fields == nil
 		if i == len(w) {
 			field(c, x+14, ry, "_____", sel)
 			continue
@@ -330,23 +431,10 @@ func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		}
 		// Trainer: legs already flown (and every row during a direct-to off
 		// the plan) show blanks; the active row shows the course being flown
-		// and the distance from the aircraft; later rows the leg course and
-		// length. A stored plan shows legs throughout.
-		switch {
-		case i == 0:
-		case p.stored == nil && (offPlan || (active > 0 && i < active)):
-			c.Text(colDTK, ry, "___", gfx.Green, 1)
-			c.TextR(colDIS, ry, "__._", gfx.Green, 1)
-		case p.stored == nil && i == active:
-			c.Text(colDTK, ry, fmtDeg(u.sol.DTKMag), gfx.Green, 1)
-			c.TextR(colDIS, ry, fmtNM(u.sol.DISNM), gfx.Green, 1)
-		default:
-			if l := fp.Leg(w[i]); l != nil && l.IsHold() {
-				c.Text(colDTK, ry, "hold", gfx.Green, 1)
-			} else {
-				dtk := geo.Bearing(w[i-1].Pos, w[i].Pos) - u.state.MagVar
-				c.Text(colDTK, ry, fmtDeg(dtk), gfx.Green, 1)
-				c.TextR(colDIS, ry, fmtNM(geo.Distance(w[i-1].Pos, w[i].Pos)), gfx.Green, 1)
+		// and the distance from the aircraft; later rows the legs (fplData).
+		for ci, f := range u.fplFields {
+			if v := u.fplValue(f, fp, data, i); v != "" {
+				c.TextR(cols[ci], ry, v, gfx.Green, 1)
 			}
 		}
 		if i == active && u.Nav.DirectTarget() == nil && i > 0 {
@@ -366,12 +454,18 @@ func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	if p.ed.editing {
 		u.drawWaypointPopup(c, r, "WAYPOINT INFORMATION", &p.ed, "PRESS ENT TO ACCEPT")
 	}
+	if p.fields != nil && p.fields.list {
+		drawFieldList(c, r, p.fields)
+	}
 }
 
 // planName is the FPL page comment line as the trainer shows it: first and
 // last waypoint, the first blank while the plan has one waypoint, and the
 // approach airport as the last once an approach is loaded.
 func planName(fp *nav.FlightPlan) string {
+	if fp != nil && fp.Comment != "" {
+		return fp.Comment
+	}
 	if fp == nil || len(fp.Waypoints) == 0 {
 		return "_____ / _____"
 	}
@@ -535,6 +629,9 @@ func (p *catalogPage) openEditor(u *Unit, slot int) {
 	p.sel = slot
 	p.edit = &fplPage{stored: u.catalog[slot], num: slot + 1}
 	u.cursor = p.edit.cursorOn(u)
+	if p.edit.sel < 0 {
+		p.edit.sel = 0 // a new plan starts on the departure waypoint (pilot guide)
+	}
 }
 
 func (p *catalogPage) key(u *Unit, k Key) bool {

@@ -179,6 +179,7 @@ type textSearch struct {
 	pos     int
 	editing bool
 	city    bool
+	any     bool // any waypoint kind (Direct-To page), else airports
 	match   *navdb.Waypoint
 }
 
@@ -201,11 +202,15 @@ func (s *textSearch) turnChar(u *Unit, n int) {
 	s.text[s.pos] = searchChars[i]
 	s.text = s.text[:s.pos+1]
 	prefix := string(s.text)
+	kinds := []navdb.Kind{navdb.Airport}
+	if s.any {
+		kinds = nil
+	}
 	var hits []*navdb.Waypoint
 	if s.city {
-		hits = u.DB.FindByCity(prefix, 1, navdb.Airport)
+		hits = u.DB.FindByCity(prefix, 1, kinds...)
 	} else {
-		hits = u.DB.FindByName(prefix, 1, navdb.Airport)
+		hits = u.DB.FindByName(prefix, 1, kinds...)
 	}
 	s.match = nil
 	if len(hits) > 0 {

@@ -144,6 +144,7 @@ func TestBuildFlightPlan(t *testing.T) {
 	u := newTestUnit(t)
 	u.Press(KeyFPL)
 	u.Press(KeyRightPush)
+	u.Turn(RightOuter, 1) // from the comment line to the first row
 	for _, id := range []string{"YSBK", "TWRN", "YWOL"} {
 		spell(u, id)
 		u.Press(KeyENT)
@@ -163,11 +164,11 @@ func TestBuildFlightPlan(t *testing.T) {
 	}
 
 	// remove TWRN: cursor to row 1, CLR, ENT on "Yes?"
-	u.Turn(RightOuter, -10)
-	u.Turn(RightOuter, 1)
+	u.Turn(RightOuter, -10) // to the comment line
+	u.Turn(RightOuter, 2)
 	u.Press(KeyCLR)
 	u.Press(KeyENT)
-	if len(fp.Waypoints) != 2 || fp.Waypoints[1].Ident != "YWOL" {
+	if len(fp.Waypoints) != 2 || fp.Waypoints[0].Ident != "YSBK" || fp.Waypoints[1].Ident != "YWOL" {
 		t.Fatalf("after remove: %v", fp.Waypoints)
 	}
 
@@ -217,6 +218,7 @@ func TestFPLTrainerFlows(t *testing.T) {
 	u.Update(at)
 	u.Press(KeyFPL)
 	u.Press(KeyRightPush)
+	u.Turn(RightOuter, 1)
 	for _, id := range []string{"YSBK", "YSCN", "YWOL"} {
 		spell(u, id)
 		u.Press(KeyENT)
@@ -245,7 +247,7 @@ func TestFPLTrainerFlows(t *testing.T) {
 	u.Press(KeyDirect)
 	u.mu.Lock()
 	d := u.overlay.(*directPage)
-	if d.target == nil || d.target.Ident != "YWOL" || d.sel != 3 || d.fplIdx != 2 {
+	if d.target == nil || d.target.Ident != "YWOL" || d.sel != dActivate || d.fplIdx != 2 {
 		t.Fatalf("direct page target %v sel %d fplIdx %d", d.target, d.sel, d.fplIdx)
 	}
 	u.mu.Unlock()

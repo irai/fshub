@@ -36,17 +36,29 @@ Route: YSBK → YSCN (233°, 16.5 NM) → YWOL (158°, 31.6 NM); YSHW inserted l
   guide says Activate Leg picks a leg "even if it isn't the closest", i.e. the
   unit normally picks the closest leg. Ours keeps the active leg index. Needs
   an in-flight edit to tell "closest leg" from "first leg on the ground".
-- **Empty plan cursor on the comment line**, and comment editing.
-- **Direct-To window fields.** Trainer cursor order: ident → facility name →
-  city → FPL → NRST → **CRS** (editable course to the waypoint) → Activate?.
-  Facility/city spelling and the CRS field are not modelled; FPL and NRST
-  open list pop-ups on the trainer (ours step through in place).
-- **Menu cursor memory**: the trainer reopens a menu on the item last executed
-  on that page; ours starts on the first available item.
-- **Activate Approach?** stayed greyed on the trainer with RNAV 11C loaded at
-  YSBK while parked there (ours allows it). Cause not established.
-- **Not modelled options** (greyed here, live on the trainer): Change Fields?,
-  Restore Defaults?. Crossfill?, Closest Point of FPL? and Parallel Track?
-  were greyed on the trainer too in this state.
-- **Third FPL column** (labelled ALT) repeated the DIS value; not drawn.
-- Approach transitions list marks IAFs ("CN IA", "SBKWB IA"); ours lists names only.
+- **In flight (second session, 231 kt, autopilot NAV):** after Activate Leg
+  YSCN→YSHW while still on the first leg the trainer showed **SUSP**; removing
+  YSCN (the FROM waypoint) then made YSHW→SBKWB active and SUSP cleared.
+  The aircraft kept moving during the edits, so this does not separate a
+  "closest leg" rule from ordinary sequencing. Still open; ours keeps the
+  active leg index.
+- **Closest Point of FPL?** (enabled on the trainer once airborne / with an
+  approach loaded) and **Parallel Track?**: greyed here, not modelled.
+- **Third FPL column**: the trainer labels it "ALT" and repeats the leg
+  distance; its SELECT FIELD TYPE list for that column offers CUM, DIS, DTK,
+  ESA, ETA, ETE (the first two columns: no ESA). Ours defaults to CUM (pilot
+  guide) and offers the same lists.
+
+## Fixed in the second round
+
+| Item | Trainer | Now |
+|---|---|---|
+| Empty plan | cursor on the comment line; the first small-knob click clears it and spells it | same; comment kept with the plan and in the catalog file |
+| Change Fields? | cursor on the column titles; small knob opens SELECT FIELD TYPE (CUM, DIS, DTK, [ESA], ETA, ETE) | same; Restore Defaults? resets DTK/DIS/CUM |
+| Menu memory | a PAGE MENU reopens on the item last highlighted while the page stays up; reopening FPL starts afresh | same |
+| Direct-To fields | ident → facility → city → FPL → NRST → CRS → Activate?; FPL/NRST open list pop-ups; facility/city spell by name; CRS editable | same (CRS: small knob 1°, large 10°; flies the course line into the waypoint) |
+| Activate Approach? / Vectors-To-Final? | greyed while parked, selectable in flight | greyed below 30 kt ground speed; the cursor skips them |
+| Approach transitions | IAF transitions tagged "IA" | same |
+
+`TestFPLCommentLine`, `TestFPLChangeFields`, `TestDirectToFieldsAndCourse`,
+`TestProcActivateNeedsFlight` cover these.

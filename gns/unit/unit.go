@@ -156,10 +156,12 @@ type Unit struct {
 
 	startup int // power-up page being shown (startupDone when running)
 
-	declutter  int         // Map page declutter level 0..3
-	mapSet     mapSettings // Map Setup: orientation, auto zoom, symbol ranges (map.go)
-	vloc       VLOC        // simulator NAV1 receiver (vloc.go)
-	linkStatus string      // simulator output Auto result (AUX Setup 2)
+	declutter  int            // Map page declutter level 0..3
+	mapSet     mapSettings    // Map Setup: orientation, auto zoom, symbol ranges (map.go)
+	vloc       VLOC           // simulator NAV1 receiver (vloc.go)
+	linkStatus string         // simulator output Auto result (AUX Setup 2)
+	fplFields  [3]fplField    // Active Flight Plan columns (Change Fields?)
+	menuMemo   map[any]string // last highlighted menu item per page (trainer)
 
 	// OnSource, if set, is called (without the lock held) when the CDI key
 	// changes the navigation source, so the simulator HSI can follow.
@@ -190,7 +192,9 @@ func New(db *navdb.DB) *Unit {
 		mapSet:   defaultMapSettings(),
 		terr:     terrainState{rng: 3}, // 10 NM
 		// guide: airspace alert messages are off by default; altitude buffer 200 ft
-		setup: setupSettings{airBufferFt: 200},
+		setup:     setupSettings{airBufferFt: 200},
+		fplFields: defaultFPLFields,
+		menuMemo:  map[any]string{},
 	}
 	u.defaultNav = newDefaultNavPage()
 	u.groups[GroupNAV] = []page{u.defaultNav, newMapPage(), &navcomPage{}, &terrainPage{}}
@@ -507,16 +511,39 @@ type menu struct {
 	confirm bool
 	body    []string
 	leg     [2]string // ACTIVATE LEG: from -> to, drawn with a magenta arrow
+
+	owner page // the page a PAGE MENU belongs to (cursor memory)
 }
 
+// openMenu opens a menu with the cursor on the first available item. A
+// PAGE MENU reopens on the item last highlighted on that page, as long as
+// the page stays up (trainer: reopening the FPL page starts afresh).
 func (u *Unit) openMenu(title string, items ...menuItem) {
 	m := &menu{title: title, items: items}
 	m.sel = -1
-	m.move(1) // the cursor starts on the first available item
+	m.move(1)
 	if m.sel < 0 {
 		m.sel = 0
 	}
+	if title == pageMenu {
+		m.owner = u.current()
+		if last, ok := u.menuMemo[m.owner]; ok {
+			for i, it := range items {
+				if it.label == last && !it.disabled {
+					m.sel = i
+				}
+			}
+		}
+	}
 	u.menu = m
+}
+
+// closeMenu remembers the highlighted item of a PAGE MENU.
+func (u *Unit) closeMenu() {
+	if m := u.menu; m != nil && m.owner != nil && m.sel < len(m.items) {
+		u.menuMemo[m.owner] = m.items[m.sel].label
+	}
+	u.menu = nil
 }
 
 // move steps the cursor n items, skipping unavailable ones.
@@ -556,12 +583,12 @@ func (u *Unit) menuKey(k Key) {
 		if m.sel < len(m.items) && m.items[m.sel].disabled {
 			return
 		}
-		u.menu = nil
+		u.closeMenu()
 		if m.sel < len(m.items) && m.items[m.sel].fn != nil {
 			m.items[m.sel].fn()
 		}
 	case KeyCLR, KeyMENU:
-		u.menu = nil
+		u.closeMenu()
 	}
 }
 

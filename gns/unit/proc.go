@@ -60,7 +60,7 @@ func (p *procPage) cursorOn(u *Unit) bool { return true }
 // page options), else on the main options.
 func newProcPage(u *Unit, kind navdb.ProcKind, start bool) *procPage {
 	p := &procPage{sel: optSelApproach}
-	if u.Nav.ApproachLoaded() {
+	if p.enabled(u, optActivate) {
 		p.sel = optActivate
 	}
 	if start {
@@ -72,10 +72,16 @@ func newProcPage(u *Unit, kind navdb.ProcKind, start bool) *procPage {
 func (p *procPage) enabled(u *Unit, o procOption) bool {
 	switch o {
 	case optVTF, optActivate:
-		return u.Nav.ApproachLoaded()
+		// Trainer: greyed while parked (approach loaded, ground speed 0),
+		// available in flight.
+		return u.Nav.ApproachLoaded() && u.state.Valid && u.state.GSKt >= minActivateGS
 	}
 	return true
 }
+
+// minActivateGS is the ground speed above which the unit treats the
+// aircraft as flying for Activate Approach / Vectors-To-Final.
+const minActivateGS = 30
 
 // procAirport chooses the airport whose procedures are offered: the
 // destination (direct-to airport, else the last airport of the plan) for
@@ -158,7 +164,19 @@ func (p *procPage) index() *int {
 
 func (p *procPage) turn(u *Unit, k Knob, n int) {
 	if p.stage == stMain {
-		p.sel = procOption(clamp(int(p.sel)+n, 0, int(optCount)-1))
+		// greyed options are skipped
+		step := 1
+		if n < 0 {
+			step, n = -1, -n
+		}
+		for ; n > 0; n-- {
+			for o := int(p.sel) + step; o >= 0 && o < int(optCount); o += step {
+				if p.enabled(u, procOption(o)) {
+					p.sel = procOption(o)
+					break
+				}
+			}
+		}
 		return
 	}
 	if i := p.index(); i != nil && p.listLen() > 0 {
@@ -326,7 +344,7 @@ func (p *procPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		}
 		drawProcWindow(c, r, title, rows, p.pi)
 	case stTrans:
-		drawProcWindow(c, r, "TRANSITIONS", textRows(p.trans), p.ti)
+		drawProcWindow(c, r, "TRANSITIONS", p.transRows(), p.ti)
 	case stRunway:
 		drawProcWindow(c, r, "RUNWAYS", textRows(p.rwys), p.ri)
 	case stLoad:
@@ -339,7 +357,24 @@ func (p *procPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	}
 }
 
-type procRow struct{ text, right string }
+type procRow struct{ text, right, tag string }
+
+// transRows lists the transitions; an approach transition starting at an
+// IAF is tagged "IA" in small magenta, as on the trainer ("SBKWB IA").
+func (p *procPage) transRows() []procRow {
+	rows := textRows(p.trans)
+	if p.kind != navdb.Approach || p.pi >= len(p.procs) {
+		return rows
+	}
+	for i := range rows {
+		for _, tr := range p.procs[p.pi].Transitions {
+			if tr.Name == rows[i].text && len(tr.Legs) > 0 && tr.Legs[0].IAF() {
+				rows[i].tag = "IA"
+			}
+		}
+	}
+	return rows
+}
 
 func textRows(l []string) []procRow {
 	out := make([]procRow, len(l))
@@ -369,6 +404,9 @@ func drawProcWindow(c *gfx.Canvas, r image.Rectangle, title string, rows []procR
 	}
 	for i := top; i < len(rows) && i < top+n; i++ {
 		field(c, box.Min.X+8, y, rows[i].text, i == sel)
+		if rows[i].tag != "" {
+			c.Text(box.Min.X+10+gfx.TextW(rows[i].text, 1), y+2, rows[i].tag, gfx.Magenta, gfx.Tiny)
+		}
 		if rows[i].right != "" {
 			c.TextR(box.Max.X-8, y, rows[i].right, gfx.Green, 1)
 		}
