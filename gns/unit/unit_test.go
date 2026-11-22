@@ -47,7 +47,17 @@ func spell(u *Unit, ident string) {
 		from := indexChar(cur)
 		n := target - from
 		if from < 0 {
-			n = target + 1
+			n = target + 1 // blank character starts at A
+			u.mu.Lock()
+			if i == 0 && ed.text == "" && u.seedChar() != 0 {
+				// first click (either way) lands on the seed, then one letter per click
+				d := target - indexChar(u.seedChar())
+				n = d + sign(d)
+				if d == 0 {
+					n = 1
+				}
+			}
+			u.mu.Unlock()
 		}
 		u.Turn(RightInner, n)
 	}
@@ -64,11 +74,11 @@ func indexChar(c byte) int {
 
 func TestPageNavigation(t *testing.T) {
 	u := newTestUnit(t)
-	if g, p := u.Page(); g != "NAV" || p != "DEFAULT NAV" {
+	if g, p := u.Page(); g != "NAV" || p != "MAP" { // trainer: Map page after power-up
 		t.Fatalf("start page %s %s", g, p)
 	}
-	u.Turn(RightInner, 1)
-	if _, p := u.Page(); p != "MAP" {
+	u.Turn(RightInner, -1)
+	if _, p := u.Page(); p != "DEFAULT NAV" {
 		t.Fatalf("page %s", p)
 	}
 	u.Turn(RightOuter, 1)
@@ -106,7 +116,7 @@ func TestDirectToBySpelling(t *testing.T) {
 	if !sol.Active || sol.ToIdent != "YSCN" || !sol.DirectTo {
 		t.Fatalf("direct-to not active: %+v", sol)
 	}
-	if _, p := u.Page(); p != "DEFAULT NAV" {
+	if _, p := u.Page(); p != "MAP" { // back to the page Direct-To was pressed on
 		t.Fatalf("after activate page %s", p)
 	}
 }

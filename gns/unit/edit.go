@@ -30,7 +30,13 @@ func (e *identEdit) begin(cur string) {
 func (e *identEdit) cancel() { e.editing = false }
 
 // turnChar rotates the character at the cursor by n and completes the ident.
-func (e *identEdit) turnChar(db *navdb.DB, n int) {
+//
+// Observed on the trainer: the first click on a completely blank identifier
+// does not start at "A" but at a seeded letter ("Y" when parked at YSBK).
+// We seed with the first letter of the nearest airport, which reproduces
+// that observation; the exact rule is unconfirmed (see gns/checks).
+func (e *identEdit) turnChar(u *Unit, n int) {
+	db := u.DB
 	if !e.editing {
 		e.begin(e.text)
 	}
@@ -39,14 +45,17 @@ func (e *identEdit) turnChar(db *navdb.DB, n int) {
 		cur = e.text[e.pos]
 	}
 	i := strings.IndexByte(identChars, cur)
-	if i < 0 {
-		if n > 0 {
-			i = n - 1
-		} else {
-			i = len(identChars) + n
-		}
-	} else {
+	switch {
+	case i >= 0:
 		i += n
+	case e.pos == 0 && e.text == "" && u.seedChar() != 0:
+		// blank field: the first click lands on the seed letter, further
+		// clicks in the same turn move on from it
+		i = strings.IndexByte(identChars, u.seedChar()) + n - sign(n)
+	case n > 0:
+		i = n - 1 // blank character: first clockwise click is "A"
+	default:
+		i = len(identChars) + n
 	}
 	i = (i%len(identChars) + len(identChars)) % len(identChars)
 	prefix := padTo(e.text, e.pos)[:e.pos] + string(identChars[i])
@@ -56,6 +65,22 @@ func (e *identEdit) turnChar(db *navdb.DB, n int) {
 	} else {
 		e.text = prefix
 	}
+}
+
+func sign(n int) int {
+	if n < 0 {
+		return -1
+	}
+	return 1
+}
+
+// seedChar is the letter a blank identifier starts from: the first letter of
+// the nearest airport, or 0 when none is known.
+func (u *Unit) seedChar() byte {
+	if n := u.nearest[navdb.Airport]; len(n) > 0 && n[0].W.Ident != "" {
+		return n[0].W.Ident[0]
+	}
+	return 0
 }
 
 // move moves the character cursor; returns false when it can't move.

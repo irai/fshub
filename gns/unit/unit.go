@@ -164,6 +164,9 @@ func New(db *navdb.DB) *Unit {
 		&aptInfoPage{}, &aptRunwayPage{}, &aptFreqPage{},
 		&navaidPage{kind: navdb.Intersection}, &navaidPage{kind: navdb.NDB}, &navaidPage{kind: navdb.VOR},
 	}
+	// After power-up the trainer shows the Map page (NAV page 2), as the
+	// quick reference also states.
+	u.pageIdx[GroupNAV] = 1
 	u.groups[GroupAUX] = []page{&setupPage{}}
 	u.groups[GroupNRST] = []page{
 		&nearestPage{kind: navdb.Airport}, &nearestPage{kind: navdb.Intersection},

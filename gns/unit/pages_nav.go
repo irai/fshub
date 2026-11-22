@@ -3,6 +3,7 @@ package unit
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"math"
 
 	"github.com/irai/fshub/gns/geo"
@@ -43,6 +44,9 @@ func (u *Unit) itemValue(d dataItem) string {
 	}
 	switch d {
 	case itemGS:
+		if s.GSKt < 100 {
+			return fmt.Sprintf("%.1fkt", s.GSKt) // trainer shows "0.0kt"
+		}
 		return fmt.Sprintf("%.0fkt", s.GSKt)
 	case itemTRK:
 		return fmtDeg(s.TRKMag)
@@ -82,10 +86,14 @@ func (u *Unit) itemValue(d dataItem) string {
 	return "____"
 }
 
-var defaultNavFields = [4]dataItem{itemDTK, itemDIS, itemGS, itemETE}
+// defaultNavFields are the factory fields observed on the trainer (main
+// software as shipped with the 400W/500W trainer): DIS, BRG, DTK across the
+// top and GS, TRK either side of the CDI. (The pilot guide text lists
+// DTK/DIS/GS/ETE; the trainer is taken as the reference.)
+var defaultNavFields = [5]dataItem{itemDIS, itemBRG, itemDTK, itemGS, itemTRK}
 
 type defaultNavPage struct {
-	fields   [4]dataItem
+	fields   [5]dataItem
 	changing bool
 	sel      int
 }
@@ -119,60 +127,73 @@ func (p *defaultNavPage) turn(u *Unit, k Knob, n int) {
 		return
 	}
 	if k == RightOuter {
-		p.sel = clamp(p.sel+n, 0, 3)
+		p.sel = clamp(p.sel+n, 0, len(p.fields)-1)
 		return
 	}
 	p.fields[p.sel] = dataItem(((int(p.fields[p.sel])+n)%int(itemCount) + int(itemCount)) % int(itemCount))
 }
 
+// draw lays the page out as observed on the trainer: three fields across the
+// top (label above value), the track-up map, the active leg and a boxed CDI,
+// with one field either side of the CDI.
 func (p *defaultNavPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
-	x0, x1 := r.Min.X+3, r.Max.X-3
-	corner := func(i, x, y int, right bool) {
+	fieldAt := func(i, x, y int, align int) {
 		lbl := p.fields[i].label()
 		val := u.itemValue(p.fields[i])
 		sel := p.changing && u.cursor && p.sel == i
-		if right {
-			c.TextR(x, y, val, gfx.White, 1)
-			lx := x - gfx.TextW(val, 1) - 4 - gfx.TextW(lbl, 1)
-			if sel {
-				c.TextInv(lx, y, lbl, gfx.Cyan, 1)
-			} else {
-				c.Text(lx, y, lbl, gfx.Grey, 1)
+		put := func(y int, s string, col color.Color, inv bool) {
+			switch align {
+			case 0:
+				x := x
+				if inv {
+					c.TextInv(x, y, s, col, 1)
+				} else {
+					c.Text(x, y, s, col, 1)
+				}
+			case 1:
+				if inv {
+					c.TextInv(x-gfx.TextW(s, 1)/2, y, s, col, 1)
+				} else {
+					c.TextC(x, y, s, col, 1)
+				}
+			default:
+				if inv {
+					c.TextInv(x-gfx.TextW(s, 1), y, s, col, 1)
+				} else {
+					c.TextR(x, y, s, col, 1)
+				}
 			}
-			return
 		}
-		if sel {
-			c.TextInv(x, y, lbl, gfx.Cyan, 1)
-		} else {
-			c.Text(x, y, lbl, gfx.Grey, 1)
-		}
-		c.Text(x+gfx.TextW(lbl, 1)+4, y, val, gfx.White, 1)
+		put(y, lbl, gfx.Cyan, false)
+		put(y+gfx.CharH, val, gfx.Green, sel)
 	}
-	corner(0, x0, r.Min.Y+2, false)
-	corner(1, x1, r.Min.Y+2, true)
-	bottomY := r.Max.Y - gfx.CharH - 2
-	corner(2, x0, bottomY, false)
-	corner(3, x1, bottomY, true)
+	x0, xm, x1 := r.Min.X+3, r.Min.X+r.Dx()/2, r.Max.X-3
+	fieldAt(0, x0, r.Min.Y+1, 0)
+	fieldAt(1, xm, r.Min.Y+1, 1)
+	fieldAt(2, x1, r.Min.Y+1, 2)
+	bottomY := r.Max.Y - 2*gfx.CharH - 1
+	fieldAt(3, x0, bottomY, 0)
+	fieldAt(4, x1, bottomY, 2)
 
 	// look-ahead map, track up, present position bottom centre
 	cdiH := 22
-	mapR := image.Rect(r.Min.X, r.Min.Y+gfx.CharH+4, r.Max.X, bottomY-cdiH-gfx.CharH-4)
+	mapR := image.Rect(r.Min.X, r.Min.Y+2*gfx.CharH+3, r.Max.X, bottomY-gfx.CharH-4)
 	rng := navRanges[u.navRange]
 	v := mapView{r: mapR, acft: image.Pt(mapR.Min.X+mapR.Dx()/2, mapR.Max.Y-10),
 		pxPerNM: float64(mapR.Dy()-10) / rng, rotation: u.state.TrackTrue, pos: u.state.Pos}
 	sub := &gfx.Canvas{Img: c.Img.SubImage(mapR).(*image.RGBA)}
 	u.drawMap(sub, v, false)
-	c.Text(mapR.Min.X+2, mapR.Max.Y-gfx.CharH, fmtRange(rng), gfx.White, 1)
+	c.Text(mapR.Min.X+2, mapR.Max.Y-gfx.CharH, fmtRange(rng), gfx.Green, 1)
 
 	// active leg line above the CDI
-	legY := bottomY - cdiH - gfx.CharH - 2
+	legY := bottomY - gfx.CharH - 2
 	cx := r.Min.X + r.Dx()/2
 	if u.sol.Active {
 		u.drawActiveLeg(c, cx, legY)
 	}
 
-	// CDI
-	u.drawCDI(c, image.Rect(r.Min.X+40, bottomY-cdiH, r.Max.X-40, bottomY-2))
+	// CDI, boxed, between the two bottom fields
+	u.drawCDI(c, image.Rect(r.Min.X+60, r.Max.Y-cdiH-1, r.Max.X-60, r.Max.Y-1))
 }
 
 func (u *Unit) drawActiveLeg(c *gfx.Canvas, cx, y int) {
@@ -199,35 +220,34 @@ func (u *Unit) drawActiveLeg(c *gfx.Canvas, cx, y int) {
 	c.Text(ax+20, y, s.ToIdent, gfx.Magenta, 1)
 }
 
-// drawCDI draws the graphic CDI: five dots each side, the deviation needle
-// and the TO/FROM arrow in the centre.
+// drawCDI draws the graphic CDI as seen on the trainer: a cyan box with two
+// dots each side of centre, and a green TO/FROM triangle that moves with the
+// course deviation.
 func (u *Unit) drawCDI(c *gfx.Canvas, r image.Rectangle) {
+	c.Rect(r, gfx.Cyan)
 	cx := r.Min.X + r.Dx()/2
 	cy := r.Min.Y + r.Dy()/2
-	half := r.Dx()/2 - 4
-	for i := -5; i <= 5; i++ {
-		x := cx + i*half/5
-		if i == 0 {
-			continue
-		}
-		c.Disc(x, cy, 1, gfx.White)
+	half := r.Dx()/2 - 6
+	for _, i := range []int{-2, -1, 1, 2} {
+		x := cx + i*half/2
+		c.Fill(image.Rect(x-1, cy-1, x+2, cy+2), gfx.Cyan)
 	}
 	if !u.sol.Active {
 		return
 	}
-	// TO / FROM triangle
-	if u.sol.ToFrom == "TO" {
-		c.Line(cx-5, cy+3, cx, cy-4, gfx.White)
-		c.Line(cx+5, cy+3, cx, cy-4, gfx.White)
-		c.HLine(cx-5, cx+5, cy+3, gfx.White)
-	} else if u.sol.ToFrom == "FROM" {
-		c.Line(cx-5, cy-3, cx, cy+4, gfx.White)
-		c.Line(cx+5, cy-3, cx, cy+4, gfx.White)
-		c.HLine(cx-5, cx+5, cy-3, gfx.White)
-	}
 	nx := cx + int(math.Round(u.sol.CDI*float64(half)))
-	c.Fill(image.Rect(nx-1, r.Min.Y, nx+2, r.Max.Y), gfx.Magenta)
-	c.TextR(r.Min.X-4, cy-gfx.CharH/2, fmt.Sprintf("%.1f", u.sol.CDIScaleNM), gfx.Grey, 1)
+	col := gfx.Green
+	if u.sol.ToFrom == "FROM" {
+		// pointing down
+		for dy := 0; dy <= 6; dy++ {
+			c.HLine(nx-6+dy, nx+6-dy, cy-4+dy, col)
+		}
+	} else {
+		for dy := 0; dy <= 6; dy++ {
+			c.HLine(nx-dy, nx+dy, cy-4+dy, col)
+		}
+	}
+	c.Fill(image.Rect(nx-1, cy+3, nx+2, r.Max.Y-2), col)
 }
 
 // ---- Map page ----
@@ -244,8 +264,8 @@ func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	v := mapView{r: r, acft: image.Pt(r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2),
 		pxPerNM: float64(r.Dy()) / rng, rotation: 0, pos: u.state.Pos}
 	u.drawMap(c, v, true)
-	c.Text(r.Min.X+2, r.Max.Y-gfx.CharH-1, fmtRange(rng), gfx.White, 1)
-	c.TextR(r.Max.X-2, r.Min.Y+2, "NORTH UP", gfx.Grey, 1)
+	c.Text(r.Min.X+2, r.Max.Y-gfx.CharH-1, fmtRange(rng), gfx.Green, 1)
+	c.TextR(r.Max.X-2, r.Min.Y+2, "NORTH UP", gfx.Cyan, 1)
 }
 
 // ---- NAVCOM page ----
@@ -318,23 +338,23 @@ func (p *navcomPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		which = "DEPARTURE"
 	}
 	if a == nil {
-		c.Text(x, y, "NO AIRPORT", gfx.Grey, 1)
+		c.Text(x, y, "NO AIRPORT", gfx.Cyan, 1)
 		return
 	}
 	field(c, x, y, a.Ident, u.cursor && p.sel == 0)
-	c.Text(x+50, y, which, gfx.Grey, 1)
+	c.Text(x+50, y, which, gfx.Cyan, 1)
 	y += gfx.CharH + 2
-	c.Text(x, y, trunc(a.Name, 32), gfx.White, 1)
+	c.Text(x, y, trunc(a.Name, 32), gfx.Green, 1)
 	y += gfx.CharH + 4
-	c.HLine(r.Min.X, r.Max.X, y-2, gfx.Grey)
+	c.HLine(r.Min.X, r.Max.X, y-2, gfx.Cyan)
 	if len(a.Freqs) == 0 {
-		c.Text(x, y, "No frequencies", gfx.Grey, 1)
+		c.Text(x, y, "No frequencies", gfx.Cyan, 1)
 	}
 	for i, f := range a.Freqs {
 		if y > r.Max.Y-gfx.CharH {
 			break
 		}
-		c.Text(x, y, trunc(f.Type, 10), gfx.White, 1)
+		c.Text(x, y, trunc(f.Type, 10), gfx.Green, 1)
 		field(c, r.Max.X-4-gfx.TextW("000.000", 1), y, fmt.Sprintf("%.3f", f.MHz), u.cursor && p.sel == i+1)
 		y += gfx.CharH + 1
 	}
@@ -353,5 +373,15 @@ func (u *Unit) brgDis(p geo.LatLon) (string, string) {
 	if !u.state.Valid {
 		return "____", "____"
 	}
-	return fmtDeg(geo.Bearing(u.state.Pos, p) - u.state.MagVar), fmtNM(geo.Distance(u.state.Pos, p))
+	d := geo.Distance(u.state.Pos, p)
+	return u.fmtBrg(geo.Bearing(u.state.Pos, p), d), fmtNM(d)
+}
+
+// fmtBrg formats a true bearing as magnetic; a waypoint the aircraft is on
+// (under 0.05 NM) shows 000°, as the trainer does.
+func (u *Unit) fmtBrg(brgTrue, distNM float64) string {
+	if distNM < 0.05 {
+		return "000°"
+	}
+	return fmtDeg(brgTrue - u.state.MagVar)
 }

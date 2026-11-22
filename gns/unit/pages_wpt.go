@@ -49,7 +49,7 @@ func (h *wptHeader) on(u *Unit) bool {
 func (h *wptHeader) turn(u *Unit, k Knob, n, rows int) {
 	if h.sel == 0 && h.ed.editing {
 		if k == RightInner {
-			h.ed.turnChar(u.DB, n)
+			h.ed.turnChar(u, n)
 			if h.ed.match != nil {
 				u.wptSel[h.kind] = h.ed.match
 			}
@@ -59,7 +59,7 @@ func (h *wptHeader) turn(u *Unit, k Knob, n, rows int) {
 		return
 	}
 	if h.sel == 0 && k == RightInner {
-		h.ed.turnChar(u.DB, n)
+		h.ed.turnChar(u, n)
 		if h.ed.match != nil {
 			u.wptSel[h.kind] = h.ed.match
 		}
@@ -111,32 +111,32 @@ func (h *wptHeader) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) int {
 		return y + gfx.CharH + 2
 	}
 	if w.Region != "" {
-		c.TextR(r.Max.X-4, y, w.Region, gfx.White, 1)
+		c.TextR(r.Max.X-4, y, w.Region, gfx.Green, 1)
 	}
 	y += gfx.CharH + 2
 	if w.Name != "" {
-		c.Text(x, y, trunc(w.Name, 32), gfx.White, 1)
+		c.Text(x, y, trunc(w.Name, 32), gfx.Green, 1)
 		y += gfx.CharH + 1
 	}
 	if w.City != "" {
-		c.Text(x, y, trunc(w.City, 32), gfx.White, 1)
+		c.Text(x, y, trunc(w.City, 32), gfx.Green, 1)
 		y += gfx.CharH + 1
 	}
-	c.HLine(r.Min.X, r.Max.X, y+1, gfx.Grey)
+	c.HLine(r.Min.X, r.Max.X, y+1, gfx.Cyan)
 	return y + 4
 }
 
 func (u *Unit) drawPosition(c *gfx.Canvas, x, y int, w *navdb.Waypoint) int {
-	c.Text(x, y, "POSITION", gfx.Grey, 1)
-	c.Text(x+70, y, fmtLat(w.Pos.Lat), gfx.White, 1)
+	c.Text(x, y, "POSITION", gfx.Cyan, 1)
+	c.Text(x+70, y, fmtLat(w.Pos.Lat), gfx.Green, 1)
 	y += gfx.CharH + 1
-	c.Text(x+70, y, fmtLon(w.Pos.Lon), gfx.White, 1)
+	c.Text(x+70, y, fmtLon(w.Pos.Lon), gfx.Green, 1)
 	y += gfx.CharH + 3
 	brg, dis := u.brgDis(w.Pos)
-	c.Text(x, y, "BRG", gfx.Grey, 1)
-	c.Text(x+28, y, brg, gfx.White, 1)
-	c.Text(x+90, y, "DIS", gfx.Grey, 1)
-	c.Text(x+118, y, dis, gfx.White, 1)
+	c.Text(x, y, "BRG", gfx.Cyan, 1)
+	c.Text(x+28, y, brg, gfx.Green, 1)
+	c.Text(x+90, y, "DIS", gfx.Cyan, 1)
+	c.Text(x+118, y, dis, gfx.Green, 1)
 	return y + gfx.CharH + 3
 }
 
@@ -159,11 +159,11 @@ func (p *aptInfoPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	}
 	x := r.Min.X + 4
 	y = u.drawPosition(c, x, y, w)
-	c.Text(x, y, "ELEV", gfx.Grey, 1)
-	c.Text(x+70, y, fmt.Sprintf("%.0fft", w.ElevFt), gfx.White, 1)
+	c.Text(x, y, "ELEV", gfx.Cyan, 1)
+	c.Text(x+70, y, fmt.Sprintf("%.0fft", w.ElevFt), gfx.Green, 1)
 	y += gfx.CharH + 1
-	c.Text(x, y, "TYPE", gfx.Grey, 1)
-	c.Text(x+70, y, strings.ToUpper(strings.ReplaceAll(w.SubType, "_", " ")), gfx.White, 1)
+	c.Text(x, y, "TYPE", gfx.Cyan, 1)
+	c.Text(x+70, y, strings.ToUpper(strings.ReplaceAll(w.SubType, "_", " ")), gfx.Green, 1)
 }
 
 // ---- WPT: airport runways ----
@@ -197,29 +197,29 @@ func (p *aptRunwayPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	}
 	x := r.Min.X + 4
 	if len(w.Runways) == 0 {
-		c.Text(x, y, "No runway data", gfx.Grey, 1)
+		c.Text(x, y, "No runway data", gfx.Cyan, 1)
 		return
 	}
 	if p.rwy >= len(w.Runways) {
 		p.rwy = 0
 	}
 	rw := w.Runways[p.rwy]
-	c.Text(x, y, "RUNWAY", gfx.Grey, 1)
+	c.Text(x, y, "RUNWAY", gfx.Cyan, 1)
 	field(c, x+70, y, rw.Name, u.cursor && p.h.sel == 1)
-	c.TextR(r.Max.X-4, y, fmt.Sprintf("%d/%d", p.rwy+1, len(w.Runways)), gfx.Grey, 1)
+	c.TextR(r.Max.X-4, y, fmt.Sprintf("%d/%d", p.rwy+1, len(w.Runways)), gfx.Cyan, 1)
 	y += gfx.CharH + 3
-	c.Text(x, y, "SIZE", gfx.Grey, 1)
-	c.Text(x+70, y, fmt.Sprintf("%dft x %dft", rw.LengthFt, rw.WidthFt), gfx.White, 1)
+	c.Text(x, y, "SIZE", gfx.Cyan, 1)
+	c.Text(x+70, y, fmt.Sprintf("%dft x %dft", rw.LengthFt, rw.WidthFt), gfx.Green, 1)
 	y += gfx.CharH + 1
-	c.Text(x, y, "SURFACE", gfx.Grey, 1)
-	c.Text(x+70, y, rw.Surface, gfx.White, 1)
+	c.Text(x, y, "SURFACE", gfx.Cyan, 1)
+	c.Text(x+70, y, rw.Surface, gfx.Green, 1)
 	y += gfx.CharH + 1
 	light := "None"
 	if rw.Lighted {
 		light = "Lighted"
 	}
-	c.Text(x, y, "LIGHTING", gfx.Grey, 1)
-	c.Text(x+70, y, light, gfx.White, 1)
+	c.Text(x, y, "LIGHTING", gfx.Cyan, 1)
+	c.Text(x+70, y, light, gfx.Green, 1)
 }
 
 // ---- WPT: airport frequencies ----
@@ -259,13 +259,13 @@ func (p *aptFreqPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	}
 	x := r.Min.X + 4
 	if len(w.Freqs) == 0 {
-		c.Text(x, y, "No frequencies", gfx.Grey, 1)
+		c.Text(x, y, "No frequencies", gfx.Cyan, 1)
 	}
 	for i, f := range w.Freqs {
 		if y > r.Max.Y-gfx.CharH {
 			break
 		}
-		c.Text(x, y, trunc(f.Type, 12), gfx.White, 1)
+		c.Text(x, y, trunc(f.Type, 12), gfx.Green, 1)
 		field(c, r.Max.X-4-gfx.TextW("000.000", 1), y, fmt.Sprintf("%.3f", f.MHz), u.cursor && p.h.sel == i+1)
 		y += gfx.CharH + 1
 	}
@@ -307,20 +307,20 @@ func (p *navaidPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	y := p.h.draw(u, c, r)
 	w := p.h.wp(u)
 	if w == nil {
-		c.Text(r.Min.X+4, y, "No waypoint", gfx.Grey, 1)
+		c.Text(r.Min.X+4, y, "No waypoint", gfx.Cyan, 1)
 		return
 	}
 	x := r.Min.X + 4
 	y = u.drawPosition(c, x, y, w)
 	switch p.kind {
 	case navdb.VOR:
-		c.Text(x, y, "FREQ", gfx.Grey, 1)
+		c.Text(x, y, "FREQ", gfx.Cyan, 1)
 		field(c, x+70, y, FmtNav(int(w.FreqKHz+0.5)), u.cursor && p.h.sel == 1)
-		c.TextR(r.Max.X-4, y, w.SubType, gfx.White, 1)
+		c.TextR(r.Max.X-4, y, w.SubType, gfx.Green, 1)
 		y += gfx.CharH + 1
 	case navdb.NDB:
-		c.Text(x, y, "FREQ", gfx.Grey, 1)
-		c.Text(x+70, y, fmt.Sprintf("%.0f", w.FreqKHz), gfx.White, 1)
+		c.Text(x, y, "FREQ", gfx.Cyan, 1)
+		c.Text(x+70, y, fmt.Sprintf("%.0f", w.FreqKHz), gfx.Green, 1)
 		y += gfx.CharH + 1
 	}
 	if w.HasMagVar() {
@@ -329,14 +329,14 @@ func (p *navaidPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		if mv < 0 {
 			dir, mv = "W", -mv
 		}
-		c.Text(x, y, "VAR", gfx.Grey, 1)
-		c.Text(x+70, y, fmt.Sprintf("%.0f°%s", mv, dir), gfx.White, 1)
+		c.Text(x, y, "VAR", gfx.Cyan, 1)
+		c.Text(x+70, y, fmt.Sprintf("%.0f°%s", mv, dir), gfx.Green, 1)
 		y += gfx.CharH + 1
 	}
 	if p.kind != navdb.Airport {
 		if n := u.DB.Nearest(w.Pos, navdb.Airport, 1, 100, nil); len(n) > 0 {
-			c.Text(x, y, "NRST APT", gfx.Grey, 1)
-			c.Text(x+70, y, fmt.Sprintf("%s %s %s", n[0].W.Ident, fmtDeg(n[0].BrgTrue-u.state.MagVar), fmtNM(n[0].DistNM)), gfx.White, 1)
+			c.Text(x, y, "NRST APT", gfx.Cyan, 1)
+			c.Text(x+70, y, fmt.Sprintf("%s %s %s", n[0].W.Ident, fmtDeg(n[0].BrgTrue-u.state.MagVar), fmtNM(n[0].DistNM)), gfx.Green, 1)
 		}
 	}
 }
@@ -403,16 +403,16 @@ func (p *nearestPage) key(u *Unit, k Key) bool {
 func (p *nearestPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	x := r.Min.X + 4
 	y := r.Min.Y + 2
-	c.Text(x, y, "IDENT", gfx.Grey, 1)
-	c.Text(x+56, y, "BRG", gfx.Grey, 1)
-	c.Text(x+98, y, "DIS", gfx.Grey, 1)
+	c.Text(x, y, "IDENT", gfx.Cyan, 1)
+	c.Text(x+56, y, "BRG", gfx.Cyan, 1)
+	c.Text(x+98, y, "DIS", gfx.Cyan, 1)
 	extra := map[navdb.Kind]string{navdb.Airport: "LEN", navdb.VOR: "FREQ", navdb.NDB: "FREQ"}[p.kind]
-	c.TextR(r.Max.X-4, y, extra, gfx.Grey, 1)
+	c.TextR(r.Max.X-4, y, extra, gfx.Cyan, 1)
 	y += gfx.CharH + 2
-	c.HLine(r.Min.X, r.Max.X, y-1, gfx.Grey)
+	c.HLine(r.Min.X, r.Max.X, y-1, gfx.Cyan)
 	l := p.list(u)
 	if len(l) == 0 {
-		c.Text(x, y+2, "None within 200nm", gfx.Grey, 1)
+		c.Text(x, y+2, "None within 200nm", gfx.Cyan, 1)
 		return
 	}
 	rows := (r.Max.Y - y) / (gfx.CharH + 1)
@@ -425,17 +425,17 @@ func (p *nearestPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	for i := p.top; i < len(l) && i < p.top+rows; i++ {
 		n := l[i]
 		field(c, x, y, n.W.Ident, u.cursor && i == p.sel)
-		c.Text(x+56, y, fmtDeg(n.BrgTrue-u.state.MagVar), gfx.White, 1)
-		c.Text(x+98, y, fmtNM(n.DistNM), gfx.White, 1)
+		c.Text(x+56, y, u.fmtBrg(n.BrgTrue, n.DistNM), gfx.Green, 1)
+		c.Text(x+98, y, fmtNM(n.DistNM), gfx.Green, 1)
 		switch p.kind {
 		case navdb.Airport:
 			if len(n.W.Runways) > 0 {
-				c.TextR(r.Max.X-4, y, fmt.Sprintf("%dft", longest(n.W)), gfx.White, 1)
+				c.TextR(r.Max.X-4, y, fmt.Sprintf("%dft", longest(n.W)), gfx.Green, 1)
 			}
 		case navdb.VOR:
-			c.TextR(r.Max.X-4, y, FmtNav(int(n.W.FreqKHz+0.5)), gfx.White, 1)
+			c.TextR(r.Max.X-4, y, FmtNav(int(n.W.FreqKHz+0.5)), gfx.Green, 1)
 		case navdb.NDB:
-			c.TextR(r.Max.X-4, y, fmt.Sprintf("%.0f", n.W.FreqKHz), gfx.White, 1)
+			c.TextR(r.Max.X-4, y, fmt.Sprintf("%.0f", n.W.FreqKHz), gfx.Green, 1)
 		}
 		y += gfx.CharH + 1
 	}
@@ -470,17 +470,17 @@ func (p *setupPage) turn(u *Unit, k Knob, n int) {
 func (p *setupPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	x := r.Min.X + 4
 	y := r.Min.Y + 2
-	c.Text(x, y, "CDI / ALARMS", gfx.White, 1)
+	c.Text(x, y, "CDI / ALARMS", gfx.Green, 1)
 	y += gfx.CharH + 4
-	c.Text(x, y, "SELECTED CDI", gfx.Grey, 1)
+	c.Text(x, y, "SELECTED CDI", gfx.Cyan, 1)
 	field(c, x+110, y, u.Nav.CDIScale.String(), u.cursor)
 	y += gfx.CharH + 1
-	c.Text(x, y, "SYSTEM CDI", gfx.Grey, 1)
-	c.Text(x+110, y, fmt.Sprintf("%.2fnm", u.sol.CDIScaleNM), gfx.White, 1)
+	c.Text(x, y, "SYSTEM CDI", gfx.Cyan, 1)
+	c.Text(x+110, y, fmt.Sprintf("%.2fnm", u.sol.CDIScaleNM), gfx.Green, 1)
 	y += gfx.CharH + 8
-	c.Text(x, y, "DATABASE", gfx.White, 1)
+	c.Text(x, y, "DATABASE", gfx.Green, 1)
 	y += gfx.CharH + 2
-	c.Text(x, y, fmt.Sprintf("%d waypoints", u.DB.Len()), gfx.Grey, 1)
+	c.Text(x, y, fmt.Sprintf("%d waypoints", u.DB.Len()), gfx.Cyan, 1)
 	y += gfx.CharH + 1
 	c.Text(x, y, "Open data - not for", gfx.Yellow, 1)
 	y += gfx.CharH + 1

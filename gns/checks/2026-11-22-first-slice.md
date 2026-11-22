@@ -28,7 +28,7 @@ demo aircraft couples and CDI senses correctly).
 | CDI full scale 2.0 NM ENR, 1.0 NM TERM (30 NM from departure / 31 NM to destination), manual scale if smaller | QRH p.17, PG p.30 | `TestCDIDeflection`, `TestDestDistanceAndTERM` |
 | Automatic leg sequencing; continues the plan after Direct-To a plan waypoint | PG p.31 | `TestPlanSequencing`, `TestDirectToPlanWaypointContinuesPlan` |
 | Waypoint alerts / turn advisories in the lower-right field | QRH p.16 | `TestPlanSequencing` (alert count) |
-| Default NAV fields default to DTK, DIS, GS, ETE; 13 selectable items; Restore Defaults | PG p.31–32 | rendered; no dedicated test yet |
+| Default NAV fields: 13 selectable items; Restore Defaults (factory set superseded by the trainer: DIS/BRG/DTK/GS/TRK — see 2026-11-22-trainer-comparison.md) | PG p.31–32 | rendered; no dedicated test yet |
 | Destination data blank until a destination is selected | PG p.32 | `itemValue` |
 | Default NAV look-ahead 5–200 NM in nine steps; Map 23 ranges | PG p.31, p.34 | ranges tables |
 | Screen 320 x 234 | QRH p.1 | `TestRenderAllPages` |

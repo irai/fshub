@@ -39,20 +39,20 @@ func (u *Unit) drawLeft(c *gfx.Canvas) {
 	x := 2
 	c.VLine(leftW, 0, ScreenH-barH, gfx.Grey)
 	// COM window
-	c.Text(x, 2, FmtCom(u.Radio.ComActive), gfx.Green, 1)
-	c.Text(x, 17, FmtCom(u.Radio.ComStandby), gfx.White, 1)
+	c.Text(x, 2, FmtCom(u.Radio.ComActive), gfx.White, 1)
+	c.Text(x, 17, FmtCom(u.Radio.ComStandby), gfx.Cyan, 1)
 	if u.Radio.ComSel {
 		c.Rect(image.Rect(x-2, 16, x+gfx.TextW("000.000", 1)+2, 17+gfx.CharH+1), gfx.Cyan)
 	}
-	c.TextR(leftW-2, 2, "COM", gfx.Grey, 1)
+	c.TextR(leftW-2, 2, "COM", gfx.Cyan, 1)
 	c.HLine(0, leftW, 33, gfx.Grey)
 	// VLOC window
-	c.Text(x, 37, FmtNav(u.Radio.NavActive), gfx.Green, 1)
-	c.Text(x, 52, FmtNav(u.Radio.NavStandby), gfx.White, 1)
+	c.Text(x, 37, FmtNav(u.Radio.NavActive), gfx.White, 1)
+	c.Text(x, 52, FmtNav(u.Radio.NavStandby), gfx.Cyan, 1)
 	if !u.Radio.ComSel {
 		c.Rect(image.Rect(x-2, 51, x+gfx.TextW("000.00", 1)+2, 52+gfx.CharH+1), gfx.Cyan)
 	}
-	c.TextR(leftW-2, 37, "VLOC", gfx.Grey, 1)
+	c.TextR(leftW-2, 37, "VLOC", gfx.Cyan, 1)
 	c.HLine(0, leftW, 68, gfx.Grey)
 	// VLOC ident window: station tuned on the active VLOC frequency, if known.
 	if w := u.tunedStation(); w != nil {
@@ -90,7 +90,7 @@ func (u *Unit) drawBar(c *gfx.Canvas) {
 	}
 	// MSG: flashes when unread
 	if len(u.msgs) > u.msgSeen && time.Now().UnixMilli()/500%2 == 0 {
-		c.TextInv(leftW+84, y, "MSG", gfx.White, 1)
+		c.TextInv(leftW+84, y, "MSG", gfx.Yellow, 1)
 	}
 	// right: alert, else page group and page dots
 	if u.sol.Alert != "" {
@@ -142,9 +142,11 @@ func (u *Unit) drawMenu(c *gfx.Canvas, r image.Rectangle) {
 
 func fmtDeg(d float64) string { return fmt.Sprintf("%03.0f°", geo.Norm360(math.Round(d))) }
 
+// fmtNM formats a distance as the trainer does: one decimal below 100 NM
+// (e.g. "16.5nm", "0.0nm"), whole miles above.
 func fmtNM(d float64) string {
 	switch {
-	case d < 10:
+	case d < 99.95:
 		return fmt.Sprintf("%.1fnm", d)
 	case d < 1000:
 		return fmt.Sprintf("%.0fnm", d)
@@ -165,22 +167,35 @@ func fmtDur(d time.Duration) string {
 	return fmt.Sprintf("%02d:%02d", h, m)
 }
 
+// degMin splits |v| into whole degrees and minutes rounded to 0.01'.
+func degMin(v float64) (int, float64) {
+	v = math.Abs(v)
+	d := math.Floor(v)
+	m := math.Round((v-d)*6000) / 100
+	if m >= 60 {
+		d, m = d+1, 0
+	}
+	return int(d), m
+}
+
+// fmtLat formats latitude as on the trainer, e.g. "S 34°02.42'".
 func fmtLat(v float64) string {
 	h := "N"
 	if v < 0 {
-		h, v = "S", -v
+		h = "S"
 	}
-	d := math.Floor(v)
-	return fmt.Sprintf("%s%02.0f°%06.3f'", h, d, (v-d)*60)
+	d, m := degMin(v)
+	return fmt.Sprintf("%s %02d°%05.2f'", h, d, m)
 }
 
+// fmtLon formats longitude as on the trainer, e.g. "E150°41.23'".
 func fmtLon(v float64) string {
 	h := "E"
 	if v < 0 {
-		h, v = "W", -v
+		h = "W"
 	}
-	d := math.Floor(v)
-	return fmt.Sprintf("%s%03.0f°%06.3f'", h, d, (v-d)*60)
+	d, m := degMin(v)
+	return fmt.Sprintf("%s%03d°%05.2f'", h, d, m)
 }
 
 func blank(n int) string {
@@ -194,9 +209,9 @@ func blank(n int) string {
 // field draws a selectable field value: inverted when the cursor is on it.
 func field(c *gfx.Canvas, x, y int, s string, selected bool) {
 	if selected {
-		c.TextInv(x, y, s, gfx.Cyan, 1)
+		c.TextInv(x, y, s, gfx.Green, 1)
 	} else {
-		c.Text(x, y, s, gfx.Cyan, 1)
+		c.Text(x, y, s, gfx.Green, 1)
 	}
 }
 
@@ -210,9 +225,9 @@ func drawIdent(c *gfx.Canvas, x, y int, e *identEdit, selected bool) {
 	for i := 0; i < len(s); i++ {
 		cx := x + i*gfx.CharW
 		if i == e.pos {
-			c.TextInv(cx, y, s[i:i+1], gfx.Cyan, 1)
+			c.TextInv(cx, y, s[i:i+1], gfx.Green, 1)
 		} else {
-			c.Text(cx, y, s[i:i+1], gfx.Cyan, 1)
+			c.Text(cx, y, s[i:i+1], gfx.Green, 1)
 		}
 	}
 }

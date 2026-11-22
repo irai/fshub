@@ -37,7 +37,7 @@ func (p *fplPage) cursorOn(u *Unit) bool {
 func (p *fplPage) turn(u *Unit, k Knob, n int) {
 	if p.ed.editing {
 		if k == RightInner {
-			p.ed.turnChar(u.DB, n)
+			p.ed.turnChar(u, n)
 		} else {
 			p.ed.move(n)
 		}
@@ -46,7 +46,7 @@ func (p *fplPage) turn(u *Unit, k Knob, n int) {
 	if k == RightInner {
 		// start entering a waypoint to insert before the highlighted row
 		p.ed.begin("")
-		p.ed.turnChar(u.DB, n)
+		p.ed.turnChar(u, n)
 		return
 	}
 	p.sel = clamp(p.sel+n, 0, len(p.wpts(u)))
@@ -70,7 +70,7 @@ func (p *fplPage) key(u *Unit, k Key) bool {
 			return true
 		}
 		w := p.ed.resolve(u)
-		p.ed.cancel()
+		p.ed = identEdit{} // next row starts blank
 		if w == nil {
 			u.msgs = append(u.msgs, "Waypoint not found")
 			return true
@@ -126,11 +126,11 @@ func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.TextC(r.Min.X+r.Dx()/2, y, name, gfx.Cyan, 1)
 	y += gfx.CharH + 3
 	colDTK, colDIS := x+90, r.Max.X-4
-	c.Text(x+14, y, "WAYPOINT", gfx.Grey, 1)
-	c.Text(colDTK, y, "DTK", gfx.Grey, 1)
-	c.TextR(colDIS, y, "DIS", gfx.Grey, 1)
+	c.Text(x+14, y, "WAYPOINT", gfx.Cyan, 1)
+	c.Text(colDTK, y, "DTK", gfx.Cyan, 1)
+	c.TextR(colDIS, y, "DIS", gfx.Cyan, 1)
 	y += gfx.CharH + 1
-	c.HLine(r.Min.X, r.Max.X, y, gfx.Grey)
+	c.HLine(r.Min.X, r.Max.X, y, gfx.Cyan)
 	y += 3
 
 	w := p.wpts(u)
@@ -160,8 +160,8 @@ func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		field(c, x+14, ry, w[i].Ident, sel)
 		if i > 0 {
 			dtk := geo.Bearing(w[i-1].Pos, w[i].Pos) - u.state.MagVar
-			c.Text(colDTK, ry, fmtDeg(dtk), gfx.White, 1)
-			c.TextR(colDIS, ry, fmtNM(geo.Distance(w[i-1].Pos, w[i].Pos)), gfx.White, 1)
+			c.Text(colDTK, ry, fmtDeg(dtk), gfx.Green, 1)
+			c.TextR(colDIS, ry, fmtNM(geo.Distance(w[i-1].Pos, w[i].Pos)), gfx.Green, 1)
 		}
 		// active leg: magenta arrow from the FROM row to the TO row
 		if i == active && u.Nav.DirectTarget() == nil && i > 0 {
@@ -216,7 +216,7 @@ func (p *directPage) cursorOn(u *Unit) bool {
 func (p *directPage) turn(u *Unit, k Knob, n int) {
 	if p.sel == 0 && (p.ed.editing || k == RightInner) {
 		if k == RightInner {
-			p.ed.turnChar(u.DB, n)
+			p.ed.turnChar(u, n)
 			p.target = p.ed.match
 		} else {
 			p.ed.move(n)
@@ -313,33 +313,33 @@ func (p *directPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	y += gfx.CharH + 6
 	drawIdent(c, x, y, &p.ed, p.sel == 0)
 	if t := p.target; t != nil {
-		c.Text(x+50, y, t.Kind.String(), gfx.Grey, 1)
+		c.Text(x+50, y, t.Kind.String(), gfx.Cyan, 1)
 		if t.Region != "" {
-			c.TextR(r.Max.X-4, y, t.Region, gfx.White, 1)
+			c.TextR(r.Max.X-4, y, t.Region, gfx.Green, 1)
 		}
 		y += gfx.CharH + 2
-		c.Text(x, y, trunc(t.Name, 32), gfx.White, 1)
+		c.Text(x, y, trunc(t.Name, 32), gfx.Green, 1)
 		y += gfx.CharH + 1
-		c.Text(x, y, trunc(t.City, 32), gfx.White, 1)
+		c.Text(x, y, trunc(t.City, 32), gfx.Green, 1)
 		y += gfx.CharH + 4
-		c.Text(x, y, fmtLat(t.Pos.Lat), gfx.White, 1)
+		c.Text(x, y, fmtLat(t.Pos.Lat), gfx.Green, 1)
 		y += gfx.CharH + 1
-		c.Text(x, y, fmtLon(t.Pos.Lon), gfx.White, 1)
+		c.Text(x, y, fmtLon(t.Pos.Lon), gfx.Green, 1)
 		brg, dis := u.brgDis(t.Pos)
-		c.TextR(r.Max.X-4, y-gfx.CharH-1, "CRS "+brg, gfx.White, 1)
-		c.TextR(r.Max.X-4, y, "DIS "+dis, gfx.White, 1)
+		c.TextR(r.Max.X-4, y-gfx.CharH-1, "CRS "+brg, gfx.Green, 1)
+		c.TextR(r.Max.X-4, y, "DIS "+dis, gfx.Green, 1)
 	} else {
 		y += 3*gfx.CharH + 6
 		y += gfx.CharH + 1
 	}
 	y += gfx.CharH + 6
-	c.Text(x, y, "FPL", gfx.Grey, 1)
+	c.Text(x, y, "FPL", gfx.Cyan, 1)
 	fpl := "_____"
 	if w := p.fplWpts(u); len(w) > 0 && p.fplIdx < len(w) {
 		fpl = w[p.fplIdx].Ident
 	}
 	field(c, x+40, y, fpl, p.sel == 1)
-	c.Text(x+110, y, "NRST", gfx.Grey, 1)
+	c.Text(x+110, y, "NRST", gfx.Cyan, 1)
 	nrst := "_____"
 	if l := u.nearest[navdb.Airport]; len(l) > p.nrstIdx {
 		nrst = l[p.nrstIdx].W.Ident
@@ -372,11 +372,11 @@ func (p *msgPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.TextC(r.Min.X+r.Dx()/2, y, "MESSAGES", gfx.White, 1)
 	y += gfx.CharH + 6
 	if len(u.msgs) == 0 {
-		c.Text(x, y, "No messages", gfx.Grey, 1)
+		c.Text(x, y, "No messages", gfx.Cyan, 1)
 		return
 	}
 	for i := len(u.msgs) - 1; i >= 0 && y < r.Max.Y-gfx.CharH; i-- {
-		c.Text(x, y, trunc(u.msgs[i], 32), gfx.White, 1)
+		c.Text(x, y, trunc(u.msgs[i], 32), gfx.Green, 1)
 		y += gfx.CharH + 2
 	}
 }
@@ -391,5 +391,5 @@ func (p *todoPage) turn(u *Unit, k Knob, n int) {}
 func (p *todoPage) key(u *Unit, k Key) bool     { return false }
 func (p *todoPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2-gfx.CharH, p.name, gfx.White, 1)
-	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2+4, "not implemented yet", gfx.Grey, 1)
+	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2+4, "not implemented yet", gfx.Cyan, 1)
 }
