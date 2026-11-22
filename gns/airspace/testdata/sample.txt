@@ -1,0 +1,58 @@
+* Hand-written OpenAir test file for gns/airspace. Shapes and names are
+* invented (loosely placed near Sydney so the demo database lines up);
+* this is NOT real airspace and must not be used for navigation.
+
+* A square control zone, surface to 2500 ft
+AC CTR
+AN TEST CTR
+AL SFC
+AH 2500ft MSL
+AF 120.500
+AG TEST TOWER
+DP 34:00:00 S 150:50:00 E
+DP 34:00:00 S 151:00:00 E
+DP 34:10:00 S 151:00:00 E
+DP 34:10:00 S 150:50:00 E
+DP 34:00:00 S 150:50:00 E
+
+* A restricted circle, 5 NM radius, 3000 ft to FL125
+AC R
+AN TEST R100
+AL 3000 MSL
+AH FL125
+V X=33:40:00 S 150:40:00 E
+DC 5
+
+* Class C quarter disc: centre point then a clockwise arc (DA) from north
+* to east, closed back to the centre
+AC C
+AN TEST CTA C1
+AL 4500ft AMSL
+AH FL180
+V X=33:56:00 S 151:10:00 E
+DP 33:56:00 S 151:10:00 E
+DA 10,0,90
+
+* Class D half disc: anticlockwise arc (DB) from north to south through west
+AC D
+AN TEST D HALF
+AL SFC
+AH 1500
+V D=-
+V X=34:15:00 S 151:10:00 E
+DB 34:10:00 S 151:10:00 E, 34:20:00 S 151:10:00 E
+
+* Danger area in metres AGL, decimal-minute coordinates
+AC Q
+AN TEST D200
+AL 0
+AH 1500m AGL
+DP 34:20.0 S 150:30.0 E
+DP 34:20.0 S 150:40.0 E
+DP 34:30.0 S 150:35.0 E
+
+* Unsupported record (should be reported and skipped)
+AC E
+AN TEST BROKEN
+ZZ nonsense
+DP 35:00:00 S 150:00:00 E

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/nav"
@@ -158,6 +159,10 @@ type Unit struct {
 	fuel  fuelSettings
 	trip  tripStats
 	setup setupSettings
+
+	airspace    *airspace.Set                          // user-supplied OpenAir data (may be nil)
+	airAlerts   []airspace.Alert                       // current alert conditions, most urgent first
+	airNotified map[*airspace.Airspace]airspace.Status // last condition a message was given for
 }
 
 // New creates a unit using db for its waypoint data.
@@ -171,6 +176,8 @@ func New(db *navdb.DB) *Unit {
 		navRange: 3,
 		mapRange: 12,
 		vnav:     defaultVNAV(),
+		// guide: airspace alert messages are off by default; altitude buffer 200 ft
+		setup: setupSettings{airBufferFt: 200},
 	}
 	u.defaultNav = newDefaultNavPage()
 	u.groups[GroupNAV] = []page{u.defaultNav, &mapPage{}, &navcomPage{}}
@@ -185,6 +192,7 @@ func New(db *navdb.DB) *Unit {
 	u.groups[GroupNRST] = []page{
 		&nearestPage{kind: navdb.Airport}, &nearestPage{kind: navdb.Intersection},
 		&nearestPage{kind: navdb.NDB}, &nearestPage{kind: navdb.VOR},
+		&nearestAirspacePage{}, // last NRST page (guide)
 	}
 	return u
 }
@@ -207,6 +215,7 @@ func (u *Unit) Update(s nav.State) {
 			}
 			u.nearest[k] = u.DB.Nearest(s.Pos, k, 25, 200, filter)
 		}
+		u.updateAirspace(s)
 	}
 }
 

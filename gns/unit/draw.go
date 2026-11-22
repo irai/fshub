@@ -287,14 +287,15 @@ func declutterHides(lvl int, k navdb.Kind) bool {
 	return false
 }
 
-// drawMap draws waypoints, the flight plan (with fly-by turn arcs) and the
-// aircraft. lvl is the declutter level.
+// drawMap draws airspace boundaries, waypoints, the flight plan (with
+// fly-by turn arcs) and the aircraft. lvl is the declutter level.
 func (u *Unit) drawMap(c *gfx.Canvas, v mapView, labels bool, lvl int) {
 	if !u.state.Valid {
 		c.TextC(v.r.Min.X+v.r.Dx()/2, v.r.Min.Y+v.r.Dy()/2, "NO GPS POSITION", gfx.Yellow, 1)
 		return
 	}
 	rangeNM := float64(v.r.Dy()) / v.pxPerNM
+	u.drawAirspace(c, v, rangeNM, lvl) // under the waypoints and route
 	if rangeNM <= 200 {
 		for _, w := range u.DB.InBox(v.pos, rangeNM*1.2) {
 			p := v.project(w.Pos)

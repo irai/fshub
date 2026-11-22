@@ -3,6 +3,7 @@
 //	go run ./cmd/gns                      # demo flight, built-in demo data
 //	go run ./cmd/gns -data D:\ourairports # real open data
 //	go run ./cmd/gns -sim msfs            # follow MSFS (or xplane / auto)
+//	go run ./cmd/gns -airspace au.txt     # OpenAir airspace file
 //
 // Then open http://localhost:8530.
 package main
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/unit"
 )
@@ -24,6 +26,7 @@ func main() {
 	simName := flag.String("sim", "demo", "position source: demo, msfs, xplane or auto")
 	addr := flag.String("addr", "localhost:8530", "HTTP listen address")
 	plansPath := flag.String("plans", "", "file for stored flight plans (default: <user config dir>/fshub/gns-flightplans.json)")
+	airspacePath := flag.String("airspace", "", "OpenAir airspace file (user-supplied); empty shows no airspace")
 	flag.Parse()
 
 	db := navdb.Demo()
@@ -40,6 +43,22 @@ func main() {
 	}
 
 	u := unit.New(db)
+	if *airspacePath != "" {
+		as, err := airspace.LoadFile(*airspacePath)
+		if err != nil {
+			slog.Error("gns: loading airspace", "path", *airspacePath, "error", err)
+			os.Exit(1)
+		}
+		for i, w := range as.Warnings {
+			if i == 20 {
+				slog.Warn("gns: airspace: more warnings not shown", "total", len(as.Warnings))
+				break
+			}
+			slog.Warn("gns: airspace", "warning", w)
+		}
+		slog.Info("gns: airspace loaded", "airspaces", as.Len())
+		u.SetAirspace(as)
+	}
 	if *plansPath == "" {
 		if dir, err := os.UserConfigDir(); err == nil {
 			*plansPath = filepath.Join(dir, "fshub", "gns-flightplans.json")
