@@ -209,13 +209,27 @@ func (u *Unit) drawMap(c *gfx.Canvas, v mapView, labels bool, lvl int) {
 	// flight plan / direct-to path
 	if fp := u.Nav.Plan(); fp != nil && len(fp.Waypoints) > 1 {
 		active := u.Nav.ActiveIndex()
+		ptk := u.Nav.ParallelTrack()
 		for i := 1; i < len(fp.Waypoints); i++ {
 			col := color.Color(gfx.White)
-			if i == active && u.Nav.DirectTarget() == nil {
+			if i == active && u.Nav.DirectTarget() == nil && ptk == 0 {
 				col = gfx.Magenta
 			}
-			a, b := v.project(fp.Waypoints[i-1].Pos), v.project(fp.Waypoints[i].Pos)
+			p0, p1 := fp.Waypoints[i-1].Pos, fp.Waypoints[i].Pos
+			a, b := v.project(p0), v.project(p1)
 			c.ThickLine(a.X, a.Y, b.X, b.Y, 2, col)
+			if u.Nav.PTKLeg(i) {
+				// guide: the parallel track line in magenta, the original
+				// course line in white
+				side := 90.0
+				if ptk < 0 {
+					side = -90
+				}
+				brg := geo.Bearing(p0, p1)
+				a = v.project(geo.Destination(p0, geo.Norm360(brg+side), math.Abs(ptk)))
+				b = v.project(geo.Destination(p1, geo.Norm360(brg+side), math.Abs(ptk)))
+				c.ThickLine(a.X, a.Y, b.X, b.Y, 2, gfx.Magenta)
+			}
 		}
 	}
 	if d := u.Nav.DirectTarget(); d != nil {

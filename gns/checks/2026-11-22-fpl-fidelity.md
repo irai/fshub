@@ -43,7 +43,9 @@ Route: YSBK → YSCN (233°, 16.5 NM) → YWOL (158°, 31.6 NM); YSHW inserted l
   "closest leg" rule from ordinary sequencing. Still open; ours keeps the
   active leg index.
 - **Closest Point of FPL?** (enabled on the trainer once airborne / with an
-  approach loaded) and **Parallel Track?**: greyed here, not modelled.
+  approach loaded) and **Parallel Track?**: now built from the guide, see
+  2026-11-23-guide-features.md (when the trainer enables them is still to
+  compare). Cancel Direct-To now resumes on the closest leg (guide).
 - **Third FPL column**: the trainer labels it "ALT" and repeats the leg
   distance; its SELECT FIELD TYPE list for that column offers CUM, DIS, DTK,
   ESA, ETA, ETE (the first two columns: no ESA). Ours defaults to CUM (pilot

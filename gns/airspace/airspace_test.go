@@ -31,6 +31,24 @@ func byName(t *testing.T, s *Set, name string) *Airspace {
 
 func ll(lat, lon float64) geo.LatLon { return geo.LatLon{Lat: lat, Lon: lon} }
 
+// AGL and surface limits sit above the terrain when its elevation is known.
+func TestAGLOverGround(t *testing.T) {
+	a := &Airspace{Floor: Limit{Ref: RefSurface}, Ceiling: Limit{Ref: RefAGL, Ft: 1500}}
+	if !a.InVertical(1400, 0) || a.InVertical(1600, 0) {
+		t.Fatal("no terrain: AGL limit should be taken as MSL")
+	}
+	g := Ground{Ft: 2000, OK: true}
+	if a.InVerticalOver(1600, 0, g) {
+		t.Fatal("1600 ft MSL is below the surface at 2000 ft")
+	}
+	if !a.InVerticalOver(3400, 0, g) || a.InVerticalOver(3600, 0, g) {
+		t.Fatal("1500 ft AGL over 2000 ft terrain is 3500 ft MSL")
+	}
+	if got := (Limit{Ref: RefMSL, Ft: 4500}).FeetOver(true, g); got != 4500 {
+		t.Fatalf("MSL limit moved by terrain: %v", got)
+	}
+}
+
 func TestParseSample(t *testing.T) {
 	s := load(t)
 	if s.Len() != 5 {

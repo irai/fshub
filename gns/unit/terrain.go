@@ -138,7 +138,7 @@ func terrainClearance(m nav.Mode) float64 {
 	switch m {
 	case nav.ModeENR, "OCN":
 		return 700
-	case nav.ModeTERM:
+	case nav.ModeTERM, nav.ModeDPRT:
 		return 350
 	}
 	return 150

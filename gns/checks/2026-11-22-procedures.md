@@ -23,7 +23,7 @@ trainer. Tests fly a hand-written CIFP excerpt for a fictional airport, KXMP
 | Activate? → direct to the IAF, Active FPL page shown | Same | `TestProcPage` |
 | Re-activating before the MAP → Restart Approach confirmation | "Restart Approach?" Yes/No | `TestProcPage` |
 | Non-GPS approach reminder, confirm with Yes? | Pop-up "GPS for monitoring only - use VLOC" (wording ours) | `TestProcPage` |
-| Within 31 NM of destination: ENR → TERM | Same; also TERM on any SID/STAR leg | `TestFlyRNAVApproach` |
+| Within 31 NM of destination: ENR → TERM | Same; TERM on STAR legs; DPRT (0.3 NM) on SID legs within 30 NM of the departure airport (2026-11-23-guide-features.md) | `TestFlyRNAVApproach` |
 | FAF is TO waypoint and within 45° of final: approach mode; 1.0 NM → lesser of 0.3 NM / 2° over the last 2 NM | Same; 2° measured to the MAP (threshold) | `TestFlyRNAVApproach`: FSD 1.0 at >2 NM, 0.587 at 1 NM, 0.175 at the FAF (5 NM final) |
 | After the FAF: tightens to 350 ft at the MAP | 2° angular, clamped 350 ft..0.3 NM | log: 0.058 NM at the MAP |
 | Annunciation LPV / LNAV+V / LNAV | LPV with an SBAS path point record; LNAV+V with a coded vertical angle; else LNAV | `TestFlyRNAVApproach` (LPV) |
@@ -47,7 +47,7 @@ trainer. Tests fly a hand-written CIFP excerpt for a fictional airport, KXMP
   "RNAV 16 Y") and the non-GPS reminder text.
 - The ident used for the procedure turn leg (ours "PTURN") and its outbound
   point (ours "D3.0", 3 NM), and how far out the PT turn advisory appears.
-- FPL page procedure headers ("Approach KXMP-RNAV 36" rows) — not drawn by us.
+- FPL page procedure headers: now drawn ("Approach RNAV 36" title rows).
 - Hold timer on the Default NAV page and holding/PT roll steering — ours only
   guides the inbound course.
 - Whether TERM/LNAV shows for overlay or ILS approaches (ours: no approach

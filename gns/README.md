@@ -107,16 +107,28 @@ Implemented:
 - Airspace (OpenAir file): boundaries on the Map and Default NAV maps (CLR
   declutter -1 hides MOA/other, -2 hides all), alert messages "Airspace ahead
   -- less than 10 minutes", "Airspace near and ahead", "Near airspace less than
-  2nm", "Inside Airspace" (3-D, constant-altitude projection).
+  2nm", "Inside Airspace" (3-D, constant-altitude projection), disabled within
+  30 NM of the arrival airport when an approach is loaded; AGL and surface
+  limits above the terrain under the aircraft when `-terrain` tiles cover it;
+  "Review Airspace?" from the map pointer (ENT on an open area inside an
+  airspace: information, frequency to COM standby).
 - AUX: Flight Planning (fuel, trip, density alt / TAS / winds), Utility
   (departure time, flight timer, odometer, max speed), Setup 1 (CDI scale,
-  arrival alarm, airspace alarms per type and altitude buffer, UTC/local
-  time), Setup 2 (map orientation, nearest criteria).
+  ILS CDI Capture Auto/Manual, arrival alarm, airspace alarms per type and
+  altitude buffer, UTC/local time), Setup 2 (map orientation, nearest
+  criteria).
 - FPL: active plan (WAYPOINT INFORMATION pop-up entry, activate leg, invert,
-  store, delete) and a 19-plan catalog saved to disk (create, edit,
-  activate, invert & activate, copy, delete).
+  store, delete, procedure headers and IA/FA/MA tags) and a 19-plan catalog
+  saved to disk (create, edit, activate, invert & activate, copy, delete).
+- FPL menu Closest Point of FPL? (reference waypoint, BRG/DIST to the closest
+  point along the plan, Load? adds a user waypoint named from the reference;
+  "Invalid closest pt of FPL") and Parallel Track? (1–99 NM left/right on
+  TF/DF legs outside the approach, "-P" on the legs, GPS-PTK, magenta offset
+  line with the original in white, "PTK end in xx sec" the offset distance
+  before the last leg it can be flown on, Cancel?).
 - Direct-To, OBS/SUSP (OBS course from the sim's HSI), CDI scaling ENR/TERM,
-  fly-by turn anticipation (15° bank), waypoint/turn/arrival alerts.
+  fly-by turn anticipation (15° bank), waypoint/turn/arrival alerts; Cancel
+  Direct-To resumes the plan on the closest leg.
 - VNAV page (target altitude, offset, profile, VSR, messages) and VSR/FLOW fields.
 - COM/VLOC tuning and flip-flop (121.5 on hold), auto-tune from lists.
 - PROC: Select Approach/Arrival/Departure with procedure, transition
@@ -129,11 +141,20 @@ Implemented:
   ("D13.0" points), CA/VA/FA ("3000ft", SUSP unless a baro altitude is
   supplied), VM/FM/VI/CI/VR/CR ("man seq", SUSP, OBS to sequence), HM/HA
   (SUSP) and HF (one circuit) holds with "Hold direct/parallel/teardrop".
-- Approach mode: LPV / LNAV+V / LNAV from the data (SBAS path point, coded
-  vertical angle), CDI 1.0 NM tightening over the last 2 NM to the lesser of
-  0.3 NM and 2° at the FAF, then 2° down to 350 ft; VTF 2° (max 1 NM);
-  "Arriving at waypoint" and SUSP/FROM at the MAP, OBS starts the missed
-  approach (MAPR, 0.3 NM).
+- Approach mode: LPV / L/VNAV / LP / LNAV+V / LNAV from the data (SBAS path
+  point or the simulator's LPV, LNAV/VNAV and LP flags, coded vertical
+  angle), CDI 1.0 NM tightening over the last 2 NM to the lesser of 0.3 NM
+  and 2° at the FAF, then 2° down to 350 ft; VTF 2° (max 1 NM); "Arriving at
+  waypoint" and SUSP/FROM at the MAP, OBS starts the missed approach (MAPR,
+  0.3 NM). DPRT (0.3 NM) on a departure procedure within 30 NM of the
+  departure airport.
+- ILS CDI capture: on an activated ILS/LOC/LDA/SDF approach with the
+  localizer tuned, the CDI switches to VLOC within 1.2 NM of the final course
+  between 2 and 15 NM before the FAF (once per activation; AUX Setup 1
+  Manual turns it off; immediate rather than gradual). "Select VLOC on CDI for
+  approach" and "Select appropriate frequency for approach" within 3 NM of
+  the FAF. The localizer comes from the FAF leg's recommended navaid; its
+  frequency from the simulator (CIFP: matched by the sim receiver's ident).
 - Holds and procedure turns: CDI on the inbound course (as the guide says),
   roll-steering output (`Solution.SteerMag` / `SteerXTKNM`) around the whole
   racetrack (standard rate or 25° bank) and through the procedure turn; hold
@@ -153,14 +174,15 @@ Implemented:
 - WPT airport approach/arrival/departure pages (list, transition/runway, MENU
   Load into Active FPL?); APT INFO search by facility name or city.
 
-Not yet: procedure headers on the FPL page, DPRT/L-VNAV annunciations, ILS
-auto-switch to VLOC, obstacles (FAA Digital Obstacle File), terrain pop-up
-alerts, PDA and the potential-impact-point symbol, Ter Test / TER FAIL
-annunciations, Copernicus GeoTIFF tiles, nearest center/FSS (not in OpenAir
-data), "Review Airspace?" from the pointer, name/city search on the
-Direct-To page, satellite status page, base map, AGL airspace limits against
-terrain, the 430W screen layout. Value entry on AUX/VNAV uses knob increments
-rather than digit-by-digit entry.
+Not yet: obstacles (FAA Digital Obstacle File), terrain pop-up alerts, PDA
+and the potential-impact-point symbol, Ter Test / TER FAIL annunciations,
+Copernicus GeoTIFF tiles, nearest center/FSS (not in OpenAir data),
+satellite status page, base map, the 430W screen layout, the "Bad geometry"
+check for parallel track beyond the active leg. Value entry on AUX/VNAV uses
+knob increments rather than digit-by-digit entry. Which leg becomes active
+after editing the plan in flight (closest leg or same index) is unconfirmed;
+ours keeps the index (Cancel Direct-To uses the closest leg, as the guide
+says).
 
 ## Data
 
@@ -179,6 +201,10 @@ key, WPT APT APPROACH/ARRIVAL/DEPARTURE pages), and the three nearest
 airports are fetched in the background; a page waits up to 3 s for the
 answer. Fix positions come with the procedure legs, and fixes are matched to
 `-data` waypoints of the same ident within 1 NM so pages show their names.
+Runway thresholds are the runway fixes in the airport's procedure legs
+(displaced thresholds included), else the pavement ends. The localizer or
+VOR of each non-GPS approach is looked up too, for its frequency (ILS CDI
+capture).
 Nothing is cached on disk. A `-cifp` file, if given, is used for airports
 the simulator has no procedures for; `-simprocs=false` turns this off.
 
@@ -200,7 +226,8 @@ shipped; terrain from the trainer install is never read.
 
 Airspace comes from an OpenAir text file you supply with `-airspace <file>`
 (many national gliding/paragliding sites publish them). Nothing is shipped.
-AGL limits are compared as MSL (no terrain model) and flight levels as
+AGL and surface limits are taken above the terrain elevation under the
+aircraft when `-terrain` tiles cover it (else as MSL), and flight levels as
 altitude at standard pressure. Unreadable lines are skipped and logged.
 
 ### Australian data (what this repo is tested with)

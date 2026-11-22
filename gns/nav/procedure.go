@@ -506,6 +506,7 @@ func (e *Engine) ActivateApproach() bool {
 		return false
 	}
 	e.DirectTo(e.plan.Waypoints[i])
+	e.aprActivations++
 	return true
 }
 
@@ -522,11 +523,47 @@ func (e *Engine) ActivateVTF() bool {
 	e.activeIdx = faf
 	e.obs, e.susp, e.passedEnd, e.atMAP = false, false, false, false
 	e.vtf = true
+	e.aprActivations++
 	return true
 }
 
 // VTF reports whether the approach was activated with vectors to final.
 func (e *Engine) VTF() bool { return e.vtf }
+
+// FinalApproach is where the aircraft is relative to the loaded approach's
+// final course (for ILS CDI switching and the approach VLOC messages).
+type FinalApproach struct {
+	Proc        *navdb.Procedure
+	Active      bool       // an approach leg is the active leg (approach activated)
+	Inbound     bool       // the FAF has not been passed
+	FAF         geo.LatLon //
+	CourseTrue  float64    // final approach course through the FAF
+	ToFAFNM     float64    // along the final course to the FAF (negative past it)
+	XTKNM       float64    // from the final course line, positive right
+	Activations int        // counts Activate Approach / Vectors-To-Final
+}
+
+// FinalApproach reports the loaded approach's final course relative to the
+// aircraft position p; false when no approach with a FAF is loaded.
+func (e *Engine) FinalApproach(p geo.LatLon) (FinalApproach, bool) {
+	if e.plan == nil {
+		return FinalApproach{}, false
+	}
+	ref := e.plan.Procedure(navdb.Approach)
+	faf, _ := e.approachIdx()
+	if ref == nil || faf < 1 {
+		return FinalApproach{}, false
+	}
+	f := FinalApproach{Proc: ref.Proc, FAF: e.plan.Waypoints[faf].Pos, CourseTrue: e.finalCourse(faf), Activations: e.aprActivations}
+	if l := e.curLeg(); l != nil && l.Seg == SegApproach {
+		f.Active = true
+		f.Inbound = e.activeIdx <= faf
+	}
+	back := geo.Destination(f.FAF, f.CourseTrue+180, 30)
+	f.ToFAFNM = 30 - geo.AlongTrack(back, f.FAF, p)
+	f.XTKNM = geo.CrossTrack(back, f.FAF, p)
+	return f, true
+}
 
 // finalCourse is the final approach course (true) through the FAF.
 func (e *Engine) finalCourse(faf int) float64 {
@@ -781,17 +818,28 @@ const (
 // Approach annunciations (pilot guide section 5).
 const (
 	ModeLPV   Mode = "LPV"
+	ModeLVNAV Mode = "L/VNAV"
+	ModeLP    Mode = "LP"
 	ModeLNAVV Mode = "LNAV+V"
 	ModeLNAV  Mode = "LNAV"
 	ModeMAPR  Mode = "MAPR"
+	// ModeDPRT: on a departure procedure, "non-precision approach
+	// integrity", 0.3 NM full scale (guide, flight mode annunciations).
+	ModeDPRT Mode = "DPRT"
 )
 
 // approachAnnun is the approach-mode annunciation the data allows: LPV with
-// an SBAS final approach path, LNAV+V with a coded vertical angle (advisory
-// vertical guidance), else LNAV.
+// an SBAS final approach path, L/VNAV with LNAV/VNAV minima, LP with LP
+// minima, LNAV+V with a coded vertical angle (advisory vertical guidance),
+// else LNAV.
 func (e *Engine) approachAnnun(p *navdb.Procedure) Mode {
-	if p.SBAS {
+	switch {
+	case p.SBAS:
 		return ModeLPV
+	case p.LNAVVNAV:
+		return ModeLVNAV
+	case p.LP:
+		return ModeLP
 	}
 	faf, mapIdx := e.approachIdx()
 	for i := faf; i >= 0 && i <= mapIdx; i++ {

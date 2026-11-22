@@ -208,6 +208,7 @@ type Engine struct {
 	direct       *navdb.Waypoint // direct-to target, nil if none
 	directOrigin geo.LatLon
 
+	ptk       float64   // parallel track offset, NM right (offset.go)
 	obs       bool      // OBS mode (course selected by pilot)
 	obsCourse float64   // magnetic
 	susp      bool      // automatic sequencing suspended
@@ -216,16 +217,17 @@ type Engine struct {
 	turnLeg   int
 
 	// procedures
-	vtf          bool        // approach activated with vectors to final
-	aprMode      bool        // approach CDI scaling engaged
-	atMAP        bool        // passed the MAP, suspended there
-	seenIdx      int         // active index when legStart was taken
-	seenPlan     *FlightPlan //
-	legStart     geo.LatLon  // where the active leg was started (DF, heading legs)
-	hasLegStart  bool
-	holdLaps     int
-	holdWasTo    bool
-	legStartTime time.Time
+	vtf            bool        // approach activated with vectors to final
+	aprActivations int         // Activate Approach / VTF count (FinalApproach)
+	aprMode        bool        // approach CDI scaling engaged
+	atMAP          bool        // passed the MAP, suspended there
+	seenIdx        int         // active index when legStart was taken
+	seenPlan       *FlightPlan //
+	legStart       geo.LatLon  // where the active leg was started (DF, heading legs)
+	hasLegStart    bool
+	holdLaps       int
+	holdWasTo      bool
+	legStartTime   time.Time
 	// holding pattern state (hold.go)
 	holdEntered  bool
 	holdTimer    time.Time
@@ -272,6 +274,7 @@ func (e *Engine) Solution() Solution { return e.sol }
 func (e *Engine) ActivatePlan(fp *FlightPlan) {
 	e.plan = fp
 	e.direct = nil
+	e.ptk = 0
 	e.passedEnd = false
 	e.obs = false
 	e.susp = false
@@ -298,6 +301,7 @@ func (e *Engine) DeletePlan() {
 	e.plan = nil
 	e.planNav = false
 	e.activeIdx = 0
+	e.ptk = 0
 	e.resetProc()
 	if e.direct == nil {
 		e.passedEnd = false
@@ -441,15 +445,53 @@ func (e *Engine) DirectToCourse(w *navdb.Waypoint, crsTrue float64) {
 	e.directOrigin = o
 }
 
-// CancelDirect removes direct-to navigation, resuming the plan if any.
+// CancelDirect removes direct-to navigation, resuming the plan if any
+// "along the closest leg" (guide, Direct-To options).
 func (e *Engine) CancelDirect() {
 	e.direct = nil
+	e.ptk = 0
 	if e.plan != nil && len(e.plan.Waypoints) >= 2 {
 		e.planNav = true
+		e.resetProc()
+		e.susp, e.passedEnd = false, false
+		if e.last.Valid {
+			e.activeIdx = e.plan.ClosestLeg(e.last.Pos)
+		}
 		if e.activeIdx < 1 {
 			e.activeIdx = 1
 		}
 	}
+}
+
+// ClosestLeg returns the index of the waypoint ending the plan leg nearest
+// to p (distance to the leg segment); 1 for a plan of fewer than two legs.
+func (fp *FlightPlan) ClosestLeg(p geo.LatLon) int {
+	best, bestD := 1, math.Inf(1)
+	for i := 1; i < len(fp.Waypoints); i++ {
+		_, d, _ := segmentClosest(fp.Waypoints[i-1].Pos, fp.Waypoints[i].Pos, p)
+		if d < bestD-1e-9 {
+			best, bestD = i, d
+		}
+	}
+	return best
+}
+
+// segmentClosest returns the point of the great-circle segment a-b nearest
+// to p, its distance from p, and whether it lies strictly between a and b.
+func segmentClosest(a, b, p geo.LatLon) (geo.LatLon, float64, bool) {
+	l := geo.Distance(a, b)
+	if l < 1e-6 {
+		return a, geo.Distance(a, p), false
+	}
+	atk := geo.AlongTrack(a, b, p)
+	switch {
+	case atk <= 0:
+		return a, geo.Distance(a, p), false
+	case atk >= l:
+		return b, geo.Distance(b, p), false
+	}
+	q := geo.Destination(a, geo.Bearing(a, b), atk)
+	return q, geo.Distance(q, p), true
 }
 
 // PressOBS toggles OBS mode (or SUSP release), as the OBS key does.
@@ -640,6 +682,7 @@ func (e *Engine) Update(s State) Solution {
 	if !sol.steerXTK {
 		sol.SteerXTKNM = sol.XTKNM
 	}
+	e.applyPTK(s, &sol, from, to)
 
 	// Flight phase / CDI scaling.
 	if m, full, ok := e.approachScale(s, &sol, solIdx); ok {
@@ -647,6 +690,9 @@ func (e *Engine) Update(s State) Solution {
 	} else {
 		sol.Mode = e.phase(s)
 		full := e.termScale(s)
+		if sol.Mode == ModeDPRT {
+			full = 0.3
+		}
 		if e.CDIScale != CDIAuto {
 			full = math.Min(full, e.CDIScale.nm())
 		}
@@ -700,9 +746,14 @@ func (e *Engine) termScale(s State) float64 {
 }
 
 func (e *Engine) phase(s State) Mode {
-	// On a departure or arrival procedure the unit is in terminal mode
-	// (approach legs use the 31 NM rule below).
+	// On a departure procedure within 30 NM of the departure airport the
+	// unit is in DPRT (0.3 NM); further out, and on an arrival, in terminal
+	// mode (approach legs use the 31 NM rule below).
 	if l := e.curLeg(); l != nil && (l.Seg == SegArrival || l.Seg == SegDeparture) {
+		if l.Seg == SegDeparture && l.Proc != nil && l.Proc.Airport != nil &&
+			geo.Distance(s.Pos, l.Proc.Airport.Pos) <= 30 {
+			return ModeDPRT
+		}
 		return ModeTERM
 	}
 	if e.plan != nil && len(e.plan.Waypoints) > 0 {

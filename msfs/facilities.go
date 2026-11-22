@@ -27,35 +27,36 @@ import (
 
 // FacilityLeg is one procedure leg (ARINC 424 path and terminator).
 type FacilityLeg struct {
-	Type       string // "IF", "TF", "CF", "RF", "AF", "HM", ...; "" if unknown
-	FixIdent   string
-	FixRegion  string
-	FixType    byte // 'A' airport, 'V' VOR, 'N' NDB, 'W' waypoint, 'R' runway; 0 none
-	FixLat     float64
-	FixLon     float64
-	FlyOver    bool
-	Turn       byte   // 'L', 'R' or 0
-	Origin     string // recommended navaid ident
-	OriginType byte
-	OriginLat  float64
-	OriginLon  float64
-	Theta      float64 // degrees, from the navaid to the fix
-	Rho        float64 // NM from the navaid
-	Course     float64 // degrees
-	CourseTrue bool    // Course and Theta are true (else magnetic)
-	DistNM     float64 // route distance, NM (0 when given in minutes)
-	Minutes    float64 // route distance in minutes (holds)
-	AltDesc    byte    // ' ' at, '+' at or above, '-' at or below, 'B' between; 0 none
-	Alt1Ft     float64
-	Alt2Ft     float64
-	SpeedKt    float64
-	VertAngle  float64 // degrees as given by the simulator; 0 none
-	Center     string  // RF arc centre ident
-	CenterLat  float64
-	CenterLon  float64
-	RadiusNM   float64
-	IAF, IF    bool
-	FAF, MAP   bool
+	Type         string // "IF", "TF", "CF", "RF", "AF", "HM", ...; "" if unknown
+	FixIdent     string
+	FixRegion    string
+	FixType      byte // 'A' airport, 'V' VOR, 'N' NDB, 'W' waypoint, 'R' runway; 0 none
+	FixLat       float64
+	FixLon       float64
+	FlyOver      bool
+	Turn         byte   // 'L', 'R' or 0
+	Origin       string // recommended navaid ident
+	OriginRegion string
+	OriginType   byte
+	OriginLat    float64
+	OriginLon    float64
+	Theta        float64 // degrees, from the navaid to the fix
+	Rho          float64 // NM from the navaid
+	Course       float64 // degrees
+	CourseTrue   bool    // Course and Theta are true (else magnetic)
+	DistNM       float64 // route distance, NM (0 when given in minutes)
+	Minutes      float64 // route distance in minutes (holds)
+	AltDesc      byte    // ' ' at, '+' at or above, '-' at or below, 'B' between; 0 none
+	Alt1Ft       float64
+	Alt2Ft       float64
+	SpeedKt      float64
+	VertAngle    float64 // degrees as given by the simulator; 0 none
+	Center       string  // RF arc centre ident
+	CenterLat    float64
+	CenterLon    float64
+	RadiusNM     float64
+	IAF, IF      bool
+	FAF, MAP     bool
 }
 
 // FacilityTransition is a named sequence of legs: an approach transition
@@ -73,6 +74,8 @@ type FacilityApproach struct {
 	Suffix      byte   // multiple-approach letter (Y, Z, A...), 0 none
 	Runway      string // "04", "22L"; "" for circling approaches
 	HasLPV      bool
+	HasLNAVVNAV bool
+	HasLP       bool
 	Transitions []*FacilityTransition
 	Final       []FacilityLeg
 	Missed      []FacilityLeg
@@ -122,6 +125,7 @@ const (
 	fI32
 	fS8
 	fS32
+	fS64
 )
 
 type facField struct {
@@ -135,6 +139,8 @@ func (k facKind) size() int {
 		return 8
 	case fS32:
 		return 32
+	case fS64:
+		return 64
 	}
 	return 4
 }
@@ -151,15 +157,16 @@ var (
 	}
 	facApproachFields = []facField{
 		{"TYPE", fI32}, {"SUFFIX", fI32}, {"RUNWAY_NUMBER", fI32}, {"RUNWAY_DESIGNATOR", fI32},
-		{"HAS_LPV", fI32},
+		{"HAS_LPV", fI32}, {"HAS_LNAVVNAV", fI32}, {"HAS_LP", fI32},
 	}
 	facNameFields     = []facField{{"NAME", fS8}}
+	facVORFields      = []facField{{"FREQUENCY", fI32}, {"NAME", fS64}, {"LOCALIZER", fF32}}
 	facRwyTransFields = []facField{{"RUNWAY_NUMBER", fI32}, {"RUNWAY_DESIGNATOR", fI32}}
 	facLegFields      = []facField{
 		{"TYPE", fI32}, {"FIX_ICAO", fS8}, {"FIX_REGION", fS8}, {"FIX_TYPE", fI32},
 		{"FIX_LATITUDE", fF64}, {"FIX_LONGITUDE", fF64},
 		{"FLY_OVER", fI32}, {"DISTANCE_MINUTE", fI32}, {"TRUE_DEGREE", fI32}, {"TURN_DIRECTION", fI32},
-		{"ORIGIN_ICAO", fS8}, {"ORIGIN_TYPE", fI32}, {"ORIGIN_LATITUDE", fF64}, {"ORIGIN_LONGITUDE", fF64},
+		{"ORIGIN_ICAO", fS8}, {"ORIGIN_REGION", fS8}, {"ORIGIN_TYPE", fI32}, {"ORIGIN_LATITUDE", fF64}, {"ORIGIN_LONGITUDE", fF64},
 		{"THETA", fF32}, {"RHO", fF32}, {"COURSE", fF32}, {"ROUTE_DISTANCE", fF32},
 		{"APPROACH_ALT_DESC", fI32}, {"ALTITUDE1", fF32}, {"ALTITUDE2", fF32},
 		{"SPEED_LIMIT", fF32}, {"VERTICAL_ANGLE", fF32},
@@ -197,7 +204,7 @@ func decodeFac(fields []facField, b []byte) (facRecord, error) {
 			r.num[f.name] = float64(math.Float32frombits(binary.LittleEndian.Uint32(v)))
 		case fI32:
 			r.num[f.name] = float64(int32(binary.LittleEndian.Uint32(v)))
-		case fS8, fS32:
+		case fS8, fS32, fS64:
 			r.str[f.name] = simconnect.ToString(v)
 		}
 		off += n
@@ -208,9 +215,10 @@ func decodeFac(fields []facField, b []byte) (facRecord, error) {
 // ---- request plumbing ----
 
 type facilities struct {
-	mu       sync.Mutex // one request at a time
-	defineID uint32
-	cur      atomic.Pointer[facRequest]
+	mu          sync.Mutex // one request at a time
+	defineID    uint32     // airport definition
+	navDefineID uint32     // VOR / localizer definition
+	cur         atomic.Pointer[facRequest]
 
 	fieldMu sync.Mutex
 	fields  map[uint32]string // packet id -> definition entry, to name exceptions
@@ -225,22 +233,25 @@ type facRequest struct {
 	notFound bool // the simulator rejected the ident
 }
 
-func (h *FS2020) addFacField(name string) error {
-	if err := h.simConnect.AddToFacilityDefinition(h.fac.defineID, name); err != nil {
+func (h *FS2020) addFacField(defineID uint32, name string) error {
+	if err := h.simConnect.AddToFacilityDefinition(defineID, name); err != nil {
 		return err
 	}
 	h.fac.fieldMu.Lock()
+	if h.fac.fields == nil {
+		h.fac.fields = map[uint32]string{}
+	}
 	h.fac.fields[h.simConnect.GetLastSentPacketID()] = name
 	h.fac.fieldMu.Unlock()
 	return nil
 }
 
-func (h *FS2020) defineFacStruct(name string, fields []facField, children func() error) error {
-	if err := h.addFacField("OPEN " + name); err != nil {
+func (h *FS2020) defineFacStruct(defineID uint32, name string, fields []facField, children func() error) error {
+	if err := h.addFacField(defineID, "OPEN "+name); err != nil {
 		return err
 	}
 	for _, f := range fields {
-		if err := h.addFacField(f.name); err != nil {
+		if err := h.addFacField(defineID, f.name); err != nil {
 			return err
 		}
 	}
@@ -249,36 +260,39 @@ func (h *FS2020) defineFacStruct(name string, fields []facField, children func()
 			return err
 		}
 	}
-	return h.addFacField("CLOSE " + name)
+	return h.addFacField(defineID, "CLOSE "+name)
 }
 
 // defineAirportFacility creates the facility definition used by
 // AirportFacility (once per connection).
 func (h *FS2020) defineAirportFacility() error {
-	h.fac.defineID = h.simConnect.NewDefineID()
-	h.fac.fields = map[uint32]string{}
+	id := h.simConnect.NewDefineID()
+	h.fac.defineID = id
+	def := func(name string, fields []facField, children func() error) error {
+		return h.defineFacStruct(id, name, fields, children)
+	}
 	legs := func(name string) func() error {
-		return func() error { return h.defineFacStruct(name, facLegFields, nil) }
+		return func() error { return def(name, facLegFields, nil) }
 	}
 	proc := func(name string) func() error {
 		return func() error {
-			return h.defineFacStruct(name, facNameFields, func() error {
-				if err := h.defineFacStruct("RUNWAY_TRANSITION", facRwyTransFields, legs("APPROACH_LEG")); err != nil {
+			return def(name, facNameFields, func() error {
+				if err := def("RUNWAY_TRANSITION", facRwyTransFields, legs("APPROACH_LEG")); err != nil {
 					return err
 				}
-				if err := h.defineFacStruct("ENROUTE_TRANSITION", facNameFields, legs("APPROACH_LEG")); err != nil {
+				if err := def("ENROUTE_TRANSITION", facNameFields, legs("APPROACH_LEG")); err != nil {
 					return err
 				}
 				return legs("APPROACH_LEG")()
 			})
 		}
 	}
-	return h.defineFacStruct("AIRPORT", facAirportFields, func() error {
-		if err := h.defineFacStruct("RUNWAY", facRunwayFields, nil); err != nil {
+	return def("AIRPORT", facAirportFields, func() error {
+		if err := def("RUNWAY", facRunwayFields, nil); err != nil {
 			return err
 		}
-		err := h.defineFacStruct("APPROACH", facApproachFields, func() error {
-			if err := h.defineFacStruct("APPROACH_TRANSITION", facNameFields, legs("APPROACH_LEG")); err != nil {
+		err := def("APPROACH", facApproachFields, func() error {
+			if err := def("APPROACH_TRANSITION", facNameFields, legs("APPROACH_LEG")); err != nil {
 				return err
 			}
 			if err := legs("FINAL_APPROACH_LEG")(); err != nil {
@@ -296,22 +310,13 @@ func (h *FS2020) defineAirportFacility() error {
 	})
 }
 
-// AirportFacility requests an airport and its procedures from the
-// simulator's navigation database. It needs ListenAndServe running and
-// waits up to timeout for the answer.
-func (h *FS2020) AirportFacility(ident string, timeout time.Duration) (*FacilityAirport, error) {
-	h.fac.mu.Lock()
-	defer h.fac.mu.Unlock()
-	if h.fac.defineID == 0 {
-		if err := h.defineAirportFacility(); err != nil {
-			h.fac.defineID = 0
-			return nil, fmt.Errorf("facility definition: %w", err)
-		}
-	}
+// request sends one RequestFacilityData with the definition and waits for
+// the assembled answer. Called with fac.mu held.
+func (h *FS2020) request(defineID uint32, ident, region string, timeout time.Duration) (*facBuild, error) {
 	req := &facRequest{id: h.simConnect.NewRequestID(), b: newFacBuild(), done: make(chan struct{})}
 	h.fac.cur.Store(req)
 	defer h.fac.cur.Store(nil)
-	if err := h.simConnect.RequestFacilityData(h.fac.defineID, req.id, ident, ""); err != nil {
+	if err := h.simConnect.RequestFacilityData(defineID, req.id, ident, region); err != nil {
 		return nil, err
 	}
 	// an ident the simulator does not know is answered with an exception
@@ -325,10 +330,64 @@ func (h *FS2020) AirportFacility(ident string, timeout time.Duration) (*Facility
 	if req.err != nil {
 		return nil, req.err
 	}
-	if req.notFound || req.b.apt == nil {
+	if req.notFound {
 		return nil, fmt.Errorf("%w: %s", ErrFacilityNotFound, ident)
 	}
-	return req.b.apt, nil
+	return req.b, nil
+}
+
+// AirportFacility requests an airport and its procedures from the
+// simulator's navigation database. It needs ListenAndServe running and
+// waits up to timeout for the answer.
+func (h *FS2020) AirportFacility(ident string, timeout time.Duration) (*FacilityAirport, error) {
+	h.fac.mu.Lock()
+	defer h.fac.mu.Unlock()
+	if h.fac.defineID == 0 {
+		if err := h.defineAirportFacility(); err != nil {
+			h.fac.defineID = 0
+			return nil, fmt.Errorf("facility definition: %w", err)
+		}
+	}
+	b, err := h.request(h.fac.defineID, ident, "", timeout)
+	if err != nil {
+		return nil, err
+	}
+	if b.apt == nil {
+		return nil, fmt.Errorf("%w: %s", ErrFacilityNotFound, ident)
+	}
+	return b.apt, nil
+}
+
+// FacilityNavaid is a VOR, VOR/DME or localizer from the simulator's
+// navigation database.
+type FacilityNavaid struct {
+	Ident   string
+	Name    string
+	FreqKHz int     // e.g. 109100
+	LocCrs  float64 // localizer course, degrees (0 for a VOR)
+}
+
+// NavaidFacility requests a VOR or localizer (ILS) by ident and region (the
+// region may be empty).
+func (h *FS2020) NavaidFacility(ident, region string, timeout time.Duration) (*FacilityNavaid, error) {
+	h.fac.mu.Lock()
+	defer h.fac.mu.Unlock()
+	if h.fac.navDefineID == 0 {
+		id := h.simConnect.NewDefineID()
+		if err := h.defineFacStruct(id, "VOR", facVORFields, nil); err != nil {
+			return nil, fmt.Errorf("facility definition: %w", err)
+		}
+		h.fac.navDefineID = id
+	}
+	b, err := h.request(h.fac.navDefineID, ident, region, timeout)
+	if err != nil {
+		return nil, err
+	}
+	if b.vor == nil {
+		return nil, fmt.Errorf("%w: %s", ErrFacilityNotFound, ident)
+	}
+	b.vor.Ident = ident
+	return b.vor, nil
 }
 
 // facilityData handles a RECV_FACILITY_DATA message (dispatch goroutine).
@@ -390,6 +449,7 @@ func (h *FS2020) facilityException(e simconnect.RecvException) bool {
 
 type facBuild struct {
 	apt   *FacilityAirport
+	vor   *FacilityNavaid
 	nodes map[uint32]any
 
 	lastApproach *FacilityApproach
@@ -402,6 +462,13 @@ func newFacBuild() *facBuild { return &facBuild{nodes: map[uint32]any{}} }
 func (b *facBuild) add(m simconnect.RecvFacilityData) error {
 	parent := b.nodes[m.ParentRequestID]
 	switch m.Type {
+	case simconnect.FACILITY_DATA_VOR:
+		r, err := decodeFac(facVORFields, m.Data)
+		if err != nil {
+			return err
+		}
+		b.vor = &FacilityNavaid{Name: r.s("NAME"), FreqKHz: int(math.Round(r.f("FREQUENCY") / 1000)), LocCrs: r.f("LOCALIZER")}
+
 	case simconnect.FACILITY_DATA_AIRPORT:
 		r, err := decodeFac(facAirportFields, m.Data)
 		if err != nil {
@@ -429,7 +496,8 @@ func (b *facBuild) add(m simconnect.RecvFacilityData) error {
 		if err != nil || b.apt == nil {
 			return err
 		}
-		a := &FacilityApproach{Type: r.i("TYPE"), Runway: RunwayName(r.i("RUNWAY_NUMBER"), r.i("RUNWAY_DESIGNATOR")), HasLPV: r.b("HAS_LPV")}
+		a := &FacilityApproach{Type: r.i("TYPE"), Runway: RunwayName(r.i("RUNWAY_NUMBER"), r.i("RUNWAY_DESIGNATOR")),
+			HasLPV: r.b("HAS_LPV"), HasLNAVVNAV: r.b("HAS_LNAVVNAV"), HasLP: r.b("HAS_LP")}
 		if s := r.i("SUFFIX"); s > ' ' && s < 127 && s != '0' { // '0': no suffix
 			a.Suffix = byte(s)
 		}
@@ -538,7 +606,7 @@ func legFromRecord(r facRecord) FacilityLeg {
 		FixIdent: r.s("FIX_ICAO"), FixRegion: r.s("FIX_REGION"), FixType: r.c("FIX_TYPE"),
 		FixLat: r.f("FIX_LATITUDE"), FixLon: r.f("FIX_LONGITUDE"),
 		FlyOver: r.b("FLY_OVER"),
-		Origin:  r.s("ORIGIN_ICAO"), OriginType: r.c("ORIGIN_TYPE"),
+		Origin:  r.s("ORIGIN_ICAO"), OriginRegion: r.s("ORIGIN_REGION"), OriginType: r.c("ORIGIN_TYPE"),
 		OriginLat: r.f("ORIGIN_LATITUDE"), OriginLon: r.f("ORIGIN_LONGITUDE"),
 		Theta: r.f("THETA"), Rho: r.f("RHO") / nmToM, Course: r.f("COURSE"), CourseTrue: r.b("TRUE_DEGREE"),
 		SpeedKt: r.f("SPEED_LIMIT"), VertAngle: r.f("VERTICAL_ANGLE"),

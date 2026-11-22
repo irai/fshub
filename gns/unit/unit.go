@@ -176,6 +176,8 @@ type Unit struct {
 	airspace    *airspace.Set                          // user-supplied OpenAir data (may be nil)
 	airAlerts   []airspace.Alert                       // current alert conditions, most urgent first
 	airNotified map[*airspace.Airspace]airspace.Status // last condition a message was given for
+
+	ils ilsState // ILS CDI capture (ilscdi.go)
 }
 
 // New creates a unit using db for its waypoint data.
@@ -218,9 +220,15 @@ func New(db *navdb.DB) *Unit {
 // Update feeds a new aircraft state (call about once per second or faster).
 func (u *Unit) Update(s nav.State) {
 	u.mu.Lock()
-	defer u.mu.Unlock()
+	u.update(s)
+	u.mu.Unlock()
+	u.after() // e.g. the ILS CDI capture moving the simulator HSI to NAV1
+}
+
+func (u *Unit) update(s nav.State) {
 	u.state = s
 	u.sol = u.Nav.Update(s)
+	u.approachCDI()
 	u.vnavMessages()
 	u.updateTrip(s)
 	if s.Valid && (time.Since(u.nearestAt) > time.Second || geo.Distance(s.Pos, u.nearestPos) > 0.5) {
@@ -325,7 +333,7 @@ func (u *Unit) setOverlay(p page) {
 	u.overlay = p
 	if p != nil && p.cursorOn(u) {
 		switch p.(type) {
-		case *directPage, *procPage, *obsPage, *mapSetupPage:
+		case *directPage, *procPage, *obsPage, *mapSetupPage, *closestPage, *ptkPage, *reviewAirspacePage:
 			u.cursor = true
 		}
 	}
@@ -356,11 +364,7 @@ func (u *Unit) press(k Key) {
 		u.Radio.ComSel = !u.Radio.ComSel
 		return
 	case KeyCDI:
-		u.Source = (u.Source + 1) % 2
-		if f := u.OnSource; f != nil {
-			s := u.Source
-			u.pendingCall = func() { f(s) }
-		}
+		u.setSource((u.Source + 1) % 2)
 		return
 	case KeyOBS:
 		u.Nav.PressOBS()

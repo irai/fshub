@@ -320,10 +320,14 @@ func (p *fplPage) menu(u *Unit) []menuItem {
 			u.openConfirm("REMOVE "+strings.ToUpper(k.String()), []string{ref.Name()}, func() { u.Nav.RemoveProcedure(k) })
 		}})
 	}
-	// not modelled (gns/checks/2026-11-22-fpl-fidelity.md)
-	for _, s := range []string{"Closest Point of FPL?", "Parallel Track?"} {
-		items = append(items, menuItem{label: s, disabled: true})
-	}
+	items = append(items,
+		menuItem{label: "Closest Point of FPL?", disabled: len(w) < 2, fn: func() {
+			u.setOverlay(newClosestPage())
+		}},
+		menuItem{label: "Parallel Track?", disabled: !u.Nav.PTKAllowed() && u.Nav.ParallelTrack() == 0, fn: func() {
+			u.setOverlay(newPTKPage(u))
+		}},
+	)
 	items = append(items,
 		menuItem{label: "Change Fields?", fn: func() {
 			p.fields = &fieldEdit{}
@@ -425,9 +429,13 @@ func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			field(c, x+14, ry, "_____", sel)
 			continue
 		}
-		field(c, x+14, ry, w[i].Ident, sel)
+		label := w[i].Ident
+		if p.stored == nil && u.Nav.PTKLeg(i) {
+			label += "-P" // guide: "-P" for each leg while a parallel track is active
+		}
+		field(c, x+14, ry, label, sel)
 		if tag := fixTag(fp.Leg(w[i])); tag != "" {
-			c.Text(x+16+gfx.TextW(w[i].Ident, 1), ry+2, tag, gfx.Magenta, gfx.Tiny)
+			c.Text(x+16+gfx.TextW(label, 1), ry+2, tag, gfx.Magenta, gfx.Tiny)
 		}
 		// Trainer: legs already flown (and every row during a direct-to off
 		// the plan) show blanks; the active row shows the course being flown

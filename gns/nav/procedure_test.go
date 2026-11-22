@@ -542,12 +542,13 @@ func TestDepartureAndArrival(t *testing.T) {
 	if r := e.Plan().Procedure(navdb.Departure); r.Name() != "KXMP-XMP1.EASTX" {
 		t.Errorf("departure name %q", r.Name())
 	}
-	// Departing: on the CA leg, SUSP and TERM; OBS sequences to NORTH (DF).
+	// Departing: on the CA leg, SUSP and DPRT (0.3 NM); OBS sequences to
+	// NORTH (DF).
 	rw := ap.Runways["RW36"]
 	e.ActivateLeg(1)
 	sol := e.Update(State{Valid: true, Pos: rw, GSKt: 90, TrackTrue: 0, MagVar: 3})
-	if sol.ToIdent != "1500ft" || sol.OBSAnnun != "SUSP" || sol.Mode != ModeTERM {
-		t.Fatalf("SID CA leg: to %s %q %s", sol.ToIdent, sol.OBSAnnun, sol.Mode)
+	if sol.ToIdent != "1500ft" || sol.OBSAnnun != "SUSP" || sol.Mode != ModeDPRT || sol.CDIScaleNM != 0.3 {
+		t.Fatalf("SID CA leg: to %s %q %s %.1f", sol.ToIdent, sol.OBSAnnun, sol.Mode, sol.CDIScaleNM)
 	}
 	e.PressOBS()
 	if sol = e.Update(State{Valid: true, Pos: geo.Destination(rw, 0, 2), GSKt: 90, TrackTrue: 0, MagVar: 3}); sol.ToIdent != "NORTH" {

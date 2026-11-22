@@ -45,6 +45,8 @@ type setupSettings struct {
 
 	airAlarm    [airspace.AlarmGroups]bool // airspace alert messages per type (default Off)
 	airBufferFt float64                    // altitude buffer (default 200 ft)
+
+	ilsManual bool // CDI / Alarms "ILS CDI Capture": Manual (factory default Auto)
 }
 
 // updateTrip accumulates the Utility page statistics; called from Update.
@@ -472,6 +474,7 @@ type setupPage struct{ f int }
 // alarm per type, the airspace altitude buffer, time format and offset.
 const (
 	setupFieldCDI = iota
+	setupFieldILS
 	setupFieldArrOn
 	setupFieldArrNM
 	setupFieldAirAlarm  // first of airspace.AlarmGroups fields
@@ -503,6 +506,8 @@ func (p *setupPage) turn(u *Unit, k Knob, n int) {
 	switch {
 	case p.f == setupFieldCDI:
 		u.Nav.CDIScale = nav.CDIScale(((int(u.Nav.CDIScale)+n)%4 + 4) % 4)
+	case p.f == setupFieldILS:
+		s.ilsManual = !s.ilsManual
 	case p.f == setupFieldArrOn:
 		s.arrivalOn = !s.arrivalOn
 		s.arrivalHit = ""
@@ -541,6 +546,13 @@ func (p *setupPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	y += gfx.CharH + 1
 	c.Text(x, y, "SYSTEM CDI", gfx.Cyan, 1)
 	c.Text(x+120, y, fmt.Sprintf("%.2fnm", u.sol.CDIScaleNM), gfx.Green, 1)
+	y += gfx.CharH + 1
+	c.Text(x, y, "ILS CDI CAPTURE", gfx.Cyan, 1)
+	ils := "Auto"
+	if u.setup.ilsManual {
+		ils = "Manual"
+	}
+	field(c, x+120, y, ils, sel(setupFieldILS))
 	y += gfx.CharH + 1
 	c.Text(x, y, "ARRIVAL ALARM", gfx.Cyan, 1)
 	field(c, x+120, y, onOff(u.setup.arrivalOn), sel(setupFieldArrOn))

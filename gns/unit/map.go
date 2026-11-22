@@ -5,6 +5,7 @@ import (
 	"image"
 	"math"
 
+	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/navdb"
@@ -196,6 +197,20 @@ func (p *mapPage) pointed(u *Unit) *navdb.Waypoint {
 	return best
 }
 
+// pointedAirspace returns the smallest airspace drawn at the current
+// declutter level that contains the pointer, or nil.
+func (p *mapPage) pointedAirspace(u *Unit) *airspace.Airspace {
+	if !p.pointer || u.airspace == nil {
+		return nil
+	}
+	for _, a := range u.airspace.At(p.ptr) {
+		if !declutterHidesAirspace(u.declutter, a.Class) {
+			return a
+		}
+	}
+	return nil
+}
+
 // selected is what Direct-To offers: the pointed waypoint, else a "+MAP"
 // user waypoint at the pointer (QRH: "create a waypoint at the pointer
 // location (named +MAP) and navigate to it").
@@ -230,6 +245,13 @@ func (p *mapPage) key(u *Unit, k Key) bool {
 		if p.measure {
 			p.ref = p.ptr // measure FROM here; move the pointer to measure TO
 			return true
+		}
+		// guide (Airspace Information on the Map): pointer on an open area
+		// within an airspace, ENT shows the Page Menu with "Review Airspace?"
+		if a := p.pointedAirspace(u); a != nil && p.pointed(u) == nil {
+			u.openMenu(pageMenu, menuItem{label: "Review Airspace?", fn: func() {
+				u.setOverlay(newReviewAirspacePage(a))
+			}})
 		}
 		return p.pointer
 	case KeyMENU:

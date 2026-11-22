@@ -113,6 +113,35 @@ func TestConvert(t *testing.T) {
 	}
 }
 
+func TestConvertApproachData(t *testing.T) {
+	fa := testAirport()
+	// an ILS whose FAF leg names the localizer ISXM; LNAV/VNAV on the RNAV
+	faf := msfs.FacilityLeg{Type: "CF", FixIdent: "CHAR", FixType: 'W', FixLat: -32.95, FixLon: 151.02, FAF: true,
+		Origin: "ISXM", OriginType: 'V', OriginLat: -33.0, OriginLon: 151.0}
+	fa.Approaches = append(fa.Approaches, &msfs.FacilityApproach{Type: 4, Runway: "16R", Final: []msfs.FacilityLeg{faf}})
+	fa.Approaches[0].HasLNAVVNAV = true
+	ap := ConvertWith(fa, nil, map[string]int{"ISXM": 109900})
+	var ils, rnav *navdb.Procedure
+	for _, p := range ap.Approaches {
+		switch p.Name {
+		case "ILS 16R":
+			ils = p
+		case "RNAV 16R Y":
+			rnav = p
+		}
+	}
+	if ils == nil || ils.LocIdent != "ISXM" || ils.LocFreqKHz != 109900 || !ils.Localizer() {
+		t.Fatalf("ILS %+v", ils)
+	}
+	if rnav == nil || !rnav.LNAVVNAV || rnav.LocIdent != "" {
+		t.Fatalf("RNAV %+v", rnav)
+	}
+	// RW16R threshold from the approach's runway fix, not the pavement end
+	if thr, ok := ils.RunwayThreshold("RW16R"); !ok || thr.Lat != -32.99 || thr.Lon != 151.0 {
+		t.Fatalf("RW16R threshold %v", thr)
+	}
+}
+
 func TestVertAngle(t *testing.T) {
 	for in, want := range map[float64]float64{0: 0, 357: -3, -3.1: -3.1, 3: -3} {
 		if got := vertAngle(in); math.Abs(got-want) > 1e-9 {

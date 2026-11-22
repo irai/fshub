@@ -23,10 +23,12 @@ import (
 // Source is the simulator connection (msfs.FS2020).
 type Source interface {
 	AirportFacility(ident string, timeout time.Duration) (*msfs.FacilityAirport, error)
+	NavaidFacility(ident, region string, timeout time.Duration) (*msfs.FacilityNavaid, error)
 }
 
 // Fetcher returns a navdb.ProcFetcher that requests each airport from the
-// simulator. Fixes are matched to db waypoints when built.
+// simulator, and the frequency of each approach's localizer or VOR. Fixes
+// are matched to db waypoints when built.
 func Fetcher(src Source, db *navdb.DB, timeout time.Duration) navdb.ProcFetcher {
 	return func(ident string) (func() *navdb.AirportProcs, error) {
 		start := time.Now()
@@ -38,10 +40,44 @@ func Fetcher(src Source, db *navdb.DB, timeout time.Duration) navdb.ProcFetcher 
 			slog.Warn("gns: simulator procedures", "airport", ident, "error", err)
 			return nil, err
 		}
+		freqs := map[string]int{}
+		for _, a := range fa.Approaches {
+			nav, region := approachNavaid(a)
+			if nav == "" {
+				continue
+			}
+			if _, done := freqs[nav]; done {
+				continue
+			}
+			freqs[nav] = 0
+			if n, err := src.NavaidFacility(nav, region, timeout); err == nil {
+				freqs[nav] = n.FreqKHz
+			}
+		}
 		slog.Info("gns: simulator procedures", "airport", ident, "approaches", len(fa.Approaches),
 			"departures", len(fa.Departures), "arrivals", len(fa.Arrivals), "took", time.Since(start).Round(time.Millisecond))
-		return func() *navdb.AirportProcs { return Convert(fa, db) }, nil
+		return func() *navdb.AirportProcs { return ConvertWith(fa, db, freqs) }, nil
 	}
+}
+
+// approachNavaid is the localizer or VOR a non-GPS approach is flown on:
+// the recommended navaid of its FAF leg, else of the first final approach
+// leg that has one; "" for GPS/RNAV approaches.
+func approachNavaid(a *msfs.FacilityApproach) (ident, region string) {
+	if t, ok := approachTypes[a.Type]; !ok || t.rt == 'R' || t.rt == 'P' {
+		return "", ""
+	}
+	for _, l := range a.Final {
+		if l.FAF && l.Origin != "" && (l.OriginType == 'V' || l.OriginType == 0) {
+			return l.Origin, l.OriginRegion
+		}
+	}
+	for _, l := range a.Final {
+		if l.Origin != "" && (l.OriginType == 'V' || l.OriginType == 0) {
+			return l.Origin, l.OriginRegion
+		}
+	}
+	return "", ""
 }
 
 // MagVarEast converts the simulator's facility magnetic variation (west
@@ -52,6 +88,12 @@ func MagVarEast(v float64) float64 {
 
 // Convert builds the airport's procedures. db may be nil.
 func Convert(fa *msfs.FacilityAirport, db *navdb.DB) *navdb.AirportProcs {
+	return ConvertWith(fa, db, nil)
+}
+
+// ConvertWith is Convert with the approach navaid frequencies (kHz by
+// ident) looked up from the simulator.
+func ConvertWith(fa *msfs.FacilityAirport, db *navdb.DB, freqs map[string]int) *navdb.AirportProcs {
 	magVar := MagVarEast(fa.MagVar)
 	pos := geo.LatLon{Lat: fa.Lat, Lon: fa.Lon}
 	apt := db.Match(fa.Ident, navdb.Airport, "", pos, magVar)
@@ -59,12 +101,15 @@ func Convert(fa *msfs.FacilityAirport, db *navdb.DB) *navdb.AirportProcs {
 		apt.Name = fa.Name
 		apt.ElevFt = fa.ElevFt
 	}
-	ap := navdb.NewAirportProcs(apt, magVar, runwayThresholds(fa.Runways))
+	ap := navdb.NewAirportProcs(apt, magVar, runwayThresholds(fa))
 	c := &conv{db: db, magVar: magVar, cache: map[string]*navdb.Waypoint{}}
 
 	for _, a := range fa.Approaches {
-		p := &navdb.Procedure{Kind: navdb.Approach, SBAS: a.HasLPV}
+		p := &navdb.Procedure{Kind: navdb.Approach, SBAS: a.HasLPV, LNAVVNAV: a.HasLNAVVNAV, LP: a.HasLP}
 		p.RouteType, p.Name, p.Ident = approachNames(a)
+		if nav, _ := approachNavaid(a); nav != "" {
+			p.LocIdent, p.LocFreqKHz = nav, freqs[nav]
+		}
 		for _, t := range a.Transitions {
 			p.Transitions = append(p.Transitions, &navdb.Transition{Name: t.Name, Legs: c.legs(t.Legs, false)})
 		}
@@ -93,12 +138,13 @@ func Convert(fa *msfs.FacilityAirport, db *navdb.DB) *navdb.AirportProcs {
 
 const ftPerNM = 6076.12
 
-// runwayThresholds returns "RW04" -> runway end. The simulator's length
-// includes displaced thresholds, so a displaced threshold is placed at the
-// pavement end.
-func runwayThresholds(rwys []msfs.FacilityRunway) map[string]geo.LatLon {
+// runwayThresholds returns "RW04" -> threshold: the position of the runway
+// fix in the airport's procedure legs (the published threshold, displaced
+// or not) where one exists, else the pavement end from the runway's centre,
+// heading and length (which includes displaced thresholds).
+func runwayThresholds(fa *msfs.FacilityAirport) map[string]geo.LatLon {
 	out := map[string]geo.LatLon{}
-	for _, r := range rwys {
+	for _, r := range fa.Runways {
 		c := geo.LatLon{Lat: r.Lat, Lon: r.Lon}
 		half := r.LengthFt / 2 / ftPerNM
 		if r.Primary != "" {
@@ -106,6 +152,25 @@ func runwayThresholds(rwys []msfs.FacilityRunway) map[string]geo.LatLon {
 		}
 		if r.Secondary != "" {
 			out["RW"+r.Secondary] = geo.Destination(c, r.HeadingT, half)
+		}
+	}
+	runwayFix := func(legs []msfs.FacilityLeg) {
+		for _, l := range legs {
+			if l.FixType == 'R' && (l.FixLat != 0 || l.FixLon != 0) && len(l.FixIdent) > 2 {
+				out[l.FixIdent] = geo.LatLon{Lat: l.FixLat, Lon: l.FixLon}
+			}
+		}
+	}
+	for _, a := range fa.Approaches {
+		runwayFix(a.Final)
+		for _, t := range a.Transitions {
+			runwayFix(t.Legs)
+		}
+	}
+	for _, p := range append(append([]*msfs.FacilityProcedure(nil), fa.Departures...), fa.Arrivals...) {
+		runwayFix(p.Common)
+		for _, t := range append(append([]*msfs.FacilityTransition(nil), p.Runways...), p.Enroute...) {
+			runwayFix(t.Legs)
 		}
 	}
 	return out
@@ -196,24 +261,25 @@ func (c *conv) legs(in []msfs.FacilityLeg, missed bool) []navdb.Leg {
 			continue
 		}
 		l := navdb.Leg{
-			Type:       sl.Type,
-			FixIdent:   sl.FixIdent,
-			Fix:        c.wpt(sl.FixIdent, sl.FixType, sl.FixLat, sl.FixLon),
-			Turn:       sl.Turn,
-			Course:     geo.Norm360(sl.Course),
-			CourseTrue: sl.CourseTrue,
-			HasCourse:  courseLegs[sl.Type],
-			DistNM:     sl.DistNM,
-			HoldMin:    sl.Minutes,
-			Navaid:     c.wpt(sl.Origin, sl.OriginType, sl.OriginLat, sl.OriginLon),
-			Theta:      sl.Theta,
-			Rho:        sl.Rho,
-			Center:     c.wpt(sl.Center, 'W', sl.CenterLat, sl.CenterLon),
-			ArcRadius:  sl.RadiusNM,
-			AltDesc:    sl.AltDesc,
-			Alt1:       sl.Alt1Ft,
-			Alt2:       sl.Alt2Ft,
-			VertAngle:  vertAngle(sl.VertAngle),
+			Type:        sl.Type,
+			FixIdent:    sl.FixIdent,
+			Fix:         c.wpt(sl.FixIdent, sl.FixType, sl.FixLat, sl.FixLon),
+			Turn:        sl.Turn,
+			Course:      geo.Norm360(sl.Course),
+			CourseTrue:  sl.CourseTrue,
+			HasCourse:   courseLegs[sl.Type],
+			DistNM:      sl.DistNM,
+			HoldMin:     sl.Minutes,
+			Navaid:      c.wpt(sl.Origin, sl.OriginType, sl.OriginLat, sl.OriginLon),
+			NavaidIdent: sl.Origin,
+			Theta:       sl.Theta,
+			Rho:         sl.Rho,
+			Center:      c.wpt(sl.Center, 'W', sl.CenterLat, sl.CenterLon),
+			ArcRadius:   sl.RadiusNM,
+			AltDesc:     sl.AltDesc,
+			Alt1:        sl.Alt1Ft,
+			Alt2:        sl.Alt2Ft,
+			VertAngle:   vertAngle(sl.VertAngle),
 		}
 		if l.Fix == nil && l.FixIdent != "" && !fixlessLegs[l.Type] {
 			continue // a leg that needs its fix: drop it rather than fly it wrong

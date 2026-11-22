@@ -86,6 +86,79 @@ func TestAirspaceAlertMessages(t *testing.T) {
 	}
 }
 
+// Guide: the airspace messages are disabled within 30 NM of an arrival
+// airport when an approach is loaded; the NRST list still fills.
+func TestAirspaceMessagesQuietNearApproachAirport(t *testing.T) {
+	u := airspaceUnit(t)
+	u.mu.Lock()
+	for g := range u.setup.airAlarm {
+		u.setup.airAlarm[g] = true
+	}
+	apt := &navdb.Waypoint{Ident: "XAPT", Kind: navdb.Airport, Pos: geo.LatLon{Lat: -34.1, Lon: 150.92}}
+	fix := func(id string, lat float64) *navdb.Waypoint {
+		return &navdb.Waypoint{Ident: id, Kind: navdb.Intersection, Pos: geo.LatLon{Lat: lat, Lon: 150.92}}
+	}
+	appr := &navdb.Procedure{Kind: navdb.Approach, Airport: apt, Ident: "R18", Name: "RNAV 18", RouteType: 'R',
+		Common: []navdb.Leg{
+			{Type: "IF", Fix: fix("FAFX", -34.0), FixIdent: "FAFX", Desc: "   F"},
+			{Type: "TF", Fix: fix("RW18", -34.09), FixIdent: "RW18", Desc: "   M"},
+		}}
+	if err := u.Nav.LoadProcedure(nav.ProcRef{Proc: appr}); err != nil {
+		t.Fatal(err)
+	}
+	u.mu.Unlock()
+	flyAirspace(u, 12, -3)
+	if m := messages(u); strings.Contains(m, "irspace") {
+		t.Fatalf("airspace messages near the approach airport: %q", m)
+	}
+	u.mu.Lock()
+	n := len(u.airAlerts)
+	u.mu.Unlock()
+	if n == 0 {
+		t.Fatal("NRST AIRSPACE list empty")
+	}
+}
+
+// Guide: pointer inside an airspace, ENT, "Review Airspace?", ENT shows the
+// airspace information; ENT again returns to the map.
+func TestReviewAirspaceFromMapPointer(t *testing.T) {
+	u := airspaceUnit(t)
+	u.startup = startupDone
+	u.Update(nav.State{Valid: true, Pos: geo.LatLon{Lat: -33.9, Lon: 150.92}, GSKt: 0, MagVar: 12.8, AltFt: 1500, Time: time.Unix(0, 0).UTC()})
+	u.mu.Lock()
+	u.overlay, u.grp, u.pageIdx[GroupNAV] = nil, GroupNAV, 1 // Map page
+	mp := u.current().(*mapPage)
+	u.cursor = mp.cursorOn(u)
+	mp.ptr = geo.LatLon{Lat: -34.05, Lon: 150.92} // inside TEST CTR
+	u.mu.Unlock()
+	u.Press(KeyENT)
+	u.mu.Lock()
+	if u.menu == nil || u.menu.items[0].label != "Review Airspace?" {
+		u.mu.Unlock()
+		t.Fatal("no Review Airspace? menu")
+	}
+	u.mu.Unlock()
+	u.Press(KeyENT)
+	u.mu.Lock()
+	rp, ok := u.overlay.(*reviewAirspacePage)
+	name := ""
+	if ok {
+		name = rp.n.detail.Name
+	}
+	u.mu.Unlock()
+	if !ok || !strings.Contains(name, "TEST CTR") {
+		t.Fatalf("airspace info overlay %T %q", u.overlay, name)
+	}
+	u.Draw()
+	for i := 0; i < 3 && u.overlay != nil; i++ { // to Done?, ENT
+		u.Turn(RightOuter, 1)
+		u.Press(KeyENT)
+	}
+	if u.overlay != nil {
+		t.Fatal("Done? did not return to the map")
+	}
+}
+
 func TestNearestAirspacePage(t *testing.T) {
 	u := airspaceUnit(t)
 	flyAirspace(u, 6, 6)

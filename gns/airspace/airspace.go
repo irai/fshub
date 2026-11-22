@@ -139,13 +139,31 @@ type Limit struct {
 	Ft  float64 // feet (MSL / AGL), or flight level * 100
 }
 
-// Feet returns the limit as feet for comparison with GPS altitude. No terrain
-// model is available, so AGL limits are taken as feet above sea level, and
-// flight levels as pressure altitude = altitude (standard pressure).
-func (l Limit) Feet(ceiling bool) float64 {
+// Feet returns the limit as feet for comparison with GPS altitude, with no
+// terrain model: AGL limits are taken as feet above sea level, and flight
+// levels as pressure altitude = altitude (standard pressure).
+func (l Limit) Feet(ceiling bool) float64 { return l.FeetOver(ceiling, Ground{}) }
+
+// Ground is the terrain elevation used for AGL and surface limits.
+type Ground struct {
+	Ft float64
+	OK bool // Ft is known (terrain tiles cover the position)
+}
+
+// FeetOver is Feet with AGL and surface limits taken above the given ground
+// elevation when it is known.
+func (l Limit) FeetOver(ceiling bool, g Ground) float64 {
 	switch l.Ref {
 	case RefSurface:
+		if g.OK {
+			return g.Ft
+		}
 		return 0
+	case RefAGL:
+		if g.OK {
+			return l.Ft + g.Ft
+		}
+		return l.Ft
 	case RefUnlimited:
 		return math.Inf(1)
 	case RefUnknown:
@@ -245,7 +263,12 @@ func (a *Airspace) ContainsLatLon(p geo.LatLon) bool {
 // InVertical reports whether altFt is between the floor and ceiling, each
 // widened by bufferFt (the Setup 1 altitude buffer).
 func (a *Airspace) InVertical(altFt, bufferFt float64) bool {
-	return altFt >= a.Floor.Feet(false)-bufferFt && altFt <= a.Ceiling.Feet(true)+bufferFt
+	return a.InVerticalOver(altFt, bufferFt, Ground{})
+}
+
+// InVerticalOver is InVertical with AGL limits above ground g.
+func (a *Airspace) InVerticalOver(altFt, bufferFt float64, g Ground) bool {
+	return altFt >= a.Floor.FeetOver(false, g)-bufferFt && altFt <= a.Ceiling.FeetOver(true, g)+bufferFt
 }
 
 // Contains reports whether the 3-D position is inside the airspace.
@@ -409,6 +432,9 @@ type Aircraft struct {
 	TrackTrue float64
 	GSKt      float64
 	AltFt     float64
+	// Ground is the terrain elevation below the aircraft, used for AGL
+	// floors and ceilings (unknown: AGL taken as MSL).
+	Ground Ground
 }
 
 // Alert is one airspace with its condition.
@@ -435,7 +461,7 @@ func (s *Set) Assess(ac Aircraft, bufferFt float64) []Alert {
 	radius := math.Max(NearNM, ahead)
 	var out []Alert
 	for _, a := range s.All {
-		if !a.nearBox(ac.Pos, radius) || !a.InVertical(ac.AltFt, bufferFt) {
+		if !a.nearBox(ac.Pos, radius) || !a.InVerticalOver(ac.AltFt, bufferFt, ac.Ground) {
 			continue
 		}
 		al := Alert{A: a, Status: StatusNone, DistNM: a.BoundaryNM(ac.Pos)}

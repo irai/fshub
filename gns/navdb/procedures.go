@@ -56,11 +56,12 @@ type Leg struct {
 	DistNM     float64 // route/holding distance
 	HoldMin    float64 // holding leg time, minutes
 
-	Navaid    *Waypoint // recommended navaid
-	Theta     float64   // bearing from the navaid to the fix, degrees magnetic
-	Rho       float64   // distance from the navaid, NM
-	ArcRadius float64   // RF radius, NM
-	Center    *Waypoint // RF centre fix
+	Navaid      *Waypoint // recommended navaid
+	NavaidIdent string    // its ident, also when the navaid itself is not in the data (localizers)
+	Theta       float64   // bearing from the navaid to the fix, degrees magnetic
+	Rho         float64   // distance from the navaid, NM
+	ArcRadius   float64   // RF radius, NM
+	Center      *Waypoint // RF centre fix
 
 	AltDesc   byte    // ' ', '+', '-', 'B', '@'...
 	Alt1      float64 // feet
@@ -113,6 +114,16 @@ type Procedure struct {
 
 	// SBAS reports an SBAS final approach path (LPV) for the approach.
 	SBAS bool
+	// LNAVVNAV and LP report LNAV/VNAV and LP minima (from the simulator's
+	// data; the CIFP gives only SBAS).
+	LNAVVNAV bool
+	LP       bool
+
+	// LocIdent and LocFreqKHz are the localizer (or VOR) the approach is
+	// flown on, when known (e.g. "ISSY", 109100): ILS CDI auto-switching
+	// and the approach frequency messages need them.
+	LocIdent   string
+	LocFreqKHz int
 
 	runways map[string]geo.LatLon // the airport's runway thresholds
 }
@@ -142,6 +153,19 @@ func (p *Procedure) GPS() bool {
 	}
 	switch p.RouteType {
 	case 'R', 'P', 'H':
+		return true
+	}
+	return false
+}
+
+// Localizer reports a localizer-based approach (ILS, LOC, LDA, SDF, IGS):
+// the ones the unit switches the CDI to VLOC for. Back courses are not.
+func (p *Procedure) Localizer() bool {
+	if p.Kind != Approach {
+		return false
+	}
+	switch p.RouteType {
+	case 'I', 'L', 'X', 'U', 'G':
 		return true
 	}
 	return false
@@ -717,6 +741,16 @@ func LoadCIFP(r io.Reader, db *DB) (*ProcDB, error) {
 				}
 			}
 			p.Name = approachName(rp.ident)
+			if !p.GPS() {
+				// the localizer / VOR the approach is flown on: the FAF
+				// leg's recommended navaid
+				for _, l := range p.Common {
+					if l.FAF() && l.NavaidIdent != "" {
+						p.LocIdent = l.NavaidIdent
+						break
+					}
+				}
+			}
 			ap.Approaches = append(ap.Approaches, p)
 		case 'D', 'E':
 			p.Kind = Departure
@@ -794,6 +828,7 @@ func parseLeg(line, apt string) rawLeg {
 		rl.fixKey = fixKey(colByte(line, 37), colByte(line, 38), apt, l.FixIdent, col(line, 35, 36))
 	}
 	if n := col(line, 51, 54); n != "" {
+		rl.leg.NavaidIdent = n
 		rl.navKey = fixKey(colByte(line, 79), colByte(line, 80), apt, n, col(line, 55, 56))
 	}
 	if c := col(line, 107, 111); c != "" {

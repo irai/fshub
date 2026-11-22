@@ -9,8 +9,10 @@ import (
 	"strings"
 
 	"github.com/irai/fshub/gns/airspace"
+	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/nav"
+	"github.com/irai/fshub/gns/navdb"
 )
 
 // Airspace (pilot guide: Map Page airspace boundaries, Nearest Airspace
@@ -48,11 +50,16 @@ func (u *Unit) updateAirspace(s nav.State) {
 		u.airAlerts = nil
 		return
 	}
-	u.airAlerts = u.airspace.Assess(airspace.Aircraft{Pos: s.Pos, TrackTrue: s.TrackTrue, GSKt: s.GSKt, AltFt: s.AltFt},
-		u.setup.airBufferFt)
+	ac := airspace.Aircraft{Pos: s.Pos, TrackTrue: s.TrackTrue, GSKt: s.GSKt, AltFt: s.AltFt}
+	if u.terr.db != nil {
+		// AGL floors and ceilings above the terrain below the aircraft
+		ac.Ground.Ft, ac.Ground.OK = u.terr.db.Elevation(s.Pos)
+	}
+	u.airAlerts = u.airspace.Assess(ac, u.setup.airBufferFt)
 	if u.airNotified == nil {
 		u.airNotified = map[*airspace.Airspace]airspace.Status{}
 	}
+	quiet := u.nearApproachAirport(s)
 	seen := map[*airspace.Airspace]bool{}
 	for _, al := range u.airAlerts {
 		seen[al.A] = true
@@ -61,7 +68,7 @@ func (u *Unit) updateAirspace(s nav.State) {
 			continue
 		}
 		u.airNotified[al.A] = al.Status
-		if u.alarmOn(al.A) {
+		if u.alarmOn(al.A) && !quiet {
 			u.msgs = append(u.msgs, al.Status.Message())
 		}
 	}
@@ -70,6 +77,16 @@ func (u *Unit) updateAirspace(s nav.State) {
 			delete(u.airNotified, a)
 		}
 	}
+}
+
+// approachQuietNM: the airspace messages "are automatically disabled within
+// 30 nautical miles of an arrival airport, when an approach is loaded"
+// (guide, message list). The Nearest Airspace page still lists them.
+const approachQuietNM = 30
+
+func (u *Unit) nearApproachAirport(s nav.State) bool {
+	r := u.Nav.Plan().Procedure(navdb.Approach)
+	return r != nil && r.Proc.Airport != nil && geo.Distance(s.Pos, r.Proc.Airport.Pos) <= approachQuietNM
 }
 
 // airspaceStyle returns the boundary colour and whether it is dashed. The
@@ -305,6 +322,34 @@ func (p *nearestAirspacePage) drawDetail(u *Unit, c *gfx.Canvas, r image.Rectang
 	c.Text(x+70, y, a.Floor.String(), gfx.Green, 1)
 	y += gfx.CharH + 6
 	field(c, x, y, "Done?", sel(p.detailFields()-1))
+}
+
+// reviewAirspacePage is "Review Airspace?" from the map pointer: the
+// Airspace Information page for one airspace (ENT on the frequency loads it
+// into COM standby; Done?, CLR or ENT returns to the map).
+type reviewAirspacePage struct{ n *nearestAirspacePage }
+
+func newReviewAirspacePage(a *airspace.Airspace) *reviewAirspacePage {
+	return &reviewAirspacePage{n: &nearestAirspacePage{detail: a}}
+}
+
+func (p *reviewAirspacePage) title() string { return "AIRSPACE INFO" }
+func (p *reviewAirspacePage) cursorOn(u *Unit) bool {
+	p.n.f = 0
+	return true
+}
+func (p *reviewAirspacePage) turn(u *Unit, k Knob, n int) { p.n.turn(u, k, n) }
+func (p *reviewAirspacePage) key(u *Unit, k Key) bool {
+	ok := p.n.key(u, k)
+	if p.n.detail == nil {
+		u.closeOverlay()
+	}
+	return ok
+}
+func (p *reviewAirspacePage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
+	if p.n.detail != nil {
+		p.n.drawDetail(u, c, r)
+	}
 }
 
 // fmtBuffer formats the Setup 1 altitude buffer.

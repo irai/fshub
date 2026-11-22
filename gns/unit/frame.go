@@ -134,7 +134,11 @@ func (u *Unit) drawBar(c *gfx.Canvas) {
 	c.Fill(image.Rect(0, barY, ScreenW, ScreenH), gfx.Black)
 	c.HLine(0, ScreenW-1, barY, gfx.Cyan)
 	y := barY + 1
-	c.TextC(28, y, u.Source.String(), gfx.Green, gfx.Normal)
+	src := u.Source.String()
+	if u.Source == SourceGPS && u.Nav.ParallelTrack() != 0 {
+		src = "GPS-PTK" // guide: annunciated in the lower left corner
+	}
+	c.TextC(28, y, src, gfx.Green, gfx.Normal)
 	if u.sol.OBSAnnun != "" {
 		c.TextC(80, y, u.sol.OBSAnnun, gfx.White, gfx.Normal)
 	}
