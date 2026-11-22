@@ -6,34 +6,25 @@ import (
 	"image/color"
 	"image/draw"
 	"math"
-	"strings"
-
-	"golang.org/x/image/font"
-	"golang.org/x/image/font/basicfont"
-	"golang.org/x/image/math/fixed"
 )
 
-// Palette. Exact on-screen colours are to be confirmed against the trainer
-// (see gns/checks); these are chosen for legibility.
+// Palette. The trainer's display uses pure primaries (sampled from its
+// screen, gns/checks/2026-11-22-look-and-feel.md): blue #0000FF panels,
+// cyan #00FFFF labels and borders, green #00FF00 data, white, magenta
+// #FF00FF for the active leg, yellow #FFFF00 for cautions.
 var (
 	Black   = color.RGBA{0, 0, 0, 255}
-	White   = color.RGBA{235, 235, 235, 255}
-	Grey    = color.RGBA{120, 120, 120, 255}
-	DkGrey  = color.RGBA{50, 50, 50, 255}
-	Cyan    = color.RGBA{0, 220, 230, 255}
-	Green   = color.RGBA{0, 220, 0, 255}
-	Magenta = color.RGBA{230, 0, 230, 255}
-	Yellow  = color.RGBA{240, 220, 0, 255}
-	Blue    = color.RGBA{40, 90, 220, 255}
-	Brown   = color.RGBA{120, 80, 40, 255}
-	Red     = color.RGBA{230, 40, 40, 255}
-)
-
-// Font metrics of the built-in 7x13 face.
-const (
-	CharW  = 7
-	CharH  = 13
-	ascent = 11
+	White   = color.RGBA{255, 255, 255, 255}
+	Grey    = color.RGBA{128, 128, 128, 255}
+	DkGrey  = color.RGBA{48, 48, 48, 255}
+	Cyan    = color.RGBA{0, 255, 255, 255}
+	Green   = color.RGBA{0, 255, 0, 255}
+	Magenta = color.RGBA{255, 0, 255, 255}
+	Yellow  = color.RGBA{255, 255, 0, 255}
+	Blue    = color.RGBA{0, 0, 255, 255}
+	Water   = color.RGBA{0, 0, 255, 255}
+	Brown   = color.RGBA{160, 96, 32, 255}
+	Red     = color.RGBA{255, 0, 0, 255}
 )
 
 // Canvas wraps an RGBA image.
@@ -154,68 +145,6 @@ func (c *Canvas) Disc(cx, cy, r int, col color.Color) {
 			}
 		}
 	}
-}
-
-// Text draws s with its top-left corner at (x,y). scale >= 1 enlarges it.
-func (c *Canvas) Text(x, y int, s string, col color.Color, scale int) {
-	// The built-in face has no degree sign; draw it as a small ring.
-	if i := strings.IndexRune(s, '°'); i >= 0 {
-		c.Text(x, y, s[:i], col, scale)
-		dx := x + TextW(s[:i], scale)
-		sc := scale
-		if sc < 1 {
-			sc = 1
-		}
-		for _, p := range [][2]int{{2, 1}, {3, 1}, {1, 2}, {4, 2}, {1, 3}, {4, 3}, {2, 4}, {3, 4}} {
-			c.Fill(image.Rect(dx+p[0]*sc, y+p[1]*sc, dx+(p[0]+1)*sc, y+(p[1]+1)*sc), col)
-		}
-		c.Text(dx+CharW*sc, y, s[i+len("°"):], col, scale)
-		return
-	}
-	if scale <= 1 {
-		d := font.Drawer{Dst: c.Img, Src: image.NewUniform(col), Face: basicfont.Face7x13,
-			Dot: fixed.P(x, y+ascent)}
-		d.DrawString(s)
-		return
-	}
-	w := TextW(s, 1)
-	tmp := image.NewAlpha(image.Rect(0, 0, w, CharH))
-	d := font.Drawer{Dst: tmp, Src: image.Opaque, Face: basicfont.Face7x13, Dot: fixed.P(0, ascent)}
-	d.DrawString(s)
-	for ty := 0; ty < CharH; ty++ {
-		for tx := 0; tx < w; tx++ {
-			if tmp.AlphaAt(tx, ty).A > 127 {
-				c.Fill(image.Rect(x+tx*scale, y+ty*scale, x+(tx+1)*scale, y+(ty+1)*scale), col)
-			}
-		}
-	}
-}
-
-// TextInv draws s in black on a col background (cursor highlight).
-func (c *Canvas) TextInv(x, y int, s string, col color.Color, scale int) {
-	if scale < 1 {
-		scale = 1
-	}
-	c.Fill(image.Rect(x-1, y, x+TextW(s, scale)+1, y+CharH*scale), col)
-	c.Text(x, y, s, Black, scale)
-}
-
-// TextR draws s right-aligned so it ends at x.
-func (c *Canvas) TextR(x, y int, s string, col color.Color, scale int) {
-	c.Text(x-TextW(s, scale), y, s, col, scale)
-}
-
-// TextC draws s centred on x.
-func (c *Canvas) TextC(x, y int, s string, col color.Color, scale int) {
-	c.Text(x-TextW(s, scale)/2, y, s, col, scale)
-}
-
-// TextW returns the pixel width of s.
-func TextW(s string, scale int) int {
-	if scale < 1 {
-		scale = 1
-	}
-	return len([]rune(s)) * CharW * scale
 }
 
 func abs(x int) int {

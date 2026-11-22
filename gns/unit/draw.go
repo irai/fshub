@@ -12,142 +12,6 @@ import (
 	"github.com/irai/fshub/gns/navdb"
 )
 
-// Screen areas (530W): left quarter is COM/VLOC/ident/annunciators, the
-// right three quarters is the GPS window, the bottom row is annunciators.
-var (
-	leftW   = ScreenW / 4
-	barH    = gfx.CharH + 2
-	gpsRect = image.Rect(leftW+1, 0, ScreenW, ScreenH-barH)
-)
-
-// Draw renders the current screen.
-func (u *Unit) Draw() *image.RGBA {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	c := gfx.New(ScreenW, ScreenH)
-	if u.startup != startupDone {
-		u.drawStartup(c)
-		return c.Img
-	}
-	u.drawLeft(c)
-	sub := &gfx.Canvas{Img: c.Img.SubImage(gpsRect).(*image.RGBA)}
-	u.current().draw(u, sub, gpsRect)
-	if u.menu != nil {
-		u.drawMenu(sub, gpsRect)
-	}
-	u.drawBar(c)
-	return c.Img
-}
-
-func (u *Unit) drawLeft(c *gfx.Canvas) {
-	x := 2
-	c.VLine(leftW, 0, ScreenH-barH, gfx.Grey)
-	// COM window
-	c.Text(x, 2, FmtCom(u.Radio.ComActive), gfx.White, 1)
-	c.Text(x, 17, FmtCom(u.Radio.ComStandby), gfx.Cyan, 1)
-	if u.Radio.ComSel {
-		c.Rect(image.Rect(x-2, 16, x+gfx.TextW("000.000", 1)+2, 17+gfx.CharH+1), gfx.Cyan)
-	}
-	c.TextR(leftW-2, 2, "COM", gfx.Cyan, 1)
-	c.HLine(0, leftW, 33, gfx.Grey)
-	// VLOC window
-	c.Text(x, 37, FmtNav(u.Radio.NavActive), gfx.White, 1)
-	c.Text(x, 52, FmtNav(u.Radio.NavStandby), gfx.Cyan, 1)
-	if !u.Radio.ComSel {
-		c.Rect(image.Rect(x-2, 51, x+gfx.TextW("000.00", 1)+2, 52+gfx.CharH+1), gfx.Cyan)
-	}
-	c.TextR(leftW-2, 37, "VLOC", gfx.Cyan, 1)
-	c.HLine(0, leftW, 68, gfx.Grey)
-	// VLOC ident window: station tuned on the active VLOC frequency, if known.
-	if w := u.tunedStation(); w != nil {
-		c.Text(x, 72, w.Ident, gfx.White, 1)
-		radial := geo.Norm360(geo.Bearing(w.Pos, u.state.Pos) - u.state.MagVar)
-		c.Text(x, 87, fmt.Sprintf("R %03.0f°", radial), gfx.White, 1)
-	}
-	c.HLine(0, leftW, ScreenH-barH-3*gfx.CharH-4, gfx.Grey)
-	// annunciators: terrain / flight phase / integrity
-	y := ScreenH - barH - 3*gfx.CharH - 2
-	u.drawTerrainAnnun(c, x, y)
-	c.Text(x, y+gfx.CharH, string(u.sol.Mode), gfx.Green, 1)
-	if !u.state.Valid {
-		c.TextInv(x, y+2*gfx.CharH, "INTEG", gfx.Yellow, 1)
-	}
-}
-
-// tunedStation finds a VOR with the active VLOC frequency within 200 NM.
-func (u *Unit) tunedStation() *navdb.Waypoint {
-	for _, n := range u.nearest[navdb.VOR] {
-		if int(n.W.FreqKHz+0.5) == u.Radio.NavActive {
-			return n.W
-		}
-	}
-	return nil
-}
-
-func (u *Unit) drawBar(c *gfx.Canvas) {
-	y := ScreenH - barH + 1
-	c.HLine(0, ScreenW, y-1, gfx.Grey)
-	// above the CDI key: nav source
-	c.Text(leftW+4, y, u.Source.String(), gfx.Green, 1)
-	// above the OBS key: OBS/SUSP
-	if u.sol.OBSAnnun != "" {
-		c.Text(leftW+40, y, u.sol.OBSAnnun, gfx.White, 1)
-	}
-	// MSG: flashes when unread
-	if len(u.msgs) > u.msgSeen && time.Now().UnixMilli()/500%2 == 0 {
-		c.TextInv(leftW+84, y, "MSG", gfx.Yellow, 1)
-	}
-	// right: alert, else page group and page dots
-	if u.sol.Alert != "" {
-		c.TextR(ScreenW-2, y, u.sol.Alert, gfx.White, 1)
-		return
-	}
-	name, n, cur := u.grp.String(), len(u.groups[u.grp]), u.pageIdx[u.grp]
-	if u.overlay != nil {
-		d, ok := u.overlay.(interface{ pageDots() (int, int) })
-		if !ok {
-			c.TextR(ScreenW-2, y, u.overlay.title(), gfx.Cyan, 1)
-			return
-		}
-		name = u.overlay.title()
-		n, cur = d.pageDots()
-	}
-	dotsX := ScreenW - 2 - n*6
-	for i := 0; i < n; i++ {
-		col := gfx.Grey
-		if i == cur {
-			col = gfx.Cyan
-		}
-		c.Fill(image.Rect(dotsX+i*6, y+5, dotsX+i*6+4, y+9), col)
-	}
-	c.TextR(dotsX-4, y, name, gfx.Cyan, 1)
-}
-
-func (u *Unit) drawMenu(c *gfx.Canvas, r image.Rectangle) {
-	m := u.menu
-	w := gfx.TextW(m.title, 1)
-	for _, it := range m.items {
-		if tw := gfx.TextW(it.label, 1); tw > w {
-			w = tw
-		}
-	}
-	w += 16
-	h := (len(m.items)+1)*(gfx.CharH+2) + 8
-	min := image.Pt(r.Min.X+(r.Dx()-w)/2, r.Min.Y+(r.Dy()-h)/2)
-	box := image.Rectangle{Min: min, Max: min.Add(image.Pt(w, h))}
-	c.Fill(box, gfx.Black)
-	c.Rect(box, gfx.White)
-	c.TextC(box.Min.X+w/2, box.Min.Y+4, m.title, gfx.White, 1)
-	for i, it := range m.items {
-		y := box.Min.Y + 4 + (i+1)*(gfx.CharH+2)
-		if i == m.sel {
-			c.TextInv(box.Min.X+8, y, it.label, gfx.Cyan, 1)
-		} else {
-			c.Text(box.Min.X+8, y, it.label, gfx.Cyan, 1)
-		}
-	}
-}
-
 // ---- shared formatting ----
 
 func fmtDeg(d float64) string { return fmt.Sprintf("%03.0f°", geo.Norm360(math.Round(d))) }
@@ -231,13 +95,15 @@ func drawIdent(c *gfx.Canvas, x, y int, e *identEdit, selected bool) {
 		field(c, x, y, padTo(e.text, 5), selected)
 		return
 	}
+	// proportional font: place each character after the measured prefix;
+	// the character under the cursor is boxed (trainer: outlined cell)
 	s := padTo(e.text, 5)
 	for i := 0; i < len(s); i++ {
-		cx := x + i*gfx.CharW
+		cx := x + gfx.TextW(s[:i], gfx.Normal) + i
 		if i == e.pos {
-			c.TextInv(cx, y, s[i:i+1], gfx.Green, 1)
+			c.TextInv(cx, y, s[i:i+1], gfx.Green, gfx.Normal)
 		} else {
-			c.Text(cx, y, s[i:i+1], gfx.Green, 1)
+			c.Text(cx, y, s[i:i+1], gfx.Green, gfx.Normal)
 		}
 	}
 }

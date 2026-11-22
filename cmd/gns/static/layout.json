@@ -1,0 +1,279 @@
+{
+  "W": 880,
+  "H": 600,
+  "Screen": [
+    120,
+    46,
+    640,
+    468
+  ],
+  "Controls": [
+    {
+      "id": "pwr",
+      "img": "pwr.svg",
+      "x": 40,
+      "y": 44,
+      "w": 40,
+      "h": 40,
+      "title": "power / volume"
+    },
+    {
+      "id": "comflip",
+      "img": "key_comflip.svg",
+      "x": 22,
+      "y": 120,
+      "w": 76,
+      "h": 38,
+      "key": "COMFLIP",
+      "title": "COM flip-flop (hold: 121.500)"
+    },
+    {
+      "id": "vlocflip",
+      "img": "key_vlocflip.svg",
+      "x": 22,
+      "y": 220,
+      "w": 76,
+      "h": 38,
+      "key": "VLOCFLIP",
+      "title": "VLOC flip-flop"
+    },
+    {
+      "id": "rngup",
+      "img": "rng_up.svg",
+      "x": 782,
+      "y": 60,
+      "w": 76,
+      "h": 36,
+      "key": "RNGUP",
+      "title": "range: zoom out"
+    },
+    {
+      "id": "rngdown",
+      "img": "rng_down.svg",
+      "x": 782,
+      "y": 96,
+      "w": 76,
+      "h": 30,
+      "key": "RNGDOWN",
+      "title": "range: zoom in"
+    },
+    {
+      "id": "direct",
+      "img": "key_direct.svg",
+      "x": 782,
+      "y": 150,
+      "w": 76,
+      "h": 38,
+      "key": "DIRECT",
+      "title": "Direct-To"
+    },
+    {
+      "id": "menu",
+      "img": "key_menu.svg",
+      "x": 782,
+      "y": 200,
+      "w": 76,
+      "h": 38,
+      "key": "MENU",
+      "title": "MENU"
+    },
+    {
+      "id": "clr",
+      "img": "key_clr.svg",
+      "x": 782,
+      "y": 250,
+      "w": 76,
+      "h": 38,
+      "key": "CLR",
+      "title": "CLR (hold: Default NAV page)"
+    },
+    {
+      "id": "ent",
+      "img": "key_ent.svg",
+      "x": 782,
+      "y": 300,
+      "w": 76,
+      "h": 38,
+      "key": "ENT",
+      "title": "ENT"
+    },
+    {
+      "id": "cdi",
+      "img": "key_cdi.svg",
+      "x": 165,
+      "y": 536,
+      "w": 80,
+      "h": 34,
+      "key": "CDI",
+      "title": "CDI"
+    },
+    {
+      "id": "obs",
+      "img": "key_obs.svg",
+      "x": 259,
+      "y": 536,
+      "w": 80,
+      "h": 34,
+      "key": "OBS",
+      "title": "OBS"
+    },
+    {
+      "id": "msg",
+      "img": "key_msg.svg",
+      "x": 353,
+      "y": 536,
+      "w": 80,
+      "h": 34,
+      "key": "MSG",
+      "title": "MSG"
+    },
+    {
+      "id": "fpl",
+      "img": "key_fpl.svg",
+      "x": 447,
+      "y": 536,
+      "w": 80,
+      "h": 34,
+      "key": "FPL",
+      "title": "FPL"
+    },
+    {
+      "id": "vnav",
+      "img": "key_vnav.svg",
+      "x": 541,
+      "y": 536,
+      "w": 80,
+      "h": 34,
+      "key": "VNAV",
+      "title": "VNAV"
+    },
+    {
+      "id": "proc",
+      "img": "key_proc.svg",
+      "x": 635,
+      "y": 536,
+      "w": 80,
+      "h": 34,
+      "key": "PROC",
+      "title": "PROC"
+    },
+    {
+      "id": "knobLeft",
+      "img": "knob_left.svg",
+      "x": 4,
+      "y": 462,
+      "w": 112,
+      "h": 112,
+      "wheel": "Left",
+      "title": "mouse wheel: outer knob, Shift+wheel: inner knob"
+    },
+    {
+      "id": "Left-outer-ccw",
+      "x": 14,
+      "y": 468,
+      "w": 34,
+      "h": 26,
+      "knob": "LeftOuter",
+      "n": -1,
+      "title": "large knob counter-clockwise"
+    },
+    {
+      "id": "Left-outer-cw",
+      "x": 72,
+      "y": 468,
+      "w": 34,
+      "h": 26,
+      "knob": "LeftOuter",
+      "n": 1,
+      "title": "large knob clockwise"
+    },
+    {
+      "id": "Left-inner-ccw",
+      "x": 34,
+      "y": 494,
+      "w": 24,
+      "h": 22,
+      "knob": "LeftInner",
+      "n": -1,
+      "title": "small knob counter-clockwise"
+    },
+    {
+      "id": "Left-inner-cw",
+      "x": 62,
+      "y": 494,
+      "w": 24,
+      "h": 22,
+      "knob": "LeftInner",
+      "n": 1,
+      "title": "small knob clockwise"
+    },
+    {
+      "id": "Left-push",
+      "x": 40,
+      "y": 520,
+      "w": 40,
+      "h": 30,
+      "key": "LEFTPUSH",
+      "title": "push: COM / VLOC tuning"
+    },
+    {
+      "id": "knobRight",
+      "img": "knob_right.svg",
+      "x": 764,
+      "y": 462,
+      "w": 112,
+      "h": 112,
+      "wheel": "Right",
+      "title": "mouse wheel: outer knob, Shift+wheel: inner knob"
+    },
+    {
+      "id": "Right-outer-ccw",
+      "x": 774,
+      "y": 468,
+      "w": 34,
+      "h": 26,
+      "knob": "RightOuter",
+      "n": -1,
+      "title": "large knob counter-clockwise"
+    },
+    {
+      "id": "Right-outer-cw",
+      "x": 832,
+      "y": 468,
+      "w": 34,
+      "h": 26,
+      "knob": "RightOuter",
+      "n": 1,
+      "title": "large knob clockwise"
+    },
+    {
+      "id": "Right-inner-ccw",
+      "x": 794,
+      "y": 494,
+      "w": 24,
+      "h": 22,
+      "knob": "RightInner",
+      "n": -1,
+      "title": "small knob counter-clockwise"
+    },
+    {
+      "id": "Right-inner-cw",
+      "x": 822,
+      "y": 494,
+      "w": 24,
+      "h": 22,
+      "knob": "RightInner",
+      "n": 1,
+      "title": "small knob clockwise"
+    },
+    {
+      "id": "Right-push",
+      "x": 800,
+      "y": 520,
+      "w": 40,
+      "h": 30,
+      "key": "RIGHTPUSH",
+      "title": "push: cursor"
+    }
+  ]
+}

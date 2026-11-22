@@ -3,7 +3,6 @@ package unit
 import (
 	"fmt"
 	"image"
-	"image/color"
 	"math"
 
 	"github.com/irai/fshub/gns/geo"
@@ -155,56 +154,44 @@ func (p *defaultNavPage) turn(u *Unit, k Knob, n int) {
 // top (label above value), the track-up map, the active leg and a boxed CDI,
 // with one field either side of the CDI.
 func (p *defaultNavPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
+	lg := gfx.LineH(gfx.Large)
 	fieldAt := func(i, x, y int, align int) {
 		lbl := p.fields[i].label()
-		val := u.itemValue(p.fields[i])
+		num, top, bottom := splitUnit(u.itemValue(p.fields[i]))
 		sel := p.changing && u.cursor && p.sel == i
-		put := func(y int, s string, col color.Color, inv bool) {
-			switch align {
-			case 0:
-				x := x
-				if inv {
-					c.TextInv(x, y, s, col, 1)
-				} else {
-					c.Text(x, y, s, col, 1)
-				}
-			case 1:
-				if inv {
-					c.TextInv(x-gfx.TextW(s, 1)/2, y, s, col, 1)
-				} else {
-					c.TextC(x, y, s, col, 1)
-				}
-			default:
-				if inv {
-					c.TextInv(x-gfx.TextW(s, 1), y, s, col, 1)
-				} else {
-					c.TextR(x, y, s, col, 1)
-				}
-			}
+		// small cyan label over a large green value with a stacked unit
+		lw := gfx.TextW(lbl, gfx.Small)
+		lx := [3]int{x, x - lw/2, x - lw}[align]
+		if sel {
+			c.TextInv(lx, y, lbl, gfx.Cyan, gfx.Small)
+		} else {
+			c.Text(lx, y, lbl, gfx.Cyan, gfx.Small)
 		}
-		put(y, lbl, gfx.Cyan, false)
-		put(y+gfx.CharH, val, gfx.Green, sel)
+		c.ValueUnit(x, y+10, num, top, bottom, gfx.Green, gfx.Large, align)
 	}
 	x0, xm, x1 := r.Min.X+3, r.Min.X+r.Dx()/2, r.Max.X-3
 	fieldAt(0, x0, r.Min.Y+1, 0)
 	fieldAt(1, xm, r.Min.Y+1, 1)
 	fieldAt(2, x1, r.Min.Y+1, 2)
-	bottomY := r.Max.Y - 2*gfx.CharH - 1
+	bottomY := r.Max.Y - 10 - lg - 1
 	fieldAt(3, x0, bottomY, 0)
 	fieldAt(4, x1, bottomY, 2)
 
 	// look-ahead map, track up, present position bottom centre
 	cdiH := 22
-	mapR := image.Rect(r.Min.X, r.Min.Y+2*gfx.CharH+3, r.Max.X, bottomY-gfx.CharH-4)
+	mapR := image.Rect(r.Min.X, r.Min.Y+11+lg, r.Max.X, bottomY-lg-4)
 	rng := navRanges[u.navRange]
 	v := mapView{r: mapR, acft: image.Pt(mapR.Min.X+mapR.Dx()/2, mapR.Max.Y-10),
 		pxPerNM: float64(mapR.Dy()-10) / rng, rotation: u.state.TrackTrue, pos: u.state.Pos}
 	sub := &gfx.Canvas{Img: c.Img.SubImage(mapR).(*image.RGBA)}
 	u.drawMap(sub, v, false, 1)
-	c.Text(mapR.Min.X+2, mapR.Max.Y-gfx.CharH, fmtRange(rng), gfx.Green, 1)
+	if u.state.Valid {
+		u.drawCompassArc(sub, v.acft, v.acft.Y-mapR.Min.Y-4)
+	}
+	c.Text(mapR.Min.X+2, mapR.Max.Y-gfx.CharH-12, fmtRange(rng), gfx.White, gfx.Small)
 
 	// active leg line above the CDI
-	legY := bottomY - gfx.CharH - 2
+	legY := bottomY - lg - 2
 	cx := r.Min.X + r.Dx()/2
 	if u.sol.Active {
 		u.drawActiveLeg(c, cx, legY)
@@ -214,28 +201,106 @@ func (p *defaultNavPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	u.drawCDI(c, image.Rect(r.Min.X+60, r.Max.Y-cdiH-1, r.Max.X-60, r.Max.Y-1))
 }
 
+// drawCompassArc draws the Default NAV page's track-up heading arc (cyan
+// ticks every 10°, labels every 30° with N/E/S/W) centred on the aircraft,
+// and a green pointer at the bearing to the active waypoint, as on the
+// trainer.
+func (u *Unit) drawCompassArc(c *gfx.Canvas, ac image.Point, r int) {
+	trk := u.sol.TRKMag
+	pt := func(hdg float64, rad int) image.Point {
+		a := (hdg - trk) * math.Pi / 180
+		return image.Pt(ac.X+int(math.Round(float64(rad)*math.Sin(a))), ac.Y-int(math.Round(float64(rad)*math.Cos(a))))
+	}
+	const span = 80.0 // degrees each side of track
+	for d := -span; d <= span; d += 1 {
+		p := pt(trk+d, r)
+		c.Set(p.X, p.Y, gfx.Cyan)
+	}
+	first := math.Ceil((trk-span)/10) * 10
+	for h := first; h <= trk+span; h += 10 {
+		hh := geo.Norm360(h)
+		in := 4
+		if int(math.Round(hh))%30 == 0 {
+			in = 7
+		}
+		a, b := pt(h, r), pt(h, r-in)
+		c.Line(a.X, a.Y, b.X, b.Y, gfx.Cyan)
+		if int(math.Round(hh))%30 != 0 {
+			continue
+		}
+		lbl := fmt.Sprintf("%d", int(math.Round(hh))/10)
+		switch int(math.Round(hh)) {
+		case 0, 360:
+			lbl = "N"
+		case 90:
+			lbl = "E"
+		case 180:
+			lbl = "S"
+		case 270:
+			lbl = "W"
+		}
+		lp := pt(h, r-15)
+		c.TextC(lp.X, lp.Y-gfx.CharH/2, lbl, gfx.Cyan, gfx.Normal)
+	}
+	// lubber line at the top
+	top := pt(trk, r)
+	c.VLine(top.X, top.Y-6, top.Y, gfx.Cyan)
+	// bearing pointer to the active waypoint
+	if u.sol.Active {
+		if d := geo.Norm180(u.sol.BRGMag - trk); math.Abs(d) <= span {
+			tip, base := pt(u.sol.BRGMag, r-1), pt(u.sol.BRGMag, r-12)
+			ang := (u.sol.BRGMag - trk) * math.Pi / 180
+			px, py := math.Cos(ang)*4, math.Sin(ang)*4 // perpendicular to the pointer
+			c.ThickLine(base.X, base.Y, tip.X, tip.Y, 3, gfx.Green)
+			c.ThickLine(base.X-int(px), base.Y-int(py), base.X+int(px), base.Y+int(py), 2, gfx.Green)
+		}
+	}
+}
+
+// drawActiveLeg draws the active leg above the CDI as on the trainer: green
+// idents in the large font with a magenta arrow (or the magenta D-arrow
+// symbol before the destination of a direct-to).
 func (u *Unit) drawActiveLeg(c *gfx.Canvas, cx, y int) {
 	s := u.sol
+	lg := gfx.LineH(gfx.Large)
+	my := y + lg/2
+	arrow := func(x int) {
+		c.ThickLine(x, my, x+14, my, 3, gfx.Magenta)
+		for d := 0; d <= 4; d++ {
+			c.VLine(x+14+d, my-4+d, my+4-d, gfx.Magenta)
+		}
+	}
 	if s.DirectTo || s.FromIdent == "" {
-		// direct-to symbol: a "D" with an arrow through it
-		w := gfx.TextW(s.ToIdent, 1) + 22
+		w := 26 + gfx.TextW(s.ToIdent, gfx.Large)
 		x := cx - w/2
-		c.Text(x, y, "D", gfx.Magenta, 1)
-		c.ThickLine(x-2, y+6, x+14, y+6, 2, gfx.Magenta)
-		c.Line(x+11, y+3, x+14, y+6, gfx.Magenta)
-		c.Line(x+11, y+9, x+14, y+6, gfx.Magenta)
-		c.Text(x+20, y, s.ToIdent, gfx.Magenta, 1)
+		c.Text(x, y, "D", gfx.Magenta, gfx.Large)
+		arrow(x + 2)
+		c.Text(x+26, y, s.ToIdent, gfx.Green, gfx.Large)
 		return
 	}
 	a := s.FromIdent
-	w := gfx.TextW(a, 1) + 24 + gfx.TextW(s.ToIdent, 1)
+	w := gfx.TextW(a, gfx.Large) + 30 + gfx.TextW(s.ToIdent, gfx.Large)
 	x := cx - w/2
-	c.Text(x, y, a, gfx.Magenta, 1)
-	ax := x + gfx.TextW(a, 1) + 4
-	c.ThickLine(ax, y+6, ax+15, y+6, 2, gfx.Magenta)
-	c.Line(ax+12, y+3, ax+15, y+6, gfx.Magenta)
-	c.Line(ax+12, y+9, ax+15, y+6, gfx.Magenta)
-	c.Text(ax+20, y, s.ToIdent, gfx.Magenta, 1)
+	c.Text(x, y, a, gfx.Green, gfx.Large)
+	ax := x + gfx.TextW(a, gfx.Large) + 5
+	arrow(ax)
+	c.Text(ax+25, y, s.ToIdent, gfx.Green, gfx.Large)
+}
+
+// splitUnit splits a formatted value into number and a two-letter stacked
+// unit, as the trainer draws "16.5ⁿₘ", "233°ₘ", "0.0ᵏₜ", "-500ᶠᵖₘ".
+func splitUnit(v string) (num, top, bottom string) {
+	for _, u := range []struct{ suffix, top, bottom string }{
+		{"nm", "n", "m"}, {"°", "°", "M"}, {"kt", "k", "t"}, {"fpm", "fp", "m"}, {"gh", "g", "h"},
+	} {
+		if len(v) > len(u.suffix) && v[len(v)-len(u.suffix):] == u.suffix {
+			return v[:len(v)-len(u.suffix)], u.top, u.bottom
+		}
+	}
+	if v == "____" {
+		return "___", "", ""
+	}
+	return v, "", ""
 }
 
 // drawCDI draws the graphic CDI as seen on the trainer: a cyan box with two

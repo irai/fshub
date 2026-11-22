@@ -5,104 +5,124 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GNS Navigator</title>
 <style>
-  :root { --bezel:#2a2c30; --edge:#3a3d42; --key:#41454b; --keytxt:#e6e6e6; --bg:#15161a; }
+  :root { --bg:#141518; --txt:#c9ccd1; }
   * { box-sizing: border-box; }
-  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
-         background:var(--bg); font:13px/1.2 system-ui, sans-serif; color:var(--keytxt); }
-  .unit { background:var(--bezel); border:1px solid var(--edge); border-radius:14px; padding:14px;
-          display:grid; grid-template-columns:120px auto 120px; grid-template-rows:auto auto; gap:12px; }
-  .col { display:flex; flex-direction:column; gap:8px; justify-content:space-between; }
-  .screen { background:#000; border:3px solid #111; border-radius:4px; line-height:0; }
-  .screen img { width:640px; height:468px; image-rendering:pixelated; display:block; }
-  @media (max-width:960px) { .screen img { width:min(640px, calc(100vw - 340px)); height:auto; } }
-  .bottom { grid-column:2; display:flex; gap:8px; justify-content:space-between; }
-  button { background:var(--key); color:var(--keytxt); border:1px solid #555; border-radius:6px;
-           padding:8px 6px; font:600 12px system-ui, sans-serif; cursor:pointer; min-width:52px; user-select:none; }
-  button:active { background:#5a5f66; }
-  .knob { border:1px solid #555; border-radius:50%; width:112px; height:112px; display:grid;
-          grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr 1fr; place-items:center; padding:6px; }
-  .knob button { min-width:40px; padding:4px; border-radius:14px; }
-  .knob .lbl { grid-column:1 / 3; font-size:10px; color:#aaa; text-align:center; }
-  .hint { position:fixed; bottom:8px; left:0; right:0; text-align:center; color:#888; font-size:11px; }
-  .row { display:flex; gap:6px; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt);
+               font:12px/1.3 system-ui, sans-serif; overflow:hidden; }
+  #stage { position:absolute; left:50%; top:50%; transform-origin:0 0; }
+  #stage img.part { position:absolute; user-select:none; -webkit-user-drag:none; pointer-events:none; }
+  #stage .hot { position:absolute; cursor:pointer; border-radius:8px; }
+  #stage .hot:hover { box-shadow:0 0 0 2px rgba(120,200,255,.35) inset; }
+  #stage .hot.down { background:rgba(255,255,255,.12); }
+  #stage .key.down + img, #stage img.part.pressed { filter:brightness(.8); transform:translateY(1px); }
+  #scr { position:absolute; image-rendering:pixelated; image-rendering:crisp-edges; }
+  #demo { position:fixed; right:12px; bottom:10px; display:flex; gap:6px; align-items:center; }
+  #demo button { background:#2b2e33; color:var(--txt); border:1px solid #444; border-radius:6px; padding:5px 10px; cursor:pointer; }
+  #hint { position:fixed; left:12px; bottom:12px; right:180px; color:#80848b; font-size:11px; }
 </style>
 </head>
 <body>
-<div class="unit">
-  <div class="col">
-    <button data-k="COMFLIP" title="COM flip-flop (hold: 121.500)">COM ⇅</button>
-    <button data-k="VLOCFLIP" title="VLOC flip-flop">VLOC ⇅</button>
-    <div style="flex:1"></div>
-    <div class="knob" data-side="Left">
-      <button data-knob="LeftOuter" data-n="-1">◀ MHz</button>
-      <button data-knob="LeftOuter" data-n="1">MHz ▶</button>
-      <button data-knob="LeftInner" data-n="-1">◀ kHz</button>
-      <button data-knob="LeftInner" data-n="1">kHz ▶</button>
-      <div class="lbl"><button data-k="LEFTPUSH" title="push: COM / VLOC">PUSH C/V</button></div>
-    </div>
-  </div>
-  <div class="screen"><img id="scr" src="screen.png" alt="Navigator screen"></div>
-  <div class="col">
-    <div class="row"><button data-k="RNGUP" title="zoom out">RNG ▲</button><button data-k="RNGDOWN" title="zoom in">RNG ▼</button></div>
-    <button data-k="DIRECT" title="Direct-To">D →</button>
-    <button data-k="MENU">MENU</button>
-    <button data-k="CLR" title="hold: Default NAV page">CLR</button>
-    <button data-k="ENT">ENT</button>
-    <div style="flex:1"></div>
-    <div class="knob" data-side="Right">
-      <button data-knob="RightOuter" data-n="-1">◀ GRP</button>
-      <button data-knob="RightOuter" data-n="1">GRP ▶</button>
-      <button data-knob="RightInner" data-n="-1">◀ PG</button>
-      <button data-knob="RightInner" data-n="1">PG ▶</button>
-      <div class="lbl"><button data-k="RIGHTPUSH" title="push: cursor">PUSH CRSR</button></div>
-    </div>
-  </div>
-  <div class="bottom">
-    <button data-k="CDI">CDI</button><button data-k="OBS">OBS</button><button data-k="MSG">MSG</button>
-    <button data-k="FPL">FPL</button><button data-k="VNAV">VNAV</button><button data-k="PROC">PROC</button>
-    <span style="flex:1"></span>
-    <button data-steer="-15" title="demo aircraft: turn left">◀ HDG</button>
-    <button data-steer="15" title="demo aircraft: turn right">HDG ▶</button>
-  </div>
-</div>
-<div class="hint">Hold a key for 1 s for its long-press action · mouse wheel over a knob turns it (Shift = inner) · keyboard: arrows = right knob, Enter = ENT, Esc = CLR, d = Direct-To, f = FPL, m = MENU, c = cursor</div>
+<div id="stage"></div>
+<div id="demo"><span>demo aircraft</span><button data-steer="-15" title="turn left 15°">◀ HDG</button><button data-steer="15" title="turn right 15°">HDG ▶</button></div>
+<div id="hint">Click the arrows on a knob to turn it, its centre to push · hold a key 1 s for its long-press action · wheel over a knob turns it (Shift = small knob) · keys: arrows = right knobs, Enter = ENT, Esc = CLR, d = Direct-To, f = FPL, m = MENU, c = cursor, o = OBS</div>
 <script>
 const post = (path) => fetch(path, {method: 'POST'}).then(refresh);
-const scr = document.getElementById('scr');
-let busy = false;
+const stage = document.getElementById('stage');
+let scr, busy = false;
+
 function refresh() {
-  if (busy) return;
+  if (busy || !scr) return;
   busy = true;
   const img = new Image();
   img.onload = () => { scr.src = img.src; busy = false; };
   img.onerror = () => { busy = false; };
   img.src = 'screen.png?t=' + Date.now();
 }
-setInterval(refresh, 250);
 
-document.querySelectorAll('[data-k]').forEach(b => {
-  let timer = null, held = false;
-  b.addEventListener('pointerdown', () => {
-    held = false;
-    timer = setTimeout(() => { held = true; post('key?hold=1&k=' + b.dataset.k); }, 1000);
-  });
-  const up = () => {
-    if (timer) clearTimeout(timer);
-    if (timer && !held) post('key?k=' + b.dataset.k);
-    timer = null;
-  };
-  b.addEventListener('pointerup', up);
-  b.addEventListener('pointerleave', () => { if (timer) clearTimeout(timer); timer = null; });
+// layout.json uses lowercase control fields; accept either spelling
+function norm(c) {
+  if (c.X !== undefined) return c;
+  return {ID: c.id, Img: c.img, X: c.x, Y: c.y, W: c.w, H: c.h, Key: c.key, Knob: c.knob, N: c.n, Wheel: c.wheel, Title: c.title};
+}
+
+function fit(L) {
+  const k = Math.min((innerWidth - 16) / L.W, (innerHeight - 40) / L.H, 1.6);
+  stage.style.width = L.W + 'px';
+  stage.style.height = L.H + 'px';
+  stage.style.transform = `scale(${k}) translate(-50%, -50%)`;
+}
+
+function part(src, c) {
+  c = norm(c);
+  const img = document.createElement('img');
+  img.className = 'part';
+  img.src = 'static/' + src;
+  Object.assign(img.style, {left: c.X + 'px', top: c.Y + 'px', width: c.W + 'px', height: c.H + 'px'});
+  stage.appendChild(img);
+  return img;
+}
+
+function hotspot(c, img) {
+  c = norm(c);
+  const d = document.createElement('div');
+  d.className = 'hot';
+  d.title = c.Title || '';
+  Object.assign(d.style, {left: c.X + 'px', top: c.Y + 'px', width: c.W + 'px', height: c.H + 'px'});
+  if (c.Key) {
+    let timer = null, held = false;
+    d.addEventListener('pointerdown', e => {
+      e.preventDefault(); held = false; d.classList.add('down'); if (img) img.classList.add('pressed');
+      timer = setTimeout(() => { held = true; post('key?hold=1&k=' + c.Key); }, 1000);
+    });
+    const end = (fire) => {
+      d.classList.remove('down'); if (img) img.classList.remove('pressed');
+      if (timer) clearTimeout(timer);
+      if (fire && timer && !held) post('key?k=' + c.Key);
+      timer = null;
+    };
+    d.addEventListener('pointerup', () => end(true));
+    d.addEventListener('pointerleave', () => end(false));
+  } else if (c.Knob) {
+    d.addEventListener('pointerdown', e => { e.preventDefault(); d.classList.add('down'); post('knob?k=' + c.Knob + '&n=' + c.N); });
+    d.addEventListener('pointerup', () => d.classList.remove('down'));
+    d.addEventListener('pointerleave', () => d.classList.remove('down'));
+  }
+  stage.appendChild(d);
+}
+
+fetch('static/layout.json').then(r => r.json()).then(L => {
+  const bz = part('bezel.svg', {X: 0, Y: 0, W: L.W, H: L.H});
+  bz.style.zIndex = 0;
+  scr = document.createElement('img');
+  scr.id = 'scr'; scr.alt = 'Navigator screen'; scr.src = 'screen.png';
+  const [sx, sy, sw, sh] = L.Screen;
+  Object.assign(scr.style, {left: sx + 'px', top: sy + 'px', width: sw + 'px', height: sh + 'px'});
+  stage.appendChild(scr);
+  for (const raw of L.Controls) {
+    const c = norm(raw);
+    const img = c.Img ? part(c.Img, c) : null;
+    if (c.Wheel) {
+      // wheel over the knob image: outer ring, Shift = inner knob
+      const w = document.createElement('div');
+      w.className = 'wheel';
+      Object.assign(w.style, {position: 'absolute', left: c.X + 'px', top: c.Y + 'px', width: c.W + 'px', height: c.H + 'px', borderRadius: '50%'});
+      w.title = c.Title || '';
+      w.addEventListener('wheel', e => {
+        e.preventDefault();
+        post('knob?k=' + c.Wheel + (e.shiftKey ? 'Inner' : 'Outer') + '&n=' + (e.deltaY > 0 ? 1 : -1));
+      }, {passive: false});
+      stage.appendChild(w);
+    }
+    if (c.Key || c.Knob) hotspot(c, img);
+  }
+  fit(L);
+  addEventListener('resize', () => fit(L));
+  setInterval(refresh, 250);
 });
-document.querySelectorAll('[data-knob]').forEach(b =>
-  b.addEventListener('click', () => post('knob?k=' + b.dataset.knob + '&n=' + b.dataset.n)));
+
 document.querySelectorAll('[data-steer]').forEach(b =>
   b.addEventListener('click', () => post('steer?d=' + b.dataset.steer)));
-document.querySelectorAll('.knob').forEach(k => k.addEventListener('wheel', e => {
-  e.preventDefault();
-  const which = k.dataset.side + (e.shiftKey ? 'Inner' : 'Outer');
-  post('knob?k=' + which + '&n=' + (e.deltaY > 0 ? 1 : -1));
-}, {passive: false}));
+
 document.addEventListener('keydown', e => {
   const map = {ArrowRight: 'knob?k=RightInner&n=1', ArrowLeft: 'knob?k=RightInner&n=-1',
                ArrowDown: 'knob?k=RightOuter&n=1', ArrowUp: 'knob?k=RightOuter&n=-1',
