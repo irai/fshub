@@ -23,7 +23,7 @@ func fly(e *Engine, s State, gs float64, n int, each func(Solution)) State {
 		if sol.Active {
 			// simple intercept: steer DTK plus 3x xtk correction, max 30 deg
 			corr := math.Max(-30, math.Min(30, -sol.XTKNM*30))
-			trk = geo.Norm360(sol.DTKMag + s.MagVar + corr)
+			trk = geo.Norm360(sol.SteerMag + s.MagVar + corr)
 		}
 		// turn at max standard rate toward trk
 		d := geo.Norm180(trk - s.TrackTrue)

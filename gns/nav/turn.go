@@ -1,0 +1,222 @@
+package nav
+
+import (
+	"fmt"
+	"math"
+
+	"github.com/irai/fshub/gns/geo"
+	"github.com/irai/fshub/gns/navdb"
+)
+
+// Turn anticipation, as described in the 500W pilot guide (FAQ: "When does
+// turn anticipation begin, and what bank angle is expected?") and measured on
+// the trainer (gns/checks/2026-11-22-sequencing.md):
+//
+//   - leg transitions are smoothed with an arc flown at a nominal 15° bank,
+//     increased up to 30° when the legs are too short for it;
+//   - "Left/Right to ###° in xx sec" appears 10 s before the turn point;
+//   - "Left/Right to ###° now" appears at the turn point, where the desired
+//     track switches to the next leg;
+//   - the active waypoint sequences at the midpoint of the turn (the bisector),
+//     where the TO/FROM flag flips momentarily.
+const (
+	nominalBankDeg = 15.0
+	maxBankDeg     = 30.0
+	alertSecs      = 10.0
+	nowAlertSecs   = 6.0 // trainer showed "now" for about 6 s at 317 kt
+	maxTurnDeg     = 135.0
+	gravity        = 9.80665
+)
+
+// turnRadiusNM is the radius of a coordinated turn at bank b degrees.
+func turnRadiusNM(gsKt, bankDeg float64) float64 {
+	v := gsKt * 1852 / 3600 // m/s
+	return v * v / (gravity * math.Tan(bankDeg*math.Pi/180)) / 1852
+}
+
+// turnGeom is the fly-by arc joining two legs at a waypoint, in a local flat
+// frame centred on the waypoint (x east, y north, NM).
+type turnGeom struct {
+	wp        *navdb.Waypoint
+	inTrue    float64 // inbound course at the waypoint
+	outTrue   float64 // outbound course
+	change    float64 // signed course change, negative = left
+	r, lead   float64 // radius and anticipation distance
+	cx, cy    float64 // arc centre
+	uin, uout [2]float64
+}
+
+func (t *turnGeom) left() bool { return t.change < 0 }
+
+// local converts p to the flat frame centred on the waypoint.
+func (t *turnGeom) local(p geo.LatLon) (float64, float64) {
+	d := geo.Distance(t.wp.Pos, p)
+	b := geo.Bearing(t.wp.Pos, p) * math.Pi / 180
+	return d * math.Sin(b), d * math.Cos(b)
+}
+
+// newTurn builds the arc at wp between the leg from prev and the leg to next.
+// It returns nil when there is no meaningful turn.
+func newTurn(prev geo.LatLon, wp *navdb.Waypoint, next *navdb.Waypoint, gsKt float64) *turnGeom {
+	inLen := geo.Distance(prev, wp.Pos)
+	outLen := geo.Distance(wp.Pos, next.Pos)
+	if inLen < 0.05 || outLen < 0.05 || gsKt < 30 {
+		return nil
+	}
+	t := &turnGeom{wp: wp}
+	t.inTrue = geo.Norm360(geo.Bearing(wp.Pos, prev) + 180)
+	t.outTrue = geo.Bearing(wp.Pos, next.Pos)
+	t.change = geo.Norm180(t.outTrue - t.inTrue)
+	a := math.Min(math.Abs(t.change), maxTurnDeg)
+	if a < 1 {
+		return nil
+	}
+	half := math.Tan(a * math.Pi / 360)
+	t.r = turnRadiusNM(gsKt, nominalBankDeg)
+	// Not enough room on either leg: tighten the turn, up to maxBankDeg.
+	if avail := math.Min(inLen, outLen); t.r*half > avail {
+		t.r = math.Max(avail/half, turnRadiusNM(gsKt, maxBankDeg))
+	}
+	t.lead = t.r * half
+
+	si, ci := math.Sincos(t.inTrue * math.Pi / 180)
+	so, co := math.Sincos(t.outTrue * math.Pi / 180)
+	t.uin = [2]float64{si, ci}
+	t.uout = [2]float64{so, co}
+	// turn start point, then step sideways by r toward the inside of the turn
+	sx, sy := -t.lead*si, -t.lead*ci
+	nx, ny := ci, -si // right normal of the inbound course
+	if t.left() {
+		nx, ny = -ci, si
+	}
+	t.cx, t.cy = sx+t.r*nx, sy+t.r*ny
+	return t
+}
+
+// remaining is the distance to go to the waypoint along the inbound course.
+func (t *turnGeom) remaining(p geo.LatLon) float64 {
+	x, y := t.local(p)
+	return -(x*t.uin[0] + y*t.uin[1])
+}
+
+// pastBisector reports whether p has crossed the turn's bisector.
+func (t *turnGeom) pastBisector(p geo.LatLon) bool {
+	x, y := t.local(p)
+	return x*(t.uin[0]+t.uout[0])+y*(t.uin[1]+t.uout[1]) >= 0
+}
+
+// outboundDist is how far p is along the outbound course from the waypoint.
+func (t *turnGeom) outboundDist(p geo.LatLon) float64 {
+	x, y := t.local(p)
+	return x*t.uout[0] + y*t.uout[1]
+}
+
+// onArc returns the cross-track error from the arc (positive = right of the
+// path) and the arc's tangent course at the closest point (degrees true).
+func (t *turnGeom) onArc(p geo.LatLon) (xtk, tangent float64) {
+	x, y := t.local(p)
+	dx, dy := x-t.cx, y-t.cy
+	d := math.Hypot(dx, dy)
+	phi := math.Atan2(dx, dy) * 180 / math.Pi // bearing from centre to p
+	if t.left() {
+		return d - t.r, geo.Norm360(phi - 90)
+	}
+	return t.r - d, geo.Norm360(phi + 90)
+}
+
+// turnAdvisory formats the lower-right turn cue.
+func turnAdvisory(change, nextMag float64, secs float64) string {
+	if math.Abs(change) < 5 {
+		if secs <= 0 {
+			return fmt.Sprintf("Next DTK %03.0f°", nextMag)
+		}
+		return fmt.Sprintf("Next DTK %03.0f° in %d sec", nextMag, int(math.Ceil(secs)))
+	}
+	dir := "Right"
+	if change < 0 {
+		dir = "Left"
+	}
+	if secs <= 0 {
+		return fmt.Sprintf("%s to %03.0f° now", dir, nextMag)
+	}
+	return fmt.Sprintf("%s to %03.0f° in %d sec", dir, nextMag, int(math.Ceil(secs)))
+}
+
+// applyTurn adds turn anticipation to a straight-leg solution and performs
+// waypoint sequencing. from/to are the active leg; legLen its length.
+func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Waypoint, legLen float64) {
+	auto := !e.obs && !e.susp
+
+	// 1. Still finishing the turn onto this leg (sequenced at the bisector,
+	//    not yet rolled out): keep arc guidance.
+	if auto && e.direct == nil && e.planNav && e.activeIdx >= 2 {
+		prev := e.plan.Waypoints[e.activeIdx-2].Pos
+		if t := newTurn(prev, e.plan.Waypoints[e.activeIdx-1], to, s.GSKt); t != nil &&
+			t.outboundDist(s.Pos) < t.lead && t.pastBisector(s.Pos) {
+			sol.XTKNM, sol.steerTrue = t.onArc(s.Pos)
+			if e.turnLeg == e.activeIdx-1 && !e.turnStart.IsZero() && s.Time.Sub(e.turnStart).Seconds() < nowAlertSecs {
+				sol.Alert = turnAdvisory(t.change, toMag(t.outTrue, s.MagVar), 0)
+			}
+		}
+	}
+
+	hasNext := e.planNav && e.plan != nil && e.activeIdx+1 < len(e.plan.Waypoints)
+	var t *turnGeom
+	if hasNext {
+		t = newTurn(from, to, e.plan.Waypoints[e.activeIdx+1], s.GSKt)
+	}
+	remaining := legLen - geo.AlongTrack(from, to.Pos, s.Pos)
+	if t != nil {
+		remaining = t.remaining(s.Pos)
+	}
+
+	// Arrival at the last waypoint: alert 10 s out, no sequencing.
+	if !hasNext {
+		if s.GSKt > 30 && sol.ToFrom == "TO" && !e.obs {
+			if secs := remaining / s.GSKt * 3600; secs > 0 && secs <= alertSecs {
+				sol.Alert = "Arriving at waypoint"
+			}
+		}
+		if sol.ToFrom == "FROM" {
+			e.passedEnd = true
+		}
+		return
+	}
+	if !auto {
+		return
+	}
+	if t == nil {
+		// no turn (straight on, or too slow): sequence on passing the waypoint
+		if remaining <= 0 {
+			e.advance()
+		}
+		return
+	}
+
+	nextMag := toMag(t.outTrue, s.MagVar)
+	switch {
+	case remaining > t.lead:
+		if secs := (remaining - t.lead) / s.GSKt * 3600; secs <= alertSecs {
+			sol.Alert = turnAdvisory(t.change, nextMag, secs)
+		}
+	default:
+		// In the turn: guidance follows the arc, DTK shows the next leg.
+		if e.turnLeg != e.activeIdx || e.turnStart.IsZero() {
+			e.turnStart, e.turnLeg = s.Time, e.activeIdx
+		}
+		sol.XTKNM, sol.steerTrue = t.onArc(s.Pos)
+		sol.DTKMag = nextMag
+		if s.Time.Sub(e.turnStart).Seconds() < nowAlertSecs {
+			sol.Alert = turnAdvisory(t.change, nextMag, 0)
+		}
+		if t.pastBisector(s.Pos) {
+			e.advance()
+		}
+	}
+}
+
+func (e *Engine) advance() {
+	e.direct = nil
+	e.activeIdx++
+	e.passedEnd = false
+}

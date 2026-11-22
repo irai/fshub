@@ -150,6 +150,12 @@ type Solution struct {
 	OBSAnnun   string // "OBS", "SUSP" or ""
 	OBSCourse  float64
 	Alert      string // waypoint alert / turn advisory for the lower-right field
+
+	// SteerMag is the course along the desired path at the aircraft's
+	// position: DTK on straight legs, the arc tangent during a fly-by turn.
+	// An autopilot in NAV/GPSS mode steers this plus a cross-track correction.
+	SteerMag  float64
+	steerTrue float64
 }
 
 // Engine is the navigation state machine. Not safe for concurrent use.
@@ -163,10 +169,12 @@ type Engine struct {
 	direct       *navdb.Waypoint // direct-to target, nil if none
 	directOrigin geo.LatLon
 
-	obs       bool    // OBS mode (course selected by pilot)
-	obsCourse float64 // magnetic
-	susp      bool    // automatic sequencing suspended
-	passedEnd bool    // passed last waypoint -> FROM
+	obs       bool      // OBS mode (course selected by pilot)
+	obsCourse float64   // magnetic
+	susp      bool      // automatic sequencing suspended
+	passedEnd bool      // passed last waypoint -> FROM
+	turnStart time.Time // when the turn onto the leg after turnLeg began
+	turnLeg   int
 
 	last State
 	sol  Solution
@@ -484,6 +492,11 @@ func (e *Engine) Update(s State) Solution {
 		}
 	}
 
+	// Turn anticipation and sequencing (may replace XTK/DTK with arc guidance).
+	sol.steerTrue = dtkTrue
+	e.applyTurn(s, &sol, from, to, legLen)
+	sol.SteerMag = toMag(sol.steerTrue, s.MagVar)
+
 	// Flight phase / CDI scaling.
 	sol.Mode = e.phase(s)
 	full := 2.0
@@ -495,8 +508,6 @@ func (e *Engine) Update(s State) Solution {
 	}
 	sol.CDIScaleNM = full
 	sol.CDI = math.Max(-1, math.Min(1, -sol.XTKNM/full))
-
-	e.sequence(s, &sol, from, to, legLen)
 	return sol
 }
 
@@ -507,7 +518,10 @@ func (e *Engine) phase(s State) Mode {
 		if dst.Kind == navdb.Airport && geo.Distance(s.Pos, dst.Pos) <= 31 {
 			return ModeTERM
 		}
-		if dep.Kind == navdb.Airport && geo.Distance(s.Pos, dep.Pos) <= 30 && e.activeIdx <= 1 && e.direct == nil {
+		// Within 30 NM of the departure airport stays TERM on any leg: the
+		// trainer kept TERM after sequencing YSCN (still 16 NM from YSBK)
+		// although YWOL was then 32 NM away.
+		if dep.Kind == navdb.Airport && geo.Distance(s.Pos, dep.Pos) <= 30 {
 			return ModeTERM
 		}
 	}
@@ -515,69 +529,4 @@ func (e *Engine) phase(s State) Mode {
 		return ModeTERM
 	}
 	return ModeENR
-}
-
-// turnAnticipation returns the distance before the waypoint at which a
-// standard-rate turn onto the next course should begin.
-func turnAnticipation(gsKt, courseChange float64) float64 {
-	r := gsKt / (60 * math.Pi) // standard rate radius, NM
-	a := math.Abs(courseChange)
-	if a > 120 {
-		a = 120
-	}
-	return r * math.Tan(a*math.Pi/360)
-}
-
-func (e *Engine) sequence(s State, sol *Solution, from geo.LatLon, to *navdb.Waypoint, legLen float64) {
-	hasNext := e.planNav && e.plan != nil && e.activeIdx+1 < len(e.plan.Waypoints)
-	var nextDTKTrue float64
-	lead := 0.0
-	if hasNext {
-		next := e.plan.Waypoints[e.activeIdx+1]
-		nextDTKTrue = geo.Bearing(to.Pos, next.Pos)
-		inbound := geo.Norm360(geo.Bearing(to.Pos, from) + 180)
-		lead = turnAnticipation(s.GSKt, geo.Norm180(nextDTKTrue-inbound))
-	}
-
-	remaining := legLen - geo.AlongTrack(from, to.Pos, s.Pos)
-	if e.obs {
-		remaining = sol.DISNM
-		if sol.ToFrom == "FROM" {
-			remaining = -sol.DISNM
-		}
-	}
-
-	// Alerts: about 10 s before the turn (or arrival), as in the guide.
-	if s.GSKt > 30 && sol.ToFrom == "TO" {
-		secs := (remaining - lead) / s.GSKt * 3600
-		if hasNext && !e.obs && !e.susp && secs <= 10 && secs > 0 {
-			n := toMag(nextDTKTrue, s.MagVar)
-			dir := "Right"
-			if geo.Norm180(nextDTKTrue-geo.Bearing(s.Pos, to.Pos)) < 0 {
-				dir = "Left"
-			}
-			if math.Abs(geo.Norm180(nextDTKTrue-geo.Bearing(s.Pos, to.Pos))) < 5 {
-				sol.Alert = fmt.Sprintf("Next DTK %03.0f°", n)
-			} else {
-				sol.Alert = fmt.Sprintf("%s to %03.0f° in %.0fs", dir, n, secs)
-			}
-		} else if !hasNext && secs <= 10 && secs > 0 {
-			sol.Alert = "Arriving at waypoint"
-		}
-	}
-
-	if e.obs || e.susp || !hasNext {
-		if !hasNext && sol.ToFrom == "FROM" {
-			e.passedEnd = true
-		}
-		return
-	}
-	if remaining <= lead && remaining < legLen {
-		// sequence to next leg
-		if e.direct != nil {
-			e.direct = nil
-		}
-		e.activeIdx++
-		e.passedEnd = false
-	}
 }

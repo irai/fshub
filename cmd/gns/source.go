@@ -218,7 +218,7 @@ func (d *demoSource) State() (nav.State, bool) {
 		sol := d.u.Solution()
 		if sol.Active && sol.ToFrom == "TO" {
 			corr := math.Max(-30, math.Min(30, -sol.XTKNM*30))
-			want := geo.Norm360(sol.DTKMag + d.magVar + corr)
+			want := geo.Norm360(sol.SteerMag + d.magVar + corr)
 			delta := geo.Norm180(want - d.trk)
 			max := 3 * dt // standard rate
 			d.trk = geo.Norm360(d.trk + math.Max(-max, math.Min(max, delta)))
