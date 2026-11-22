@@ -5,6 +5,7 @@
 //	go run ./cmd/gns -sim msfs            # follow MSFS (or xplane / auto)
 //	go run ./cmd/gns -data D:\ourairports -cifp D:\FAACIFP18  # + US procedures
 //	go run ./cmd/gns -terrain D:\srtm     # SRTM .hgt tiles for the TERRAIN page
+//	go run ./cmd/gns -airspace au.txt     # OpenAir airspace file
 //
 // Then open http://localhost:8530.
 package main
@@ -17,6 +18,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/terrain"
 	"github.com/irai/fshub/gns/unit"
@@ -29,6 +31,7 @@ func main() {
 	plansPath := flag.String("plans", "", "file for stored flight plans (default: <user config dir>/fshub/gns-flightplans.json)")
 	cifpPath := flag.String("cifp", "", "FAA CIFP file (FAACIFP18, ARINC 424) for approaches, SIDs and STARs; US only")
 	terrainDir := flag.String("terrain", "", "folder with SRTM .hgt terrain tiles (N34E150.hgt ...) for the TERRAIN page and ESA/MSA; empty shows Ter N/A")
+	airspacePath := flag.String("airspace", "", "OpenAir airspace file (user-supplied); empty shows no airspace")
 	flag.Parse()
 
 	db := navdb.Demo()
@@ -66,6 +69,22 @@ func main() {
 		}
 		u.SetTerrain(tdb)
 		slog.Info("gns: terrain tiles found", "tiles", tdb.Tiles())
+	}
+	if *airspacePath != "" {
+		as, err := airspace.LoadFile(*airspacePath)
+		if err != nil {
+			slog.Error("gns: loading airspace", "path", *airspacePath, "error", err)
+			os.Exit(1)
+		}
+		for i, w := range as.Warnings {
+			if i == 20 {
+				slog.Warn("gns: airspace: more warnings not shown", "total", len(as.Warnings))
+				break
+			}
+			slog.Warn("gns: airspace", "warning", w)
+		}
+		slog.Info("gns: airspace loaded", "airspaces", as.Len())
+		u.SetAirspace(as)
 	}
 	if *plansPath == "" {
 		if dir, err := os.UserConfigDir(); err == nil {

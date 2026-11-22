@@ -6,6 +6,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/nav"
@@ -37,6 +38,9 @@ type setupSettings struct {
 	offsetMin  int // local time offset in minutes
 	minRwyFt   int
 	hardOnly   bool
+
+	airAlarm    [airspace.AlarmGroups]bool // airspace alert messages per type (default Off)
+	airBufferFt float64                    // altitude buffer (default 200 ft)
 }
 
 // updateTrip accumulates the Utility page statistics; called from Update.
@@ -389,7 +393,7 @@ func (p *auxPlanningPage) drawDalt(u *Unit, c *gfx.Canvas, x, y int, sel func(in
 		{"INDICATED ALT", fmt.Sprintf("%.0fft", p.dIndAlt)},
 		{"BARO", fmt.Sprintf("%.2fin", p.dBaro)},
 		{"CAS", fmt.Sprintf("%.0fkt", p.dCAS)},
-		{"TAT", fmt.Sprintf("%.0f°C", p.dTAT)},
+		{"TAT", fmt.Sprintf("%.0fÂ°C", p.dTAT)},
 		{"HDG", fmtDeg(p.dHDG)},
 	}
 	for i, l := range in {
@@ -410,7 +414,7 @@ func (p *auxPlanningPage) drawDalt(u *Unit, c *gfx.Canvas, x, y int, sel func(in
 		dir, spd := windFrom(tas, p.dHDG, u.sol.GSKt, u.sol.TRKMag)
 		c.Text(x+120, y, fmt.Sprintf("%s %.0fkt", fmtDeg(dir), spd), gfx.Green, 1)
 	} else {
-		c.Text(x+120, y, "___° __kt", gfx.Green, 1)
+		c.Text(x+120, y, "___Â° __kt", gfx.Green, 1)
 	}
 }
 
@@ -460,6 +464,19 @@ func (p *auxUtilityPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 
 type setupPage struct{ f int }
 
+// Setup 1 fields: CDI scale, arrival alarm on/off and distance, the airspace
+// alarm per type, the airspace altitude buffer, time format and offset.
+const (
+	setupFieldCDI = iota
+	setupFieldArrOn
+	setupFieldArrNM
+	setupFieldAirAlarm  // first of airspace.AlarmGroups fields
+	setupFieldAirBuffer = setupFieldAirAlarm + int(airspace.AlarmGroups)
+	setupFieldTimeFmt   = setupFieldAirBuffer + 1
+	setupFieldOffset    = setupFieldTimeFmt + 1
+	setupFields         = setupFieldOffset + 1
+)
+
 func (p *setupPage) title() string { return "SETUP 1" }
 func (p *setupPage) cursorOn(u *Unit) bool {
 	p.f = 0
@@ -467,7 +484,7 @@ func (p *setupPage) cursorOn(u *Unit) bool {
 }
 func (p *setupPage) key(u *Unit, k Key) bool {
 	if k == KeyENT && u.cursor {
-		p.f = clamp(p.f+1, 0, 4)
+		p.f = clamp(p.f+1, 0, setupFields-1)
 		return true
 	}
 	return false
@@ -475,24 +492,36 @@ func (p *setupPage) key(u *Unit, k Key) bool {
 
 func (p *setupPage) turn(u *Unit, k Knob, n int) {
 	if k == RightOuter {
-		p.f = clamp(p.f+n, 0, 4)
+		p.f = clamp(p.f+n, 0, setupFields-1)
 		return
 	}
 	s := &u.setup
-	switch p.f {
-	case 0:
+	switch {
+	case p.f == setupFieldCDI:
 		u.Nav.CDIScale = nav.CDIScale(((int(u.Nav.CDIScale)+n)%4 + 4) % 4)
-	case 1:
+	case p.f == setupFieldArrOn:
 		s.arrivalOn = !s.arrivalOn
 		s.arrivalHit = ""
-	case 2:
+	case p.f == setupFieldArrNM:
 		s.arrivalNM = math.Max(0, math.Min(99.9, math.Round((s.arrivalNM+float64(n))*10)/10))
 		s.arrivalHit = ""
-	case 3:
+	case p.f >= setupFieldAirAlarm && p.f < setupFieldAirBuffer:
+		g := p.f - setupFieldAirAlarm
+		s.airAlarm[g] = !s.airAlarm[g]
+	case p.f == setupFieldAirBuffer:
+		s.airBufferFt = math.Max(0, math.Min(9900, s.airBufferFt+100*float64(n)))
+	case p.f == setupFieldTimeFmt:
 		s.localTime = !s.localTime
-	case 4:
+	case p.f == setupFieldOffset:
 		s.offsetMin = clamp(s.offsetMin+30*n, -14*60, 14*60)
 	}
+}
+
+func onOff(b bool) string {
+	if b {
+		return "On"
+	}
+	return "Off"
 }
 
 func (p *setupPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
@@ -504,19 +533,30 @@ func (p *setupPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.Text(x, y, "CDI / ALARMS", gfx.White, 1)
 	y += gfx.CharH + 2
 	c.Text(x, y, "SELECTED CDI", gfx.Cyan, 1)
-	field(c, x+120, y, u.Nav.CDIScale.String(), sel(0))
+	field(c, x+120, y, u.Nav.CDIScale.String(), sel(setupFieldCDI))
 	y += gfx.CharH + 1
 	c.Text(x, y, "SYSTEM CDI", gfx.Cyan, 1)
 	c.Text(x+120, y, fmt.Sprintf("%.2fnm", u.sol.CDIScaleNM), gfx.Green, 1)
 	y += gfx.CharH + 1
 	c.Text(x, y, "ARRIVAL ALARM", gfx.Cyan, 1)
-	on := "Off"
-	if u.setup.arrivalOn {
-		on = "On"
+	field(c, x+120, y, onOff(u.setup.arrivalOn), sel(setupFieldArrOn))
+	field(c, x+150, y, fmt.Sprintf("%.1fnm", u.setup.arrivalNM), sel(setupFieldArrNM))
+	y += gfx.CharH + 1
+	// airspace alarms, two per row, then the altitude buffer
+	for g := 0; g <= int(airspace.AlarmGroups); g++ {
+		cx := x + (g%2)*116
+		if g == int(airspace.AlarmGroups) {
+			c.Text(cx, y, "ALT BUFFER", gfx.Cyan, 1)
+			field(c, cx+82, y, fmtBuffer(u.setup.airBufferFt), sel(setupFieldAirBuffer))
+		} else {
+			c.Text(cx, y, airspace.AlarmGroupNames[g], gfx.Cyan, 1)
+			field(c, cx+82, y, onOff(u.setup.airAlarm[g]), sel(setupFieldAirAlarm+g))
+		}
+		if g%2 == 1 {
+			y += gfx.CharH + 1
+		}
 	}
-	field(c, x+120, y, on, sel(1))
-	field(c, x+150, y, fmt.Sprintf("%.1fnm", u.setup.arrivalNM), sel(2))
-	y += gfx.CharH + 6
+	y += 6
 	c.Text(x, y, "DATE / TIME", gfx.White, 1)
 	y += gfx.CharH + 2
 	format := "UTC"
@@ -524,7 +564,7 @@ func (p *setupPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		format = "Local 24hr"
 	}
 	c.Text(x, y, "TIME FORMAT", gfx.Cyan, 1)
-	field(c, x+120, y, format, sel(3))
+	field(c, x+120, y, format, sel(setupFieldTimeFmt))
 	y += gfx.CharH + 1
 	c.Text(x, y, "OFFSET", gfx.Cyan, 1)
 	off := u.setup.offsetMin
@@ -532,9 +572,11 @@ func (p *setupPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	if off < 0 {
 		sign, off = "-", -off
 	}
-	field(c, x+120, y, fmt.Sprintf("%s%02d:%02d", sign, off/60, off%60), sel(4))
+	field(c, x+120, y, fmt.Sprintf("%s%02d:%02d", sign, off/60, off%60), sel(setupFieldOffset))
 	y += gfx.CharH + 6
-	c.Text(x, y, fmt.Sprintf("Units: nm, kt, ft  DB %d wpts", u.DB.Len()), gfx.Cyan, 1)
+	if y+gfx.CharH <= r.Max.Y {
+		c.Text(x, y, fmt.Sprintf("Units: nm, kt, ft  DB %d wpts", u.DB.Len()), gfx.Cyan, 1)
+	}
 }
 
 // ---- AUX 4: Setup 2 ----
