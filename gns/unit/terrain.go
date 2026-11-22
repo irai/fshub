@@ -357,10 +357,7 @@ func (p *terrainPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 // drawAviation draws airports and navaids over the terrain.
 func (p *terrainPage) drawAviation(u *Unit, c *gfx.Canvas, v terrainView, rng float64) {
 	mv := mapView{acft: v.acft, pxPerNM: v.pxPerNM, rotation: u.state.TrackTrue, pos: u.state.Pos}
-	for _, w := range u.DB.InBox(u.state.Pos, rng*1.2) {
-		if w.Kind == navdb.Intersection && rng > 10 {
-			continue
-		}
+	for _, w := range u.mapWaypoints(u.state.Pos, rng) {
 		pt := mv.project(w.Pos)
 		if _, _, ok := v.inView(float64(pt.X-v.acft.X), float64(pt.Y-v.acft.Y)); !ok {
 			continue

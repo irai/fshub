@@ -137,6 +137,27 @@ Airspace comes from an OpenAir text file you supply with `-airspace <file>`
 AGL limits are compared as MSL (no terrain model) and flight levels as
 altitude at standard pressure. Unreadable lines are skipped and logged.
 
+### Australian data (what this repo is tested with)
+
+Kept outside the repo (nothing here is committed), e.g. under `C:\Users\User\gns-data`:
+
+- `ourairports\` — `airports.csv`, `navaids.csv`, `runways.csv`,
+  `airport-frequencies.csv` from https://davidmegginson.github.io/ourairports-data/
+  (public domain; worldwide, ~2,800 Australian airports incl. helipads).
+- `ourairports\earth_fix.dat` — copied from your own X-Plane 12 install
+  (`Resources\default data\earth_fix.dat`) for named waypoints (~11,000 YM/YB
+  fixes). It is Navigraph/Jeppesen-sourced data licensed with X-Plane: use it
+  locally, never commit or redistribute it.
+- `srtm\` — 3" SRTM tiles from viewfinderpanoramas.org (`dem3/SG56`, `SH56`,
+  `SI55`, `SI56`, `SJ55`, `SJ56` zips, unzipped: SE Queensland, NSW, ACT, Victoria).
+- Airspace: no free Australian OpenAir source was found (openAIP downloads now
+  need an account; Airservices Australia data is a paid subscription).
+- Procedures: none for Australia (CIFP is US only; Airservices publishes PDF charts).
+
+```
+go run ./cmd/gns -data C:\Users\User\gns-data\ourairports -terrain C:\Users\User\gns-data\srtm
+```
+
 ## Checks
 
 Behaviour checks against the trainer live in `gns/checks/`.

@@ -288,6 +288,44 @@ func declutterHides(lvl int, k navdb.Kind) bool {
 	return false
 }
 
+// mapMaxRangeNM is the largest map range at which a waypoint is drawn: the
+// trainer's Map Setup > Waypoint group defaults (large airports 150 NM,
+// medium 50, small 20, intersections 10, NDBs 10, VORs 150, user 150).
+// Heliports and seaplane bases count as small airports.
+func mapMaxRangeNM(w *navdb.Waypoint) float64 {
+	switch w.Kind {
+	case navdb.Airport:
+		switch w.SubType {
+		case "large_airport":
+			return 150
+		case "medium_airport":
+			return 50
+		}
+		return 20
+	case navdb.Intersection, navdb.NDB:
+		return 10
+	}
+	return 150 // VOR, user
+}
+
+// mapWaypoints returns the waypoints to draw on a map of the given range
+// around p, querying only the kinds that range can show.
+func (u *Unit) mapWaypoints(p geo.LatLon, rangeNM float64) []*navdb.Waypoint {
+	var out []*navdb.Waypoint
+	for _, k := range []navdb.Kind{navdb.Airport, navdb.VOR, navdb.NDB, navdb.Intersection, navdb.User} {
+		limit := map[navdb.Kind]float64{navdb.Airport: 150, navdb.VOR: 150, navdb.NDB: 10, navdb.Intersection: 10, navdb.User: 150}[k]
+		if rangeNM > limit {
+			continue
+		}
+		for _, n := range u.DB.Nearest(p, k, math.MaxInt32, rangeNM*1.2, func(w *navdb.Waypoint) bool {
+			return rangeNM <= mapMaxRangeNM(w)
+		}) {
+			out = append(out, n.W)
+		}
+	}
+	return out
+}
+
 // drawMap draws airspace boundaries, waypoints, the flight plan (with
 // fly-by turn arcs) and the aircraft. lvl is the declutter level.
 func (u *Unit) drawMap(c *gfx.Canvas, v mapView, labels bool, lvl int) {
@@ -297,19 +335,14 @@ func (u *Unit) drawMap(c *gfx.Canvas, v mapView, labels bool, lvl int) {
 	}
 	rangeNM := float64(v.r.Dy()) / v.pxPerNM
 	u.drawAirspace(c, v, rangeNM, lvl) // under the waypoints and route
-	if rangeNM <= 200 {
-		for _, w := range u.DB.InBox(v.pos, rangeNM*1.2) {
-			p := v.project(w.Pos)
-			if !p.In(v.r) || declutterHides(lvl, w.Kind) {
-				continue
-			}
-			if w.Kind == navdb.Intersection && rangeNM > 30 {
-				continue
-			}
-			drawSymbol(c, p, w)
-			if labels && (w.Kind != navdb.Intersection || rangeNM <= 15) {
-				c.Text(p.X+5, p.Y-6, w.Ident, gfx.White, 1)
-			}
+	for _, w := range u.mapWaypoints(v.pos, rangeNM) {
+		p := v.project(w.Pos)
+		if !p.In(v.r) || declutterHides(lvl, w.Kind) {
+			continue
+		}
+		drawSymbol(c, p, w)
+		if labels {
+			c.Text(p.X+5, p.Y-6, w.Ident, gfx.White, 1)
 		}
 	}
 	// fly-by turn arcs, dashed magenta (as on the trainer)
