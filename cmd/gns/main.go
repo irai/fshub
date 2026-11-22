@@ -2,7 +2,7 @@
 //
 //	go run ./cmd/gns                      # demo flight, built-in demo data
 //	go run ./cmd/gns -data D:\ourairports # real open data
-//	go run ./cmd/gns -sim msfs            # follow MSFS (or xplane / auto)
+//	go run ./cmd/gns -sim msfs            # follow MSFS (or xplane / auto); procedures from the sim
 //	go run ./cmd/gns -data D:\ourairports -cifp D:\FAACIFP18  # + US procedures
 //	go run ./cmd/gns -terrain D:\srtm     # SRTM .hgt tiles for the TERRAIN page
 //	go run ./cmd/gns -airspace au.txt     # OpenAir airspace file
@@ -34,6 +34,7 @@ func main() {
 	cifpPath := flag.String("cifp", "", "FAA CIFP file (FAACIFP18, ARINC 424) for approaches, SIDs and STARs; US only")
 	terrainDir := flag.String("terrain", "", "folder with SRTM .hgt terrain tiles (N34E150.hgt ...) for the TERRAIN page and ESA/MSA; empty shows Ter N/A")
 	airspacePath := flag.String("airspace", "", "OpenAir airspace file (user-supplied); empty shows no airspace")
+	flag.BoolVar(&simProcs, "simprocs", true, "with -sim msfs: approaches, SIDs and STARs from the simulator's navigation database (worldwide, current AIRAC); -cifp then only fills gaps")
 	flag.Parse()
 
 	db := navdb.Demo()

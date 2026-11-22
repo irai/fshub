@@ -113,6 +113,83 @@ func (m Message) ToRecvEventEx1() (e RecvEventEx1, data []byte) {
 	return e, m[40:]
 }
 
+// RecvFacilityData is one struct of a SimConnect_RequestFacilityData answer.
+// Data holds the fields of that struct, packed in definition order.
+// https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simconnect/api-reference/structures-and-enumerations/simconnect_recv_facility_data/
+type RecvFacilityData struct {
+	Header
+	UserRequestID   uint32
+	UniqueRequestID uint32 // id of this struct
+	ParentRequestID uint32 // UniqueRequestID of the parent struct
+	Type            FacilityDataType
+	IsListItem      bool
+	ItemIndex       uint32
+	ListSize        uint32
+	Data            []byte
+}
+
+// ToRecvFacilityData decodes a RECV_FACILITY_DATA message.
+func (m Message) ToRecvFacilityData() (RecvFacilityData, error) {
+	if len(m) < 40 {
+		return RecvFacilityData{}, ErrInvalidLen
+	}
+	return RecvFacilityData{
+		Header:          msgToHeader(m),
+		UserRequestID:   binary.LittleEndian.Uint32(m[12:16]),
+		UniqueRequestID: binary.LittleEndian.Uint32(m[16:20]),
+		ParentRequestID: binary.LittleEndian.Uint32(m[20:24]),
+		Type:            FacilityDataType(binary.LittleEndian.Uint32(m[24:28])),
+		IsListItem:      binary.LittleEndian.Uint32(m[28:32]) != 0,
+		ItemIndex:       binary.LittleEndian.Uint32(m[32:36]),
+		ListSize:        binary.LittleEndian.Uint32(m[36:40]),
+		Data:            m[40:],
+	}, nil
+}
+
+// ToRecvFacilityDataEnd returns the request id of a RECV_FACILITY_DATA_END message.
+func (m Message) ToRecvFacilityDataEnd() uint32 {
+	if len(m) < 16 {
+		return 0
+	}
+	return binary.LittleEndian.Uint32(m[12:16])
+}
+
+// FacilityDataType is SIMCONNECT_FACILITY_DATA_TYPE: the struct carried by a
+// RECV_FACILITY_DATA message.
+type FacilityDataType uint32
+
+const (
+	FACILITY_DATA_AIRPORT FacilityDataType = iota
+	FACILITY_DATA_RUNWAY
+	FACILITY_DATA_START
+	FACILITY_DATA_FREQUENCY
+	FACILITY_DATA_HELIPAD
+	FACILITY_DATA_APPROACH
+	FACILITY_DATA_APPROACH_TRANSITION
+	FACILITY_DATA_APPROACH_LEG
+	FACILITY_DATA_FINAL_APPROACH_LEG
+	FACILITY_DATA_MISSED_APPROACH_LEG
+	FACILITY_DATA_DEPARTURE
+	FACILITY_DATA_ARRIVAL
+	FACILITY_DATA_RUNWAY_TRANSITION
+	FACILITY_DATA_ENROUTE_TRANSITION
+	FACILITY_DATA_TAXI_POINT
+	FACILITY_DATA_TAXI_PARKING
+	FACILITY_DATA_TAXI_PATH
+	FACILITY_DATA_TAXI_NAME
+	FACILITY_DATA_JETWAY
+	FACILITY_DATA_VOR
+	FACILITY_DATA_NDB
+	FACILITY_DATA_WAYPOINT
+	FACILITY_DATA_ROUTE
+	FACILITY_DATA_PAVEMENT
+	FACILITY_DATA_APPROACH_LIGHTS
+	FACILITY_DATA_VASI
+	FACILITY_DATA_VDGS
+	FACILITY_DATA_HOLDING_PATTERN
+	FACILITY_DATA_TAXI_PARKING_AIRLINE
+)
+
 // RecvOpen is received by the client after a successful call to SimConnect_Open.
 // https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/Structures_And_Enumerations/SIMCONNECT_RECV_OPEN.htm
 type RecvOpen struct {

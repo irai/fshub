@@ -1,0 +1,122 @@
+package simnav
+
+import (
+	"math"
+	"testing"
+
+	"github.com/irai/fshub/gns/geo"
+	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/msfs"
+)
+
+// a fictional airport, as msfs.AirportFacility would return it
+func testAirport() *msfs.FacilityAirport {
+	wp := func(typ, fix string, lat, lon float64) msfs.FacilityLeg {
+		return msfs.FacilityLeg{Type: typ, FixIdent: fix, FixType: 'W', FixLat: lat, FixLon: lon}
+	}
+	iaf := wp("IF", "ALPHA", -32.8, 151.1)
+	iaf.IAF = true
+	ifx := wp("IF", "BRAVO", -32.9, 151.05)
+	faf := wp("TF", "CHAR", -32.95, 151.02)
+	faf.FAF, faf.AltDesc, faf.Alt1Ft = true, '+', 2000
+	mapt := msfs.FacilityLeg{Type: "TF", FixIdent: "RW16R", FixType: 'R', FixLat: -32.99, FixLon: 151.0, MAP: true, FlyOver: true, VertAngle: 357}
+	return &msfs.FacilityAirport{
+		Ident: "YXMP", Name: "TEST FIELD", Lat: -33.0, Lon: 151.0, MagVar: 347,
+		Runways: []msfs.FacilityRunway{{Lat: -33.0, Lon: 151.0, HeadingT: 160, LengthFt: 6076.12, Primary: "16R", Secondary: "34L"}},
+		Approaches: []*msfs.FacilityApproach{
+			{
+				Type: 10, Suffix: 'Y', Runway: "16R", HasLPV: true,
+				Transitions: []*msfs.FacilityTransition{{Name: "ALPHA", Legs: []msfs.FacilityLeg{iaf, wp("TF", "BRAVO", -32.9, 151.05)}}},
+				Final:       []msfs.FacilityLeg{ifx, faf, mapt},
+				Missed: []msfs.FacilityLeg{
+					{Type: "CA", Course: 160, AltDesc: '+', Alt1Ft: 1000},
+					{Type: "TF", FixIdent: "GHOST"}, // no position: dropped
+					wp("DF", "ECHO", -32.7, 151.0),
+				},
+			},
+			{Type: 2, Suffix: 'A'}, // VOR-A circling
+		},
+		Departures: []*msfs.FacilityProcedure{{
+			Name:    "XMP1",
+			Runways: []*msfs.FacilityTransition{{Name: "RW34L", Runway: "34L", Legs: []msfs.FacilityLeg{{Type: "VA", Course: 340, AltDesc: '+', Alt1Ft: 500}}}},
+			Common:  []msfs.FacilityLeg{wp("DF", "ECHO", -32.7, 151.0)},
+			Enroute: []*msfs.FacilityTransition{{Name: "DELTA", Legs: []msfs.FacilityLeg{wp("TF", "DELTA", -32.5, 151.0)}}},
+		}},
+	}
+}
+
+func TestConvert(t *testing.T) {
+	db := navdb.New()
+	echo := &navdb.Waypoint{Ident: "ECHO", Name: "ECHO NAMED", Kind: navdb.Intersection, Pos: geo.LatLon{Lat: -32.7001, Lon: 151.0}, MagVar: math.NaN()}
+	db.Add(echo)
+	ap := Convert(testAirport(), db)
+
+	if ap.Airport.Ident != "YXMP" || ap.Airport.Name != "TEST FIELD" || math.Abs(ap.MagVar-13) > 1e-9 {
+		t.Fatalf("airport %+v magvar %v", ap.Airport, ap.MagVar)
+	}
+	if len(ap.Approaches) != 2 || ap.Approaches[0].Name != "RNAV 16R Y" || ap.Approaches[1].Name != "VOR-A" {
+		t.Fatalf("approach names %q", []string{ap.Approaches[0].Name, ap.Approaches[1].Name})
+	}
+	p := ap.Approaches[0]
+	if !p.GPS() || !p.SBAS || p.Ident != "R16RY" || p.Airport != ap.Airport {
+		t.Fatalf("approach %+v", p)
+	}
+	if ap.Approaches[1].GPS() {
+		t.Fatal("VOR-A listed as GPS")
+	}
+	if got := p.TransitionNames(); len(got) != 2 || got[0] != navdb.VectorsOption || got[1] != "ALPHA" {
+		t.Fatalf("transitions %v", got)
+	}
+
+	legs := p.Legs("ALPHA", "")
+	var ids []string
+	for _, l := range legs {
+		ids = append(ids, l.Type+":"+l.FixIdent)
+	}
+	// BRAVO's IF is merged with the transition's TF to BRAVO; GHOST dropped
+	want := []string{"IF:ALPHA", "TF:BRAVO", "TF:CHAR", "TF:RW16R", "CA:", "DF:ECHO"}
+	if len(ids) != len(want) {
+		t.Fatalf("legs %v, want %v", ids, want)
+	}
+	for i := range want {
+		if ids[i] != want[i] {
+			t.Fatalf("legs %v, want %v", ids, want)
+		}
+	}
+	if !legs[0].IAF() || !legs[2].FAF() || !legs[3].MAP() || !legs[3].Flyover() {
+		t.Fatalf("fix roles %q %q %q", legs[0].Desc, legs[2].Desc, legs[3].Desc)
+	}
+	if legs[3].VertAngle != -3 {
+		t.Fatalf("vertical angle %v", legs[3].VertAngle)
+	}
+	if legs[3].Fix.SubType != "runway" {
+		t.Fatalf("runway fix %+v", legs[3].Fix)
+	}
+	if mi := navdb.MissedIndex(legs); mi != 4 || !legs[4].HasCourse || legs[4].Alt1 != 1000 {
+		t.Fatalf("missed index %d leg %+v", mi, legs[4])
+	}
+	if legs[5].Fix != echo {
+		t.Fatalf("ECHO not matched to the database waypoint: %+v", legs[5].Fix)
+	}
+
+	d := ap.Departures[0]
+	if got := d.RunwayNames(); len(got) != 1 || got[0] != "RW34L" {
+		t.Fatalf("departure runways %v", got)
+	}
+	dl := d.Legs("DELTA", "RW34L")
+	if len(dl) != 3 || dl[0].Type != "VA" || dl[1].FixIdent != "ECHO" || dl[2].FixIdent != "DELTA" {
+		t.Fatalf("departure legs %+v", dl)
+	}
+	thr, ok := d.RunwayThreshold("RW34L")
+	if !ok || math.Abs(geo.Distance(thr, geo.LatLon{Lat: -33, Lon: 151})-0.5) > 0.001 || math.Abs(geo.Bearing(geo.LatLon{Lat: -33, Lon: 151}, thr)-160) > 0.1 {
+		t.Fatalf("RW34L threshold %v ok %v", thr, ok)
+	}
+}
+
+func TestVertAngle(t *testing.T) {
+	for in, want := range map[float64]float64{0: 0, 357: -3, -3.1: -3.1, 3: -3} {
+		if got := vertAngle(in); math.Abs(got-want) > 1e-9 {
+			t.Errorf("vertAngle(%v) = %v, want %v", in, got, want)
+		}
+	}
+}

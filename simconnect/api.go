@@ -3,6 +3,7 @@ package simconnect
 import (
 	"encoding/binary"
 	"errors"
+	"io"
 	"log/slog"
 	"math"
 	"net"
@@ -12,7 +13,8 @@ import (
 // package simconnect implements the simconnect api in pure go using tcp and simconnect native protocol.
 // It does not require the simconnect.dll.
 //
-// Most events and data apis are implemented however Flights, AI and Facilities apis are not. These should be easy to add if someone has a need.
+// Most events and data apis are implemented however Flights and AI apis are not; of the Facilities apis only
+// AddToFacilityDefinition and RequestFacilityData are. These should be easy to add if someone has a need.
 //
 // The go version was inspired by the typescript implementation by Even Rognlien:
 // https://github.com/EvenAR/node-simconnect
@@ -623,7 +625,7 @@ func (h *Handler) FlightPlanLoad(fileName string) error {
 // SimConnect_GetLastSentPacketID: Returns the ID of the last packet sent to the SimConnect server.
 // https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/Debug/SimConnect_GetLastSentPacketID.htm
 func (h *Handler) GetLastSentPacketID() uint32 {
-	return h.packetID
+	return atomic.LoadUint32(&h.packetID)
 }
 
 // Facilities
@@ -655,6 +657,34 @@ func (h *Handler) UnsubscribeToFacilities(facilityListType uint32) error {
 	// 	HANDLE hSimConnect,
 	// 	SIMCONNECT_FACILITY_LIST_TYPE type)
 	return ErrNotImplemented
+}
+
+// AddToFacilityDefinition: adds a field (or an "OPEN X" / "CLOSE X" marker
+// for a child struct) to a facility data definition.
+// https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simconnect/api-reference/facilities/simconnect_addtofacilitydefinition/
+func (h *Handler) AddToFacilityDefinition(defineID uint32, fieldName string) error {
+	msg := Message(make([]byte, txHeaderLen+4+256))
+	msg.setTxHeader(0x45, h.getNextPacketID())
+	binary.LittleEndian.PutUint32(msg[16:16+4], defineID)
+	putString256(msg[20:20+256], fieldName)
+	_, err := h.write(msg)
+	return err
+}
+
+// RequestFacilityData: requests the data of one facility (airport, VOR, NDB
+// or waypoint ICAO ident, optional region) using a facility definition. The
+// server answers with one RECV_FACILITY_DATA per struct, then
+// RECV_FACILITY_DATA_END.
+// https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simconnect/api-reference/facilities/simconnect_requestfacilitydata/
+func (h *Handler) RequestFacilityData(defineID, requestID uint32, icao, region string) error {
+	msg := Message(make([]byte, txHeaderLen+4+4+16+4))
+	msg.setTxHeader(0x46, h.getNextPacketID())
+	binary.LittleEndian.PutUint32(msg[16:16+4], defineID)
+	binary.LittleEndian.PutUint32(msg[20:20+4], requestID)
+	copy(msg[24:24+15], icao) // char[16], zero terminated
+	copy(msg[40:40+3], region) // char[4]
+	_, err := h.write(msg)
+	return err
 }
 
 // Menu functions:
@@ -731,22 +761,21 @@ func (s *Handler) read(b []byte) (n int, err error) {
 		return 0, ErrMsgTooLong
 	}
 
-	if n, err = s.socket.Read(b[:rxHeaderLen]); err != nil {
+	// TCP may deliver a message in several pieces (facility data comes in
+	// bursts of hundreds of messages): read whole header and body.
+	if n, err = io.ReadFull(s.socket, b[:rxHeaderLen]); err != nil {
 		return n, err
-	}
-	if n == 0 {
-		return 0, nil
-	}
-	if n != rxHeaderLen {
-		return n, ErrInvalidHeader
 	}
 
 	msg := Message(b)
+	if msg.Size() < rxHeaderLen {
+		return n, ErrInvalidHeader
+	}
 	if len(b) < int(msg.Size()) {
 		return n, ErrMsgTooLong
 	}
 
-	if n, err = s.socket.Read(b[rxHeaderLen:msg.Size()]); err != nil {
+	if n, err = io.ReadFull(s.socket, b[rxHeaderLen:msg.Size()]); err != nil {
 		return n, err
 	}
 

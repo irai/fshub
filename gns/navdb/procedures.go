@@ -23,6 +23,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/irai/fshub/gns/geo"
 )
@@ -236,6 +238,36 @@ type AirportProcs struct {
 	Runways    map[string]geo.LatLon // "RW04" -> threshold
 }
 
+// NewAirportProcs returns an empty procedure set for an airport, for
+// sources other than CIFP. runways maps "RW04" to the threshold.
+func NewAirportProcs(apt *Waypoint, magVar float64, runways map[string]geo.LatLon) *AirportProcs {
+	if runways == nil {
+		runways = map[string]geo.LatLon{}
+	}
+	return &AirportProcs{Airport: apt, MagVar: magVar, Runways: runways}
+}
+
+// Add files p under its kind, setting its airport, magnetic variation and
+// runway thresholds.
+func (a *AirportProcs) Add(p *Procedure) {
+	p.Airport, p.MagVar, p.runways = a.Airport, a.MagVar, a.Runways
+	switch p.Kind {
+	case Departure:
+		a.Departures = append(a.Departures, p)
+	case Arrival:
+		a.Arrivals = append(a.Arrivals, p)
+	default:
+		a.Approaches = append(a.Approaches, p)
+	}
+}
+
+// Sort orders each list by name, as the unit lists them.
+func (a *AirportProcs) Sort() {
+	for _, l := range [][]*Procedure{a.Approaches, a.Departures, a.Arrivals} {
+		sort.SliceStable(l, func(i, j int) bool { return l[i].Name < l[j].Name })
+	}
+}
+
 // List returns the procedures of kind k.
 func (a *AirportProcs) List(k ProcKind) []*Procedure {
 	if a == nil {
@@ -250,9 +282,46 @@ func (a *AirportProcs) List(k ProcKind) []*Procedure {
 	return a.Approaches
 }
 
-// ProcDB holds procedures by airport ident.
+// ProcDB holds procedures by airport ident: either all loaded up front
+// (CIFP) or fetched per airport on first use (NewFetchProcDB, e.g. from the
+// simulator's navigation database).
 type ProcDB struct {
 	airports map[string]*AirportProcs
+
+	// on-demand source (nil for a loaded database)
+	fetch    ProcFetcher
+	wait     time.Duration
+	fallback *ProcDB
+	mu       sync.Mutex
+	fetched  map[string]*fetchEntry
+}
+
+// ProcFetcher gets the procedures of one airport. It runs on its own
+// goroutine and may block (Airport waits a bounded time). It returns a build
+// function that turns the answer into procedures; build runs later on the
+// goroutine that calls Airport, so it may use the waypoint database (which
+// is not safe for concurrent use). A nil build with a nil error means the
+// airport is unknown to the source.
+type ProcFetcher func(ident string) (build func() *AirportProcs, err error)
+
+type fetchEntry struct {
+	done  chan struct{}
+	build func() *AirportProcs
+	err   error
+	at    time.Time
+
+	built bool // guarded by ProcDB.mu
+	ap    *AirportProcs
+}
+
+// retry failed fetches (simulator not ready, timeout) after this long
+const fetchRetry = 30 * time.Second
+
+// NewFetchProcDB returns a database that fetches each airport once on first
+// use. Airport waits up to wait for a fetch, then returns what the fallback
+// (may be nil) has; the answer is cached when it arrives.
+func NewFetchProcDB(fetch ProcFetcher, wait time.Duration, fallback *ProcDB) *ProcDB {
+	return &ProcDB{fetch: fetch, wait: wait, fallback: fallback, fetched: map[string]*fetchEntry{}}
 }
 
 // Airport returns the procedures for an airport ident, or nil.
@@ -260,13 +329,80 @@ func (p *ProcDB) Airport(ident string) *AirportProcs {
 	if p == nil {
 		return nil
 	}
-	return p.airports[strings.ToUpper(ident)]
+	ident = strings.ToUpper(ident)
+	if p.fetch == nil {
+		return p.airports[ident]
+	}
+	e := p.start(ident)
+	select {
+	case <-e.done:
+	case <-time.After(p.wait):
+		return p.fallback.Airport(ident)
+	}
+	p.mu.Lock()
+	if !e.built {
+		e.built = true
+		if e.build != nil {
+			e.ap = e.build()
+		}
+	}
+	ap := e.ap
+	p.mu.Unlock()
+	if ap == nil || (len(ap.Approaches) == 0 && len(ap.Departures) == 0 && len(ap.Arrivals) == 0) {
+		if fb := p.fallback.Airport(ident); fb != nil {
+			return fb
+		}
+	}
+	return ap
 }
 
-// Len returns the number of airports with procedures.
+// Prefetch starts fetching an airport in the background (no-op for a loaded
+// database or when already fetched).
+func (p *ProcDB) Prefetch(ident string) {
+	if p != nil && p.fetch != nil && ident != "" {
+		p.start(strings.ToUpper(ident))
+	}
+}
+
+func (p *ProcDB) start(ident string) *fetchEntry {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if e := p.fetched[ident]; e != nil {
+		select {
+		case <-e.done:
+			if e.err == nil || time.Since(e.at) < fetchRetry {
+				return e
+			}
+		default:
+			return e // in flight
+		}
+	}
+	e := &fetchEntry{done: make(chan struct{})}
+	p.fetched[ident] = e
+	go func() {
+		e.build, e.err = p.fetch(ident)
+		e.at = time.Now()
+		close(e.done)
+	}()
+	return e
+}
+
+// Len returns the number of airports with procedures (loaded, or fetched and
+// used so far).
 func (p *ProcDB) Len() int {
 	if p == nil {
 		return 0
+	}
+	if p.fetch != nil {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		n := 0
+		for _, e := range p.fetched {
+			if e.ap != nil {
+				n++
+			}
+		}
+		return n
 	}
 	return len(p.airports)
 }
@@ -614,9 +750,7 @@ func LoadCIFP(r io.Reader, db *DB) (*ProcDB, error) {
 				ap.Runways[f.ident] = f.pos
 			}
 		}
-		for _, l := range [][]*Procedure{ap.Approaches, ap.Departures, ap.Arrivals} {
-			sort.SliceStable(l, func(i, j int) bool { return l[i].Name < l[j].Name })
-		}
+		ap.Sort()
 	}
 	return out, nil
 }
@@ -671,14 +805,21 @@ func parseLeg(line, apt string) rawLeg {
 // matchDB returns the database waypoint for a CIFP fix when there is one
 // (same ident and kind within 1 NM), else a new waypoint.
 func matchDB(db *DB, f *fixRec) *Waypoint {
-	if db != nil && f.sub == "" {
-		for _, w := range db.Find(f.ident, f.pos) {
-			if w.Kind == f.kind && geo.Distance(w.Pos, f.pos) < 1 {
+	return db.Match(f.ident, f.kind, f.sub, f.pos, f.magVar)
+}
+
+// Match returns the database waypoint for a procedure fix when there is one
+// (same ident and kind within 1 NM, sub empty), else a new waypoint that is
+// not added to the database. db may be nil.
+func (db *DB) Match(ident string, k Kind, sub string, pos geo.LatLon, magVar float64) *Waypoint {
+	if db != nil && sub == "" {
+		for _, w := range db.Find(ident, pos) {
+			if w.Kind == k && geo.Distance(w.Pos, pos) < 1 {
 				return w
 			}
 		}
 	}
-	return &Waypoint{Ident: f.ident, Kind: f.kind, SubType: f.sub, Pos: f.pos, MagVar: f.magVar}
+	return &Waypoint{Ident: ident, Kind: k, SubType: sub, Pos: pos, MagVar: magVar}
 }
 
 var approachTypes = map[byte]string{

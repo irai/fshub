@@ -15,6 +15,7 @@ import (
 	"github.com/irai/fshub/gns/link"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/gns/simnav"
 	"github.com/irai/fshub/gns/unit"
 	"github.com/irai/fshub/msfs"
 	"github.com/irai/fshub/xplane"
@@ -35,6 +36,10 @@ type Source interface {
 	// Release hands overridden simulator state back (on exit).
 	Release()
 }
+
+// simProcs: take airport procedures from the simulator's navigation
+// database when connected to MSFS (set from the -simprocs flag).
+var simProcs = true
 
 func newSource(name string, u *unit.Unit, db *navdb.DB) (Source, error) {
 	switch name {
@@ -98,10 +103,20 @@ type simSource struct {
 	coupler    *link.Coupler
 	lastErr    time.Time
 	lastStatus string
+
+	procs      *navdb.ProcDB // on-demand simulator procedures, or nil
+	prefetchAt time.Time
 }
 
 func newSim(h fs.FlightSimulatorInterface, u *unit.Unit, db *navdb.DB) *simSource {
 	s := &simSource{h: h, u: u, db: db, coupler: link.New(h)}
+	if f, ok := h.(*msfs.FS2020); ok && simProcs {
+		// procedures from the simulator's own (AIRAC) database, fetched per
+		// airport; a CIFP file, if loaded, covers airports the sim lacks
+		s.procs = navdb.NewFetchProcDB(simnav.Fetcher(f, db, 5*time.Second), 3*time.Second, u.Procs)
+		u.Procs = s.procs
+		slog.Info("gns: airport procedures from the simulator's navigation database")
+	}
 	// CDI key on VLOC: the NAV1 radio drives the simulator HSI
 	u.OnSource = func(src unit.NavSource) {
 		if src == unit.SourceVLOC {
@@ -145,6 +160,14 @@ func (s *simSource) State() (nav.State, bool) {
 		}
 	}
 	s.prev, s.prevT = p, now
+
+	// fetch the nearest airports' procedures ahead of the PROC key
+	if s.procs != nil && now.Sub(s.prefetchAt) > 30*time.Second {
+		s.prefetchAt = now
+		for _, n := range s.db.Nearest(p, navdb.Airport, 3, 30, nil) {
+			s.procs.Prefetch(n.W.Ident)
+		}
+	}
 
 	if ci.MagneticVariation != 0 {
 		s.magVar = ci.MagneticVariation

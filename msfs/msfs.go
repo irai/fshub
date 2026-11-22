@@ -74,6 +74,8 @@ type FS2020 struct {
 	gpsOverride      bool
 	flightSeq        atomic.Uint64 // incremented on SimStart (fs.FlightSessioner)
 	aircraftTitle    atomic.Value  // string
+
+	fac facilities // airport facility requests (facilities.go)
 }
 
 type msfs2020Radio struct {
@@ -291,7 +293,15 @@ func (s *FS2020) ListenAndServe() error {
 
 		case simconnect.RECV_EXCEPTION:
 			excp := msg.ToRecvException()
-			slog.Error("GetNextDispatch exception", "exception", excp)
+			if !s.facilityException(excp) {
+				slog.Error("GetNextDispatch exception", "exception", excp)
+			}
+
+		case simconnect.RECV_FACILITY_DATA:
+			s.facilityData(msg)
+
+		case simconnect.RECV_FACILITY_DATA_END:
+			s.facilityDataEnd(msg)
 
 		case simconnect.RECV_EVENT:
 			s.processEvent(msg)
