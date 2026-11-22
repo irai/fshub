@@ -1,6 +1,9 @@
 package xplane
 
-import "sync/atomic"
+import (
+	"fmt"
+	"sync/atomic"
+)
 
 var nextDataRef int32
 
@@ -15,15 +18,16 @@ type dataRef struct {
 }
 
 var (
-	varNumEngines               = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/engine/acf_num_engines"}
-	varAircraftTitle            = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/view/acf_ui_name"}
-	varAircraftFlapsPos         = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/controls/acf_flap_detents"}
-	varAircraftRadioCom1        = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/actuators/com1_frequency_hz"}
-	varAircraftRadioCom2        = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/actuators/com2_frequency_hz"}
+	varNumEngines       = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/engine/acf_num_engines"}
+	varAircraftTitle    = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/view/acf_ui_name"}
+	varAircraftFlapsPos = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/controls/acf_flap_detents"}
+	// COM frequencies in kHz (the _833 datarefs keep 8.33 kHz channels)
+	varAircraftRadioCom1        = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/actuators/com1_frequency_hz_833"}
+	varAircraftRadioCom2        = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/actuators/com2_frequency_hz_833"}
 	varAircraftRadioNav1        = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/actuators/nav1_frequency_hz"}
 	varAircraftRadioNav2        = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/actuators/nav2_frequency_hz"}
-	varAircraftRadioCom1Standby = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/actuators/com1_standby_frequency_hz"}
-	varAircraftRadioCom2Standby = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/actuators/com2_standby_frequency_hz"}
+	varAircraftRadioCom1Standby = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/actuators/com1_standby_frequency_hz_833"}
+	varAircraftRadioCom2Standby = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/actuators/com2_standby_frequency_hz_833"}
 	varAircraftRadioNav1Standby = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/actuators/nav1_standby_frequency_hz"}
 	varAircraftRadioNav2Standby = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/actuators/nav2_standby_frequency_hz"}
 	varVVI                      = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/gauges/indicators/vvi_fpm_pilot"}
@@ -72,8 +76,48 @@ var (
 	varGPSVdefDots              = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/gps_vdef_dots_pilot"}
 	varNav1VdefDots             = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/nav1_vdef_dots_pilot"}
 	varGPSApproachPhase         = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/radios/indicators/gps_approach_phase_pilot"}
-	varNav1ToFrom               = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/nav1_to_from_pilot"}
+	varNav1ToFrom               = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/nav1_flag_from_to_pilot"}
+	varNav2ToFrom               = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/nav2_flag_from_to_pilot"}
+	varNav2VdefDots             = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/nav2_vdef_dots_pilot"}
+	varNav1Bearing              = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/nav1_bearing_deg_mag"}
+	varNav2Bearing              = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/nav2_bearing_deg_mag"}
+	varNav1DMEDistance          = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/radios/indicators/nav1_dme_distance_nm"}
+	varNav2DMEDistance          = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/radios/indicators/nav2_dme_distance_nm"}
+	varNav1HasDME               = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/radios/indicators/nav1_has_dme"}
+	varNav2HasDME               = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/radios/indicators/nav2_has_dme"}
+	varNav1Horizontal           = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/nav1_display_horizontal"}
+	varNav2Horizontal           = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/nav2_display_horizontal"}
+	varNav1Vertical             = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/nav1_display_vertical"}
+	varNav2Vertical             = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/nav2_display_vertical"}
 )
+
+// navIDLen is how many characters of the NAV1/NAV2 station ident are read:
+// the byte-array datarefs come over RREF one element per request.
+const navIDLen = 5
+
+// varNavID are the station ident characters, [radio][char]
+// (sim/cockpit2/radios/indicators/navN_nav_id[i]).
+var varNavID = func() (v [2][navIDLen]dataRef) {
+	for r := range v {
+		for i := range v[r] {
+			v[r][i] = dataRef{id: newDataRefID(), freq: 1, name: fmt.Sprintf("sim/cockpit2/radios/indicators/nav%d_nav_id[%d]", r+1, i)}
+		}
+	}
+	return v
+}()
+
+// navIDChar returns the radio (0/1) and character index of a nav ident
+// dataref id.
+func navIDChar(id int32) (radio, char int, ok bool) {
+	for r := range varNavID {
+		for i := range varNavID[r] {
+			if varNavID[r][i].id == id {
+				return r, i, true
+			}
+		}
+	}
+	return 0, 0, false
+}
 
 var aircraftDataRefs = []dataRef{
 	varNumEngines,
@@ -134,4 +178,22 @@ var aircraftDataRefs = []dataRef{
 	varNav1VdefDots,
 	varGPSApproachPhase,
 	varNav1ToFrom,
+	varNav2ToFrom,
+	varNav2VdefDots,
+	varNav1Bearing,
+	varNav2Bearing,
+	varNav1DMEDistance,
+	varNav2DMEDistance,
+	varNav1HasDME,
+	varNav2HasDME,
+	varNav1Horizontal,
+	varNav2Horizontal,
+	varNav1Vertical,
+	varNav2Vertical,
+}
+
+func init() {
+	for r := range varNavID {
+		aircraftDataRefs = append(aircraftDataRefs, varNavID[r][:]...)
+	}
 }

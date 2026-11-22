@@ -49,10 +49,12 @@ func (h *XPlane12) rebuildFlightPlan() fs.FlightPlan {
 		}
 	}
 	if idx < len(legs) {
-		if legs[idx].Ident == "" {
+		// the station ident is the GPS waypoint only while the GPS drives
+		// the HSI (on NAV1/NAV2 it is the VOR or ILS)
+		if legs[idx].Ident == "" && h.navigation.Source == "GPS" {
 			legs[idx].Ident = h.navigation.StationIdent
 		}
-		legs[idx].DistanceNM = h.navigation.DistanceNM
+		legs[idx].DistanceNM = float64(h.rref.gpsDistance) / 1852
 		if legs[idx].Ident != "" {
 			h.fplIdents[idx] = legs[idx].Ident
 		}

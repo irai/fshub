@@ -47,52 +47,60 @@ type XPlane12 struct {
 }
 
 type xplaneRREFValues struct {
-	vvi            float32
-	slipDeg        float32
-	turnRateDeg    float32
-	baroInHg       float32
-	groundTrack    float32
-	zuluTime       float32
-	oat            float32
-	windSpeedKts   float32
-	windDirDeg     float32
-	engineRPM       float32
-	engineOilPress  float32
-	engineOilTemp   float32
-	engineFuelFlow  float32
-	engineEGT       float32
-	engineVacuum    float32
-	apMode         float32
-	apHeadingMode  float32
-	apAltitudeMode float32
-	apHdgHoldStat  float32
-	apAltHoldStat  float32
+	vvi                float32
+	slipDeg            float32
+	turnRateDeg        float32
+	baroInHg           float32
+	groundTrack        float32
+	zuluTime           float32
+	oat                float32
+	windSpeedKts       float32
+	windDirDeg         float32
+	engineRPM          float32
+	engineOilPress     float32
+	engineOilTemp      float32
+	engineFuelFlow     float32
+	engineEGT          float32
+	engineVacuum       float32
+	apMode             float32
+	apHeadingMode      float32
+	apAltitudeMode     float32
+	apHdgHoldStat      float32
+	apAltHoldStat      float32
 	apHeadingDial      float32
 	apAltitudeDial     float32
 	apAltitudeHoldFt   float32
 	apAltHoldIsAltSel  float32
 	apVVIDial          float32
 	apApproachStatus   float32
-	hsiSelector    float32
-	hsiHdefDots    float32
-	gpsHdefDots    float32
-	nav1HdefDots   float32
-	nav2HdefDots   float32
-	nav1Course     float32
-	nav2Course     float32
-	gpsCourse         float32
+	hsiSelector        float32
+	hsiHdefDots        float32
+	gpsHdefDots        float32
+	nav1HdefDots       float32
+	nav2HdefDots       float32
+	nav1Course         float32
+	nav2Course         float32
+	gpsCourse          float32
 	gpsRelativeHeading float32
-	gpsSequencing     float32
-	gpsBearing     float32
-	gpsDistance    float32
-	gpsXtk         float32
-	destinationIndex float32
-	transponderCode  float32
-	transponderMode  float32
-	gpsVdefDots    float32
-	nav1VdefDots   float32
-	gpsApproachPhase float32
-	nav1ToFrom     float32
+	gpsSequencing      float32
+	gpsBearing         float32
+	gpsDistance        float32
+	gpsXtk             float32
+	destinationIndex   float32
+	transponderCode    float32
+	transponderMode    float32
+	gpsVdefDots        float32
+	gpsApproachPhase   float32
+
+	// NAV radios, [0] NAV1 and [1] NAV2
+	navToFrom     [2]float32 // 0 flag, 1 TO, 2 FROM
+	navVdefDots   [2]float32
+	navBearing    [2]float32 // magnetic, to the station
+	navDMEDist    [2]float32 // NM
+	navHasDME     [2]float32
+	navHorizontal [2]float32 // lateral signal received
+	navVertical   [2]float32 // glideslope received
+	navID         [2][navIDLen]byte
 }
 
 type xplaneRadio struct {
@@ -310,7 +318,7 @@ func (h *XPlane12) ListenAndServe() error {
 	}()
 
 	for {
-		buffer := make([]byte, 1024)
+		buffer := make([]byte, 2048) // RREF replies carry up to 183 values (1469 bytes)
 		n, addr, err := h.conn.ReadFrom(buffer)
 		if err != nil {
 			if h.shutdown {
@@ -408,13 +416,13 @@ func (h *XPlane12) processRREF(b []byte) {
 		case varAircraftTitle.id:
 			h.aircraft.Title = simconnect.ToString(b[i*8 : i*8+250])
 		case varAircraftRadioCom1.id:
-			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
+			v := xplaneComFreq(value)
 			if h.aircraftRadio.Com1ActiveFreq != v {
 				h.aircraftRadio.Com1ActiveFreq = v
 				radioChanged = true
 			}
 		case varAircraftRadioCom2.id:
-			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
+			v := xplaneComFreq(value)
 			if h.aircraftRadio.Com2ActiveFreq != v {
 				h.aircraftRadio.Com2ActiveFreq = v
 				radioChanged = true
@@ -432,13 +440,13 @@ func (h *XPlane12) processRREF(b []byte) {
 				radioChanged = true
 			}
 		case varAircraftRadioCom1Standby.id:
-			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
+			v := xplaneComFreq(value)
 			if h.aircraftRadio.Com1StandbyFreq != v {
 				h.aircraftRadio.Com1StandbyFreq = v
 				radioChanged = true
 			}
 		case varAircraftRadioCom2Standby.id:
-			v := strconv.FormatFloat(float64(value)/100, 'f', 2, 32)
+			v := xplaneComFreq(value)
 			if h.aircraftRadio.Com2StandbyFreq != v {
 				h.aircraftRadio.Com2StandbyFreq = v
 				radioChanged = true
@@ -562,12 +570,40 @@ func (h *XPlane12) processRREF(b []byte) {
 		case varGPSVdefDots.id:
 			h.rref.gpsVdefDots = value
 		case varNav1VdefDots.id:
-			h.rref.nav1VdefDots = value
+			h.rref.navVdefDots[0] = value
 		case varGPSApproachPhase.id:
 			h.rref.gpsApproachPhase = value
 		case varNav1ToFrom.id:
-			h.rref.nav1ToFrom = value
+			h.rref.navToFrom[0] = value
+		case varNav2ToFrom.id:
+			h.rref.navToFrom[1] = value
+		case varNav2VdefDots.id:
+			h.rref.navVdefDots[1] = value
+		case varNav1Bearing.id:
+			h.rref.navBearing[0] = value
+		case varNav2Bearing.id:
+			h.rref.navBearing[1] = value
+		case varNav1DMEDistance.id:
+			h.rref.navDMEDist[0] = value
+		case varNav2DMEDistance.id:
+			h.rref.navDMEDist[1] = value
+		case varNav1HasDME.id:
+			h.rref.navHasDME[0] = value
+		case varNav2HasDME.id:
+			h.rref.navHasDME[1] = value
+		case varNav1Horizontal.id:
+			h.rref.navHorizontal[0] = value
+		case varNav2Horizontal.id:
+			h.rref.navHorizontal[1] = value
+		case varNav1Vertical.id:
+			h.rref.navVertical[0] = value
+		case varNav2Vertical.id:
+			h.rref.navVertical[1] = value
 		default:
+			if r, c, ok := navIDChar(id); ok {
+				h.rref.navID[r][c] = byte(value)
+				break
+			}
 			slog.Debug("received unknown RREF packet", "id", id, "value", value)
 		}
 	}
@@ -679,16 +715,16 @@ func xplaneMagDeg(deg float64) float64 {
 func (h *XPlane12) rebuildNavigation() {
 	r := h.rref
 	n := fs.Navigation{
-		CdiNeedle:      xplaneDotsToNeedle(r.hsiHdefDots),
-		CdiValid:       true,
-		BearingMag:     float64(r.gpsBearing),
-		BearingValid:   r.gpsBearing > 0,
-		DistanceNM:     float64(r.gpsDistance) / 1852,
-		CrossTrackM:    float64(r.gpsXtk) * 1852,
-		GroundTrackMag: xplaneTrueToMag(float64(r.groundTrack), h.coreInstruments.MagneticVariation),
-		GlideslopeDev:  xplaneDotsToNeedle(r.gpsVdefDots),
+		CdiNeedle:       xplaneDotsToNeedle(r.hsiHdefDots),
+		CdiValid:        true,
+		BearingMag:      float64(r.gpsBearing),
+		BearingValid:    r.gpsBearing > 0,
+		DistanceNM:      float64(r.gpsDistance) / 1852,
+		CrossTrackM:     float64(r.gpsXtk) * 1852,
+		GroundTrackMag:  xplaneTrueToMag(float64(r.groundTrack), h.coreInstruments.MagneticVariation),
+		GlideslopeDev:   xplaneDotsToNeedle(r.gpsVdefDots),
 		GlideslopeValid: math.Abs(float64(r.gpsVdefDots)) <= 2.5,
-		FlightPhase:    xplaneFlightPhase(int(r.gpsApproachPhase)),
+		FlightPhase:     xplaneFlightPhase(int(r.gpsApproachPhase)),
 	}
 	switch int(r.hsiSelector) {
 	case 2, 3:
@@ -702,21 +738,53 @@ func (h *XPlane12) rebuildNavigation() {
 			n.DesiredTrackMag = xplaneMagDeg(h.coreInstruments.HeadingIndicator + float64(r.gpsRelativeHeading))
 		}
 	case 1:
-		n.Source = "VOR2"
-		n.CdiNeedle = xplaneDotsToNeedle(r.nav2HdefDots)
-		n.ObsCourseMag = float64(r.nav2Course)
-		n.DesiredTrackMag = float64(r.nav2Course)
-		n.GlideslopeDev = xplaneDotsToNeedle(r.nav1VdefDots)
-		n.ToFrom = xplaneToFrom(int(r.nav1ToFrom))
+		h.navRadio(&n, 1, r.nav2HdefDots, r.nav2Course)
 	default:
-		n.Source = "VOR1"
-		n.CdiNeedle = xplaneDotsToNeedle(r.nav1HdefDots)
-		n.ObsCourseMag = float64(r.nav1Course)
-		n.DesiredTrackMag = float64(r.nav1Course)
-		n.GlideslopeDev = xplaneDotsToNeedle(r.nav1VdefDots)
-		n.ToFrom = xplaneToFrom(int(r.nav1ToFrom))
+		h.navRadio(&n, 0, r.nav1HdefDots, r.nav1Course)
 	}
 	h.navigation = n
+}
+
+// navRadio fills n from NAV1 (radio 0) or NAV2 (radio 1) when that radio
+// drives the HSI: its own CDI, course, TO/FROM, glideslope, bearing, DME and
+// station ident, not the GPS values.
+func (h *XPlane12) navRadio(n *fs.Navigation, radio int, hdefDots, course float32) {
+	r := h.rref
+	n.Source = fmt.Sprintf("VOR%d", radio+1)
+	n.CdiNeedle = xplaneDotsToNeedle(hdefDots)
+	n.CdiValid = r.navHorizontal[radio] >= 1 && r.navToFrom[radio] != 0
+	n.ObsCourseMag = float64(course)
+	n.DesiredTrackMag = float64(course)
+	n.ToFrom = xplaneToFrom(int(r.navToFrom[radio]))
+	n.GlideslopeDev = xplaneDotsToNeedle(r.navVdefDots[radio])
+	n.GlideslopeValid = r.navVertical[radio] >= 1
+	n.BearingMag = float64(r.navBearing[radio])
+	n.BearingValid = n.CdiValid
+	n.DistanceNM = 0
+	if r.navHasDME[radio] >= 1 {
+		n.DistanceNM = float64(r.navDMEDist[radio])
+	}
+	n.CrossTrackM = 0
+	n.StationIdent = xplaneNavID(r.navID[radio])
+}
+
+// xplaneComFreq formats a COM frequency in kHz (the _833 datarefs) in MHz:
+// two decimals as MSFS reports them ("118.30"), three for a 25 or 8.33 kHz
+// channel that needs it ("118.305").
+func xplaneComFreq(kHz float32) string {
+	k := int(math.Round(float64(kHz)))
+	if k%10 == 0 {
+		return strconv.FormatFloat(float64(k)/1000, 'f', 2, 64)
+	}
+	return strconv.FormatFloat(float64(k)/1000, 'f', 3, 64)
+}
+
+// xplaneNavID is a nav ident from its dataref bytes (NUL terminated).
+func xplaneNavID(b [navIDLen]byte) string {
+	if i := bytes.IndexByte(b[:], 0); i >= 0 {
+		return string(b[:i])
+	}
+	return string(b[:])
 }
 
 func xplaneToFrom(v int) string {

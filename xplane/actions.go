@@ -203,12 +203,22 @@ func xplaneSetNavObs(h *XPlane12, index uint32, value float32) error {
 	}
 }
 
+// xplaneSetNavSource selects what drives the pilot HSI, as GPS_DRIVES_NAV1
+// does in MSFS: value > 0 the GPS, else the NAV radio index (1 or 2).
 func xplaneSetNavSource(h *XPlane12, index uint32, value float32) error {
-	_ = index
-	if value > 0 {
-		return h.sendCMND("sim/GPS/g1000n1_nav12")
+	return h.sendDREF("sim/cockpit/switches/HSI_selector", xplaneHSISelector(index, value))
+}
+
+// xplaneHSISelector is the HSI_selector value: 0 NAV1, 1 NAV2, 2 GPS.
+func xplaneHSISelector(index uint32, value float32) float32 {
+	switch {
+	case value > 0:
+		return 2
+	case index == 2:
+		return 1
+	default:
+		return 0
 	}
-	return h.sendCMND("sim/GPS/g1000n1_nav12")
 }
 
 func xplaneSetReverseTrust(h *XPlane12, index uint32, value float32) error {
