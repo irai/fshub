@@ -37,6 +37,62 @@ func procUnit(t *testing.T) *Unit {
 	return u
 }
 
+// Direct-To the airport, then load an approach: the airport becomes a plan
+// waypoint, so the FPL rows show DTK, DIS and CUM for the procedure legs.
+func TestFPLDistancesAfterDirectToThenProcedure(t *testing.T) {
+	u := procUnit(t)
+	ap := u.Procs.Airport("KXMP")
+	p := ap.Approaches[0]
+	ref := nav.ProcRef{Proc: p}
+	if n := p.TransitionNames(); len(n) > 1 {
+		ref.Trans = n[1]
+	}
+	if err := u.Nav.LoadProcedure(ref); err != nil {
+		t.Fatal(err)
+	}
+	u.Update(u.state)
+	if got := u.Nav.ActiveIndex(); got != 0 {
+		t.Fatalf("ActiveIndex %d, want 0 (direct to the plan's first waypoint)", got)
+	}
+	fp := u.Nav.Plan()
+	rows := u.fplData(fp, false)
+	if rows[0].blank || rows[0].dis <= 0 {
+		t.Fatalf("direct-to row: %+v", rows[0])
+	}
+	cum := rows[0].dis
+	for i := 1; i < len(rows); i++ {
+		r := rows[i]
+		if r.blank {
+			t.Fatalf("row %d (%s) blank", i, fp.Waypoints[i].Ident)
+		}
+		cum += r.dis
+		if v := u.fplValue(fldDTK, fp, rows, i); strings.Contains(v, "_") {
+			t.Fatalf("row %d (%s) DTK %q", i, fp.Waypoints[i].Ident, v)
+		}
+		if v := u.fplValue(fldDIS, fp, rows, i); strings.Contains(v, "_") {
+			t.Fatalf("row %d (%s) DIS %q", i, fp.Waypoints[i].Ident, v)
+		}
+	}
+	if d := rows[len(rows)-1].cum - cum; d > 1e-9 || d < -1e-9 {
+		t.Fatalf("CUM %v, want %v", rows[len(rows)-1].cum, cum)
+	}
+}
+
+func TestLegLengthArc(t *testing.T) {
+	c := geo.LatLon{Lat: 0, Lon: 0}
+	from := geo.Destination(c, 0, 5)
+	to := &navdb.Waypoint{Ident: "ARC", Pos: geo.Destination(c, 90, 5)}
+	if d := legLength(nil, from, to); d < 7.06 || d > 7.08 { // straight: 7.07
+		t.Fatalf("plain leg %v", d)
+	}
+	if d := legLength(&nav.PlanLeg{Arc: true, Center: c, Radius: 5, Turn: 'R'}, from, to); d < 7.84 || d > 7.87 { // quarter circle: 7.85
+		t.Fatalf("right arc %v", d)
+	}
+	if d := legLength(&nav.PlanLeg{Arc: true, Center: c, Radius: 5, Turn: 'L'}, from, to); d < 23.5 || d > 23.6 { // three quarters: 23.56
+		t.Fatalf("left arc %v", d)
+	}
+}
+
 func (u *Unit) planIdents() string {
 	u.mu.Lock()
 	defer u.mu.Unlock()

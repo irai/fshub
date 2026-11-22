@@ -3,11 +3,13 @@ package unit
 import (
 	"fmt"
 	"image"
+	"math"
 	"time"
 
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/nav"
+	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/terrain"
 )
 
@@ -72,18 +74,19 @@ func (u *Unit) fplData(fp *nav.FlightPlan, stored bool) []fplRowData {
 	for i := range w {
 		r := &rows[i]
 		switch {
+		case offPlan || (active >= 0 && i < active):
+			r.blank = true
+			continue
+		case active >= 0 && i == active && (i > 0 || u.Nav.DirectTarget() == w[0]):
+			// active row (also a direct-to the first waypoint): from the aircraft
+			r.dtk, r.dis = u.sol.DTKMag, u.sol.DISNM
+			r.from, r.hasFrom = u.state.Pos, true
 		case i == 0:
 			r.blank = true
 			continue
-		case offPlan || (active > 0 && i < active):
-			r.blank = true
-			continue
-		case active > 0 && i == active:
-			r.dtk, r.dis = u.sol.DTKMag, u.sol.DISNM
-			r.from, r.hasFrom = u.state.Pos, true
 		default:
 			r.dtk = geo.Bearing(w[i-1].Pos, w[i].Pos) - u.state.MagVar
-			r.dis = geo.Distance(w[i-1].Pos, w[i].Pos)
+			r.dis = legLength(fp.Leg(w[i]), w[i-1].Pos, w[i])
 			r.from, r.hasFrom = w[i-1].Pos, true
 		}
 		if l := fp.Leg(w[i]); l != nil && l.IsHold() {
@@ -93,6 +96,23 @@ func (u *Unit) fplData(fp *nav.FlightPlan, stored bool) []fplRowData {
 		r.cum = cum
 	}
 	return rows
+}
+
+// legLength is the distance flown from prev to w: along the arc for RF and
+// DME-arc (AF) legs, else the great-circle distance.
+// l is w's procedure leg, or nil.
+func legLength(l *nav.PlanLeg, prev geo.LatLon, w *navdb.Waypoint) float64 {
+	if l == nil || !l.Arc || l.Radius <= 0 {
+		return geo.Distance(prev, w.Pos)
+	}
+	a := geo.Norm360(geo.Bearing(l.Center, w.Pos) - geo.Bearing(l.Center, prev)) // clockwise sweep
+	if l.Turn == 'L' {
+		a = 360 - a
+	}
+	if a > 359.9 {
+		a = 0
+	}
+	return a * math.Pi / 180 * l.Radius
 }
 
 // fplValue formats column type f of row i.

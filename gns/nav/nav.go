@@ -321,10 +321,21 @@ func (e *Engine) PlanChanged() {
 		e.planNav = true
 		e.activeIdx = 1
 	}
+	if !e.planNav && e.direct != nil {
+		// a direct-to set before its waypoint was in the plan (Direct-To the
+		// airport, then load its approach): it is now a plan waypoint, so
+		// the plan continues after it
+		for i, w := range e.plan.Waypoints {
+			if w == e.direct {
+				e.planNav, e.activeIdx = true, i
+				return
+			}
+		}
+	}
 	if e.activeIdx >= n {
 		e.activeIdx = n - 1
 	}
-	if e.activeIdx < 1 {
+	if e.activeIdx < 1 && !(e.direct != nil && e.plan.Waypoints[e.activeIdx] == e.direct) {
 		e.activeIdx = 1
 	}
 }
