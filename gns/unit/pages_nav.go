@@ -61,8 +61,18 @@ func (u *Unit) itemValue(d dataItem) string {
 			return fmt.Sprintf("%.1fgh", u.fuel.flowGPH)
 		}
 		return "____"
-	case itemESA, itemMSA:
-		return "____" // needs terrain data not modelled yet
+	case itemMSA:
+		// highest terrain within 10 NM, cleared Grid MORA style (needs -terrain data)
+		if u.terr.msaOK {
+			return fmt.Sprintf("%.0fft", u.terr.msa)
+		}
+		return "____"
+	case itemESA:
+		// highest terrain within 10 NM of the route ahead; blank with no route
+		if s.Active && u.terr.esaOK {
+			return fmt.Sprintf("%.0fft", u.terr.esa)
+		}
+		return "____"
 	}
 	if !s.Active {
 		return "____"

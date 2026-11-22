@@ -67,6 +67,7 @@ func (u *Unit) drawLeft(c *gfx.Canvas) {
 	c.HLine(0, leftW, ScreenH-barH-3*gfx.CharH-4, gfx.Grey)
 	// annunciators: terrain / flight phase / integrity
 	y := ScreenH - barH - 3*gfx.CharH - 2
+	u.drawTerrainAnnun(c, x, y)
 	c.Text(x, y+gfx.CharH, string(u.sol.Mode), gfx.Green, 1)
 	if !u.state.Valid {
 		c.TextInv(x, y+2*gfx.CharH, "INTEG", gfx.Yellow, 1)

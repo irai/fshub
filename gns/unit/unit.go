@@ -158,6 +158,7 @@ type Unit struct {
 	fuel  fuelSettings
 	trip  tripStats
 	setup setupSettings
+	terr  terrainState
 }
 
 // New creates a unit using db for its waypoint data.
@@ -171,9 +172,10 @@ func New(db *navdb.DB) *Unit {
 		navRange: 3,
 		mapRange: 12,
 		vnav:     defaultVNAV(),
+		terr:     terrainState{rng: 3}, // 10 NM
 	}
 	u.defaultNav = newDefaultNavPage()
-	u.groups[GroupNAV] = []page{u.defaultNav, &mapPage{}, &navcomPage{}}
+	u.groups[GroupNAV] = []page{u.defaultNav, &mapPage{}, &navcomPage{}, &terrainPage{}}
 	u.groups[GroupWPT] = []page{
 		&aptInfoPage{}, &aptRunwayPage{}, &aptFreqPage{},
 		&navaidPage{kind: navdb.Intersection}, &navaidPage{kind: navdb.NDB}, &navaidPage{kind: navdb.VOR},
@@ -208,6 +210,7 @@ func (u *Unit) Update(s nav.State) {
 			u.nearest[k] = u.DB.Nearest(s.Pos, k, 25, 200, filter)
 		}
 	}
+	u.updateTerrain()
 }
 
 // Solution returns the latest navigation solution.
@@ -338,7 +341,9 @@ func (u *Unit) press(k Key) {
 		if k == KeyRNGDown {
 			d = -1
 		}
-		if u.overlay == nil && u.grp == GroupNAV && u.pageIdx[GroupNAV] == 1 {
+		if rk, ok := u.current().(rangeKeyer); ok {
+			rk.rangeKey(u, d)
+		} else if u.overlay == nil && u.grp == GroupNAV && u.pageIdx[GroupNAV] == 1 {
 			u.mapRange = clamp(u.mapRange+d, 0, len(mapRanges)-1)
 		} else {
 			u.navRange = clamp(u.navRange+d, 0, len(navRanges)-1)
