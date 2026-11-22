@@ -156,6 +156,12 @@ func BuildProcedure(ref ProcRef, start geo.LatLon, hasStart bool) ([]*navdb.Wayp
 	var wps []*navdb.Waypoint
 	var pls []*PlanLeg
 	cur, hasCur := start, hasStart
+	// altitude expected at cur, for sizing altitude-terminated legs: the
+	// runway for a SID, then each leg's altitude constraint
+	alt := math.NaN()
+	if p.Kind == navdb.Departure && p.Airport != nil {
+		alt = p.Airport.ElevFt
+	}
 	add := func(w *navdb.Waypoint, pl *PlanLeg) {
 		wps = append(wps, w)
 		pls = append(pls, pl)
@@ -173,6 +179,13 @@ func BuildProcedure(ref ProcRef, start geo.LatLon, hasStart bool) ([]*navdb.Wayp
 		seg := segOf(p.Kind)
 		if i >= missed {
 			seg = SegMissed
+		}
+		if i == missed && i > 0 && p.Airport != nil && !(legs[i-1].Alt1 > 0 && legs[i-1].AltDesc != 0) {
+			alt = p.Airport.ElevFt // missed approach from a MAP without an altitude
+		}
+		prevAlt := alt
+		if l.Alt1 > 0 && l.AltDesc != 0 {
+			alt = l.Alt1
 		}
 		pl := &PlanLeg{Seg: seg, Proc: p, Type: l.Type, Src: l, Turn: l.Turn, FAF: l.FAF(), MAP: l.MAP() || (i == missed-1 && missed < len(legs)), Flyover: l.Flyover()}
 		if l.HasCourse {
@@ -221,7 +234,7 @@ func BuildProcedure(ref ProcRef, start geo.LatLon, hasStart bool) ([]*navdb.Wayp
 			if pl.altLeg() {
 				pl.AltFt = l.Alt1
 				ident = fmt.Sprintf("%.0fft", l.Alt1)
-				dist = 3
+				dist = climbDistNM(prevAlt, l.Alt1)
 			}
 			if !hasCur && !pl.HasStart {
 				if l.Fix == nil {
@@ -272,6 +285,22 @@ func BuildProcedure(ref ProcRef, start geo.LatLon, hasStart bool) ([]*navdb.Wayp
 		add(fixCopy(l.Fix), pl)
 	}
 	return wps, pls
+}
+
+// ClimbGradientFtNM is the climb assumed to place the end of an altitude-
+// terminated leg (CA, VA, FA): the standard minimum IFR climb gradient. The
+// leg still sequences on reaching the altitude; this only sets where its
+// end is drawn and the leg distance shown.
+const ClimbGradientFtNM = 200
+
+// climbDistNM is the distance to climb from the altitude at the start of
+// the leg (NaN if unknown) to target: at least 0.5 NM, 3 NM when the start
+// altitude is unknown.
+func climbDistNM(from, target float64) float64 {
+	if math.IsNaN(from) || target <= 0 {
+		return 3
+	}
+	return math.Max(0.5, (target-from)/ClimbGradientFtNM)
 }
 
 // alongToDME returns how far along course (true) from start the DME distance

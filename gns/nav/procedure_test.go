@@ -27,6 +27,62 @@ func kxmp(t *testing.T) *navdb.AirportProcs {
 	return pdb.Airport("KXMP")
 }
 
+// Altitude-terminated legs end where a 200 ft/NM climb from the previous
+// altitude reaches the target, not at a fixed distance.
+func TestAltitudeLegLength(t *testing.T) {
+	apt := &navdb.Waypoint{Ident: "KALT", Kind: navdb.Airport, Pos: geo.LatLon{Lat: 40, Lon: -100}, ElevFt: 500, MagVar: 0}
+	fix := func(id string, lat float64) *navdb.Waypoint {
+		return &navdb.Waypoint{Ident: id, Kind: navdb.Intersection, Pos: geo.LatLon{Lat: lat, Lon: -100}, MagVar: math.NaN()}
+	}
+	ca := func(alt float64, desc string) navdb.Leg {
+		return navdb.Leg{Type: "CA", Course: 360, HasCourse: true, AltDesc: '+', Alt1: alt, Desc: desc}
+	}
+	legDist := func(wps []*navdb.Waypoint, ident string) float64 {
+		prev := apt.Pos // a SID starts at the runway
+		for _, w := range wps {
+			if w.Ident == ident {
+				return geo.Distance(prev, w.Pos)
+			}
+			prev = w.Pos
+		}
+		t.Fatalf("no %s in %d waypoints", ident, len(wps))
+		return 0
+	}
+	near := func(name string, got, want float64) {
+		t.Helper()
+		if math.Abs(got-want) > 0.01 {
+			t.Errorf("%s: %.2f NM, want %.2f", name, got, want)
+		}
+	}
+
+	// SID: from the runway (500 ft) to 1500 ft = 5 NM, then 1500 -> 1600 is
+	// already nearly there: the 0.5 NM minimum
+	sid := &navdb.Procedure{Kind: navdb.Departure, Airport: apt, Ident: "ALT1", Name: "ALT1",
+		Common: []navdb.Leg{ca(1500, "    "), ca(1600, "    ")}}
+	wps, _ := BuildProcedure(ProcRef{Proc: sid}, apt.Pos, true)
+	near("SID 1500ft", legDist(wps, "1500ft"), 5)
+	near("SID 1600ft", legDist(wps, "1600ft"), 0.5)
+
+	// missed approach from a MAP crossed at 520 ft: 2000 ft is 7.4 NM on
+	appr := func(mapAlt float64) *navdb.Procedure {
+		mapLeg := navdb.Leg{Type: "TF", Fix: fix("RW36", 39.98), FixIdent: "RW36", Desc: "   M"}
+		if mapAlt > 0 {
+			mapLeg.AltDesc, mapLeg.Alt1 = ' ', mapAlt
+		}
+		return &navdb.Procedure{Kind: navdb.Approach, Airport: apt, Ident: "R36", Name: "RNAV 36", RouteType: 'R',
+			Common: []navdb.Leg{
+				{Type: "IF", Fix: fix("FAFIX", 39.9), FixIdent: "FAFIX", Desc: "   F", AltDesc: '+', Alt1: 2200},
+				mapLeg,
+				ca(2000, "  M "),
+			}}
+	}
+	wps, _ = BuildProcedure(ProcRef{Proc: appr(520)}, geo.LatLon{}, false)
+	near("missed from MAP altitude", legDist(wps, "2000ft"), 7.4)
+	// MAP without an altitude: climb from the airport elevation, not the FAF's 2200 ft
+	wps, _ = BuildProcedure(ProcRef{Proc: appr(0)}, geo.LatLon{}, false)
+	near("missed from airport elevation", legDist(wps, "2000ft"), 7.5)
+}
+
 func findProc(t *testing.T, list []*navdb.Procedure, name string) *navdb.Procedure {
 	t.Helper()
 	for _, p := range list {
