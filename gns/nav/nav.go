@@ -29,6 +29,12 @@ type State struct {
 	MagVar    float64    // local variation, east positive (mag = true - var)
 	AltFt     float64    // GPS altitude MSL
 	Time      time.Time  // UTC
+
+	// BaroValid reports a baro-corrected altitude input. With it, legs that
+	// end at an altitude (CA, VA, FA, HA) sequence automatically; without it
+	// they are flown in SUSP and the pilot sequences them with OBS.
+	BaroValid bool
+	BaroAltFt float64
 }
 
 // CDIScale is the manual CDI scale setting (AUX page).
@@ -57,9 +63,13 @@ func (c CDIScale) String() string {
 	return [...]string{"Auto", "0.30nm", "1.00nm", "5.00nm"}[c]
 }
 
-// FlightPlan is an ordered list of waypoints.
+// FlightPlan is an ordered list of waypoints. Waypoints loaded from a
+// procedure carry a PlanLeg (see Leg).
 type FlightPlan struct {
 	Waypoints []*navdb.Waypoint
+
+	legs  map[*navdb.Waypoint]*PlanLeg
+	procs [3]*ProcRef // by navdb.ProcKind
 }
 
 // Clone returns a shallow copy (waypoints are shared, slice is not).
@@ -67,7 +77,14 @@ func (fp *FlightPlan) Clone() *FlightPlan {
 	if fp == nil {
 		return nil
 	}
-	return &FlightPlan{Waypoints: append([]*navdb.Waypoint(nil), fp.Waypoints...)}
+	c := &FlightPlan{Waypoints: append([]*navdb.Waypoint(nil), fp.Waypoints...), procs: fp.procs}
+	if fp.legs != nil {
+		c.legs = make(map[*navdb.Waypoint]*PlanLeg, len(fp.legs))
+		for k, v := range fp.legs {
+			c.legs[k] = v
+		}
+	}
+	return c
 }
 
 // Insert places w before index i (i == len appends).
@@ -88,11 +105,16 @@ func (fp *FlightPlan) Remove(i int) {
 	if i < 0 || i >= len(fp.Waypoints) {
 		return
 	}
+	delete(fp.legs, fp.Waypoints[i])
 	fp.Waypoints = append(fp.Waypoints[:i], fp.Waypoints[i+1:]...)
 }
 
-// Invert reverses the plan.
+// Invert reverses the plan. Procedures do not invert and are removed.
 func (fp *FlightPlan) Invert() {
+	if len(fp.legs) > 0 {
+		*fp = *fp.WithoutProcedures()
+	}
+	fp.procs = [3]*ProcRef{}
 	w := fp.Waypoints
 	for i, j := 0, len(w)-1; i < j; i, j = i+1, j-1 {
 		w[i], w[j] = w[j], w[i]
@@ -176,12 +198,28 @@ type Engine struct {
 	turnStart time.Time // when the turn onto the leg after turnLeg began
 	turnLeg   int
 
+	// procedures
+	vtf         bool        // approach activated with vectors to final
+	aprMode     bool        // approach CDI scaling engaged
+	atMAP       bool        // passed the MAP, suspended there
+	seenIdx     int         // active index when legStart was taken
+	seenPlan    *FlightPlan //
+	legStart    geo.LatLon  // where the active leg was started (DF, heading legs)
+	hasLegStart bool
+	holdLaps    int
+	holdWasTo   bool
+
 	last State
 	sol  Solution
 }
 
 // New returns an idle engine.
-func New() *Engine { return &Engine{} }
+func New() *Engine { return &Engine{seenIdx: -2} }
+
+// resetProc clears per-activation procedure state.
+func (e *Engine) resetProc() {
+	e.vtf, e.aprMode, e.atMAP = false, false, false
+}
 
 // Plan returns the active flight plan (nil if none). Callers may edit it and
 // then call PlanChanged.
@@ -214,6 +252,7 @@ func (e *Engine) ActivatePlan(fp *FlightPlan) {
 	e.passedEnd = false
 	e.obs = false
 	e.susp = false
+	e.resetProc()
 	e.planNav = fp != nil && len(fp.Waypoints) >= 2
 	e.activeIdx = 1
 	if fp != nil && len(fp.Waypoints) == 1 {
@@ -236,6 +275,7 @@ func (e *Engine) DeletePlan() {
 	e.plan = nil
 	e.planNav = false
 	e.activeIdx = 0
+	e.resetProc()
 	if e.direct == nil {
 		e.passedEnd = false
 		e.obs = false
@@ -317,6 +357,8 @@ func (e *Engine) ActivateLeg(i int) {
 	e.planNav = true
 	e.activeIdx = i
 	e.passedEnd = false
+	e.susp = false
+	e.resetProc()
 }
 
 // DirectTo starts direct navigation from the present position to w. If w is in
@@ -330,6 +372,7 @@ func (e *Engine) DirectTo(w *navdb.Waypoint) {
 	e.passedEnd = false
 	e.obs = false
 	e.susp = false
+	e.resetProc()
 	e.planNav = false
 	if e.plan != nil {
 		for i, pw := range e.plan.Waypoints {
@@ -356,7 +399,13 @@ func (e *Engine) CancelDirect() {
 // PressOBS toggles OBS mode (or SUSP release), as the OBS key does.
 func (e *Engine) PressOBS() {
 	if e.susp {
+		// Releasing SUSP on a manual leg, a manual hold or at the MAP
+		// sequences to the next leg (the missed approach at the MAP).
 		e.susp = false
+		if l := e.activeLeg(); l != nil && (e.atMAP || l.courseLeg() || l.IsHold()) &&
+			e.activeIdx+1 < len(e.plan.Waypoints) {
+			e.advance()
+		}
 		return
 	}
 	if e.obs {
@@ -397,7 +446,10 @@ func (e *Engine) legOrigin() (geo.LatLon, string) {
 		return e.directOrigin, ""
 	}
 	w := e.plan.Waypoints[e.activeIdx-1]
-	return w.Pos, w.Ident
+	if l := e.plan.Leg(e.plan.Waypoints[e.activeIdx]); e.vtf && l != nil && l.FAF {
+		return e.legFrom(e.activeIdx), "VTF" // shown on the active leg
+	}
+	return e.legFrom(e.activeIdx), w.Ident
 }
 
 func toMag(trueDeg, magVar float64) float64 { return geo.Norm360(trueDeg - magVar) }
@@ -427,12 +479,14 @@ func (e *Engine) Update(s State) Solution {
 		e.directOrigin = s.Pos
 	}
 
+	e.trackActive(s)
 	from, fromIdent := e.legOrigin()
 	sol.Active = true
 	sol.ToWaypoint = to
 	sol.ToIdent = to.Ident
 	sol.FromIdent = fromIdent
 	sol.DirectTo = e.direct != nil
+	pl := e.activeLeg()
 
 	// OBS mode replaces the leg with a course through the TO waypoint.
 	if e.obs {
@@ -444,24 +498,37 @@ func (e *Engine) Update(s State) Solution {
 		sol.OBSAnnun = "SUSP"
 	}
 
-	legLen := geo.Distance(from, to.Pos)
+	// Course legs (heading/course to altitude, manual, intercept) have no
+	// fix at their end: guidance is along the course from where they began.
+	toPos := to.Pos
+	courseLeg := pl != nil && !e.obs && pl.courseLeg() && pl.HasCourse
+	if courseLeg {
+		toPos = geo.Destination(from, pl.Course, 30)
+	}
+
+	legLen := geo.Distance(from, toPos)
 	sol.BRGMag = toMag(geo.Bearing(s.Pos, to.Pos), s.MagVar)
 	sol.DISNM = geo.Distance(s.Pos, to.Pos)
 
 	var dtkTrue float64
 	if legLen < 0.01 {
-		dtkTrue = geo.Bearing(s.Pos, to.Pos)
+		dtkTrue = geo.Bearing(s.Pos, toPos)
 		sol.XTKNM = 0
 	} else {
-		atk := geo.AlongTrack(from, to.Pos, s.Pos)
-		abeam := geo.Destination(from, geo.Bearing(from, to.Pos), atk)
+		atk := geo.AlongTrack(from, toPos, s.Pos)
+		abeam := geo.Destination(from, geo.Bearing(from, toPos), atk)
 		if atk < legLen-0.05 {
-			dtkTrue = geo.Bearing(abeam, to.Pos)
+			dtkTrue = geo.Bearing(abeam, toPos)
 		} else {
 			// at/past the waypoint: course continues beyond it
-			dtkTrue = geo.Norm360(geo.Bearing(to.Pos, from) + 180)
+			dtkTrue = geo.Norm360(geo.Bearing(toPos, from) + 180)
 		}
-		sol.XTKNM = geo.CrossTrack(from, to.Pos, s.Pos)
+		sol.XTKNM = geo.CrossTrack(from, toPos, s.Pos)
+	}
+	arc := pl != nil && pl.Arc && !e.obs
+	arcRem := 0.0
+	if arc {
+		sol.XTKNM, dtkTrue, arcRem = arcTrack(pl, s.Pos, to.Pos)
 	}
 	if e.obs {
 		dtkTrue = geo.Norm360(e.obsCourse + s.MagVar)
@@ -470,9 +537,19 @@ func (e *Engine) Update(s State) Solution {
 	sol.TKE = geo.Norm180(s.TrackTrue - dtkTrue)
 
 	// TO/FROM: are we before or past the waypoint along the course?
-	if math.Abs(geo.Norm180(geo.Bearing(s.Pos, to.Pos)-dtkTrue)) <= 90 {
+	switch {
+	case courseLeg:
+		// distance is FROM where the leg began
+		sol.ToFrom = "FROM"
+		sol.DISNM = geo.Distance(from, s.Pos)
+	case arc:
 		sol.ToFrom = "TO"
-	} else {
+		if arcRem <= 0 {
+			sol.ToFrom = "FROM"
+		}
+	case math.Abs(geo.Norm180(geo.Bearing(s.Pos, to.Pos)-dtkTrue)) <= 90:
+		sol.ToFrom = "TO"
+	default:
 		sol.ToFrom = "FROM"
 	}
 
@@ -494,27 +571,59 @@ func (e *Engine) Update(s State) Solution {
 
 	// Turn anticipation and sequencing (may replace XTK/DTK with arc guidance).
 	sol.steerTrue = dtkTrue
-	e.applyTurn(s, &sol, from, to, legLen)
+	solIdx := e.activeIdx
+	if !e.procStep(s, &sol, pl, to) {
+		e.applyTurn(s, &sol, from, to, legLen)
+	}
+	if e.susp && !e.obs {
+		sol.OBSAnnun = "SUSP" // may have been set while sequencing
+	} else if sol.OBSAnnun == "SUSP" {
+		sol.OBSAnnun = ""
+	}
 	sol.SteerMag = toMag(sol.steerTrue, s.MagVar)
 
 	// Flight phase / CDI scaling.
-	sol.Mode = e.phase(s)
-	full := 2.0
-	if sol.Mode == ModeTERM {
-		full = 1.0
+	if m, full, ok := e.approachScale(s, &sol, solIdx); ok {
+		sol.Mode, sol.CDIScaleNM = m, full
+	} else {
+		sol.Mode = e.phase(s)
+		full := 2.0
+		if sol.Mode == ModeTERM {
+			full = 1.0
+		}
+		if e.CDIScale != CDIAuto {
+			full = math.Min(full, e.CDIScale.nm())
+		}
+		sol.CDIScaleNM = full
 	}
-	if e.CDIScale != CDIAuto {
-		full = math.Min(full, e.CDIScale.nm())
-	}
-	sol.CDIScaleNM = full
-	sol.CDI = math.Max(-1, math.Min(1, -sol.XTKNM/full))
+	sol.CDI = math.Max(-1, math.Min(1, -sol.XTKNM/sol.CDIScaleNM))
 	return sol
 }
 
+// endpoints returns the plan's departure and destination airports (or
+// first/last waypoints), taking loaded procedures into account.
+func (fp *FlightPlan) endpoints() (dep, dst *navdb.Waypoint) {
+	dep = fp.Waypoints[0]
+	dst = fp.Waypoints[len(fp.Waypoints)-1]
+	if r := fp.procs[navdb.Departure]; r != nil {
+		dep = r.Proc.Airport
+	}
+	if r := fp.procs[navdb.Approach]; r != nil {
+		dst = r.Proc.Airport
+	} else if r := fp.procs[navdb.Arrival]; r != nil {
+		dst = r.Proc.Airport
+	}
+	return
+}
+
 func (e *Engine) phase(s State) Mode {
+	// On a departure or arrival procedure the unit is in terminal mode
+	// (approach legs use the 31 NM rule below).
+	if l := e.curLeg(); l != nil && (l.Seg == SegArrival || l.Seg == SegDeparture) {
+		return ModeTERM
+	}
 	if e.plan != nil && len(e.plan.Waypoints) > 0 {
-		dep := e.plan.Waypoints[0]
-		dst := e.plan.Waypoints[len(e.plan.Waypoints)-1]
+		dep, dst := e.plan.endpoints()
 		if dst.Kind == navdb.Airport && geo.Distance(s.Pos, dst.Pos) <= 31 {
 			return ModeTERM
 		}

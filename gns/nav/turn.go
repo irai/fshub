@@ -55,9 +55,11 @@ func (t *turnGeom) local(p geo.LatLon) (float64, float64) {
 	return d * math.Sin(b), d * math.Cos(b)
 }
 
-// newTurn builds the arc at wp between the leg from prev and the leg to next.
-// It returns nil when there is no meaningful turn.
-func newTurn(prev geo.LatLon, wp *navdb.Waypoint, next *navdb.Waypoint, gsKt float64) *turnGeom {
+// newTurn builds the arc at wp between the leg from prev and the leg from
+// outFrom to next (outFrom is wp itself for TF legs, or a point on the
+// course for course-to-fix legs). It returns nil when there is no
+// meaningful turn.
+func newTurn(prev geo.LatLon, wp *navdb.Waypoint, outFrom geo.LatLon, next *navdb.Waypoint, gsKt float64) *turnGeom {
 	inLen := geo.Distance(prev, wp.Pos)
 	outLen := geo.Distance(wp.Pos, next.Pos)
 	if inLen < 0.05 || outLen < 0.05 || gsKt < 30 {
@@ -66,6 +68,9 @@ func newTurn(prev geo.LatLon, wp *navdb.Waypoint, next *navdb.Waypoint, gsKt flo
 	t := &turnGeom{wp: wp}
 	t.inTrue = geo.Norm360(geo.Bearing(wp.Pos, prev) + 180)
 	t.outTrue = geo.Bearing(wp.Pos, next.Pos)
+	if geo.Distance(outFrom, wp.Pos) > 0.05 {
+		t.outTrue = geo.Bearing(outFrom, next.Pos)
+	}
 	t.change = geo.Norm180(t.outTrue - t.inTrue)
 	a := math.Min(math.Abs(t.change), maxTurnDeg)
 	if a < 1 {
@@ -150,8 +155,7 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 	// 1. Still finishing the turn onto this leg (sequenced at the bisector,
 	//    not yet rolled out): keep arc guidance.
 	if auto && e.direct == nil && e.planNav && e.activeIdx >= 2 {
-		prev := e.plan.Waypoints[e.activeIdx-2].Pos
-		if t := newTurn(prev, e.plan.Waypoints[e.activeIdx-1], to, s.GSKt); t != nil &&
+		if t := e.turnAt(e.activeIdx-1, e.legFrom(e.activeIdx-1), s.GSKt); t != nil &&
 			t.outboundDist(s.Pos) < t.lead && t.pastBisector(s.Pos) {
 			sol.XTKNM, sol.steerTrue = t.onArc(s.Pos)
 			if e.turnLeg == e.activeIdx-1 && !e.turnStart.IsZero() && s.Time.Sub(e.turnStart).Seconds() < nowAlertSecs {
@@ -161,24 +165,32 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 	}
 
 	hasNext := e.planNav && e.plan != nil && e.activeIdx+1 < len(e.plan.Waypoints)
+	cur := e.curLeg() // also when direct to a procedure waypoint
+	// The MAP stops sequencing: "Arriving at waypoint", then SUSP with a FROM
+	// flag and guidance on the extended final course until OBS is pressed.
+	isMAP := cur != nil && cur.MAP && cur.Seg == SegApproach
 	var t *turnGeom
-	if hasNext {
-		t = newTurn(from, to, e.plan.Waypoints[e.activeIdx+1], s.GSKt)
+	if hasNext && !isMAP {
+		t = e.turnAt(e.activeIdx, from, s.GSKt)
 	}
 	remaining := legLen - geo.AlongTrack(from, to.Pos, s.Pos)
 	if t != nil {
 		remaining = t.remaining(s.Pos)
 	}
 
-	// Arrival at the last waypoint: alert 10 s out, no sequencing.
-	if !hasNext {
+	// Arrival at the last waypoint (or the MAP): alert 10 s out, no sequencing.
+	if !hasNext || isMAP {
 		if s.GSKt > 30 && sol.ToFrom == "TO" && !e.obs {
 			if secs := remaining / s.GSKt * 3600; secs > 0 && secs <= alertSecs {
 				sol.Alert = "Arriving at waypoint"
 			}
 		}
 		if sol.ToFrom == "FROM" {
-			e.passedEnd = true
+			if isMAP && !e.atMAP && !e.obs {
+				e.atMAP, e.susp = true, true
+			} else if !isMAP {
+				e.passedEnd = true
+			}
 		}
 		return
 	}
@@ -186,7 +198,26 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 		return
 	}
 	if t == nil {
-		// no turn (straight on, or too slow): sequence on passing the waypoint
+		var next *PlanLeg
+		if hasNext {
+			next = e.plan.Leg(e.plan.Waypoints[e.activeIdx+1])
+		}
+		secs := math.Inf(1)
+		if s.GSKt > 30 {
+			secs = remaining / s.GSKt * 3600
+		}
+		switch {
+		case next != nil && next.IsHold() && geo.Distance(next.Src.Fix.Pos, to.Pos) < 0.1:
+			// holding at this fix: recommend the entry
+			if secs <= alertSecs {
+				sol.Alert = "Hold " + HoldEntry(s.TrackTrue, next.Course, next.Turn)
+			}
+		case (cur != nil || next != nil) && secs <= alertSecs:
+			if nc, ok := e.nextCourse(e.activeIdx); ok {
+				sol.Alert = turnAdvisory(geo.Norm180(nc-geo.Bearing(from, to.Pos)), toMag(nc, s.MagVar), secs)
+			}
+		}
+		// no turn (straight on, fly-over, or too slow): sequence on passing
 		if remaining <= 0 {
 			e.advance()
 		}
@@ -228,9 +259,9 @@ func (e *Engine) TurnArcs() [][]geo.LatLon {
 		if i == e.activeIdx {
 			prev, _ = e.legOrigin() // direct-to origin or previous plan waypoint
 		} else {
-			prev = e.plan.Waypoints[i-1].Pos
+			prev = e.legFrom(i)
 		}
-		t := newTurn(prev, e.plan.Waypoints[i], e.plan.Waypoints[i+1], s.GSKt)
+		t := e.turnAt(i, prev, s.GSKt)
 		if t == nil {
 			continue
 		}
@@ -261,4 +292,5 @@ func (e *Engine) advance() {
 	e.direct = nil
 	e.activeIdx++
 	e.passedEnd = false
+	e.atMAP = false
 }

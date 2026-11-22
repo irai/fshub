@@ -1,0 +1,842 @@
+package nav
+
+// Procedures (pilot guide section 5): departures, arrivals and approaches
+// loaded into the active flight plan, the leg types they use beyond TF,
+// approach CDI scaling, the missed approach and holding entries.
+
+import (
+	"errors"
+	"fmt"
+	"math"
+
+	"github.com/irai/fshub/gns/geo"
+	"github.com/irai/fshub/gns/navdb"
+)
+
+// Segment is the part of a flight plan a waypoint belongs to.
+type Segment int
+
+const (
+	SegEnroute Segment = iota
+	SegDeparture
+	SegArrival
+	SegApproach
+	SegMissed
+)
+
+// PlanLeg is how the plan reaches a procedure waypoint. Ordinary flight plan
+// waypoints have none (a great-circle TF leg from the previous waypoint).
+type PlanLeg struct {
+	Seg  Segment
+	Proc *navdb.Procedure
+	Type string    // ARINC path terminator; computed points (FD, PI outbound...) are "TF"
+	Src  navdb.Leg // the CIFP leg it came from
+
+	Course    float64 // degrees true (CF, holds, course legs, PI turn)
+	HasCourse bool
+	Turn      byte // 'L' or 'R': arc direction, holding turns, procedure turn
+	Arc       bool // RF / AF
+	Center    geo.LatLon
+	Radius    float64
+	Start     geo.LatLon // FA/FM: the fix the course starts from
+	HasStart  bool
+	Inbound   float64 // PI: final inbound course, degrees true
+	AltFt     float64 // CA/VA/FA/HA: altitude that ends the leg
+	FAF, MAP  bool
+	Flyover   bool
+}
+
+// IsHold reports a holding leg.
+func (l *PlanLeg) IsHold() bool { return l.Type == "HM" || l.Type == "HF" || l.Type == "HA" }
+
+// courseLeg: a leg flown on a course from where it started (no fix at its end).
+func (l *PlanLeg) courseLeg() bool {
+	switch l.Type {
+	case "CA", "VA", "FA", "VM", "FM", "VI", "CI", "VR", "CR":
+		return true
+	}
+	return false
+}
+
+func (l *PlanLeg) altLeg() bool { return l.Type == "CA" || l.Type == "VA" || l.Type == "FA" }
+
+// manual: sequencing needs the pilot (OBS) unless an altitude ends the leg
+// and a baro altitude is available.
+func (l *PlanLeg) manual(baro bool) bool {
+	if l.courseLeg() {
+		return !(l.altLeg() && baro)
+	}
+	return l.Type == "HM" || (l.Type == "HA" && !baro)
+}
+
+// ProcRef records a procedure loaded into the plan.
+type ProcRef struct {
+	Proc   *navdb.Procedure
+	Trans  string
+	Runway string
+}
+
+// Name is the procedure as shown on the PROC and FPL pages, e.g.
+// "KLYH-VOR 04.LYH" or "KBAF-CSTL2.GEDIC".
+func (r *ProcRef) Name() string {
+	if r == nil || r.Proc == nil {
+		return ""
+	}
+	s := r.Proc.Airport.Ident + "-" + r.Proc.Name
+	if r.Trans != "" {
+		s += "." + r.Trans
+	}
+	return s
+}
+
+// Leg returns the procedure leg for plan waypoint w, or nil.
+func (fp *FlightPlan) Leg(w *navdb.Waypoint) *PlanLeg {
+	if fp == nil || fp.legs == nil {
+		return nil
+	}
+	return fp.legs[w]
+}
+
+// Procedure returns the loaded procedure of kind k, or nil.
+func (fp *FlightPlan) Procedure(k navdb.ProcKind) *ProcRef {
+	if fp == nil {
+		return nil
+	}
+	return fp.procs[k]
+}
+
+// WithoutProcedures returns a copy of the plan with procedure waypoints
+// removed (used when storing a plan in the catalog).
+func (fp *FlightPlan) WithoutProcedures() *FlightPlan {
+	out := &FlightPlan{}
+	for _, w := range fp.Waypoints {
+		if fp.Leg(w) == nil {
+			out.Waypoints = append(out.Waypoints, w)
+		}
+	}
+	return out
+}
+
+func segOf(k navdb.ProcKind) Segment {
+	switch k {
+	case navdb.Departure:
+		return SegDeparture
+	case navdb.Arrival:
+		return SegArrival
+	}
+	return SegApproach
+}
+
+func (s Segment) kind() (navdb.ProcKind, bool) {
+	switch s {
+	case SegDeparture:
+		return navdb.Departure, true
+	case SegArrival:
+		return navdb.Arrival, true
+	case SegApproach, SegMissed:
+		return navdb.Approach, true
+	}
+	return 0, false
+}
+
+// distIdent names a course-to-distance point as the unit does: "D" and the
+// distance in tenths, e.g. "D13.0".
+func distIdent(d float64) string { return fmt.Sprintf("D%.1f", d) }
+
+// BuildProcedure turns a procedure into flight plan waypoints with their
+// legs. start, if ok, is where the procedure begins (the runway for a SID).
+func BuildProcedure(ref ProcRef, start geo.LatLon, hasStart bool) ([]*navdb.Waypoint, []*PlanLeg) {
+	p := ref.Proc
+	legs := p.Legs(ref.Trans, ref.Runway)
+	missed := len(legs)
+	if p.Kind == navdb.Approach {
+		missed = navdb.MissedIndex(legs)
+	}
+	var wps []*navdb.Waypoint
+	var pls []*PlanLeg
+	cur, hasCur := start, hasStart
+	add := func(w *navdb.Waypoint, pl *PlanLeg) {
+		wps = append(wps, w)
+		pls = append(pls, pl)
+		cur, hasCur = w.Pos, true
+	}
+	point := func(ident string, pos geo.LatLon) *navdb.Waypoint {
+		return &navdb.Waypoint{Ident: ident, Kind: navdb.User, Pos: pos, MagVar: math.NaN()}
+	}
+	fixCopy := func(f *navdb.Waypoint) *navdb.Waypoint {
+		c := *f
+		return &c
+	}
+	for i := range legs {
+		l := legs[i]
+		seg := segOf(p.Kind)
+		if i >= missed {
+			seg = SegMissed
+		}
+		pl := &PlanLeg{Seg: seg, Proc: p, Type: l.Type, Src: l, Turn: l.Turn, FAF: l.FAF(), MAP: l.MAP() || (i == missed-1 && missed < len(legs)), Flyover: l.Flyover()}
+		if l.HasCourse {
+			pl.Course, pl.HasCourse = l.CourseTrueDeg(p.MagVar), true
+		}
+		from := cur
+		if l.Fix != nil && (l.Type == "FA" || l.Type == "FM" || l.Type == "FD" || l.Type == "FC" || l.Type == "PI") {
+			from = l.Fix.Pos
+			pl.Start, pl.HasStart = from, true
+		}
+		switch l.Type {
+		case "PI":
+			// Procedure turn: an outbound leg from the fix, then the 45° turn
+			// leg; sequencing to the inbound course follows the 180° turn.
+			inbound := geo.Norm360(pl.Course + 180 + 45)
+			if i+1 < len(legs) && legs[i+1].HasCourse {
+				inbound = legs[i+1].CourseTrueDeg(p.MagVar)
+			}
+			if len(wps) == 0 || wps[len(wps)-1].Ident != l.Fix.Ident {
+				add(fixCopy(l.Fix), &PlanLeg{Seg: seg, Proc: p, Type: "TF", Src: l})
+			}
+			dOut := 3.0
+			if l.DistNM > 0 {
+				dOut = math.Min(dOut, l.DistNM/2)
+			}
+			out := geo.Norm360(inbound + 180)
+			add(point(distIdent(dOut), geo.Destination(l.Fix.Pos, out, dOut)), &PlanLeg{Seg: seg, Proc: p, Type: "TF", Src: l, Course: out, HasCourse: true})
+			pl.Inbound = inbound
+			pl.Type = "PI"
+			add(point("PTURN", geo.Destination(cur, pl.Course, 2)), pl)
+			continue
+		case "FD", "CD", "VD", "FC":
+			if !hasCur && !pl.HasStart {
+				continue
+			}
+			d := l.DistNM
+			if l.Type != "FC" && l.Navaid != nil {
+				d = alongToDME(from, pl.Course, l.Navaid.Pos, l.DistNM)
+			}
+			pl.Type = "TF"
+			add(point(distIdent(l.DistNM), geo.Destination(from, pl.Course, d)), pl)
+			continue
+		case "CA", "VA", "FA", "VM", "FM", "VI", "CI", "VR", "CR":
+			ident := "man seq"
+			dist := 5.0
+			if pl.altLeg() {
+				pl.AltFt = l.Alt1
+				ident = fmt.Sprintf("%.0fft", l.Alt1)
+				dist = 3
+			}
+			if !hasCur && !pl.HasStart {
+				if l.Fix == nil {
+					continue
+				}
+				from = l.Fix.Pos
+			}
+			add(point(ident, geo.Destination(from, pl.Course, dist)), pl)
+			continue
+		}
+		if l.Fix == nil {
+			continue
+		}
+		switch l.Type {
+		case "RF":
+			pl.Arc = true
+			if l.Center != nil {
+				pl.Center = l.Center.Pos
+				pl.Radius = geo.Distance(l.Center.Pos, l.Fix.Pos)
+			} else {
+				pl.Arc = false // no centre: fly it as TF
+			}
+		case "AF":
+			pl.Arc = l.Navaid != nil
+			if pl.Arc {
+				pl.Center = l.Navaid.Pos
+				pl.Radius = geo.Distance(l.Navaid.Pos, l.Fix.Pos)
+			}
+		case "HM", "HF", "HA":
+			pl.AltFt = l.Alt1
+			if pl.Turn == 0 {
+				pl.Turn = 'R'
+			}
+		case "IF", "TF", "DF", "CF":
+		default:
+			pl.Type = "TF"
+		}
+		if pl.Arc && pl.Turn == 0 {
+			pl.Turn = 'R'
+		}
+		// Joining parts: an IF at the fix just reached adds nothing, but
+		// keeps its FAF/MAP role.
+		if n := len(wps); n > 0 && wps[n-1].Ident == l.Fix.Ident && (l.Type == "IF" || l.Type == "TF") {
+			pls[n-1].FAF = pls[n-1].FAF || pl.FAF
+			pls[n-1].MAP = pls[n-1].MAP || pl.MAP
+			continue
+		}
+		add(fixCopy(l.Fix), pl)
+	}
+	return wps, pls
+}
+
+// alongToDME returns how far along course (true) from start the DME distance
+// from navaid equals dme; falls back to dme itself.
+func alongToDME(start geo.LatLon, course float64, navaid geo.LatLon, dme float64) float64 {
+	f := func(t float64) float64 { return geo.Distance(navaid, geo.Destination(start, course, t)) - dme }
+	lo, hi := 0.0, 0.0
+	for t := 0.5; t <= 120; t += 0.5 {
+		if (f(lo) < 0) != (f(t) < 0) {
+			hi = t
+			break
+		}
+		lo = t
+	}
+	if hi == 0 {
+		return dme
+	}
+	for k := 0; k < 40; k++ {
+		m := (lo + hi) / 2
+		if (f(lo) < 0) != (f(m) < 0) {
+			hi = m
+		} else {
+			lo = m
+		}
+	}
+	return (lo + hi) / 2
+}
+
+// ErrNoAirport is returned when a procedure's airport cannot be placed.
+var ErrNoAirport = errors.New("nav: procedure has no airport")
+
+// LoadProcedure adds (or replaces) a procedure in the active flight plan
+// without activating it ("Load?"). Approaches go at the end of the plan,
+// arrivals before the destination airport, departures after the departure
+// airport; the airport is added when the plan does not contain it.
+func (e *Engine) LoadProcedure(ref ProcRef) error {
+	p := ref.Proc
+	if p == nil || p.Airport == nil {
+		return ErrNoAirport
+	}
+	if e.plan == nil {
+		e.plan = &FlightPlan{}
+	}
+	e.RemoveProcedure(p.Kind)
+	fp := e.plan
+	plain := 0
+	for _, w := range fp.Waypoints {
+		if fp.Leg(w) == nil {
+			plain++
+		}
+	}
+	aptIdx := -1
+	for i, w := range fp.Waypoints {
+		if i == 0 && p.Kind != navdb.Departure && plain > 1 {
+			continue // the departure airport, not the destination
+		}
+		if fp.Leg(w) == nil && w.Kind == navdb.Airport && w.Ident == p.Airport.Ident {
+			aptIdx = i
+			if p.Kind == navdb.Departure {
+				break
+			}
+		}
+	}
+	var start geo.LatLon
+	hasStart := false
+	if p.Kind == navdb.Departure {
+		start, hasStart = p.RunwayThreshold(ref.Runway)
+		if !hasStart {
+			start, hasStart = p.Airport.Pos, true
+		}
+	}
+	wps, pls := BuildProcedure(ref, start, hasStart)
+	if len(wps) == 0 {
+		return fmt.Errorf("nav: %s has no usable legs", p.Name)
+	}
+	var at int
+	switch p.Kind {
+	case navdb.Departure:
+		if aptIdx < 0 {
+			e.insertPlain(0, p.Airport)
+			aptIdx = 0
+		}
+		at = aptIdx + 1
+	case navdb.Arrival:
+		if aptIdx < 0 {
+			e.insertPlain(e.approachStart(), p.Airport)
+			aptIdx = e.approachStart() - 1
+		}
+		at = aptIdx
+	default:
+		if aptIdx < 0 {
+			e.insertPlain(len(fp.Waypoints), p.Airport)
+		}
+		at = len(fp.Waypoints)
+	}
+	if fp.legs == nil {
+		fp.legs = map[*navdb.Waypoint]*PlanLeg{}
+	}
+	for i, w := range wps {
+		fp.legs[w] = pls[i]
+		e.insertPlain(at+i, w)
+	}
+	r := ref
+	fp.procs[p.Kind] = &r
+	e.PlanChanged()
+	return nil
+}
+
+// insertPlain inserts w keeping the active leg on the same waypoints.
+func (e *Engine) insertPlain(i int, w *navdb.Waypoint) {
+	e.plan.Insert(i, w)
+	if e.planNav && i <= e.activeIdx {
+		e.activeIdx++
+	}
+}
+
+// approachStart is the plan index where the approach begins (len if none).
+func (e *Engine) approachStart() int {
+	for i, w := range e.plan.Waypoints {
+		if l := e.plan.Leg(w); l != nil && (l.Seg == SegApproach || l.Seg == SegMissed) {
+			return i
+		}
+	}
+	return len(e.plan.Waypoints)
+}
+
+// RemoveProcedure deletes a loaded procedure of kind k from the plan.
+func (e *Engine) RemoveProcedure(k navdb.ProcKind) {
+	if e.plan == nil {
+		return
+	}
+	for i := len(e.plan.Waypoints) - 1; i >= 0; i-- {
+		w := e.plan.Waypoints[i]
+		if l := e.plan.Leg(w); l != nil {
+			if lk, ok := l.Seg.kind(); ok && lk == k {
+				e.RemoveWaypoint(i)
+			}
+		}
+	}
+	e.plan.procs[k] = nil
+	if k == navdb.Approach {
+		e.vtf = false
+	}
+}
+
+// approachIdx returns the plan indexes of the FAF and MAP (-1 if absent).
+func (e *Engine) approachIdx() (faf, mapIdx int) {
+	faf, mapIdx = -1, -1
+	if e.plan == nil {
+		return
+	}
+	for i, w := range e.plan.Waypoints {
+		l := e.plan.Leg(w)
+		if l == nil || l.Seg != SegApproach {
+			continue
+		}
+		if l.FAF {
+			faf = i
+		}
+		if l.MAP && mapIdx < 0 {
+			mapIdx = i
+		}
+	}
+	if mapIdx < 0 {
+		// no coded MAP: the last approach waypoint before the missed approach
+		for i, w := range e.plan.Waypoints {
+			if l := e.plan.Leg(w); l != nil && l.Seg == SegApproach {
+				mapIdx = i
+			}
+		}
+	}
+	return
+}
+
+// ApproachLoaded reports whether an approach is in the plan.
+func (e *Engine) ApproachLoaded() bool { return e.plan.Procedure(navdb.Approach) != nil }
+
+// ApproachActive reports whether the active leg belongs to the approach.
+func (e *Engine) ApproachActive() bool {
+	l := e.curLeg() // includes direct to the IAF after Activate Approach
+	return l != nil && (l.Seg == SegApproach || l.Seg == SegMissed)
+}
+
+// PastMAP reports whether the MAP has been passed (approach suspended there,
+// or flying the missed approach).
+func (e *Engine) PastMAP() bool {
+	l := e.curLeg()
+	return l != nil && (l.Seg == SegMissed || (l.MAP && e.atMAP))
+}
+
+// ActivateApproach starts the loaded approach: direct to its first waypoint
+// (the IAF), or vectors-to-final if it was loaded with VECTORS.
+func (e *Engine) ActivateApproach() bool {
+	ref := e.plan.Procedure(navdb.Approach)
+	if ref == nil {
+		return false
+	}
+	if ref.Trans == navdb.VectorsOption || ref.Trans == "" {
+		return e.ActivateVTF()
+	}
+	i := e.approachStart()
+	if i >= len(e.plan.Waypoints) {
+		return false
+	}
+	e.DirectTo(e.plan.Waypoints[i])
+	return true
+}
+
+// ActivateVTF activates the loaded approach with vectors to final: the leg
+// to the FAF on the extended final course becomes active, approach CDI
+// scaling starts at once and SUSP ends.
+func (e *Engine) ActivateVTF() bool {
+	faf, _ := e.approachIdx()
+	if faf < 1 {
+		return false
+	}
+	e.direct = nil
+	e.planNav = true
+	e.activeIdx = faf
+	e.obs, e.susp, e.passedEnd, e.atMAP = false, false, false, false
+	e.vtf = true
+	return true
+}
+
+// VTF reports whether the approach was activated with vectors to final.
+func (e *Engine) VTF() bool { return e.vtf }
+
+// finalCourse is the final approach course (true) through the FAF.
+func (e *Engine) finalCourse(faf int) float64 {
+	wps := e.plan.Waypoints
+	if l := e.plan.Leg(wps[faf]); l != nil && l.Type == "CF" && l.HasCourse {
+		return l.Course
+	}
+	if faf+1 < len(wps) {
+		return geo.Bearing(wps[faf].Pos, wps[faf+1].Pos)
+	}
+	return geo.Bearing(wps[faf-1].Pos, wps[faf].Pos)
+}
+
+// activeLeg is the procedure leg being flown (nil off-procedure or on a
+// direct-to an off-plan waypoint).
+func (e *Engine) activeLeg() *PlanLeg {
+	if e.plan == nil || !e.planNav || e.activeIdx < 1 || e.activeIdx >= len(e.plan.Waypoints) {
+		return nil
+	}
+	if e.direct != nil {
+		return nil
+	}
+	return e.plan.Leg(e.plan.Waypoints[e.activeIdx])
+}
+
+// curLeg is the procedure leg of the active plan waypoint, including when it
+// is the target of a direct-to.
+func (e *Engine) curLeg() *PlanLeg {
+	if e.plan == nil || !e.planNav || e.activeIdx < 0 || e.activeIdx >= len(e.plan.Waypoints) {
+		return nil
+	}
+	return e.plan.Leg(e.plan.Waypoints[e.activeIdx])
+}
+
+// legFrom returns where the leg ending at plan waypoint i starts, for the
+// straight-line guidance: the previous waypoint for TF legs, a point behind
+// the fix on the course for course-to-fix legs and holds, the position the
+// leg was started from for DF and heading/course legs.
+func (e *Engine) legFrom(i int) geo.LatLon {
+	wps := e.plan.Waypoints
+	w := wps[i]
+	prev := w.Pos
+	if i > 0 {
+		prev = wps[i-1].Pos
+	}
+	l := e.plan.Leg(w)
+	if l == nil {
+		return prev
+	}
+	if e.vtf && l.FAF && l.Seg == SegApproach {
+		return geo.Destination(w.Pos, e.finalCourse(i)+180, 30)
+	}
+	active := i == e.activeIdx && e.hasLegStart && e.direct == nil
+	switch {
+	case (l.Type == "CF" || l.IsHold()) && l.HasCourse:
+		back := math.Max(geo.Distance(prev, w.Pos), 2)
+		return geo.Destination(w.Pos, l.Course+180, back)
+	case l.Type == "DF" && active:
+		return e.legStart
+	case l.courseLeg():
+		if l.HasStart {
+			return l.Start
+		}
+		if active {
+			return e.legStart
+		}
+	}
+	return prev
+}
+
+// flyBy reports whether the waypoint at plan index i is flown with turn
+// anticipation onto the next leg.
+func (e *Engine) flyBy(i int) bool {
+	wps := e.plan.Waypoints
+	if i+1 >= len(wps) {
+		return false
+	}
+	if l := e.plan.Leg(wps[i]); l != nil {
+		if l.Flyover || l.MAP || l.Arc || l.IsHold() || l.courseLeg() || l.Type == "PI" {
+			return false
+		}
+	}
+	if n := e.plan.Leg(wps[i+1]); n != nil {
+		switch n.Type {
+		case "TF", "IF", "DF", "CF", "PI":
+		default:
+			return false
+		}
+		if n.Arc {
+			return false
+		}
+	}
+	return true
+}
+
+// turnAt is the fly-by turn at plan waypoint i, entered on a leg from inFrom.
+func (e *Engine) turnAt(i int, inFrom geo.LatLon, gs float64) *turnGeom {
+	if !e.flyBy(i) {
+		return nil
+	}
+	return newTurn(inFrom, e.plan.Waypoints[i], e.legFrom(i+1), e.plan.Waypoints[i+1], gs)
+}
+
+// nextCourse is the initial course (true) of the leg after plan index i.
+func (e *Engine) nextCourse(i int) (float64, bool) {
+	wps := e.plan.Waypoints
+	if i+1 >= len(wps) {
+		return 0, false
+	}
+	if l := e.plan.Leg(wps[i+1]); l != nil {
+		switch {
+		case l.Arc:
+			return arcTangent(l, wps[i].Pos), true
+		case l.HasCourse && (l.Type == "CF" || l.courseLeg() || l.IsHold()):
+			return l.Course, true
+		}
+	}
+	return geo.Bearing(wps[i].Pos, wps[i+1].Pos), true
+}
+
+// ---- arcs (RF, AF / DME arc) ----
+
+func arcTangent(l *PlanLeg, p geo.LatLon) float64 {
+	b := geo.Bearing(l.Center, p)
+	if l.Turn == 'L' {
+		return geo.Norm360(b - 90)
+	}
+	return geo.Norm360(b + 90)
+}
+
+// arcTrack returns cross-track (positive = right of path), the tangent
+// course (true) and the distance still to fly along the arc to end.
+func arcTrack(l *PlanLeg, p, end geo.LatLon) (xtk, tangent, remaining float64) {
+	d := geo.Distance(l.Center, p)
+	b := geo.Bearing(l.Center, p)
+	eb := geo.Bearing(l.Center, end)
+	if l.Turn == 'L' {
+		return d - l.Radius, geo.Norm360(b - 90), geo.Norm180(b-eb) * math.Pi / 180 * l.Radius
+	}
+	return l.Radius - d, geo.Norm360(b + 90), geo.Norm180(eb-b) * math.Pi / 180 * l.Radius
+}
+
+// ---- holding ----
+
+// HoldEntry returns the recommended entry ("direct", "parallel" or
+// "teardrop") for a hold with the given inbound course (true) and turn
+// direction, arriving at the fix on track (true). Sectors per the AIM: the
+// direct sector spans 180°, the parallel 110° and the teardrop 70°.
+func HoldEntry(trackTrue, inboundTrue float64, turn byte) string {
+	d := geo.Norm180(trackTrue - inboundTrue)
+	if turn == 'L' {
+		d = -d
+	}
+	switch {
+	case d >= -70 && d <= 110:
+		return "direct"
+	case d > 110:
+		return "teardrop"
+	}
+	return "parallel"
+}
+
+// trackActive notices a new active leg: it records where the leg started
+// and suspends sequencing on manual legs (SUSP).
+func (e *Engine) trackActive(s State) {
+	idx := -1
+	if e.plan != nil && e.planNav && e.direct == nil {
+		idx = e.activeIdx
+	}
+	if idx == e.seenIdx && e.plan == e.seenPlan {
+		return
+	}
+	e.seenIdx, e.seenPlan = idx, e.plan
+	e.legStart, e.hasLegStart = s.Pos, true
+	e.holdLaps, e.holdWasTo = 0, false
+	if l := e.activeLeg(); l != nil && l.manual(s.BaroValid) {
+		e.susp = true
+	}
+}
+
+// procStep handles sequencing of procedure legs other than straight ones.
+// It returns false when the straight-leg logic (applyTurn) should run.
+func (e *Engine) procStep(s State, sol *Solution, l *PlanLeg, to *navdb.Waypoint) bool {
+	if l == nil || e.obs {
+		return false
+	}
+	gsOK := s.GSKt > 30
+	switch {
+	case l.Arc:
+		_, _, rem := arcTrack(l, s.Pos, to.Pos)
+		if rem <= 0 {
+			if e.activeIdx+1 < len(e.plan.Waypoints) && !e.susp {
+				e.advance()
+			}
+			return true
+		}
+		if gsOK {
+			if secs := rem / s.GSKt * 3600; secs <= alertSecs {
+				if nc, ok := e.nextCourse(e.activeIdx); ok {
+					_, endTan, _ := arcTrack(l, to.Pos, to.Pos)
+					sol.Alert = turnAdvisory(geo.Norm180(nc-endTan), toMag(nc, s.MagVar), secs)
+				} else {
+					sol.Alert = "Arriving at waypoint"
+				}
+			}
+		}
+		return true
+	case l.Type == "PI":
+		// Sequence to the inbound leg once turned back toward the final course.
+		if gsOK && !e.susp && math.Abs(geo.Norm180(s.TrackTrue-l.Inbound)) < 90 {
+			e.advance()
+		}
+		return true
+	case l.courseLeg():
+		if l.altLeg() && s.BaroValid && s.BaroAltFt >= l.AltFt && e.activeIdx+1 < len(e.plan.Waypoints) {
+			e.susp = false
+			e.advance()
+		}
+		return true
+	case l.IsHold():
+		inbound := math.Abs(geo.Norm180(s.TrackTrue-l.Course)) < 90
+		if sol.ToFrom == "TO" && inbound && gsOK {
+			if secs := sol.DISNM / s.GSKt * 3600; secs <= alertSecs {
+				sol.Alert = "Arriving at waypoint"
+			}
+		}
+		passed := e.holdWasTo && sol.ToFrom == "FROM" && inbound
+		e.holdWasTo = sol.ToFrom == "TO"
+		if passed {
+			e.holdLaps++
+			end := l.Type == "HF" || (l.Type == "HA" && s.BaroValid && s.BaroAltFt >= l.AltFt)
+			if end && !e.susp && e.activeIdx+1 < len(e.plan.Waypoints) {
+				e.advance()
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// ---- approach modes and CDI scaling ----
+
+const (
+	angularFSD = 2.0             // degrees, angular full-scale deflection
+	minFSDNM   = 350.0 / 6076.12 // 350 ft
+)
+
+// Approach annunciations (pilot guide section 5).
+const (
+	ModeLPV   Mode = "LPV"
+	ModeLNAVV Mode = "LNAV+V"
+	ModeLNAV  Mode = "LNAV"
+	ModeMAPR  Mode = "MAPR"
+)
+
+// approachAnnun is the approach-mode annunciation the data allows: LPV with
+// an SBAS final approach path, LNAV+V with a coded vertical angle (advisory
+// vertical guidance), else LNAV.
+func (e *Engine) approachAnnun(p *navdb.Procedure) Mode {
+	if p.SBAS {
+		return ModeLPV
+	}
+	faf, mapIdx := e.approachIdx()
+	for i := faf; i >= 0 && i <= mapIdx; i++ {
+		if l := e.plan.Leg(e.plan.Waypoints[i]); l != nil && l.Src.VertAngle != 0 {
+			return ModeLNAVV
+		}
+	}
+	return ModeLNAV
+}
+
+// approachScale returns the approach mode and full-scale deflection when
+// approach (or missed approach) CDI scaling applies.
+//
+//   - Approach mode starts when the FAF is the TO waypoint and the track is
+//     within 45° of the final course; over the last 2 NM to the FAF the scale
+//     tightens from 1.0 NM to the lesser of 0.3 NM and 2° at the FAF.
+//   - After the FAF it continues to tighten (2° angular) to 350 ft at the MAP.
+//   - Vectors-to-final gives 2° angular from activation (max 1 NM, min 350 ft).
+//   - The missed approach is MAPR, 0.3 NM.
+func (e *Engine) approachScale(s State, sol *Solution, idx int) (Mode, float64, bool) {
+	// idx is the active index the solution was computed for (before any
+	// sequencing in this update); its leg also applies when it is the
+	// target of a direct-to (e.g. direct to the FAF).
+	var l *PlanLeg
+	if e.plan != nil && e.planNav && idx >= 0 && idx < len(e.plan.Waypoints) {
+		l = e.plan.Leg(e.plan.Waypoints[idx])
+	}
+	if l == nil || l.Proc == nil || !l.Proc.GPS() {
+		e.aprMode = false
+		return "", 0, false
+	}
+	if l.Seg == SegMissed {
+		e.aprMode = false
+		return ModeMAPR, 0.3, true
+	}
+	if l.Seg != SegApproach {
+		e.aprMode = false
+		return "", 0, false
+	}
+	faf, mapIdx := e.approachIdx()
+	if faf < 0 || mapIdx < 0 {
+		return "", 0, false
+	}
+	switch {
+	case idx > mapIdx:
+		e.aprMode = false
+	case idx > faf || e.vtf:
+		e.aprMode = true
+	case idx == faf && math.Abs(sol.TKE) < 45:
+		e.aprMode = true
+	case idx < faf:
+		e.aprMode = false
+	}
+	if !e.aprMode {
+		return "", 0, false
+	}
+	// along-path distance to the MAP (negative once past it)
+	dThr := sol.DISNM
+	if sol.ToFrom == "FROM" {
+		dThr = -dThr
+	}
+	for i := idx + 1; i <= mapIdx; i++ {
+		dThr += e.plan.LegDistance(i)
+	}
+	tan := math.Tan(angularFSD * math.Pi / 180)
+	ang := math.Max(dThr*tan, minFSDNM)
+	var full float64
+	switch {
+	case e.vtf:
+		full = math.Min(ang, 1.0)
+	case idx == faf:
+		atFAF := math.Min(0.3, math.Max((dThr-sol.DISNM)*tan, minFSDNM))
+		if d := sol.DISNM; d >= 2 {
+			full = 1.0
+		} else {
+			full = atFAF + (1.0-atFAF)*d/2
+		}
+	default:
+		full = math.Min(ang, 0.3)
+	}
+	return e.approachAnnun(l.Proc), full, true
+}
