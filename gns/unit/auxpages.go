@@ -9,6 +9,7 @@ import (
 	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/gns/link"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
 )
@@ -31,6 +32,8 @@ type tripStats struct {
 }
 
 type setupSettings struct {
+	simOut     link.Mode // AUX Setup 2: drive the simulator (gns/link)
+	hsiCourse  bool      // AUX Setup 2: GPS desired track to the NAV1 course pointer
 	arrivalOn  bool
 	arrivalNM  float64
 	arrivalHit string // ident the arrival alarm was given for
@@ -590,7 +593,7 @@ func (p *setup2Page) cursorOn(u *Unit) bool {
 }
 func (p *setup2Page) key(u *Unit, k Key) bool {
 	if k == KeyENT && u.cursor {
-		p.f = clamp(p.f+1, 0, 2)
+		p.f = clamp(p.f+1, 0, 4)
 		return true
 	}
 	return false
@@ -598,10 +601,14 @@ func (p *setup2Page) key(u *Unit, k Key) bool {
 
 func (p *setup2Page) turn(u *Unit, k Knob, n int) {
 	if k == RightOuter {
-		p.f = clamp(p.f+n, 0, 2)
+		p.f = clamp(p.f+n, 0, 4)
 		return
 	}
 	switch p.f {
+	case 3:
+		u.setup.simOut = u.setup.simOut.Next(n)
+	case 4:
+		u.setup.hsiCourse = !u.setup.hsiCourse
 	case 0:
 		u.mapSet.orient = ((u.mapSet.orient+n)%3 + 3) % 3
 	case 1:
@@ -633,4 +640,16 @@ func (p *setup2Page) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	y += gfx.CharH + 1
 	c.Text(x, y, "MIN LENGTH", gfx.Cyan, 1)
 	field(c, x+130, y, fmt.Sprintf("%dft", u.setup.minRwyFt), sel(2))
+	y += gfx.CharH + 8
+	c.Text(x, y, "SIMULATOR OUTPUT", gfx.White, 1)
+	y += gfx.CharH + 2
+	c.Text(x, y, "AP COUPLING", gfx.Cyan, 1)
+	field(c, x+130, y, u.setup.simOut.String(), sel(3))
+	y += gfx.CharH + 1
+	hsi := "Off"
+	if u.setup.hsiCourse {
+		hsi = "On"
+	}
+	c.Text(x, y, "HSI COURSE", gfx.Cyan, 1)
+	field(c, x+130, y, hsi, sel(4))
 }

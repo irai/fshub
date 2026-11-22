@@ -1,11 +1,9 @@
 package unit
 
 import (
-	"fmt"
 	"image"
 	"time"
 
-	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/navdb"
 )
@@ -92,18 +90,9 @@ func (u *Unit) drawLeft(c *gfx.Canvas) {
 	c.Text(3, vlocBox.Min.Y+1, "VLOC", gfx.Cyan, gfx.Small)
 	c.Text(3, vlocBox.Min.Y+11, FmtNav(u.Radio.NavActive), gfx.White, gfx.Large)
 	freq(c, 3, vlocBox.Min.Y+12+lg, FmtNav(u.Radio.NavStandby), !u.Radio.ComSel)
-	// station window: the VOR tuned on the active VLOC frequency
+	// station window: the station tuned on the active VLOC frequency
 	panel(c, identBox)
-	if w := u.tunedStation(); w != nil {
-		y := identBox.Min.Y + 2
-		c.Text(3, y+2, "VOR", gfx.Cyan, gfx.Small)
-		c.TextR(leftW-3, y, w.Ident, gfx.White, gfx.Large)
-		y += lg + 2
-		radial := geo.Norm360(geo.Bearing(w.Pos, u.state.Pos) - u.state.MagVar)
-		c.TextC(leftW/2, y, fmt.Sprintf("R%03.0f°", radial), gfx.White, gfx.Large)
-		y += lg + 2
-		c.TextC(leftW/2, y, fmtNM(geo.Distance(w.Pos, u.state.Pos)), gfx.White, gfx.Normal)
-	}
+	u.drawStation(c)
 	// annunciators: terrain / flight phase / integrity, black box
 	c.Fill(annunBox, gfx.Black)
 	c.Rect(annunBox, gfx.Cyan)

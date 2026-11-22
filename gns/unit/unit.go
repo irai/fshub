@@ -158,6 +158,11 @@ type Unit struct {
 
 	declutter int         // Map page declutter level 0..3
 	mapSet    mapSettings // Map Setup: orientation, auto zoom, symbol ranges (map.go)
+	vloc      VLOC        // simulator NAV1 receiver (vloc.go)
+
+	// OnSource, if set, is called (without the lock held) when the CDI key
+	// changes the navigation source, so the simulator HSI can follow.
+	OnSource func(NavSource)
 
 	vnav  vnavSettings
 	fuel  fuelSettings
@@ -347,6 +352,10 @@ func (u *Unit) press(k Key) {
 		return
 	case KeyCDI:
 		u.Source = (u.Source + 1) % 2
+		if f := u.OnSource; f != nil {
+			s := u.Source
+			u.pendingCall = func() { f(s) }
+		}
 		return
 	case KeyOBS:
 		u.Nav.PressOBS()

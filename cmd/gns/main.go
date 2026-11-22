@@ -15,7 +15,9 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/irai/fshub/gns/airspace"
@@ -107,8 +109,18 @@ func main() {
 		for range t.C {
 			if s, ok := src.State(); ok {
 				u.Update(s)
+				src.Couple()
 			}
 		}
+	}()
+
+	// hand the simulator GPS back on Ctrl-C
+	go func() {
+		sig := make(chan os.Signal, 1)
+		signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+		<-sig
+		src.Release()
+		os.Exit(0)
 	}()
 
 	slog.Info("gns: open the unit in a browser", "url", "http://"+*addr, "source", src.Name())

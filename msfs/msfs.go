@@ -66,6 +66,11 @@ type FS2020 struct {
 	navigation            fs.Navigation
 	gpsFlightPlan         fs.FlightPlan
 	weather               fs.Weather
+
+	// external GPS output (gpsout.go)
+	gpsOutVarsID     uint32
+	gpsOverrideVarID uint32
+	gpsOverride      bool
 }
 
 type msfs2020Radio struct {

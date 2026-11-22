@@ -6,11 +6,13 @@ import (
 	"log/slog"
 	"math"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/gns/geo"
+	"github.com/irai/fshub/gns/link"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/unit"
@@ -27,6 +29,11 @@ type Source interface {
 	Radio(com bool, k unit.Knob, n int, flip bool)
 	// Steer nudges the demo aircraft heading (ignored for real sims).
 	Steer(deg float64)
+	// Couple sends the unit's output to the simulator (AP coupling, HSI
+	// course, GPS override), after each unit update.
+	Couple()
+	// Release hands overridden simulator state back (on exit).
+	Release()
 }
 
 func newSource(name string, u *unit.Unit, db *navdb.DB) (Source, error) {
@@ -87,10 +94,21 @@ type simSource struct {
 	gs, trk float64
 	magVar  float64
 	mvAt    time.Time
+
+	coupler *link.Coupler
+	lastErr time.Time
 }
 
 func newSim(h fs.FlightSimulatorInterface, u *unit.Unit, db *navdb.DB) *simSource {
-	s := &simSource{h: h, u: u, db: db}
+	s := &simSource{h: h, u: u, db: db, coupler: link.New(h)}
+	// CDI key on VLOC: the NAV1 radio drives the simulator HSI
+	u.OnSource = func(src unit.NavSource) {
+		if src == unit.SourceVLOC {
+			if err := h.FSSet(fs.NavSource, 1, 0); err != nil {
+				slog.Error("gns: HSI source", "error", err)
+			}
+		}
+	}
 	go func() {
 		if err := h.ListenAndServe(); err != nil {
 			slog.Error("gns: simulator connection ended", "error", err)
@@ -134,10 +152,12 @@ func (s *simSource) State() (nav.State, bool) {
 		s.mvAt = now
 	}
 
+	n := s.h.GetNavigation()
 	// external OBS: the panel CDI/HSI course knob sets the OBS course
-	if n := s.h.GetNavigation(); n.ObsCourseMag != 0 {
+	if n.ObsCourseMag != 0 {
 		s.u.SetExternalOBS(n.ObsCourseMag)
 	}
+	s.u.SetVLOC(vlocFrom(n))
 
 	// radios: the simulator is the source of truth
 	r := s.h.GetRadio()
@@ -145,6 +165,45 @@ func (s *simSource) State() (nav.State, bool) {
 
 	return nav.State{Valid: true, Pos: p, GSKt: s.gs, TrackTrue: s.trk, MagVar: s.magVar,
 		AltFt: ci.IndicatedAltitute, Time: now.UTC()}, true
+}
+
+// vlocFrom maps the simulator's navigation data to the unit's VLOC
+// receiver: only when NAV1/NAV2 (not the simulator GPS) drives the HSI.
+// Needles are +/-127 full scale in fshub.
+func vlocFrom(n fs.Navigation) unit.VLOC {
+	if !strings.HasPrefix(n.Source, "VOR") {
+		return unit.VLOC{}
+	}
+	tf := n.ToFrom
+	if tf != "TO" && tf != "FROM" {
+		tf = ""
+	}
+	return unit.VLOC{
+		Valid:      n.CdiValid,
+		Ident:      strings.TrimSpace(n.StationIdent),
+		CDI:        float64(n.CdiNeedle) / 127,
+		ToFrom:     tf,
+		CourseMag:  n.ObsCourseMag,
+		BearingMag: n.BearingMag,
+		DistNM:     n.DistanceNM,
+		GSValid:    n.GlideslopeValid,
+		GS:         float64(n.GlideslopeDev) / 127,
+	}
+}
+
+// Couple runs the simulator output for the latest unit state.
+func (s *simSource) Couple() {
+	in := s.u.LinkInput(s.h.GetCoreInstruments().HeadingIndicator)
+	if err := s.coupler.Update(in); err != nil && time.Since(s.lastErr) > 10*time.Second {
+		s.lastErr = time.Now()
+		slog.Error("gns: simulator output", "mode", in.Mode, "error", err)
+	}
+}
+
+func (s *simSource) Release() {
+	if err := s.coupler.Release(); err != nil {
+		slog.Error("gns: releasing simulator GPS", "error", err)
+	}
 }
 
 func parseKHz(s string) int {
@@ -198,10 +257,36 @@ type demoSource struct {
 	u      *unit.Unit
 	mu     sync.Mutex
 	pos    geo.LatLon
-	trk    float64
+	hdg    float64 // true heading
+	trk    float64 // true track (heading + wind drift)
+	tas    float64
 	gs     float64
 	magVar float64
 	last   time.Time
+
+	// a pretend simulator for the coupler: in GPSS mode the demo aircraft
+	// flies its heading bug (autopilot HDG mode), exactly as a real sim would
+	ap      *demoAP
+	coupler *link.Coupler
+}
+
+// demo wind: 10 kt from 300° true, so drift correction shows
+const demoWindFrom, demoWindKt = 300.0, 10.0
+
+// demoAP is the demo aircraft's autopilot as seen by the coupler.
+type demoAP struct {
+	mu  sync.Mutex
+	bug float64 // magnetic
+	set bool
+}
+
+func (a *demoAP) FSSet(v fs.Variable, index uint32, value float32) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if v == fs.InstrumentHeadingBug {
+		a.bug, a.set = float64(value), true
+	}
+	return nil
 }
 
 func newDemo(u *unit.Unit, db *navdb.DB) *demoSource {
@@ -209,8 +294,19 @@ func newDemo(u *unit.Unit, db *navdb.DB) *demoSource {
 	if n := db.Nearest(start, navdb.Airport, 1, 20000, nil); len(n) > 0 {
 		start = n[0].W.Pos
 	}
-	return &demoSource{u: u, pos: start, trk: 110, gs: 120, magVar: magVarAt(db, start)}
+	ap := &demoAP{}
+	return &demoSource{u: u, pos: start, hdg: 110, trk: 110, tas: 120, gs: 120, magVar: magVarAt(db, start), ap: ap, coupler: link.New(ap)}
 }
+
+// Couple runs the coupler against the demo autopilot.
+func (d *demoSource) Couple() {
+	d.mu.Lock()
+	hdgMag := geo.Norm360(d.hdg - d.magVar)
+	d.mu.Unlock()
+	d.coupler.Update(d.u.LinkInput(hdgMag))
+}
+
+func (d *demoSource) Release() {}
 
 func (d *demoSource) Name() string { return "demo flight" }
 
@@ -221,13 +317,31 @@ func (d *demoSource) State() (nav.State, bool) {
 	if !d.last.IsZero() {
 		dt := now.Sub(d.last).Seconds()
 		sol := d.u.Solution()
-		if sol.Active && sol.ToFrom == "TO" {
+		in := d.u.LinkInput(0)
+		want, steer := d.hdg, false
+		d.ap.mu.Lock()
+		bug, bugSet := d.ap.bug, d.ap.set
+		d.ap.mu.Unlock()
+		switch {
+		case in.Mode == link.GPSS && bugSet:
+			// autopilot in HDG mode flying the bug the coupler sets
+			want, steer = geo.Norm360(bug+d.magVar), true
+		case in.Mode != link.GPSS && sol.Active && sol.ToFrom == "TO":
+			// built-in "NAV mode": steer the track, correcting for drift
 			corr := math.Max(-30, math.Min(30, -sol.SteerXTKNM*30))
-			want := geo.Norm360(sol.SteerMag + d.magVar + corr)
-			delta := geo.Norm180(want - d.trk)
-			max := 3 * dt // standard rate
-			d.trk = geo.Norm360(d.trk + math.Max(-max, math.Min(max, delta)))
+			want, steer = geo.Norm360(sol.SteerMag+d.magVar+corr+geo.Norm180(d.hdg-d.trk)), true
 		}
+		if steer {
+			delta := geo.Norm180(want - d.hdg)
+			max := 3 * dt // standard rate
+			d.hdg = geo.Norm360(d.hdg + math.Max(-max, math.Min(max, delta)))
+		}
+		// ground vector = air vector + wind
+		ax, ay := d.tas*math.Sin(d.hdg*math.Pi/180), d.tas*math.Cos(d.hdg*math.Pi/180)
+		wto := (demoWindFrom + 180) * math.Pi / 180
+		gx, gy := ax+demoWindKt*math.Sin(wto), ay+demoWindKt*math.Cos(wto)
+		d.trk = geo.Norm360(math.Atan2(gx, gy) * 180 / math.Pi)
+		d.gs = math.Hypot(gx, gy)
 		d.pos = geo.Destination(d.pos, d.trk, d.gs*dt/3600)
 	}
 	d.last = now
@@ -238,6 +352,6 @@ func (d *demoSource) Radio(bool, unit.Knob, int, bool) {}
 
 func (d *demoSource) Steer(deg float64) {
 	d.mu.Lock()
-	d.trk = geo.Norm360(d.trk + deg)
+	d.hdg = geo.Norm360(d.hdg + deg)
 	d.mu.Unlock()
 }

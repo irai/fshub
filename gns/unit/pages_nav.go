@@ -341,12 +341,16 @@ func (u *Unit) drawCDI(c *gfx.Canvas, r image.Rectangle) {
 		x := cx + i*half/2
 		c.Fill(image.Rect(x-1, cy-1, x+2, cy+2), gfx.Cyan)
 	}
-	if !u.sol.Active {
+	active, defl, toFrom := u.cdiInputs()
+	if u.Source == SourceVLOC {
+		c.Text(r.Min.X+3, r.Min.Y+1, "VLOC", gfx.Green, gfx.Tiny)
+	}
+	if !active {
 		return
 	}
-	nx := cx + int(math.Round(u.sol.CDI*float64(half)))
+	nx := cx + int(math.Round(defl*float64(half)))
 	col := gfx.Green
-	if u.sol.ToFrom == "FROM" {
+	if toFrom == "FROM" {
 		// pointing down
 		for dy := 0; dy <= 6; dy++ {
 			c.HLine(nx-6+dy, nx+6-dy, cy-4+dy, col)
