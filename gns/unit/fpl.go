@@ -196,12 +196,29 @@ func (p *fplPage) menu(u *Unit) []menuItem {
 		if len(w) >= 2 {
 			items = append(items, menuItem{label: "Invert Flight Plan?", fn: func() { u.Nav.InvertPlan() }})
 			items = append(items, menuItem{label: "Store Flight Plan?", fn: func() {
-				if n := u.storePlan(u.Nav.Plan().Clone()); n > 0 {
+				if n := u.storePlan(u.Nav.Plan().WithoutProcedures()); n > 0 {
 					u.msgs = append(u.msgs, fmt.Sprintf("Stored as flight plan %02d", n))
 				} else {
 					u.msgs = append(u.msgs, "Flight plan catalog full")
 				}
 			}})
+		}
+		// Procedures (pilot guide section 4: Select/Remove Approach, Arrival,
+		// Departure).
+		for _, k := range []navdb.ProcKind{navdb.Approach, navdb.Arrival, navdb.Departure} {
+			k := k
+			items = append(items, menuItem{label: "Select " + k.String() + "?", fn: func() {
+				u.setOverlay(newProcPage(u, k, true))
+			}})
+		}
+		fp := u.Nav.Plan()
+		for _, k := range []navdb.ProcKind{navdb.Approach, navdb.Arrival, navdb.Departure} {
+			k := k
+			if ref := fp.Procedure(k); ref != nil {
+				items = append(items, menuItem{label: "Remove " + k.String() + "?", fn: func() {
+					u.openMenu("Remove "+ref.Name()+"?", confirmItems(func() { u.Nav.RemoveProcedure(k) })...)
+				}})
+			}
 		}
 		if len(w) > 0 {
 			items = append(items, menuItem{label: "Delete Flight Plan?", fn: func() {
@@ -270,7 +287,9 @@ func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			continue
 		}
 		field(c, x+14, ry, w[i].Ident, sel)
-		if i > 0 {
+		if l := fp.Leg(w[i]); l != nil && l.IsHold() {
+			c.Text(colDTK, ry, "hold", gfx.Green, 1)
+		} else if i > 0 {
 			dtk := geo.Bearing(w[i-1].Pos, w[i].Pos) - u.state.MagVar
 			c.Text(colDTK, ry, fmtDeg(dtk), gfx.Green, 1)
 			c.TextR(colDIS, ry, fmtNM(geo.Distance(w[i-1].Pos, w[i].Pos)), gfx.Green, 1)

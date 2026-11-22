@@ -3,6 +3,7 @@
 //	go run ./cmd/gns                      # demo flight, built-in demo data
 //	go run ./cmd/gns -data D:\ourairports # real open data
 //	go run ./cmd/gns -sim msfs            # follow MSFS (or xplane / auto)
+//	go run ./cmd/gns -data D:\ourairports -cifp D:\FAACIFP18  # + US procedures
 //
 // Then open http://localhost:8530.
 package main
@@ -24,6 +25,7 @@ func main() {
 	simName := flag.String("sim", "demo", "position source: demo, msfs, xplane or auto")
 	addr := flag.String("addr", "localhost:8530", "HTTP listen address")
 	plansPath := flag.String("plans", "", "file for stored flight plans (default: <user config dir>/fshub/gns-flightplans.json)")
+	cifpPath := flag.String("cifp", "", "FAA CIFP file (FAACIFP18, ARINC 424) for approaches, SIDs and STARs; US only")
 	flag.Parse()
 
 	db := navdb.Demo()
@@ -40,6 +42,19 @@ func main() {
 	}
 
 	u := unit.New(db)
+	if *cifpPath != "" {
+		start := time.Now()
+		f, err := os.Open(*cifpPath)
+		if err == nil {
+			u.Procs, err = navdb.LoadCIFP(f, db)
+			f.Close()
+		}
+		if err != nil {
+			slog.Error("gns: loading CIFP", "path", *cifpPath, "error", err)
+			os.Exit(1)
+		}
+		slog.Info("gns: procedures loaded", "airports", u.Procs.Len(), "took", time.Since(start).Round(time.Millisecond))
+	}
 	if *plansPath == "" {
 		if dir, err := os.UserConfigDir(); err == nil {
 			*plansPath = filepath.Join(dir, "fshub", "gns-flightplans.json")

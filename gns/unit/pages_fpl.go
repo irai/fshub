@@ -207,16 +207,3 @@ func (p *msgPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		y += gfx.CharH + 2
 	}
 }
-
-// ---- not yet implemented ----
-
-type todoPage struct{ name string }
-
-func (p *todoPage) title() string               { return p.name }
-func (p *todoPage) cursorOn(u *Unit) bool       { return false }
-func (p *todoPage) turn(u *Unit, k Knob, n int) {}
-func (p *todoPage) key(u *Unit, k Key) bool     { return false }
-func (p *todoPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
-	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2-gfx.CharH, p.name, gfx.White, 1)
-	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2+4, "not implemented yet", gfx.Cyan, 1)
-}

@@ -12,7 +12,8 @@ Sources allowed:
 - **Observed behaviour** of the running Windows trainer: screenshots, key
   presses and what the screen does in response.
 - Public navigation maths (great-circle formulas) and **open data**
-  (OurAirports, user-supplied X-Plane `earth_fix.dat` / `earth_nav.dat`).
+  (OurAirports, user-supplied X-Plane `earth_fix.dat` / `earth_nav.dat`, the
+  FAA's public-domain CIFP for procedures).
 
 Never used:
 
@@ -26,8 +27,8 @@ Never used:
 | Package        | Role |
 |----------------|------|
 | `gns/geo`      | Great-circle maths: distance, bearing, cross/along track, projection. |
-| `gns/navdb`    | Waypoint database (airports, VOR, NDB, intersections, user wpts) with ident lookup, Spell'N'Find, nearest search; loaders for OurAirports CSV and X-Plane fix files. |
-| `gns/nav`      | Navigation engine: Direct-To, flight plans, leg sequencing, OBS/SUSP, CDI scaling (ENR/TERM), computed data (DTK, BRG, DIS, ETE, ETA, XTK, TKE...). |
+| `gns/navdb`    | Waypoint database (airports, VOR, NDB, intersections, user wpts) with ident lookup, Spell'N'Find, nearest search; loaders for OurAirports CSV, X-Plane fix files and FAA CIFP procedures (`procedures.go`). |
+| `gns/nav`      | Navigation engine: Direct-To, flight plans, leg sequencing, OBS/SUSP, CDI scaling (ENR/TERM/approach), procedures and their leg types (`procedure.go`), computed data (DTK, BRG, DIS, ETE, ETA, XTK, TKE...). |
 | `gns/gfx`      | Minimal raster canvas (lines, circles, bitmap text) used to draw the screen. |
 | `gns/unit`     | The device: keys and knobs, page groups (NAV/WPT/AUX/NRST), FPL and Direct-To pages, COM/VLOC tuning, cursor data entry, messages, and `Draw()` for the 320x234 530W screen. |
 | `cmd/gns`      | Runs a unit in a browser (bezel buttons + live screen), fed by a demo flight, MSFS or X-Plane. |
@@ -38,6 +39,7 @@ Never used:
 go run ./cmd/gns                          # demo flight near Sydney, built-in demo data
 go run ./cmd/gns -data D:\navdata         # OurAirports CSVs (+ optional earth_fix.dat)
 go run ./cmd/gns -sim msfs -data D:\navdata
+go run ./cmd/gns -data D:\navdata -cifp D:\navdata\FAACIFP18   # + US procedures
 ```
 
 Open http://localhost:8530. Keyboard: arrows turn the right knobs, Enter = ENT,
@@ -61,11 +63,28 @@ Implemented:
   fly-by turn anticipation (15° bank), waypoint/turn/arrival alerts.
 - VNAV page (target altitude, offset, profile, VSR, messages) and VSR/FLOW fields.
 - COM/VLOC tuning and flip-flop (121.5 on hold), auto-tune from lists.
+- PROC: Select Approach/Arrival/Departure with procedure, transition
+  (approaches: VECTORS first) and runway windows, "GPS" designation,
+  Load?/Activate?, Activate Approach? (with Restart Approach?), Activate
+  Vectors-To-Final? ("VTF" on the active leg), monitoring-only reminder for
+  non-GPS approaches; FPL menu Select/Remove Approach, Arrival, Departure.
+- Procedure legs: IF, TF, DF, CF, RF and AF (DME arc) arcs, PI procedure
+  turn (outbound leg + "PTURN" leg, sequenced when turned inbound), FD/CD/VD/FC
+  ("D13.0" points), CA/VA/FA ("3000ft", SUSP unless a baro altitude is
+  supplied), VM/FM/VI/CI/VR/CR ("man seq", SUSP, OBS to sequence), HM/HA
+  (SUSP) and HF (one circuit) holds with "Hold direct/parallel/teardrop".
+- Approach mode: LPV / LNAV+V / LNAV from the data (SBAS path point, coded
+  vertical angle), CDI 1.0 NM tightening over the last 2 NM to the lesser of
+  0.3 NM and 2° at the FAF, then 2° down to 350 ft; VTF 2° (max 1 NM);
+  "Arriving at waypoint" and SUSP/FROM at the MAP, OBS starts the missed
+  approach (MAPR, 0.3 NM).
 
-Not yet: approaches/departures/arrivals (PROC — needs procedure data),
-terrain and obstacles, airspace and nearest airspace/center/FSS, base map,
-ESA/MSA, the 430W screen layout, and the trainer's panel styling and fonts.
-Value entry on AUX/VNAV uses knob increments rather than digit-by-digit entry.
+Not yet: holding pattern and procedure turn steering (only the inbound
+course is guided) and the hold timer, procedure headers on the FPL page,
+DPRT/L-VNAV annunciations, ILS auto-switch to VLOC, terrain and obstacles,
+airspace and nearest airspace/center/FSS, base map, ESA/MSA, the 430W screen
+layout, and the trainer's panel styling and fonts. Value entry on AUX/VNAV uses
+knob increments rather than digit-by-digit entry.
 
 ## Data
 
@@ -73,6 +92,13 @@ Point `cmd/gns -data <dir>` at a folder containing OurAirports
 `airports.csv`, `navaids.csv`, `airport-frequencies.csv`, `runways.csv`
 (download from https://ourairports.com/data/) and optionally an X-Plane
 `earth_fix.dat` for intersections.
+
+Procedures come from the FAA's Coded Instrument Flight Procedures (CIFP), a
+public-domain ARINC 424 file covering US airports only. Download the current
+cycle from the FAA's "Digital Products / CIFP" page, unzip it and pass the
+`FAACIFP18` file with `-cifp`. Nothing is shipped with this code; the tests
+use a hand-written excerpt for a fictional airport
+(`gns/navdb/testdata/kxmp.cifp`).
 
 ## Checks
 

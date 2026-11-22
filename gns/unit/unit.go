@@ -117,6 +117,9 @@ type Unit struct {
 
 	DB  *navdb.DB
 	Nav *nav.Engine
+	// Procs holds instrument procedures (from a user-supplied FAA CIFP
+	// file); nil leaves the PROC windows empty ("NONE").
+	Procs *navdb.ProcDB
 
 	Radio  Radios
 	Source NavSource
@@ -296,7 +299,8 @@ func (u *Unit) setOverlay(p page) {
 	u.cursor = false
 	u.overlay = p
 	if p != nil && p.cursorOn(u) {
-		if _, ok := p.(*directPage); ok {
+		switch p.(type) {
+		case *directPage, *procPage:
 			u.cursor = true
 		}
 	}
@@ -378,7 +382,11 @@ func (u *Unit) press(k Key) {
 		}
 		return
 	case KeyPROC:
-		u.setOverlay(&todoPage{name: "PROCEDURES"})
+		if _, ok := u.overlay.(*procPage); ok {
+			u.closeOverlay()
+		} else {
+			u.setOverlay(newProcPage(u, navdb.Approach, false))
+		}
 		return
 	}
 
