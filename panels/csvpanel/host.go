@@ -1,13 +1,17 @@
 package csvpanel
 
 import (
+	"bufio"
 	"context"
+	"io"
 	"log/slog"
 	"net"
 	"strings"
+	"time"
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/panel"
+	"github.com/irai/fshub/panels/native"
 )
 
 // Host accepts legacy panels on USB serial and TCP :8080 and puts each on
@@ -26,6 +30,10 @@ func Host(ctx context.Context, in *bus.Instance, log *slog.Logger) error {
 		p, err := pc.Accept()
 		if err != nil {
 			return nil
+		}
+		if native.IsNative(p.Protocol) {
+			go hostNative(ctx, in, log, p)
+			continue
 		}
 		a := New(p)
 		a.log = log
@@ -51,4 +59,33 @@ func portKey(port string) string {
 		return h
 	}
 	return strings.TrimSpace(port)
+}
+
+// hostNative switches a panel that answered identify with "fsbus-*" to the
+// binary link and puts it on the bus.
+func hostNative(ctx context.Context, in *bus.Instance, log *slog.Logger, p *panel.Panel) {
+	raw, ok := p.Comm.(interface {
+		Raw() (*bufio.Reader, io.Writer)
+	})
+	if !ok {
+		p.Close()
+		return
+	}
+	r, w := raw.Raw()
+	px, err := native.Open(r, w, p.Close, 3*time.Second)
+	if err != nil {
+		log.Error("native: panel did not describe itself", "name", p.Name, "port", p.PortName, "error", err)
+		p.Close()
+		return
+	}
+	key := "usb:" + p.Name + "@" + portKey(p.PortName)
+	log.Info("native: fsbus panel connected", "name", p.Name, "type", px.Descriptor().Type, "port", p.PortName)
+	in.AddPanel(key, px)
+	select {
+	case <-px.Done():
+	case <-ctx.Done():
+	}
+	p.Close()
+	in.RemovePanel(key)
+	log.Info("native: panel disconnected", "name", p.Name)
 }

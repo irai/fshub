@@ -147,3 +147,8 @@ func (h *SerialTransport) Read(b []byte) (n int, err error) {
 	n = copy(b, []byte(message))
 	return n, err
 }
+
+// Raw returns the port's buffered reader and its writer, for links that
+// switch from CSV lines to binary framing after identify (native fsbus
+// panels).
+func (c *SerialTransport) Raw() (*bufio.Reader, io.Writer) { return c.reader, c.P }

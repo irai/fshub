@@ -98,3 +98,7 @@ func (m *TCPTransport) Read(b []byte) (n int, err error) {
 		return n, nil
 	}
 }
+
+// Raw returns the connection's buffered reader and its writer (see
+// SerialTransport.Raw).
+func (m *TCPTransport) Raw() (*bufio.Reader, io.Writer) { return m.reader, m.P }

@@ -31,6 +31,7 @@ jobs:
         with:
           tinygo-version: "0.33.0"
       - run: tinygo build -target=pico -o /tmp/check.uf2 ./firmware/tinygocheck
+      - run: tinygo build -target=pico -o /tmp/panel.uf2 ./firmware/pico
 
   mixed-versions:
     # Instances claiming different protocol minors on one in-process

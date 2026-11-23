@@ -14,10 +14,11 @@ import (
 // builds with TinyGo. CI also runs `tinygo build -target=pico`; this test
 // catches the common mistakes without TinyGo installed.
 var tinyGoSafe = map[string]bool{
-	"encoding/binary":                 true,
-	"errors":                          true,
-	"math":                            true,
-	"github.com/irai/fshub/bus/codec": true,
+	"encoding/binary":                  true,
+	"errors":                           true,
+	"math":                             true,
+	"github.com/irai/fshub/bus/codec":  true,
+	"github.com/irai/fshub/bus/labels": true,
 }
 
 // CheckTinyGoImports fails t if a non-test file in dir imports something
@@ -52,4 +53,5 @@ func CheckTinyGoImports(t *testing.T, dir string) {
 func TestTinyGoImports(t *testing.T) {
 	CheckTinyGoImports(t, ".")
 	CheckTinyGoImports(t, "../labels")
+	CheckTinyGoImports(t, "../../firmware/fsbuspico")
 }
