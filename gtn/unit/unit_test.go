@@ -54,6 +54,8 @@ func planIdents(u *Unit) []string {
 
 func centre(r image.Rectangle) (int, int) { return r.Min.X + r.Dx()/2, r.Min.Y + r.Dy()/2 }
 
+func imagePt(x, y int) image.Point { return image.Pt(x, y) }
+
 // tapTile touches a Home/Nearest tile by row and column of the visible grid.
 func tapTile(u *Unit, row, col int) {
 	u.Touch(tileX[col]+tileW/2, tileY[row]+tileH/2)

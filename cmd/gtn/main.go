@@ -2,7 +2,8 @@
 //
 //	go run ./cmd/gtn                      # demo flight, built-in demo data
 //	go run ./cmd/gtn -data D:\ourairports # real open data
-//	go run ./cmd/gtn -sim msfs            # follow MSFS (or xplane / auto)
+//	go run ./cmd/gtn -sim msfs            # follow MSFS (or xplane / auto); procedures from the sim
+//	go run ./cmd/gtn -cifp D:\FAACIFP18   # US procedures from the FAA CIFP
 //
 // Then open http://localhost:8625.
 package main
@@ -24,6 +25,8 @@ func main() {
 	dataDir := flag.String("data", "", "folder with OurAirports CSVs (airports.csv, navaids.csv, ...) and optional earth_fix.dat; empty uses a small demo set")
 	simName := flag.String("sim", "demo", "position source: demo, msfs, xplane or auto")
 	addr := flag.String("addr", "localhost:8625", "HTTP listen address")
+	cifpPath := flag.String("cifp", "", "FAA CIFP file (FAACIFP18, ARINC 424) for approaches, SIDs and STARs; US only")
+	flag.BoolVar(&simProcs, "simprocs", true, "with -sim msfs: approaches, SIDs and STARs from the simulator's navigation database (worldwide, current AIRAC); -cifp then only fills gaps")
 	flag.Parse()
 
 	db := navdb.Demo()
@@ -40,6 +43,27 @@ func main() {
 	}
 
 	u := unit.New(db)
+	if *cifpPath != "" {
+		start := time.Now()
+		f, err := os.Open(*cifpPath)
+		if err == nil {
+			u.Procs, err = navdb.LoadCIFP(f, db)
+			f.Close()
+		}
+		if err != nil {
+			slog.Error("gtn: loading CIFP", "path", *cifpPath, "error", err)
+			os.Exit(1)
+		}
+		// airports with procedures that the waypoint data lacks
+		added := 0
+		for _, a := range u.Procs.Airports() {
+			if len(db.FindKind(a.Ident, navdb.Airport, a.Pos)) == 0 {
+				db.Add(a)
+				added++
+			}
+		}
+		slog.Info("gtn: procedures loaded", "airports", u.Procs.Len(), "added", added, "took", time.Since(start).Round(time.Millisecond))
+	}
 	src, err := newSource(*simName, u, db)
 	if err != nil {
 		slog.Error("gtn: position source", "error", err)

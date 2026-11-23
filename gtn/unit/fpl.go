@@ -5,14 +5,18 @@ import (
 
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
 )
 
 // ---- Active Flight Plan page ----
 
-// fplPage lists the active flight plan, three waypoints at a time, with an
-// "Add Waypoint" row at the end (CRG "Creating a Flight Plan"). Touching a
-// waypoint opens its options; the Menu has Delete and Invert.
+// fplPage lists the active flight plan, three rows at a time (CRG "Creating
+// a Flight Plan"). Each loaded procedure starts with a header row ("Approach
+// - YSCN" and its name, with an APT Info key, as on the trainer) that opens
+// its PROC page. "Add Waypoint" follows the en route waypoints, before any
+// arrival or approach. Touching a waypoint opens its options; the Menu has
+// Delete and Invert.
 type fplPage struct {
 	top    int  // first row shown
 	sel    int  // waypoint whose options are shown, -1 none
@@ -24,13 +28,61 @@ func newFPLPage() *fplPage { return &fplPage{sel: -1} }
 
 func (p *fplPage) title() string { return "Active Flight Plan" }
 
-func (p *fplPage) rows(u *Unit) int {
-	n := 0
-	if fp := u.Nav.Plan(); fp != nil {
-		n = len(fp.Waypoints)
-	}
-	return n + 1 // + Add Waypoint
+// fplRow is one row of the page: a waypoint, a procedure header or Add Waypoint.
+type fplRowItem struct {
+	wpt    int            // waypoint index, or -1
+	header navdb.ProcKind // procedure header when wpt < 0 && !add
+	add    bool           // Add Waypoint, inserting at wpt index addAt
+	addAt  int
 }
+
+// segKind is the procedure kind a plan waypoint belongs to, or -1 en route.
+func segKind(fp *nav.FlightPlan, w *navdb.Waypoint) navdb.ProcKind {
+	l := fp.Leg(w)
+	if l == nil {
+		return -1
+	}
+	switch l.Seg {
+	case nav.SegDeparture:
+		return navdb.Departure
+	case nav.SegArrival:
+		return navdb.Arrival
+	case nav.SegApproach, nav.SegMissed:
+		return navdb.Approach
+	}
+	return -1
+}
+
+func (p *fplPage) items(u *Unit) []fplRowItem {
+	fp := u.Nav.Plan()
+	var out []fplRowItem
+	added := false
+	prev := navdb.ProcKind(-1)
+	if fp != nil {
+		for i, w := range fp.Waypoints {
+			k := segKind(fp, w)
+			if !added && (k == navdb.Arrival || k == navdb.Approach) {
+				out = append(out, fplRowItem{wpt: -1, add: true, addAt: i})
+				added = true
+			}
+			if k >= 0 && k != prev {
+				out = append(out, fplRowItem{wpt: -1, header: k})
+			}
+			prev = k
+			out = append(out, fplRowItem{wpt: i})
+		}
+	}
+	if !added {
+		n := 0
+		if fp != nil {
+			n = len(fp.Waypoints)
+		}
+		out = append(out, fplRowItem{wpt: -1, add: true, addAt: n})
+	}
+	return out
+}
+
+func (p *fplPage) rows(u *Unit) int { return len(p.items(u)) }
 
 func (p *fplPage) keys(u *Unit) frameKeys {
 	n := p.rows(u)
@@ -67,8 +119,11 @@ var (
 func (p *fplPage) insert(u *Unit, i int, w *navdb.Waypoint) {
 	u.Nav.InsertWaypoint(i, w)
 	u.sol = u.Nav.Update(u.state)
-	if i >= p.top+fplRows-1 {
-		p.top = i - fplRows + 2
+	// keep the Add Waypoint row on screen, as the last row
+	for r, it := range p.items(u) {
+		if it.add && (r < p.top || r >= p.top+fplRows) {
+			p.top = max(0, r-fplRows+1)
+		}
 	}
 }
 
@@ -81,27 +136,37 @@ func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		name, ws = fp.Name(), fp.Waypoints
 	}
 	drawIcon(c, iconFPL, image.Rect(r.Min.X+8, r.Min.Y+3, r.Min.X+30, r.Min.Y+25), false)
-	c.Text(r.Min.X+34, r.Min.Y+5, truncate(name, gfx.Body, 190), white, gfx.Body)
+	if d := u.Nav.DirectTarget(); d != nil && u.Nav.ActiveIndex() < 0 {
+		// trainer: a direct-to off the plan heads the page as "D-> YSCN"
+		drawDirectSymbol(c, r.Min.X+48, r.Min.Y+14, 9, magenta)
+		c.Text(r.Min.X+62, r.Min.Y+5, d.Ident, white, gfx.Body)
+	} else {
+		c.Text(r.Min.X+34, r.Min.Y+5, truncate(fplName(fp, name), gfx.Body, 190), white, gfx.Body)
+	}
 	c.TextC(fplCol[0], r.Min.Y+8, "DTK", label, gfx.Label)
 	c.TextC(fplCol[1], r.Min.Y+8, "DIS", label, gfx.Label)
 
-	p.top = clamp(p.top, 0, max(0, len(ws)+1-fplRows))
+	items := p.items(u)
+	p.top = clamp(p.top, 0, max(0, len(items)-fplRows))
 	active := u.Nav.ActiveIndex()
-	for row := 0; row < fplRows; row++ {
-		i := p.top + row
+	for row := 0; row < fplRows && p.top+row < len(items); row++ {
+		it := items[p.top+row]
 		rr := fplRow.Add(image.Pt(0, row*fplPitch))
-		if i > len(ws) {
-			break
-		}
-		if i == len(ws) {
+		if it.add {
 			kr := image.Rect(rr.Min.X, rr.Min.Y, rr.Max.X-6, rr.Max.Y)
 			drawKeyFace(c, kr, false)
 			drawCaption(c, kr, "Add Waypoint", label, gfx.Body)
+			at := it.addAt
 			u.hit(kr, func() {
-				u.push(newKeypad(nil, func(w *navdb.Waypoint) { p.insert(u, len(ws), w) }))
+				u.push(newKeypad(nil, func(w *navdb.Waypoint) { p.insert(u, at, w) }))
 			})
-			break
+			continue
 		}
+		if it.wpt < 0 {
+			p.drawHeader(u, c, rr, it.header)
+			continue
+		}
+		i := it.wpt
 		w := ws[i]
 		c.FillRound(rr, 6, black)
 		c.RoundRect(rr, 6, 1, keyRim)
@@ -143,6 +208,47 @@ func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	if p.menu {
 		p.drawMenu(u, c, r)
 	}
+}
+
+// drawHeader is a procedure's header row: "Approach - YSCN" over its name,
+// opening the PROC page, and an APT Info key for the airport.
+func (p *fplPage) drawHeader(u *Unit, c *gfx.Canvas, rr image.Rectangle, k navdb.ProcKind) {
+	ref := u.Nav.Plan().Procedure(k)
+	if ref == nil {
+		return
+	}
+	kr := image.Rect(rr.Min.X, rr.Min.Y, rr.Max.X-90, rr.Max.Y)
+	drawKeyFace(c, kr, false)
+	c.TextC(kr.Min.X+kr.Dx()/2, kr.Min.Y+6, procKindNames[k]+" - "+ref.Proc.Airport.Ident, label, gfx.Body)
+	name := ref.Proc.Name
+	if ref.Trans != "" && k != navdb.Approach {
+		name += "." + ref.Trans
+	}
+	tmp := *ref.Proc
+	tmp.Name = name
+	drawProcName(c, kr.Min.X+kr.Dx()/2, kr.Min.Y+32, &tmp, false, label, gfx.Body, kr.Dx()-10)
+	u.hit(kr, func() { u.push(newProcSel(u, k)) })
+	ir := image.Rect(kr.Max.X+4, rr.Min.Y, rr.Max.X, rr.Max.Y)
+	drawKeyFace(c, ir, false)
+	drawCaption(c, ir, "APT\nInfo", label, gfx.Body)
+	apt := ref.Proc.Airport
+	u.hit(ir, func() { u.push(newWptInfo(u, apt)) })
+}
+
+// fplName is "FIRST / DESTINATION": procedure waypoints (a missed approach
+// hold, say) are not the destination; the procedure's airport is.
+func fplName(fp *nav.FlightPlan, def string) string {
+	if fp == nil || len(fp.Waypoints) == 0 || fp.Comment != "" {
+		return def
+	}
+	first, last := fp.Waypoints[0], fp.Waypoints[len(fp.Waypoints)-1]
+	if l := fp.Leg(first); l != nil && l.Proc != nil && l.Proc.Airport != nil {
+		first = l.Proc.Airport
+	}
+	if l := fp.Leg(last); l != nil && l.Proc != nil && l.Proc.Airport != nil {
+		last = l.Proc.Airport
+	}
+	return first.Ident + " / " + last.Ident
 }
 
 // magVar is the variation used to show magnetic courses.

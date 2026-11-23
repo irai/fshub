@@ -35,7 +35,7 @@ Never used:
 
 | Package | Role |
 |---|---|
-| `gtn/unit` | The device: HOME and Direct-To keys, dual concentric knob, touch targets and page stack (`unit.go`), the screen frame of left keys, right data column and annunciator bar (`frame.go`), and the Home, Map, Default Navigation, Direct-To, keypad, Flight Plan, Nearest and Waypoint Info pages. The screen is 600 x 266. |
+| `gtn/unit` | The device: HOME and Direct-To keys, dual concentric knob, touch targets and page stack (`unit.go`), the screen frame of left keys, right data column and annunciator bar (`frame.go`), and the Home, Map, Default Navigation, Direct-To, keypad, Flight Plan, Procedures (`proc.go`), Nearest and Waypoint Info pages. The screen is 600 x 266. |
 | `cmd/gtn` | Runs a unit in a browser (SVG bezel and live screen), fed by a demo flight, MSFS or X-Plane. |
 
 ## Run it
@@ -43,8 +43,14 @@ Never used:
 ```
 go run ./cmd/gtn                       # demo flight from Bankstown, built-in demo data
 go run ./cmd/gtn -data D:\navdata      # OurAirports CSVs (+ optional earth_fix.dat)
-go run ./cmd/gtn -sim msfs             # follow MSFS (xplane, auto)
+go run ./cmd/gtn -sim msfs             # follow MSFS (xplane, auto); procedures from the sim
+go run ./cmd/gtn -cifp D:\FAACIFP18    # US procedures from the FAA CIFP
 ```
+
+Procedures (PROC) come from the simulator's navigation database under MSFS
+(`-simprocs`, on by default), or from an FAA CIFP file. If both are given,
+the CIFP covers airports the simulator lacks. Airports in the CIFP that the
+waypoint data lacks are added, so you can go Direct-To them.
 
 Open http://localhost:8625. Touch the screen as you would the unit, and drag
 to pan the map or scroll lists. On the knob, click the left or right half to

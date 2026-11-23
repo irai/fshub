@@ -52,6 +52,8 @@ var (
 
 type colorT = color.Color
 
+func colorRGBA(r, g, b uint8) color.RGBA { return color.RGBA{r, g, b, 255} }
+
 // widePage is a page that also covers the right column (the keypad).
 type widePage interface{ wide() bool }
 

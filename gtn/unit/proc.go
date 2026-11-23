@@ -1,0 +1,588 @@
+package unit
+
+import (
+	"image"
+	"math"
+
+	"github.com/irai/fshub/gns/geo"
+	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/gns/nav"
+	"github.com/irai/fshub/gns/navdb"
+)
+
+// ---- Procedures (pilot's guide section 6) ----
+//
+// The Procedures page has a key per procedure kind showing what is loaded,
+// and Activate Approach, Activate Vectors To Final and Activate Missed
+// Approach. Each kind opens its PROC page: Airport, the procedure, its
+// transition and runway (each picked from a list), Preview, and Load (plus
+// Load APPR & Activate for approaches). Loading shows the Active Flight Plan
+// page, as on the trainer.
+
+var procKindNames = [...]string{"Departure", "Arrival", "Approach"}
+
+// procMainPage is the Procedures page.
+type procMainPage struct{}
+
+func (p *procMainPage) title() string        { return "Procedures" }
+func (p *procMainPage) keys(*Unit) frameKeys { return frameKeys{} }
+
+// geometry (trainer, scaled)
+var (
+	procKindKeys = [3]image.Rectangle{ // departure, arrival, approach
+		image.Rect(82, 33, 350, 97), image.Rect(82, 104, 350, 169), image.Rect(82, 178, 350, 243)}
+	procActKeys = [3]image.Rectangle{
+		image.Rect(362, 33, 469, 97), image.Rect(362, 104, 469, 169), image.Rect(362, 178, 469, 243)}
+)
+
+func (p *procMainPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
+	fillSlate(c, r)
+	drawTitle(c, r, iconProc, "Procedures")
+	fp := u.Nav.Plan()
+	for k := navdb.Departure; k <= navdb.Approach; k++ {
+		kr := procKindKeys[k]
+		drawKeyFace(c, kr, false)
+		c.TextC(kr.Min.X+kr.Dx()/2, kr.Min.Y+5, procKindNames[k], label, gfx.Body)
+		if ref := fp.Procedure(k); ref != nil {
+			drawProcName(c, kr.Min.X+kr.Dx()/2, kr.Min.Y+30, ref.Proc, true, cyan, gfx.Ident, kr.Dx()-10)
+		} else {
+			c.TextC(kr.Min.X+kr.Dx()/2, kr.Min.Y+28, "________________", cyan, gfx.Body)
+		}
+		k := k
+		u.hit(kr, func() { u.push(newProcSel(u, k)) })
+	}
+
+	loaded := u.Nav.ApproachLoaded()
+	faf := false
+	if loaded {
+		_, faf = u.Nav.FinalApproach(u.state.Pos)
+	}
+	acts := []struct {
+		s  string
+		on bool
+		fn func()
+	}{
+		// trainer: available as soon as an approach is loaded, also parked
+		{"Activate\nApproach", loaded, func() { u.Nav.ActivateApproach() }},
+		{"Activate\nVectors\nTo Final", loaded && faf, func() { u.Nav.ActivateVTF() }},
+		// at the MAP the unit suspends sequencing; this continues into the
+		// missed approach (guide 6.6)
+		{"Activate\nMissed\nApproach", u.Nav.PastMAP() && u.sol.OBSAnnun == "SUSP", func() { u.Nav.PressOBS() }},
+	}
+	for i, a := range acts {
+		kr := procActKeys[i]
+		drawKeyFace(c, kr, false)
+		col := white
+		if !a.on {
+			col = dim
+		}
+		drawCaption(c, kr, a.s, col, gfx.Body)
+		if a.on {
+			fn := a.fn
+			u.hit(kr, func() {
+				fn()
+				u.sol = u.Nav.Update(u.state)
+				u.showFromHome(&mapPage{})
+			})
+		}
+	}
+}
+
+// drawProcName draws a procedure as the trainer lists it: the name, then
+// for GPS approaches a small "GPS" and the best minima ("RNAV 36 GPS LNAV"),
+// centred on x. withApt puts the airport first when it fits.
+func drawProcName(c *gfx.Canvas, x, y int, pr *navdb.Procedure, withApt bool, col colorT, size, maxW int) {
+	name := pr.Name
+	if withApt && pr.Airport != nil {
+		name = pr.Airport.Ident + " " + name
+	}
+	tag, mins := procMinima(pr)
+	small := gfx.Label
+	w := gfx.TextW(name, size)
+	if tag != "" {
+		w += 4 + gfx.TextW(tag, small) + 4 + gfx.TextW(mins, size)
+	}
+	if w > maxW && withApt {
+		drawProcName(c, x, y, pr, false, col, size, maxW)
+		return
+	}
+	px := x - w/2
+	c.Text(px, y, name, col, size)
+	if tag == "" {
+		return
+	}
+	px += gfx.TextW(name, size) + 4
+	c.Text(px, y+gfx.Ascent(size)-gfx.Ascent(small), tag, col, small)
+	px += gfx.TextW(tag, small) + 4
+	c.Text(px, y, mins, col, size)
+}
+
+// procMinima is the "GPS" tag and the best minima of a GPS approach.
+func procMinima(pr *navdb.Procedure) (string, string) {
+	if pr.Kind != navdb.Approach || !pr.GPS() {
+		return "", ""
+	}
+	switch {
+	case pr.SBAS:
+		return "GPS", "LPV"
+	case pr.LNAVVNAV:
+		return "GPS", "L/VNAV"
+	case pr.LP:
+		return "GPS", "LP"
+	}
+	return "GPS", "LNAV"
+}
+
+// transLabel is a transition as shown ("Vectors" for vectors-to-final).
+func transLabel(s string) string {
+	if s == navdb.VectorsOption {
+		return "Vectors"
+	}
+	return s
+}
+
+// procAirport chooses the airport whose procedures are offered: the
+// departure airport (or the nearest when flying direct) for departures; the
+// destination (the direct-to airport, else the last airport of the plan) for
+// arrivals and approaches. The trainer offered YSBK departures and YSCN
+// approaches while parked at YSBK going direct to YSCN.
+func (u *Unit) procAirport(k navdb.ProcKind) *navdb.Waypoint {
+	fp := u.Nav.Plan()
+	if r := fp.Procedure(k); r != nil {
+		return r.Proc.Airport
+	}
+	if k == navdb.Departure {
+		if fp != nil && len(fp.Waypoints) > 0 && fp.Waypoints[0].Kind == navdb.Airport && u.Nav.DirectTarget() == nil {
+			return fp.Waypoints[0]
+		}
+		if l := u.nearest[navdb.Airport]; len(l) > 0 {
+			return l[0].W
+		}
+		return nil
+	}
+	for _, other := range []navdb.ProcKind{navdb.Approach, navdb.Arrival} {
+		if r := fp.Procedure(other); r != nil {
+			return r.Proc.Airport
+		}
+	}
+	if d := u.Nav.DirectTarget(); d != nil && d.Kind == navdb.Airport {
+		return d
+	}
+	if fp != nil {
+		for i := len(fp.Waypoints) - 1; i >= 1; i-- {
+			if w := fp.Waypoints[i]; w.Kind == navdb.Airport && fp.Leg(w) == nil {
+				return w
+			}
+		}
+	}
+	if l := u.nearest[navdb.Airport]; len(l) > 0 {
+		return l[0].W
+	}
+	return nil
+}
+
+// ---- PROC - Departure / Arrival / Approach ----
+
+type procSelPage struct {
+	kind  navdb.ProcKind
+	apt   *navdb.Waypoint
+	proc  *navdb.Procedure
+	trans string
+	rwy   string
+}
+
+// newProcSel opens on what is loaded, else on the airport's procedures
+// (the only one already chosen, as the trainer did for a single SID).
+func newProcSel(u *Unit, k navdb.ProcKind) *procSelPage {
+	p := &procSelPage{kind: k}
+	if ref := u.Nav.Plan().Procedure(k); ref != nil {
+		p.apt, p.proc, p.trans, p.rwy = ref.Proc.Airport, ref.Proc, ref.Trans, ref.Runway
+		return p
+	}
+	p.setAirport(u, u.procAirport(k))
+	return p
+}
+
+func (p *procSelPage) setAirport(u *Unit, apt *navdb.Waypoint) {
+	p.apt, p.proc, p.trans, p.rwy = apt, nil, "", ""
+	if l := p.procs(u); len(l) == 1 {
+		p.choose(l[0])
+	}
+}
+
+func (p *procSelPage) procs(u *Unit) []*navdb.Procedure {
+	if p.apt == nil {
+		return nil
+	}
+	return u.Procs.Airport(p.apt.Ident).List(p.kind)
+}
+
+// choose selects a procedure with the default transition and runway:
+// Vectors for an approach (trainer), the only one otherwise.
+func (p *procSelPage) choose(pr *navdb.Procedure) {
+	p.proc, p.trans, p.rwy = pr, "", ""
+	if t := pr.TransitionNames(); len(t) == 1 || (len(t) > 0 && pr.Kind == navdb.Approach) {
+		p.trans = t[0]
+	}
+	if r := pr.RunwayNames(); len(r) == 1 {
+		p.rwy = r[0]
+	}
+}
+
+func (p *procSelPage) title() string { return "PROC - " + procKindNames[p.kind] }
+
+func (p *procSelPage) keys(u *Unit) frameKeys {
+	return frameKeys{back: &softKey{label: "Cancel", icon: iconCancel, fn: u.back}}
+}
+
+// ready: a procedure with its transition and runway chosen.
+func (p *procSelPage) ready() bool {
+	return p.proc != nil && (len(p.proc.TransitionNames()) == 0 || p.trans != "") &&
+		(len(p.proc.RunwayNames()) == 0 || p.rwy != "")
+}
+
+func (p *procSelPage) ref() nav.ProcRef {
+	return nav.ProcRef{Proc: p.proc, Trans: p.trans, Runway: p.rwy}
+}
+
+func (p *procSelPage) load(u *Unit, activate bool) {
+	ref := p.ref()
+	if err := u.Nav.LoadProcedure(ref); err != nil {
+		u.msgs = append(u.msgs, procKindNames[p.kind]+" not loaded: no usable legs")
+		return
+	}
+	if activate {
+		u.Nav.ActivateApproach() // vectors-to-final when loaded with Vectors
+	}
+	u.sol = u.Nav.Update(u.state)
+	u.showFromHome(newFPLPage()) // trainer: Load shows the Active Flight Plan
+}
+
+// PROC page field geometry (trainer, scaled)
+var (
+	procApprFields = [4]image.Rectangle{ // airport, approach, transition, channel
+		image.Rect(77, 33, 225, 97), image.Rect(242, 33, 468, 97), image.Rect(77, 104, 225, 169), image.Rect(242, 104, 468, 169)}
+	procDepFields = [4]image.Rectangle{ // airport, procedure, then runway/transition
+		image.Rect(80, 33, 263, 97), image.Rect(281, 33, 465, 97), image.Rect(80, 104, 263, 169), image.Rect(281, 104, 465, 169)}
+	procApprBottom = [3]image.Rectangle{image.Rect(77, 180, 197, 243), image.Rect(208, 180, 329, 243), image.Rect(340, 180, 468, 243)}
+	procDepBottom  = [2]image.Rectangle{image.Rect(80, 180, 198, 243), image.Rect(220, 180, 339, 243)}
+)
+
+func (p *procSelPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
+	fillSlate(c, r)
+	drawTitle(c, r, iconProc, "PROC - "+procKindNames[p.kind])
+
+	fields := procDepFields
+	if p.kind == navdb.Approach {
+		fields = procApprFields
+	}
+	box := func(fr image.Rectangle, lbl string, enabled bool, draw func(x, y, w int, col colorT), fn func()) {
+		drawKeyFace(c, fr, false)
+		lc, vc := label, colorT(cyan)
+		if !enabled {
+			lc, vc = dim, dim
+		}
+		c.TextC(fr.Min.X+fr.Dx()/2, fr.Min.Y+5, lbl, lc, gfx.Body)
+		draw(fr.Min.X+fr.Dx()/2, fr.Min.Y+30, fr.Dx()-10, vc)
+		if enabled && fn != nil {
+			u.hit(fr, fn)
+		}
+	}
+	text := func(s string) func(x, y, w int, col colorT) {
+		return func(x, y, w int, col colorT) {
+			c.TextC(x, y, truncate(s, gfx.Ident, w), col, gfx.Ident)
+		}
+	}
+	dashes := "_____"
+
+	// airport
+	apt := dashes
+	if p.apt != nil {
+		apt = p.apt.Ident
+	}
+	box(fields[0], "Airport", true, text(apt), func() {
+		u.push(newKeypad(p.apt, func(w *navdb.Waypoint) {
+			if w.Kind == navdb.Airport {
+				p.setAirport(u, w)
+			}
+		}))
+	})
+
+	// procedure
+	procs := p.procs(u)
+	box(fields[1], procKindNames[p.kind], true, func(x, y, w int, col colorT) {
+		switch {
+		case p.proc != nil:
+			drawProcName(c, x, y, p.proc, false, col, gfx.Ident, w)
+		case p.apt != nil && len(procs) == 0:
+			c.TextC(x, y, "None Available", col, gfx.Body)
+		default:
+			c.TextC(x, y, "____________", col, gfx.Ident)
+		}
+	}, func() {
+		if len(procs) > 0 {
+			u.push(p.procList(u, procs))
+		}
+	})
+
+	// transition, runway (approach: transition, channel)
+	var trans, rwys []string
+	if p.proc != nil {
+		trans, rwys = p.proc.TransitionNames(), p.proc.RunwayNames()
+	}
+	transBox := func(fr image.Rectangle) {
+		v := dashes
+		switch {
+		case p.trans != "":
+			v = transLabel(p.trans)
+		case p.proc != nil && len(trans) == 0:
+			v = "None Available"
+		}
+		box(fr, "Transition", len(trans) > 0, text(v), func() { u.push(p.stringList(u, "Transition", trans, &p.trans)) })
+	}
+	if p.kind == navdb.Approach {
+		transBox(fields[2])
+		// SBAS channel numbers are not in the open data
+		box(fields[3], "Channel / ID", false, text(dashes+"   "+dashes), nil)
+	} else {
+		rf, tf := fields[2], fields[3]
+		if p.kind == navdb.Arrival {
+			rf, tf = fields[3], fields[2] // guide figure 6-12: Transition, then Runway
+		}
+		v := dashes
+		switch {
+		case p.rwy != "":
+			v = p.rwy
+		case p.proc != nil && len(rwys) == 0:
+			v = "None Available"
+		}
+		box(rf, "Runway", p.proc == nil || len(rwys) > 0, text(v), func() {
+			if p.proc != nil {
+				u.push(p.stringList(u, "Runway", rwys, &p.rwy))
+			}
+		})
+		transBox(tf)
+	}
+
+	// Preview, Load (& Activate)
+	ok := p.ready()
+	key := func(kr image.Rectangle, s string, ic icon, fn func()) {
+		u.drawKey(c, kr, &softKey{label: s, icon: ic, disabled: !ok, fn: fn})
+	}
+	if p.kind == navdb.Approach {
+		key(procApprBottom[0], "Preview", iconMap, func() { u.push(&procPreview{sel: p}) })
+		key(procApprBottom[1], "Load\nApproach", iconNone, func() { p.load(u, false) })
+		key(procApprBottom[2], "Load APPR\n& Activate", iconNone, func() { p.load(u, true) })
+		return
+	}
+	key(procDepBottom[0], "Preview", iconMap, func() { u.push(&procPreview{sel: p}) })
+	key(procDepBottom[1], "Load\n"+procKindNames[p.kind], iconNone, func() { p.load(u, false) })
+}
+
+func (p *procSelPage) procList(u *Unit, procs []*navdb.Procedure) *listPage {
+	l := &listPage{heading: "Select " + procKindNames[p.kind] + " - " + p.apt.Ident}
+	for i, pr := range procs {
+		pr := pr
+		l.items = append(l.items, listItem{proc: pr, fn: func() { p.choose(pr) }})
+		if pr == p.proc {
+			l.sel, l.top = i, max(0, i-1)
+		}
+	}
+	if l.sel == 0 && p.proc == nil {
+		l.sel = -1
+	}
+	return l
+}
+
+func (p *procSelPage) stringList(u *Unit, what string, names []string, target *string) *listPage {
+	h := "Select " + what + " - "
+	if p.apt != nil {
+		h += p.apt.Ident + " "
+	}
+	h += p.proc.Name
+	l := &listPage{heading: h, sel: -1}
+	for i, s := range names {
+		s := s
+		l.items = append(l.items, listItem{text: transLabel(s), fn: func() { *target = s }})
+		if s == *target {
+			l.sel, l.top = i, max(0, i-1)
+		}
+	}
+	return l
+}
+
+// ---- selection list ----
+
+// listPage is a full-height list of keys, three visible, the current
+// choice highlighted (trainer "Select Approach - YSCN" windows). Touching a
+// key chooses it and returns.
+type listPage struct {
+	heading string
+	items   []listItem
+	sel     int // highlighted item, -1 none
+	top     int
+	scroll  dragScroll
+}
+
+type listItem struct {
+	text string
+	proc *navdb.Procedure // drawn with drawProcName instead of text
+	fn   func()
+}
+
+const listRows, listPitch = 3, 69
+
+var listRow = image.Rect(86, 31, 457, 95)
+
+func (p *listPage) title() string { return p.heading }
+
+func (p *listPage) keys(u *Unit) frameKeys {
+	return frameKeys{right: []*softKey{
+		{label: "Up", icon: iconUp, disabled: p.top == 0, fn: func() { p.top-- }},
+		{label: "Down", icon: iconDown, disabled: p.top+listRows >= len(p.items), fn: func() { p.top++ }},
+	}}
+}
+
+func (p *listPage) knob(u *Unit, k Knob, n int) {
+	p.top = clamp(p.top+n, 0, max(0, len(p.items)-listRows))
+}
+
+func (p *listPage) drag(u *Unit, x, y, dx, dy int) {
+	p.top = clamp(p.top-p.scroll.add(dy, listPitch), 0, max(0, len(p.items)-listRows))
+}
+
+var selTeal = colorRGBA(20, 110, 130)
+
+func (p *listPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
+	c.Fill(r, black)
+	frame := image.Rect(r.Min.X+10, r.Min.Y+2, r.Max.X-8, r.Max.Y-2)
+	c.RoundRect(frame, 8, 1, keyRim)
+	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+6, truncate(p.heading, gfx.Body, frame.Dx()-12), white, gfx.Body)
+	if len(p.items) == 0 {
+		drawCaption(c, r, "None Available", label, gfx.Body)
+		return
+	}
+	p.top = clamp(p.top, 0, max(0, len(p.items)-listRows))
+	for row := 0; row < listRows && p.top+row < len(p.items); row++ {
+		i := p.top + row
+		it := p.items[i]
+		kr := listRow.Add(image.Pt(0, row*listPitch))
+		if i == p.sel {
+			c.FillRoundGrad(kr, 5, colorRGBA(30, 140, 160), selTeal)
+			c.RoundRect(kr, 5, 1, keyRim)
+		} else {
+			drawKeyFace(c, kr, false)
+		}
+		y := kr.Min.Y + (kr.Dy()-gfx.LineH(gfx.Ident))/2
+		if it.proc != nil {
+			drawProcName(c, kr.Min.X+kr.Dx()/2, y, it.proc, false, white, gfx.Ident, kr.Dx()-10)
+		} else {
+			c.TextC(kr.Min.X+kr.Dx()/2, y, it.text, white, gfx.Ident)
+		}
+		fn := it.fn
+		u.hit(kr, func() { u.back(); fn() })
+	}
+	if len(p.items) > listRows {
+		track := image.Rect(listRow.Max.X+4, listRow.Min.Y, listRow.Max.X+6, listRow.Min.Y+listRows*listPitch-6)
+		c.Fill(track, colorRGBA(60, 70, 80))
+		h := track.Dy() * listRows / len(p.items)
+		y := track.Min.Y + (track.Dy()-h)*p.top/max(1, len(p.items)-listRows)
+		c.Fill(image.Rect(track.Min.X, y, track.Max.X, y+h), label)
+	}
+}
+
+// ---- Preview ----
+
+// procPreview draws the selected procedure on a map with its waypoint
+// sequence beside it; the right key loads it.
+type procPreview struct{ sel *procSelPage }
+
+func (p *procPreview) title() string { return "Preview" }
+
+func (p *procPreview) keys(u *Unit) frameKeys {
+	s := p.sel
+	if s.kind == navdb.Approach {
+		return frameKeys{right: []*softKey{
+			{label: "Load", fn: func() { s.load(u, false) }},
+			{label: "Activate", fn: func() { s.load(u, true) }},
+		}}
+	}
+	return frameKeys{right: []*softKey{{label: "Load " + procKindNames[s.kind], fn: func() { s.load(u, false) }}}}
+}
+
+func (p *procPreview) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
+	c.Fill(r, black)
+	ref := p.sel.ref()
+	var start geo.LatLon
+	has := false
+	if ref.Proc.Kind == navdb.Departure {
+		start, has = ref.Proc.RunwayThreshold(ref.Runway)
+		if !has && ref.Proc.Airport != nil {
+			start, has = ref.Proc.Airport.Pos, true
+		}
+	}
+	wps, _ := nav.BuildProcedure(ref, start, has)
+
+	// sequence list on the left
+	list := image.Rect(r.Min.X+4, r.Min.Y+4, r.Min.X+120, r.Max.Y-4)
+	c.FillRound(list, 6, slateDk)
+	c.RoundRect(list, 6, 1, keyRim)
+	y := list.Min.Y + 4
+	for _, w := range wps {
+		if y > list.Max.Y-gfx.LineH(gfx.Body) {
+			break
+		}
+		c.Text(list.Min.X+8, y, w.Ident, cyan, gfx.Body)
+		y += gfx.LineH(gfx.Body) + 2
+	}
+
+	// map fitted to the procedure
+	mr := image.Rect(list.Max.X+4, r.Min.Y, r.Max.X, r.Max.Y)
+	pts := []geo.LatLon{}
+	if has {
+		pts = append(pts, start)
+	}
+	for _, w := range wps {
+		pts = append(pts, w.Pos)
+	}
+	if len(pts) == 0 {
+		drawCaption(c, mr, "No legs to show", label, gfx.Body)
+		return
+	}
+	centre, span := fitBox(pts)
+	v := mapView{r: mr, centre: image.Pt(mr.Min.X+mr.Dx()/2, mr.Min.Y+mr.Dy()/2), rotation: 0, pos: centre}
+	v.pxPerNM = math.Min(float64(mr.Dx()-40)/math.Max(span[0], 0.5), float64(mr.Dy()-40)/math.Max(span[1], 0.5))
+	sub := c.Sub(mr)
+	prev := image.Point{}
+	if has {
+		prev = v.project(start)
+	}
+	for i, w := range wps {
+		pt := v.project(w.Pos)
+		if i > 0 || has {
+			sub.ThickLine(prev.X, prev.Y, pt.X, pt.Y, 2, white)
+		}
+		prev = pt
+	}
+	for _, w := range wps {
+		pt := v.project(w.Pos)
+		sub.Disc(pt.X, pt.Y, 3, cyan)
+		sub.Text(pt.X+6, pt.Y-14, w.Ident, white, gfx.Label)
+	}
+	c.TextR(mr.Max.X-6, mr.Min.Y+4, "NORTH UP", label, gfx.Label)
+}
+
+// fitBox returns the middle of the points and their east-west and
+// north-south extent in NM.
+func fitBox(pts []geo.LatLon) (geo.LatLon, [2]float64) {
+	minLat, maxLat := pts[0].Lat, pts[0].Lat
+	minLon, maxLon := pts[0].Lon, pts[0].Lon
+	for _, p := range pts[1:] {
+		minLat, maxLat = math.Min(minLat, p.Lat), math.Max(maxLat, p.Lat)
+		minLon, maxLon = math.Min(minLon, p.Lon), math.Max(maxLon, p.Lon)
+	}
+	mid := geo.LatLon{Lat: (minLat + maxLat) / 2, Lon: (minLon + maxLon) / 2}
+	ew := (maxLon - minLon) * 60 * math.Cos(mid.Lat*math.Pi/180)
+	ns := (maxLat - minLat) * 60
+	return mid, [2]float64{ew, ns}
+}

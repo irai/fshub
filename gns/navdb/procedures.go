@@ -431,6 +431,21 @@ func (p *ProcDB) Len() int {
 	return len(p.airports)
 }
 
+// Airports returns the airports of a loaded database (nil for one fetched
+// on demand), so a caller can add airports its waypoint data lacks.
+func (p *ProcDB) Airports() []*Waypoint {
+	if p == nil || p.fetch != nil {
+		return nil
+	}
+	out := make([]*Waypoint, 0, len(p.airports))
+	for _, a := range p.airports {
+		if a.Airport != nil {
+			out = append(out, a.Airport)
+		}
+	}
+	return out
+}
+
 // ---- CIFP parsing ----
 
 type fixRec struct {
