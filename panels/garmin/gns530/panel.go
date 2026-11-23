@@ -1,0 +1,246 @@
+// Package gns530 is the GNS 530W-style navigator (gns/unit) as a panel on
+// the bus: position, radios and the NAV receiver from the sim panel; its
+// solution and steering to the gateway's coupler; COM/VLOC tuning and the
+// CDI key as commands to the sim panel.
+package gns530
+
+import (
+	"context"
+	"errors"
+	"image"
+	"log/slog"
+	"math"
+	"net/http"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/bus/fsconv"
+	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/gns/unit"
+	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/navbus"
+)
+
+// Type is the panel type name.
+const Type = "garmin.gns530"
+
+func init() {
+	panels.Register(panels.Info{Type: Type, Title: "GNS 530 navigator", Screen: true, User: true, New: newPanel})
+}
+
+func newPanel(cfg panels.Config) (bus.Panel, error) {
+	env, ok := cfg.Env.(*navbus.Env)
+	if !ok || env == nil {
+		return nil, errors.New("gns530: no navigation data")
+	}
+	return New(env, cfg.Options["key"]), nil
+}
+
+// Panel is a GNS on the bus.
+type Panel struct {
+	U     *unit.Unit
+	env   *navbus.Env
+	state navbus.State
+	h     http.Handler
+
+	mu   sync.Mutex
+	port bus.Port
+	ctx  context.Context
+}
+
+// New creates the panel.
+func New(env *navbus.Env, key string) *Panel {
+	u := unit.New(env.DB)
+	u.Procs = env.CIFP
+	if env.Terrain != nil {
+		u.SetTerrain(env.Terrain)
+	}
+	if env.Airspace != nil {
+		u.SetAirspace(env.Airspace)
+	}
+	if env.PlansDir != "" {
+		name := "gns-flightplans.json"
+		if key != "" && key != "screen" {
+			name = "gns-flightplans-" + strings.Map(func(r rune) rune {
+				if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' {
+					return r
+				}
+				return '_'
+			}, key) + ".json"
+		}
+		if err := u.LoadCatalog(filepath.Join(env.PlansDir, name)); err != nil {
+			slog.Error("gns530: stored flight plans", "error", err)
+		}
+	}
+	u.PowerOn()
+	p := &Panel{U: u, env: env, state: navbus.State{DB: env.DB}}
+	p.h = Handler(u, p.radio, nil)
+	return p
+}
+
+// Descriptor implements bus.Panel.
+func (p *Panel) Descriptor() bus.Descriptor {
+	d := bus.NewDescriptor(Type, bus.KindSoftware)
+	d.Impl = "fshub gns530"
+	d.Roles = []string{navbus.RoleNavigator, navbus.RoleNavSource, "crossfill:garmin.gns"}
+	d.Subscribes = []labels.Label{labels.GPSPosition, labels.AirData, labels.Attitude, labels.SimInfo, labels.ComNav, labels.NavReceiver, labels.CDISource}
+	d.Publishes = []bus.LabelRate{{Label: labels.NavSolution, MaxHz: 5}, {Label: labels.GPSSteering, MaxHz: 10}}
+	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdMessage}
+	d.Caps = []string{"screen.320x234", "radio.com1", "radio.nav1"}
+	return d
+}
+
+// Draw implements bus.Screen.
+func (p *Panel) Draw() image.Image { return p.U.Draw() }
+
+// Handler serves the unit's browser page.
+func (p *Panel) Handler() http.Handler { return p.h }
+
+// Key implements bus.Input.
+func (p *Panel) Key(name string, hold bool) {
+	k, ok := unit.ParseKey(name)
+	if !ok {
+		return
+	}
+	if hold {
+		p.U.Hold(k)
+		return
+	}
+	p.U.Press(k)
+	switch k {
+	case unit.KeyCOMFlip:
+		p.radio(true, 0, 0, true)
+	case unit.KeyVLOCFlip:
+		p.radio(false, 0, 0, true)
+	}
+}
+
+// Knob implements bus.Input: LeftOuter, LeftInner, RightOuter, RightInner.
+func (p *Panel) Knob(name string, n int) {
+	k, ok := knobs[name]
+	if !ok {
+		return
+	}
+	p.U.Turn(k, n)
+	if k == unit.LeftOuter || k == unit.LeftInner {
+		p.radio(p.U.Radios().ComSel, k, n, false)
+	}
+}
+
+// Touch and Drag: the GNS has no touch screen.
+func (p *Panel) Touch(x, y int)        {}
+func (p *Panel) Drag(x, y, dx, dy int) {}
+
+func (p *Panel) sim(id labels.Cmd, rec []byte) {
+	p.mu.Lock()
+	port, ctx := p.port, p.ctx
+	p.mu.Unlock()
+	if port == nil {
+		return
+	}
+	go func() {
+		cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		if _, err := port.Command(cctx, bus.ToRole("sim"), id, rec); err != nil {
+			slog.Error("gns530: simulator command", "cmd", labels.CmdName(id), "error", err)
+		}
+	}()
+}
+
+// radio tunes COM1/NAV1 in the simulator: one SIM_INC per click (the sim's
+// increment events move one step), or a swap.
+func (p *Panel) radio(com bool, k unit.Knob, n int, flip bool) {
+	num := func(name string) uint16 { v, _ := labels.SimVarByName(name); return v }
+	if flip {
+		v := "NAV_RADIO_STANDBY_SWAP"
+		if com {
+			v = "COM_RADIO_STANDBY_SWAP"
+		}
+		p.sim(labels.CmdSimSet, labels.SimSetCmd{Var: num(v), Index: 1, Value: 1}.Append(nil))
+		return
+	}
+	v := map[[2]bool]string{
+		{true, true}: "COM_RADIO_FREQ_WHOLE", {true, false}: "COM_RADIO_FREQ_FRACT",
+		{false, true}: "NAV_RADIO_FREQ_WHOLE", {false, false}: "NAV_RADIO_FREQ_FRACT",
+	}[[2]bool{com, k == unit.LeftOuter}]
+	step := float32(1)
+	if n < 0 {
+		step, n = -1, -n
+	}
+	for i := 0; i < n; i++ {
+		p.sim(labels.CmdSimInc, labels.SimSetCmd{Var: num(v), Index: 1, Value: step}.Append(nil))
+	}
+}
+
+func parseKHz(s string) int {
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil || v <= 0 {
+		return 0
+	}
+	return int(math.Round(v * 1000))
+}
+
+// vlocFrom maps the simulator's NAV receiver to the unit's VLOC: only when
+// NAV1/NAV2 (not the simulator GPS) drives the HSI. Needles are +/-127.
+func vlocFrom(n fs.Navigation) unit.VLOC {
+	if !strings.HasPrefix(n.Source, "VOR") {
+		return unit.VLOC{}
+	}
+	tf := n.ToFrom
+	if tf != "TO" && tf != "FROM" {
+		tf = ""
+	}
+	return unit.VLOC{Valid: n.CdiValid, Ident: strings.TrimSpace(n.StationIdent), CDI: float64(n.CdiNeedle) / 127, ToFrom: tf,
+		CourseMag: n.ObsCourseMag, BearingMag: n.BearingMag, DistNM: n.DistanceNM, GSValid: n.GlideslopeValid, GS: float64(n.GlideslopeDev) / 127}
+}
+
+// Run implements bus.Panel.
+func (p *Panel) Run(ctx context.Context, port bus.Port) error {
+	u := p.U
+	p.mu.Lock()
+	p.port, p.ctx = port, ctx
+	p.mu.Unlock()
+	if p.env.SimProcs {
+		u.Procs = navbus.ProcDB(port, p.env.DB, p.env.CIFP)
+	}
+	// CDI key: this navigator becomes the nav source, on GPS or VLOC
+	u.OnSource = func(src unit.NavSource) {
+		rec := labels.NavSourceSelectCmd{HSI: 1, Src: uint8(port.Addr()), VLOC: src == unit.SourceVLOC}.Append(nil)
+		p.sim(labels.CmdNavSourceSelect, rec)
+	}
+	navbus.ServeInput(port, p)
+	port.Serve(labels.CmdMessage, func(c bus.Cmd) bus.Result {
+		u.AddMessage(labels.DecodeText(c.Rec).Text)
+		return bus.OK
+	})
+	tk := time.NewTicker(200 * time.Millisecond)
+	defer tk.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-tk.C:
+		}
+		if s, ok := p.state.Read(port); ok {
+			if r, ok := port.Latest(labels.NavReceiver, 0); ok {
+				n := fsconv.Navigation(labels.DecodeNavReceiver(r.Rec))
+				if n.ObsCourseMag != 0 {
+					u.SetExternalOBS(n.ObsCourseMag)
+				}
+				u.SetVLOC(vlocFrom(n))
+			}
+			if c, ok := port.Latest(labels.ComNav, 0); ok {
+				r := labels.DecodeComNav(c.Rec)
+				u.SetRadios(parseKHz(r.Com1A), parseKHz(r.Com1S), parseKHz(r.Nav1A), parseKHz(r.Nav1S))
+			}
+			u.Update(s)
+		}
+		navbus.Publish(port, u.LinkInput(navbus.HeadingMag(port)))
+		u.SetLinkStatus(navbus.LinkStatus(port, port.Addr()))
+	}
+}

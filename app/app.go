@@ -1,30 +1,42 @@
 // Package app is the fshub app: one instance on the bus, the panels it
-// hosts, and (on the FS host) the sim connection through the gateway
-// election.
+// hosts, its web server, and (on the FS host) the sim connection through
+// the gateway election.
 package app
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/panels/csvpanel"
+	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sim"
 )
 
 // Options configure the app.
 type Options struct {
 	Version string
+	Host    string // shown in the cockpit; default os.Hostname
 	Iface   string // network interface ("" = default route)
 	Solo    bool   // no network: an in-process bus
 	NoSim   bool   // never become the gateway
 	// NoHardware: don't host USB/TCP hardware panels (a second instance on
 	// the same host).
 	NoHardware bool
-	Store      bus.Store
-	Logger     *slog.Logger
+	// Web is the HTTP listen address ("" = :8600; "-" = none).
+	Web string
+	// Panels are added at start-up ("gtn625", "garmin.gns530", ...), on
+	// top of the panels saved from the last run.
+	Panels []string
+	Env    navbus.EnvOptions
+	Store  bus.Store
+	Logger *slog.Logger
 }
 
 // App is a running fshub instance.
@@ -32,6 +44,7 @@ type App struct {
 	Opts     Options
 	Instance *bus.Instance
 	Net      *bus.MemNet // solo mode
+	envLoad  envOnce
 }
 
 // ConfigDir is where fshub keeps its settings.
@@ -46,6 +59,9 @@ func ConfigDir() string {
 func New(o Options) (*App, error) {
 	if o.Logger == nil {
 		o.Logger = slog.Default()
+	}
+	if o.Host == "" {
+		o.Host, _ = os.Hostname()
 	}
 	if o.Store == nil {
 		s, err := bus.OpenFileStore(filepath.Join(ConfigDir(), "node.json"))
@@ -66,7 +82,7 @@ func New(o Options) (*App, error) {
 		}
 		tr = u
 	}
-	cfg := bus.Config{Transport: tr, Store: o.Store, App: "fshub " + o.Version, Logger: o.Logger}
+	cfg := bus.Config{Transport: tr, Store: o.Store, App: "fshub " + o.Version, Host: o.Host, Logger: o.Logger}
 	if !o.NoSim {
 		cfg.Sim = sim.Hooks{}
 	}
@@ -80,14 +96,63 @@ func New(o Options) (*App, error) {
 
 // Run runs until ctx ends.
 func (a *App) Run(ctx context.Context) error {
-	a.Opts.Logger.Info("fshub: on the bus", "instance", a.Instance.ID())
+	log := a.Opts.Logger
+	log.Info("fshub: on the bus", "instance", strconv.FormatUint(a.Instance.ID(), 16))
 	if !a.Opts.NoHardware {
 		go func() {
 			// USB serial and TCP :8080 CSV panels, on every instance
-			if err := csvpanel.Host(ctx, a.Instance, a.Opts.Logger); err != nil {
-				a.Opts.Logger.Warn("fshub: not hosting hardware panels on this instance", "error", err)
+			if err := csvpanel.Host(ctx, a.Instance, log); err != nil {
+				log.Warn("fshub: not hosting hardware panels on this instance", "error", err)
 			}
 		}()
 	}
+	a.restorePanels()
+	for _, typ := range a.Opts.Panels {
+		if a.hasType(typ) {
+			continue
+		}
+		if _, err := a.AddPanel(typ, "", nil); err != nil {
+			return err
+		}
+	}
+	if a.Opts.Web != "-" {
+		addr := a.Opts.Web
+		if addr == "" {
+			addr = ":" + strconv.Itoa(WebPort)
+		}
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			log.Warn("fshub: no web server", "addr", addr, "error", err)
+		} else {
+			log.Info("fshub: panels in a browser", "url", "http://localhost:"+portOf(addr))
+			srv := &http.Server{Handler: a.Handler()}
+			go srv.Serve(ln)
+			go func() { <-ctx.Done(); srv.Close() }()
+		}
+	}
 	return a.Instance.Run(ctx)
 }
+
+func portOf(addr string) string {
+	_, p, err := net.SplitHostPort(addr)
+	if err != nil {
+		return strconv.Itoa(WebPort)
+	}
+	return p
+}
+
+// hasType reports whether a panel of this type (or short name) runs here.
+func (a *App) hasType(typ string) bool {
+	for _, k := range a.Instance.LocalKeys() {
+		if p, _, ok := a.Instance.Panel(k); ok {
+			t := p.Descriptor().Type
+			if t == typ || filepath.Ext(t) == "."+typ {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ErrNoPanel is returned for an unknown panel key.
+var ErrNoPanel = errors.New("fshub: no such panel")

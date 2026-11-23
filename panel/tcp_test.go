@@ -26,7 +26,8 @@ func TestTCP_Read(t *testing.T) {
 	}{
 		{name: "normal frame", args: args{b: []byte("pot,1,0,23\n")}, want: []byte("pot,1,0,23"), wantErr: false},
 		{name: "broken frame", args: args{b: []byte{}}, want: []byte(""), wantErr: true},
-		{name: "empty frame", args: args{b: []byte("\n")}, want: []byte(""), wantErr: false},
+		// Read skips blank lines, so a lone newline leaves nothing to read
+		{name: "empty frame", args: args{b: []byte("\n")}, want: nil, wantErr: true},
 		{name: "two messages", args: args{b: []byte("pot,1,0,23\npot,1,0")}, want: []byte("pot,1,0,23"), wantErr: false},
 		{name: "second message", args: args{b: []byte("")}, want: []byte("pot,1,0"), wantErr: false},
 		{name: "long incomplete", args: args{b: bigArray(1024 * 5)}, want: nil, wantErr: true},

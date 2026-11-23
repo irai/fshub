@@ -1,0 +1,10 @@
+// Package all imports every panel type so it registers itself. The app
+// imports this; adding a panel type adds one line here.
+package all
+
+import (
+	_ "github.com/irai/fshub/panels/csvpanel"
+	_ "github.com/irai/fshub/panels/garmin/gns530"
+	_ "github.com/irai/fshub/panels/garmin/gtn625"
+	_ "github.com/irai/fshub/panels/sim"
+)

@@ -24,6 +24,7 @@ import (
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/terrain"
 	"github.com/irai/fshub/gns/unit"
+	"github.com/irai/fshub/panels/garmin/gns530"
 )
 
 func main() {
@@ -125,7 +126,7 @@ func main() {
 	}()
 
 	slog.Info("gns: open the unit in a browser", "url", "http://"+*addr, "source", src.Name())
-	if err := http.ListenAndServe(*addr, newServer(u, src)); err != nil {
+	if err := http.ListenAndServe(*addr, gns530.Handler(u, src.Radio, src.Steer)); err != nil {
 		slog.Error("gns: http", "error", err)
 		os.Exit(1)
 	}

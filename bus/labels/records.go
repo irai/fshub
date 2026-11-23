@@ -382,9 +382,10 @@ func DecodeAPState(b []byte) (v APStateRec) {
 
 // CDISourceRec is CDI_SOURCE: which navigator drives an HSI.
 type CDISourceRec struct {
-	HSI  uint8 // 1 or 2
-	Src  uint8 // navigator panel address, 0 = none
-	VLOC bool  // the NAV receiver drives the HSI
+	HSI        uint8 // 1 or 2
+	Src        uint8 // navigator panel address, 0 = none
+	VLOC       bool  // the NAV receiver drives the HSI
+	LinkStatus string
 }
 
 func (v CDISourceRec) Append(b []byte) []byte {
@@ -392,12 +393,14 @@ func (v CDISourceRec) Append(b []byte) []byte {
 	w.U8(v.HSI)
 	w.U8(v.Src)
 	w.Bool(v.VLOC)
+	w.Str(v.LinkStatus)
 	return w.B
 }
 
 func DecodeCDISource(b []byte) (v CDISourceRec) {
 	r := codec.NewReader(b)
 	v.HSI, v.Src, v.VLOC = r.U8(), r.U8(), r.Bool()
+	v.LinkStatus = r.Str()
 	return v
 }
 

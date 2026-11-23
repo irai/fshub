@@ -1,4 +1,4 @@
-package main
+package gtn625
 
 import (
 	_ "embed"
@@ -38,7 +38,10 @@ func ints(r *http.Request, names ...string) ([]int, bool) {
 	return out, true
 }
 
-func newServer(u *unit.Unit, src Source) http.Handler {
+// Handler serves the unit in a browser: the bezel page, the live screen and
+// the key, knob, touch and drag endpoints. URLs are relative, so it can be
+// mounted under any prefix. steer (may be nil) nudges a demo aircraft.
+func Handler(u *unit.Unit, steer func(float64)) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
@@ -105,7 +108,9 @@ func newServer(u *unit.Unit, src Source) http.Handler {
 			http.Error(w, "bad steer", http.StatusBadRequest)
 			return
 		}
-		src.Steer(d)
+		if steer != nil {
+			steer(d)
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	return mux

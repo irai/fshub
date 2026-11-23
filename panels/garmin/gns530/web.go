@@ -1,4 +1,4 @@
-package main
+package gns530
 
 import (
 	"embed"
@@ -34,7 +34,15 @@ func post(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func newServer(u *unit.Unit, src Source) http.Handler {
+// Radio forwards COM/VLOC tuning to the simulator (may be nil).
+type Radio func(com bool, k unit.Knob, n int, flip bool)
+
+// Handler serves the unit in a browser. URLs are relative, so it can be
+// mounted under any prefix. steer (may be nil) nudges a demo aircraft.
+func Handler(u *unit.Unit, radio Radio, steer func(float64)) http.Handler {
+	if radio == nil {
+		radio = func(bool, unit.Knob, int, bool) {}
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
@@ -67,9 +75,9 @@ func newServer(u *unit.Unit, src Source) http.Handler {
 			u.Press(k)
 			switch k {
 			case unit.KeyCOMFlip:
-				src.Radio(true, 0, 0, true)
+				radio(true, 0, 0, true)
 			case unit.KeyVLOCFlip:
-				src.Radio(false, 0, 0, true)
+				radio(false, 0, 0, true)
 			}
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -83,7 +91,7 @@ func newServer(u *unit.Unit, src Source) http.Handler {
 		}
 		u.Turn(k, n)
 		if k == unit.LeftOuter || k == unit.LeftInner {
-			src.Radio(u.Radios().ComSel, k, n, false)
+			radio(u.Radios().ComSel, k, n, false)
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -93,7 +101,9 @@ func newServer(u *unit.Unit, src Source) http.Handler {
 			http.Error(w, "bad steer", http.StatusBadRequest)
 			return
 		}
-		src.Steer(d)
+		if steer != nil {
+			steer(d)
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	return mux

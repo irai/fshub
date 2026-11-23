@@ -4,7 +4,7 @@
 // area does. The artwork is our own (no manufacturer logos or bitmaps); the
 // arrangement follows the 530W's published key layout.
 //
-//	go run ./cmd/gns/bezelgen            # writes cmd/gns/static/
+//	go run ./cmd/gns/bezelgen            # writes panels/garmin/gns530/static/
 package main
 
 import (
@@ -46,7 +46,7 @@ type Layout struct {
 	Controls []Control
 }
 
-var outDir = filepath.Join("cmd", "gns", "static")
+var outDir = filepath.Join("panels", "garmin", "gns530", "static")
 
 func write(name, svg string) {
 	if err := os.WriteFile(filepath.Join(outDir, name), []byte(svg), 0o644); err != nil {

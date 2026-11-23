@@ -54,10 +54,19 @@ func (h Hooks) Connect(ctx context.Context) (bus.SimPanel, error) {
 		return nil, errors.New("sim: no simulator running")
 	}
 	p := New(sim)
-	for _, e := range h.Extensions {
+	exts := h.Extensions
+	if exts == nil {
+		exts = DefaultExtensions()
+	}
+	for _, e := range exts {
 		p.AddExtension(e)
 	}
 	return p, nil
+}
+
+// DefaultExtensions are the gateway services every sim panel runs.
+func DefaultExtensions() []Extension {
+	return []Extension{Coupler{}, Procs{}}
 }
 
 // Extension adds behaviour to the sim panel: more commands, labels or
