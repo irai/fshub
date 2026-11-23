@@ -1,0 +1,199 @@
+# AGENTS.md
+
+Guide for AI coding agents (and people) working on fshub. Read this first,
+then the doc for the area you are changing.
+
+## What fshub is
+
+A Go hub that connects home-cockpit panels to flight simulators (MSFS
+2020/2024 through SimConnect, X-Plane 12 over UDP). It contains:
+
+- clean-room software avionics: a GNS 530W-style unit and a GTN 625-style
+  unit;
+- a protocol for Raspberry Pi Pico hardware panels on USB serial;
+- an MSFS 2024 WASM bridge to the EFB.
+
+It is moving to a networked cockpit: many fshub instances on a LAN sharing
+panels over fsbus.
+
+## Documents to read
+
+| Doc | Read it when |
+|---|---|
+| [docs/network-architecture.md](docs/network-architecture.md) | Working on anything multi-panel, networked, the panel contract, the gateway, the bus, or protocol versioning. It is the design of record (status: proposal; **not built yet**). It defines the terminology, so use its terms. |
+| [gns/README.md](gns/README.md) | Working on `gns/...` or the shared nav engine. Holds the **clean-room rules**, package layout, data sources and simulator output modes. |
+| [gtn/README.md](gtn/README.md) | Working on `gtn/...` or `cmd/gtn`. |
+| [msfs/bridge/PROTOCOL.md](msfs/bridge/PROTOCOL.md) | Working on the MSFS bridge, or designing any binary protocol. Its TLV and extension rules are the house style for fsbus too. |
+| [msfs/bridge/wasm/README.md](msfs/bridge/wasm/README.md) | Building the WASM bridge package. |
+| [simconnect/readme.md](simconnect/readme.md) | Working on the SimConnect binding. |
+| `gns/checks/`, `gtn/checks/` | Before changing avionics behaviour: what has been checked against the guide or trainer, and how. |
+
+## Terminology (from the architecture doc)
+
+| Term | Meaning |
+|---|---|
+| FS host | The computer running the simulator. |
+| fshub host | A networked device running one or more fshub app instances. |
+| fshub app | The `fshub` binary. |
+| instance | One running fshub process. |
+| panel | A simulated aircraft device on the bus. It can be a software panel, a hardware panel (Pico on USB), an adapter panel, or the sim panel. |
+| panel type / name / address / descriptor | What the panel is (`garmin.gtn650`) / what people see (`GTN#1`) / its 8-bit bus address / its self-description. |
+| gateway | The role of the one instance connected to the sim. It hosts the sim panel. |
+| bus (fsbus) | The CAN-like protocol between panels, on the network and on USB. |
+
+Don't say "node" or "server". Use the terms above.
+
+## Repository layout
+
+| Path | What |
+|---|---|
+| `main.go`, `controller/` | Today's hub: sim connection plus panel listener (TCP :8080 and USB serial, CSV protocol). |
+| `panel/` | Today's CSV panel transport (serial with crc8, TCP). It becomes a legacy adapter under the network design. |
+| `fs/` | Simulator-neutral types: `FlightSimulatorInterface`, `Variable` table (`variables.go`), panel message structs (`proto.go`, which is copied into panel firmware). |
+| `msfs/`, `simconnect/`, `msfs/bridge/` | MSFS connection, SimConnect binding, EFB bridge (Go side and `wasm/` C side). |
+| `xplane/` | X-Plane 12 UDP connection (RREF/DREF/CMND, BECN). |
+| `gns/` | GNS 530W unit plus shared packages: `geo`, `navdb`, `nav`, `link` (sim coupling), `simnav`, `terrain`, `airspace`, `gfx`, `efbroute`. |
+| `gtn/unit/` | GTN 625 unit. It reuses the shared `gns/...` packages. |
+| `cmd/gns`, `cmd/gtn` | Browser front ends for the units. The `Source` interface in `source.go` is the seam to the sim, and to the bus later. |
+| `cmd/tcppanel` | A CLI test client for the CSV panel protocol. |
+| `hardware/` | 3D-printable hardware (CadQuery script and STL). |
+| `docs/` | Cross-cutting design docs. |
+
+## Build and test
+
+Go 1.21 module `github.com/irai/fshub`. The development machine is Windows
+(PowerShell).
+
+```powershell
+go build ./...
+go vet ./...
+go test ./...
+go test ./gtn/...                                        # one area
+$env:GTN_SCREENSHOTS="C:\some\dir"; go test ./gtn/...    # also save a PNG of each step
+go run ./cmd/gtn                                         # demo flight, http://localhost:8625
+go run ./cmd/gns                                         # demo flight, http://localhost:8530
+```
+
+- Tests must pass without a simulator, network data or user data. Use the
+  demo data (`navdb.Demo()`) and the hand-written fixtures in `testdata/`.
+- Run `gofmt` on everything you change. Run `go vet` before committing.
+- For a UI change, look at it running (the demo flight in a browser), not
+  just at the test results.
+
+## Rules that must not be broken
+
+### Clean-room avionics (`gns/`, `gtn/`, and any future Garmin-style panel)
+
+Allowed sources:
+
+- Garmin's published pilot's guides and quick references;
+- behaviour observed on the running Windows trainer;
+- public navigation maths;
+- open data;
+- the user's own sim nav database, read at run time.
+
+**Never** disassemble, decompile or read the trainer's binaries or data files.
+Never use Garmin or Jeppesen databases, logos, fonts or artwork. Never commit
+trainer screenshots: describe them in words in check records. The full rules
+are in `gns/README.md`.
+
+The same applies to protocols. fsbus copies the *architecture* of Garmin
+systems (LRUs, crossfill, ARINC 429-style labels and status), never Garmin's
+unpublished wire formats.
+
+### Data licensing
+
+Never commit or redistribute:
+
+- `earth_fix.dat` / `earth_nav.dat` (licensed with X-Plane);
+- the simulator's navigation data (keep it in memory only, never write it to
+  disk);
+- SRTM tiles, OpenAir files or OurAirports dumps (users supply these);
+- trainer files.
+
+Tests use small hand-written fixtures, for example `gns/navdb/testdata/kxmp.cifp`
+(a fictional airport).
+
+### Protocols and registries
+
+These apply to `msfs/bridge` now and to fsbus when it is built:
+
+- Readers skip unknown message types, labels, tags, commands and flag bits.
+- A tag, label, command, variable number or panel type code **never changes
+  meaning and is never reused**. New data gets a new number.
+- Records only grow at the end. Missing trailing fields take documented
+  defaults.
+- Registries (labels, commands, sim-variable numbers, panel types) are
+  append-only, and a CI lock-file check will enforce this.
+- Gate features on **capabilities**, not on version comparisons.
+- The fsbus codec and label packages must compile under **TinyGo** for the
+  Pico: no reflection, no `fmt`, no maps on the hot path, no allocation when
+  encoding.
+- `fs.Variable` IDs come from declaration order (`id()`). Never put them on
+  the wire or in files.
+
+### Network architecture invariants
+
+These are planned in `docs/network-architecture.md`. Keep new code compatible
+with them now:
+
+- A panel reaches other panels, the sim and peers **only through its `Port`
+  (the bus)**, even inside one process.
+- Panels find each other by **role and capability**, never by panel type.
+- Only the sim panel (on the gateway) writes to the simulator. Only one
+  coupler drives the sim GPS and heading bug.
+- The gateway holds no state that can't be rebuilt, so failover is cheap.
+- Adding a panel type touches only its own package, one registry line and
+  the registry tables.
+
+## Code conventions
+
+- **Logging**: `log/slog` with a lowercase package prefix on the message and
+  key/value pairs: `slog.Error("gtn: transponder code", "error", err)`. Don't
+  log the same error in a loop: rate-limit it, as `cmd/gtn/source.go`
+  `Couple` does.
+- **Errors**: wrap with `%w`. Use sentinel errors (`ErrMsgInvalid`,
+  `ErrNoFlightSimulator`) for cases callers check.
+- **Concurrency**: device types (`gtn/unit.Unit`, `gns/unit.Unit`) document
+  that exported methods are safe for concurrent use. They hold one mutex, and
+  callbacks queued while it is held run after it is released (`pending`).
+  Keep that pattern. Sim handlers run on the dispatch goroutine, so do the
+  work in a new goroutine.
+- **Comments**: a doc comment on every exported identifier. Explain *why*,
+  and cite the source of avionics behaviour, for example a pilot's guide
+  section ("PG 14.4") or "trainer".
+- **Dependencies**: keep them minimal (the module has one). Ask before adding
+  one. Never add one to anything a Pico imports.
+- **Tests**: table-driven where it fits. Scenario tests drive a unit through
+  keys and touches the way a pilot would (`gns/unit/scenario_test.go`).
+- **Prose** (READMEs, docs, check records, UI messages): plain English, short
+  sentences, active voice, no marketing words.
+
+## Check records
+
+Avionics behaviour is checked against the pilot's guide and the trainer, and
+recorded in `<pkg>/checks/YYYY-MM-DD-<topic>.md`. Each record has:
+
+- a title: `# Check record: <topic> (<date>)`;
+- **Sources**: the guide edition and section, and what was observed on the
+  trainer;
+- **Evidence**: the tests run and the manual runs done;
+- a table of what matches, with columns *Behaviour | Source | Test*;
+- what differs or is not done yet.
+
+Add or update a check record whenever you add or change avionics behaviour.
+
+## Commits
+
+Conventional commits, with the area as scope and an imperative summary:
+
+```
+feat(gtn): Waypoint Info pages
+fix(xplane): VLOC data, HSI source and 8.33 kHz COM for the GNS
+docs: unified panel model and protocol versioning
+```
+
+Scopes in use: `gns`, `gtn`, `msfs`, `xplane`, `hardware`, `docs`. Add
+`bus`, `gateway` and `panel` as those areas are built. The body says what
+changed and why. Never commit secrets, user data or licensed data (see
+above).
