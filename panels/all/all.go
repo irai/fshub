@@ -6,6 +6,9 @@ import (
 	_ "github.com/irai/fshub/panels/csvpanel"
 	_ "github.com/irai/fshub/panels/garmin/gns530"
 	_ "github.com/irai/fshub/panels/garmin/gtn625"
+	_ "github.com/irai/fshub/panels/gdu"
+	_ "github.com/irai/fshub/panels/instructor"
 	_ "github.com/irai/fshub/panels/navdata"
 	_ "github.com/irai/fshub/panels/sim"
+	_ "github.com/irai/fshub/panels/simple"
 )

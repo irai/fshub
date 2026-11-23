@@ -220,7 +220,7 @@ func Pick(ctx context.Context, dev Device, choices []Choice) (string, error) {
 func PickerImage(w, h int, choices []Choice) (*image.RGBA, []image.Rectangle) {
 	c := gfx.New(w, h)
 	c.Fill(c.Bounds(), color.RGBA{0x10, 0x12, 0x16, 0xff})
-	c.TextC(w/2, h/10, "This screen is a...", color.RGBA{0xe0, 0xe0, 0xe0, 0xff}, gfx.Value)
+	c.TextC(w/2, h/10-gfx.LineH(gfx.Value)/2, "This screen is a...", color.RGBA{0xe0, 0xe0, 0xe0, 0xff}, gfx.Value)
 	top := h / 5
 	bh := (h - top - 20) / len(choices)
 	if bh > h/5 {
@@ -230,7 +230,7 @@ func PickerImage(w, h int, choices []Choice) (*image.RGBA, []image.Rectangle) {
 	for i, ch := range choices {
 		r := image.Rect(w/8, top+i*bh+6, w*7/8, top+(i+1)*bh-6)
 		c.FillRound(r, 10, color.RGBA{0x2a, 0x3a, 0x55, 0xff})
-		c.TextC(w/2, r.Min.Y+r.Dy()/2+gfx.CapHeight(gfx.Value)/2, ch.Title, color.RGBA{0xff, 0xff, 0xff, 0xff}, gfx.Value)
+		c.TextC(w/2, r.Min.Y+(r.Dy()-gfx.LineH(gfx.Value))/2, ch.Title, color.RGBA{0xff, 0xff, 0xff, 0xff}, gfx.Value)
 		rects = append(rects, r)
 	}
 	return c.Img, rects
