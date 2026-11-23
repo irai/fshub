@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/gns/terrain"
 	"github.com/irai/fshub/gtn/unit"
 )
 
@@ -25,6 +26,7 @@ func main() {
 	dataDir := flag.String("data", "", "folder with OurAirports CSVs (airports.csv, navaids.csv, ...) and optional earth_fix.dat; empty uses a small demo set")
 	simName := flag.String("sim", "demo", "position source: demo, msfs, xplane or auto")
 	addr := flag.String("addr", "localhost:8625", "HTTP listen address")
+	terrainDir := flag.String("terrain", "", "folder with SRTM .hgt terrain tiles (N34E150.hgt ...) for ESA on Trip Planning")
 	cifpPath := flag.String("cifp", "", "FAA CIFP file (FAACIFP18, ARINC 424) for approaches, SIDs and STARs; US only")
 	flag.BoolVar(&simProcs, "simprocs", true, "with -sim msfs: approaches, SIDs and STARs from the simulator's navigation database (worldwide, current AIRAC); -cifp then only fills gaps")
 	flag.Parse()
@@ -43,6 +45,15 @@ func main() {
 	}
 
 	u := unit.New(db)
+	if *terrainDir != "" {
+		tdb, err := terrain.Open(*terrainDir)
+		if err != nil {
+			slog.Error("gtn: terrain data", "error", err)
+			os.Exit(1)
+		}
+		u.SetTerrain(tdb)
+		slog.Info("gtn: terrain tiles found", "tiles", tdb.Tiles())
+	}
 	if *cifpPath != "" {
 		start := time.Now()
 		f, err := os.Open(*cifpPath)

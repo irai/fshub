@@ -28,7 +28,7 @@ var homeTiles = []tile{
 	{"Nearest", iconNearest, func(*Unit) page { return &nearestMenu{} }},
 	{"Waypoint\nInfo", iconWptInfo, func(u *Unit) page { return &wptMenu{} }},
 	{"Services", iconServices, nil},
-	{"Utilities", iconUtilities, nil},
+	{"Utilities", iconUtilities, func(*Unit) page { return &utilMenu{} }},
 	{"System", iconSystem, func(*Unit) page { return &systemPage{} }},
 }
 

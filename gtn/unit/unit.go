@@ -19,6 +19,7 @@ import (
 	"github.com/irai/fshub/gns/link"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/gns/terrain"
 )
 
 // Screen size (pilot's guide 1.3: "600 x 266 pixel, 4.9 inch diagonal").
@@ -141,6 +142,21 @@ type Unit struct {
 	pending    []func()  // calls made after the lock is released
 
 	wptSel map[navdb.Kind]*navdb.Waypoint // last waypoint viewed per Waypoint Info type
+
+	// Utilities
+	now     func() time.Time // clock (tests replace it)
+	timers  flightTimers
+	sched   []*schedMsg
+	trip    tripInputs
+	dalt    daltInputs
+	terrain *terrain.DB // SRTM tiles for ESA, or nil
+}
+
+// SetTerrain gives the unit terrain data (ESA on Trip Planning).
+func (u *Unit) SetTerrain(t *terrain.DB) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.terrain = t
 }
 
 // New creates a unit using db for its waypoint data, showing the Home page.
@@ -155,7 +171,10 @@ func New(db *navdb.DB) *Unit {
 		barFields:  defaultBarFields,
 		linkMode:   link.Auto,
 		wptSel:     map[navdb.Kind]*navdb.Waypoint{},
+		now:        time.Now,
+		trip:       tripInputs{ppos: true},
 	}
+	u.updateTimers(u.now()) // power on
 	u.home = &homePage{}
 	u.stack = []page{u.home}
 	return u
@@ -172,6 +191,9 @@ func (u *Unit) Update(s nav.State) {
 			u.nearest[k] = u.DB.Nearest(s.Pos, k, 25, 200, nil)
 		}
 	}
+	now := u.now()
+	u.updateTimers(now)
+	u.updateSched(now)
 	u.mu.Unlock()
 	u.after()
 }

@@ -76,6 +76,12 @@ func (u *Unit) Draw() *image.RGBA { return u.DrawScaled(1) }
 func (u *Unit) render(c *gfx.Canvas) {
 	u.hits = u.hits[:0]
 	p := u.top()
+	if _, ok := p.(*cleanPage); ok {
+		// the whole screen is dark and takes no touches until HOME
+		c.Fill(image.Rect(0, 0, ScreenW, ScreenH), black)
+		p.draw(u, c, image.Rect(0, 0, ScreenW, ScreenH))
+		return
+	}
 	fk := p.keys(u)
 	u.drawLeft(c, fk)
 	u.drawBar(c, fk)

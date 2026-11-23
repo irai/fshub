@@ -21,6 +21,11 @@ type keypadPage struct {
 	typed   bool // something entered: Back becomes Cancel
 	initial *navdb.Waypoint
 	enter   func(w *navdb.Waypoint)
+
+	// text mode (scheduled message text): free text of up to maxLen
+	// characters, no waypoint matching
+	textEnter func(string)
+	maxLen    int
 }
 
 const identMax = 6
@@ -29,10 +34,35 @@ func newKeypad(initial *navdb.Waypoint, enter func(w *navdb.Waypoint)) *keypadPa
 	return &keypadPage{initial: initial, enter: enter}
 }
 
-func (p *keypadPage) title() string { return "Waypoint Identifier" }
-func (p *keypadPage) wide() bool    { return true }
+// newTextKeypad enters free text, starting from current.
+func newTextKeypad(current string, maxLen int, enter func(string)) *keypadPage {
+	return &keypadPage{text: []byte(current), pos: len(current), textEnter: enter, maxLen: maxLen}
+}
+
+func (p *keypadPage) limit() int {
+	if p.textEnter != nil {
+		return p.maxLen
+	}
+	return identMax
+}
+
+func (p *keypadPage) title() string {
+	if p.textEnter != nil {
+		return "Message"
+	}
+	return "Waypoint Identifier"
+}
+
+func (p *keypadPage) wide() bool { return true }
 
 func (p *keypadPage) keys(u *Unit) frameKeys {
+	if p.textEnter != nil {
+		fk := frameKeys{hint: "Text Entry / Psh Enter"}
+		if p.typed {
+			fk.back = &softKey{label: "Cancel", icon: iconCancel, fn: u.back}
+		}
+		return fk
+	}
 	fk := frameKeys{
 		menu: &softKey{label: "Find", icon: iconFind, disabled: true},
 		hint: "Wpt Ident",
@@ -47,6 +77,9 @@ func (p *keypadPage) keys(u *Unit) frameKeys {
 // match is the waypoint the entry names: an exact ident (nearest of
 // duplicates), else the first in order starting with the entry.
 func (p *keypadPage) match(u *Unit) *navdb.Waypoint {
+	if p.textEnter != nil {
+		return nil
+	}
 	s := strings.TrimSpace(string(p.text))
 	if s == "" {
 		return p.initial
@@ -61,14 +94,14 @@ func (p *keypadPage) typeChar(ch byte) {
 	p.typed = true
 	if p.pos < len(p.text) {
 		p.text[p.pos] = ch
-	} else if len(p.text) < identMax {
+	} else if len(p.text) < p.limit() {
 		p.text = append(p.text, ch)
 	} else {
 		return
 	}
-	p.pos = min(p.pos+1, identMax)
+	p.pos = min(p.pos+1, p.limit())
 	// a character typed into the middle ends the entry there (spell'n'find)
-	if p.pos < len(p.text) {
+	if p.pos < len(p.text) && p.textEnter == nil {
 		p.text = p.text[:p.pos]
 	}
 }
@@ -82,6 +115,13 @@ func (p *keypadPage) backspace() {
 }
 
 func (p *keypadPage) accept(u *Unit) {
+	if p.textEnter != nil {
+		if s := strings.TrimSpace(string(p.text)); s != "" {
+			u.back()
+			p.textEnter(s)
+		}
+		return
+	}
 	w := p.match(u)
 	if w == nil {
 		return
@@ -95,7 +135,7 @@ const identChars = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 func (p *keypadPage) knob(u *Unit, k Knob, n int) {
 	p.typed = true
 	if k == Large {
-		p.pos = clamp(p.pos+n, 0, min(len(p.text), identMax-1))
+		p.pos = clamp(p.pos+n, 0, min(len(p.text), p.limit()-1))
 		return
 	}
 	// small knob: step the character under the cursor, starting from "A"
@@ -114,7 +154,9 @@ func (p *keypadPage) knob(u *Unit, k Knob, n int) {
 	} else {
 		p.text = append(p.text, ch)
 	}
-	p.text = p.text[:p.pos+1]
+	if p.textEnter == nil {
+		p.text = p.text[:p.pos+1]
+	}
 }
 
 func (p *keypadPage) push(u *Unit) { p.accept(u) }
@@ -132,6 +174,63 @@ const kpPitch, kpKeyW, kpKeyH = 53, 49, 46
 
 func (p *keypadPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.Fill(r, black)
+	if p.textEnter != nil {
+		p.drawText(u, c)
+	} else {
+		p.drawIdent(u, c)
+	}
+	p.drawKeys(u, c, p.match(u))
+}
+
+// drawText shows free text: the entry with a cursor bar, and the whole
+// message in the box beside it.
+func (p *keypadPage) drawText(u *Unit, c *gfx.Canvas) {
+	c.FillRound(kpEntry, 3, entryBg)
+	s := string(p.text)
+	head := s[:p.pos]
+	// keep the cursor in view: show the end of the text before it
+	for gfx.TextW(head, gfx.Body) > kpEntry.Dx()-14 {
+		head = head[1:]
+	}
+	tx := kpEntry.Min.X + 4
+	ty := kpEntry.Min.Y + (kpEntry.Dy()-gfx.LineH(gfx.Body))/2
+	c.Text(tx, ty, head, cyan, gfx.Body)
+	cx := tx + gfx.TextW(head, gfx.Body)
+	c.Fill(image.Rect(cx, ty+2, cx+2, ty+gfx.LineH(gfx.Body)-1), cyan)
+	c.Text(cx+3, ty, truncate(s[p.pos:], gfx.Body, kpEntry.Max.X-cx-6), cyan, gfx.Body)
+	c.Text(kpEntry.Min.X+2, kpEntry.Max.Y+6, "Message", white, gfx.Label)
+	drawKeyFace(c, kpMatch, false)
+	lines := wrapText(s, gfx.Body, kpMatch.Dx()-12)
+	for i, l := range lines {
+		if i == 3 {
+			break
+		}
+		c.Text(kpMatch.Min.X+6, kpMatch.Min.Y+4+i*gfx.LineH(gfx.Body), l, white, gfx.Body)
+	}
+}
+
+// wrapText splits s into lines of at most w pixels, at spaces.
+func wrapText(s string, size, w int) []string {
+	var out []string
+	line := ""
+	for _, word := range strings.Fields(s) {
+		if line != "" && gfx.TextW(line+" "+word, size) > w {
+			out = append(out, line)
+			line = word
+			continue
+		}
+		if line != "" {
+			line += " "
+		}
+		line += word
+	}
+	if line != "" {
+		out = append(out, line)
+	}
+	return out
+}
+
+func (p *keypadPage) drawIdent(u *Unit, c *gfx.Canvas) {
 	// entry with cursor
 	c.FillRound(kpEntry, 3, entryBg)
 	tx := kpEntry.Min.X + 4
@@ -158,6 +257,18 @@ func (p *keypadPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	}
 	c.Text(kpEntry.Min.X+2, kpEntry.Max.Y+6, sub, white, gfx.Label)
 
+	// best match: touch to take it
+	drawKeyFace(c, kpMatch, false)
+	if m != nil {
+		c.Text(kpMatch.Min.X+8, kpMatch.Min.Y+6, m.Ident, white, gfx.Ident)
+		c.Text(kpMatch.Min.X+8, kpMatch.Min.Y+34, truncate(m.Name, gfx.Body, kpMatch.Dx()-14), white, gfx.Body)
+		drawIcon(c, kindIcon(m.Kind), image.Rect(kpMatch.Max.X-26, kpMatch.Min.Y+8, kpMatch.Max.X-8, kpMatch.Min.Y+26), false)
+		u.hit(kpMatch, func() { u.back(); p.enter(m) })
+	}
+}
+
+// drawKeys draws BKSP, ABC/123, the character keys, Space and Enter.
+func (p *keypadPage) drawKeys(u *Unit, c *gfx.Canvas, m *navdb.Waypoint) {
 	key := func(kr image.Rectangle, s string, size int, disabled bool, fn func()) {
 		drawKeyFace(c, kr, false)
 		col := white
@@ -172,15 +283,6 @@ func (p *keypadPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	key(kpBksp, "BKSP\n<-", gfx.Body, false, p.backspace)
 	key(kpABC, "ABC", gfx.Ident, !p.digits, func() { p.digits = false })
 	key(kp123, "123", gfx.Ident, p.digits, func() { p.digits = true })
-
-	// best match: touch to take it
-	drawKeyFace(c, kpMatch, false)
-	if m != nil {
-		c.Text(kpMatch.Min.X+8, kpMatch.Min.Y+6, m.Ident, white, gfx.Ident)
-		c.Text(kpMatch.Min.X+8, kpMatch.Min.Y+34, truncate(m.Name, gfx.Body, kpMatch.Dx()-14), white, gfx.Body)
-		drawIcon(c, kindIcon(m.Kind), image.Rect(kpMatch.Max.X-26, kpMatch.Min.Y+8, kpMatch.Max.X-8, kpMatch.Min.Y+26), false)
-		u.hit(kpMatch, func() { u.back(); p.enter(m) })
-	}
 
 	rows := []string{"QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"}
 	x0 := []int{68, 86, 140}
@@ -200,7 +302,11 @@ func (p *keypadPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		key(image.Rect(227+3*kpPitch, 129, 227+3*kpPitch+kpKeyW, 129+kpKeyH), "0", gfx.Value, false, func() { p.typeChar('0') })
 	}
 	key(image.Rect(68, 180, 136, 180+kpKeyH), "Space", gfx.Body, false, func() { p.typeChar(' ') })
-	key(image.Rect(513, 180, 597, 180+kpKeyH), "Enter", gfx.Ident, m == nil || !p.typed, func() { p.accept(u) })
+	noEnter := m == nil || !p.typed
+	if p.textEnter != nil {
+		noEnter = strings.TrimSpace(string(p.text)) == ""
+	}
+	key(image.Rect(513, 180, 597, 180+kpKeyH), "Enter", gfx.Ident, noEnter, func() { p.accept(u) })
 }
 
 // truncate shortens s to fit w pixels.

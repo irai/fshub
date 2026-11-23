@@ -47,6 +47,16 @@ const (
 	iconRunway
 	iconFreq
 	iconNotam
+	iconVNAV
+	iconTrip
+	iconFuel
+	iconDALT
+	iconRAIM
+	iconTimer
+	iconSched
+	iconChecklist
+	iconLogs
+	iconClean
 )
 
 var (
@@ -212,6 +222,53 @@ func drawIcon(c *gfx.Canvas, ic icon, r image.Rectangle, disabled bool) {
 			q.Ring(int(cx-0.5*s), int(cy+0.5*s), rad(0.4*float64(i)), 2, pick(icCyan))
 		}
 		c.Disc(int(cx-0.5*s), int(cy+0.5*s), rad(0.15), pick(icGrey))
+	case iconVNAV:
+		line(white, 2, -0.9, -0.5, 0, -0.5)
+		line(magenta, 2, 0, -0.5, 0.5, 0.3)
+		line(icCyan, 2, 0.5, 0.3, 0.9, 0.3)
+		c.Disc(ix, int(cy-0.5*s), 2, pick(magenta))
+	case iconTrip:
+		poly(icGrey, [2]float64{-0.9, 0.5}, [2]float64{0.9, 0.2}, [2]float64{0.9, 0.5}, [2]float64{-0.9, 0.8})
+		line(yellow, 3, -0.2, 0.4, 0.6, -0.8)
+		c.Ring(int(cx-0.1*s), int(cy+0.3*s), rad(0.35), 1, pick(icGrey))
+	case iconFuel:
+		c.FillRound(image.Rect(int(cx-0.55*s), int(cy-0.7*s), int(cx+0.25*s), int(cy+0.8*s)), 2, pick(icGreen))
+		c.Fill(image.Rect(int(cx-0.4*s), int(cy-0.55*s), int(cx+0.1*s), int(cy-0.2*s)), pick(white))
+		line(icGrey, 2, 0.25, -0.3, 0.7, -0.3)
+		line(icGrey, 2, 0.7, -0.3, 0.7, 0.5)
+	case iconDALT:
+		c.Ring(ix, iy, rad(0.7), 2, pick(icGrey))
+		line(white, 2, 0, 0, 0.45, -0.35)
+		poly(icOrange, [2]float64{-0.9, -0.9}, [2]float64{-0.2, -0.7}, [2]float64{-0.2, -0.45}, [2]float64{-0.9, -0.55})
+	case iconRAIM:
+		c.Fill(image.Rect(int(cx-0.8*s), int(cy-0.3*s), int(cx-0.2*s), int(cy+0.3*s)), pick(icBlue))
+		c.Fill(image.Rect(int(cx+0.2*s), int(cy-0.3*s), int(cx+0.8*s), int(cy+0.3*s)), pick(icBlue))
+		c.Disc(ix, iy, rad(0.22), pick(icGrey))
+	case iconTimer:
+		c.Disc(ix, int(cy+0.1*s), rad(0.7), pick(icOrange))
+		c.Disc(ix, int(cy+0.1*s), rad(0.55), pick(white))
+		line(icBlue, 2, 0, 0.1, 0, -0.3)
+		line(icBlue, 2, 0, 0.1, 0.3, 0.25)
+		c.Fill(image.Rect(int(cx-0.12*s), int(cy-0.9*s), int(cx+0.12*s), int(cy-0.6*s)), pick(icOrange))
+	case iconSched:
+		c.FillRound(image.Rect(int(cx-0.6*s), int(cy-0.8*s), int(cx+0.6*s), int(cy+0.8*s)), 2, pick(white))
+		c.Ring(ix, iy, rad(0.35), 2, pick(icBlue))
+		line(icBlue, 1, 0, 0, 0, -0.25)
+	case iconChecklist:
+		c.FillRound(image.Rect(int(cx-0.6*s), int(cy-0.8*s), int(cx+0.6*s), int(cy+0.8*s)), 2, pick(white))
+		for i := 0; i < 3; i++ {
+			y := -0.4 + float64(i)*0.4
+			line(icGreen, 2, -0.45, y, -0.3, y+0.12)
+			line(icGreen, 2, -0.3, y+0.12, -0.1, y-0.12)
+			line(icGrey, 1, 0, y, 0.45, y)
+		}
+	case iconLogs:
+		c.FillRound(image.Rect(int(cx-0.7*s), int(cy-0.7*s), int(cx+0.2*s), int(cy+0.6*s)), 2, pick(icGrey))
+		c.FillRound(image.Rect(int(cx-0.3*s), int(cy-0.5*s), int(cx+0.7*s), int(cy+0.8*s)), 2, pick(white))
+	case iconClean:
+		c.RoundRect(image.Rect(int(cx-0.9*s), int(cy-0.45*s), int(cx+0.9*s), int(cy+0.45*s)), 3, 2, pick(icGrey))
+		line(white, 1, -0.5, -0.2, -0.2, 0.2)
+		line(white, 1, 0.2, -0.25, 0.5, 0.15)
 	case iconNotam:
 		poly(icBlue, [2]float64{0, -0.85}, [2]float64{0.75, 0.65}, [2]float64{-0.75, 0.65})
 		line(yellow, 3, 0, -0.35, 0, 0.2)
