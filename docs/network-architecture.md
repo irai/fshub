@@ -151,9 +151,11 @@ settled by *claims on the bus*, not by timestamps.
 4. **Claim.** If the connection succeeds, multicast
    `CLAIM{epoch = highest seen + 1, instance id, local-sim flag}` and hold the
    connection *read-only* for a 500 ms claim window.
-5. **Resolve.** If another claim for the same epoch arrives within the
-   window, the claim heard first wins. If both arrive in the same 50 ms slot,
-   the lower instance id wins.
+5. **Resolve.** "First claim wins" is kept by never claiming after hearing
+   a claim: an instance that hears one waits two claim windows before trying
+   the sim itself. Claims can then only race when they are sent within the
+   network latency of each other (the same epoch). Those are ranked without
+   clocks: the higher protocol minor wins, then the lower instance id.
 
    Because every instance applies the same rule to the same claims, they all
    agree. The loser disconnects from the sim and becomes a follower.

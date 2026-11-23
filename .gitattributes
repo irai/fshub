@@ -1,0 +1,2 @@
+*.bin binary
+*.lock text eol=lf

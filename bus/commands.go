@@ -14,6 +14,17 @@ import (
 
 func (in *Instance) resolveLocked(sel Selector) (PanelInfo, bool) {
 	list := in.listLocked()
+	if sel.Addr == 0 && sel.Role == "sim" {
+		// the current gateway's sim panel (there can briefly be two); with
+		// no elected gateway (no election running), the first one
+		gw := in.el.gatewayLocked()
+		for _, p := range list {
+			if p.Confirmed && p.HasRole("sim") && (p.Instance == gw || gw == 0) {
+				return p, true
+			}
+		}
+		return PanelInfo{}, false
+	}
 	for _, p := range list {
 		if !p.Confirmed {
 			continue

@@ -30,6 +30,10 @@ func main() {
 		busDump(os.Args[3:])
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "node" {
+		runNode(os.Args[2:])
+		return
+	}
 	var logLevel string
 	flag.StringVar(&logLevel, "l", "info", "set log level to error, info, debug")
 	flag.Parse()
