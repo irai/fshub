@@ -38,7 +38,8 @@ type savedPlan struct {
 }
 
 type savedCatalog struct {
-	Plans []savedPlan `json:"plans"`
+	Plans []savedPlan     `json:"plans"`
+	Users []savedWaypoint `json:"user_waypoints,omitempty"`
 }
 
 // LoadCatalog reads stored flight plans from path and saves later changes
@@ -57,6 +58,12 @@ func (u *Unit) LoadCatalog(path string) error {
 	var sc savedCatalog
 	if err := json.Unmarshal(b, &sc); err != nil {
 		return err
+	}
+	// user waypoints first, so stored plans that use them find them
+	for _, s := range sc.Users {
+		w := &navdb.Waypoint{Ident: s.Ident, Name: "User Waypoint", Kind: navdb.User, Pos: geo.LatLon{Lat: s.Lat, Lon: s.Lon}, MagVar: math.NaN()}
+		u.DB.Add(w)
+		u.userWpts = append(u.userWpts, w)
 	}
 	u.catalog = nil
 	for _, sp := range sc.Plans {
@@ -96,6 +103,9 @@ func (u *Unit) saveCatalog() {
 			sp.Waypoints = append(sp.Waypoints, savedWaypoint{Ident: w.Ident, Kind: w.Kind.String(), Lat: w.Pos.Lat, Lon: w.Pos.Lon})
 		}
 		sc.Plans = append(sc.Plans, sp)
+	}
+	for _, w := range u.userWpts {
+		sc.Users = append(sc.Users, savedWaypoint{Ident: w.Ident, Kind: w.Kind.String(), Lat: w.Pos.Lat, Lon: w.Pos.Lon})
 	}
 	b, _ := json.MarshalIndent(sc, "", "  ")
 	if err := os.MkdirAll(filepath.Dir(u.catalogPath), 0o755); err == nil {

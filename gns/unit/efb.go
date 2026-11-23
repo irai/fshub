@@ -12,6 +12,7 @@ package unit
 import (
 	"time"
 
+	"github.com/irai/fshub/gns/efbroute"
 	"github.com/irai/fshub/msfs/bridge"
 )
 
@@ -21,7 +22,7 @@ const efbRequestTTL = 55 * time.Second
 type efbState struct {
 	connected bool
 
-	offer    *efbImport // EFB route waiting to be activated
+	offer    *efbroute.Import // EFB route waiting to be activated
 	offerKey string
 
 	reqPending bool
@@ -47,18 +48,18 @@ func (u *Unit) OfferEFBRoute(r bridge.Route, query bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.efb.connected = true
-	key := efbKey(r)
+	key := efbroute.Key(r)
 	if fp := u.Nav.Plan(); fp != nil && len(fp.Waypoints) > 0 {
-		if query || efbKey(planToEFB(fp)) == key {
+		if query || efbroute.Key(efbroute.FromPlan(fp)) == key {
 			return
 		}
 	}
 	if len(r.Legs) == 0 && r.DepartureAirport.IsZero() && r.DestinationAirport.IsZero() {
 		return // empty EFB route
 	}
-	imp := efbToPlan(r, u.DB, u.Procs, u.state.Pos)
-	if len(imp.plan.Waypoints) == 0 {
-		u.msgs = append(u.msgs, imp.notes...)
+	imp := efbroute.ToPlan(r, u.DB, u.Procs, u.state.Pos)
+	if len(imp.Plan.Waypoints) == 0 {
+		u.msgs = append(u.msgs, imp.Notes...)
 		u.msgs = append(u.msgs, "EFB flight plan not usable")
 		return
 	}
@@ -75,7 +76,7 @@ func (u *Unit) openEFBOffer() {
 	if imp == nil {
 		return
 	}
-	u.openConfirm("EFB FLIGHT PLAN", []string{imp.plan.Name(), "Activate flight plan?"}, func() {
+	u.openConfirm("EFB FLIGHT PLAN", []string{imp.Plan.Name(), "Activate flight plan?"}, func() {
 		u.activateEFBOffer()
 	})
 }
@@ -86,9 +87,9 @@ func (u *Unit) activateEFBOffer() {
 		return
 	}
 	u.efb.offer = nil
-	u.Nav.ActivatePlan(imp.plan)
+	u.Nav.ActivatePlan(imp.Plan)
 	u.sol = u.Nav.Update(u.state)
-	u.msgs = append(u.msgs, imp.notes...)
+	u.msgs = append(u.msgs, imp.Notes...)
 	u.setOverlay(newFPLGroup())
 }
 
@@ -127,7 +128,7 @@ func (u *Unit) sendEFB() {
 	if fp == nil || len(fp.Waypoints) == 0 {
 		return
 	}
-	route, respond := planToEFB(fp), u.efb.respond
+	route, respond := efbroute.FromPlan(fp), u.efb.respond
 	u.efb.reqPending, u.efb.respond = false, nil
 	u.efb.offer = nil // the EFB now has the unit's plan
 	u.pendingCall = func() { respond(route) }

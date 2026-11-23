@@ -1,9 +1,10 @@
 package unit
 
 import (
+	"fmt"
 	"image"
+	"time"
 
-	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
@@ -143,8 +144,9 @@ func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	} else {
 		c.Text(r.Min.X+34, r.Min.Y+5, truncate(fplName(fp, name), gfx.Body, 190), white, gfx.Body)
 	}
-	c.TextC(fplCol[0], r.Min.Y+8, "DTK", label, gfx.Label)
-	c.TextC(fplCol[1], r.Min.Y+8, "DIS", label, gfx.Label)
+	c.TextC(fplCol[0], r.Min.Y+8, "ALT", label, gfx.Label)
+	c.TextC(fplCol[1], r.Min.Y+8, "DIS / ETA", label, gfx.Label)
+	dist := u.distancesAhead(fp)
 
 	items := p.items(u)
 	p.top = clamp(p.top, 0, max(0, len(items)-fplRows))
@@ -179,12 +181,26 @@ func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		c.Text(kr.Min.X+8, kr.Min.Y+5, w.Ident, idc, gfx.Ident)
 		c.Text(kr.Min.X+8, kr.Min.Y+36, truncate(w.Name, gfx.Body, fplIdent-16), nc, gfx.Body)
 		drawIcon(c, kindIcon(w.Kind), image.Rect(kr.Max.X-26, kr.Min.Y+7, kr.Max.X-8, kr.Min.Y+25), false)
-		c.VLine(fplCol[0]+45, rr.Min.Y+6, rr.Max.Y-7, keyRim)
-		if i > 0 {
-			dtk := geo.Bearing(ws[i-1].Pos, w.Pos) - magVar(u, w)
-			drawValueUnit(c, fplCol[0], rr.Min.Y+18, fmtDeg(dtk), "°", white, gfx.Ident, 1)
-			drawValueUnit(c, fplCol[1], rr.Min.Y+18, fmtNM(fp.LegDistance(i)), "NM", white, gfx.Ident, 1)
+		// procedure fix role, small, left of the symbol (trainer "iaf")
+		if tag := fixTag(fp, w); tag != "" {
+			c.TextR(kr.Max.X-30, kr.Min.Y+8, tag, nc, gfx.Label)
 		}
+		c.VLine(fplCol[0]+45, rr.Min.Y+6, rr.Max.Y-7, keyRim)
+		// ALT: the altitude constraint; touch for the VNAV options
+		ar := image.Rect(kr.Max.X+4, rr.Min.Y+4, fplCol[0]+42, rr.Max.Y-4)
+		u.drawAltCell(c, ar, fp, i)
+		wi := w
+		u.hit(ar, func() { u.push(&altOptions{w: wi, i: i}) })
+		// DIS / ETA from the aircraft along the route (blank once passed)
+		disS, etaS, zone := "____", "__:__", u.zone()
+		if d, ok := dist[i]; ok {
+			disS = fmtNM(d)
+			if gs := u.state.GSKt; gs > 35 {
+				etaS, zone = u.clock(u.now().Add(time.Duration(d / gs * float64(time.Hour))))
+			}
+		}
+		drawValueUnit(c, fplCol[1]+35, rr.Min.Y+8, disS, "NM", white, gfx.Body, 2)
+		drawValueUnit(c, fplCol[1]+35, rr.Min.Y+34, etaS, zone, white, gfx.Body, 2)
 		if i == active {
 			// active leg: magenta arrow from the previous waypoint
 			x := rr.Min.X - 9
@@ -233,6 +249,76 @@ func (p *fplPage) drawHeader(u *Unit, c *gfx.Canvas, rr image.Rectangle, k navdb
 	drawCaption(c, ir, "APT\nInfo", label, gfx.Body)
 	apt := ref.Proc.Airport
 	u.hit(ir, func() { u.push(newWptInfo(u, apt)) })
+}
+
+// distancesAhead is the distance along the route from the aircraft to each
+// plan waypoint from the active one on.
+func (u *Unit) distancesAhead(fp *nav.FlightPlan) map[int]float64 {
+	out := map[int]float64{}
+	a := u.Nav.ActiveIndex()
+	if fp == nil || a < 0 || !u.sol.Active || !u.state.Valid {
+		return out
+	}
+	d := u.sol.DISNM
+	out[a] = d
+	for i := a + 1; i < len(fp.Waypoints); i++ {
+		d += fp.LegDistance(i)
+		out[i] = d
+	}
+	return out
+}
+
+// fixTag is a procedure waypoint's role: "iaf", "faf" or "map".
+func fixTag(fp *nav.FlightPlan, w *navdb.Waypoint) string {
+	l := fp.Leg(w)
+	switch {
+	case l == nil:
+		return ""
+	case l.FAF:
+		return "faf"
+	case l.MAP:
+		return "map"
+	case l.Src.IAF():
+		return "iaf"
+	}
+	return ""
+}
+
+// drawAltCell draws a waypoint's altitude constraint (guide figure 4-48):
+// a bar below for at-or-above, above for at-or-below, both for at, two
+// values for between; cyan when VNAV uses it (a pencil when the pilot set
+// it), white for reference only.
+func (u *Unit) drawAltCell(c *gfx.Canvas, r image.Rectangle, fp *nav.FlightPlan, i int) {
+	a, use, ok := u.consAt(fp, i)
+	if !ok {
+		c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2-8, "_____", dim, gfx.Body)
+		return
+	}
+	col := colorT(white)
+	if use {
+		col = cyan
+	}
+	cx, cy := r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2
+	if a.kind == 'B' {
+		drawValueUnit(c, cx, cy-24, fmt.Sprintf("%.0f", a.ft2), "FT", col, gfx.Body, 1)
+		c.HLine(cx-30, cx+30, cy-2, col)
+		c.HLine(cx-30, cx+30, cy+1, col)
+		drawValueUnit(c, cx, cy+4, fmt.Sprintf("%.0f", a.ft), "FT", col, gfx.Body, 1)
+	} else {
+		y := cy - gfx.LineH(gfx.Body)/2
+		drawValueUnit(c, cx, y, fmt.Sprintf("%.0f", a.ft), "FT", col, gfx.Body, 1)
+		if a.kind == '+' || a.kind == '@' {
+			c.Fill(image.Rect(cx-30, y+gfx.LineH(gfx.Body)+1, cx+30, y+gfx.LineH(gfx.Body)+3), col)
+		}
+		if a.kind == '-' || a.kind == '@' {
+			c.Fill(image.Rect(cx-30, y-4, cx+30, y-2), col)
+		}
+	}
+	if a.user {
+		// pencil: modified by the pilot
+		px, py := r.Max.X-10, r.Min.Y+8
+		c.ThickLine(px-6, py+6, px+2, py-2, 2, col)
+	}
 }
 
 // fplName is "FIRST / DESTINATION": procedure waypoints (a missed approach
@@ -331,6 +417,15 @@ func (p *fplPage) drawMenu(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		{"Catalog", true, func() { u.push(&catalogPage{sel: -1}) }},
 		{"Invert", has, func() { u.Nav.InvertPlan(); u.sol = u.Nav.Update(u.state) }},
 		{"Delete", has, func() { u.Nav.DeletePlan(); u.sol = u.Nav.Update(u.state); p.top = 0 }},
+		{"VNAV", true, func() { u.push(&vnavPage{}) }},
+	}
+	if u.efb.connected {
+		// EFB sync (MSFS 2024 bridge): activate the EFB's route, answer its request
+		keys = append(keys, struct {
+			s  string
+			on bool
+			fn func()
+		}{"Activate\nEFB FPL", u.efb.offer != nil, func() { u.activateEFBOffer() }})
 	}
 	for k, kk := range keys {
 		fn := kk.fn
@@ -338,12 +433,12 @@ func (p *fplPage) drawMenu(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	}
 }
 
-var fplMenuRect = image.Rect(66+60, 30, 481-60, 230)
+var fplMenuRect = image.Rect(66+20, 30, 481-20, 230)
 
-// fplMenuKey is key k of the Flight Plan menu, two a row.
+// fplMenuKey is key k of the Flight Plan menu, three a row.
 func fplMenuKey(k int) image.Rectangle {
 	wr := fplMenuRect
-	bw := (wr.Dx() - 30) / 2
-	x, y := wr.Min.X+10+(k%2)*(bw+10), wr.Min.Y+32+(k/2)*(78+8)
+	bw := (wr.Dx() - 40) / 3
+	x, y := wr.Min.X+10+(k%3)*(bw+10), wr.Min.Y+32+(k/3)*(78+8)
 	return image.Rect(x, y, x+bw, y+78)
 }

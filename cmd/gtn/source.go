@@ -17,6 +17,7 @@ import (
 	"github.com/irai/fshub/gns/simnav"
 	"github.com/irai/fshub/gtn/unit"
 	"github.com/irai/fshub/msfs"
+	"github.com/irai/fshub/msfs/bridge"
 	"github.com/irai/fshub/xplane"
 )
 
@@ -139,12 +140,45 @@ func newSim(h fs.FlightSimulatorInterface, u *unit.Unit, db *navdb.DB) *simSourc
 		u.Procs = s.procs
 		slog.Info("gtn: airport procedures from the simulator's navigation database")
 	}
+	if f, ok := h.(*msfs.FS2020); ok {
+		s.efbSync(f)
+	}
 	go func() {
 		if err := h.ListenAndServe(); err != nil {
 			slog.Error("gtn: simulator connection ended", "error", err)
 		}
 	}()
 	return s
+}
+
+// efbSync connects the unit's flight plan to the MSFS 2024 EFB through the
+// fshub-bridge package (msfs/bridge/wasm), as cmd/gns does. Handlers run on
+// the SimConnect dispatch goroutine, so the work goes to goroutines.
+func (s *simSource) efbSync(f *msfs.FS2020) {
+	f.SetEFBRouteHandlers(msfs.EFBRouteHandlers{
+		Hello: func(bridge.Hello) { s.u.SetEFBConnected(true) },
+		Route: func(src bridge.RouteSource, r bridge.Route) {
+			if s.procs != nil {
+				s.procs.Prefetch(r.DepartureAirport.Ident)
+				s.procs.Prefetch(r.DestinationAirport.Ident)
+			}
+			go s.u.OfferEFBRoute(r, src == bridge.SourceEFBQuery)
+		},
+		Request: func(id int64) {
+			go s.u.EFBRouteRequest(func(r bridge.Route) {
+				if err := f.RespondEFBRouteRequest(id, r); err != nil {
+					slog.Error("gtn: sending the flight plan to the EFB", "error", err)
+				}
+			})
+		},
+		Result: func(res bridge.Result) {
+			if res.Ref == bridge.MsgRouteResponse && res.Status == bridge.StatusOK {
+				s.u.AddMessage("Flight plan sent to EFB")
+			} else if res.Ref == bridge.MsgRouteResponse {
+				s.u.AddMessage("EFB did not take flight plan")
+			}
+		},
+	})
 }
 
 func (s *simSource) Name() string { return s.h.Name() }

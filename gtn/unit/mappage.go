@@ -66,9 +66,10 @@ const (
 )
 
 type mapPage struct {
-	panned bool       // pan mode: map centred on pan, not the aircraft
-	pan    geo.LatLon // pan centre
-	menu   bool       // Map Menu shown
+	panned bool            // pan mode: map centred on pan, not the aircraft
+	pan    geo.LatLon      // pan centre: the cursor
+	menu   bool            // Map Menu shown
+	sel    *navdb.Waypoint // symbol under the cursor in pan mode
 }
 
 // map geometry, measured from the trainer
@@ -89,9 +90,36 @@ func (p *mapPage) keys(u *Unit) frameKeys {
 	}
 	if p.panned {
 		// guide: "To leave Pan Mode, touch the Back key"
-		fk.back = &softKey{label: "Back", icon: iconBack, fn: func() { p.panned = false }}
+		fk.back = &softKey{label: "Back", icon: iconBack, fn: func() { p.panned, p.sel = false, nil }}
+		// CRG "Pan Mode": the Waypoint Info key shows the symbol under the
+		// cursor, or "Create Waypoint" over open map
+		if w := p.sel; w != nil {
+			fk.menu = &softKey{label: "Info", icon: iconWptInfo, fn: func() { u.push(newWptInfo(u, w)) }}
+		} else {
+			pos := p.pan
+			fk.menu = &softKey{label: "Create\nWpt", icon: iconUser, fn: func() { u.push(newUserWptPage(u, pos)) }}
+		}
 	}
 	return fk
+}
+
+// tap enters pan mode with the cursor where the map was touched.
+func (p *mapPage) tap(u *Unit, pt image.Point) {
+	if !u.state.Valid || p.menu {
+		return
+	}
+	v := p.view(u, mainRect)
+	p.pan, p.panned = v.unproject(pt), true
+	p.sel = nil
+	best := 12.0 // pixels
+	for _, d := range u.mapDrawn {
+		if dist := math.Hypot(float64(d.pt.X-pt.X), float64(d.pt.Y-pt.Y)); dist <= best {
+			best, p.sel = dist, d.w
+		}
+	}
+	if p.sel != nil {
+		p.pan = p.sel.Pos // the cursor snaps to the symbol
+	}
 }
 
 func (u *Unit) zoom(d int) { u.mapRange = clamp(u.mapRange+d, 0, len(mapRanges)-1) }
@@ -140,6 +168,8 @@ func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		return
 	}
 	v := p.view(u, r)
+	// touching the map (not a field or key, drawn later) moves the cursor
+	u.hit(r, func() { p.tap(u, u.touchPt) })
 	if u.terr.onMap && u.terrainAvailable() {
 		u.shadeTerrain(c, v, r, 4, nil)
 	}
@@ -195,9 +225,18 @@ func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		d := geo.Distance(u.state.Pos, p.pan)
 		brg := geo.Norm360(geo.Bearing(u.state.Pos, p.pan) - u.state.MagVar)
 		txt := fmt.Sprintf("%s°  %s NM", fmtDeg(brg), fmtNM(d))
-		c.FillRound(image.Rect(r.Min.X+120, r.Max.Y-24, r.Max.X-120, r.Max.Y-3), 4, color.RGBA{0, 0, 0, 255})
+		if p.sel != nil {
+			txt = p.sel.Ident + "  " + txt
+		}
+		c.FillRound(image.Rect(r.Min.X+100, r.Max.Y-24, r.Max.X-100, r.Max.Y-3), 4, color.RGBA{0, 0, 0, 255})
 		c.TextC(r.Min.X+r.Dx()/2, r.Max.Y-22, txt, cyan, gfx.Body)
-		c.Ring(v.centre.X, v.centre.Y, 6, 1, cyan)
+		if p.sel != nil {
+			c.RoundRect(image.Rect(v.centre.X-12, v.centre.Y-12, v.centre.X+12, v.centre.Y+12), 3, 2, cyan)
+		} else {
+			// cross-hair cursor
+			c.ThickLine(v.centre.X-10, v.centre.Y, v.centre.X+10, v.centre.Y, 2, cyan)
+			c.ThickLine(v.centre.X, v.centre.Y-10, v.centre.X, v.centre.Y+10, 2, cyan)
+		}
 	}
 	if p.menu {
 		p.drawMenu(u, c, r)

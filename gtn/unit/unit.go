@@ -165,6 +165,17 @@ type Unit struct {
 
 	mapSet mapSettings // Map Setup and Map Detail
 
+	mapPopup, mapPopupSeen bool // missed approach point pop-up
+
+	efb efbState // MSFS 2024 EFB flight plan sync
+
+	touchPt  image.Point       // the point being touched (for map taps)
+	mapDrawn []drawnWpt        // waypoint symbols on the last map drawn
+	userWpts []*navdb.Waypoint // user waypoints (saved with the catalog)
+
+	vnav    vnavSettings
+	altCons map[*navdb.Waypoint]*altCons // pilot-entered or changed altitude constraints
+
 	catalog     []*nav.FlightPlan // stored flight plans
 	catalogPath string            // where they are saved ("" not saved)
 }
@@ -193,6 +204,8 @@ func New(db *navdb.DB) *Unit {
 		setup:      defaultSetup(),
 		terr:       defaultTerrain(),
 		mapSet:     defaultMapSettings(),
+		vnav:       defaultVNAV(),
+		altCons:    map[*navdb.Waypoint]*altCons{},
 	}
 	u.updateTimers(u.now()) // power on
 	u.home = &homePage{}
@@ -217,6 +230,8 @@ func (u *Unit) Update(s nav.State) {
 		u.updateAirspace()
 	}
 	u.updateTerrainAlert()
+	u.vnavMessages()
+	u.updateMAPPopup()
 	now := u.now()
 	u.updateTimers(now)
 	u.updateSched(now)
@@ -351,6 +366,7 @@ func (u *Unit) Touch(x, y int) {
 	u.mu.Lock()
 	u.layout()
 	pt := image.Pt(x, y)
+	u.touchPt = pt
 	var fn func()
 	for i := len(u.hits) - 1; i >= 0; i-- {
 		if pt.In(u.hits[i].r) {

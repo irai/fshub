@@ -114,6 +114,14 @@ func (p *wptPage) set(u *Unit, w *navdb.Waypoint) {
 
 func (p *wptPage) keys(u *Unit) frameKeys {
 	if p.popup == popNone {
+		if w := p.w; w != nil && w.Kind == navdb.User {
+			// guide 7.7.4: delete a user waypoint
+			return frameKeys{menu: &softKey{label: "Delete", icon: iconRemove, fn: func() {
+				if u.deleteUserWpt(w) {
+					p.w = u.wptDefault(navdb.User)
+				}
+			}}}
+		}
 		return frameKeys{}
 	}
 	fk := frameKeys{back: &softKey{label: "Back", icon: iconBack, fn: func() { p.popup = popNone }}}

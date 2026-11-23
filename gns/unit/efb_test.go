@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/irai/fshub/gns/efbroute"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
@@ -91,9 +92,9 @@ func efbRoute() bridge.Route {
 
 func TestEFBToPlan(t *testing.T) {
 	u := efbUnit(t)
-	imp := efbToPlan(efbRoute(), u.DB, u.Procs, u.state.Pos)
+	imp := efbroute.ToPlan(efbRoute(), u.DB, u.Procs, u.state.Pos)
 	var idents []string
-	for _, w := range imp.plan.Waypoints {
+	for _, w := range imp.Plan.Waypoints {
 		idents = append(idents, w.Ident)
 	}
 	// procedures around the plain waypoints; the POI kept as a user waypoint
@@ -102,18 +103,18 @@ func TestEFBToPlan(t *testing.T) {
 		t.Errorf("plan %q", got)
 	}
 	plain := []string{}
-	for _, w := range imp.plan.Waypoints {
-		if imp.plan.Leg(w) == nil {
+	for _, w := range imp.Plan.Waypoints {
+		if imp.Plan.Leg(w) == nil {
 			plain = append(plain, w.Ident)
 		}
 	}
 	if got := strings.Join(plain, " "); got != "YDEP ABC FIXAA MYPOI YDST" {
 		t.Errorf("plain waypoints %q", got)
 	}
-	if w := imp.plan.Waypoints[0]; w.Kind != navdb.Airport || w.Ident != "YDEP" {
+	if w := imp.Plan.Waypoints[0]; w.Kind != navdb.Airport || w.Ident != "YDEP" {
 		t.Errorf("first waypoint %+v", w)
 	}
-	for _, w := range imp.plan.Waypoints {
+	for _, w := range imp.Plan.Waypoints {
 		if w.Ident == "ABC" && w.Pos.Lat > 0 {
 			t.Errorf("chose the far ABC")
 		}
@@ -122,14 +123,14 @@ func TestEFBToPlan(t *testing.T) {
 		}
 	}
 	for k, name := range map[navdb.ProcKind]string{navdb.Departure: "YDEP-DEP1", navdb.Arrival: "YDST-ARR1.FIXAA", navdb.Approach: "YDST-RNAV 34 Z.ARRX2"} {
-		if got := imp.plan.Procedure(k).Name(); got != name {
+		if got := imp.Plan.Procedure(k).Name(); got != name {
 			t.Errorf("%s: %q, want %q", k, got, name)
 		}
 	}
-	if r := imp.plan.Procedure(navdb.Departure).Runway; r != "RW16" {
+	if r := imp.Plan.Procedure(navdb.Departure).Runway; r != "RW16" {
 		t.Errorf("SID runway %q", r)
 	}
-	notes := strings.Join(imp.notes, "|")
+	notes := strings.Join(imp.Notes, "|")
 	if !strings.Contains(notes, "NOWHERE not found") || !strings.Contains(notes, "airway H65 flown direct") {
 		t.Errorf("notes %q", notes)
 	}
@@ -139,8 +140,8 @@ func TestPlanToEFBRoundTrip(t *testing.T) {
 	u := efbUnit(t)
 	in := efbRoute()
 	in.Legs = in.Legs[:3] // without the unknown fix
-	imp := efbToPlan(in, u.DB, u.Procs, u.state.Pos)
-	out := planToEFB(imp.plan)
+	imp := efbroute.ToPlan(in, u.DB, u.Procs, u.state.Pos)
+	out := efbroute.FromPlan(imp.Plan)
 
 	if out.DepartureAirport.Ident != "YDEP" || out.DestinationAirport.Ident != "YDST" {
 		t.Errorf("airports %+v %+v", out.DepartureAirport, out.DestinationAirport)
@@ -158,16 +159,16 @@ func TestPlanToEFBRoundTrip(t *testing.T) {
 		t.Errorf("legs %+v", out.Legs)
 	}
 	// the unit's own plan coming back from the EFB is recognised
-	if efbKey(planToEFB(imp.plan)) != efbKey(out) {
+	if efbroute.Key(efbroute.FromPlan(imp.Plan)) != efbroute.Key(out) {
 		t.Errorf("key mismatch")
 	}
 	// and converts back to the same waypoints (lat/lon legs match the database)
-	back := efbToPlan(out, u.DB, u.Procs, u.state.Pos)
-	if len(back.plan.Waypoints) != len(imp.plan.Waypoints) {
-		t.Fatalf("back: %d waypoints, want %d", len(back.plan.Waypoints), len(imp.plan.Waypoints))
+	back := efbroute.ToPlan(out, u.DB, u.Procs, u.state.Pos)
+	if len(back.Plan.Waypoints) != len(imp.Plan.Waypoints) {
+		t.Fatalf("back: %d waypoints, want %d", len(back.Plan.Waypoints), len(imp.Plan.Waypoints))
 	}
-	for i, w := range imp.plan.Waypoints {
-		if b := back.plan.Waypoints[i]; b.Ident != w.Ident || geo.Distance(b.Pos, w.Pos) > 0.01 {
+	for i, w := range imp.Plan.Waypoints {
+		if b := back.Plan.Waypoints[i]; b.Ident != w.Ident || geo.Distance(b.Pos, w.Pos) > 0.01 {
 			t.Errorf("waypoint %d: %s vs %s", i, b.Ident, w.Ident)
 		}
 	}
@@ -181,8 +182,8 @@ func TestApproachNames(t *testing.T) {
 		{Type: bridge.ApproachLOCBackCourse, Runway: "34"},
 		{Type: bridge.ApproachVORDME, Runway: "05"},
 	} {
-		n := efbApproachName(a)
-		got, ok := parseApproachName(n)
+		n := efbroute.ApproachName(a)
+		got, ok := efbroute.ParseApproachName(n)
 		if !ok || got != a {
 			t.Errorf("%q -> %+v", n, got)
 		}

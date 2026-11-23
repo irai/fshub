@@ -12,7 +12,7 @@ import (
 
 // Utilities tiles in the trainer's order, three per row.
 var utilTiles = []tile{
-	{"VNAV", iconVNAV, nil},
+	{"VNAV", iconVNAV, func(u *Unit) page { return &vnavPage{} }},
 	{"Trip Planning", iconTrip, func(u *Unit) page { return newTripPage(u, false) }},
 	{"Fuel Planning", iconFuel, func(u *Unit) page { return newTripPage(u, true) }},
 	{"DALT / TAS /\nWinds", iconDALT, func(u *Unit) page { return &daltPage{} }},

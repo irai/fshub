@@ -168,6 +168,7 @@ func (u *Unit) drawWaypoints(c *gfx.Canvas, v mapView, ring float64) (int, int) 
 	}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].pri > items[j].pri })
 	var symbols, labels []image.Rectangle
+	u.mapDrawn = u.mapDrawn[:0]
 	overlaps := func(r image.Rectangle, list []image.Rectangle) bool {
 		for _, o := range list {
 			if r.Overlaps(o) {
@@ -182,6 +183,7 @@ func (u *Unit) drawWaypoints(c *gfx.Canvas, v mapView, ring float64) (int, int) 
 			continue
 		}
 		symbols = append(symbols, sym)
+		u.mapDrawn = append(u.mapDrawn, drawnWpt{w: it.w, pt: it.pt})
 		drawWaypointSymbol(c, it.pt, it.w)
 		lw := gfx.TextW(it.w.Ident, gfx.Label)
 		lr := image.Rect(it.pt.X+8, it.pt.Y-14, it.pt.X+8+lw, it.pt.Y-14+gfx.LineH(gfx.Label))

@@ -1,4 +1,7 @@
-package unit
+// Package efbroute converts between the MSFS 2024 EFB planned route
+// (msfs/bridge) and a navigator flight plan (gns/nav). It is shared by the
+// GNS and GTN units.
+package efbroute
 
 // Conversion between the MSFS 2024 EFB planned route (msfs/bridge) and the
 // unit's flight plan.
@@ -36,9 +39,9 @@ var efbApproachNames = map[bridge.ApproachType]string{
 	bridge.ApproachRNAV: "RNAV", bridge.ApproachLOCBackCourse: "LOC BC",
 }
 
-// efbApproachName is the procedure name for an EFB approach: "RNAV 16R Z",
+// ApproachName is the procedure name for an EFB approach: "RNAV 16R Z",
 // "ILS 22L", "VOR-A" (circling).
-func efbApproachName(a bridge.Approach) string {
+func ApproachName(a bridge.Approach) string {
 	t := efbApproachNames[a.Type]
 	if t == "" {
 		return ""
@@ -52,8 +55,8 @@ func efbApproachName(a bridge.Approach) string {
 	return t + " " + a.Runway
 }
 
-// parseApproachName is the reverse of efbApproachName.
-func parseApproachName(name string) (bridge.Approach, bool) {
+// ParseApproachName is the reverse of ApproachName.
+func ParseApproachName(name string) (bridge.Approach, bool) {
 	// longest type name first ("LOC BC" before "LOC", "VOR/DME" before "VOR")
 	types := make([]bridge.ApproachType, 0, len(efbApproachNames))
 	for t := range efbApproachNames {
@@ -85,10 +88,10 @@ func parseApproachName(name string) (bridge.Approach, bool) {
 
 var icaoKinds = map[byte]navdb.Kind{'A': navdb.Airport, 'V': navdb.VOR, 'N': navdb.NDB, 'W': navdb.Intersection, 'U': navdb.User}
 
-// efbImport is an EFB route converted to a flight plan.
-type efbImport struct {
-	plan  *nav.FlightPlan
-	notes []string // messages for the pilot: what could not be converted
+// Import is an EFB route converted to a flight plan.
+type Import struct {
+	Plan  *nav.FlightPlan
+	Notes []string // messages for the pilot: what could not be converted
 }
 
 type efbConv struct {
@@ -238,7 +241,7 @@ func runwayTrans(p *navdb.Procedure, rwy string) string {
 
 // approach finds the EFB approach at the destination.
 func (c *efbConv) approach(apt *navdb.Waypoint, a bridge.Approach) *navdb.Procedure {
-	name := efbApproachName(a)
+	name := ApproachName(a)
 	if apt == nil || name == "" {
 		return nil
 	}
@@ -268,9 +271,9 @@ func (c *efbConv) approach(apt *navdb.Waypoint, a bridge.Approach) *navdb.Proced
 	return nil
 }
 
-// efbToPlan converts an EFB route. pos is the aircraft position (resolves
+// ToPlan converts an EFB route. pos is the aircraft position (resolves
 // duplicate idents when the route has no departure airport).
-func efbToPlan(r bridge.Route, db *navdb.DB, procs *navdb.ProcDB, pos geo.LatLon) efbImport {
+func ToPlan(r bridge.Route, db *navdb.DB, procs *navdb.ProcDB, pos geo.LatLon) Import {
 	c := &efbConv{db: db, procs: procs, ref: pos}
 	fp := &nav.FlightPlan{}
 	add := func(w *navdb.Waypoint) {
@@ -339,11 +342,11 @@ func efbToPlan(r bridge.Route, db *navdb.DB, procs *navdb.ProcDB, pos geo.LatLon
 		}
 		fp = e.Plan()
 	}
-	return efbImport{plan: fp, notes: c.notes}
+	return Import{Plan: fp, Notes: c.notes}
 }
 
-// planToEFB converts a flight plan to an EFB route.
-func planToEFB(fp *nav.FlightPlan) bridge.Route {
+// FromPlan converts a flight plan to an EFB route.
+func FromPlan(fp *nav.FlightPlan) bridge.Route {
 	var r bridge.Route
 	if fp == nil {
 		return r
@@ -380,7 +383,7 @@ func planToEFB(fp *nav.FlightPlan) bridge.Route {
 		r.ArrivalTransition = ref.Trans
 	}
 	if ref := fp.Procedure(navdb.Approach); ref != nil {
-		if a, ok := parseApproachName(ref.Proc.Name); ok {
+		if a, ok := ParseApproachName(ref.Proc.Name); ok {
 			r.Approach = a
 			r.DestinationRunway = a.Runway
 		}
@@ -391,12 +394,12 @@ func planToEFB(fp *nav.FlightPlan) bridge.Route {
 	return r
 }
 
-// efbKey identifies a route by what the pilot sees, to recognise the unit's
+// Key identifies a route by what the pilot sees, to recognise the unit's
 // own plan coming back from the EFB.
-func efbKey(r bridge.Route) string {
+func Key(r bridge.Route) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s|%s|%s.%s|%s.%s|%s.%s|", r.DepartureAirport.Ident, r.DestinationAirport.Ident,
-		r.Departure, r.DepartureTransition, r.Arrival, r.ArrivalTransition, efbApproachName(r.Approach), r.ApproachTransition)
+		r.Departure, r.DepartureTransition, r.Arrival, r.ArrivalTransition, ApproachName(r.Approach), r.ApproachTransition)
 	for _, g := range r.Legs {
 		switch {
 		case g.Name != "":

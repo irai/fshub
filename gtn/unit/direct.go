@@ -52,6 +52,7 @@ func (p *directPage) activate(u *Unit) {
 		return
 	}
 	u.Nav.DirectTo(p.wpt)
+	u.vnav.on = true // guide 4.3.3.3: VNAV re-enables on a Direct-To
 	u.sol = u.Nav.Update(u.state)
 	u.showFromHome(&mapPage{})
 }

@@ -93,6 +93,11 @@ func (u *Unit) render(c *gfx.Canvas) {
 	}
 	u.drawRight(c, fk)
 	p.draw(u, c.Sub(mainRect), mainRect)
+	if u.mapPopup {
+		u.drawMAPPopup(c)
+	} else {
+		u.drawEFBPopup(c)
+	}
 }
 
 func (u *Unit) drawLeft(c *gfx.Canvas, fk frameKeys) {
@@ -216,6 +221,9 @@ func (u *Unit) drawBar(c *gfx.Canvas, fk frameKeys) {
 	}
 	if u.sol.OBSAnnun != "" {
 		cell(4, u.sol.OBSAnnun, cyan)
+	}
+	if u.drawAlert(c) {
+		return // a waypoint alert takes the hint's place
 	}
 	if fk.hint != "" {
 		x := barRect.Max.X - 16
