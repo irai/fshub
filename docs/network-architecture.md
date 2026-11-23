@@ -27,9 +27,14 @@ the network.
 | **panel** | One simulated aircraft device: GNS, GTN, GDU (PFD/MFD), radio, audio panel, autopilot controller, switch panel. |
 | **software panel** | A panel whose screen and logic run inside an instance (the GTN and GNS today). It shows on a screen attached to its fshub host or in a browser. |
 | **hardware panel** | A physical panel (Pico) connected by USB to an fshub host. The instance it's plugged into is its **host instance**. |
-| **panel id** | A panel's name on the bus: panel type plus unit number, for example `GTN#1`, `GNS#2`, `GDU#1`. Assigned automatically. |
+| **panel type** | What a panel is, as a stable dotted name plus a registered 16-bit code, for example `garmin.gtn650` (0x0102). New panels get new types, and nothing else in the protocol changes. |
+| **panel name** | What people see: the type's short name plus a unit number, for example `GTN#1`, `GNS#2`, `GDU#1`. Assigned automatically. |
+| **panel address** | The panel's 8-bit source address in frames, like a CAN node id. Allocated automatically for the cockpit and kept across restarts. It carries no meaning; the descriptor says what the panel is. |
+| **panel descriptor** | A panel's self-description: type, name, kind, versions, and the labels, commands, objects and capabilities it uses. Every panel publishes one. |
+| **adapter panel** | A panel that translates to something outside fsbus: a legacy CSV Pico, a MobiFlight board, EFB output, the X-Plane UDP facade. |
+| **sim panel** | The panel that connects to the simulator (`SIM#1`). It exists only on the gateway instance. |
 | **bus** (fsbus) | The CAN-like protocol that connects all panels, on every link (network and USB). |
-| **gateway** | A *role* held by exactly one instance: the one connected to the simulator. Chosen automatically. Not a separate program. |
+| **gateway** | A *role* held by exactly one instance: the one connected to the simulator. Chosen automatically. Not a separate program. Holding the role means hosting the sim panel. |
 
 So "node" from revision 1 is now split into *instance* (a process) and
 *panel* (a device on the bus). Messages on the bus come from panels, and
@@ -86,20 +91,22 @@ setup page, not from a file.
 | Finding each other | Every instance multicasts a heartbeat. Instances that hear each other form one cockpit. |
 | Who connects to the sim | Gateway election (below). |
 | What a Pi shows | On first boot with a screen and no panel chosen, a full-screen picker: "This screen is a GTN 650 / GNS 530 / GDU…". The choice is saved on the device. With one known screen size, the likely choice is pre-selected. |
-| Hardware panels | Plug-and-play USB. The host instance identifies the panel and gives it a panel id. |
+| Hardware panels | Plug-and-play USB. The host instance identifies the panel and gives it a panel address and name. |
 | Unit numbers (`#1`, `#2`) | The lowest free number for that panel type, kept on the panel's instance so a restart gets the same number. A clash (two saved `GTN#1`s) goes to the lower instance id, and the other takes the next free number. |
 | Crossfill | Navigators of the same family pair up by default (`GTN#1` ↔ `GTN#2`, GNS likewise), as on a real dual installation. |
 | Nav source (which navigator flies the autopilot) | Default `#1` navigator. Changed from the CDI or source key on a GDU or navigator, and published on the bus. |
 | Nav data and terrain | An instance missing data fetches it from a peer that has it. Files are identified by content hash and served over TCP. So the Pi needs no copy step; data placed on the FS host spreads. |
-| Mismatched versions | Heartbeats carry the protocol and app version. A different major protocol version shows "fshub update needed" on that panel instead of misbehaving. Self-update from a peer can come later. |
+| Mismatched versions | Old and new hosts and Picos work together, with the features they share (see "Protocol versioning and compatibility"). Only an unsupported major version shows "fshub update needed" on the affected panel. Self-update from a peer can come later. |
 | Network | It just works on a wired LAN or a home Wi-Fi router. If multicast is blocked (some Wi-Fi access points, Windows firewall), instances fall back to unicast through the gateway (below). |
 
 ## Discovery
 
 - **Heartbeat** (every instance, 2 Hz, multicast `239.70.83.1:4570`, ttl 1):
-  `{instance id, hostname, app version, protocol version, role
-  (follower/candidate/gateway), election epoch, sim status, panels hosted
-  (panel id, type, software/hardware), TCP service port}`.
+  `{instance id, hostname, app version, protocol major.minor (and any older
+  major it also speaks), role (follower/candidate/gateway), election epoch,
+  sim status, panels hosted (address, type code, descriptor hash; also
+  addresses being proposed), labels subscribed, TCP service port}`. It is a
+  TLV record like everything else, so it grows by the same append-only rules.
 - An instance that hears nothing from a peer for 2 s marks it gone, along with
   all its panels. Consumers flag those panels' data as failed.
 - **Fallback when multicast is blocked**: an instance that has heard no
@@ -196,7 +203,7 @@ clean-room rules in `gns/README.md` forbid reverse-engineering them.
 
 | Avionics concept | fsbus |
 |---|---|
-| LRU with an instance number (`GTN #1`), ARINC 429 SDI | panel id |
+| LRU with an instance number (`GTN #1`), ARINC 429 SDI | panel name and panel address; the LRU's identity is its descriptor |
 | CAN broadcast with priority IDs and heartbeats; Garmin's Ethernet panel bus | multicast frames with a 29-bit CAN-style ID |
 | ARINC 429 label + SSM | label + status (Normal / No Computed Data / Functional Test / Failure Warning), which drives flags and failure training |
 | GIA integrated avionics unit, the I/O hub | gateway role |
@@ -210,27 +217,258 @@ Three kinds of traffic:
 2. **Objects**: flight plan, user waypoints, catalog, settings. The owner
    announces `{object, version, hash}` on change and at 1 Hz, and peers fetch
    the object over TCP from the owner's instance. Version = (Lamport counter,
-   panel id), so concurrent edits settle the same way everywhere.
+   owner's instance id), so concurrent edits settle the same way everywhere.
+   Each object type also has a schema version (see "Protocol versioning").
 3. **Commands**: a request to one panel or to the gateway (set frequency,
    fetch procedures), with an ack and a retry.
 
 **Frame** (≤ 1200 bytes, little-endian):
 
 ```
-0  2  magic "FB"     2 1 version     3 1 flags (announce/command/ack/relayed)
-4  4  can_id: priority(3) | label(16) | source panel id(8) | spare(2)
-8  2  seq            10 1 status     11 1 record count
+0  2  magic "FB"
+2  1  frame version (1)       see "Protocol versioning"
+3  1  header length (20)      readers skip to here; later versions add fields before it
+4  1  flags (announce/command/ack/relayed; unknown bits ignored)
+5  1  status                 Normal / No Computed Data / Functional Test / Failure Warning
+6  4  can_id: priority(3) | label(16) | source panel address(8) | spare(2)
+10 2  seq
 12 2  epoch (low 16 bits of the gateway epoch the sender follows)
-14 2  reserved       16 ... TLV records (tag u16, len u16), PROTOCOL.md rules
+14 2  protocol minor          the sender's protocol 1.x
+16 1  record count
+17 3  reserved (0)
+20 ... TLV records (tag u16, len u16), PROTOCOL.md rules
 ```
 
-- **Panel id** (8 bits) = type (5 bits) and unit (3 bits): 32 types, 8 units
-  each. It is assigned by the instance, not hard-wired.
+- **Panel address** (8 bits): up to 254 panels in a cockpit, allocated
+  automatically (see "Unified panel model"). The *type* is not in the
+  address, so the number of panel types is unlimited.
 - **Labels** are listed in one Go table, `bus/labels.go`, and the protocol
   doc is generated from it. The starter set from revision 1 still applies:
   heartbeat, announce, GPS position, attitude, air data, nav solution,
   vertical solution, GPS steering, COM/NAV, transponder, NAV receiver,
   autopilot state, CDI source, alerts.
+
+## Unified panel model
+
+**Every panel is the same kind of thing to the rest of the cockpit**, whether
+it is a software GTN, a Pico switch panel, a legacy CSV panel, a MobiFlight
+board, EFB output, or the sim connection itself. A panel is a descriptor plus
+a set of labels, commands and objects on the bus. Nothing else about it is
+visible, and nothing may depend on where or how it runs.
+
+### The contract
+
+```go
+// package panel (the new one; today's panel package becomes panel/legacy)
+
+type Panel interface {
+    Descriptor() Descriptor
+    // Run connects the panel to the bus through port and returns when ctx ends.
+    Run(ctx context.Context, port Port) error
+}
+
+// Port is a panel's only way to reach anything: other panels, the sim, peers.
+type Port interface {
+    Publish(label Label, status Status, rec []byte)      // signals
+    Subscribe(labels ...Label) <-chan Signal
+    Command(to Selector, cmd Cmd) (Result, error)         // ack, retry, de-dup
+    Serve(cmd CmdID, fn func(Cmd) Result)                // commands it accepts
+    Objects() ObjectStore                                // own, announce, fetch
+    Peers() Directory                                    // live descriptors of every panel
+}
+
+// Optional, found by type assertion:
+type Screen interface { Draw() image.Image; Dirty() <-chan struct{} }
+type Input  interface { Key(k string, hold bool); Knob(k string, n int); Touch(x, y int); Drag(x, y, dx, dy int) }
+type Setup  interface { Settings() []Setting }           // shown on its own setup page and in the browser
+```
+
+How each kind of panel fits the contract:
+
+| Kind | Where `Run` executes | Descriptor comes from |
+|---|---|---|
+| software panel (GTN, GNS, GDU) | in the instance | the Go package |
+| native hardware panel (TinyGo Pico) | in a proxy in the host instance, forwarding frames over USB | the Pico, sent at identify |
+| legacy CSV panel | in the CSV adapter in the host instance | a table keyed by the CSV panel name; unknown names get a generic `fshub.csv-panel` descriptor |
+| adapter panel (MobiFlight, EFB out, X-Plane facade, FIX Gateway) | in the instance | the adapter |
+| sim panel (`SIM#1`) | on the gateway instance only | built in |
+
+Panels in the same instance still talk only through the `Port`. The in-process
+bus delivers locally with no encoding, but follows the same rules. So a panel
+behaves the same in one process, on another Pi, or on a Pico, and `fshub
+--solo` tests the real paths.
+
+**The gateway becomes a panel.** The sim panel publishes the sensor labels,
+serves `SIM_SET`, `SIM_INC`, `SIM_SET_STRING`, `NAV_SOURCE_SELECT`,
+`PROC_FETCH` and the EFB commands, and owns the coupler. Winning the election
+means "start the sim panel here"; losing it means "stop it". The election
+logic and the sim logic stay separate.
+
+### Descriptor
+
+Published as an object, owned by the panel. Its hash goes in the host
+instance's heartbeat, so peers fetch it only when it changes.
+
+| Field | Example |
+|---|---|
+| type, type code | `garmin.gtn650`, 0x0102 |
+| short name, unit | `GTN`, 1 |
+| kind | software / hardware-native / hardware-csv / adapter / sim |
+| implementation version | `fshub 0.14.0`, or `pico-audio 1.2.0` |
+| protocol version | 1.3 |
+| roles | `navigator`, `nav-source`, `crossfill:garmin.gtn` |
+| publishes | labels and their maximum rates |
+| subscribes | labels |
+| accepts | commands |
+| owns | object types and their schema versions (`fpl` v1–v2) |
+| capabilities | strings such as `fpl.holds`, `xpdr.control` |
+
+### Roles, not types
+
+Panels find each other by **role** and **capability**, never by panel type.
+
+- A GDU shows the flight plan of "the panel with role `nav-source` selected by
+  `CDI_SOURCE`", not of "the GTN".
+- The gateway couples to whichever panel is the selected nav source.
+- Crossfill pairs panels that share a `crossfill:<family>` role.
+
+So adding a new navigator (say a GNX 375 style unit) needs no change to the
+GDU, the gateway or the GTN. It declares the same roles and publishes the same
+labels.
+
+### Panel registry: adding and removing panel types
+
+```
+panels/
+  garmin/gtn650/      package gtn650: func init() { panel.Register(Type, New) }
+  garmin/gns530/
+  garmin/gdu/
+  fshub/switches/     generic CSV and native switch panels
+  adapters/efbout/  adapters/xplaneudp/  adapters/mobiflight/
+  all/all.go          blank-imports every panel package
+```
+
+- **Adding a panel type** means:
+  1. a new package under `panels/`;
+  2. one line in `panels/all`;
+  3. its type code, plus any new labels or commands, in the registry files.
+
+  No other panel, the gateway or the bus code changes. If the panel needs data
+  nobody publishes yet, it adds a new label, and whichever panel can produce
+  it (usually the sim panel) adds a publisher. That is two small, separate
+  changes.
+- **Removing a panel type** means deleting the package and its `all` line.
+  Its codes stay reserved in the registry forever and are never reused. Peers
+  that used its labels see them go stale, which is the normal failure path,
+  already handled with flags.
+- **Third-party and experimental panels** use type codes and labels from the
+  private range (0x8000–0xFFFF), so they never collide with official ones.
+
+### Panel lifecycle at run time
+
+1. **Appear**: a USB plug-in, "Add panel" in the browser, a saved panel at
+   start-up, or the sim panel starting on the gateway.
+2. **Get an address**: the host instance proposes the panel's saved address,
+   or the lowest free one, in its heartbeat. A clash goes to the lower
+   instance id, and the loser picks again. This takes about a second; the
+   panel may only listen until it is done.
+3. **Describe**: its descriptor is announced. Peers fetch it and add the panel
+   to their directory, so it shows on every instance's `/` page.
+4. **Run**: publish, subscribe, serve.
+5. **Leave**: on a clean exit (unplug, "Remove panel", shutdown), the host's
+   next heartbeat drops it and peers mark it gone at once. On a crash, peers
+   time it out after 2 s. Its address stays reserved for 10 minutes so it
+   gets the same one if it comes back.
+
+Panels are added and removed while everything runs. Nothing restarts.
+
+## Protocol versioning and compatibility
+
+**Goal: an fshub host or Pico firmware that is never updated keeps working
+with newer hosts, and a new host keeps working with old ones.** Mixed
+versions get the features they share, never breakage.
+
+### What has a version
+
+| Layer | Version | Changes when |
+|---|---|---|
+| frame | `frame version` + `header length` | The header layout changes. New fields are added *before* the header length, so old readers skip them. A new frame version is a last resort. |
+| protocol | `major.minor` (starting at 1.0), in every frame (minor) and in heartbeats and descriptors (both) | **minor**: anything added (labels, commands, tags, object schemas, capabilities, flags). **major**: anything an old host would misread. |
+| label record | none: append-only | A label's record only grows at the end. Missing trailing fields take documented defaults. New meaning = new tag or new label. |
+| command | none: append-only | Same rule for its record. An unknown command gets ack status `UNSUPPORTED`. |
+| object schema | per object type (`fpl` v1, v2, ...) | The schema changes. Owners can serve every schema version they know. |
+| panel implementation | the app or firmware semver, in the descriptor | Anything. It doesn't affect compatibility; shown for support. |
+| registries | the label, command, variable and panel-type tables | Entries are **only added**. A CI check compares each table against a committed lock file and fails if any existing entry changed or was removed. |
+
+### Rules every reader follows
+
+These are the PROTOCOL.md rules, applied everywhere:
+
+- Skip unknown labels, tags, commands, flags and object types. Log them once
+  at debug level; never treat them as errors.
+- Read the fields you know from the start of a record, and ignore the rest.
+- A missing field means its documented default, never garbage.
+- Use **capabilities**, not version numbers, to decide whether to use a
+  feature: "does the sim panel's descriptor list `cmd.nav_source_select`?",
+  not "is it 1.3 or later?". Version numbers are for diagnostics and the
+  major-version check.
+
+### Rules every writer follows
+
+- Keep publishing a label while anyone subscribes to it. Subscriptions are in
+  heartbeats, so an old host's needs are visible. When a newer label replaces
+  an older one, the producer publishes the old one too for as long as any
+  instance subscribes to it. Demand-driven publishing already does this.
+- **Object downgrade**: a fetch request says the highest schema version the
+  reader knows (`fetch fpl max=v1`). The owner serves that version, leaving
+  out what v1 can't express. For example, a v2 flight plan with holds is
+  served to a v1 reader as v1 legs without the holds, marked `lossy`, so the
+  old host shows "plan contains features not shown".
+- Never send a command a target doesn't list in its descriptor. Fall back
+  (for example `SIM_SET NAV_SOURCE` if `NAV_SOURCE_SELECT` is missing), or
+  disable the feature in the UI with a reason.
+
+### Major versions
+
+We avoid them. When one is unavoidable:
+
+- New hosts speak **both** the new major and the previous one (N and N-1) for
+  at least 12 months. They answer each peer in the major that peer's
+  heartbeat reports.
+- Frames of an unsupported major are ignored, and the panel shows "fshub on
+  <host> needs updating (protocol 1 vs 2)". It never crashes or misreads.
+- Native Pico firmware states its major at identify. The host instance
+  translates between the Pico's major and the network's, so an old Pico keeps
+  working after every host is updated. **Legacy CSV panels are supported
+  permanently** through their adapter. Their protocol is frozen, not
+  versioned.
+
+### Versions and the gateway
+
+- Only an instance whose major matches the highest major among the cockpit's
+  panels may claim the gateway. If it is older, it claims in compatibility
+  mode and advertises its capabilities; newer panels then turn off the
+  features that need what's missing.
+- When two claims tie in the same slot, the higher protocol minor wins (more
+  capabilities), then the lower instance id. "The first claim heard wins"
+  still comes first, so there is still no flapping.
+- The UI says which feature is limited and why, for example "VNAV coupling
+  needs fshub ≥ 0.15 on the FS host".
+
+### Testing compatibility
+
+- **Golden corpus**: each release commits recorded frames, objects and
+  descriptors under `bus/testdata/<version>/`. The current decoder must decode
+  every older corpus with no errors and the expected values.
+- **Forward fuzzing**: tests send frames with extra header bytes, unknown
+  flags, labels, tags and commands, longer records and higher minors. Readers
+  must accept them and ignore what they don't know.
+- **Mixed-version integration**: CI downloads the previous two release
+  binaries and runs them on one in-process network with the current build:
+  election in both directions, a CSV panel, flight plan crossfill with
+  downgrade, and failover.
+- **TinyGo**: the Pico build is part of the same CI, so firmware and host
+  can't drift apart.
 
 ## Commands issued by panels
 
@@ -245,7 +483,9 @@ locally on the FS host.
 ### Delivery rules
 
 - Commands are unicast UDP to the target instance. They carry
-  `{request id, gateway epoch, sender panel id, target panel id}`.
+  `{request id, gateway epoch, sender panel address, target}`. The target is a
+  panel address or a role (`sim`, `nav-source`), resolved through the
+  directory, so senders don't need to know which panel holds a role.
 - The target acks with `{request id, status}`. The sender retries after 100 ms,
   up to 3 times.
 - The target keeps the last 256 request ids. A retry of a command it has
@@ -275,7 +515,7 @@ variable, so they are typed:
 
 | Command | Fields | Issued by | Notes |
 |---|---|---|---|
-| `NAV_SOURCE_SELECT` | HSI (1/2), source: navigator panel id or VLOC | GDU CDI/source key, GNS CDI key, GTN CDI key | The gateway owns the coupler. It switches which navigator drives the sim GPS and sets `NAV_SOURCE`, then publishes `CDI_SOURCE`. This replaces the GNS's direct `FSSet(NavSource)`. |
+| `NAV_SOURCE_SELECT` | HSI (1/2), source: navigator panel address or VLOC | GDU CDI/source key, GNS CDI key, GTN CDI key | The gateway owns the coupler. It switches which navigator drives the sim GPS and sets `NAV_SOURCE`, then publishes `CDI_SOURCE`. This replaces the GNS's direct `FSSet(NavSource)`. |
 | `PROC_FETCH` | airport ident | navigators (on the PROC page, on prefetch near an airport, on destination change) | The reply is an object (procedures for that airport), fetched over TCP. It replaces each navigator's own `simnav.Fetcher`. A few per minute at most. |
 | `EFB_ROUTE_RESPONSE` | EFB request id, route | the nav source navigator | The answer to an `EFB_ROUTE_REQUEST` event (below). |
 
@@ -378,7 +618,8 @@ the old process that holds the sim connection.
 
 A hardware panel is a **panel on the bus**, just like a software panel:
 
-- it gets a panel id;
+- it gets a panel address and name, and publishes a descriptor (see "Unified
+  panel model");
 - it publishes labels (switch and encoder state, or commands);
 - it subscribes to the labels it shows (annunciators, 7-segment frequencies).
 
@@ -483,10 +724,8 @@ fshub --solo               # no network: everything in one process (desktop dev,
 fshub bus dump             # tool: watch frames, the instance table and the election
 ```
 
-- **Panel registry**: each panel type registers a constructor returning
-  something with `Screen() image.Image`, input methods (key, knob, touch,
-  drag) and the labels it publishes and subscribes to. `cmd/gns` and
-  `cmd/gtn` turn into registry entries.
+- **Panel registry**: see "Unified panel model". `cmd/gns` and `cmd/gtn`
+  become `panels/garmin/gns530` and `panels/garmin/gtn650`.
 - **Display backends**:
   - `browser`: today's HTTP server and `screen.png`, sending frames only on
     change via server-sent events.
@@ -506,11 +745,17 @@ Each phase leaves something working.
    per-label send rules (on change, max and min rate, deadband, batching),
    subscription lists in heartbeats, commands with ack, retry and
    de-duplication, and `fshub bus dump` with per-label rate and byte counters.
-   Tests over the in-process bus with loss and reordering.
-2. **Gateway election and sim manager**: the follower → candidate → gateway
-   state machine, epochs, step-down, and a sim connector built from
-   `msfs.NewFS2020` and `xplane.NewXplane12Handler`. The gateway publishes
-   sensor labels and runs `SIM_SET` and `SIM_INC`. Test it with fake sims that
+   Also the **panel contract** (`Panel`, `Port`, descriptor, directory,
+   address allocation, role and capability lookup, the registry) and the
+   **versioning machinery**: header length, protocol major.minor, registry
+   lock files with the CI check, the first golden corpus (`bus/testdata/1.0/`)
+   and the forward-compatibility fuzz tests. Tests run over the in-process bus
+   with loss and reordering.
+2. **Gateway election and the sim panel**: the follower → candidate → gateway
+   state machine, epochs, step-down, and the sim panel (`SIM#1`) built on
+   `msfs.NewFS2020` and `xplane.NewXplane12Handler`. The election only starts
+   and stops the sim panel. The sim panel publishes sensor labels and serves
+   `SIM_SET` and `SIM_INC`. Test it with fake sims that
    connect and disconnect, several instances in one test, and simulated
    network splits.
 3. **Hardware panel host everywhere**: move USB enumeration and identify out
@@ -541,7 +786,9 @@ Each phase leaves something working.
 
 Phases 1–3 come first because they take the most risk out (election,
 discovery, existing hardware), and they deliver value before any software
-panel moves onto the network.
+panel moves onto the network. From the first release on, the
+mixed-version CI job runs the previous releases against the current build.
+Release 1.0 is the compatibility baseline.
 
 ## Decisions (2026-11-24)
 
