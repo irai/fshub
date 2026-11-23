@@ -63,6 +63,7 @@ type Instance struct {
 	runCtxReady chan struct{}
 
 	el election
+	fb fallback
 }
 
 type peer struct {
@@ -523,6 +524,7 @@ func (in *Instance) tick(now time.Time) {
 		}
 	}
 	relay := in.el.relayTargetsLocked()
+	who := in.fallbackTickLocked(now)
 	if changed {
 		in.notifyDirLocked()
 	}
@@ -532,6 +534,11 @@ func (in *Instance) tick(now time.Time) {
 		in.tr.Broadcast(batch)
 		for _, to := range relay {
 			in.tr.Unicast(to, batch)
+		}
+	}
+	if who != nil {
+		if b, ok := in.tr.(broadcaster); ok {
+			b.SendBroadcast(who)
 		}
 	}
 	for _, s := range local {
@@ -639,6 +646,7 @@ func (in *Instance) handleDatagram(p Packet) {
 	if in.cfg.Tap != nil {
 		in.cfg.Tap(p)
 	}
+	in.relay(p)
 	b := p.Data
 	for len(b) > 0 {
 		f, rest, err := codec.ParseFrame(b)
@@ -710,6 +718,9 @@ func (in *Instance) handleHeartbeat(from string, f *codec.Frame) {
 		}
 	}
 	changed := isNew || !samePanels(oldPanels, hb.Panels)
+	if in.fb.active {
+		in.addUnicastPeer(p.uni)
+	}
 	in.el.onHeartbeatLocked(p)
 	if changed {
 		in.resolveConflictsLocked()

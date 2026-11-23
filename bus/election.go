@@ -353,25 +353,6 @@ var simTypeCode = func() labels.TypeCode {
 	return t.Code
 }()
 
-func (e *election) handleWho(from string, f *codec.Frame) {}
-
-// relayTargetsLocked: as the gateway, the unicast addresses of instances
-// that asked for relay (phase 6).
-func (e *election) relayTargetsLocked() []string {
-	if e.role != RoleGateway {
-		return nil
-	}
-	var out []string
-	for id, want := range e.relay {
-		if p := e.in.peers[id]; want && p != nil {
-			out = append(out, p.uni)
-		}
-	}
-	return out
-}
-
-func (e *election) wantRelayLocked() bool { return false }
-
 // Status is a one-line description of the election state for UIs.
 func (in *Instance) Status() string {
 	in.mu.Lock()

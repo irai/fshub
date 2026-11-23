@@ -100,6 +100,9 @@ func (p *Panel) Descriptor() bus.Descriptor {
 // Draw implements bus.Screen.
 func (p *Panel) Draw() image.Image { return p.U.Draw() }
 
+// DrawScaled renders at s device pixels per screen pixel (display.ScaledScreen).
+func (p *Panel) DrawScaled(s int) image.Image { return p.U.DrawScaled(s) }
+
 // Handler serves the unit's browser page.
 func (p *Panel) Handler() http.Handler { return p.h }
 

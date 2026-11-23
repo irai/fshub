@@ -17,6 +17,10 @@ type MemNet struct {
 	MaxDelay  time.Duration // random delay per datagram (reorders)
 	partition func(a, b string) bool
 	rnd       *rand.Rand
+	// BlockMulticast makes Broadcast reach only the endpoints added with
+	// AddUnicastPeer (a LAN where multicast is blocked); SendBroadcast
+	// still reaches everyone.
+	BlockMulticast bool
 }
 
 // NewMemNet returns an empty network.
@@ -45,12 +49,14 @@ func (n *MemNet) Endpoint(name string) Transport {
 }
 
 type memEP struct {
-	net    *MemNet
-	name   string
-	rx     chan Packet
-	mu     sync.Mutex
-	serve  func([]byte) []byte
-	closed bool
+	net      *MemNet
+	name     string
+	rx       chan Packet
+	mu       sync.Mutex
+	serve    func([]byte) []byte
+	closed   bool
+	extra    map[string]bool
+	wireless bool
 }
 
 func (e *memEP) deliver(to *memEP, b []byte) {
@@ -87,10 +93,16 @@ func (e *memEP) deliver(to *memEP, b []byte) {
 }
 
 func (e *memEP) Broadcast(b []byte) error {
+	e.mu.Lock()
+	extra := map[string]bool{}
+	for k := range e.extra {
+		extra[k] = true
+	}
+	e.mu.Unlock()
 	e.net.mu.Lock()
 	var peers []*memEP
-	for _, p := range e.net.eps {
-		if p != e {
+	for name, p := range e.net.eps {
+		if p != e && (!e.net.BlockMulticast || extra[name]) {
 			peers = append(peers, p)
 		}
 	}
@@ -150,7 +162,11 @@ func (e *memEP) Request(ctx context.Context, to string, req []byte) ([]byte, err
 	}
 }
 
-func (e *memEP) Wireless() bool { return false }
+func (e *memEP) Wireless() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.wireless
+}
 
 func (e *memEP) Close() error {
 	e.mu.Lock()
@@ -160,4 +176,41 @@ func (e *memEP) Close() error {
 	delete(e.net.eps, e.name)
 	e.net.mu.Unlock()
 	return nil
+}
+
+// AddUnicastPeer makes Broadcast also reach addr.
+func (e *memEP) AddUnicastPeer(addr string) {
+	e.mu.Lock()
+	if e.extra == nil {
+		e.extra = map[string]bool{}
+	}
+	e.extra[addr] = true
+	e.mu.Unlock()
+}
+
+// SendBroadcast reaches every endpoint (IPv4 broadcast on the LAN).
+func (e *memEP) SendBroadcast(b []byte) error {
+	e.net.mu.Lock()
+	var peers []*memEP
+	for _, p := range e.net.eps {
+		if p != e {
+			peers = append(peers, p)
+		}
+	}
+	e.net.mu.Unlock()
+	for _, p := range peers {
+		e.deliver(p, b)
+	}
+	return nil
+}
+
+// SetWireless marks an endpoint as Wi-Fi (it asks for relay).
+func (n *MemNet) SetWireless(name string, w bool) {
+	n.mu.Lock()
+	if ep := n.eps[name]; ep != nil {
+		ep.mu.Lock()
+		ep.wireless = w
+		ep.mu.Unlock()
+	}
+	n.mu.Unlock()
 }

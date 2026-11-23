@@ -62,7 +62,14 @@ func udpPair(t *testing.T, unicast bool) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if _, err := sp.Command(context.Background(), ToRole("sim"), labels.CmdSimSet, labels.SimSetCmd{Var: 6, Value: 1}.Append(nil)); err != nil {
+	var err error
+	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		// an address clash can briefly put the panel back to "joining"
+		if _, err = sp.Command(context.Background(), ToRole("sim"), labels.CmdSimSet, labels.SimSetCmd{Var: 6, Value: 1}.Append(nil)); err != ErrNotReady {
+			break
+		}
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	if v := <-got; v != 1 {

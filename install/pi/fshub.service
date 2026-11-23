@@ -1,0 +1,18 @@
+[Unit]
+Description=fshub cockpit panel
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=fshub
+# video: the framebuffer; input: the touch screen; dialout: USB panels
+SupplementaryGroups=video input dialout
+ExecStart=/usr/local/bin/fshub
+Restart=always
+RestartSec=2
+# settings (chosen panel, addresses, cached navigation data)
+Environment=XDG_CONFIG_HOME=/var/lib/fshub
+StateDirectory=fshub
+
+[Install]
+WantedBy=multi-user.target

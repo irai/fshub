@@ -16,3 +16,5 @@
 
 # fshub-bridge WASM build output
 msfs/bridge/wasm/build/
+
+dist/

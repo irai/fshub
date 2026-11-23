@@ -1,0 +1,237 @@
+// Package display shows a panel's screen on a device the host drives
+// directly, without a browser: on a Raspberry Pi the Linux framebuffer
+// for output and evdev for touch. A panel's Draw is pure Go (gns/gfx), so
+// this needs nothing else installed.
+package display
+
+import (
+	"context"
+	"errors"
+	"hash/fnv"
+	"image"
+	"image/color"
+	"time"
+
+	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/gns/gfx"
+)
+
+// Touch is a touch-screen event in device pixels.
+type Touch struct {
+	X, Y int
+	Down bool // finger on the screen
+}
+
+// Device is a screen with optional touch.
+type Device interface {
+	Size() (w, h int)
+	Show(img *image.RGBA) error
+	Touches() <-chan Touch // nil if no touch
+	Close() error
+}
+
+// ErrUnsupported: no framebuffer display on this platform.
+var ErrUnsupported = errors.New("display: framebuffer output is Linux only")
+
+// ScaledScreen is a panel that can render at an integer scale (sharp text
+// on a big screen).
+type ScaledScreen interface {
+	DrawScaled(s int) image.Image
+}
+
+// MaxFPS caps redraws (the Pi 3 shares one CPU budget with the panel).
+const MaxFPS = 15
+
+// Run shows the panel returned by get (looked up each frame, so a reloaded
+// panel is picked up) until ctx ends. Frames are pushed only when they
+// change. Touches go to the panel's Input, in its own screen pixels.
+func Run(ctx context.Context, dev Device, get func() bus.Panel) error {
+	w, h := dev.Size()
+	frame := image.NewRGBA(image.Rect(0, 0, w, h))
+	var last uint64
+	var fit image.Rectangle // where the panel's image is drawn
+	var srcW, srcH int
+	tk := time.NewTicker(time.Second / MaxFPS)
+	defer tk.Stop()
+	touches := dev.Touches()
+	var down bool
+	var lx, ly int
+	var native image.Point // the panel's own screen size, once known
+	toPanel := func(t Touch) (int, int, bool) {
+		if fit.Empty() || !image.Pt(t.X, t.Y).In(fit) {
+			return 0, 0, false
+		}
+		return (t.X - fit.Min.X) * srcW / fit.Dx(), (t.Y - fit.Min.Y) * srcH / fit.Dy(), true
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case t := <-touches:
+			p := get()
+			in, ok := p.(bus.Input)
+			if !ok {
+				continue
+			}
+			x, y, inside := toPanel(t)
+			switch {
+			case t.Down && !down && inside:
+				in.Touch(x, y)
+				down, lx, ly = true, x, y
+			case t.Down && down && inside:
+				if x != lx || y != ly {
+					in.Drag(x, y, x-lx, y-ly)
+					lx, ly = x, y
+				}
+			case !t.Down:
+				down = false
+			}
+		case <-tk.C:
+			p := get()
+			if p == nil {
+				continue
+			}
+			img, s := render(p, w, h, native)
+			if img == nil {
+				continue
+			}
+			b := img.Bounds()
+			srcW, srcH = b.Dx()/s, b.Dy()/s
+			native = image.Pt(srcW, srcH)
+			fit = Fit(b.Dx(), b.Dy(), w, h)
+			Blit(frame, img, fit)
+			hv := hashPix(frame.Pix)
+			if hv == last {
+				continue
+			}
+			last = hv
+			if err := dev.Show(frame); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// render draws the panel as large as fits at an integer scale s. native
+// is the panel's own size (zero until the first frame).
+func render(p bus.Panel, w, h int, native image.Point) (image.Image, int) {
+	scr, ok := p.(bus.Screen)
+	if !ok {
+		return nil, 1
+	}
+	ss, ok := p.(ScaledScreen)
+	if !ok || native.X == 0 {
+		return scr.Draw(), 1
+	}
+	s := 1
+	for (s+1)*native.X <= w && (s+1)*native.Y <= h && s < 8 {
+		s++
+	}
+	if s == 1 {
+		return scr.Draw(), 1
+	}
+	return ss.DrawScaled(s), s
+}
+
+// Fit returns the largest rectangle with the source's aspect ratio,
+// centred in w x h.
+func Fit(sw, sh, w, h int) image.Rectangle {
+	if sw <= 0 || sh <= 0 {
+		return image.Rectangle{}
+	}
+	dw, dh := w, sh*w/sw
+	if dh > h {
+		dw, dh = sw*h/sh, h
+	}
+	x, y := (w-dw)/2, (h-dh)/2
+	return image.Rect(x, y, x+dw, y+dh)
+}
+
+// Blit scales src into r of dst (nearest neighbour) and clears the rest.
+func Blit(dst *image.RGBA, src image.Image, r image.Rectangle) {
+	for i := range dst.Pix {
+		dst.Pix[i] = 0
+	}
+	for i := 3; i < len(dst.Pix); i += 4 {
+		dst.Pix[i] = 0xff
+	}
+	sb := src.Bounds()
+	rgba, isRGBA := src.(*image.RGBA)
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		sy := sb.Min.Y + (y-r.Min.Y)*sb.Dy()/r.Dy()
+		for x := r.Min.X; x < r.Max.X; x++ {
+			sx := sb.Min.X + (x-r.Min.X)*sb.Dx()/r.Dx()
+			o := dst.PixOffset(x, y)
+			if isRGBA {
+				so := rgba.PixOffset(sx, sy)
+				copy(dst.Pix[o:o+4], rgba.Pix[so:so+4])
+				continue
+			}
+			c := color.RGBAModel.Convert(src.At(sx, sy)).(color.RGBA)
+			dst.Pix[o], dst.Pix[o+1], dst.Pix[o+2], dst.Pix[o+3] = c.R, c.G, c.B, 0xff
+		}
+	}
+}
+
+func hashPix(b []byte) uint64 {
+	h := fnv.New64a()
+	h.Write(b)
+	return h.Sum64()
+}
+
+// Choice is one entry of the first-boot picker.
+type Choice struct {
+	Type, Title string
+}
+
+// Pick shows "This screen is a..." with one button per choice and returns
+// the one touched.
+func Pick(ctx context.Context, dev Device, choices []Choice) (string, error) {
+	if len(choices) == 0 {
+		return "", errors.New("display: nothing to pick")
+	}
+	touches := dev.Touches()
+	if touches == nil {
+		return "", errors.New("display: no touch screen to pick a panel; run fshub -panel <type>")
+	}
+	w, h := dev.Size()
+	img, buttons := PickerImage(w, h, choices)
+	if err := dev.Show(img); err != nil {
+		return "", err
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case t := <-touches:
+			if !t.Down {
+				continue
+			}
+			for i, b := range buttons {
+				if image.Pt(t.X, t.Y).In(b) {
+					return choices[i].Type, nil
+				}
+			}
+		}
+	}
+}
+
+// PickerImage draws the picker and returns each button's rectangle.
+func PickerImage(w, h int, choices []Choice) (*image.RGBA, []image.Rectangle) {
+	c := gfx.New(w, h)
+	c.Fill(c.Bounds(), color.RGBA{0x10, 0x12, 0x16, 0xff})
+	c.TextC(w/2, h/10, "This screen is a...", color.RGBA{0xe0, 0xe0, 0xe0, 0xff}, gfx.Value)
+	top := h / 5
+	bh := (h - top - 20) / len(choices)
+	if bh > h/5 {
+		bh = h / 5
+	}
+	var rects []image.Rectangle
+	for i, ch := range choices {
+		r := image.Rect(w/8, top+i*bh+6, w*7/8, top+(i+1)*bh-6)
+		c.FillRound(r, 10, color.RGBA{0x2a, 0x3a, 0x55, 0xff})
+		c.TextC(w/2, r.Min.Y+r.Dy()/2+gfx.CapHeight(gfx.Value)/2, ch.Title, color.RGBA{0xff, 0xff, 0xff, 0xff}, gfx.Value)
+		rects = append(rects, r)
+	}
+	return c.Img, rects
+}

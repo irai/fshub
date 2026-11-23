@@ -35,6 +35,7 @@ type UDPNet struct {
 	group    *net.UDPAddr
 	mc       *net.UDPConn // multicast listener
 	uc       *net.UDPConn // unicast socket (also sends multicast)
+	bc       *net.UDPConn // broadcast listener (discovery fallback), may be nil
 	ln       net.Listener // request server
 	rx       chan Packet
 	mu       sync.Mutex
@@ -87,6 +88,13 @@ func ListenUDP(cfg UDPConfig) (*UDPNet, error) {
 	}
 	if ip != nil {
 		setMulticastIf(t.uc, ip)
+	}
+	setBroadcast(t.uc)
+	// broadcast listener for the discovery fallback (WHO)
+	lc := net.ListenConfig{Control: reuseControl}
+	if pc, err := lc.ListenPacket(context.Background(), "udp4", ":"+strconv.Itoa(cfg.Port)); err == nil {
+		t.bc = pc.(*net.UDPConn)
+		go t.read(t.bc)
 	}
 	if !cfg.NoMulticast {
 		if t.mc, err = net.ListenMulticastUDP("udp4", ifi, t.group); err != nil {
@@ -326,6 +334,9 @@ func (t *UDPNet) Close() error {
 	}
 	if t.uc != nil {
 		t.uc.Close()
+	}
+	if t.bc != nil {
+		t.bc.Close()
 	}
 	if t.ln != nil {
 		t.ln.Close()

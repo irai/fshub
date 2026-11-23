@@ -31,6 +31,11 @@ type Options struct {
 	NoHardware bool
 	// Web is the HTTP listen address ("" = :8600; "-" = none).
 	Web string
+	// Display: "auto" (the framebuffer on a Pi with a screen and no
+	// desktop), "fb", or "none" (browser only).
+	Display string
+	FB      string // framebuffer device (default /dev/fb0)
+	Touch   string // evdev touch device ("" finds one, "-" none)
 	// Panels are added at start-up ("gtn625", "garmin.gns530", ...), on
 	// top of the panels saved from the last run.
 	Panels []string
@@ -108,7 +113,15 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	a.restorePanels()
 	go a.shareNavData(ctx)
-	for _, typ := range a.Opts.Panels {
+	panelsToAdd := a.Opts.Panels
+	if a.useFB() {
+		rest, err := a.startScreen(ctx)
+		if err != nil {
+			return err
+		}
+		panelsToAdd = rest
+	}
+	for _, typ := range panelsToAdd {
 		if a.hasType(typ) {
 			continue
 		}

@@ -1,0 +1,145 @@
+package bus
+
+import (
+	"time"
+
+	"github.com/irai/fshub/bus/codec"
+	"github.com/irai/fshub/bus/labels"
+)
+
+// When multicast does not work (some Wi-Fi access points, firewalls) or
+// the host is on Wi-Fi, instances fall back to unicast:
+//
+//   - An instance that has heard nobody for Timing.Fallback sends WHO to
+//     the IPv4 broadcast address. Every instance that hears it adds the
+//     asker as a unicast peer and answers with its heartbeat by unicast;
+//     the asker adds the instances that answer. Broadcasts then also go to
+//     those peers by unicast.
+//   - An instance on Wi-Fi, or in fallback, asks for relay in its
+//     heartbeat. The gateway re-sends every datagram it receives (signals,
+//     heartbeats, announces; not commands, which are already unicast) to
+//     those instances by unicast, which Wi-Fi delivers at full rate with
+//     retries. Receivers drop the duplicates by sequence number.
+
+// Optional transport features (UDPNet and MemNet have them).
+type (
+	broadcaster  interface{ SendBroadcast([]byte) error }
+	unicastPeers interface{ AddUnicastPeer(string) }
+)
+
+type fallback struct {
+	start   time.Time
+	lastWho time.Time
+	active  bool
+	gwPeer  string
+}
+
+func (in *Instance) addUnicastPeer(addr string) {
+	if u, ok := in.tr.(unicastPeers); ok && addr != "" {
+		u.AddUnicastPeer(addr)
+	}
+}
+
+// fallbackTickLocked runs the discovery fallback; it returns a WHO frame
+// to broadcast, or nil.
+func (in *Instance) fallbackTickLocked(now time.Time) []byte {
+	fb := &in.fb
+	if fb.start.IsZero() {
+		fb.start = now
+	}
+	var who []byte
+	if len(in.peers) == 0 && now.Sub(fb.start) >= in.t.Fallback && now.Sub(fb.lastWho) >= in.t.Fallback {
+		if _, ok := in.tr.(broadcaster); ok {
+			fb.lastWho = now
+			if !fb.active {
+				in.log.Info("bus: no other instance heard by multicast; trying broadcast discovery")
+			}
+			fb.active = true
+			udp, tcp := in.tr.Ports()
+			bl := codec.Begin(nil, codec.Header{Label: uint16(labels.Who), Src: codec.AddrInstance, Priority: 7, ProtoMinor: in.cfg.ProtoMinor})
+			w := codec.Writer{}
+			w.U64(in.id)
+			w.U16(udp)
+			w.U16(tcp)
+			bl.Add(1, w.B)
+			who = bl.Finish()
+		}
+	}
+	// relay: unicast our traffic to the gateway, which relays the rest to us
+	if in.el.wantRelayLocked() {
+		if gw := in.el.gatewayLocked(); gw != 0 && gw != in.id {
+			if p := in.peers[gw]; p != nil && p.uni != fb.gwPeer {
+				fb.gwPeer = p.uni
+				in.addUnicastPeer(p.uni)
+			}
+		}
+	}
+	return who
+}
+
+func (e *election) wantRelayLocked() bool {
+	return e.in.tr.Wireless() || e.in.fb.active
+}
+
+// relayTargetsLocked: as the gateway, the unicast addresses of instances
+// that asked for relay.
+func (e *election) relayTargetsLocked() []string {
+	if e.role != RoleGateway {
+		return nil
+	}
+	var out []string
+	for id, want := range e.relay {
+		if p := e.in.peers[id]; want && p != nil {
+			out = append(out, p.uni)
+		}
+	}
+	return out
+}
+
+func (e *election) handleWho(from string, f *codec.Frame) {
+	in := e.in
+	v, _ := f.Record(1)
+	r := codec.NewReader(v)
+	id, udp, tcp := r.U64(), r.U16(), r.U16()
+	if id == in.id || id == 0 {
+		return
+	}
+	uni, _ := in.tr.PeerAddr(from, udp, tcp)
+	in.addUnicastPeer(uni)
+	in.mu.Lock()
+	hb := in.heartbeatLocked()
+	in.mu.Unlock()
+	in.tr.Unicast(uni, hb.encode(uint16(in.el.epoch)))
+}
+
+// relay forwards a received datagram to the instances that asked for
+// relay (gateway only), except its sender. Commands and acks are not
+// relayed: they are already unicast to their target.
+func (in *Instance) relay(p Packet) {
+	in.mu.Lock()
+	targets := in.el.relayTargetsLocked()
+	in.mu.Unlock()
+	if len(targets) == 0 {
+		return
+	}
+	var out []byte
+	b := p.Data
+	for len(b) > 0 {
+		f, rest, err := codec.ParseFrame(b)
+		if err != nil {
+			break
+		}
+		if f.Flags&(codec.FlagCommand|codec.FlagAck) == 0 {
+			out = append(out, b[:len(b)-len(rest)]...)
+		}
+		b = rest
+	}
+	if len(out) == 0 {
+		return
+	}
+	for _, t := range targets {
+		if t != p.From {
+			in.tr.Unicast(t, out)
+		}
+	}
+}

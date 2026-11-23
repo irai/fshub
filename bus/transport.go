@@ -53,6 +53,7 @@ type Timing struct {
 	SimLostGrace time.Duration // election: sim disconnected this long → re-elect
 	SimRetry     time.Duration // election: retry connecting to the sim
 	AddrHold     time.Duration // a departed panel's address stays reserved
+	Fallback     time.Duration // no peer heard this long: broadcast discovery
 }
 
 // DefaultTiming is the production timing from the architecture doc.
@@ -72,6 +73,7 @@ func DefaultTiming() Timing {
 		SimLostGrace: 5 * time.Second,
 		SimRetry:     5 * time.Second,
 		AddrHold:     10 * time.Minute,
+		Fallback:     5 * time.Second,
 	}
 }
 
@@ -92,5 +94,6 @@ func FastTiming() Timing {
 		SimLostGrace: 150 * time.Millisecond,
 		SimRetry:     60 * time.Millisecond,
 		AddrHold:     500 * time.Millisecond,
+		Fallback:     150 * time.Millisecond,
 	}
 }
