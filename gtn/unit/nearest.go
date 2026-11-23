@@ -18,7 +18,7 @@ var nearestTiles = []tile{
 	{"VRP", iconUser, nil},
 	{"NDB", iconNDB, func(*Unit) page { return &nearestList{kind: navdb.NDB} }},
 	{"User WPT", iconUser, func(*Unit) page { return &nearestList{kind: navdb.User} }},
-	{"Airspace", iconAirspace, nil},
+	{"Airspace", iconAirspace, func(*Unit) page { return &nearestAirspace{} }},
 }
 
 type nearestMenu struct{ tilePage }

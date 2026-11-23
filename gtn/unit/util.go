@@ -296,11 +296,11 @@ func (p *timersPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		t.depTime = time.Time{}
 		u.updateTimers(now)
 	})
-	dep := "__:__"
+	dep, suffix := "__:__", ""
 	if !t.depTime.IsZero() {
-		dep = t.depTime.UTC().Format("15:04")
+		dep, suffix = u.clock(t.depTime)
 	}
-	readout(pr, "Departure Time", dep, "UTC")
+	readout(pr, "Departure Time", dep, suffix)
 }
 
 // fmtHMS formats a duration as hh:mm:ss.

@@ -45,8 +45,12 @@ go run ./cmd/gtn                       # demo flight from Bankstown, built-in de
 go run ./cmd/gtn -data D:\navdata      # OurAirports CSVs (+ optional earth_fix.dat)
 go run ./cmd/gtn -sim msfs             # follow MSFS (xplane, auto); procedures from the sim
 go run ./cmd/gtn -cifp D:\FAACIFP18    # US procedures from the FAA CIFP
-go run ./cmd/gtn -terrain D:\srtm      # SRTM .hgt tiles: ESA on Trip Planning
+go run ./cmd/gtn -terrain D:\srtm      # SRTM .hgt tiles: Terrain page, map overlay, ESA
+go run ./cmd/gtn -airspace au.txt      # OpenAir airspace: map, Nearest Airspace, alerts
 ```
+
+Stored flight plans are kept in `<user config dir>/fshub/gtn-flightplans.json`
+(`-plans` to change it). The XPDR window sets the simulator's transponder.
 
 Procedures (PROC) come from the simulator's navigation database under MSFS
 (`-simprocs`, on by default), or from an FAA CIFP file. If both are given,

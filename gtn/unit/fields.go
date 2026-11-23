@@ -88,7 +88,7 @@ func (f field) value(u *Unit) (string, string) {
 		if !act || sol.ETA.IsZero() {
 			return "__:__", ""
 		}
-		return sol.ETA.UTC().Format("15:04"), "UTC"
+		return u.clock(sol.ETA)
 	case fXTK:
 		if !act {
 			return "__._", "NM"

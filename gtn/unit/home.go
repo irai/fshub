@@ -20,7 +20,7 @@ type tile struct {
 var homeTiles = []tile{
 	{"Map", iconMap, func(*Unit) page { return &mapPage{} }},
 	{"Traffic", iconTraffic, nil},
-	{"Terrain", iconTerrain, nil},
+	{"Terrain", iconTerrain, func(*Unit) page { return &terrainPage{} }},
 	{"Weather", iconWeather, nil},
 	{"Default\nNAV", iconDNav, func(*Unit) page { return &dnavPage{} }},
 	{"Flight\nPlan", iconFPL, func(*Unit) page { return newFPLPage() }},
@@ -29,7 +29,7 @@ var homeTiles = []tile{
 	{"Waypoint\nInfo", iconWptInfo, func(u *Unit) page { return &wptMenu{} }},
 	{"Services", iconServices, nil},
 	{"Utilities", iconUtilities, func(*Unit) page { return &utilMenu{} }},
-	{"System", iconSystem, func(*Unit) page { return &systemPage{} }},
+	{"System", iconSystem, func(*Unit) page { return &sysMenu{} }},
 }
 
 // Tile grid, measured from the trainer: four columns, two rows visible.
@@ -160,25 +160,5 @@ func (p *msgPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	for i := len(u.msgs) - 1; i >= 0 && y < r.Max.Y-gfx.LineH(gfx.Body); i-- {
 		c.Text(r.Min.X+10, y, u.msgs[i], white, gfx.Body)
 		y += gfx.LineH(gfx.Body) + 6
-	}
-}
-
-// ---- System: simulator output ----
-
-type systemPage struct{}
-
-func (p *systemPage) title() string        { return "System" }
-func (p *systemPage) keys(*Unit) frameKeys { return frameKeys{} }
-
-func (p *systemPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
-	fillSlate(c, r)
-	drawTitle(c, r, iconSystem, "Simulator Output")
-	kr := image.Rect(r.Min.X+110, r.Min.Y+50, r.Max.X-110, r.Min.Y+110)
-	drawKeyFace(c, kr, false)
-	c.TextC(kr.Min.X+kr.Dx()/2, kr.Min.Y+6, "Steering", label, gfx.Label)
-	c.TextC(kr.Min.X+kr.Dx()/2, kr.Min.Y+26, u.linkMode.String(), cyan, gfx.Ident)
-	u.hit(kr, func() { u.linkMode = u.linkMode.Next(1) })
-	if u.linkStatus != "" {
-		c.TextC(r.Min.X+r.Dx()/2, kr.Max.Y+16, u.linkStatus, label, gfx.Body)
 	}
 }

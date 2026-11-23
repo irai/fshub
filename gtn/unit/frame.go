@@ -54,6 +54,8 @@ type colorT = color.Color
 
 func colorRGBA(r, g, b uint8) color.RGBA { return color.RGBA{r, g, b, 255} }
 
+func colorRGBAOf(c colorT) color.RGBA { return color.RGBAModel.Convert(c).(color.RGBA) }
+
 // widePage is a page that also covers the right column (the keypad).
 type widePage interface{ wide() bool }
 
@@ -122,7 +124,27 @@ func (u *Unit) drawRight(c *gfx.Canvas, fk frameKeys) {
 	for i, r := range barField {
 		u.drawBarField(c, r, u.barFields[i], i == 0)
 	}
-	// XPDR window: the simulator's transponder (display only in this version)
+	if fk.xpdr != nil {
+		k := fk.xpdr
+		drawKeyFace(c, xpdrRect, false)
+		col := white
+		if k.disabled {
+			col = dim
+		}
+		c.Text(xpdrRect.Min.X+6, xpdrRect.Min.Y+3, "XPDR", col, gfx.Label)
+		c.TextC(xpdrRect.Min.X+xpdrRect.Dx()/2, xpdrRect.Min.Y+20, k.label, col, gfx.Ident)
+		if !k.disabled {
+			u.hit(xpdrRect, k.fn)
+		}
+	} else {
+		u.drawXPDR(c)
+	}
+	u.drawRightKeys(c, fk)
+}
+
+// drawXPDR is the XPDR window: the simulator's transponder code and mode.
+// Touching it opens the XPDR page.
+func (u *Unit) drawXPDR(c *gfx.Canvas) {
 	c.FillRound(xpdrRect, 5, black)
 	c.RoundRect(xpdrRect, 5, 1, keyRim)
 	c.Text(xpdrRect.Min.X+6, xpdrRect.Min.Y+4, "XPDR", label, gfx.Label)
@@ -137,7 +159,10 @@ func (u *Unit) drawRight(c *gfx.Canvas, fk frameKeys) {
 		col = label
 	}
 	c.TextC(xpdrRect.Min.X+xpdrRect.Dx()/2, xpdrRect.Min.Y+19, code, col, gfx.Value)
+	u.hit(xpdrRect, func() { u.push(&xpdrPage{}) })
+}
 
+func (u *Unit) drawRightKeys(c *gfx.Canvas, fk frameKeys) {
 	switch len(fk.right) {
 	case 1:
 		u.drawKey(c, rightKeys, fk.right[0])
@@ -177,6 +202,18 @@ func (u *Unit) drawBar(c *gfx.Canvas, fk frameKeys) {
 		cell(1, mode, green)
 	}
 	cell(3, "GPS", magenta) // CDI source: the 625 navigates by GPS only
+	// terrain alert annunciation (first cell)
+	if a := u.terr.alert; a != terrNone {
+		bg := colorT(yellow)
+		if a == terrWarning {
+			bg = colorRGBA(220, 0, 0)
+		}
+		cr := image.Rect(barCells[0]+2, barRect.Min.Y+2, barCells[1]-2, barRect.Max.Y-1)
+		c.Fill(cr, bg)
+		c.TextC((barCells[0]+barCells[1])/2, barRect.Min.Y+3, "TERRAIN", black, gfx.Body)
+	} else if u.terr.inhibit && u.terrain != nil {
+		cell(0, "TER INH", yellow)
+	}
 	if u.sol.OBSAnnun != "" {
 		cell(4, u.sol.OBSAnnun, cyan)
 	}
@@ -196,9 +233,10 @@ func (u *Unit) drawKey(c *gfx.Canvas, r image.Rectangle, k *softKey) {
 		col = dim
 	}
 	if k.icon != iconNone {
-		ih := r.Dy() - gfx.LineH(gfx.Body) - 8
+		th := gfx.LineH(gfx.Body) * len(splitLines(k.label))
+		ih := r.Dy() - th - 8
 		drawIcon(c, k.icon, image.Rect(r.Min.X+4, r.Min.Y+4, r.Max.X-4, r.Min.Y+4+ih), k.disabled)
-		c.TextC(r.Min.X+r.Dx()/2, r.Max.Y-gfx.LineH(gfx.Body)-3, k.label, col, gfx.Body)
+		drawCaption(c, image.Rect(r.Min.X, r.Max.Y-th-3, r.Max.X, r.Max.Y-3), k.label, col, gfx.Body)
 	} else {
 		drawCaption(c, r, k.label, col, gfx.Body)
 	}

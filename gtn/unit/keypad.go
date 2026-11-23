@@ -284,8 +284,7 @@ func (p *keypadPage) drawKeys(u *Unit, c *gfx.Canvas, m *navdb.Waypoint) {
 	key(kpABC, "ABC", gfx.Ident, !p.digits, func() { p.digits = false })
 	key(kp123, "123", gfx.Ident, p.digits, func() { p.digits = true })
 
-	rows := []string{"QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"}
-	x0 := []int{68, 86, 140}
+	rows, x0 := keyRows(u.setup.abcKeys)
 	if p.digits {
 		rows = []string{"123", "456", "789"}
 		x0 = []int{227, 227, 227}
@@ -307,6 +306,15 @@ func (p *keypadPage) drawKeys(u *Unit, c *gfx.Canvas, m *navdb.Waypoint) {
 		noEnter = strings.TrimSpace(string(p.text)) == ""
 	}
 	key(image.Rect(513, 180, 597, 180+kpKeyH), "Enter", gfx.Ident, noEnter, func() { p.accept(u) })
+}
+
+// keyRows are the letter rows and their left edges: QWERTY (trainer
+// default) or ABC (System - Setup Keyboard).
+func keyRows(abc bool) ([]string, []int) {
+	if abc {
+		return []string{"ABCDEFGHIJ", "KLMNOPQRS", "TUVWXYZ"}, []int{68, 86, 140}
+	}
+	return []string{"QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"}, []int{68, 86, 140}
 }
 
 // truncate shortens s to fit w pixels.

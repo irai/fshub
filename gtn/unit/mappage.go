@@ -146,6 +146,12 @@ func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		return
 	}
 	v := p.view(u, r)
+	if u.terr.onMap && u.terrainAvailable() {
+		u.shadeTerrain(c, v, r, 4, nil)
+	}
+	if u.mapAirspace {
+		u.drawAirspace(c, v, mapRanges[u.mapRange])
+	}
 	u.drawMap(c, v, mapRanges[u.mapRange])
 	acft := v.project(u.state.Pos)
 	if !p.panned {
@@ -205,21 +211,23 @@ func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 }
 
 func (p *mapPage) drawMenu(u *Unit, c *gfx.Canvas, r image.Rectangle) {
-	mr := image.Rect(r.Min.X+90, r.Min.Y+30, r.Max.X-90, r.Max.Y-30)
+	mr := image.Rect(r.Min.X+40, r.Min.Y+20, r.Max.X-40, r.Max.Y-10)
 	c.FillRound(mr, 6, slateDk)
 	c.RoundRect(mr, 6, 1, keyRim)
 	u.block(mr)
 	c.TextC(mr.Min.X+mr.Dx()/2, mr.Min.Y+5, "Map Menu", white, gfx.Body)
 	_, orient := u.mapRotation()
-	k1 := image.Rect(mr.Min.X+10, mr.Min.Y+30, mr.Max.X-10, mr.Min.Y+30+60)
-	drawKeyFace(c, k1, false)
-	c.TextC(k1.Min.X+k1.Dx()/2, k1.Min.Y+8, "Orientation", white, gfx.Body)
-	c.TextC(k1.Min.X+k1.Dx()/2, k1.Min.Y+30, map[bool]string{true: "North Up", false: "Track Up"}[orient == "NORTH UP"], cyan, gfx.Body)
-	u.hit(k1, func() { u.mapOrient = 1 - u.mapOrient })
-	k2 := image.Rect(mr.Min.X+10, k1.Max.Y+8, mr.Max.X-10, mr.Max.Y-10)
-	drawKeyFace(c, k2, false)
-	drawCaption(c, k2, "Restore User Fields", white, gfx.Body)
-	u.hit(k2, func() { u.mapFields = defaultMapFields; p.menu = false })
+	w := (mr.Dx() - 30) / 2
+	k := func(col, row int) image.Rectangle {
+		x, y := mr.Min.X+10+col*(w+10), mr.Min.Y+30+row*(64+10)
+		return image.Rect(x, y, x+w, y+64)
+	}
+	u.valueKey(c, k(0, 0), "Orientation", map[bool]string{true: "North Up", false: "Track Up"}[orient == "NORTH UP"], "", true,
+		func() { u.mapOrient = 1 - u.mapOrient })
+	u.drawKey(c, k(1, 0), &softKey{label: "Restore\nUser Fields", fn: func() { u.mapFields = defaultMapFields; p.menu = false }})
+	// overlays (CRG "Map": Terrain ... Traffic)
+	u.toggleKey(c, k(0, 1), "Terrain", u.terr.onMap, u.terrain != nil, func() { u.terr.onMap = !u.terr.onMap })
+	u.toggleKey(c, k(1, 1), "Airspace", u.mapAirspace, u.airspace != nil, func() { u.mapAirspace = !u.mapAirspace })
 }
 
 // drawMap draws waypoints, the flight plan / direct-to course and labels.
@@ -240,21 +248,7 @@ func (u *Unit) drawMap(c *gfx.Canvas, v mapView, ring float64) {
 		}
 	}
 	// flight plan legs: the active leg magenta, others white
-	if fp := u.Nav.Plan(); fp != nil && len(fp.Waypoints) > 1 {
-		active := u.Nav.ActiveIndex()
-		for i := 1; i < len(fp.Waypoints); i++ {
-			col := white
-			if i == active && u.Nav.DirectTarget() == nil {
-				col = magenta
-			}
-			a, b := v.project(fp.Waypoints[i-1].Pos), v.project(fp.Waypoints[i].Pos)
-			c.ThickLine(a.X, a.Y, b.X, b.Y, 3, col)
-		}
-	}
-	if d := u.Nav.DirectTarget(); d != nil {
-		a, b := v.project(u.Nav.DirectOrigin()), v.project(d.Pos)
-		c.ThickLine(a.X, a.Y, b.X, b.Y, 3, magenta)
-	}
+	u.drawRoute(c, v)
 }
 
 // drawWaypointSymbol draws the map symbol for w at pt.

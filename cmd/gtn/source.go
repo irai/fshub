@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"strconv"
 	"sync"
 	"time"
 
@@ -109,6 +110,28 @@ var simProcs = true
 
 func newSim(h fs.FlightSimulatorInterface, u *unit.Unit, db *navdb.DB) *simSource {
 	s := &simSource{h: h, u: u, db: db, coupler: link.New(h)}
+	// the XPDR page sets the simulator's transponder; the window then shows
+	// what the simulator reports
+	u.SetXPDRControl(unit.XPDRControl{
+		Code: func(code string) {
+			if v, err := strconv.Atoi(code); err == nil {
+				if err := h.FSSet(fs.Transponder, 1, float32(v)); err != nil {
+					slog.Error("gtn: transponder code", "error", err)
+				}
+			}
+		},
+		Mode: func(mode string) {
+			st := map[string]string{"STBY": fs.TransponderStateStby, "ON": fs.TransponderStateOn, "ALT": fs.TransponderStateAlt}[mode]
+			if err := h.FSSetString(fs.TransponderState, 1, st); err != nil {
+				slog.Error("gtn: transponder mode", "error", err)
+			}
+		},
+		Ident: func() {
+			if err := h.FSSet(fs.TransponderIdent, 1, 1); err != nil {
+				slog.Error("gtn: transponder ident", "error", err)
+			}
+		},
+	})
 	if f, ok := h.(*msfs.FS2020); ok && simProcs {
 		// procedures from the simulator's own (AIRAC) database, fetched per
 		// airport; a CIFP file, if loaded, covers airports the sim lacks

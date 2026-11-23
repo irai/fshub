@@ -314,31 +314,36 @@ func (p *fplPage) drawOptions(u *Unit, c *gfx.Canvas, r image.Rectangle, w *navd
 }
 
 func (p *fplPage) drawMenu(u *Unit, c *gfx.Canvas, r image.Rectangle) {
-	wr := image.Rect(r.Min.X+60, r.Min.Y+40, r.Max.X-60, r.Min.Y+150)
+	wr := fplMenuRect
 	c.FillRound(wr, 8, slateDk)
 	c.RoundRect(wr, 8, 1, keyRim)
 	u.block(wr)
 	c.TextC(wr.Min.X+wr.Dx()/2, wr.Min.Y+5, "Flight Plan Menu", white, gfx.Body)
-	has := u.Nav.Plan() != nil
+	fp := u.Nav.Plan()
+	has := fp != nil && len(fp.Waypoints) > 0
 	keys := []struct {
 		s  string
+		on bool
 		fn func()
 	}{
-		{"Invert", func() { u.Nav.InvertPlan(); u.sol = u.Nav.Update(u.state) }},
-		{"Delete", func() { u.Nav.DeletePlan(); u.sol = u.Nav.Update(u.state); p.top = 0 }},
+		// CRG "Flight Plan Menu": store the plan, view stored plans
+		{"Store", has, func() { u.storePlan(fp) }},
+		{"Catalog", true, func() { u.push(&catalogPage{sel: -1}) }},
+		{"Invert", has, func() { u.Nav.InvertPlan(); u.sol = u.Nav.Update(u.state) }},
+		{"Delete", has, func() { u.Nav.DeletePlan(); u.sol = u.Nav.Update(u.state); p.top = 0 }},
 	}
-	bw := (wr.Dx() - 30) / 2
 	for k, kk := range keys {
-		kr := image.Rect(wr.Min.X+10+k*(bw+10), wr.Min.Y+32, wr.Min.X+10+k*(bw+10)+bw, wr.Max.Y-10)
-		drawKeyFace(c, kr, false)
-		col := white
-		if !has {
-			col = dim
-		}
-		drawCaption(c, kr, kk.s, col, gfx.Body)
-		if has {
-			fn := kk.fn
-			u.hit(kr, func() { p.menu = false; fn() })
-		}
+		fn := kk.fn
+		u.drawKey(c, fplMenuKey(k), &softKey{label: kk.s, disabled: !kk.on, fn: func() { p.menu = false; fn() }})
 	}
+}
+
+var fplMenuRect = image.Rect(66+60, 30, 481-60, 230)
+
+// fplMenuKey is key k of the Flight Plan menu, two a row.
+func fplMenuKey(k int) image.Rectangle {
+	wr := fplMenuRect
+	bw := (wr.Dx() - 30) / 2
+	x, y := wr.Min.X+10+(k%2)*(bw+10), wr.Min.Y+32+(k/2)*(78+8)
+	return image.Rect(x, y, x+bw, y+78)
 }

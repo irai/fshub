@@ -229,17 +229,19 @@ func (p *tripPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		c.TextC(tpRight1.Min.X+tpRight1.Dx()/2, tpRight1.Min.Y+20, "PURPOSES", label, gfx.Label)
 		c.TextC(tpRight1.Min.X+tpRight1.Dx()/2, tpRight1.Min.Y+36, "ONLY", label, gfx.Label)
 		dep := u.tripDepart()
-		u.valueKey(c, tpRow3[0], "Depart Time", dep.Format("15:04"), "UTC", true, func() {
-			u.push(newNumPage("Depart Time", "UTC", "##:##", 0, dep.Format("1504"), func(d string, _ bool) {
+		ld := u.localTime(dep) // entered and shown in the Date/Time setup's zone
+		depS, zone := u.clock(dep)
+		u.valueKey(c, tpRow3[0], "Depart Time", depS, zone, true, func() {
+			u.push(newNumPage("Depart Time", u.zone(), "##:##", 0, ld.Format("1504"), func(d string, _ bool) {
 				h, m := atoi(d[:2]), atoi(d[2:])
 				if h < 24 && m < 60 {
-					t.depart = time.Date(dep.Year(), dep.Month(), dep.Day(), h, m, 0, 0, time.UTC)
+					t.depart = u.fromLocalDate(ld.Year(), int(ld.Month()), ld.Day(), h, m)
 				}
 			}))
 		})
-		u.valueKey(c, tpRow3[1], "Depart Date", fmtDate(dep), "", true, func() {
-			u.push(&datePage{heading: "Departure Date", y: dep.Year(), m: int(dep.Month()), d: dep.Day(), enter: func(y, m, d int) {
-				t.depart = time.Date(y, time.Month(m), d, dep.Hour(), dep.Minute(), 0, 0, time.UTC)
+		u.valueKey(c, tpRow3[1], "Depart Date", fmtDate(ld), "", true, func() {
+			u.push(&datePage{heading: "Departure Date", y: ld.Year(), m: int(ld.Month()), d: ld.Day(), enter: func(y, m, d int) {
+				t.depart = u.fromLocalDate(y, m, d, ld.Hour(), ld.Minute())
 			}})
 		})
 		gsKey(tpRow3[2])
@@ -319,18 +321,20 @@ func (p *tripPage) drawStats(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		stat(cx-95, r.Min.Y+70, "DIS", fmtNM(dis), "NM")
 		stat(cx, r.Min.Y+70, "DTK", dtk, "°")
 		stat(cx+95, r.Min.Y+70, "ESA", esa, "FT")
-		eteS, eta := "__:__:__", "__:__"
+		eteS, eta, zone := "__:__:__", "__:__", u.zone()
 		if gs > 0 {
 			eteS = fmtHMS(ete)
-			eta = u.tripDepart().Add(ete).Format("15:04")
+			eta, zone = u.clock(u.tripDepart().Add(ete))
 		}
 		stat(cx-60, r.Min.Y+118, "ETE", eteS, "")
-		stat(cx+60, r.Min.Y+118, "ETA", eta, "UTC")
+		stat(cx+60, r.Min.Y+118, "ETA", eta, zone)
 		dest := pts[len(pts)-1]
 		c.TextC(cx, r.Min.Y+168, "Sunrise / Sunset at "+names[len(names)-1], label, gfx.Body)
 		sun := "__:__ / __:__"
 		if rise, set, ok := sunTimes(u.tripDepart(), dest.Lat, dest.Lon); ok {
-			sun = rise.Format("15:04") + " / " + set.Format("15:04") + " UTC"
+			r1, z := u.clock(rise)
+			s1, _ := u.clock(set)
+			sun = r1 + " / " + s1 + " " + z
 		}
 		c.TextC(cx, r.Min.Y+188, sun, white, gfx.Ident)
 		return

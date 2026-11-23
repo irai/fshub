@@ -45,6 +45,7 @@ const (
 	CDI0_3
 	CDI1_0
 	CDI5_0
+	CDI2_0 // GTN: the choices are Auto, 2.0, 1.0 and 0.3 NM
 )
 
 func (c CDIScale) nm() float64 {
@@ -55,12 +56,14 @@ func (c CDIScale) nm() float64 {
 		return 1.0
 	case CDI5_0:
 		return 5.0
+	case CDI2_0:
+		return 2.0
 	}
 	return math.Inf(1)
 }
 
 func (c CDIScale) String() string {
-	return [...]string{"Auto", "0.30nm", "1.00nm", "5.00nm"}[c]
+	return [...]string{"Auto", "0.30nm", "1.00nm", "5.00nm", "2.00nm"}[c]
 }
 
 // FlightPlan is an ordered list of waypoints. Waypoints loaded from a

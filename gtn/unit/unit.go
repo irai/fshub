@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/link"
@@ -100,6 +101,7 @@ type frameKeys struct {
 	noBack bool       // Home: the bottom slot is empty
 	right  []*softKey // lower right corner: one wide key or two keys
 	hint   string     // knob function, lower right of the screen
+	xpdr   *softKey   // replaces the XPDR window (the XPDR page's IDENT)
 }
 
 // hit is a touch target registered while drawing.
@@ -150,6 +152,19 @@ type Unit struct {
 	trip    tripInputs
 	dalt    daltInputs
 	terrain *terrain.DB // SRTM tiles for ESA, or nil
+
+	setup setupSettings // System - Setup
+
+	xpdrCtl XPDRControl // sends XPDR changes to the simulator
+
+	terr        terrainSettings
+	airspace    *airspace.Set // user-supplied OpenAir data, or nil
+	mapAirspace bool          // airspace on the Map page
+	airAlerts   []airspace.Alert
+	airNotified map[*airspace.Airspace]airspace.Status
+
+	catalog     []*nav.FlightPlan // stored flight plans
+	catalogPath string            // where they are saved ("" not saved)
 }
 
 // SetTerrain gives the unit terrain data (ESA on Trip Planning).
@@ -173,6 +188,8 @@ func New(db *navdb.DB) *Unit {
 		wptSel:     map[navdb.Kind]*navdb.Waypoint{},
 		now:        time.Now,
 		trip:       tripInputs{ppos: true},
+		setup:      defaultSetup(),
+		terr:       defaultTerrain(),
 	}
 	u.updateTimers(u.now()) // power on
 	u.home = &homePage{}
@@ -188,9 +205,15 @@ func (u *Unit) Update(s nav.State) {
 	if s.Valid && (time.Since(u.nearestAt) > time.Second || geo.Distance(s.Pos, u.nearestPos) > 0.5) {
 		u.nearestAt, u.nearestPos = time.Now(), s.Pos
 		for _, k := range []navdb.Kind{navdb.Airport, navdb.VOR, navdb.NDB, navdb.Intersection, navdb.User} {
-			u.nearest[k] = u.DB.Nearest(s.Pos, k, 25, 200, nil)
+			var filter func(*navdb.Waypoint) bool
+			if k == navdb.Airport {
+				filter = u.nearestFilter // System - Setup Nearest Airport
+			}
+			u.nearest[k] = u.DB.Nearest(s.Pos, k, 25, 200, filter)
 		}
+		u.updateAirspace()
 	}
+	u.updateTerrainAlert()
 	now := u.now()
 	u.updateTimers(now)
 	u.updateSched(now)

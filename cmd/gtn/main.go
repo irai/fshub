@@ -14,9 +14,11 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
+	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/terrain"
 	"github.com/irai/fshub/gtn/unit"
@@ -27,6 +29,8 @@ func main() {
 	simName := flag.String("sim", "demo", "position source: demo, msfs, xplane or auto")
 	addr := flag.String("addr", "localhost:8625", "HTTP listen address")
 	terrainDir := flag.String("terrain", "", "folder with SRTM .hgt terrain tiles (N34E150.hgt ...) for ESA on Trip Planning")
+	plansPath := flag.String("plans", "", "file for stored flight plans (default: <user config dir>/fshub/gtn-flightplans.json)")
+	airspacePath := flag.String("airspace", "", "OpenAir airspace file (user-supplied); empty shows no airspace")
 	cifpPath := flag.String("cifp", "", "FAA CIFP file (FAACIFP18, ARINC 424) for approaches, SIDs and STARs; US only")
 	flag.BoolVar(&simProcs, "simprocs", true, "with -sim msfs: approaches, SIDs and STARs from the simulator's navigation database (worldwide, current AIRAC); -cifp then only fills gaps")
 	flag.Parse()
@@ -53,6 +57,32 @@ func main() {
 		}
 		u.SetTerrain(tdb)
 		slog.Info("gtn: terrain tiles found", "tiles", tdb.Tiles())
+	}
+	if *plansPath == "" {
+		if dir, err := os.UserConfigDir(); err == nil {
+			*plansPath = filepath.Join(dir, "fshub", "gtn-flightplans.json")
+		}
+	}
+	if *plansPath != "" {
+		if err := u.LoadCatalog(*plansPath); err != nil {
+			slog.Error("gtn: loading stored flight plans", "path", *plansPath, "error", err)
+		}
+	}
+	if *airspacePath != "" {
+		as, err := airspace.LoadFile(*airspacePath)
+		if err != nil {
+			slog.Error("gtn: loading airspace", "path", *airspacePath, "error", err)
+			os.Exit(1)
+		}
+		for i, w := range as.Warnings {
+			if i == 20 {
+				slog.Warn("gtn: airspace: more warnings not shown", "total", len(as.Warnings))
+				break
+			}
+			slog.Warn("gtn: airspace", "warning", w)
+		}
+		u.SetAirspace(as)
+		slog.Info("gtn: airspace loaded", "airspaces", as.Len())
 	}
 	if *cifpPath != "" {
 		start := time.Now()
