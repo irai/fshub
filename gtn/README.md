@@ -35,7 +35,7 @@ Never used:
 
 | Package | Role |
 |---|---|
-| `gtn/unit` | The device: HOME and Direct-To keys, dual concentric knob, touch targets and page stack (`unit.go`), the screen frame of left keys, right data column and annunciator bar (`frame.go`), and the Home, Map, Default Navigation, Direct-To, keypad, Flight Plan, Procedures (`proc.go`), Nearest and Waypoint Info pages. The screen is 600 x 266. |
+| `gtn/unit` | The device: HOME and Direct-To keys, dual concentric knob, touch targets and page stack (`unit.go`), the screen frame of left keys, right data column and annunciator bar (`frame.go`), and the Home, Map, Default Navigation, Direct-To, keypad, Flight Plan, Procedures (`proc.go`), Nearest and Waypoint Info (`wptinfo.go`) pages. The screen is 600 x 266. |
 | `cmd/gtn` | Runs a unit in a browser (SVG bezel and live screen), fed by a demo flight, MSFS or X-Plane. |
 
 ## Run it

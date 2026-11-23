@@ -139,6 +139,8 @@ type Unit struct {
 	linkMode   link.Mode // simulator output mode
 	linkStatus string    // simulator output Auto result
 	pending    []func()  // calls made after the lock is released
+
+	wptSel map[navdb.Kind]*navdb.Waypoint // last waypoint viewed per Waypoint Info type
 }
 
 // New creates a unit using db for its waypoint data, showing the Home page.
@@ -152,6 +154,7 @@ func New(db *navdb.DB) *Unit {
 		dnavFields: defaultDNavFields,
 		barFields:  defaultBarFields,
 		linkMode:   link.Auto,
+		wptSel:     map[navdb.Kind]*navdb.Waypoint{},
 	}
 	u.home = &homePage{}
 	u.stack = []page{u.home}
@@ -248,9 +251,17 @@ func (u *Unit) Press(k Key) {
 	case KeyHome:
 		u.stack = []page{u.home}
 	case KeyDirect:
-		if d, ok := u.top().(*directPage); ok {
-			_ = d // pressing Direct-To again leaves the page as it is
-		} else {
+		switch t := u.top().(type) {
+		case *directPage:
+			// pressing Direct-To again leaves the page as it is
+		case interface{ directTarget() *navdb.Waypoint }:
+			// a waypoint page offers its waypoint
+			d := newDirectPage(u)
+			if w := t.directTarget(); w != nil {
+				d.wpt = w
+			}
+			u.push(d)
+		default:
 			u.push(newDirectPage(u))
 		}
 	case KeyPush:
@@ -325,6 +336,9 @@ func (u *Unit) layout() {
 func (u *Unit) hit(r image.Rectangle, fn func()) {
 	u.hits = append(u.hits, hit{r: r, fn: fn})
 }
+
+// block makes r absorb touches, so keys under a pop-up window do not act.
+func (u *Unit) block(r image.Rectangle) { u.hit(r, func() {}) }
 
 func clamp(v, lo, hi int) int {
 	if v < lo {

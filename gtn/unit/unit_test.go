@@ -192,7 +192,7 @@ func TestNearestAirports(t *testing.T) {
 	}
 	shot(t, u, "31-nearest-apt")
 	u.Touch(nrstRow.Min.X+40, nrstRow.Min.Y+30)
-	if u.Page() != "Waypoint Info" {
+	if u.Page() != "Waypoint Info YSBK" {
 		t.Fatalf("touching an airport shows %q", u.Page())
 	}
 	shot(t, u, "32-wptinfo")

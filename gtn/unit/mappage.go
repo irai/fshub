@@ -146,7 +146,7 @@ func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		return
 	}
 	v := p.view(u, r)
-	u.drawMap(c, v)
+	u.drawMap(c, v, mapRanges[u.mapRange])
 	acft := v.project(u.state.Pos)
 	if !p.panned {
 		acft = v.centre
@@ -208,6 +208,7 @@ func (p *mapPage) drawMenu(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	mr := image.Rect(r.Min.X+90, r.Min.Y+30, r.Max.X-90, r.Max.Y-30)
 	c.FillRound(mr, 6, slateDk)
 	c.RoundRect(mr, 6, 1, keyRim)
+	u.block(mr)
 	c.TextC(mr.Min.X+mr.Dx()/2, mr.Min.Y+5, "Map Menu", white, gfx.Body)
 	_, orient := u.mapRotation()
 	k1 := image.Rect(mr.Min.X+10, mr.Min.Y+30, mr.Max.X-10, mr.Min.Y+30+60)
@@ -222,10 +223,11 @@ func (p *mapPage) drawMenu(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 }
 
 // drawMap draws waypoints, the flight plan / direct-to course and labels.
-func (u *Unit) drawMap(c *gfx.Canvas, v mapView) {
+// ring is the map range, which decides the waypoint types shown.
+func (u *Unit) drawMap(c *gfx.Canvas, v mapView, ring float64) {
 	rangeNM := float64(v.r.Dx()) / v.pxPerNM
 	for _, k := range []navdb.Kind{navdb.Airport, navdb.VOR, navdb.NDB, navdb.Intersection, navdb.User} {
-		if mapRanges[u.mapRange] > mapKindRange[k] {
+		if ring > mapKindRange[k] {
 			continue
 		}
 		for _, n := range u.DB.Nearest(v.pos, k, 400, rangeNM, nil) {

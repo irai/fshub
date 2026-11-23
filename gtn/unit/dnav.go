@@ -97,6 +97,7 @@ func (p *dnavPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		mr := image.Rect(r.Min.X+90, r.Min.Y+50, r.Max.X-90, r.Min.Y+130)
 		c.FillRound(mr, 6, slateDk)
 		c.RoundRect(mr, 6, 1, keyRim)
+		u.block(mr)
 		kr := image.Rect(mr.Min.X+10, mr.Min.Y+10, mr.Max.X-10, mr.Max.Y-10)
 		drawKeyFace(c, kr, false)
 		drawCaption(c, kr, "Restore Defaults", white, gfx.Body)

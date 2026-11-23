@@ -264,6 +264,7 @@ func (p *fplPage) drawOptions(u *Unit, c *gfx.Canvas, r image.Rectangle, w *navd
 	wr := image.Rect(r.Min.X+40, r.Min.Y+24, r.Max.X-40, r.Max.Y-8)
 	c.FillRound(wr, 8, slateDk)
 	c.RoundRect(wr, 8, 1, keyRim)
+	u.block(wr)
 	c.TextC(wr.Min.X+wr.Dx()/2, wr.Min.Y+5, w.Ident+" Options", white, gfx.Body)
 	type opt struct {
 		s        string
@@ -316,6 +317,7 @@ func (p *fplPage) drawMenu(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	wr := image.Rect(r.Min.X+60, r.Min.Y+40, r.Max.X-60, r.Min.Y+150)
 	c.FillRound(wr, 8, slateDk)
 	c.RoundRect(wr, 8, 1, keyRim)
+	u.block(wr)
 	c.TextC(wr.Min.X+wr.Dx()/2, wr.Min.Y+5, "Flight Plan Menu", white, gfx.Body)
 	has := u.Nav.Plan() != nil
 	keys := []struct {

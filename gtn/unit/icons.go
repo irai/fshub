@@ -44,6 +44,9 @@ const (
 	iconUser
 	iconAirspace
 	iconHome
+	iconRunway
+	iconFreq
+	iconNotam
 )
 
 var (
@@ -199,6 +202,20 @@ func drawIcon(c *gfx.Canvas, ic icon, r image.Rectangle, disabled bool) {
 		c.Disc(ix, iy, rad(0.12), pick(magenta))
 	case iconUser:
 		c.Fill(image.Rect(int(cx-0.5*s), int(cy-0.5*s), int(cx+0.5*s), int(cy+0.5*s)), pick(icOrange))
+	case iconRunway:
+		poly(icGrey, [2]float64{-0.9, 0.35}, [2]float64{0.75, -0.6}, [2]float64{0.9, -0.35}, [2]float64{-0.75, 0.6})
+		poly(icGrey, [2]float64{-0.2, -0.75}, [2]float64{0.05, -0.8}, [2]float64{0.25, 0.75}, [2]float64{0, 0.8})
+	case iconFreq:
+		// radio waves: quarter rings from the lower left
+		q := c.Sub(image.Rect(int(cx-0.5*s), r.Min.Y, r.Max.X, int(cy+0.5*s)))
+		for i := 1; i <= 3; i++ {
+			q.Ring(int(cx-0.5*s), int(cy+0.5*s), rad(0.4*float64(i)), 2, pick(icCyan))
+		}
+		c.Disc(int(cx-0.5*s), int(cy+0.5*s), rad(0.15), pick(icGrey))
+	case iconNotam:
+		poly(icBlue, [2]float64{0, -0.85}, [2]float64{0.75, 0.65}, [2]float64{-0.75, 0.65})
+		line(yellow, 3, 0, -0.35, 0, 0.2)
+		c.Disc(ix, int(cy+0.42*s), 2, pick(yellow))
 	case iconAirspace:
 		c.RoundRect(image.Rect(int(cx-0.7*s), int(cy-0.7*s), int(cx+0.7*s), int(cy-0.3*s)), rad(0.2), 2, pick(icCyan))
 		line(icCyan, 2, -0.7, -0.5, -0.45, 0.7)

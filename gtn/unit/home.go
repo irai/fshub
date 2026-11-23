@@ -26,7 +26,7 @@ var homeTiles = []tile{
 	{"Flight\nPlan", iconFPL, func(*Unit) page { return newFPLPage() }},
 	{"PROC", iconProc, func(*Unit) page { return &procMainPage{} }},
 	{"Nearest", iconNearest, func(*Unit) page { return &nearestMenu{} }},
-	{"Waypoint\nInfo", iconWptInfo, func(u *Unit) page { return newWptInfo(u, nil) }},
+	{"Waypoint\nInfo", iconWptInfo, func(u *Unit) page { return &wptMenu{} }},
 	{"Services", iconServices, nil},
 	{"Utilities", iconUtilities, nil},
 	{"System", iconSystem, func(*Unit) page { return &systemPage{} }},

@@ -3,9 +3,7 @@ package unit
 import (
 	"fmt"
 	"image"
-	"strings"
 
-	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/navdb"
 )
@@ -156,113 +154,4 @@ func extraFor(w *navdb.Waypoint) (string, string, string) {
 		}
 	}
 	return "", "", ""
-}
-
-// ---- Waypoint Info ----
-
-// wptInfoPage shows a waypoint: identifier (touch to change), name,
-// location, position, elevation, runways and frequencies, with a key to go
-// Direct-To it.
-type wptInfoPage struct {
-	w *navdb.Waypoint
-}
-
-func newWptInfo(u *Unit, w *navdb.Waypoint) *wptInfoPage {
-	if w == nil {
-		if d := u.Nav.DirectTarget(); d != nil {
-			w = d
-		} else if u.sol.ToWaypoint != nil {
-			w = u.sol.ToWaypoint
-		} else if n := u.nearest[navdb.Airport]; len(n) > 0 {
-			w = n[0].W
-		}
-	}
-	return &wptInfoPage{w: w}
-}
-
-func (p *wptInfoPage) title() string { return "Waypoint Info" }
-
-func (p *wptInfoPage) keys(u *Unit) frameKeys {
-	return frameKeys{right: []*softKey{{label: "Direct To", icon: iconDirect, disabled: p.w == nil, fn: func() {
-		d := newDirectPage(u)
-		d.wpt = p.w
-		u.push(d)
-	}}}}
-}
-
-func (p *wptInfoPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
-	c.Fill(r, black)
-	kr := image.Rect(r.Min.X+8, r.Min.Y+6, r.Min.X+200, r.Min.Y+70)
-	drawKeyFace(c, kr, false)
-	u.hit(kr, func() { u.push(newKeypad(p.w, func(w *navdb.Waypoint) { p.w = w })) })
-	w := p.w
-	if w == nil {
-		drawCaption(c, kr, "Select Waypoint", white, gfx.Ident)
-		return
-	}
-	c.Text(kr.Min.X+8, kr.Min.Y+5, w.Ident, cyan, gfx.Ident)
-	c.Text(kr.Min.X+8, kr.Min.Y+36, truncate(w.Name, gfx.Body, kr.Dx()-40), white, gfx.Body)
-	drawIcon(c, kindIcon(w.Kind), image.Rect(kr.Max.X-26, kr.Min.Y+8, kr.Max.X-8, kr.Min.Y+26), false)
-
-	x := kr.Max.X + 12
-	y := r.Min.Y + 8
-	line := func(lbl, val string) {
-		c.Text(x, y, lbl, label, gfx.Label)
-		c.Text(x+70, y-2, val, white, gfx.Body)
-		y += gfx.LineH(gfx.Body) + 4
-	}
-	loc := strings.Trim(strings.Join([]string{w.City, w.Region}, ", "), ", ")
-	if loc != "" {
-		line("CITY", truncate(loc, gfx.Body, r.Max.X-x-80))
-	}
-	line("LAT", fmtLat(w.Pos.Lat))
-	line("LON", fmtLon(w.Pos.Lon))
-	if w.Kind == navdb.Airport {
-		line("ELEV", fmt.Sprintf("%.0f FT", w.ElevFt))
-	}
-	if u.state.Valid {
-		d := geo.Distance(u.state.Pos, w.Pos)
-		line("DIS/BRG", fmt.Sprintf("%s NM  %s°", fmtNM(d), fmtDeg(geo.Bearing(u.state.Pos, w.Pos)-magVar(u, w))))
-	}
-	if v, _, _ := extraFor(w); v != "" && w.Kind != navdb.Airport {
-		line("FREQ", v)
-	}
-
-	// runways and frequencies below the identifier
-	y2 := kr.Max.Y + 10
-	for i, rw := range w.Runways {
-		if i == 5 || y2 > r.Max.Y-gfx.LineH(gfx.Label) {
-			break
-		}
-		c.Text(kr.Min.X+4, y2, fmt.Sprintf("%-8s %d x %d FT", rw.Name, rw.LengthFt, rw.WidthFt), white, gfx.Label)
-		y2 += gfx.LineH(gfx.Label) + 3
-	}
-	y = max(y, r.Min.Y+120)
-	for i, f := range w.Freqs {
-		if i == 5 || y > r.Max.Y-gfx.LineH(gfx.Label) {
-			break
-		}
-		c.Text(x, y, fmt.Sprintf("%-6s %.3f", f.Type, f.MHz), white, gfx.Label)
-		y += gfx.LineH(gfx.Label) + 3
-	}
-}
-
-// fmtLat formats latitude as "S 34°02.42'".
-func fmtLat(v float64) string {
-	h := "N"
-	if v < 0 {
-		h, v = "S", -v
-	}
-	d := int(v)
-	return fmt.Sprintf("%s %02d°%05.2f'", h, d, (v-float64(d))*60)
-}
-
-// fmtLon formats longitude as "E150°41.23'".
-func fmtLon(v float64) string {
-	h := "E"
-	if v < 0 {
-		h, v = "W", -v
-	}
-	d := int(v)
-	return fmt.Sprintf("%s%03d°%05.2f'", h, d, (v-float64(d))*60)
 }
