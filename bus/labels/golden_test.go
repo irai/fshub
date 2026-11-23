@@ -1,0 +1,105 @@
+package labels
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+)
+
+// golden holds one sample record per record type. Each release's encoding
+// is committed under bus/testdata/<version>/; every later decoder must
+// decode every older corpus to these values (fields added since then
+// decode as zero, so comparison uses the older encoding's own decode).
+var golden = []struct {
+	name   string
+	enc    func() []byte
+	decode func([]byte) any
+}{
+	{"gps_position", func() []byte {
+		return GPSPositionRec{Lat: -33.9244, Lon: 150.9883, AltFt: 3500, GSKt: 120, TrackTrue: 110, Fix: true}.Append(nil)
+	}, func(b []byte) any { return DecodeGPSPosition(b) }},
+	{"attitude", func() []byte {
+		return AttitudeRec{Pitch: 2.5, Roll: -10, HeadingMag: 95, HeadingTrue: 107, TurnRate: 1.5, TurnCoordinator: -0.2}.Append(nil)
+	}, func(b []byte) any { return DecodeAttitude(b) }},
+	{"air_data", func() []byte {
+		return AirDataRec{IAS: 110, TAS: 118, AltIndFt: 3500, VSFPM: -500, BaroMB: 1013, OATC: 15}.Append(nil)
+	}, func(b []byte) any { return DecodeAirData(b) }},
+	{"nav_solution", func() []byte {
+		return NavSolutionRec{Valid: true, Active: true, ToIdent: "YSCN", DTKMag: 220, BRGMag: 221, DISNM: 12.3, XTKNM: -0.2, CDIScaleNM: 1, TRKMag: 219, GSKt: 120, ToFrom: ToFromTo, Phase: "TERM"}.Append(nil)
+	}, func(b []byte) any { return DecodeNavSolution(b) }},
+	{"gps_steering", func() []byte {
+		return GPSSteeringRec{Valid: true, SteerMag: 224, SteerXTKNM: -0.2, Mode: 1, HSICourse: true}.Append(nil)
+	}, func(b []byte) any { return DecodeGPSSteering(b) }},
+	{"com_nav", func() []byte {
+		return ComNavRec{ComName: "COM1", Com1A: "118.100", Com1S: "121.500", NavName: "NAV1", Nav1A: "110.30"}.Append(nil)
+	}, func(b []byte) any { return DecodeComNav(b) }},
+	{"ap_state", func() []byte {
+		return APStateRec{Master: true, HeadingHold: true, HeadingLock: 220, AltitudeTarget: 5000, NavArm: true}.Append(nil)
+	}, func(b []byte) any { return DecodeAPState(b) }},
+	{"sim_set", func() []byte { return SimSetCmd{Var: 1, Index: 0, Value: 270}.Append(nil) },
+		func(b []byte) any { return DecodeSimSet(b) }},
+	{"fail", func() []byte { return FailCmd{Label: uint16(GPSPosition), Status: 3}.Append(nil) },
+		func(b []byte) any { return DecodeFail(b) }},
+}
+
+const corpusVersion = "1.0"
+
+func TestGoldenCorpus(t *testing.T) {
+	dir := filepath.Join("..", "testdata", corpusVersion)
+	if *update {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, g := range golden {
+			if err := os.WriteFile(filepath.Join(dir, g.name+".bin"), g.enc(), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// Every committed corpus version must still decode to what this
+	// version's encoder produced for the same sample.
+	versions, err := os.ReadDir(filepath.Join("..", "testdata"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range versions {
+		for _, g := range golden {
+			b, err := os.ReadFile(filepath.Join("..", "testdata", v.Name(), g.name+".bin"))
+			if os.IsNotExist(err) {
+				continue // record type added after that version
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := g.decode(b)
+			want := g.decode(g.enc())
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%s/%s: decoded %+v, want %+v", v.Name(), g.name, got, want)
+			}
+		}
+	}
+	// The current encoding must equal this version's corpus byte for byte
+	// (an encoding change without a version bump breaks old readers).
+	for _, g := range golden {
+		b, err := os.ReadFile(filepath.Join(dir, g.name+".bin"))
+		if err != nil {
+			t.Fatalf("%s: %v (run go test ./bus/labels -update)", g.name, err)
+		}
+		if !bytes.HasPrefix(g.enc(), b) {
+			t.Errorf("%s: encoding changed in a non append-only way", g.name)
+		}
+	}
+}
+
+// A record from a newer minor version is longer; this version reads the
+// fields it knows and ignores the rest.
+func TestNewerRecordsDecode(t *testing.T) {
+	for _, g := range golden {
+		b := append(g.enc(), 0xAB, 0xCD, 0xEF, 0x01, 0x02)
+		if got, want := g.decode(b), g.decode(g.enc()); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: longer record decoded %+v, want %+v", g.name, got, want)
+		}
+	}
+}

@@ -259,7 +259,7 @@ visible, and nothing may depend on where or how it runs.
 ### The contract
 
 ```go
-// package panel (the new one; today's panel package becomes panel/legacy)
+// package bus (as built; the legacy CSV transport stays in package panel)
 
 type Panel interface {
     Descriptor() Descriptor
@@ -269,18 +269,20 @@ type Panel interface {
 
 // Port is a panel's only way to reach anything: other panels, the sim, peers.
 type Port interface {
-    Publish(label Label, status Status, rec []byte)      // signals
-    Subscribe(labels ...Label) <-chan Signal
-    Command(to Selector, cmd Cmd) (Result, error)         // ack, retry, de-dup
-    Serve(cmd CmdID, fn func(Cmd) Result)                // commands it accepts
-    Objects() ObjectStore                                // own, announce, fetch
-    Peers() Directory                                    // live descriptors of every panel
+    Addr() Addr
+    Descriptor() Descriptor                                   // with its unit filled in
+    Publish(l labels.Label, st Status, rec []byte, items ...[]byte) // signals
+    Subscribe(ls ...labels.Label) <-chan Signal
+    Latest(l labels.Label, src Addr) (Signal, bool)
+    Command(ctx context.Context, to Selector, id labels.Cmd, rec []byte) (Result, error) // ack, retry, de-dup
+    Serve(id labels.Cmd, fn func(Cmd) Result)                // commands it accepts
+    Objects() Objects                                         // own, announce, fetch, downgrade
+    Directory() Directory                                     // every panel, by address or role
 }
 
 // Optional, found by type assertion:
-type Screen interface { Draw() image.Image; Dirty() <-chan struct{} }
-type Input  interface { Key(k string, hold bool); Knob(k string, n int); Touch(x, y int); Drag(x, y, dx, dy int) }
-type Setup  interface { Settings() []Setting }           // shown on its own setup page and in the browser
+type Screen interface { Draw() image.Image }
+type Input  interface { Key(name string, hold bool); Knob(name string, n int); Touch(x, y int); Drag(x, y, dx, dy int) }
 ```
 
 How each kind of panel fits the contract:

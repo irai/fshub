@@ -26,6 +26,10 @@ var ctrl *controller.Controller
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: programLevel}))
 	slog.SetDefault(logger)
+	if len(os.Args) > 2 && os.Args[1] == "bus" && os.Args[2] == "dump" {
+		busDump(os.Args[3:])
+		return
+	}
 	var logLevel string
 	flag.StringVar(&logLevel, "l", "info", "set log level to error, info, debug")
 	flag.Parse()

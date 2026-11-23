@@ -1,0 +1,690 @@
+package labels
+
+import "github.com/irai/fshub/bus/codec"
+
+// Record tags used inside label and command frames.
+const (
+	TagValue uint16 = 1 // the label's fixed-layout record
+	TagItem  uint16 = 2 // a repeated item (engines, legs, alerts)
+)
+
+// Each record type has Append (encode the value, appending to b) and a
+// Decode function. Fields are only ever added at the end; Decode of an
+// older, shorter value leaves the new fields at their zero value.
+
+// GPSPositionRec is GPS_POSITION.
+type GPSPositionRec struct {
+	Lat, Lon  float64
+	AltFt     float32
+	GSKt      float32
+	TrackTrue float32
+	Fix       bool
+}
+
+func (v GPSPositionRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.F64(v.Lat)
+	w.F64(v.Lon)
+	w.F32(v.AltFt)
+	w.F32(v.GSKt)
+	w.F32(v.TrackTrue)
+	w.Bool(v.Fix)
+	return w.B
+}
+
+func DecodeGPSPosition(b []byte) (v GPSPositionRec) {
+	r := codec.NewReader(b)
+	v.Lat, v.Lon = r.F64(), r.F64()
+	v.AltFt, v.GSKt, v.TrackTrue = r.F32(), r.F32(), r.F32()
+	v.Fix = r.Bool()
+	return v
+}
+
+// AttitudeRec is ATTITUDE.
+type AttitudeRec struct {
+	Pitch, Roll     float32
+	HeadingMag      float32
+	HeadingTrue     float32
+	TurnRate        float32
+	TurnCoordinator float32
+}
+
+func (v AttitudeRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.F32(v.Pitch)
+	w.F32(v.Roll)
+	w.F32(v.HeadingMag)
+	w.F32(v.HeadingTrue)
+	w.F32(v.TurnRate)
+	w.F32(v.TurnCoordinator)
+	return w.B
+}
+
+func DecodeAttitude(b []byte) (v AttitudeRec) {
+	r := codec.NewReader(b)
+	v.Pitch, v.Roll, v.HeadingMag, v.HeadingTrue = r.F32(), r.F32(), r.F32(), r.F32()
+	v.TurnRate, v.TurnCoordinator = r.F32(), r.F32()
+	return v
+}
+
+// AirDataRec is AIR_DATA.
+type AirDataRec struct {
+	IAS, TAS float32
+	AltIndFt float32
+	VSFPM    float32
+	BaroMB   uint32
+	OATC     float32
+}
+
+func (v AirDataRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.F32(v.IAS)
+	w.F32(v.TAS)
+	w.F32(v.AltIndFt)
+	w.F32(v.VSFPM)
+	w.U32(v.BaroMB)
+	w.F32(v.OATC)
+	return w.B
+}
+
+func DecodeAirData(b []byte) (v AirDataRec) {
+	r := codec.NewReader(b)
+	v.IAS, v.TAS, v.AltIndFt, v.VSFPM = r.F32(), r.F32(), r.F32(), r.F32()
+	v.BaroMB = r.U32()
+	v.OATC = r.F32()
+	return v
+}
+
+// SimInfoRec is SIM_INFO.
+type SimInfoRec struct {
+	MagVar               float32
+	WindDir, WindKt      float32
+	WindNS, WindEW       float32
+	ZuluSec              int32
+	Paused, Flying       bool
+	Sim                  string // "FS2020", "FS2024", "XPLANE12"
+	Aircraft             string
+	OriginLat, OriginLon float64
+}
+
+func (v SimInfoRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.F32(v.MagVar)
+	w.F32(v.WindDir)
+	w.F32(v.WindKt)
+	w.F32(v.WindNS)
+	w.F32(v.WindEW)
+	w.I32(v.ZuluSec)
+	w.Bool(v.Paused)
+	w.Bool(v.Flying)
+	w.Str(v.Sim)
+	w.Str(v.Aircraft)
+	w.F64(v.OriginLat)
+	w.F64(v.OriginLon)
+	return w.B
+}
+
+func DecodeSimInfo(b []byte) (v SimInfoRec) {
+	r := codec.NewReader(b)
+	v.MagVar, v.WindDir, v.WindKt, v.WindNS, v.WindEW = r.F32(), r.F32(), r.F32(), r.F32(), r.F32()
+	v.ZuluSec = r.I32()
+	v.Paused, v.Flying = r.Bool(), r.Bool()
+	v.Sim, v.Aircraft = r.Str(), r.Str()
+	v.OriginLat, v.OriginLon = r.F64(), r.F64()
+	return v
+}
+
+// To/From values.
+const (
+	ToFromNone uint8 = 0
+	ToFromTo   uint8 = 1
+	ToFromFrom uint8 = 2
+)
+
+// NavSolutionRec is NAV_SOLUTION: what a navigator computes.
+type NavSolutionRec struct {
+	Valid, Active bool
+	ToIdent       string
+	DTKMag        float32
+	BRGMag        float32
+	DISNM         float32
+	XTKNM         float32
+	TKE           float32
+	CDIScaleNM    float32
+	TRKMag        float32
+	GSKt          float32
+	ToFrom        uint8
+	OBSAnnun      string // "", "OBS", "SUSP"
+	Phase         string // "ENR", "TERM", "LPV", ...
+}
+
+func (v NavSolutionRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.Bool(v.Valid)
+	w.Bool(v.Active)
+	w.Str(v.ToIdent)
+	w.F32(v.DTKMag)
+	w.F32(v.BRGMag)
+	w.F32(v.DISNM)
+	w.F32(v.XTKNM)
+	w.F32(v.TKE)
+	w.F32(v.CDIScaleNM)
+	w.F32(v.TRKMag)
+	w.F32(v.GSKt)
+	w.U8(v.ToFrom)
+	w.Str(v.OBSAnnun)
+	w.Str(v.Phase)
+	return w.B
+}
+
+func DecodeNavSolution(b []byte) (v NavSolutionRec) {
+	r := codec.NewReader(b)
+	v.Valid, v.Active = r.Bool(), r.Bool()
+	v.ToIdent = r.Str()
+	v.DTKMag, v.BRGMag, v.DISNM, v.XTKNM = r.F32(), r.F32(), r.F32(), r.F32()
+	v.TKE, v.CDIScaleNM, v.TRKMag, v.GSKt = r.F32(), r.F32(), r.F32(), r.F32()
+	v.ToFrom = r.U8()
+	v.OBSAnnun, v.Phase = r.Str(), r.Str()
+	return v
+}
+
+// VertSolutionRec is VERT_SOLUTION.
+type VertSolutionRec struct {
+	Valid       bool
+	VDIFt       float32
+	TargetAltFt float32
+	VSReqFPM    float32
+}
+
+func (v VertSolutionRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.Bool(v.Valid)
+	w.F32(v.VDIFt)
+	w.F32(v.TargetAltFt)
+	w.F32(v.VSReqFPM)
+	return w.B
+}
+
+func DecodeVertSolution(b []byte) (v VertSolutionRec) {
+	r := codec.NewReader(b)
+	v.Valid = r.Bool()
+	v.VDIFt, v.TargetAltFt, v.VSReqFPM = r.F32(), r.F32(), r.F32()
+	return v
+}
+
+// GPSSteeringRec is GPS_STEERING: roll steering and the navigator's
+// coupling preferences, used by the gateway's coupler.
+type GPSSteeringRec struct {
+	Valid      bool
+	SteerMag   float32
+	SteerXTKNM float32
+	Mode       uint8 // gns/link.Mode
+	HSICourse  bool
+	VLOC       bool
+}
+
+func (v GPSSteeringRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.Bool(v.Valid)
+	w.F32(v.SteerMag)
+	w.F32(v.SteerXTKNM)
+	w.U8(v.Mode)
+	w.Bool(v.HSICourse)
+	w.Bool(v.VLOC)
+	return w.B
+}
+
+func DecodeGPSSteering(b []byte) (v GPSSteeringRec) {
+	r := codec.NewReader(b)
+	v.Valid = r.Bool()
+	v.SteerMag, v.SteerXTKNM = r.F32(), r.F32()
+	v.Mode = r.U8()
+	v.HSICourse, v.VLOC = r.Bool(), r.Bool()
+	return v
+}
+
+// ComNavRec is COM_NAV. Frequencies are strings as the simulator gives them.
+type ComNavRec struct {
+	ComName                    string
+	Com1A, Com1S, Com2A, Com2S string
+	NavName                    string
+	Nav1A, Nav1S, Nav2A, Nav2S string
+}
+
+func (v ComNavRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	for _, s := range [...]string{v.ComName, v.Com1A, v.Com1S, v.Com2A, v.Com2S, v.NavName, v.Nav1A, v.Nav1S, v.Nav2A, v.Nav2S} {
+		w.Str(s)
+	}
+	return w.B
+}
+
+func DecodeComNav(b []byte) (v ComNavRec) {
+	r := codec.NewReader(b)
+	v.ComName, v.Com1A, v.Com1S, v.Com2A, v.Com2S = r.Str(), r.Str(), r.Str(), r.Str(), r.Str()
+	v.NavName, v.Nav1A, v.Nav1S, v.Nav2A, v.Nav2S = r.Str(), r.Str(), r.Str(), r.Str(), r.Str()
+	return v
+}
+
+// XpdrRec is XPDR.
+type XpdrRec struct {
+	Code  string
+	State string // fs.TransponderState* values
+}
+
+func (v XpdrRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.Str(v.Code)
+	w.Str(v.State)
+	return w.B
+}
+
+func DecodeXpdr(b []byte) (v XpdrRec) {
+	r := codec.NewReader(b)
+	v.Code, v.State = r.Str(), r.Str()
+	return v
+}
+
+// NavReceiverRec is NAV_RECEIVER: the simulator's HSI/NAV1 view
+// (fs.Navigation).
+type NavReceiverRec struct {
+	Source          string
+	CdiNeedle       int32
+	CdiValid        bool
+	ObsCourseMag    float32
+	ObsActive       bool
+	DesiredTrackMag float32
+	GroundTrackMag  float32
+	BearingMag      float32
+	BearingValid    bool
+	ToFrom          string
+	StationIdent    string
+	DistanceNM      float32
+	CrossTrackM     float32
+	GlideslopeDev   int32
+	GlideslopeValid bool
+	FlightPhase     string
+}
+
+func (v NavReceiverRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.Str(v.Source)
+	w.I32(v.CdiNeedle)
+	w.Bool(v.CdiValid)
+	w.F32(v.ObsCourseMag)
+	w.Bool(v.ObsActive)
+	w.F32(v.DesiredTrackMag)
+	w.F32(v.GroundTrackMag)
+	w.F32(v.BearingMag)
+	w.Bool(v.BearingValid)
+	w.Str(v.ToFrom)
+	w.Str(v.StationIdent)
+	w.F32(v.DistanceNM)
+	w.F32(v.CrossTrackM)
+	w.I32(v.GlideslopeDev)
+	w.Bool(v.GlideslopeValid)
+	w.Str(v.FlightPhase)
+	return w.B
+}
+
+func DecodeNavReceiver(b []byte) (v NavReceiverRec) {
+	r := codec.NewReader(b)
+	v.Source = r.Str()
+	v.CdiNeedle = r.I32()
+	v.CdiValid = r.Bool()
+	v.ObsCourseMag = r.F32()
+	v.ObsActive = r.Bool()
+	v.DesiredTrackMag, v.GroundTrackMag, v.BearingMag = r.F32(), r.F32(), r.F32()
+	v.BearingValid = r.Bool()
+	v.ToFrom, v.StationIdent = r.Str(), r.Str()
+	v.DistanceNM, v.CrossTrackM = r.F32(), r.F32()
+	v.GlideslopeDev = r.I32()
+	v.GlideslopeValid = r.Bool()
+	v.FlightPhase = r.Str()
+	return v
+}
+
+// APStateRec is AP_STATE (fs.Autopilot).
+type APStateRec struct {
+	Master, AirspeedHold, AltitudeHold, AttitudeHold bool
+	HeadingHold, VsHold, NavHold, FLC, ApproachHold  bool
+	HeadingLock, AltitudeLock, AltitudeTarget        uint32
+	VerticalHoldLock                                 int32
+	HeadingArm, NavArm, ApproachArm                  bool
+	AltitudeArm, VSArm, FLCArm                       bool
+}
+
+func (v APStateRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	for _, f := range [...]bool{v.Master, v.AirspeedHold, v.AltitudeHold, v.AttitudeHold, v.HeadingHold, v.VsHold, v.NavHold, v.FLC, v.ApproachHold} {
+		w.Bool(f)
+	}
+	w.U32(v.HeadingLock)
+	w.U32(v.AltitudeLock)
+	w.U32(v.AltitudeTarget)
+	w.I32(v.VerticalHoldLock)
+	for _, f := range [...]bool{v.HeadingArm, v.NavArm, v.ApproachArm, v.AltitudeArm, v.VSArm, v.FLCArm} {
+		w.Bool(f)
+	}
+	return w.B
+}
+
+func DecodeAPState(b []byte) (v APStateRec) {
+	r := codec.NewReader(b)
+	v.Master, v.AirspeedHold, v.AltitudeHold, v.AttitudeHold = r.Bool(), r.Bool(), r.Bool(), r.Bool()
+	v.HeadingHold, v.VsHold, v.NavHold, v.FLC, v.ApproachHold = r.Bool(), r.Bool(), r.Bool(), r.Bool(), r.Bool()
+	v.HeadingLock, v.AltitudeLock, v.AltitudeTarget = r.U32(), r.U32(), r.U32()
+	v.VerticalHoldLock = r.I32()
+	v.HeadingArm, v.NavArm, v.ApproachArm = r.Bool(), r.Bool(), r.Bool()
+	v.AltitudeArm, v.VSArm, v.FLCArm = r.Bool(), r.Bool(), r.Bool()
+	return v
+}
+
+// CDISourceRec is CDI_SOURCE: which navigator drives an HSI.
+type CDISourceRec struct {
+	HSI  uint8 // 1 or 2
+	Src  uint8 // navigator panel address, 0 = none
+	VLOC bool  // the NAV receiver drives the HSI
+}
+
+func (v CDISourceRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.U8(v.HSI)
+	w.U8(v.Src)
+	w.Bool(v.VLOC)
+	return w.B
+}
+
+func DecodeCDISource(b []byte) (v CDISourceRec) {
+	r := codec.NewReader(b)
+	v.HSI, v.Src, v.VLOC = r.U8(), r.U8(), r.Bool()
+	return v
+}
+
+// EngineRec is one ENGINES item (fs.Engine).
+type EngineRec struct {
+	FuelPump, AntiIce, FuelValve bool
+	RPM                          uint32
+	OilPressure, OilTemperature  float32
+	FuelFlow, EGT, Vacuum        float32
+}
+
+func (v EngineRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.Bool(v.FuelPump)
+	w.Bool(v.AntiIce)
+	w.Bool(v.FuelValve)
+	w.U32(v.RPM)
+	w.F32(v.OilPressure)
+	w.F32(v.OilTemperature)
+	w.F32(v.FuelFlow)
+	w.F32(v.EGT)
+	w.F32(v.Vacuum)
+	return w.B
+}
+
+func DecodeEngine(b []byte) (v EngineRec) {
+	r := codec.NewReader(b)
+	v.FuelPump, v.AntiIce, v.FuelValve = r.Bool(), r.Bool(), r.Bool()
+	v.RPM = r.U32()
+	v.OilPressure, v.OilTemperature, v.FuelFlow, v.EGT, v.Vacuum = r.F32(), r.F32(), r.F32(), r.F32(), r.F32()
+	return v
+}
+
+// LandingGearRec is LANDING_GEAR (fs.LandingGear).
+type LandingGearRec struct{ Left, Right, Nose int8 }
+
+func (v LandingGearRec) Append(b []byte) []byte {
+	return append(b, byte(v.Left), byte(v.Right), byte(v.Nose))
+}
+
+func DecodeLandingGear(b []byte) (v LandingGearRec) {
+	r := codec.NewReader(b)
+	v.Left, v.Right, v.Nose = int8(r.U8()), int8(r.U8()), int8(r.U8())
+	return v
+}
+
+// SimFlightPlanRec is SIM_FLIGHT_PLAN's value; legs are TagItem records
+// (SimLegRec).
+type SimFlightPlanRec struct{ ActiveLeg, Scroll uint16 }
+
+func (v SimFlightPlanRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.U16(v.ActiveLeg)
+	w.U16(v.Scroll)
+	return w.B
+}
+
+func DecodeSimFlightPlan(b []byte) (v SimFlightPlanRec) {
+	r := codec.NewReader(b)
+	v.ActiveLeg, v.Scroll = r.U16(), r.U16()
+	return v
+}
+
+// SimLegRec is one SIM_FLIGHT_PLAN leg.
+type SimLegRec struct {
+	Ident      string
+	DistanceNM float32
+}
+
+func (v SimLegRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.Str(v.Ident)
+	w.F32(v.DistanceNM)
+	return w.B
+}
+
+func DecodeSimLeg(b []byte) (v SimLegRec) {
+	r := codec.NewReader(b)
+	v.Ident, v.DistanceNM = r.Str(), r.F32()
+	return v
+}
+
+// AlertRec is one ALERTS item.
+type AlertRec struct {
+	Severity uint8 // 0 advisory, 1 caution, 2 warning
+	Text     string
+}
+
+func (v AlertRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.U8(v.Severity)
+	w.Str(v.Text)
+	return w.B
+}
+
+func DecodeAlert(b []byte) (v AlertRec) {
+	r := codec.NewReader(b)
+	v.Severity, v.Text = r.U8(), r.Str()
+	return v
+}
+
+// BitsRec is SWITCH_STATE and PANEL_LIGHTS: one bit per input or light.
+type BitsRec struct{ Bits []byte }
+
+func (v BitsRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.Bytes(v.Bits)
+	return w.B
+}
+
+func DecodeBits(b []byte) (v BitsRec) {
+	r := codec.NewReader(b)
+	v.Bits = r.Bytes()
+	return v
+}
+
+// Bit reports bit i.
+func (v BitsRec) Bit(i int) bool {
+	if i < 0 || i/8 >= len(v.Bits) {
+		return false
+	}
+	return v.Bits[i/8]&(1<<uint(i%8)) != 0
+}
+
+// ---- commands ----
+
+// SimSetCmd is SIM_SET and SIM_INC (Value is the step for SIM_INC).
+type SimSetCmd struct {
+	Var   uint16 // SimVars number
+	Index uint8
+	Value float32
+}
+
+func (v SimSetCmd) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.U16(v.Var)
+	w.U8(v.Index)
+	w.F32(v.Value)
+	return w.B
+}
+
+func DecodeSimSet(b []byte) (v SimSetCmd) {
+	r := codec.NewReader(b)
+	v.Var, v.Index, v.Value = r.U16(), r.U8(), r.F32()
+	return v
+}
+
+// SimSetStringCmd is SIM_SET_STRING.
+type SimSetStringCmd struct {
+	Var   uint16
+	Index uint8
+	Value string
+}
+
+func (v SimSetStringCmd) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.U16(v.Var)
+	w.U8(v.Index)
+	w.Str(v.Value)
+	return w.B
+}
+
+func DecodeSimSetString(b []byte) (v SimSetStringCmd) {
+	r := codec.NewReader(b)
+	v.Var, v.Index, v.Value = r.U16(), r.U8(), r.Str()
+	return v
+}
+
+// NavSourceSelectCmd is NAV_SOURCE_SELECT.
+type NavSourceSelectCmd struct {
+	HSI  uint8
+	Src  uint8 // navigator panel address
+	VLOC bool
+}
+
+func (v NavSourceSelectCmd) Append(b []byte) []byte {
+	return CDISourceRec{HSI: v.HSI, Src: v.Src, VLOC: v.VLOC}.Append(b)
+}
+
+func DecodeNavSourceSelect(b []byte) NavSourceSelectCmd {
+	c := DecodeCDISource(b)
+	return NavSourceSelectCmd{HSI: c.HSI, Src: c.Src, VLOC: c.VLOC}
+}
+
+// TextCmd carries one string: PROC_FETCH (airport ident), MESSAGE (with
+// Severity), KEY (key name, Flag = hold).
+type TextCmd struct {
+	Text     string
+	Severity uint8
+	Flag     bool
+}
+
+func (v TextCmd) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.Str(v.Text)
+	w.U8(v.Severity)
+	w.Bool(v.Flag)
+	return w.B
+}
+
+func DecodeText(b []byte) (v TextCmd) {
+	r := codec.NewReader(b)
+	v.Text, v.Severity, v.Flag = r.Str(), r.U8(), r.Bool()
+	return v
+}
+
+// PointerCmd is KNOB (Name, N), TOUCH (X, Y) and DRAG (X, Y, DX, DY).
+type PointerCmd struct {
+	Name         string
+	N            int16
+	X, Y, DX, DY int16
+}
+
+func (v PointerCmd) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.Str(v.Name)
+	w.I16(v.N)
+	w.I16(v.X)
+	w.I16(v.Y)
+	w.I16(v.DX)
+	w.I16(v.DY)
+	return w.B
+}
+
+func DecodePointer(b []byte) (v PointerCmd) {
+	r := codec.NewReader(b)
+	v.Name = r.Str()
+	v.N, v.X, v.Y, v.DX, v.DY = r.I16(), r.I16(), r.I16(), r.I16(), r.I16()
+	return v
+}
+
+// PanelSetupCmd is PANEL_SETUP. Zero fields mean "leave as is".
+type PanelSetupCmd struct {
+	Unit      uint8
+	Crossfill uint8 // 0 keep, 1 on, 2 off
+	NavSource uint8 // 0 keep, 1 make this panel the default nav source
+}
+
+func (v PanelSetupCmd) Append(b []byte) []byte {
+	return append(b, v.Unit, v.Crossfill, v.NavSource)
+}
+
+func DecodePanelSetup(b []byte) (v PanelSetupCmd) {
+	r := codec.NewReader(b)
+	v.Unit, v.Crossfill, v.NavSource = r.U8(), r.U8(), r.U8()
+	return v
+}
+
+// FailCmd is FAIL: force the status of one label (0 = all) of the target.
+type FailCmd struct {
+	Label  uint16
+	Status uint8 // codec.Status; Normal clears the failure
+}
+
+func (v FailCmd) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.U16(v.Label)
+	w.U8(v.Status)
+	return w.B
+}
+
+func DecodeFail(b []byte) (v FailCmd) {
+	r := codec.NewReader(b)
+	v.Label, v.Status = r.U16(), r.U8()
+	return v
+}
+
+// EFBRouteCmd is EFB_ROUTE_OFFER, EFB_ROUTE_REQUEST and EFB_ROUTE_RESPONSE.
+// Route is a msfs/bridge ROUTE container, empty for a request.
+type EFBRouteCmd struct {
+	RequestID int64
+	Source    uint8 // bridge.RouteSource
+	Route     []byte
+}
+
+func (v EFBRouteCmd) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.U64(uint64(v.RequestID))
+	w.U8(v.Source)
+	w.Bytes(v.Route)
+	return w.B
+}
+
+func DecodeEFBRoute(b []byte) (v EFBRouteCmd) {
+	r := codec.NewReader(b)
+	v.RequestID = int64(r.U64())
+	v.Source = r.U8()
+	v.Route = r.Bytes()
+	return v
+}
