@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GTN Navigator</title>
+<style>
+  :root { --bg:#141518; --txt:#c9ccd1; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt);
+               font:12px/1.3 system-ui, sans-serif; overflow:hidden; }
+  #stage { position:absolute; left:50%; top:50%; width:1000px; height:400px; transform-origin:0 0; }
+  #bezel { position:absolute; left:0; top:0; width:1000px; height:400px; }
+  #bezel .key { cursor:pointer; }
+  #bezel .key:hover rect { stroke:#7fc8ff; }
+  #bezel .key.down { transform:translateY(1px); filter:brightness(.8); }
+  #bezel #knob { cursor:pointer; }
+  /* the screen: the server renders it at the displayed device-pixel size */
+  #scr { position:absolute; left:150px; top:45px; width:690px; height:306px; touch-action:none;
+         user-select:none; -webkit-user-drag:none; cursor:pointer; image-rendering:auto; }
+  #demo { position:fixed; right:12px; bottom:10px; display:flex; gap:6px; align-items:center; }
+  #demo button { background:#2b2e33; color:var(--txt); border:1px solid #444; border-radius:6px; padding:5px 10px; cursor:pointer; }
+  #hint { position:fixed; left:12px; bottom:12px; right:200px; color:#80848b; font-size:11px; }
+</style>
+</head>
+<body>
+<div id="stage">
+<svg id="bezel" viewBox="0 0 1000 400" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#46484d"/><stop offset="1" stop-color="#1d1e21"/>
+    </linearGradient>
+    <linearGradient id="keyg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4b4e54"/><stop offset="1" stop-color="#232427"/>
+    </linearGradient>
+    <radialGradient id="knobg" cx=".4" cy=".35" r=".7">
+      <stop offset="0" stop-color="#5a5d63"/><stop offset="1" stop-color="#1b1c1e"/>
+    </radialGradient>
+  </defs>
+  <rect x="2" y="2" width="996" height="396" rx="24" fill="url(#body)" stroke="#0c0c0d" stroke-width="3"/>
+  <rect x="140" y="35" width="710" height="326" rx="8" fill="#000" stroke="#5c5f66" stroke-width="2"/>
+  <!-- volume knob (not modelled on the 625 here) and photo sensor -->
+  <g><title>Volume / power (not modelled)</title>
+    <circle cx="70" cy="72" r="32" fill="url(#knobg)" stroke="#0e0e10" stroke-width="2"/>
+    <circle cx="70" cy="72" r="20" fill="none" stroke="#2c2d30" stroke-width="2"/>
+  </g>
+  <circle cx="70" cy="340" r="7" fill="#26272a" stroke="#555" stroke-width="1"/>
+  <!-- HOME and Direct-To keys -->
+  <g class="key" data-key="HOME" data-hold="1"><title>HOME (hold: Default Navigation)</title>
+    <rect x="880" y="44" width="90" height="46" rx="8" fill="url(#keyg)" stroke="#111" stroke-width="2"/>
+    <text x="925" y="74" fill="#e8e8e8" font-size="17" font-family="system-ui, sans-serif" text-anchor="middle" font-weight="600">HOME</text>
+  </g>
+  <g class="key" data-key="DIRECT"><title>Direct-To</title>
+    <rect x="880" y="118" width="90" height="46" rx="8" fill="url(#keyg)" stroke="#111" stroke-width="2"/>
+    <g stroke="#e8e8e8" stroke-width="3" fill="none" stroke-linecap="round">
+      <path d="M915 129 v24 M915 129 q18 0 18 12 q0 12 -18 12"/>
+      <path d="M900 141 h40"/>
+    </g>
+    <path d="M938 134 l10 7 l-10 7 z" fill="#e8e8e8"/>
+  </g>
+  <!-- dual concentric knob: outer = large, inner = small, centre = push -->
+  <g id="knob"><title>Click the left/right half to turn (outer ring large, inner small), the centre to push; or use the wheel (Shift = small)</title>
+    <circle cx="925" cy="305" r="60" fill="url(#knobg)" stroke="#0e0e10" stroke-width="2"/>
+    <circle cx="925" cy="305" r="36" fill="#2a2b2e" stroke="#0e0e10" stroke-width="2"/>
+    <circle cx="925" cy="305" r="14" fill="#3a3c40" stroke="#111" stroke-width="1"/>
+    <g fill="#6fb8ff" opacity=".85">
+      <path d="M873 305 l9 -8 v16 z"/><path d="M977 305 l-9 -8 v16 z"/>
+      <path d="M896 305 l7 -6 v12 z"/><path d="M954 305 l-7 -6 v12 z"/>
+    </g>
+  </g>
+</svg>
+<img id="scr" alt="Navigator screen" src="screen.png" draggable="false">
+</div>
+<div id="demo"><span>demo aircraft</span><button data-steer="-15" title="turn left 15°">◀ HDG</button><button data-steer="15" title="turn right 15°">HDG ▶</button></div>
+<div id="hint">Touch the screen to press its keys, drag to pan the map or scroll lists · knob: click a half to turn (outer ring large, inner small), centre to push, or use the wheel (Shift = small) · hold HOME 1 s for Default Navigation · keys: ←/→ small knob, ↑/↓ large knob, Enter = push, h = HOME, d = Direct-To</div>
+<script>
+const SW = 600, SH = 266, KX = 925, KY = 305;
+const stage = document.getElementById('stage');
+const scr = document.getElementById('scr');
+let busy = false, renderScale = 2;
+const post = (path) => fetch(path, {method: 'POST'}).then(refresh);
+
+function updateRenderScale() {
+  const w = scr.getBoundingClientRect().width * (window.devicePixelRatio || 1);
+  renderScale = Math.max(1, Math.min(8, Math.ceil(w / SW - 0.05)));
+}
+
+function refresh() {
+  if (busy) return;
+  busy = true;
+  const img = new Image();
+  img.onload = () => { scr.src = img.src; busy = false; };
+  img.onerror = () => { busy = false; };
+  img.src = 'screen.png?s=' + renderScale + '&t=' + Date.now();
+}
+
+function fit() {
+  const k = Math.min((innerWidth - 16) / 1000, (innerHeight - 40) / 400);
+  stage.style.transform = `scale(${k}) translate(-50%, -50%)`;
+  updateRenderScale();
+  refresh();
+}
+
+// screen: a tap is a touch, a move of more than a few pixels is a drag
+function screenPt(e) {
+  const r = scr.getBoundingClientRect();
+  return [Math.round((e.clientX - r.left) / r.width * SW), Math.round((e.clientY - r.top) / r.height * SH)];
+}
+let down = null;
+scr.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  scr.setPointerCapture(e.pointerId);
+  const [x, y] = screenPt(e);
+  down = {x, y, lx: x, ly: y, dragging: false};
+});
+scr.addEventListener('pointermove', e => {
+  if (!down) return;
+  const [x, y] = screenPt(e);
+  if (!down.dragging && Math.hypot(x - down.x, y - down.y) > 6) down.dragging = true;
+  if (down.dragging && (x !== down.lx || y !== down.ly)) {
+    post(`drag?x=${down.lx}&y=${down.ly}&dx=${x - down.lx}&dy=${y - down.ly}`);
+    down.lx = x; down.ly = y;
+  }
+});
+scr.addEventListener('pointerup', e => {
+  if (down && !down.dragging) post(`touch?x=${down.x}&y=${down.y}`);
+  down = null;
+});
+scr.addEventListener('pointercancel', () => { down = null; });
+
+// bezel keys; HOME has a 1 s hold action
+document.querySelectorAll('#bezel .key').forEach(g => {
+  let timer = null, held = false;
+  g.addEventListener('pointerdown', e => {
+    e.preventDefault(); held = false; g.classList.add('down');
+    if (g.dataset.hold) timer = setTimeout(() => { held = true; post('key?hold=1&k=' + g.dataset.key); }, 1000);
+    else timer = 1;
+  });
+  const end = (fire) => {
+    g.classList.remove('down');
+    if (timer && timer !== 1) clearTimeout(timer);
+    if (fire && timer && !held) post('key?k=' + g.dataset.key);
+    timer = null;
+  };
+  g.addEventListener('pointerup', () => end(true));
+  g.addEventListener('pointerleave', () => end(false));
+});
+
+// knob
+const knob = document.getElementById('knob');
+function knobPt(e) {
+  const r = document.getElementById('bezel').getBoundingClientRect();
+  const k = r.width / 1000;
+  return [(e.clientX - r.left) / k - KX, (e.clientY - r.top) / k - KY];
+}
+knob.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  const [dx, dy] = knobPt(e);
+  const d = Math.hypot(dx, dy);
+  if (d <= 14) return post('key?k=PUSH');
+  post(`knob?k=${d > 36 ? 'Large' : 'Small'}&n=${dx < 0 ? -1 : 1}`);
+});
+knob.addEventListener('wheel', e => {
+  e.preventDefault();
+  const [dx, dy] = knobPt(e);
+  const small = e.shiftKey || Math.hypot(dx, dy) <= 36;
+  post(`knob?k=${small ? 'Small' : 'Large'}&n=${e.deltaY > 0 ? 1 : -1}`);
+}, {passive: false});
+
+document.querySelectorAll('[data-steer]').forEach(b =>
+  b.addEventListener('click', () => post('steer?d=' + b.dataset.steer)));
+
+document.addEventListener('keydown', e => {
+  const map = {ArrowRight: 'knob?k=Small&n=1', ArrowLeft: 'knob?k=Small&n=-1',
+               ArrowDown: 'knob?k=Large&n=1', ArrowUp: 'knob?k=Large&n=-1',
+               Enter: 'key?k=PUSH', h: 'key?k=HOME', d: 'key?k=DIRECT'};
+  if (map[e.key]) { e.preventDefault(); post(map[e.key]); }
+});
+
+fit();
+addEventListener('resize', fit);
+setInterval(refresh, 250);
+</script>
+</body>
+</html>

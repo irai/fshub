@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/gofont/gobold"
+	"golang.org/x/image/font/gofont/gomedium"
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
 )
@@ -22,6 +23,18 @@ const (
 	Normal = 1  // body text, one line = CharH
 	Large  = 2  // frequencies and Default NAV values
 )
+
+// Larger sizes for the 600 x 266 touchscreen navigator (gtn/unit), drawn in
+// the lighter Go Medium face: the GTN uses a regular-weight sans serif.
+const (
+	Label = 3 // field labels ("DIS", "BRG"), annunciations
+	Body  = 4 // key captions, names, page titles
+	Ident = 5 // waypoint idents, list values
+	Value = 6 // large data field values
+)
+
+// gtnSize reports the touchscreen sizes, which use their own face.
+func gtnSize(size int) bool { return size >= Label && size <= Value }
 
 // Line metrics of the Normal size (used for row spacing throughout).
 const (
@@ -38,6 +51,7 @@ type face struct {
 var (
 	facesOnce sync.Once
 	ttf       *opentype.Font
+	ttfMedium *opentype.Font  // touchscreen sizes
 	sizePx    map[int]float64 // logical pixel size of each text size
 	faces     map[int]face    // scale-1 faces, used for layout
 
@@ -45,8 +59,10 @@ var (
 	scaledFaces = map[[2]int]face{} // (size, scale) -> face for rendering
 )
 
-func mkFace(px float64) face {
-	f, err := opentype.NewFace(ttf, &opentype.FaceOptions{Size: px, DPI: 72, Hinting: font.HintingFull})
+func mkFace(px float64) face { return mkFaceOf(ttf, px) }
+
+func mkFaceOf(t *opentype.Font, px float64) face {
+	f, err := opentype.NewFace(t, &opentype.FaceOptions{Size: px, DPI: 72, Hinting: font.HintingFull})
 	if err != nil {
 		panic("gfx: font: " + err.Error())
 	}
@@ -57,6 +73,9 @@ func mkFace(px float64) face {
 func loadFaces() {
 	var err error
 	if ttf, err = opentype.Parse(gobold.TTF); err != nil {
+		panic("gfx: font: " + err.Error())
+	}
+	if ttfMedium, err = opentype.Parse(gomedium.TTF); err != nil {
 		panic("gfx: font: " + err.Error())
 	}
 	sizePx = map[int]float64{Tiny: 8, Small: 9, Normal: 12, Large: 12}
@@ -81,10 +100,24 @@ func loadFaces() {
 	for k, px := range sizePx {
 		faces[k] = mkFace(px)
 	}
+	for k, px := range map[int]float64{Label: 13, Body: 16, Ident: 21, Value: 29} {
+		sizePx[k] = px
+		faces[k] = mkFaceOf(ttfMedium, px)
+	}
+}
+
+// fontOf is the typeface of a (normalised) size.
+func fontOf(size int) *opentype.Font {
+	if gtnSize(size) {
+		return ttfMedium
+	}
+	return ttf
 }
 
 func norm(size int) int {
 	switch {
+	case gtnSize(size):
+		return size
 	case size >= Large:
 		return Large
 	case size == Tiny || size == Small:
@@ -118,10 +151,11 @@ func faceAt(size, s int) face {
 		const sample = "0123456789.ABCDEFGHIJKLMNOPQRSTUVWXYZ /-°"
 		limit := float64(font.MeasureString(faces[k[0]].f, sample).Ceil() * s)
 		px := sizePx[k[0]] * float64(s)
-		f = mkFace(px)
+		t := fontOf(k[0])
+		f = mkFaceOf(t, px)
 		for i := 0; i < 20 && float64(font.MeasureString(f.f, sample).Ceil()) > limit; i++ {
 			px *= 0.985
-			f = mkFace(px)
+			f = mkFaceOf(t, px)
 		}
 		scaledFaces[k] = f
 	}
@@ -135,6 +169,19 @@ func LineH(size int) int {
 	}
 	return faceFor(size).height
 }
+
+// Ascent is the distance from the top of a line (the y passed to Text) to
+// the baseline, so text of different sizes can share a baseline.
+func Ascent(size int) int {
+	a := faceFor(size).ascent
+	if norm(size) == Normal {
+		a += (CharH - faceFor(size).height) / 2
+	}
+	return a
+}
+
+// CapHeight is the height of a capital letter at the given size.
+func CapHeight(size int) int { return capHeight(size) }
 
 // capHeight is the height of a capital letter at the given size.
 func capHeight(size int) int {

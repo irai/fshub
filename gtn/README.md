@@ -1,0 +1,66 @@
+# gtn — clean-room GTN 625-style navigator in Go
+
+This package reimplements the behaviour of a Garmin GTN 625 style
+touchscreen GPS navigator. It runs in a browser and can be driven from
+fshub's simulator connections (MSFS, X-Plane). It shares the navigation
+engine, databases and simulator output with the GNS 530W-style unit:
+`gns/nav`, `gns/navdb`, `gns/geo`, `gns/link` and the `gns/gfx` canvas.
+
+The GTN 625 is a GPS/SBAS navigator only: no COM radio (that is the 635) and
+no NAV receiver (that is the 650). So the right-hand column shows two data
+fields and the transponder instead of frequencies.
+
+## Clean-room rules (same as gns/README.md)
+
+Sources allowed:
+
+- Garmin's published **pilot's guide and cockpit reference guide** for the
+  GTN 625/635/650 (user documentation).
+- **Observed behaviour** of the running Windows trainer: screenshots, touches,
+  key presses and what the screen does in response. Trainer screenshots stay
+  out of the repo, because they show Garmin and Jeppesen content. Check
+  records describe them in words.
+- Public navigation maths and **open data** (OurAirports, user-supplied
+  X-Plane fix files, FAA CIFP), as for the GNS.
+
+Never used:
+
+- Disassembly, decompilation or reading of the trainer's `.exe`/`.dll`/`.gca`
+  files or any of its data files.
+- Garmin/Jeppesen databases, logos, fonts or artwork. The key and tile icons
+  are simple shapes drawn in `gtn/unit/icons.go`. The text uses the open Go
+  fonts.
+
+## Layout
+
+| Package | Role |
+|---|---|
+| `gtn/unit` | The device: HOME and Direct-To keys, dual concentric knob, touch targets and page stack (`unit.go`), the screen frame of left keys, right data column and annunciator bar (`frame.go`), and the Home, Map, Default Navigation, Direct-To, keypad, Flight Plan, Nearest and Waypoint Info pages. The screen is 600 x 266. |
+| `cmd/gtn` | Runs a unit in a browser (SVG bezel and live screen), fed by a demo flight, MSFS or X-Plane. |
+
+## Run it
+
+```
+go run ./cmd/gtn                       # demo flight from Bankstown, built-in demo data
+go run ./cmd/gtn -data D:\navdata      # OurAirports CSVs (+ optional earth_fix.dat)
+go run ./cmd/gtn -sim msfs             # follow MSFS (xplane, auto)
+```
+
+Open http://localhost:8625. Touch the screen as you would the unit, and drag
+to pan the map or scroll lists. On the knob, click the left or right half to
+turn it (the outer ring is the large knob, the inner ring the small knob),
+click the centre to push it, or use the mouse wheel. Hold HOME for one
+second to get Default Navigation. Keyboard: ←/→ small knob, ↑/↓ large knob,
+Enter = push, h = HOME, d = Direct-To.
+
+Simulator output uses the GNS coupler (`gns/link`). By default (Auto) it
+writes MSFS's GPS variables if the aircraft follows them, and otherwise
+steers through the heading bug. To change the mode, go to Home > System and
+touch Steering.
+
+## Tests and screenshots
+
+```
+go test ./gtn/...
+$env:GTN_SCREENSHOTS="C:\some\dir"; go test ./gtn/...   # also saves PNGs of each step
+```
