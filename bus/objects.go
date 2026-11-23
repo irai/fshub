@@ -151,6 +151,12 @@ func (in *Instance) handleAnnounce(f *codec.Frame) {
 	}()
 }
 
+// FetchObject fetches an object from its owner panel (the app uses it for
+// instance-level data such as shared navigation files).
+func (in *Instance) FetchObject(ctx context.Context, owner Addr, name string, maxSchema uint16) (Object, error) {
+	return in.fetchObject(ctx, owner, name, maxSchema)
+}
+
 func (in *Instance) fetchObject(ctx context.Context, owner Addr, name string, maxSchema uint16) (Object, error) {
 	in.mu.Lock()
 	var req string

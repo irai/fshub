@@ -17,6 +17,7 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gtn/unit"
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/navbus"
@@ -34,7 +35,9 @@ func newPanel(cfg panels.Config) (bus.Panel, error) {
 	if !ok || env == nil {
 		return nil, errors.New("gtn625: no navigation data")
 	}
-	return New(env, cfg.Options["key"]), nil
+	p := New(env, cfg.Options["key"])
+	p.xfill.Store = cfg.Store
+	return p, nil
 }
 
 // Panel is a GTN on the bus.
@@ -43,6 +46,7 @@ type Panel struct {
 	env   *navbus.Env
 	state navbus.State
 	h     http.Handler
+	xfill *navbus.Crossfill
 }
 
 // New creates the panel; key names its stored flight plan file.
@@ -65,6 +69,7 @@ func New(env *navbus.Env, key string) *Panel {
 		}
 	}
 	p := &Panel{U: u, env: env, state: navbus.State{DB: env.DB}}
+	p.xfill = &navbus.Crossfill{U: u, DB: env.DB, Procs: func() *navdb.ProcDB { return u.Procs }, Key: key}
 	p.h = Handler(u, nil)
 	return p
 }
@@ -83,10 +88,11 @@ func sanitize(s string) string {
 func (p *Panel) Descriptor() bus.Descriptor {
 	d := bus.NewDescriptor(Type, bus.KindSoftware)
 	d.Impl = "fshub gtn625"
-	d.Roles = []string{navbus.RoleNavigator, navbus.RoleNavSource, "crossfill:garmin.gtn"}
+	d.Roles = []string{navbus.RoleNavigator, navbus.RoleNavSource, navbus.RoleCrossfill}
 	d.Subscribes = []labels.Label{labels.GPSPosition, labels.AirData, labels.Attitude, labels.SimInfo, labels.Xpdr, labels.CDISource}
 	d.Publishes = []bus.LabelRate{{Label: labels.NavSolution, MaxHz: 5}, {Label: labels.GPSSteering, MaxHz: 10}}
-	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch, labels.CmdDrag, labels.CmdMessage}
+	d.Owns = []bus.ObjectSchema{{Name: navbus.ObjFPL, Min: navbus.FPLSchema1, Max: navbus.FPLSchema2}}
+	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch, labels.CmdDrag, labels.CmdMessage, labels.CmdEFBRouteOffer, labels.CmdEFBRouteRequest}
 	d.Caps = []string{"screen.600x266"}
 	return d
 }
@@ -133,6 +139,12 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	if p.env.SimProcs {
 		u.Procs = navbus.ProcDB(port, p.env.DB, p.env.CIFP)
 	}
+	p.xfill.Start(port)
+	navbus.ServeEFB(ctx, port, u, func(id string) {
+		if u.Procs != nil {
+			u.Procs.Prefetch(id)
+		}
+	})
 	sim := func(id labels.Cmd, rec []byte) {
 		go func() {
 			cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -177,6 +189,8 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 			r := labels.DecodeXpdr(x.Rec)
 			u.SetXPDR(r.Code, xpdrModes[r.State])
 		}
+		p.xfill.Tick()
+		u.SetEFBConnected(navbus.EFBConnected(port))
 		navbus.Publish(port, u.LinkInput(navbus.HeadingMag(port)))
 		u.SetLinkStatus(navbus.LinkStatus(port, port.Addr()))
 	}

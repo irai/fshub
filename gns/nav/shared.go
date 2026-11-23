@@ -1,0 +1,174 @@
+package nav
+
+import (
+	"math"
+	"strings"
+
+	"github.com/irai/fshub/gns/geo"
+	"github.com/irai/fshub/gns/navdb"
+)
+
+// SharedPlan is the active flight plan in a form other navigators can
+// load with their own databases (crossfill over fsbus): en route
+// waypoints by ident, kind and position, procedures by reference, and the
+// active waypoint. Encoded as JSON in the "fpl" object.
+type SharedPlan struct {
+	Comment   string           `json:"comment,omitempty"`
+	Waypoints []SharedWaypoint `json:"waypoints,omitempty"` // en route only
+	Procs     []SharedProc     `json:"procs,omitempty"`     // schema 2
+	Active    string           `json:"active,omitempty"`    // ident of the active TO waypoint
+	Direct    *SharedWaypoint  `json:"direct,omitempty"`
+}
+
+// SharedWaypoint is a waypoint found again by ident, kind and position.
+type SharedWaypoint struct {
+	Ident string  `json:"ident"`
+	Kind  string  `json:"kind"`
+	Lat   float64 `json:"lat"`
+	Lon   float64 `json:"lon"`
+}
+
+// SharedProc references a loaded procedure.
+type SharedProc struct {
+	Kind    int    `json:"kind"` // navdb.ProcKind
+	Airport string `json:"airport"`
+	Ident   string `json:"ident"`
+	Trans   string `json:"trans,omitempty"`
+	Runway  string `json:"runway,omitempty"`
+}
+
+func shareWpt(w *navdb.Waypoint) SharedWaypoint {
+	return SharedWaypoint{Ident: w.Ident, Kind: w.Kind.String(), Lat: w.Pos.Lat, Lon: w.Pos.Lon}
+}
+
+// Share returns the engine's active plan and direct-to as a SharedPlan.
+func (e *Engine) Share() SharedPlan {
+	var sp SharedPlan
+	if e.direct != nil && !e.planNav {
+		d := shareWpt(e.direct)
+		sp.Direct = &d
+	}
+	fp := e.plan
+	if fp == nil {
+		return sp
+	}
+	sp.Comment = fp.Comment
+	for _, w := range fp.Waypoints {
+		if fp.Leg(w) == nil {
+			sp.Waypoints = append(sp.Waypoints, shareWpt(w))
+		}
+	}
+	for k := navdb.Departure; k <= navdb.Approach; k++ {
+		if r := fp.Procedure(k); r != nil && r.Proc != nil && r.Proc.Airport != nil {
+			sp.Procs = append(sp.Procs, SharedProc{Kind: int(k), Airport: r.Proc.Airport.Ident, Ident: r.Proc.Ident, Trans: r.Trans, Runway: r.Runway})
+		}
+	}
+	if e.planNav && e.activeIdx >= 0 && e.activeIdx < len(fp.Waypoints) {
+		sp.Active = fp.Waypoints[e.activeIdx].Ident
+	}
+	return sp
+}
+
+// ResolvedPlan is a SharedPlan matched to a database, ready to load. Build
+// it outside the unit's lock: finding procedures may wait for the
+// simulator.
+type ResolvedPlan struct {
+	Plan    *FlightPlan
+	Procs   []ProcRef
+	Active  string
+	Direct  *navdb.Waypoint
+	Missing []string // procedures not found
+}
+
+// ResolveWaypoint finds a shared waypoint in db (same ident and kind within
+// 1 NM), else makes it a user waypoint.
+func ResolveWaypoint(db *navdb.DB, s SharedWaypoint) *navdb.Waypoint {
+	p := geo.LatLon{Lat: s.Lat, Lon: s.Lon}
+	for _, w := range db.Find(s.Ident, p) {
+		if w.Kind.String() == s.Kind && geo.Distance(w.Pos, p) < 1 {
+			return w
+		}
+	}
+	return &navdb.Waypoint{Ident: s.Ident, Name: "User Waypoint", Kind: navdb.User, Pos: p, MagVar: math.NaN()}
+}
+
+// Resolve matches sp to db and procs (procs may be nil).
+func Resolve(sp SharedPlan, db *navdb.DB, procs *navdb.ProcDB) ResolvedPlan {
+	var r ResolvedPlan
+	if len(sp.Waypoints) > 0 {
+		r.Plan = &FlightPlan{Comment: sp.Comment}
+		for _, s := range sp.Waypoints {
+			r.Plan.Waypoints = append(r.Plan.Waypoints, ResolveWaypoint(db, s))
+		}
+	}
+	for _, p := range sp.Procs {
+		var proc *navdb.Procedure
+		if ap := procs.Airport(p.Airport); ap != nil {
+			for _, x := range ap.List(navdb.ProcKind(p.Kind)) {
+				if x.Ident == p.Ident {
+					proc = x
+				}
+			}
+		}
+		if proc == nil {
+			r.Missing = append(r.Missing, p.Airport+"-"+p.Ident)
+			continue
+		}
+		r.Procs = append(r.Procs, ProcRef{Proc: proc, Trans: p.Trans, Runway: p.Runway})
+	}
+	r.Active = sp.Active
+	if sp.Direct != nil {
+		r.Direct = ResolveWaypoint(db, *sp.Direct)
+	}
+	return r
+}
+
+// Load makes r the active plan: the plan with its procedures, navigating
+// the leg to the same waypoint as the sender, or the same direct-to.
+func (e *Engine) Load(r ResolvedPlan) {
+	switch {
+	case r.Plan == nil && r.Direct == nil:
+		e.DeletePlan()
+		e.direct = nil
+	case r.Plan == nil:
+		e.DeletePlan()
+	default:
+		e.ActivatePlan(r.Plan)
+		for _, ref := range r.Procs {
+			e.LoadProcedure(ref)
+		}
+		e.PlanChanged()
+		if r.Active != "" && r.Direct == nil {
+			for i, w := range e.plan.Waypoints {
+				if i > 0 && strings.EqualFold(w.Ident, r.Active) {
+					e.ActivateLeg(i)
+					break
+				}
+			}
+		}
+	}
+	if r.Direct != nil {
+		e.DirectTo(r.Direct)
+	}
+}
+
+// Equal reports whether two shared plans are the same.
+func (a SharedPlan) Equal(b SharedPlan) bool {
+	if a.Comment != b.Comment || a.Active != b.Active || len(a.Waypoints) != len(b.Waypoints) || len(a.Procs) != len(b.Procs) {
+		return false
+	}
+	if (a.Direct == nil) != (b.Direct == nil) || a.Direct != nil && *a.Direct != *b.Direct {
+		return false
+	}
+	for i := range a.Waypoints {
+		if a.Waypoints[i] != b.Waypoints[i] {
+			return false
+		}
+	}
+	for i := range a.Procs {
+		if a.Procs[i] != b.Procs[i] {
+			return false
+		}
+	}
+	return true
+}

@@ -107,6 +107,7 @@ func (a *App) Run(ctx context.Context) error {
 		}()
 	}
 	a.restorePanels()
+	go a.shareNavData(ctx)
 	for _, typ := range a.Opts.Panels {
 		if a.hasType(typ) {
 			continue

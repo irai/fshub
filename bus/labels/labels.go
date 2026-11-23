@@ -187,6 +187,7 @@ var PanelTypes = []PanelType{
 	{0x0402, "adapter.xplaneudp", "XPUDP"},
 	{0x0403, "adapter.mobiflight", "MF"},
 	{0x0404, "adapter.fixgw", "FIX"},
+	{0x0302, "fshub.navdata", "DATA"},
 }
 
 // TypeByName returns the panel type with the given name.

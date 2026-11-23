@@ -21,6 +21,7 @@ import (
 	"github.com/irai/fshub/bus/fsconv"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/unit"
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/navbus"
@@ -38,7 +39,9 @@ func newPanel(cfg panels.Config) (bus.Panel, error) {
 	if !ok || env == nil {
 		return nil, errors.New("gns530: no navigation data")
 	}
-	return New(env, cfg.Options["key"]), nil
+	p := New(env, cfg.Options["key"])
+	p.xfill.Store = cfg.Store
+	return p, nil
 }
 
 // Panel is a GNS on the bus.
@@ -47,6 +50,7 @@ type Panel struct {
 	env   *navbus.Env
 	state navbus.State
 	h     http.Handler
+	xfill *navbus.Crossfill
 
 	mu   sync.Mutex
 	port bus.Port
@@ -79,6 +83,7 @@ func New(env *navbus.Env, key string) *Panel {
 	}
 	u.PowerOn()
 	p := &Panel{U: u, env: env, state: navbus.State{DB: env.DB}}
+	p.xfill = &navbus.Crossfill{U: u, DB: env.DB, Procs: func() *navdb.ProcDB { return u.Procs }, Key: key}
 	p.h = Handler(u, p.radio, nil)
 	return p
 }
@@ -87,10 +92,11 @@ func New(env *navbus.Env, key string) *Panel {
 func (p *Panel) Descriptor() bus.Descriptor {
 	d := bus.NewDescriptor(Type, bus.KindSoftware)
 	d.Impl = "fshub gns530"
-	d.Roles = []string{navbus.RoleNavigator, navbus.RoleNavSource, "crossfill:garmin.gns"}
+	d.Roles = []string{navbus.RoleNavigator, navbus.RoleNavSource, navbus.RoleCrossfill}
 	d.Subscribes = []labels.Label{labels.GPSPosition, labels.AirData, labels.Attitude, labels.SimInfo, labels.ComNav, labels.NavReceiver, labels.CDISource}
 	d.Publishes = []bus.LabelRate{{Label: labels.NavSolution, MaxHz: 5}, {Label: labels.GPSSteering, MaxHz: 10}}
-	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdMessage}
+	d.Owns = []bus.ObjectSchema{{Name: navbus.ObjFPL, Min: navbus.FPLSchema1, Max: navbus.FPLSchema2}}
+	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdMessage, labels.CmdEFBRouteOffer, labels.CmdEFBRouteRequest}
 	d.Caps = []string{"screen.320x234", "radio.com1", "radio.nav1"}
 	return d
 }
@@ -208,6 +214,12 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	if p.env.SimProcs {
 		u.Procs = navbus.ProcDB(port, p.env.DB, p.env.CIFP)
 	}
+	p.xfill.Start(port)
+	navbus.ServeEFB(ctx, port, u, func(id string) {
+		if u.Procs != nil {
+			u.Procs.Prefetch(id)
+		}
+	})
 	// CDI key: this navigator becomes the nav source, on GPS or VLOC
 	u.OnSource = func(src unit.NavSource) {
 		rec := labels.NavSourceSelectCmd{HSI: 1, Src: uint8(port.Addr()), VLOC: src == unit.SourceVLOC}.Append(nil)
@@ -240,6 +252,8 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 			}
 			u.Update(s)
 		}
+		p.xfill.Tick()
+		u.SetEFBConnected(navbus.EFBConnected(port))
 		navbus.Publish(port, u.LinkInput(navbus.HeadingMag(port)))
 		u.SetLinkStatus(navbus.LinkStatus(port, port.Addr()))
 	}

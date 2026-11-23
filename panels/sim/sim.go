@@ -66,7 +66,7 @@ func (h Hooks) Connect(ctx context.Context) (bus.SimPanel, error) {
 
 // DefaultExtensions are the gateway services every sim panel runs.
 func DefaultExtensions() []Extension {
-	return []Extension{Coupler{}, Procs{}}
+	return []Extension{Coupler{}, Procs{}, EFB{}}
 }
 
 // Extension adds behaviour to the sim panel: more commands, labels or
@@ -223,7 +223,9 @@ func (p *Panel) publishSlow(port bus.Port) {
 	h := p.Sim
 	ci := h.GetCoreInstruments()
 	w := h.GetWeather()
-	port.Publish(labels.SimInfo, bus.Normal, fsconv.ToSimInfo(ci, w, h.GetFlight(), h.Name(), h.IsFlying()).Append(nil))
+	si := fsconv.ToSimInfo(ci, w, h.GetFlight(), h.Name(), h.IsFlying())
+	si.EFB = efbUp.Load()
+	port.Publish(labels.SimInfo, bus.Normal, si.Append(nil))
 	r := h.GetRadio()
 	port.Publish(labels.ComNav, bus.Normal, fsconv.ToComNav(r).Append(nil))
 	port.Publish(labels.Xpdr, bus.Normal, fsconv.ToXpdr(r).Append(nil))

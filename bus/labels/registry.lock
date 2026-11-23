@@ -51,6 +51,7 @@ type 0x0401 adapter.efbout EFB
 type 0x0402 adapter.xplaneudp XPUDP
 type 0x0403 adapter.mobiflight MF
 type 0x0404 adapter.fixgw FIX
+type 0x0302 fshub.navdata DATA
 simvar 1 HEADING_BUG
 simvar 2 PRESSURE_ALTITUDE
 simvar 3 BARO_SETTING_MB

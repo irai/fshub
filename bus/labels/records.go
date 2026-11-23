@@ -105,6 +105,7 @@ type SimInfoRec struct {
 	Sim                  string // "FS2020", "FS2024", "XPLANE12"
 	Aircraft             string
 	OriginLat, OriginLon float64
+	EFB                  bool // MSFS 2024 EFB bridge connected
 }
 
 func (v SimInfoRec) Append(b []byte) []byte {
@@ -121,6 +122,7 @@ func (v SimInfoRec) Append(b []byte) []byte {
 	w.Str(v.Aircraft)
 	w.F64(v.OriginLat)
 	w.F64(v.OriginLon)
+	w.Bool(v.EFB)
 	return w.B
 }
 
@@ -131,6 +133,7 @@ func DecodeSimInfo(b []byte) (v SimInfoRec) {
 	v.Paused, v.Flying = r.Bool(), r.Bool()
 	v.Sim, v.Aircraft = r.Str(), r.Str()
 	v.OriginLat, v.OriginLon = r.F64(), r.F64()
+	v.EFB = r.Bool()
 	return v
 }
 

@@ -50,7 +50,9 @@ func ToComNav(r fs.Radio) labels.ComNavRec {
 		NavName: r.NavName, Nav1A: r.Nav1ActiveFreq, Nav1S: r.Nav1StandbyFreq, Nav2A: r.Nav2ActiveFreq, Nav2S: r.Nav2StandbyFreq}
 }
 
-func ToXpdr(r fs.Radio) labels.XpdrRec { return labels.XpdrRec{Code: r.Transponder, State: r.TransponderState} }
+func ToXpdr(r fs.Radio) labels.XpdrRec {
+	return labels.XpdrRec{Code: r.Transponder, State: r.TransponderState}
+}
 
 // Radio rebuilds fs.Radio.
 func Radio(c labels.ComNavRec, x labels.XpdrRec) fs.Radio {

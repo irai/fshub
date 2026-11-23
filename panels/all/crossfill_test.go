@@ -1,0 +1,91 @@
+package all
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/gns/geo"
+	"github.com/irai/fshub/gns/nav"
+	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/panels/garmin/gns530"
+	"github.com/irai/fshub/panels/garmin/gtn625"
+	"github.com/irai/fshub/panels/navbus"
+)
+
+func plan(db *navdb.DB, idents ...string) nav.ResolvedPlan {
+	var sp nav.SharedPlan
+	for _, id := range idents {
+		w := db.Find(id, geo.LatLon{Lat: -34, Lon: 151})[0]
+		sp.Waypoints = append(sp.Waypoints, nav.SharedWaypoint{Ident: w.Ident, Kind: w.Kind.String(), Lat: w.Pos.Lat, Lon: w.Pos.Lon})
+	}
+	return nav.Resolve(sp, db, nil)
+}
+
+func idents(sp nav.SharedPlan) string {
+	var s []string
+	for _, w := range sp.Waypoints {
+		s = append(s, w.Ident)
+	}
+	return strings.Join(s, " ")
+}
+
+// Phase 5 milestone: GTN#1 and GNS#1 on different hosts edit the same plan
+// live; crossfill can be turned off per panel; a navigator that joins later
+// adopts the plan instead of wiping it.
+func TestCrossfillGTNandGNS(t *testing.T) {
+	r := newRig(t, 4)
+	env := &navbus.Env{DB: navdb.Demo()}
+	gtn := gtn625.New(env, "screen")
+	gns := gns530.New(env, "screen")
+	r.ins[1].AddPanel("screen", gtn)
+	r.ins[2].AddPanel("screen", gns)
+	waitFor(t, "both navigators described", 4*time.Second, func() bool {
+		return len(r.ins[1].Directory().ByRole(navbus.RoleCrossfill)) == 2 && len(r.ins[2].Directory().ByRole(navbus.RoleCrossfill)) == 2
+	})
+	time.Sleep(400 * time.Millisecond) // both have taken their baseline
+
+	gtn.U.LoadSharedPlan(plan(env.DB, "YSBK", "YSCN")) // the pilot edits on the GTN
+	waitFor(t, "GNS shows the GTN's plan", 3*time.Second, func() bool { return idents(gns.U.SharedPlan()) == "YSBK YSCN" })
+
+	gns.U.LoadSharedPlan(plan(env.DB, "YSBK", "YSHW", "YWOL")) // then on the GNS
+	waitFor(t, "GTN shows the GNS's plan", 3*time.Second, func() bool { return idents(gtn.U.SharedPlan()) == "YSBK YSHW YWOL" })
+
+	// the plan is not bounced back and forth
+	time.Sleep(300 * time.Millisecond)
+	if idents(gtn.U.SharedPlan()) != "YSBK YSHW YWOL" || idents(gns.U.SharedPlan()) != "YSBK YSHW YWOL" {
+		t.Fatal("plans diverged")
+	}
+
+	// a GTN joining later adopts the plan
+	late := gtn625.New(env, "screen")
+	r.ins[3].AddPanel("screen", late)
+	waitFor(t, "late GTN adopts the plan", 4*time.Second, func() bool { return idents(late.U.SharedPlan()) == "YSBK YSHW YWOL" })
+	if idents(gtn.U.SharedPlan()) != "YSBK YSHW YWOL" {
+		t.Fatal("the late GTN wiped the plan")
+	}
+
+	// crossfill off on the GNS (PANEL_SETUP from another panel)
+	_, gnsPort, _ := r.ins[2].Panel("screen")
+	_, gtnPort, _ := r.ins[1].Panel("screen")
+	if _, err := gtnPort.Command(context.Background(), bus.To(gnsPort.Addr()), labels.CmdPanelSetup, labels.PanelSetupCmd{Crossfill: 2}.Append(nil)); err != nil {
+		t.Fatal(err)
+	}
+	gtn.U.LoadSharedPlan(plan(env.DB, "YSSY", "YSCB"))
+	waitFor(t, "late GTN follows", 3*time.Second, func() bool { return idents(late.U.SharedPlan()) == "YSSY YSCB" })
+	time.Sleep(300 * time.Millisecond)
+	if got := idents(gns.U.SharedPlan()); got != "YSBK YSHW YWOL" {
+		t.Fatalf("GNS with crossfill off changed to %q", got)
+	}
+}
+
+func TestDowngradeFPL(t *testing.T) {
+	b := []byte(`{"waypoints":[{"ident":"YSBK","kind":"APT","lat":1,"lon":2}],"procs":[{"kind":2,"airport":"YSCN","ident":"R06"}]}`)
+	out, lossy, ok := navbus.DowngradeFPL(b, 2, 1)
+	if !ok || !lossy || strings.Contains(string(out), "procs") || !strings.Contains(string(out), "YSBK") {
+		t.Fatalf("downgrade: %s %v %v", out, lossy, ok)
+	}
+}

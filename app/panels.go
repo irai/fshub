@@ -1,33 +1,77 @@
 package app
 
 import (
+	"context"
 	"errors"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/panels"
 	_ "github.com/irai/fshub/panels/all"
 	"github.com/irai/fshub/panels/navbus"
+	"github.com/irai/fshub/panels/navdata"
 )
 
 // envOnce loads navigation data the first time a navigator is added.
 type envOnce struct {
-	once sync.Once
+	mu   sync.Mutex
 	env  *navbus.Env
 	err  error
+	done bool
 }
 
 func (a *App) env() (*navbus.Env, error) {
-	a.envLoad.once.Do(func() {
+	e := &a.envLoad
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !e.done {
 		o := a.Opts.Env
 		if o.PlansDir == "" {
 			o.PlansDir = ConfigDir()
 		}
-		a.envLoad.env, a.envLoad.err = navbus.LoadEnv(o, a.Opts.Logger)
-	})
-	return a.envLoad.env, a.envLoad.err
+		if o.DataDir == "" && navdata.Have(a.navCache()) {
+			o.DataDir = a.navCache()
+		}
+		e.env, e.err = navbus.LoadEnv(o, a.Opts.Logger)
+		e.done = true
+	}
+	return e.env, e.err
+}
+
+func (a *App) navCache() string { return filepath.Join(ConfigDir(), "navdata") }
+
+// shareNavData serves -data to other hosts, or fetches it from one when
+// this host has none, then reloads the navigators with it.
+func (a *App) shareNavData(ctx context.Context) {
+	if d := a.Opts.Env.DataDir; d != "" {
+		a.Instance.AddPanel("navdata", &navdata.Server{Dir: d})
+		return
+	}
+	for ctx.Err() == nil {
+		changed, err := navdata.Fetch(ctx, a.Instance, a.navCache(), time.Minute)
+		if err != nil {
+			a.Opts.Logger.Warn("fshub: copying navigation data from another host", "error", err)
+		}
+		if changed {
+			a.Opts.Logger.Info("fshub: navigation data copied from another host; reloading navigators")
+			a.envLoad.mu.Lock()
+			a.envLoad.done = false
+			a.envLoad.mu.Unlock()
+			a.restorePanels()
+			return
+		}
+		if err == nil && navdata.Have(a.navCache()) {
+			return // up to date
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Minute):
+		}
+	}
 }
 
 // AddPanel creates a panel of a registered type and puts it on the bus
