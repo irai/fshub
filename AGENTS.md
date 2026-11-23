@@ -20,7 +20,7 @@ panels over fsbus.
 
 | Doc | Read it when |
 |---|---|
-| [docs/network-architecture.md](docs/network-architecture.md) | Working on anything multi-panel, networked, the panel contract, the gateway, the bus, or protocol versioning. It is the design of record (status: proposal; **not built yet**). It defines the terminology, so use its terms. |
+| [docs/network-architecture.md](docs/network-architecture.md) | Working on anything multi-panel, networked, the panel contract, the gateway, the bus, or protocol versioning. It is the design of record and is built; its "Implementation status" section lists deviations and what is untested. It defines the terminology, so use its terms. |
 | [gns/README.md](gns/README.md) | Working on `gns/...` or the shared nav engine. Holds the **clean-room rules**, package layout, data sources and simulator output modes. |
 | [gtn/README.md](gtn/README.md) | Working on `gtn/...` or `cmd/gtn`. |
 | [msfs/bridge/PROTOCOL.md](msfs/bridge/PROTOCOL.md) | Working on the MSFS bridge, or designing any binary protocol. Its TLV and extension rules are the house style for fsbus too. |
@@ -58,6 +58,11 @@ Don't say "node" or "server". Use the terms above.
 | `cmd/tcppanel` | A CLI test client for the CSV panel protocol. |
 | `hardware/` | 3D-printable hardware (CadQuery script and STL). |
 | `docs/` | Cross-cutting design docs. |
+| `bus/` | fsbus: the instance (discovery, election, signals, commands, objects), transports (`udpnet`, in-process `memnet`), `bus dump`. `bus/codec` and `bus/labels` are TinyGo-safe and shared with Pico firmware; `bus/labels/registry.lock` and `bus/testdata/` guard compatibility. |
+| `panels/` | One package per panel type, registered in `panels/all`: `sim` (the gateway's sim panel and coupler), `garmin/gtn625`, `garmin/gns530`, `gdu`, `simple` (radio, AP, audio), `instructor`, `csvpanel` (legacy CSV hardware), `native` (TinyGo Picos), `navdata`, `adapters/*`. `navbus` is the shared navigator glue. |
+| `app/`, `display/` | The fshub app (panels, web server on :8600, Pi screen) and the framebuffer/touch backend. |
+| `firmware/` | TinyGo Pico library (`fsbuspico`) and an example panel. |
+| `install/` | Windows install script, Pi systemd unit, cross-build script. |
 
 ## Build and test
 
@@ -134,7 +139,7 @@ These apply to `msfs/bridge` now and to fsbus when it is built:
 
 ### Network architecture invariants
 
-These are planned in `docs/network-architecture.md`. Keep new code compatible
+These are built (`bus`, `panels`); see `docs/network-architecture.md`. Keep new code compatible
 with them now:
 
 - A panel reaches other panels, the sim and peers **only through its `Port`

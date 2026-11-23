@@ -1,6 +1,36 @@
-# fshub network: proposed architecture
+# fshub network architecture
 
-Status: proposal, revision 2 (2026-11-24). Nothing here is built yet.
+Status: built (all nine phases of the build plan, 2026-11-24). The design
+below is kept as written; "Implementation status" lists where the code
+differs and what has not been tested on real hardware.
+
+## Implementation status
+
+| Phase | Where | Notes |
+|---|---|---|
+| 1 bus core | `bus/codec`, `bus/labels`, `bus` | Registry lock and golden corpus enforced by tests. The panel contract is in package `bus` (not a new `panel` package; `panel/` stays the legacy CSV transport). |
+| 2 gateway | `bus/election.go`, `panels/sim` | Claim races are ranked by protocol minor, then instance id (see step 5). |
+| 3 hardware host | `panels/csvpanel` | Every instance hosts USB serial and TCP :8080 CSV panels. |
+| 4 software panels | `panels/garmin/*`, `panels/navbus`, `panels/sim/coupler.go` | The coupler and `PROC_FETCH` are extensions of the sim panel. Procedures travel as the simulator's raw facility data (JSON object), and each navigator builds them with its own waypoints. |
+| 5 objects | `gns/nav/shared.go`, `panels/navbus/crossfill.go`, `panels/navdata` | Plan changes are detected by comparing a snapshot each update instead of a hook in every editing page. GTN and GNS share one crossfill group (`crossfill:garmin`). Nav data sharing covers the OurAirports CSVs only. |
+| 6 zero-config, Pi | `app`, `display`, `bus/fallback.go`, `install/` | Bare `fshub` runs the app; the old hub is `fshub legacy`. Install scripts are provided, not an SD image. |
+| 7 native USB | `firmware/fsbuspico`, `firmware/pico`, `panels/native` | A native Pico is recognised by its identify answer (protocol `fsbus-1.0`), not by frame magic. |
+| 8 more panels | `panels/gdu`, `panels/simple`, `panels/instructor` | |
+| 9 adapters | `panels/adapters/*` | EFB output, X-Plane UDP facade, MobiFlight host and FIX Gateway feed. No GDL 90 (no traffic source) and no X-Plane `BECN` beacon. |
+
+Tested in this repository: everything on the in-process bus (loss,
+reordering, partitions, simultaneous claims, failover, mixed minors), and
+two instances on real sockets on one Windows host.
+
+**Not yet tested:**
+- multicast between separate hosts on a real LAN;
+- a Raspberry Pi (framebuffer, touch, systemd);
+- the TinyGo build (CI runs it; TinyGo was not installed here);
+- real MobiFlight boards and a running FIX Gateway;
+- a live MSFS or X-Plane session through the new app.
+
+**Mixed-release CI** runs older-minor instances in one process. Running
+previous release binaries needs a first tagged release.
 
 ## Goal
 
