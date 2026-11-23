@@ -1,6 +1,22 @@
 
 # FS Hub
 
+fshub runs a home cockpit as panels on a LAN. Install it on the FS host
+and on each panel device (PC or Raspberry Pi), plug USB panels into any of
+them, and start the simulator. There is nothing to configure. See
+[docs/network-architecture.md](docs/network-architecture.md).
+
+```powershell
+fshub                      # join the cockpit; gateway on the FS host; panels at http://localhost:8600
+fshub node -panel gtn625   # also run a GTN here (on a Pi with a screen: full screen)
+fshub bus dump             # watch instances, panels and traffic
+```
+
+Build for Windows and Raspberry Pi with `install\build.ps1`; install with
+`install\windows\install.ps1` or `install/pi/install.sh`.
+
+## The Go package
+
 FS Hub is a Go package that provides a set of functions for interacting with Flight Simulator. It includes functions for controlling various aspects of the simulator such as the alternator, heading bug, altitude, flaps, spoiler, and magnetos.
 
 ## Installation
