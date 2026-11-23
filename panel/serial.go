@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"go.bug.st/serial"
@@ -48,7 +49,7 @@ func (h *PanelCtxt) AcceptSerial() (*Panel, error) {
 				continue
 			}
 
-			if !p.IsUSB {
+			if !p.IsUSB || isExcluded(p.Name) {
 				continue
 			}
 
@@ -152,3 +153,27 @@ func (h *SerialTransport) Read(b []byte) (n int, err error) {
 // switch from CSV lines to binary framing after identify (native fsbus
 // panels).
 func (c *SerialTransport) Raw() (*bufio.Reader, io.Writer) { return c.reader, c.P }
+
+var (
+	excludedMu sync.Mutex
+	excluded   = map[string]bool{}
+)
+
+// ExcludePort keeps the panel scanner off a serial port that another
+// adapter owns (a MobiFlight board).
+func ExcludePort(name string) {
+	excludedMu.Lock()
+	excluded[strings.ToUpper(name)] = true
+	excludedMu.Unlock()
+}
+
+func isExcluded(name string) bool {
+	excludedMu.Lock()
+	defer excludedMu.Unlock()
+	return excluded[strings.ToUpper(name)]
+}
+
+// OpenRaw opens a serial port for an adapter that speaks its own protocol.
+func OpenRaw(name string, baud int) (io.ReadWriteCloser, error) {
+	return serial.Open(name, &serial.Mode{BaudRate: baud, DataBits: 8, StopBits: serial.OneStopBit})
+}

@@ -39,9 +39,12 @@ type Options struct {
 	// Panels are added at start-up ("gtn625", "garmin.gns530", ...), on
 	// top of the panels saved from the last run.
 	Panels []string
-	Env    navbus.EnvOptions
-	Store  bus.Store
-	Logger *slog.Logger
+	// MobiFlight lists serial ports with MobiFlight boards (mapped with
+	// <config dir>/mobiflight.json).
+	MobiFlight []string
+	Env        navbus.EnvOptions
+	Store      bus.Store
+	Logger     *slog.Logger
 }
 
 // App is a running fshub instance.
@@ -103,6 +106,7 @@ func New(o Options) (*App, error) {
 func (a *App) Run(ctx context.Context) error {
 	log := a.Opts.Logger
 	log.Info("fshub: on the bus", "instance", strconv.FormatUint(a.Instance.ID(), 16))
+	a.startMobiFlight(ctx)
 	if !a.Opts.NoHardware {
 		go func() {
 			// USB serial and TCP :8080 CSV panels, on every instance

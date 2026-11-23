@@ -26,6 +26,7 @@ func runNode(args []string) {
 	disp := fl.String("display", "auto", "auto (this host's screen on a Pi without a desktop), fb, or none (browser only)")
 	fbDev := fl.String("fb", "", "framebuffer device (default /dev/fb0)")
 	touch := fl.String("touch", "", "evdev touch device (default: found by name; - for none)")
+	mf := fl.String("mobiflight", "", "serial ports of MobiFlight boards, comma separated (mapped in <config dir>/mobiflight.json)")
 	logLevel := fl.String("l", "info", "log level: error, info, debug")
 	var env navbus.EnvOptions
 	fl.StringVar(&env.DataDir, "data", "", "folder with OurAirports CSVs and optional earth_fix.dat; empty uses demo data")
@@ -35,14 +36,9 @@ func runNode(args []string) {
 	fl.BoolVar(&env.NoSimProcs, "nosimprocs", false, "don't take procedures from the simulator")
 	fl.Parse(args)
 	setLogLevel(*logLevel)
-	var list []string
-	for _, p := range strings.Split(*panelList, ",") {
-		if p = strings.TrimSpace(p); p != "" {
-			list = append(list, p)
-		}
-	}
+	list := splitList(*panelList)
 	a, err := app.New(app.Options{Version: version, Iface: *iface, NoSim: *noSim, NoHardware: *noHW, Solo: *solo, Web: *web, Panels: list, Env: env,
-		Display: *disp, FB: *fbDev, Touch: *touch})
+		Display: *disp, FB: *fbDev, Touch: *touch, MobiFlight: splitList(*mf)})
 	if err != nil {
 		slog.Error("fshub", "error", err)
 		os.Exit(1)
@@ -53,4 +49,14 @@ func runNode(args []string) {
 		slog.Error("fshub", "error", err)
 		os.Exit(1)
 	}
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
