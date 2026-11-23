@@ -163,6 +163,8 @@ type Unit struct {
 	airAlerts   []airspace.Alert
 	airNotified map[*airspace.Airspace]airspace.Status
 
+	mapSet mapSettings // Map Setup and Map Detail
+
 	catalog     []*nav.FlightPlan // stored flight plans
 	catalogPath string            // where they are saved ("" not saved)
 }
@@ -190,6 +192,7 @@ func New(db *navdb.DB) *Unit {
 		trip:       tripInputs{ppos: true},
 		setup:      defaultSetup(),
 		terr:       defaultTerrain(),
+		mapSet:     defaultMapSettings(),
 	}
 	u.updateTimers(u.now()) // power on
 	u.home = &homePage{}

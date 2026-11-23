@@ -42,11 +42,15 @@ func airspaceStyle(c airspace.Class) (colorT, bool) {
 
 // drawAirspace draws the boundaries in view, up to a 100 NM map range.
 func (u *Unit) drawAirspace(c *gfx.Canvas, v mapView, ring float64) {
-	if u.airspace == nil || ring > 100 {
+	if u.airspace == nil || ring > 100 || u.mapSet.detail >= 3 {
 		return
 	}
 	rangeNM := float64(v.r.Dx()) / v.pxPerNM
 	for _, a := range u.airspace.InBox(v.pos, rangeNM) {
+		// Map Detail 2 keeps only restricted, prohibited and MOA (table 8-18)
+		if u.mapSet.detail >= 2 && a.Class != airspace.ClassRestricted && a.Class != airspace.ClassProhibited && a.Class != airspace.ClassMOA {
+			continue
+		}
 		col, dashed := airspaceStyle(a.Class)
 		prev := v.project(a.Points[len(a.Points)-1])
 		for _, p := range a.Points {

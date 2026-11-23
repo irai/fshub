@@ -20,12 +20,6 @@ var mapRanges = []float64{500.0 / 6076, 1000.0 / 6076, 1500.0 / 6076, 2500.0 / 6
 // defaultMapRange: 5 NM.
 const defaultMapRange = 10
 
-// Feature ranges (largest map range each is drawn at). The guide lists the
-// choices; these defaults are a reasonable set, not read from the trainer.
-var mapKindRange = map[navdb.Kind]float64{
-	navdb.Airport: 50, navdb.VOR: 50, navdb.NDB: 7.5, navdb.Intersection: 5, navdb.User: 25,
-}
-
 // fmtRange formats a map range as on the trainer's ring label ("1500FT", "5NM").
 func fmtRange(nm float64) (string, string) {
 	if nm < 0.45 {
@@ -211,17 +205,18 @@ func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 }
 
 func (p *mapPage) drawMenu(u *Unit, c *gfx.Canvas, r image.Rectangle) {
-	mr := image.Rect(r.Min.X+40, r.Min.Y+20, r.Max.X-40, r.Max.Y-10)
+	mr := image.Rect(r.Min.X+20, r.Min.Y+4, r.Max.X-20, r.Max.Y-4)
 	c.FillRound(mr, 6, slateDk)
 	c.RoundRect(mr, 6, 1, keyRim)
 	u.block(mr)
-	c.TextC(mr.Min.X+mr.Dx()/2, mr.Min.Y+5, "Map Menu", white, gfx.Body)
+	c.TextC(mr.Min.X+mr.Dx()/2, mr.Min.Y+4, "Map Menu", white, gfx.Body)
 	_, orient := u.mapRotation()
-	w := (mr.Dx() - 30) / 2
-	k := func(col, row int) image.Rectangle {
-		x, y := mr.Min.X+10+col*(w+10), mr.Min.Y+30+row*(64+10)
-		return image.Rect(x, y, x+w, y+64)
-	}
+	k := mapMenuKey
+	// Map Setup and Map Detail (guide 8.1): detail 0 shows the most
+	u.drawKey(c, k(2, 0), &softKey{label: "Map Setup", icon: iconMap, fn: func() { p.menu = false; u.push(&mapSetupPage{}) }})
+	u.valueKey(c, k(2, 1), "Map Detail", fmt.Sprintf("%d", u.mapSet.detail), "", true, func() {
+		u.mapSet.detail = (u.mapSet.detail + 1) % 4
+	})
 	u.valueKey(c, k(0, 0), "Orientation", map[bool]string{true: "North Up", false: "Track Up"}[orient == "NORTH UP"], "", true,
 		func() { u.mapOrient = 1 - u.mapOrient })
 	u.drawKey(c, k(1, 0), &softKey{label: "Restore\nUser Fields", fn: func() { u.mapFields = defaultMapFields; p.menu = false }})
@@ -230,25 +225,20 @@ func (p *mapPage) drawMenu(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	u.toggleKey(c, k(1, 1), "Airspace", u.mapAirspace, u.airspace != nil, func() { u.mapAirspace = !u.mapAirspace })
 }
 
+// mapMenuKey is the Map Menu key in column col (0..2) and row (0..1).
+func mapMenuKey(col, row int) image.Rectangle {
+	mr := image.Rect(mainRect.Min.X+20, mainRect.Min.Y+4, mainRect.Max.X-20, mainRect.Max.Y-4)
+	w := (mr.Dx() - 40) / 3
+	x, y := mr.Min.X+10+col*(w+10), mr.Min.Y+28+row*(96+10)
+	return image.Rect(x, y, x+w, y+96)
+}
+
 // drawMap draws waypoints, the flight plan / direct-to course and labels.
 // ring is the map range, which decides the waypoint types shown.
 func (u *Unit) drawMap(c *gfx.Canvas, v mapView, ring float64) {
-	rangeNM := float64(v.r.Dx()) / v.pxPerNM
-	for _, k := range []navdb.Kind{navdb.Airport, navdb.VOR, navdb.NDB, navdb.Intersection, navdb.User} {
-		if ring > mapKindRange[k] {
-			continue
-		}
-		for _, n := range u.DB.Nearest(v.pos, k, 400, rangeNM, nil) {
-			pt := v.project(n.W.Pos)
-			if !pt.In(v.r) {
-				continue
-			}
-			drawWaypointSymbol(c, pt, n.W)
-			c.Text(pt.X+8, pt.Y-14, n.W.Ident, white, gfx.Label)
-		}
-	}
-	// flight plan legs: the active leg magenta, others white
+	// flight plan legs under the symbols: the active leg magenta
 	u.drawRoute(c, v)
+	u.drawWaypoints(c, v, ring)
 }
 
 // drawWaypointSymbol draws the map symbol for w at pt.

@@ -108,7 +108,7 @@ func TestMapTerrainOverlay(t *testing.T) {
 	flyAt(u, 180, 3, 0, 120, 2500)
 	tapTile(u, 0, 0) // Map
 	u.Touch(centre(slotMenu))
-	u.Touch(mainRect.Min.X+40+10+80, mainRect.Min.Y+20+30+74+32) // Terrain
+	u.Touch(centre(mapMenuKey(0, 1))) // Terrain
 	if !u.terr.onMap {
 		t.Fatal("Terrain overlay key")
 	}
