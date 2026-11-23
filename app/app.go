@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/panels/csvpanel"
 	"github.com/irai/fshub/panels/sim"
 )
 
@@ -19,8 +20,11 @@ type Options struct {
 	Iface   string // network interface ("" = default route)
 	Solo    bool   // no network: an in-process bus
 	NoSim   bool   // never become the gateway
-	Store   bus.Store
-	Logger  *slog.Logger
+	// NoHardware: don't host USB/TCP hardware panels (a second instance on
+	// the same host).
+	NoHardware bool
+	Store      bus.Store
+	Logger     *slog.Logger
 }
 
 // App is a running fshub instance.
@@ -77,5 +81,13 @@ func New(o Options) (*App, error) {
 // Run runs until ctx ends.
 func (a *App) Run(ctx context.Context) error {
 	a.Opts.Logger.Info("fshub: on the bus", "instance", a.Instance.ID())
+	if !a.Opts.NoHardware {
+		go func() {
+			// USB serial and TCP :8080 CSV panels, on every instance
+			if err := csvpanel.Host(ctx, a.Instance, a.Opts.Logger); err != nil {
+				a.Opts.Logger.Warn("fshub: not hosting hardware panels on this instance", "error", err)
+			}
+		}()
+	}
 	return a.Instance.Run(ctx)
 }
