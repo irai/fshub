@@ -124,6 +124,7 @@ func (a *App) Run(ctx context.Context) error {
 	go a.installBridge()
 	a.startMobiFlight(ctx)
 	if !a.Opts.NoHardware {
+		go a.startRealSimGear(ctx)
 		go func() {
 			// USB serial and TCP :8080 CSV panels, on every instance
 			if err := csvpanel.Host(ctx, a.Instance, log); err != nil {

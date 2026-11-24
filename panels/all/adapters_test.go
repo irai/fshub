@@ -12,8 +12,12 @@ import (
 
 	"github.com/irai/fshub/panels/adapters/efbout"
 	"github.com/irai/fshub/panels/adapters/fixgw"
+	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/panels/adapters/mobiflight"
+	"github.com/irai/fshub/panels/adapters/realsimgear"
 	"github.com/irai/fshub/panels/adapters/xplaneudp"
+	"github.com/irai/fshub/panels/garmin/gns530"
+	"github.com/irai/fshub/panels/navbus"
 )
 
 func hasSet(r *rig, s string) func() bool {
@@ -138,6 +142,70 @@ func TestMobiFlightBoard(t *testing.T) {
 	if !strings.Contains(b.Descriptor().Impl, "SN-1234") {
 		t.Fatalf("impl %q", b.Descriptor().Impl)
 	}
+}
+
+// RealSimGear: a GNS530 bezel on one host drives the GNS on another. Knob
+// detents are coalesced, a short press is a key press and a long press is
+// only a hold.
+func TestRealSimGearBezel(t *testing.T) {
+	r := newRig(t, 2)
+	env := &navbus.Env{DB: navdb.Demo()}
+	gns := gns530.New(env, "screen")
+	r.ins[1].AddPanel("screen", gns)
+
+	hostSide, unitSide := net.Pipe()
+	defer unitSide.Close()
+	go unitSide.Write([]byte(`\####RealSimGear#RealSimGear-GNS530#1#4.2.7-g4#0000000000#/` + "\n"))
+	b, err := realsimgear.Open("COM4", hostSide, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.Descriptor().Impl, "RealSimGear-GNS530") {
+		t.Fatalf("impl %q", b.Descriptor().Impl)
+	}
+	r.ins[0].AddPanel("rsg:0000000000", b)
+	waitFor(t, "the GNS and the sim on the bus", 4*time.Second, func() bool {
+		n := 0
+		for _, p := range r.ins[0].Directory().List() {
+			if p.Desc != nil && p.Desc.HasCap("keys.gns530") {
+				n++
+			}
+		}
+		return n == 1 && len(r.ins[1].Directory().ByRole("sim")) == 1
+	})
+	send := func(lines ...string) {
+		for _, l := range lines {
+			unitSide.Write([]byte(l + "\n"))
+		}
+	}
+	count := func(s string) int {
+		n := 0
+		for _, x := range r.sim.SetsCopy() {
+			if x == s {
+				n++
+			}
+		}
+		return n
+	}
+
+	send("ENC_COM_INNER_UP", "ENC_COM_INNER_UP")
+	waitFor(t, "two COM fraction increments", 3*time.Second, func() bool { return count("inc COM_RADIO_FREQ_FRACT 1 1") == 2 })
+
+	// long press: the hold action only (121.500), no COM swap
+	send("BTN_COM_FF=1")
+	time.Sleep(realsimgear.HoldTime + 300*time.Millisecond)
+	send("BTN_COM_FF=0")
+	// short press: one swap
+	send("BTN_COM_FF=1", "BTN_COM_FF=0")
+	waitFor(t, "COM swap from a short press", 3*time.Second, func() bool { return count("set COM_RADIO_STANDBY_SWAP 1 1") >= 1 })
+	time.Sleep(300 * time.Millisecond)
+	if n := count("set COM_RADIO_STANDBY_SWAP 1 1"); n != 1 {
+		t.Fatalf("%d COM swaps, want 1 (the hold must not swap)", n)
+	}
+
+	// PUSH C/V moves the tuning cursor to VLOC
+	send("BTN_NAV_COM_TOG=1", "BTN_NAV_COM_TOG=0")
+	waitFor(t, "tuning cursor on VLOC", 3*time.Second, func() bool { return !gns.U.Radios().ComSel })
 }
 
 // FIX Gateway: netfix "KEY;value;flags" lines reach the gateway.

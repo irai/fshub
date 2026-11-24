@@ -6,6 +6,7 @@ import (
 	_ "github.com/irai/fshub/panels/adapters/efbout"
 	_ "github.com/irai/fshub/panels/adapters/fixgw"
 	_ "github.com/irai/fshub/panels/adapters/mobiflight"
+	_ "github.com/irai/fshub/panels/adapters/realsimgear"
 	_ "github.com/irai/fshub/panels/adapters/xplaneudp"
 	_ "github.com/irai/fshub/panels/csvpanel"
 	_ "github.com/irai/fshub/panels/garmin/gns530"

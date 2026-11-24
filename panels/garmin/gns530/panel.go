@@ -99,7 +99,9 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	d.Publishes = []bus.LabelRate{{Label: labels.NavSolution, MaxHz: 5}, {Label: labels.GPSSteering, MaxHz: 10}}
 	d.Owns = []bus.ObjectSchema{{Name: navbus.ObjFPL, Min: navbus.FPLSchema1, Max: navbus.FPLSchema2}}
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdMessage, labels.CmdEFBRouteOffer, labels.CmdEFBRouteRequest}
-	d.Caps = []string{"screen.320x234", "radio.com1", "radio.nav1"}
+	// keys.gns530: it takes the GNS 530 key and knob names (unit.Key), so a
+	// hardware bezel such as a RealSimGear GNS530 can drive it.
+	d.Caps = []string{"screen.320x234", "radio.com1", "radio.nav1", "keys.gns530"}
 	return d
 }
 
