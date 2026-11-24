@@ -112,7 +112,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	d.Impl = "fshub sim (" + p.Sim.Name() + ")"
 	d.Roles = []string{"sim"}
 	for _, l := range []labels.Label{labels.GPSPosition, labels.Attitude, labels.AirData, labels.SimInfo, labels.ComNav,
-		labels.Xpdr, labels.NavReceiver, labels.APState, labels.Engines, labels.LandingGear, labels.SimFlightPlan} {
+		labels.Xpdr, labels.NavReceiver, labels.APState, labels.Engines, labels.LandingGear, labels.SimFlightPlan, labels.SimGPSLeg} {
 		d.Publishes = append(d.Publishes, bus.LabelRate{Label: l, MaxHz: labels.Info(l).MaxHz})
 	}
 	d.Accepts = []labels.Cmd{labels.CmdSimSet, labels.CmdSimInc, labels.CmdSimSetString}
@@ -171,9 +171,17 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	}
 }
 
-// Track returns ground speed (kt) and true track from successive
-// positions; MSFS and X-Plane don't give them through fshub's interface.
+// Track returns ground speed (kt) and true track. It uses the simulator's
+// flight model values when the handler reports them
+// (fs.GroundVelocityReporter): working them out from successive positions
+// jumps by several knots and degrees, because positions arrive at uneven
+// times and MSFS sends them only after an 11 m change.
 func (p *Panel) Track() (gs, trk float64) {
+	if r, ok := p.Sim.(fs.GroundVelocityReporter); ok {
+		if gs, trk, ok := r.GroundVelocity(); ok {
+			return gs, trk
+		}
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.gs, p.trk
@@ -235,6 +243,9 @@ func (p *Panel) publishSlow(port bus.Port) {
 	port.Publish(labels.LandingGear, bus.Normal, fsconv.ToLandingGear(h.GetLandingGear()).Append(nil))
 	rec, legs := fsconv.ToSimFlightPlan(h.GetFlightPlan())
 	port.Publish(labels.SimFlightPlan, bus.Normal, rec.Append(nil), legs...)
+	if r, ok := h.(fs.GPSLegReporter); ok {
+		port.Publish(labels.SimGPSLeg, bus.Normal, fsconv.ToSimGPSLeg(r.GPSLeg()).Append(nil))
+	}
 }
 
 func variable(num uint16) (fs.Variable, bool) {

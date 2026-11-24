@@ -486,6 +486,34 @@ func DecodeSimLeg(b []byte) (v SimLegRec) {
 	return v
 }
 
+// SimGPSLegRec is SIM_GPS_LEG (fs.GPSLeg): the FROM and TO positions of the
+// active leg in the simulator's own GPS plan. Navigators with no plan of
+// their own mirror it. HasPrev is false on a direct-to.
+type SimGPSLegRec struct {
+	Valid, HasPrev   bool
+	PrevLat, PrevLon float64
+	NextLat, NextLon float64
+}
+
+func (v SimGPSLegRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.Bool(v.Valid)
+	w.Bool(v.HasPrev)
+	w.F64(v.PrevLat)
+	w.F64(v.PrevLon)
+	w.F64(v.NextLat)
+	w.F64(v.NextLon)
+	return w.B
+}
+
+func DecodeSimGPSLeg(b []byte) (v SimGPSLegRec) {
+	r := codec.NewReader(b)
+	v.Valid, v.HasPrev = r.Bool(), r.Bool()
+	v.PrevLat, v.PrevLon = r.F64(), r.F64()
+	v.NextLat, v.NextLon = r.F64(), r.F64()
+	return v
+}
+
 // AlertRec is one ALERTS item.
 type AlertRec struct {
 	Severity uint8 // 0 advisory, 1 caution, 2 warning

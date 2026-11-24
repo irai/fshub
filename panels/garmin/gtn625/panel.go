@@ -47,6 +47,7 @@ type Panel struct {
 	state navbus.State
 	h     http.Handler
 	xfill *navbus.Crossfill
+	leg   *navbus.SimLeg
 }
 
 // New creates the panel; key names its stored flight plan file.
@@ -70,6 +71,7 @@ func New(env *navbus.Env, key string) *Panel {
 	}
 	p := &Panel{U: u, env: env, state: navbus.State{DB: env.DB}}
 	p.xfill = &navbus.Crossfill{U: u, DB: env.DB, Procs: func() *navdb.ProcDB { return u.Procs }, Key: key}
+	p.leg = &navbus.SimLeg{U: u, DB: env.DB, Crossfill: p.xfill}
 	p.h = Handler(u, nil)
 	return p
 }
@@ -89,7 +91,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	d := bus.NewDescriptor(Type, bus.KindSoftware)
 	d.Impl = "fshub gtn625"
 	d.Roles = []string{navbus.RoleNavigator, navbus.RoleNavSource, navbus.RoleCrossfill}
-	d.Subscribes = []labels.Label{labels.GPSPosition, labels.AirData, labels.Attitude, labels.SimInfo, labels.Xpdr, labels.CDISource}
+	d.Subscribes = []labels.Label{labels.GPSPosition, labels.AirData, labels.Attitude, labels.SimInfo, labels.Xpdr, labels.CDISource, labels.SimGPSLeg}
 	d.Publishes = []bus.LabelRate{{Label: labels.NavSolution, MaxHz: 5}, {Label: labels.GPSSteering, MaxHz: 10}}
 	d.Owns = []bus.ObjectSchema{{Name: navbus.ObjFPL, Min: navbus.FPLSchema1, Max: navbus.FPLSchema2}}
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch, labels.CmdDrag, labels.CmdMessage, labels.CmdEFBRouteOffer, labels.CmdEFBRouteRequest}
@@ -193,6 +195,7 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 			u.SetXPDR(r.Code, xpdrModes[r.State])
 		}
 		p.xfill.Tick()
+		p.leg.Tick(port)
 		u.SetEFBConnected(navbus.EFBConnected(port))
 		navbus.Publish(port, u.LinkInput(navbus.HeadingMag(port)))
 		u.SetLinkStatus(navbus.LinkStatus(port, port.Addr()))

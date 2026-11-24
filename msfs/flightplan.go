@@ -16,11 +16,11 @@ var flightPlanVars = []*simVar{
 }
 
 type flightPlanRaw struct {
-	count      uint32
-	index      uint32
-	active     bool
-	nextID     string
-	prevID     string
+	count  uint32
+	index  uint32
+	active bool
+	nextID string
+	prevID string
 }
 
 func (s *FS2020) varsToFlightPlanRaw(b []byte) flightPlanRaw {
@@ -31,6 +31,52 @@ func (s *FS2020) varsToFlightPlanRaw(b []byte) flightPlanRaw {
 		nextID: strings.TrimSpace(simconnect.ToString(b[12 : 12+256])),
 		prevID: strings.TrimSpace(simconnect.ToString(b[268 : 268+256])),
 	}
+}
+
+// gpsLegVars are the active leg of the sim's GPS flight plan. The MSFS 2024
+// avionics (GNS 530, G1000) publish the FROM and TO positions here but not
+// the waypoint count or idents, so this is all SimConnect gives of a plan
+// entered in the sim (checked on MSFS 2024, 2026-11-24).
+var gpsLegVars = []*simVar{
+	{Name: "GPS IS ACTIVE FLIGHT PLAN", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GPS IS ACTIVE WAY POINT", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GPS WP PREV VALID", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "GPS WP PREV LAT", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.0001},
+	{Name: "GPS WP PREV LON", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.0001},
+	{Name: "GPS WP NEXT LAT", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.0001},
+	{Name: "GPS WP NEXT LON", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.0001},
+}
+
+// varsToGPSLeg decodes gpsLegVars. A leg needs an active plan or waypoint
+// and a TO position; (0, 0) means the sim has none.
+func varsToGPSLeg(b []byte) fs.GPSLeg {
+	if len(b) < 44 {
+		return fs.GPSLeg{}
+	}
+	plan := simconnect.ToUint32(b[0:4]) == 1
+	wpt := simconnect.ToUint32(b[4:8]) == 1
+	prevValid := simconnect.ToUint32(b[8:12]) == 1
+	l := fs.GPSLeg{
+		PrevLat: simconnect.ToFloat64(b[12:20]), PrevLon: simconnect.ToFloat64(b[20:28]),
+		NextLat: simconnect.ToFloat64(b[28:36]), NextLon: simconnect.ToFloat64(b[36:44]),
+	}
+	l.HasPrev = prevValid && (l.PrevLat != 0 || l.PrevLon != 0)
+	l.Valid = (plan || wpt) && (l.NextLat != 0 || l.NextLon != 0)
+	if !l.Valid {
+		return fs.GPSLeg{}
+	}
+	return l
+}
+
+// GPSLeg implements fs.GPSLegReporter. While fshub overrides the sim GPS
+// (AP coupling), the sim's GPS variables are fshub's own output, so there
+// is no sim leg to report.
+func (s *FS2020) GPSLeg() fs.GPSLeg {
+	if s.gpsOverrideOn.Load() {
+		return fs.GPSLeg{}
+	}
+	l, _ := s.gpsLeg.Load().(fs.GPSLeg)
+	return l
 }
 
 func flightPlanChanged(a, b fs.FlightPlan) bool {

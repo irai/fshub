@@ -109,6 +109,32 @@ link.
   data has no ICAO region codes to make VOR, NDB and intersection idents
   unique.
 
+### Simulator GPS leg (MSFS, fshub app)
+
+A plan entered in the simulator's own avionics (its GNS 530 or G1000) can't
+be read whole over SimConnect: MSFS 2024 publishes only the active leg, as
+the FROM and TO positions (`GPS WP PREV/NEXT LAT/LON`), with no waypoint
+count or names. The sim panel puts that leg on the bus (`SIM_GPS_LEG`), and
+a GNS or GTN with no flight plan shows it:
+
+- The leg is a two-waypoint plan, TO active, with the comment `SIM GPS
+  LEG`. Each position takes the name of the database fix within 0.1 NM
+  (airport, VOR, NDB, then intersection); one with no fix becomes a user
+  waypoint `SIMFR` or `SIMTO`. With no FROM (a sim direct-to), it is a
+  direct-to TO.
+- When the sim moves to its next leg, the navigator does too. When the sim
+  plan is removed, the mirrored plan is cleared.
+- A plan the pilot builds (more than two waypoints, a procedure, or a
+  direct-to off the leg) stops the mirroring until it is deleted. The
+  mirrored leg is not crossfilled: each navigator follows the sim itself.
+- While fshub overrides the sim GPS (AP COUPLING `GPS override`), the GPS
+  variables are fshub's own output, so there is no sim leg.
+
+The message "Following simulator GPS flight plan leg" shows when it starts.
+This is an fshub addition, not 530W behaviour. The full plan, with
+procedures, needs the EFB bridge above. Check record:
+gtn/checks/2026-11-24-sim-ground-velocity-and-gps-leg.md.
+
 In the demo (`-sim demo`), GPSS makes the demo aircraft fly its heading bug in
 a 10 kt crosswind. Live MSFS 2024 results: gns/checks/2026-11-22-sim-output.md.
 

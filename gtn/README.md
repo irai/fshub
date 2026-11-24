@@ -69,6 +69,10 @@ writes MSFS's GPS variables if the aircraft follows them, and otherwise
 steers through the heading bug. To change the mode, go to Home > System and
 touch Steering.
 
+In the `fshub` app, a GTN with no flight plan follows the active leg of the
+simulator's own GPS plan (MSFS): see "Simulator GPS leg" in
+[gns/README.md](../gns/README.md). This is an fshub addition.
+
 ## Tests and screenshots
 
 ```

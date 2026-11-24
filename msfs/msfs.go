@@ -74,6 +74,10 @@ type FS2020 struct {
 	gpsOverride      bool
 	flightSeq        atomic.Uint64 // incremented on SimStart (fs.FlightSessioner)
 	aircraftTitle    atomic.Value  // string
+	groundVel        atomic.Value  // groundVelocity (fs.GroundVelocityReporter)
+	gpsLeg           atomic.Value  // fs.GPSLeg (fs.GPSLegReporter)
+	gpsLegVarsID     uint32
+	gpsOverrideOn    atomic.Bool // gpsOverride, readable from other goroutines
 
 	fac facilities // airport facility requests (facilities.go)
 	efb efbBridge  // EFB route sync through the fshub bridge (efbroute.go)
@@ -181,6 +185,12 @@ func (h *FS2020) FlightSession() (uint64, string) {
 	return h.flightSeq.Load(), title
 }
 
+// GroundVelocity implements fs.GroundVelocityReporter.
+func (h *FS2020) GroundVelocity() (gsKt, trackTrue float64, ok bool) {
+	g, ok := h.groundVel.Load().(groundVelocity)
+	return g.gsKt, g.trackTrue, ok
+}
+
 func (h *FS2020) GetNavigation() fs.Navigation {
 	return h.navigation
 }
@@ -280,6 +290,7 @@ func (s *FS2020) ListenAndServe() error {
 	s.requestVarsForUserAircraf(s.weatherVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
 	s.requestVarsForUserAircraf(s.navigationVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 4)
 	s.requestVarsForUserAircraf(s.flightPlanVarsID, simconnect.SIMOBJECT_PERIOD_SECOND, simconnect.DATA_REQUEST_FLAG_CHANGED, 0)
+	s.requestVarsForUserAircraf(s.gpsLegVarsID, simconnect.SIMOBJECT_PERIOD_SECOND, simconnect.DATA_REQUEST_FLAG_CHANGED, 0)
 
 	flpReqID := s.simConnect.NewRequestID()
 	s.simConnect.RequestSystemState(flpReqID, "FlightLoaded")
@@ -432,9 +443,16 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 	obj, data := msg.ToRecvSimObjectData()
 
 	switch obj.DefineID {
+	case s.gpsLegVarsID:
+		s.gpsLeg.Store(varsToGPSLeg(data))
+
 	case s.coreInstrumentsVarsId:
 		previous := s.coreInstruments
 		s.coreInstruments = s.varsToCoreInstruments(data)
+		prev, _ := s.groundVel.Load().(groundVelocity)
+		if g, ok := varsToGroundVelocity(data, prev); ok {
+			s.groundVel.Store(g)
+		}
 
 		// ignore updates if the aircraft is not flying
 		if s.IsFlying() && previous != s.coreInstruments {

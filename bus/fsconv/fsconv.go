@@ -140,4 +140,9 @@ func SimFlightPlan(r labels.SimFlightPlanRec, items [][]byte) fs.FlightPlan {
 	return fp
 }
 
+// ToSimGPSLeg converts the sim GPS active leg.
+func ToSimGPSLeg(l fs.GPSLeg) labels.SimGPSLegRec {
+	return labels.SimGPSLegRec{Valid: l.Valid, HasPrev: l.HasPrev, PrevLat: l.PrevLat, PrevLon: l.PrevLon, NextLat: l.NextLat, NextLon: l.NextLon}
+}
+
 func f(v float64) float32 { return float32(v) }

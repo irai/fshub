@@ -2,6 +2,7 @@ package msfs
 
 import (
 	"log/slog"
+	"math"
 
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/simconnect"
@@ -86,12 +87,37 @@ var coreInstrumentsVars = []*simVar{
 	{Name: "ATTITUDE INDICATOR PITCH DEGREES", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.3},   // notify changes greather than 0.3 degrees
 	{Name: "PLANE HEADING DEGREES MAGNETIC", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 1},       // notify changes greather than 1 degree
 	{Name: "VERTICAL SPEED", Unit: fs.Settings.VerticalSpeedUnit, DataType: simconnect.FLOAT64, epsilon: 10},  // notify changes greather than 10 feet/minute
-	{Name: "PLANE BANK DEGREES", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.3}, // notify changes greather than 0.3 degrees
+	{Name: "PLANE BANK DEGREES", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.3},                 // notify changes greather than 0.3 degrees
 	{Name: "PLANE LATITUDE", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.0001},                  // notify changes greather than 0.0001 degrees
 	{Name: "PLANE LONGITUDE", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.0001},                 // notify changes greather than 0.0001 degrees
 	{Name: "TURN COORDINATOR BALL", Unit: "Position 128", DataType: simconnect.FLOAT64, epsilon: 1},           //nofity changes greather than 1 position
 	{Name: "TURN INDICATOR RATE", Unit: "Radians per second", DataType: simconnect.FLOAT64, epsilon: 1},       //nofity changes greather than 1 radian/second
 	{Name: "KOHLSMAN SETTING MB:1", Unit: "Millibars", DataType: simconnect.INT32, epsilon: 1},                //nofity changes greather than 1 radian/second
+	// ground speed and track from the flight model, not from the sim's GPS
+	// (which fshub may override); see groundVelocity
+	{Name: "GROUND VELOCITY", Unit: "knots", DataType: simconnect.FLOAT64, epsilon: 0.5},
+	{Name: "VELOCITY WORLD X", Unit: "feet per second", DataType: simconnect.FLOAT64, epsilon: 0.5}, // east
+	{Name: "VELOCITY WORLD Z", Unit: "feet per second", DataType: simconnect.FLOAT64, epsilon: 0.5}, // north
+}
+
+// groundVelocity is ground speed and true track from the core instruments
+// block. KOHLSMAN is an INT32, so the extra fields start at byte 84.
+type groundVelocity struct {
+	gsKt, trackTrue float64
+}
+
+// varsToGroundVelocity reads the ground velocity fields. Below 2 kt the
+// track is meaningless (taxi jitter), so the previous track is kept.
+func varsToGroundVelocity(b []byte, prev groundVelocity) (groundVelocity, bool) {
+	if len(b) < 108 {
+		return prev, false
+	}
+	g := groundVelocity{gsKt: simconnect.ToFloat64(b[84:92]), trackTrue: prev.trackTrue}
+	east, north := simconnect.ToFloat64(b[92:100]), simconnect.ToFloat64(b[100:108])
+	if g.gsKt >= 2 {
+		g.trackTrue = math.Mod(math.Atan2(east, north)*180/math.Pi+360, 360)
+	}
+	return g, true
 }
 
 func (s *FS2020) varsToCoreInstruments(b []byte) fs.CoreInstruments {
@@ -521,6 +547,11 @@ func (fs *FS2020) setupVars() error {
 	for _, e := range flightPlanVars {
 		fs.simConnect.AddToDataDefinition(fs.flightPlanVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
 		slog.Info("added simvar", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
+	}
+
+	fs.gpsLegVarsID = fs.simConnect.NewDefineID()
+	for _, e := range gpsLegVars {
+		fs.simConnect.AddToDataDefinition(fs.gpsLegVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
 	}
 
 	// single var required to set state

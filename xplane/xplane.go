@@ -56,7 +56,9 @@ type xplaneRREFValues struct {
 	slipDeg            float32
 	turnRateDeg        float32
 	baroInHg           float32
-	groundTrack        float32
+	groundTrack        float32 // hpath: true ground track, degrees
+	groundSpeedMS      float32
+	haveGroundSpeed    bool
 	zuluTime           float32
 	oat                float32
 	windSpeedKts       float32
@@ -301,6 +303,13 @@ func (h *XPlane12) FSInc(variable fs.Variable, index uint32, value float32) erro
 	return xplaneActions[variable.ID].inc(h, index, value)
 }
 
+// GroundVelocity implements fs.GroundVelocityReporter: groundspeed and
+// hpath (the true track the aircraft flies) from the flight model.
+func (h *XPlane12) GroundVelocity() (gsKt, trackTrue float64, ok bool) {
+	t := math.Mod(float64(h.rref.groundTrack)+360, 360)
+	return float64(h.rref.groundSpeedMS) * 1.943844, t, h.rref.haveGroundSpeed
+}
+
 func (h *XPlane12) ListenAndServe() error {
 
 	// request data packets
@@ -488,6 +497,9 @@ func (h *XPlane12) processRREF(b []byte) {
 			h.coreInstruments.BaroSettingMB = uint32(value * 33.8638866667)
 		case varGroundTrack.id:
 			h.rref.groundTrack = value
+		case varGroundSpeed.id:
+			h.rref.groundSpeedMS = value
+			h.rref.haveGroundSpeed = true
 		case varOnGround.id:
 			h.onGround = value >= 1
 		case varZuluTime.id:

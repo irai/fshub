@@ -32,3 +32,30 @@ type GPSDriver interface {
 type FlightSessioner interface {
 	FlightSession() (seq uint64, aircraft string)
 }
+
+// GroundVelocityReporter is implemented by simulator handlers that report
+// ground speed (knots) and true ground track (degrees) from the simulator's
+// flight model. ok is false until the first value arrives. It is optional:
+// use a type assertion. Without it, the sim panel derives both from
+// successive positions, which is noisy.
+type GroundVelocityReporter interface {
+	GroundVelocity() (gsKt, trackTrue float64, ok bool)
+}
+
+// GPSLeg is the active leg of the simulator's own GPS flight plan: the
+// FROM and TO waypoint positions (degrees). The MSFS 2024 avionics publish
+// only these positions, not the waypoint list or names. HasPrev is false
+// on a direct-to.
+type GPSLeg struct {
+	Valid            bool
+	HasPrev          bool
+	PrevLat, PrevLon float64
+	NextLat, NextLon float64
+}
+
+// GPSLegReporter is implemented by simulator handlers that can read the
+// active leg of the simulator's GPS flight plan. It is optional: use a type
+// assertion.
+type GPSLegReporter interface {
+	GPSLeg() GPSLeg
+}

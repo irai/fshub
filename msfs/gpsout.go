@@ -98,6 +98,7 @@ func (s *FS2020) SetGPSOutput(o fs.GPSOutput) error {
 		return errors.Join(ErrSimconnect, err)
 	}
 	s.gpsOverride = true
+	s.gpsOverrideOn.Store(true)
 	return nil
 }
 
@@ -119,6 +120,7 @@ func (s *FS2020) ReleaseGPS() error {
 		return errors.Join(ErrSimconnect, err)
 	}
 	s.gpsOverride = false
+	s.gpsOverrideOn.Store(false)
 	slog.Info("msfs: external GPS output off")
 	return nil
 }

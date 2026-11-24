@@ -35,6 +35,7 @@ var (
 	varTurnRateDeg              = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/gauges/indicators/turn_rate_heading_deg_pilot"}
 	varBaroInHg                 = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot"}
 	varGroundTrack              = dataRef{id: newDataRefID(), freq: 5, name: "sim/flightmodel/position/hpath"}
+	varGroundSpeed              = dataRef{id: newDataRefID(), freq: 5, name: "sim/flightmodel/position/groundspeed"} // m/s
 	varOnGround                 = dataRef{id: newDataRefID(), freq: 1, name: "sim/flightmodel/failures/onground_any"}
 	varZuluTime                 = dataRef{id: newDataRefID(), freq: 2, name: "sim/time/zulu_time_sec"}
 	varOAT                      = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/temperature/outside_air_temp_degc"}
@@ -136,6 +137,7 @@ var aircraftDataRefs = []dataRef{
 	varTurnRateDeg,
 	varBaroInHg,
 	varGroundTrack,
+	varGroundSpeed,
 	varOnGround,
 	varZuluTime,
 	varOAT,

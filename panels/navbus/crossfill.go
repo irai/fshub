@@ -143,6 +143,16 @@ func (c *Crossfill) Tick() {
 	}
 }
 
+// Adopt takes the navigator's current plan as the baseline, so the next
+// Tick does not send it to partners (SimLeg: every navigator mirrors the
+// sim itself).
+func (c *Crossfill) Adopt() {
+	sp := c.U.SharedPlan()
+	c.mu.Lock()
+	c.last, c.have = sp, true
+	c.mu.Unlock()
+}
+
 // partner reports whether the panel at a is in our crossfill group.
 func (c *Crossfill) partner(a bus.Addr) bool {
 	p, ok := c.port.Directory().Get(a)

@@ -20,6 +20,7 @@ type FakeSim struct {
 	Rad  fs.Radio
 	Sets []string
 	GPS  []fs.GPSOutput
+	Leg  fs.GPSLeg // active leg of the sim's own GPS plan (fs.GPSLegReporter)
 	stop chan struct{}
 	once sync.Once
 }
@@ -46,6 +47,14 @@ func (f *FakeSim) GetCoreInstruments() fs.CoreInstruments {
 	defer f.mu.Unlock()
 	return f.CI
 }
+
+// GPSLeg implements fs.GPSLegReporter.
+func (f *FakeSim) GPSLeg() fs.GPSLeg {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.Leg
+}
+
 func (f *FakeSim) GetNavigation() fs.Navigation {
 	f.mu.Lock()
 	defer f.mu.Unlock()
