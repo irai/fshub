@@ -100,6 +100,16 @@ func (c *Canvas) Fill(r image.Rectangle, col color.Color) {
 	draw.Draw(c.Img, pr, image.NewUniform(col), image.Point{}, draw.Src)
 }
 
+// Shade blends col (with alpha) over logical rectangle r: used to dim what
+// lies behind a window.
+func (c *Canvas) Shade(r image.Rectangle, col color.Color) {
+	pr := c.phys(r).Intersect(c.pclip())
+	if pr.Empty() {
+		return
+	}
+	draw.Draw(c.Img, pr, image.NewUniform(col), image.Point{}, draw.Over)
+}
+
 // Set paints one logical pixel.
 func (c *Canvas) Set(x, y int, col color.Color) {
 	c.Fill(image.Rect(x, y, x+1, y+1), col)

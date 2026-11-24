@@ -28,6 +28,27 @@ func touchIn(u *Unit, r image.Rectangle) {
 	u.Touch(r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2)
 }
 
+// typeGNC types s on the GNC keypad, choosing each character's keyset with
+// its key as a pilot would.
+func typeGNC(t *testing.T, u *Unit, s string) {
+	t.Helper()
+	for _, ch := range s {
+		found := false
+		for set, rows := range gncKeySets {
+			for row, chars := range rows {
+				if col := strings.IndexRune(chars, ch); col >= 0 {
+					touchIn(u, [3]image.Rectangle{gkSetAM, gkSetNZ, gncKey(0, 7)}[set])
+					touchIn(u, gncKey(row, col))
+					found = true
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("no key for %q", ch)
+		}
+	}
+}
+
 // tapTile taps the tile captioned label on the GNC menu shown.
 func tapGNCTile(t *testing.T, u *Unit, label string) {
 	t.Helper()
@@ -293,16 +314,9 @@ func TestGNCDirectKey(t *testing.T) {
 	if u.Page() != "Waypoint Identifier" {
 		t.Fatalf("waypoint key opened %q", u.Page())
 	}
-	rows, x0 := keyRows(false)
-	for _, ch := range "YSSY" {
-		for ri, row := range rows {
-			if i := strings.IndexRune(row, ch); i >= 0 {
-				u.Touch(x0[ri]+i*kpPitch+kpKeyW/2, kpGNC.ys[ri]+kpGNC.keyH/2)
-			}
-		}
-	}
+	typeGNC(t, u, "YSSY")
 	shot(t, u, "gnc-keypad")
-	u.Touch(555, kpGNC.ys[2]+kpGNC.keyH/2) // Enter
+	touchIn(u, gncEnterKey)
 	if d := u.top().(*directPage); d.wpt == nil || d.wpt.Ident != "YSSY" {
 		t.Fatalf("keypad gave %v", d.wpt)
 	}
@@ -356,9 +370,9 @@ func TestGNCFlightPlanColumns(t *testing.T) {
 	}
 	fp := u.Nav.Plan()
 	dist := u.distancesAhead(fp)
-	dtk, _ := u.fplValue(fplDTK, fp, 2, dist)
-	dis, _ := u.fplValue(fplDIS, fp, 2, dist)
-	cum, _ := u.fplValue(fplCUM, fp, 2, dist)
+	dtk, _ := u.fplValue(fplDTK, fp, 2, dist, u.Nav.ActiveIndex(), false)
+	dis, _ := u.fplValue(fplDIS, fp, 2, dist, u.Nav.ActiveIndex(), false)
+	cum, _ := u.fplValue(fplCUM, fp, 2, dist, u.Nav.ActiveIndex(), false)
 	if dtk == "___" || dis == "___" || cum == "___" {
 		t.Fatalf("YWOL row: DTK %s DIS %s CUM %s", dtk, dis, cum)
 	}
@@ -368,13 +382,13 @@ func TestGNCFlightPlanColumns(t *testing.T) {
 	shot(t, u, "gnc-fpl")
 	// Menu > Edit Data Fields > Column 3 > ETE
 	touchIn(u, gncGeom.slotMenu)
-	u.Touch(gncFPLMenuKey(5).Min.X+5, gncFPLMenuKey(5).Min.Y+5)
-	if u.Page() != "Edit Data Fields" {
+	touchIn(u, gmFields)
+	if u.Page() != "Data Field CFG" {
 		t.Fatalf("menu key opened %q", u.Page())
 	}
 	shot(t, u, "gnc-fpl-fields")
 	u.gnc.fplCols[2] = fplETE
-	if v, _ := u.fplValue(fplETE, fp, 2, dist); v == "__:__" {
+	if v, _ := u.fplValue(fplETE, fp, 2, dist, u.Nav.ActiveIndex(), false); v == "__:__" {
 		t.Fatal("no ETE at 120 kt")
 	}
 	u.Press(KeyHome)

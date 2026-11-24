@@ -57,6 +57,9 @@ const (
 	iconChecklist
 	iconLogs
 	iconClean
+	iconCatalog // FPL Menu: a notepad of waypoints
+	iconPreview // FPL Menu: an aircraft beside a waypoint list
+	iconPTK     // Parallel Track: an aircraft on a track offset from the course
 )
 
 var (
@@ -269,6 +272,25 @@ func drawIcon(c *gfx.Canvas, ic icon, r image.Rectangle, disabled bool) {
 		c.RoundRect(image.Rect(int(cx-0.9*s), int(cy-0.45*s), int(cx+0.9*s), int(cy+0.45*s)), 3, 2, pick(icGrey))
 		line(white, 1, -0.5, -0.2, -0.2, 0.2)
 		line(white, 1, 0.2, -0.25, 0.5, 0.15)
+	case iconCatalog, iconPreview:
+		// a waypoint list: three lines, each with a coloured mark
+		x0 := -0.6
+		if ic == iconPreview {
+			x0 = 0.05
+			line(magenta, 2, -0.9, 0.5, -0.35, -0.1)
+			drawPlane(c, int(cx-0.45*s), int(cy-0.35*s), rad(0.35), 60, pick(white))
+		}
+		c.FillRound(image.Rect(int(cx+x0*s), int(cy-0.8*s), int(cx+(x0+0.85)*s), int(cy+0.8*s)), 2, pick(white))
+		for i, col := range []color.RGBA{magenta, icCyan, icCyan} {
+			y := -0.45 + float64(i)*0.45
+			line(icGrey, 1, x0+0.1, y, x0+0.5, y)
+			c.Disc(int(cx+(x0+0.65)*s), int(cy+y*s), max(1, rad(0.08)), pick(col))
+		}
+	case iconPTK:
+		line(icGrey, 1, -0.9, -0.45, 0.9, -0.45)
+		line(magenta, 2, -0.9, 0.2, 0.9, 0.2)
+		line(magenta, 1, -0.6, -0.45, -0.3, 0.2)
+		drawPlane(c, int(cx+0.3*s), int(cy+0.2*s), rad(0.4), 90, pick(white))
 	case iconNotam:
 		poly(icBlue, [2]float64{0, -0.85}, [2]float64{0.75, 0.65}, [2]float64{-0.75, 0.65})
 		line(yellow, 3, 0, -0.35, 0, 0.2)

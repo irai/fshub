@@ -19,6 +19,8 @@ type keypadPage struct {
 	pos     int // cursor, 0..len(text)
 	digits  bool
 	typed   bool // something entered: Back becomes Cancel
+	set     int  // GNC 355 keyset: A-M, N-Z or 123 (gncKeySets)
+	swipe   dragScroll
 	initial *navdb.Waypoint
 	enter   func(w *navdb.Waypoint)
 
@@ -66,6 +68,11 @@ func (p *keypadPage) keys(u *Unit) frameKeys {
 	fk := frameKeys{
 		menu: &softKey{label: "Find", icon: iconFind, disabled: true},
 		hint: "Wpt Ident",
+	}
+	if u.model == GNC355 {
+		// trainer: Back stays Back, and the hint is there from the start
+		fk.hint = "WPT Ident / Push Enter"
+		return fk
 	}
 	if p.typed {
 		fk.back = &softKey{label: "Cancel", icon: iconCancel, fn: u.back}
@@ -168,38 +175,26 @@ type kpGeometry struct {
 	keyH                         int
 }
 
-var (
-	kpGTN = kpGeometry{
-		entry: image.Rect(76, 7, 234, 44),
-		bksp:  image.Rect(239, 7, 305, 69),
-		match: image.Rect(311, 5, 460, 72),
-		abc:   image.Rect(466, 5, 530, 70),
-		num:   image.Rect(533, 5, 597, 70),
-		ys:    [3]int{78, 129, 180},
-		keyH:  46,
-	}
-	// GNC 355: the same keys in the shorter screen
-	kpGNC = kpGeometry{
-		entry: image.Rect(76, 4, 234, 34),
-		bksp:  image.Rect(239, 4, 305, 50),
-		match: image.Rect(311, 4, 460, 50),
-		abc:   image.Rect(466, 4, 530, 50),
-		num:   image.Rect(533, 4, 597, 50),
-		ys:    [3]int{55, 95, 135},
-		keyH:  37,
-	}
-)
-
-func (u *Unit) kpGeom() *kpGeometry {
-	if u.model == GNC355 {
-		return &kpGNC
-	}
-	return &kpGTN
+var kpGTN = kpGeometry{
+	entry: image.Rect(76, 7, 234, 44),
+	bksp:  image.Rect(239, 7, 305, 69),
+	match: image.Rect(311, 5, 460, 72),
+	abc:   image.Rect(466, 5, 530, 70),
+	num:   image.Rect(533, 5, 597, 70),
+	ys:    [3]int{78, 129, 180},
+	keyH:  46,
 }
+
+// kpGeom is the GTN keypad layout; the GNC 355 has its own (gnc_keypad.go).
+func (u *Unit) kpGeom() *kpGeometry { return &kpGTN }
 
 const kpPitch, kpKeyW = 53, 49
 
 func (p *keypadPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
+	if u.model == GNC355 {
+		p.drawGNC(u, c, r)
+		return
+	}
 	c.Fill(r, black)
 	if p.textEnter != nil {
 		p.drawText(u, c)
@@ -290,11 +285,7 @@ func (p *keypadPage) drawIdent(u *Unit, c *gfx.Canvas) {
 	drawKeyFace(c, kpMatch, false)
 	if m != nil {
 		c.Text(kpMatch.Min.X+8, kpMatch.Min.Y+6, m.Ident, white, gfx.Ident)
-		ny := kpMatch.Min.Y + 34
-		if u.model == GNC355 {
-			ny = kpMatch.Max.Y - gfx.LineH(gfx.Body) - 2
-		}
-		c.Text(kpMatch.Min.X+8, ny, truncate(m.Name, gfx.Body, kpMatch.Dx()-14), white, gfx.Body)
+		c.Text(kpMatch.Min.X+8, kpMatch.Min.Y+34, truncate(m.Name, gfx.Body, kpMatch.Dx()-14), white, gfx.Body)
 		drawIcon(c, kindIcon(m.Kind), image.Rect(kpMatch.Max.X-26, kpMatch.Min.Y+8, kpMatch.Max.X-8, kpMatch.Min.Y+26), false)
 		u.hit(kpMatch, func() { u.back(); p.enter(m) })
 	}

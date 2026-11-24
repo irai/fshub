@@ -155,24 +155,36 @@ type catalogPage struct {
 func (p *catalogPage) title() string { return "Flight Plan Catalog" }
 
 func (p *catalogPage) keys(u *Unit) frameKeys {
-	n := len(u.catalog)
-	return frameKeys{right: []*softKey{
+	n := p.catRows(u)
+	fk := frameKeys{right: []*softKey{
 		{label: "Up", icon: iconUp, disabled: p.top == 0, fn: func() { p.top-- }},
 		{label: "Down", icon: iconDown, disabled: p.top+3 >= n, fn: func() { p.top++ }},
 	}}
+	if u.model == GNC355 {
+		fk.menu = &softKey{label: "Menu", icon: iconMenu, fn: func() { u.push(&gncCatalogMenu{}) }}
+	}
+	return fk
 }
 
 func (p *catalogPage) knob(u *Unit, k Knob, n int) {
-	p.top = clamp(p.top+n, 0, max(0, len(u.catalog)-3))
+	p.top = clamp(p.top+n, 0, max(0, p.catRows(u)-3))
 }
 
 func (p *catalogPage) drag(u *Unit, x, y, dx, dy int) {
-	p.top = clamp(p.top-p.scroll.add(dy, fplPitch), 0, max(0, len(u.catalog)-3))
+	pitch := fplPitch
+	if u.model == GNC355 {
+		pitch = gncFPLPitch
+	}
+	p.top = clamp(p.top-p.scroll.add(dy, pitch), 0, max(0, p.catRows(u)-3))
 }
 
 func catalogRow(i int) image.Rectangle { return fplRow.Add(image.Pt(0, i*fplPitch)) }
 
 func (p *catalogPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
+	if u.model == GNC355 {
+		p.drawGNC(u, c, r)
+		return
+	}
 	c.Fill(r, black)
 	drawIcon(c, iconFPL, image.Rect(r.Min.X+8, r.Min.Y+3, r.Min.X+30, r.Min.Y+25), false)
 	c.Text(r.Min.X+34, r.Min.Y+5, "Flight Plan Catalog", white, gfx.Body)
@@ -212,9 +224,6 @@ func (p *catalogPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 func (p *catalogPage) drawOptions(u *Unit, c *gfx.Canvas, r image.Rectangle, i int) {
 	fp := u.catalog[i]
 	wr := image.Rect(r.Min.X+30, r.Min.Y+24, r.Max.X-30, r.Max.Y-8)
-	if u.model == GNC355 {
-		wr.Min.Y = r.Min.Y + 4
-	}
 	c.FillRound(wr, 8, slateDk)
 	c.RoundRect(wr, 8, 1, keyRim)
 	u.block(wr)

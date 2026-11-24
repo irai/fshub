@@ -23,11 +23,29 @@ type fplPage struct {
 	sel    int  // waypoint whose options are shown, -1 none
 	menu   bool // Flight Plan menu shown
 	scroll dragScroll
+
+	// cat is a catalog plan being edited (GNC 355 Edit CTLG FPL, PG 3-40),
+	// nil for the active plan.
+	cat *nav.FlightPlan
 }
 
 func newFPLPage() *fplPage { return &fplPage{sel: -1} }
 
-func (p *fplPage) title() string { return "Active Flight Plan" }
+func (p *fplPage) title() string {
+	if p.cat != nil {
+		return "Edit CTLG FPL"
+	}
+	return "Active Flight Plan"
+}
+
+// plan is the plan the page shows: the catalog plan being edited, else the
+// active plan.
+func (p *fplPage) plan(u *Unit) *nav.FlightPlan {
+	if p.cat != nil {
+		return p.cat
+	}
+	return u.Nav.Plan()
+}
 
 // fplRow is one row of the page: a waypoint, a procedure header or Add Waypoint.
 type fplRowItem struct {
@@ -55,7 +73,7 @@ func segKind(fp *nav.FlightPlan, w *navdb.Waypoint) navdb.ProcKind {
 }
 
 func (p *fplPage) items(u *Unit) []fplRowItem {
-	fp := u.Nav.Plan()
+	fp := p.plan(u)
 	var out []fplRowItem
 	added := false
 	prev := navdb.ProcKind(-1)
@@ -96,8 +114,12 @@ func (u *Unit) fplRows() int {
 
 func (p *fplPage) keys(u *Unit) frameKeys {
 	n := p.rows(u)
+	menu := func() { p.menu, p.sel = !p.menu, -1 }
+	if u.model == GNC355 {
+		menu = func() { u.push(&gncFPLMenu{fpl: p}) } // a page of its own (trainer)
+	}
 	return frameKeys{
-		menu: &softKey{label: "Menu", icon: iconMenu, fn: func() { p.menu, p.sel = !p.menu, -1 }},
+		menu: &softKey{label: "Menu", icon: iconMenu, fn: menu},
 		right: []*softKey{
 			{label: "Up", icon: iconUp, disabled: p.top == 0, fn: func() { p.top-- }},
 			{label: "Down", icon: iconDown, disabled: p.top+u.fplRows() >= n, fn: func() { p.top++ }},
@@ -127,8 +149,13 @@ var (
 
 // insert adds w to the plan before index i and keeps it on screen.
 func (p *fplPage) insert(u *Unit, i int, w *navdb.Waypoint) {
-	u.Nav.InsertWaypoint(i, w)
-	u.sol = u.Nav.Update(u.state)
+	if p.cat != nil {
+		p.cat.Insert(i, w)
+		u.keepCatalogPlan(p.cat)
+	} else {
+		u.Nav.InsertWaypoint(i, w)
+		u.sol = u.Nav.Update(u.state)
+	}
 	// keep the Add Waypoint row on screen, as the last row
 	for r, it := range p.items(u) {
 		if it.add && (r < p.top || r >= p.top+u.fplRows()) {
@@ -361,9 +388,6 @@ func magVar(u *Unit, w *navdb.Waypoint) float64 {
 // drawOptions is the waypoint options window.
 func (p *fplPage) drawOptions(u *Unit, c *gfx.Canvas, r image.Rectangle, w *navdb.Waypoint, i int) {
 	wr := image.Rect(r.Min.X+40, r.Min.Y+24, r.Max.X-40, r.Max.Y-8)
-	if u.model == GNC355 {
-		wr = image.Rect(r.Min.X+20, r.Min.Y+3, r.Max.X-20, r.Max.Y-3)
-	}
 	c.FillRound(wr, 8, slateDk)
 	c.RoundRect(wr, 8, 1, keyRim)
 	u.block(wr)
@@ -399,9 +423,6 @@ func (p *fplPage) drawOptions(u *Unit, c *gfx.Canvas, r image.Rectangle, w *navd
 		{"Close", false, func() {}},
 	}
 	bw, bh, gap := (wr.Dx()-40)/3, 72, 10
-	if u.model == GNC355 {
-		bh, gap = (wr.Dy()-40)/2, 6
-	}
 	for k, o := range opts {
 		col, row := k%3, k/3
 		kr := image.Rect(wr.Min.X+10+col*(bw+10), wr.Min.Y+30+row*(bh+gap), wr.Min.X+10+col*(bw+10)+bw, wr.Min.Y+30+row*(bh+gap)+bh)
@@ -421,9 +442,6 @@ func (p *fplPage) drawOptions(u *Unit, c *gfx.Canvas, r image.Rectangle, w *navd
 func (p *fplPage) drawMenu(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	wr := fplMenuRect
 	keyRect := fplMenuKey
-	if u.model == GNC355 {
-		wr, keyRect = gncFPLMenuRect, gncFPLMenuKey
-	}
 	c.FillRound(wr, 8, slateDk)
 	c.RoundRect(wr, 8, 1, keyRim)
 	u.block(wr)
@@ -450,32 +468,13 @@ func (p *fplPage) drawMenu(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			fn func()
 		}{"Activate\nEFB FPL", u.efb.offer != nil, func() { u.activateEFBOffer() }})
 	}
-	if u.model == GNC355 {
-		// PG 3-39: the GNC's columns are chosen here
-		keys = append(keys, struct {
-			s  string
-			on bool
-			fn func()
-		}{"Edit Data\nFields", true, func() { u.push(&fplFieldsPage{}) }})
-	}
 	for k, kk := range keys {
 		fn := kk.fn
 		u.drawKey(c, keyRect(k), &softKey{label: kk.s, disabled: !kk.on, fn: func() { p.menu = false; fn() }})
 	}
 }
 
-var (
-	fplMenuRect    = image.Rect(66+20, 30, 481-20, 230)
-	gncFPLMenuRect = image.Rect(66+12, 3, 481-12, 173)
-)
-
-// gncFPLMenuKey is key k of the GNC's Flight Plan menu: three rows of three.
-func gncFPLMenuKey(k int) image.Rectangle {
-	wr := gncFPLMenuRect
-	bw, bh := (wr.Dx()-40)/3, 42
-	x, y := wr.Min.X+10+(k%3)*(bw+10), wr.Min.Y+26+(k/3)*(bh+5)
-	return image.Rect(x, y, x+bw, y+bh)
-}
+var fplMenuRect = image.Rect(66+20, 30, 481-20, 230)
 
 // fplMenuKey is key k of the Flight Plan menu, three a row.
 func fplMenuKey(k int) image.Rectangle {

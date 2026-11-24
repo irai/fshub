@@ -431,30 +431,31 @@ var gncTitles = map[string]struct {
 	s  string
 	ic icon
 }{
-	"Home":               {"Home", iconHome},
-	"Active Flight Plan": {"Active FPL", iconFPL},
-	"Procedures":         {"Procedures", iconProc},
-	"Waypoint Info":      {"WPT Info", iconWptInfo},
-	"Utilities":          {"Utilities", iconUtilities},
-	"System":             {"System", iconSystem},
-	"Nearest":            {"Nearest", iconNearest},
-	"Direct To":          {"", iconDirect},
-	"Map":                {"", iconNone},
-	"Terrain":            {"", iconNone},
-	"Sys Setup":          {"Sys Setup", iconSystem},
-	"Shortcuts":          {"Shortcuts", iconMenu},
-	"Alerts":             {"Alerts", iconAirspace},
-	"Units":              {"Units", iconDALT},
-	"VCALC":              {"VCALC", iconVNAV},
-	"RAIM PRED":          {"RAIM PRED", iconRAIM},
-	"Logs":               {"Logs", iconLogs},
-	"Sys Status":         {"Sys Status", iconSystem},
-	"GPS Status":         {"GPS Status", iconRAIM},
-	"NRST ARTCC":         {"NRST ARTCC", iconFreq},
-	"NRST FSS":           {"NRST FSS", iconFreq},
-	"NRST WX":            {"NRST WX", iconFreq},
-	"Traffic":            {"", iconNone},
-	"FIS-B Weather":      {"", iconNone},
+	"Home":                {"Home", iconHome},
+	"Active Flight Plan":  {"Active FPL", iconFPL},
+	"Flight Plan Catalog": {"FPL Catalog", iconCatalog},
+	"Procedures":          {"Procedures", iconProc},
+	"Waypoint Info":       {"WPT Info", iconWptInfo},
+	"Utilities":           {"Utilities", iconUtilities},
+	"System":              {"System", iconSystem},
+	"Nearest":             {"Nearest", iconNearest},
+	"Direct To":           {"", iconDirect},
+	"Map":                 {"", iconNone},
+	"Terrain":             {"", iconNone},
+	"Sys Setup":           {"Sys Setup", iconSystem},
+	"Shortcuts":           {"Shortcuts", iconMenu},
+	"Alerts":              {"Alerts", iconAirspace},
+	"Units":               {"Units", iconDALT},
+	"VCALC":               {"VCALC", iconVNAV},
+	"RAIM PRED":           {"RAIM PRED", iconRAIM},
+	"Logs":                {"Logs", iconLogs},
+	"Sys Status":          {"Sys Status", iconSystem},
+	"GPS Status":          {"GPS Status", iconRAIM},
+	"NRST ARTCC":          {"NRST ARTCC", iconFreq},
+	"NRST FSS":            {"NRST FSS", iconFreq},
+	"NRST WX":             {"NRST WX", iconFreq},
+	"Traffic":             {"", iconNone},
+	"FIS-B Weather":       {"", iconNone},
 }
 
 // renderGNC draws the GNC 355 screen.
@@ -740,6 +741,11 @@ func (u *Unit) gncBar(c *gfx.Canvas, p page, fk frameKeys) {
 		title, ic = "COM Volume", iconNone
 	}
 	tr := image.Rect(cells[3], b.Min.Y, cells[4], b.Max.Y)
+	if d, ok := p.(pagerDots); ok && u.gnc.focus == focusPage {
+		n, cur := d.dots()
+		drawDots(c, (tr.Min.X+tr.Max.X)/2, (b.Min.Y+b.Max.Y)/2, n, cur)
+		title, ic = "", iconNone
+	}
 	if title != "" || ic != iconNone {
 		iw := 0
 		if ic != iconNone {
@@ -756,7 +762,11 @@ func (u *Unit) gncBar(c *gfx.Canvas, p page, fk frameKeys) {
 		if ic != iconNone {
 			drawIcon(c, ic, image.Rect(x, b.Min.Y+2, x+18, b.Max.Y-1), false)
 		}
-		c.Text(x+iw, ty, title, white, size)
+		tc := white
+		if d, ok := p.(interface{ titleDim() bool }); ok && d.titleDim() {
+			tc = dim // a question over the page it came from (trainer)
+		}
+		c.Text(x+iw, ty, title, tc, size)
 	}
 	// locator and knob hint
 	hr := image.Rect(cells[4], b.Min.Y, cells[5], b.Max.Y)

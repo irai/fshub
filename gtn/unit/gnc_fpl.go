@@ -51,11 +51,16 @@ const (
 var gncFPLCol = [3]int{304, 370, 436} // column centres
 
 // fplValue is the text of column f for plan waypoint i: value and unit.
-// dist is the distance along the route from the aircraft (distancesAhead).
-func (u *Unit) fplValue(f fplField, fp *nav.FlightPlan, i int, dist map[int]float64) (string, string) {
+// dist is the distance along the route from the aircraft (distancesAhead)
+// to each waypoint ahead, and active the active waypoint. A stored plan
+// (static) counts from its first waypoint and has no times.
+func (u *Unit) fplValue(f fplField, fp *nav.FlightPlan, i int, dist map[int]float64, active int, static bool) (string, string) {
 	w := fp.Waypoints[i]
 	d, ahead := dist[i]
 	gs := u.state.GSKt
+	if static {
+		gs = 0
+	}
 	switch f {
 	case fplDTK:
 		if i == 0 {
@@ -68,7 +73,7 @@ func (u *Unit) fplValue(f fplField, fp *nav.FlightPlan, i int, dist map[int]floa
 		if !ahead {
 			return "___", u.distU()
 		}
-		if i == u.Nav.ActiveIndex() {
+		if i == active {
 			return u.fmtDist(d), u.distU()
 		}
 		return u.fmtDist(fp.LegDistance(i)), u.distU()
@@ -104,15 +109,18 @@ func (u *Unit) fplValue(f fplField, fp *nav.FlightPlan, i int, dist map[int]floa
 // drawGNC draws the GNC's Active Flight Plan.
 func (p *fplPage) drawGNC(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.Fill(r, black)
-	fp := u.Nav.Plan()
+	fp := p.plan(u)
 	for k, f := range u.gnc.fplCols {
 		c.TextC(gncFPLCol[k], r.Min.Y+2, fplFieldNames[f], label, gfx.Label)
 	}
-	dist := u.distancesAhead(fp)
+	static := p.cat != nil
+	dist, active := u.distancesAhead(fp), u.Nav.ActiveIndex()
+	if static {
+		dist, active = cumulative(fp), -1
+	}
 	items := p.items(u)
 	rows := u.fplRows()
 	p.top = clamp(p.top, 0, max(0, len(items)-rows))
-	active := u.Nav.ActiveIndex()
 	for row := 0; row < rows && p.top+row < len(items); row++ {
 		it := items[p.top+row]
 		y := r.Min.Y + 3 + row*gncFPLPitch
@@ -145,7 +153,11 @@ func (p *fplPage) drawGNC(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		c.Text(kr.Min.X+7, kr.Min.Y+3, w.Ident, idc, gfx.Ident)
 		c.Text(kr.Min.X+7, kr.Min.Y+30, truncate(w.Name, gfx.Label, gncFPLIdent-14), nc, gfx.Label)
 		drawIcon(c, kindIcon(w.Kind), image.Rect(kr.Max.X-24, kr.Min.Y+6, kr.Max.X-8, kr.Min.Y+22), false)
-		if tag := fixTag(fp, w); tag != "" {
+		tag := fixTag(fp, w)
+		if !static && u.Nav.PTKLeg(i) {
+			tag = "-p" // PG 3-32: a parallel track leg
+		}
+		if tag != "" {
 			c.TextR(kr.Max.X-26, kr.Min.Y+6, tag, nc, gfx.Label)
 		}
 		for k, f := range u.gnc.fplCols {
@@ -153,7 +165,7 @@ func (p *fplPage) drawGNC(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 				x := (gncFPLCol[k-1] + gncFPLCol[k]) / 2
 				c.VLine(x, rr.Min.Y+14, rr.Max.Y-6, keyRim)
 			}
-			v, un := u.fplValue(f, fp, i, dist)
+			v, un := u.fplValue(f, fp, i, dist, active, static)
 			drawValueUnit(c, gncFPLCol[k], rr.Min.Y+22, v, un, white, gfx.Body, 1)
 		}
 		if i == active {
@@ -162,37 +174,46 @@ func (p *fplPage) drawGNC(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			c.ThickLine(x, cy-gncFPLPitch+4, x, cy, 2, magenta)
 			c.FillPoly([][2]float64{{float64(x - 1), float64(cy - 5)}, {float64(x + 6), float64(cy)}, {float64(x - 1), float64(cy + 5)}}, magenta)
 		}
-		u.hit(kr, func() {
-			if p.sel == i {
-				p.sel = -1
-			} else {
-				p.sel, p.menu = i, false
-			}
-		})
-	}
-	if fp != nil && p.sel >= len(fp.Waypoints) {
-		p.sel = -1
-	}
-	if p.sel >= 0 && fp != nil {
-		p.drawOptions(u, c, r, fp.Waypoints[p.sel], p.sel)
-	}
-	if p.menu {
-		p.drawMenu(u, c, r)
+		// PG 3-43: a waypoint opens its options, a page of their own (trainer)
+		u.hit(kr, func() { u.push(&gncWptOptions{fpl: p, i: i}) })
 	}
 }
 
+// cumulative is the distance along a stored plan from its first waypoint
+// to each later one.
+func cumulative(fp *nav.FlightPlan) map[int]float64 {
+	out := map[int]float64{}
+	if fp == nil {
+		return out
+	}
+	d := 0.0
+	for i := 1; i < len(fp.Waypoints); i++ {
+		d += fp.LegDistance(i)
+		out[i] = d
+	}
+	return out
+}
+
 // fplFieldsPage is Edit Data Fields: a key per column, each opening the
-// list of fields, and Restore Defaults (PG 3-39).
+// list of fields, and Restore Defaults (PG 3-39). The trainer titles it
+// "Data Field CFG".
 type fplFieldsPage struct{}
 
-func (p *fplFieldsPage) title() string        { return "Edit Data Fields" }
+func (p *fplFieldsPage) title() string        { return "Data Field CFG" }
 func (p *fplFieldsPage) keys(*Unit) frameKeys { return frameKeys{} }
 
+// Data Field CFG geometry (trainer, scaled)
+var gncFieldReset = image.Rect(218, 94, 332, 159)
+
+// gncFieldKeyFor is the key of column k.
+func gncFieldKeyFor(k int) image.Rectangle {
+	return image.Rect(91+k*127, 16, 205+k*127, 81)
+}
+
 func (p *fplFieldsPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
-	fillSlate(c, r)
-	w := (r.Dx() - 40) / 3
+	c.Fill(r, black)
 	for k := range u.gnc.fplCols {
-		kr := image.Rect(r.Min.X+10+k*(w+10), r.Min.Y+12, r.Min.X+10+k*(w+10)+w, r.Min.Y+76)
+		kr := gncFieldKeyFor(k)
 		k := k
 		u.valueKey(c, kr, fmt.Sprintf("Column %d", k+1), fplFieldNames[u.gnc.fplCols[k]], "", true, func() {
 			l := &listPage{heading: fmt.Sprintf("Column %d", k+1), sel: int(u.gnc.fplCols[k])}
@@ -203,6 +224,5 @@ func (p *fplFieldsPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			u.push(l)
 		})
 	}
-	u.drawKey(c, image.Rect(r.Min.X+10+w+10, r.Min.Y+96, r.Min.X+10+2*w+10, r.Min.Y+160),
-		&softKey{label: "Restore\nDefaults", fn: func() { u.gnc.fplCols = defaultFPLCols }})
+	u.drawKey(c, gncFieldReset, &softKey{label: "Restore\nDefaults", fn: func() { u.gnc.fplCols = defaultFPLCols }})
 }
