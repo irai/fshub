@@ -2,11 +2,11 @@ package gtn625
 
 import (
 	_ "embed"
-	"image/png"
 	"net/http"
 	"strconv"
 
 	"github.com/irai/fshub/gtn/unit"
+	"github.com/irai/fshub/panels/webscreen"
 )
 
 //go:embed index.html
@@ -51,14 +51,14 @@ func Handler(u *unit.Unit, steer func(float64)) http.Handler {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(indexHTML)
 	})
-	// screen.png?s=N renders the screen at N device pixels per screen pixel
-	enc := png.Encoder{CompressionLevel: png.BestSpeed}
+	// screen.png?s=N renders the screen at N device pixels per screen
+	// pixel; a frame is sent only when the screen changed (webscreen).
+	var enc webscreen.Encoder
 	mux.HandleFunc("/screen.png", func(w http.ResponseWriter, r *http.Request) {
 		s, _ := strconv.Atoi(r.URL.Query().Get("s"))
-		w.Header().Set("Content-Type", "image/png")
-		w.Header().Set("Cache-Control", "no-store")
-		enc.Encode(w, u.DrawScaled(s))
+		enc.Serve(w, r, u.DrawScaled(s), s)
 	})
+	mux.HandleFunc("/screen.js", webscreen.ServeScript)
 	mux.HandleFunc("/key", post(func(w http.ResponseWriter, r *http.Request) {
 		k, ok := unit.ParseKey(r.URL.Query().Get("k"))
 		if !ok {

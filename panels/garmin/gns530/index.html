@@ -27,8 +27,9 @@
 <div id="stage"></div>
 <div id="demo"><span>demo aircraft</span><button data-steer="-15" title="turn left 15°">◀ HDG</button><button data-steer="15" title="turn right 15°">HDG ▶</button></div>
 <div id="hint">Click the arrows on a knob to turn it, its centre to push · hold a key 1 s for its long-press action · wheel over a knob turns it (Shift = small knob) · keys: arrows = right knobs, Enter = ENT, Esc = CLR, d = Direct-To, f = FPL, m = MENU, c = cursor, o = OBS</div>
+<script src="screen.js"></script>
 <script>
-const post = (path) => fetch(path, {method: 'POST'}).then(refresh);
+const post =(path) => fetch(path, {method: 'POST'}).then(refresh);
 const stage = document.getElementById('stage');
 let scr, busy = false, renderScale = 1;
 
@@ -41,13 +42,11 @@ function updateRenderScale() {
   renderScale = Math.max(1, Math.min(8, Math.ceil(w / 320 - 0.05)));
 }
 
+// fetchScreen (screen.js) replaces the image only when the screen changed
 function refresh() {
   if (busy || !scr) return;
   busy = true;
-  const img = new Image();
-  img.onload = () => { scr.src = img.src; busy = false; };
-  img.onerror = () => { busy = false; };
-  img.src = 'screen.png?s=' + renderScale + '&t=' + Date.now();
+  fetchScreen(scr, 'screen.png?s=' + renderScale, () => { busy = false; });
 }
 
 // layout.json uses lowercase control fields; accept either spelling
@@ -107,7 +106,7 @@ fetch('static/layout.json').then(r => r.json()).then(L => {
   const bz = part('bezel.svg', {X: 0, Y: 0, W: L.W, H: L.H});
   bz.style.zIndex = 0;
   scr = document.createElement('img');
-  scr.id = 'scr'; scr.alt = 'Navigator screen'; scr.src = 'screen.png';
+  scr.id = 'scr'; scr.alt = 'Navigator screen';
   const [sx, sy, sw, sh] = L.Screen;
   Object.assign(scr.style, {left: sx + 'px', top: sy + 'px', width: sw + 'px', height: sh + 'px'});
   stage.appendChild(scr);

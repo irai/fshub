@@ -2,11 +2,11 @@ package gns530
 
 import (
 	"embed"
-	"image/png"
 	"net/http"
 	"strconv"
 
 	"github.com/irai/fshub/gns/unit"
+	"github.com/irai/fshub/panels/webscreen"
 )
 
 //go:embed index.html
@@ -22,8 +22,7 @@ var knobs = map[string]unit.Knob{
 	"RightOuter": unit.RightOuter, "RightInner": unit.RightInner,
 }
 
-// post wraps a handler so it only accepts POST. (go.mod targets Go 1.21,
-// so the 1.22 method/wildcard ServeMux patterns are not available.)
+// post wraps a handler so it only accepts POST.
 func post(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -55,14 +54,14 @@ func Handler(u *unit.Unit, radio Radio, steer func(float64)) http.Handler {
 	mux.Handle("/static/", http.FileServer(http.FS(staticFS)))
 	// screen.png?s=N renders the screen at N device pixels per screen pixel
 	// (1..8), so the browser can ask for exactly the size it displays and
-	// text stays sharp instead of being stretched.
-	enc := png.Encoder{CompressionLevel: png.BestSpeed}
+	// text stays sharp instead of being stretched. A frame is sent only
+	// when the screen changed (webscreen).
+	var enc webscreen.Encoder
 	mux.HandleFunc("/screen.png", func(w http.ResponseWriter, r *http.Request) {
 		s, _ := strconv.Atoi(r.URL.Query().Get("s"))
-		w.Header().Set("Content-Type", "image/png")
-		w.Header().Set("Cache-Control", "no-store")
-		enc.Encode(w, u.DrawScaled(s))
+		enc.Serve(w, r, u.DrawScaled(s), s)
 	})
+	mux.HandleFunc("/screen.js", webscreen.ServeScript)
 	mux.HandleFunc("/key", post(func(w http.ResponseWriter, r *http.Request) {
 		k, ok := unit.ParseKey(r.URL.Query().Get("k"))
 		if !ok {

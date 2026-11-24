@@ -69,10 +69,11 @@
     </g>
   </g>
 </svg>
-<img id="scr" alt="Navigator screen" src="screen.png" draggable="false">
+<img id="scr" alt="Navigator screen" draggable="false">
 </div>
 <div id="demo"><span>demo aircraft</span><button data-steer="-15" title="turn left 15°">◀ HDG</button><button data-steer="15" title="turn right 15°">HDG ▶</button></div>
 <div id="hint">Touch the screen to press its keys, drag to pan the map or scroll lists · knob: click a half to turn (outer ring large, inner small), centre to push, or use the wheel (Shift = small) · hold HOME 1 s for Default Navigation · keys: ←/→ small knob, ↑/↓ large knob, Enter = push, h = HOME, d = Direct-To</div>
+<script src="screen.js"></script>
 <script>
 const SW = 600, SH = 266, KX = 925, KY = 305;
 const stage = document.getElementById('stage');
@@ -85,13 +86,11 @@ function updateRenderScale() {
   renderScale = Math.max(1, Math.min(8, Math.ceil(w / SW - 0.05)));
 }
 
+// fetchScreen (screen.js) replaces the image only when the screen changed
 function refresh() {
   if (busy) return;
   busy = true;
-  const img = new Image();
-  img.onload = () => { scr.src = img.src; busy = false; };
-  img.onerror = () => { busy = false; };
-  img.src = 'screen.png?s=' + renderScale + '&t=' + Date.now();
+  fetchScreen(scr, 'screen.png?s=' + renderScale, () => { busy = false; });
 }
 
 function fit() {

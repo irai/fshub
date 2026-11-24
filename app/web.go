@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"html"
-	"image/png"
 	"net"
 	"net/http"
 	"sort"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/webscreen"
 )
 
 // WebPort is the default HTTP port of every instance.
@@ -152,9 +152,11 @@ func (a *App) panelPage(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		fmt.Fprint(w, genericScreen)
 	case "screen.png":
-		w.Header().Set("Content-Type", "image/png")
-		w.Header().Set("Cache-Control", "no-store")
-		png.Encode(w, scr.Draw())
+		// one encoder per panel key, so each panel's last frame is kept
+		enc, _ := a.screens.LoadOrStore(key, new(webscreen.Encoder))
+		enc.(*webscreen.Encoder).Serve(w, r, scr.Draw(), 1)
+	case "screen.js":
+		webscreen.ServeScript(w, r)
 	case "touch":
 		if in, ok := panel.(bus.Input); ok && r.Method == http.MethodPost {
 			x, _ := strconv.Atoi(r.URL.Query().Get("x"))
@@ -217,8 +219,10 @@ td,th{padding:4px 10px;border-bottom:1px solid #333;text-align:left}.muted{color
 
 const genericScreen = `<!doctype html><html><head><meta charset=utf-8><title>panel</title>
 <style>body{margin:0;background:#000}img{width:100vw;height:100vh;object-fit:contain}</style></head><body>
-<img id=s src="screen.png"><script>
+<img id=s><script src="screen.js"></script><script>
 const s=document.getElementById('s');
-setInterval(()=>{s.src='screen.png?'+Date.now()},200);
+let busy=false;
+const refresh=()=>{if(busy)return;busy=true;fetchScreen(s,'screen.png',()=>{busy=false})};
+refresh();setInterval(refresh,200);
 s.onclick=e=>{const r=s.getBoundingClientRect();fetch('touch?x='+Math.round((e.clientX-r.left)*s.naturalWidth/r.width)+'&y='+Math.round((e.clientY-r.top)*s.naturalHeight/r.height),{method:'POST'})};
 </script></body></html>`

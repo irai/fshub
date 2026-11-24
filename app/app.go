@@ -56,6 +56,7 @@ type App struct {
 	openMu   sync.Mutex // one OpenPanel or sync at a time, so two clicks start one panel
 	syncMu   sync.Mutex
 	syncErr  map[string]string // panel type -> last start error, logged once
+	screens  sync.Map          // panel key -> *webscreen.Encoder for the generic screen page
 
 	bridgeMu    sync.Mutex
 	bridgeNotes []string // fshub bridge install results (bridge.go)
