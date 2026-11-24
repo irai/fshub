@@ -161,16 +161,43 @@ func (p *keypadPage) knob(u *Unit, k Knob, n int) {
 
 func (p *keypadPage) push(u *Unit) { p.accept(u) }
 
-// keypad geometry (trainer, scaled)
+// kpGeometry is the keypad layout (trainer, scaled).
+type kpGeometry struct {
+	entry, bksp, match, abc, num image.Rectangle
+	ys                           [3]int // key row tops
+	keyH                         int
+}
+
 var (
-	kpEntry = image.Rect(76, 7, 234, 44)
-	kpBksp  = image.Rect(239, 7, 305, 69)
-	kpMatch = image.Rect(311, 5, 460, 72)
-	kpABC   = image.Rect(466, 5, 530, 70)
-	kp123   = image.Rect(533, 5, 597, 70)
+	kpGTN = kpGeometry{
+		entry: image.Rect(76, 7, 234, 44),
+		bksp:  image.Rect(239, 7, 305, 69),
+		match: image.Rect(311, 5, 460, 72),
+		abc:   image.Rect(466, 5, 530, 70),
+		num:   image.Rect(533, 5, 597, 70),
+		ys:    [3]int{78, 129, 180},
+		keyH:  46,
+	}
+	// GNC 355: the same keys in the shorter screen
+	kpGNC = kpGeometry{
+		entry: image.Rect(76, 4, 234, 34),
+		bksp:  image.Rect(239, 4, 305, 50),
+		match: image.Rect(311, 4, 460, 50),
+		abc:   image.Rect(466, 4, 530, 50),
+		num:   image.Rect(533, 4, 597, 50),
+		ys:    [3]int{55, 95, 135},
+		keyH:  37,
+	}
 )
 
-const kpPitch, kpKeyW, kpKeyH = 53, 49, 46
+func (u *Unit) kpGeom() *kpGeometry {
+	if u.model == GNC355 {
+		return &kpGNC
+	}
+	return &kpGTN
+}
+
+const kpPitch, kpKeyW = 53, 49
 
 func (p *keypadPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.Fill(r, black)
@@ -185,6 +212,7 @@ func (p *keypadPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 // drawText shows free text: the entry with a cursor bar, and the whole
 // message in the box beside it.
 func (p *keypadPage) drawText(u *Unit, c *gfx.Canvas) {
+	kpEntry, kpMatch := u.kpGeom().entry, u.kpGeom().match
 	c.FillRound(kpEntry, 3, entryBg)
 	s := string(p.text)
 	head := s[:p.pos]
@@ -198,7 +226,7 @@ func (p *keypadPage) drawText(u *Unit, c *gfx.Canvas) {
 	cx := tx + gfx.TextW(head, gfx.Body)
 	c.Fill(image.Rect(cx, ty+2, cx+2, ty+gfx.LineH(gfx.Body)-1), cyan)
 	c.Text(cx+3, ty, truncate(s[p.pos:], gfx.Body, kpEntry.Max.X-cx-6), cyan, gfx.Body)
-	c.Text(kpEntry.Min.X+2, kpEntry.Max.Y+6, "Message", white, gfx.Label)
+	c.Text(kpEntry.Min.X+2, kpEntry.Max.Y+3, "Message", white, gfx.Label)
 	drawKeyFace(c, kpMatch, false)
 	lines := wrapText(s, gfx.Body, kpMatch.Dx()-12)
 	for i, l := range lines {
@@ -232,6 +260,7 @@ func wrapText(s string, size, w int) []string {
 
 func (p *keypadPage) drawIdent(u *Unit, c *gfx.Canvas) {
 	// entry with cursor
+	kpEntry, kpMatch := u.kpGeom().entry, u.kpGeom().match
 	c.FillRound(kpEntry, 3, entryBg)
 	tx := kpEntry.Min.X + 4
 	ty := kpEntry.Min.Y + (kpEntry.Dy()-gfx.LineH(gfx.Ident))/2
@@ -255,13 +284,17 @@ func (p *keypadPage) drawIdent(u *Unit, c *gfx.Canvas) {
 	if p.typed && m != nil {
 		sub = m.Name
 	}
-	c.Text(kpEntry.Min.X+2, kpEntry.Max.Y+6, sub, white, gfx.Label)
+	c.Text(kpEntry.Min.X+2, kpEntry.Max.Y+3, truncate(sub, gfx.Label, kpEntry.Dx()), white, gfx.Label)
 
 	// best match: touch to take it
 	drawKeyFace(c, kpMatch, false)
 	if m != nil {
 		c.Text(kpMatch.Min.X+8, kpMatch.Min.Y+6, m.Ident, white, gfx.Ident)
-		c.Text(kpMatch.Min.X+8, kpMatch.Min.Y+34, truncate(m.Name, gfx.Body, kpMatch.Dx()-14), white, gfx.Body)
+		ny := kpMatch.Min.Y + 34
+		if u.model == GNC355 {
+			ny = kpMatch.Max.Y - gfx.LineH(gfx.Body) - 2
+		}
+		c.Text(kpMatch.Min.X+8, ny, truncate(m.Name, gfx.Body, kpMatch.Dx()-14), white, gfx.Body)
 		drawIcon(c, kindIcon(m.Kind), image.Rect(kpMatch.Max.X-26, kpMatch.Min.Y+8, kpMatch.Max.X-8, kpMatch.Min.Y+26), false)
 		u.hit(kpMatch, func() { u.back(); p.enter(m) })
 	}
@@ -280,16 +313,18 @@ func (p *keypadPage) drawKeys(u *Unit, c *gfx.Canvas, m *navdb.Waypoint) {
 			u.hit(kr, fn)
 		}
 	}
-	key(kpBksp, "BKSP\n<-", gfx.Body, false, p.backspace)
-	key(kpABC, "ABC", gfx.Ident, !p.digits, func() { p.digits = false })
-	key(kp123, "123", gfx.Ident, p.digits, func() { p.digits = true })
+	g := u.kpGeom()
+	kpKeyH := g.keyH
+	key(g.bksp, "BKSP\n<-", gfx.Body, false, p.backspace)
+	key(g.abc, "ABC", gfx.Ident, !p.digits, func() { p.digits = false })
+	key(g.num, "123", gfx.Ident, p.digits, func() { p.digits = true })
 
 	rows, x0 := keyRows(u.setup.abcKeys)
 	if p.digits {
 		rows = []string{"123", "456", "789"}
 		x0 = []int{227, 227, 227}
 	}
-	ys := []int{78, 129, 180}
+	ys := g.ys
 	for ri, row := range rows {
 		for i := 0; i < len(row); i++ {
 			kr := image.Rect(x0[ri]+i*kpPitch, ys[ri], x0[ri]+i*kpPitch+kpKeyW, ys[ri]+kpKeyH)
@@ -298,14 +333,14 @@ func (p *keypadPage) drawKeys(u *Unit, c *gfx.Canvas, m *navdb.Waypoint) {
 		}
 	}
 	if p.digits {
-		key(image.Rect(227+3*kpPitch, 129, 227+3*kpPitch+kpKeyW, 129+kpKeyH), "0", gfx.Value, false, func() { p.typeChar('0') })
+		key(image.Rect(227+3*kpPitch, ys[1], 227+3*kpPitch+kpKeyW, ys[1]+kpKeyH), "0", gfx.Value, false, func() { p.typeChar('0') })
 	}
-	key(image.Rect(68, 180, 136, 180+kpKeyH), "Space", gfx.Body, false, func() { p.typeChar(' ') })
+	key(image.Rect(68, ys[2], 136, ys[2]+kpKeyH), "Space", gfx.Body, false, func() { p.typeChar(' ') })
 	noEnter := m == nil || !p.typed
 	if p.textEnter != nil {
 		noEnter = strings.TrimSpace(string(p.text)) == ""
 	}
-	key(image.Rect(513, 180, 597, 180+kpKeyH), "Enter", gfx.Ident, noEnter, func() { p.accept(u) })
+	key(image.Rect(513, ys[2], 597, ys[2]+kpKeyH), "Enter", gfx.Ident, noEnter, func() { p.accept(u) })
 }
 
 // keyRows are the letter rows and their left edges: QWERTY (trainer

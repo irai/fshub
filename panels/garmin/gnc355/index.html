@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GNC Navigator</title>
+<style>
+  :root { --bg:#141518; --txt:#c9ccd1; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt);
+               font:12px/1.3 system-ui, sans-serif; overflow:hidden; }
+  #stage { position:absolute; left:50%; top:50%; width:1000px; height:320px; transform-origin:0 0; }
+  #bezel { position:absolute; left:0; top:0; width:1000px; height:320px; }
+  #bezel .key { cursor:pointer; }
+  #bezel .key:hover rect { stroke:#7fc8ff; }
+  #bezel .key.down { transform:translateY(1px); filter:brightness(.8); }
+  #bezel #knob { cursor:pointer; }
+  /* the screen (600 x 195): the server renders it at the displayed device-pixel size */
+  #scr { position:absolute; left:40px; top:30px; width:780px; height:254px; touch-action:none;
+         user-select:none; -webkit-user-drag:none; cursor:pointer; image-rendering:auto; }
+  #demo { position:fixed; right:12px; bottom:10px; display:flex; gap:6px; align-items:center; }
+  #demo button { background:#2b2e33; color:var(--txt); border:1px solid #444; border-radius:6px; padding:5px 10px; cursor:pointer; }
+  #hint { position:fixed; left:12px; bottom:12px; right:200px; color:#80848b; font-size:11px; }
+</style>
+</head>
+<body>
+<div id="stage">
+<svg id="bezel" viewBox="0 0 1000 320" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a3c40"/><stop offset="1" stop-color="#18191b"/>
+    </linearGradient>
+    <linearGradient id="keyg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4b4e54"/><stop offset="1" stop-color="#232427"/>
+    </linearGradient>
+    <radialGradient id="knobg" cx=".4" cy=".35" r=".7">
+      <stop offset="0" stop-color="#5a5d63"/><stop offset="1" stop-color="#1b1c1e"/>
+    </radialGradient>
+  </defs>
+  <rect x="2" y="2" width="996" height="316" rx="16" fill="url(#body)" stroke="#0c0c0d" stroke-width="3"/>
+  <rect x="30" y="20" width="800" height="274" rx="8" fill="#000" stroke="#5c5f66" stroke-width="2"/>
+  <!-- photo sensor and SD card slot -->
+  <circle cx="870" cy="40" r="7" fill="#26272a" stroke="#555" stroke-width="1"/>
+  <rect x="955" y="30" width="14" height="150" rx="4" fill="#111" stroke="#333"/>
+  <!-- Home / power key -->
+  <g class="key" data-key="HOME"><title>Home</title>
+    <rect x="862" y="84" width="72" height="62" rx="9" fill="url(#keyg)" stroke="#111" stroke-width="2"/>
+    <g stroke="#e8e8e8" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M884 112 l14 -12 l14 12 v14 h-28 z"/>
+    </g>
+  </g>
+  <!-- dual knob: outer = large, inner = small, centre = push (hold 0.5 s: flip-flop) -->
+  <g id="knob"><title>Click the left/right half to turn (outer ring large, inner small), the centre to push (hold for COM flip-flop); or use the wheel (Shift = small)</title>
+    <circle cx="905" cy="240" r="62" fill="url(#knobg)" stroke="#0e0e10" stroke-width="2"/>
+    <circle cx="905" cy="240" r="38" fill="#2a2b2e" stroke="#0e0e10" stroke-width="2"/>
+    <circle cx="905" cy="240" r="15" fill="#3a3c40" stroke="#111" stroke-width="1"/>
+    <g fill="#6fb8ff" opacity=".85">
+      <path d="M851 240 l9 -8 v16 z"/><path d="M959 240 l-9 -8 v16 z"/>
+      <path d="M874 240 l7 -6 v12 z"/><path d="M936 240 l-7 -6 v12 z"/>
+    </g>
+  </g>
+</svg>
+<img id="scr" alt="Navigator screen" draggable="false">
+</div>
+<div id="demo"><span>demo aircraft</span><button data-steer="-15" title="turn left 15°">◀ HDG</button><button data-steer="15" title="turn right 15°">HDG ▶</button></div>
+<div id="hint">Touch the screen to press its keys, drag to pan the map or scroll · knob: click a half to turn (outer ring large, inner small), centre to push (once: tune standby, twice: volume), hold the centre for flip-flop, or use the wheel (Shift = small) · keys: ←/→ inner knob, ↑/↓ outer knob, Enter = push, f = flip-flop, h = Home</div>
+<script src="screen.js"></script>
+<script>
+const SW = 600, SH = 195, KX = 905, KY = 240, W = 1000, H = 320;
+const stage = document.getElementById('stage');
+const scr = document.getElementById('scr');
+let busy = false, renderScale = 2;
+const post = (path) => fetch(path, {method: 'POST'}).then(refresh);
+
+function updateRenderScale() {
+  const w = scr.getBoundingClientRect().width * (window.devicePixelRatio || 1);
+  renderScale = Math.max(1, Math.min(8, Math.ceil(w / SW - 0.05)));
+}
+
+// fetchScreen (screen.js) replaces the image only when the screen changed
+function refresh() {
+  if (busy) return;
+  busy = true;
+  fetchScreen(scr, 'screen.png?s=' + renderScale, () => { busy = false; });
+}
+
+function fit() {
+  const k = Math.min((innerWidth - 16) / W, (innerHeight - 40) / H);
+  stage.style.transform = `scale(${k}) translate(-50%, -50%)`;
+  updateRenderScale();
+  refresh();
+}
+
+// screen: a tap is a touch, a move of more than a few pixels is a drag
+function screenPt(e) {
+  const r = scr.getBoundingClientRect();
+  return [Math.round((e.clientX - r.left) / r.width * SW), Math.round((e.clientY - r.top) / r.height * SH)];
+}
+let down = null;
+scr.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  scr.setPointerCapture(e.pointerId);
+  const [x, y] = screenPt(e);
+  down = {x, y, lx: x, ly: y, dragging: false};
+});
+scr.addEventListener('pointermove', e => {
+  if (!down) return;
+  const [x, y] = screenPt(e);
+  if (!down.dragging && Math.hypot(x - down.x, y - down.y) > 6) down.dragging = true;
+  if (down.dragging && (x !== down.lx || y !== down.ly)) {
+    post(`drag?x=${down.lx}&y=${down.ly}&dx=${x - down.lx}&dy=${y - down.ly}`);
+    down.lx = x; down.ly = y;
+  }
+});
+scr.addEventListener('pointerup', e => {
+  if (down && !down.dragging) post(`touch?x=${down.x}&y=${down.y}`);
+  down = null;
+});
+scr.addEventListener('pointercancel', () => { down = null; });
+
+document.querySelectorAll('#bezel .key').forEach(g => {
+  g.addEventListener('pointerdown', e => { e.preventDefault(); g.classList.add('down'); post('key?k=' + g.dataset.key); });
+  g.addEventListener('pointerup', () => g.classList.remove('down'));
+  g.addEventListener('pointerleave', () => g.classList.remove('down'));
+});
+
+// knob: the centre pushes; held for 0.5 s it flip-flops the COM (pilot's guide 2-31)
+const knob = document.getElementById('knob');
+function knobPt(e) {
+  const r = document.getElementById('bezel').getBoundingClientRect();
+  const k = r.width / W;
+  return [(e.clientX - r.left) / k - KX, (e.clientY - r.top) / k - KY];
+}
+let pushTimer = null, pushHeld = false;
+knob.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  const [dx, dy] = knobPt(e);
+  const d = Math.hypot(dx, dy);
+  if (d <= 15) {
+    pushHeld = false;
+    pushTimer = setTimeout(() => { pushHeld = true; pushTimer = null; post('key?hold=1&k=PUSH'); }, 500);
+    return;
+  }
+  post(`knob?k=${d > 38 ? 'Large' : 'Small'}&n=${dx < 0 ? -1 : 1}`);
+});
+const pushEnd = (fire) => {
+  if (pushTimer) {
+    clearTimeout(pushTimer);
+    pushTimer = null;
+    if (fire && !pushHeld) post('key?k=PUSH');
+  }
+};
+knob.addEventListener('pointerup', () => pushEnd(true));
+knob.addEventListener('pointerleave', () => pushEnd(false));
+knob.addEventListener('wheel', e => {
+  e.preventDefault();
+  const [dx, dy] = knobPt(e);
+  const small = e.shiftKey || Math.hypot(dx, dy) <= 38;
+  post(`knob?k=${small ? 'Small' : 'Large'}&n=${e.deltaY > 0 ? 1 : -1}`);
+}, {passive: false});
+
+document.querySelectorAll('[data-steer]').forEach(b =>
+  b.addEventListener('click', () => post('steer?d=' + b.dataset.steer)));
+
+document.addEventListener('keydown', e => {
+  const map = {ArrowRight: 'knob?k=Small&n=1', ArrowLeft: 'knob?k=Small&n=-1',
+               ArrowDown: 'knob?k=Large&n=1', ArrowUp: 'knob?k=Large&n=-1',
+               Enter: 'key?k=PUSH', f: 'key?hold=1&k=PUSH', h: 'key?k=HOME'};
+  if (map[e.key]) { e.preventDefault(); post(map[e.key]); }
+});
+
+fit();
+addEventListener('resize', fit);
+setInterval(refresh, 250);
+</script>
+</body>
+</html>

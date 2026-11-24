@@ -42,6 +42,12 @@ func ints(r *http.Request, names ...string) ([]int, bool) {
 // the key, knob, touch and drag endpoints. URLs are relative, so it can be
 // mounted under any prefix. steer (may be nil) nudges a demo aircraft.
 func Handler(u *unit.Unit, steer func(float64)) http.Handler {
+	return HandlerPage(u, steer, indexHTML)
+}
+
+// HandlerPage is Handler with another bezel page: units of other models
+// (the GNC 355) share the screen, key, knob, touch and drag endpoints.
+func HandlerPage(u *unit.Unit, steer func(float64), page []byte) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
@@ -49,7 +55,7 @@ func Handler(u *unit.Unit, steer func(float64)) http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(indexHTML)
+		w.Write(page)
 	})
 	// screen.png?s=N renders the screen at N device pixels per screen
 	// pixel; a frame is sent only when the screen changed (webscreen).
@@ -82,7 +88,7 @@ func Handler(u *unit.Unit, steer func(float64)) http.Handler {
 		u.Turn(k, n)
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	// touch?x=&y= is a tap at a screen pixel (600 x 266)
+	// touch?x=&y= is a tap at a screen pixel (unit.Size)
 	mux.HandleFunc("/touch", post(func(w http.ResponseWriter, r *http.Request) {
 		v, ok := ints(r, "x", "y")
 		if !ok {

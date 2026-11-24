@@ -130,21 +130,21 @@ func (u *Unit) drawEFBPopup(c *gfx.Canvas) {
 	if u.efb.popup == efbPopupNone {
 		return
 	}
-	r := efbPopupRect
+	r, keys := u.fitPopup(efbPopupRect, efbPopupKeys)
 	c.FillRound(r, 8, slateDk)
 	c.RoundRect(r, 8, 2, keyRim)
-	u.block(image.Rect(0, 0, ScreenW, barRect.Min.Y))
+	u.blockMain()
 	close := func() { u.efb.popup = efbPopupNone }
 	if u.efb.popup == efbPopupOffer && u.efb.offer != nil {
 		c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+10, "EFB Flight Plan", white, gfx.Ident)
 		c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+44, fplName(u.efb.offer.Plan, u.efb.offer.Plan.Name()), cyan, gfx.Body)
 		c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+68, "Activate flight plan?", label, gfx.Body)
-		u.drawKey(c, efbPopupKeys[0], &softKey{label: "Ignore", fn: close})
-		u.drawKey(c, efbPopupKeys[1], &softKey{label: "Activate", fn: func() { close(); u.activateEFBOffer() }})
+		u.drawKey(c, keys[0], &softKey{label: "Ignore", fn: close})
+		u.drawKey(c, keys[1], &softKey{label: "Activate", fn: func() { close(); u.activateEFBOffer() }})
 		return
 	}
 	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+10, "EFB Request", white, gfx.Ident)
 	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+50, "Send the active flight plan to the EFB?", label, gfx.Body)
-	u.drawKey(c, efbPopupKeys[0], &softKey{label: "Ignore", fn: close})
-	u.drawKey(c, efbPopupKeys[1], &softKey{label: "Send", fn: func() { close(); u.sendEFB() }})
+	u.drawKey(c, keys[0], &softKey{label: "Ignore", fn: close})
+	u.drawKey(c, keys[1], &softKey{label: "Send", fn: func() { close(); u.sendEFB() }})
 }

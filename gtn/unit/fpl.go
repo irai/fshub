@@ -85,28 +85,37 @@ func (p *fplPage) items(u *Unit) []fplRowItem {
 
 func (p *fplPage) rows(u *Unit) int { return len(p.items(u)) }
 
+// fplRows is how many rows the page shows: two on the shorter GNC 355
+// screen (trainer).
+func (u *Unit) fplRows() int {
+	if u.model == GNC355 {
+		return 2
+	}
+	return fplRows
+}
+
 func (p *fplPage) keys(u *Unit) frameKeys {
 	n := p.rows(u)
 	return frameKeys{
 		menu: &softKey{label: "Menu", icon: iconMenu, fn: func() { p.menu, p.sel = !p.menu, -1 }},
 		right: []*softKey{
 			{label: "Up", icon: iconUp, disabled: p.top == 0, fn: func() { p.top-- }},
-			{label: "Down", icon: iconDown, disabled: p.top+fplRows >= n, fn: func() { p.top++ }},
+			{label: "Down", icon: iconDown, disabled: p.top+u.fplRows() >= n, fn: func() { p.top++ }},
 		},
 	}
 }
 
 func (p *fplPage) knob(u *Unit, k Knob, n int) {
-	p.top = clamp(p.top+n, 0, max(0, p.rows(u)-fplRows))
+	p.top = clamp(p.top+n, 0, max(0, p.rows(u)-u.fplRows()))
 }
 
 func (p *fplPage) drag(u *Unit, x, y, dx, dy int) {
-	p.top = clamp(p.top-p.scroll.add(dy, fplPitch), 0, max(0, p.rows(u)-fplRows))
+	p.top = clamp(p.top-p.scroll.add(dy, fplPitch), 0, max(0, p.rows(u)-u.fplRows()))
 }
 
 // geometry (trainer, scaled)
 const (
-	fplRows  = 3
+	fplRows  = 3 // GTN; the GNC 355 shows 2 (fplRows method)
 	fplPitch = 68
 )
 
@@ -122,8 +131,8 @@ func (p *fplPage) insert(u *Unit, i int, w *navdb.Waypoint) {
 	u.sol = u.Nav.Update(u.state)
 	// keep the Add Waypoint row on screen, as the last row
 	for r, it := range p.items(u) {
-		if it.add && (r < p.top || r >= p.top+fplRows) {
-			p.top = max(0, r-fplRows+1)
+		if it.add && (r < p.top || r >= p.top+u.fplRows()) {
+			p.top = max(0, r-u.fplRows()+1)
 		}
 	}
 }
@@ -149,9 +158,9 @@ func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	dist := u.distancesAhead(fp)
 
 	items := p.items(u)
-	p.top = clamp(p.top, 0, max(0, len(items)-fplRows))
+	p.top = clamp(p.top, 0, max(0, len(items)-u.fplRows()))
 	active := u.Nav.ActiveIndex()
-	for row := 0; row < fplRows && p.top+row < len(items); row++ {
+	for row := 0; row < u.fplRows() && p.top+row < len(items); row++ {
 		it := items[p.top+row]
 		rr := fplRow.Add(image.Pt(0, row*fplPitch))
 		if it.add {

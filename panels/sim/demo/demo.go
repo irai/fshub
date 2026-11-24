@@ -12,6 +12,7 @@
 package demo
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"sync"
@@ -78,6 +79,8 @@ type Sim struct {
 	gpsOut    fs.GPSOutput
 	xpdr      string
 	xpdrState string
+	comA      int // COM 1 active and standby, kHz
+	comS      int
 	last      time.Time
 
 	stop chan struct{}
@@ -90,7 +93,7 @@ func New(o Options) *Sim {
 		o.IASKt = 120
 	}
 	s := &Sim{magVarAt: o.MagVar, pos: o.Start, ias: o.IASKt, iasT: o.IASKt, alt: o.AltFt, altT: o.AltFt,
-		altHold: true, navGPS: true, xpdr: "1200", xpdrState: fs.TransponderStateStby, stop: make(chan struct{})}
+		altHold: true, navGPS: true, xpdr: "1200", xpdrState: fs.TransponderStateStby, comA: 118100, comS: 121500, stop: make(chan struct{})}
 	s.updateMagVar(time.Now())
 	s.hdg = geo.Norm360(o.HeadingMag + s.magVar)
 	s.bug = geo.Norm360(o.HeadingMag)
@@ -285,7 +288,8 @@ func (s *Sim) GetNavigation() fs.Navigation {
 func (s *Sim) GetRadio() fs.Radio {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return fs.Radio{ComName: "COM1", Com1ActiveFreq: "118.100", Com1StandbyFreq: "121.500", Com2ActiveFreq: "124.000",
+	khz := func(k int) string { return fmt.Sprintf("%d.%03d", k/1000, k%1000) }
+	return fs.Radio{ComName: "COM1", Com1ActiveFreq: khz(s.comA), Com1StandbyFreq: khz(s.comS), Com2ActiveFreq: "124.000",
 		Com2StandbyFreq: "121.500", NavName: "NAV1", Nav1ActiveFreq: "110.000", Nav1StandbyFreq: "113.000",
 		Transponder: s.xpdr, TransponderState: s.xpdrState}
 }
@@ -341,6 +345,8 @@ func (s *Sim) FSSet(v fs.Variable, index uint32, value float32) error {
 		}
 	case fs.AutopilotAirspeed:
 		s.iasT = math.Max(minIAS, math.Min(maxIAS, val))
+	case fs.ComRadioStandbySwap:
+		s.comA, s.comS = s.comS, s.comA
 	case fs.Transponder:
 		c := strconv.Itoa(int(value))
 		for len(c) < 4 {
@@ -367,8 +373,25 @@ func (s *Sim) FSInc(v fs.Variable, index uint32, value float32) error {
 		s.altT = math.Max(0, math.Min(maxAltFt, s.altT+val*altStepFt))
 	case fs.AutopilotAirspeed:
 		s.iasT = math.Max(minIAS, math.Min(maxIAS, s.iasT+val))
+	case fs.ComRadioFreqWhole:
+		s.comS = comStep(s.comS, int(value), true)
+	case fs.ComRadioFreqFract:
+		s.comS = comStep(s.comS, int(value), false)
 	}
 	return nil
+}
+
+// comStep steps a COM frequency (kHz) n whole MHz or n 25 kHz channels.
+// Like the simulators, each wraps on its own: MHz within 118-136, the
+// channel within the MHz.
+func comStep(khz, n int, whole bool) int {
+	m, k := khz/1000, khz%1000
+	if whole {
+		m = 118 + ((m-118+n)%19+19)%19
+	} else {
+		k = (((k/25+n)%40 + 40) % 40) * 25
+	}
+	return m*1000 + k
 }
 
 // FSSetString implements fs.FlightSimulatorInterface (the transponder mode).

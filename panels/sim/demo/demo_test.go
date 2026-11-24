@@ -176,3 +176,22 @@ func TestListenAndServeEndsOnClose(t *testing.T) {
 		t.Fatal("ListenAndServe did not end")
 	}
 }
+
+// TestCOM1: the demo's COM 1 steps and swaps as the simulators do.
+func TestCOM1(t *testing.T) {
+	s := newSim()
+	s.FSInc(fs.ComRadioFreqWhole, 1, 3)   // 124.500
+	s.FSInc(fs.ComRadioFreqFract, 1, -21) // 124.975: the channel wraps in the MHz
+	if r := s.GetRadio(); r.Com1StandbyFreq != "124.975" {
+		t.Fatalf("standby %s, want 124.975", r.Com1StandbyFreq)
+	}
+	s.FSInc(fs.ComRadioFreqWhole, 1, 12) // 136.975; one more wraps to 118
+	s.FSInc(fs.ComRadioFreqWhole, 1, 1)
+	if r := s.GetRadio(); r.Com1StandbyFreq != "118.975" {
+		t.Fatalf("standby %s, want 118.975", r.Com1StandbyFreq)
+	}
+	s.FSSet(fs.ComRadioStandbySwap, 1, 1)
+	if r := s.GetRadio(); r.Com1ActiveFreq != "118.975" || r.Com1StandbyFreq != "118.100" {
+		t.Fatalf("after swap %s / %s", r.Com1ActiveFreq, r.Com1StandbyFreq)
+	}
+}

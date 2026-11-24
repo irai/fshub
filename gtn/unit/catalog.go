@@ -212,6 +212,9 @@ func (p *catalogPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 func (p *catalogPage) drawOptions(u *Unit, c *gfx.Canvas, r image.Rectangle, i int) {
 	fp := u.catalog[i]
 	wr := image.Rect(r.Min.X+30, r.Min.Y+24, r.Max.X-30, r.Max.Y-8)
+	if u.model == GNC355 {
+		wr.Min.Y = r.Min.Y + 4
+	}
 	c.FillRound(wr, 8, slateDk)
 	c.RoundRect(wr, 8, 1, keyRim)
 	u.block(wr)
@@ -244,7 +247,7 @@ func (p *catalogPage) drawOptions(u *Unit, c *gfx.Canvas, r image.Rectangle, i i
 		}},
 		{"Close", func() {}},
 	}
-	bw, bh := (wr.Dx()-40)/3, 76
+	bw, bh := (wr.Dx()-40)/3, min(76, (wr.Dy()-42)/2)
 	for k, o := range opts {
 		col, row := k%3, k/3
 		kr := image.Rect(wr.Min.X+10+col*(bw+10), wr.Min.Y+32+row*(bh+10), wr.Min.X+10+col*(bw+10)+bw, wr.Min.Y+32+row*(bh+10)+bh)
@@ -255,7 +258,7 @@ func (p *catalogPage) drawOptions(u *Unit, c *gfx.Canvas, r image.Rectangle, i i
 
 // catalogOption is the rectangle of option k in the Route Options window.
 func catalogOption(k int) image.Rectangle {
-	wr := image.Rect(mainRect.Min.X+30, mainRect.Min.Y+24, mainRect.Max.X-30, mainRect.Max.Y-8)
+	wr := image.Rect(mainRect.Min.X+30, mainRect.Min.Y+24, mainRect.Max.X-30, mainRect.Max.Y-8) // GTN only (tests)
 	bw, bh := (wr.Dx()-40)/3, 76
 	col, row := k%3, k/3
 	return image.Rect(wr.Min.X+10+col*(bw+10), wr.Min.Y+32+row*(bh+10), wr.Min.X+10+col*(bw+10)+bw, wr.Min.Y+32+row*(bh+10)+bh)

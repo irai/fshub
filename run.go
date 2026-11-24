@@ -21,7 +21,7 @@ func runApp(args []string) {
 	noSim := fl.Bool("nosim", false, "never connect to a simulator on this host")
 	noHW := fl.Bool("nohw", false, "don't host USB/TCP hardware panels")
 	web := fl.String("web", "", "HTTP address for panels in a browser (default :8600; - for none)")
-	panelList := fl.String("panel", "", "panels to run here, comma separated (gtn625, gns530); with a screen, the first is shown on it")
+	panelList := fl.String("panel", "", "panels to run here, comma separated (gtn625, gnc355, gns530); with a screen, the first is shown on it")
 	disp := fl.String("display", "auto", "auto (this host's screen on a Pi without a desktop), fb, or none (browser only)")
 	fbDev := fl.String("fb", "", "framebuffer device (default /dev/fb0)")
 	touch := fl.String("touch", "", "evdev touch device (default: found by name; - for none)")

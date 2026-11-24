@@ -61,20 +61,28 @@ var (
 
 func (p *nearestList) list(u *Unit) []navdb.Near { return u.nearest[p.kind] }
 
+// nrstRows is how many rows the list shows: two on the GNC 355.
+func (u *Unit) nrstRows() int {
+	if u.model == GNC355 {
+		return 2
+	}
+	return nrstRows
+}
+
 func (p *nearestList) keys(u *Unit) frameKeys {
 	n := len(p.list(u))
 	return frameKeys{right: []*softKey{
 		{label: "Up", icon: iconUp, disabled: p.top == 0, fn: func() { p.top-- }},
-		{label: "Down", icon: iconDown, disabled: p.top+nrstRows >= n, fn: func() { p.top++ }},
+		{label: "Down", icon: iconDown, disabled: p.top+u.nrstRows() >= n, fn: func() { p.top++ }},
 	}}
 }
 
 func (p *nearestList) knob(u *Unit, k Knob, n int) {
-	p.top = clamp(p.top+n, 0, max(0, len(p.list(u))-nrstRows))
+	p.top = clamp(p.top+n, 0, max(0, len(p.list(u))-u.nrstRows()))
 }
 
 func (p *nearestList) drag(u *Unit, x, y, dx, dy int) {
-	p.top = clamp(p.top-p.scroll.add(dy, nrstPitch), 0, max(0, len(p.list(u))-nrstRows))
+	p.top = clamp(p.top-p.scroll.add(dy, nrstPitch), 0, max(0, len(p.list(u))-u.nrstRows()))
 }
 
 func (p *nearestList) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
@@ -93,8 +101,8 @@ func (p *nearestList) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		drawCaption(c, r, "None within 200 NM", label, gfx.Body)
 		return
 	}
-	p.top = clamp(p.top, 0, max(0, len(list)-nrstRows))
-	for row := 0; row < nrstRows && p.top+row < len(list); row++ {
+	p.top = clamp(p.top, 0, max(0, len(list)-u.nrstRows()))
+	for row := 0; row < u.nrstRows() && p.top+row < len(list); row++ {
 		n := list[p.top+row]
 		w := n.W
 		rr := nrstRow.Add(image.Pt(0, row*nrstPitch))

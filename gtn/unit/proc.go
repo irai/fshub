@@ -33,14 +33,24 @@ var (
 		image.Rect(82, 33, 350, 97), image.Rect(82, 104, 350, 169), image.Rect(82, 178, 350, 243)}
 	procActKeys = [3]image.Rectangle{
 		image.Rect(362, 33, 469, 97), image.Rect(362, 104, 469, 169), image.Rect(362, 178, 469, 243)}
+	// GNC 355 (trainer): three shorter rows; page coordinates, the title
+	// hidden above the screen (gncTitled)
+	gncProcKindKeys = [3]image.Rectangle{
+		image.Rect(78, 30, 360, 84), image.Rect(78, 88, 360, 142), image.Rect(78, 146, 360, 200)}
+	gncProcActKeys = [3]image.Rectangle{
+		image.Rect(366, 30, 474, 84), image.Rect(366, 88, 474, 142), image.Rect(366, 146, 474, 200)}
 )
 
 func (p *procMainPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	fillSlate(c, r)
 	drawTitle(c, r, iconProc, "Procedures")
 	fp := u.Nav.Plan()
+	kindKeys, actKeys := procKindKeys, procActKeys
+	if u.model == GNC355 {
+		kindKeys, actKeys = gncProcKindKeys, gncProcActKeys
+	}
 	for k := navdb.Departure; k <= navdb.Approach; k++ {
-		kr := procKindKeys[k]
+		kr := kindKeys[k]
 		drawKeyFace(c, kr, false)
 		c.TextC(kr.Min.X+kr.Dx()/2, kr.Min.Y+5, procKindNames[k], label, gfx.Body)
 		if ref := fp.Procedure(k); ref != nil {
@@ -70,13 +80,17 @@ func (p *procMainPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		{"Activate\nMissed\nApproach", u.Nav.PastMAP() && u.sol.OBSAnnun == "SUSP", func() { u.Nav.PressOBS() }},
 	}
 	for i, a := range acts {
-		kr := procActKeys[i]
+		kr := actKeys[i]
 		drawKeyFace(c, kr, false)
 		col := white
 		if !a.on {
 			col = dim
 		}
-		drawCaption(c, kr, a.s, col, gfx.Body)
+		size := gfx.Body
+		if u.model == GNC355 {
+			size = gfx.Label // three lines in the GNC's shorter keys
+		}
+		drawCaption(c, kr, a.s, col, size)
 		if a.on {
 			fn := a.fn
 			u.hit(kr, func() {

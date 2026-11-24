@@ -198,6 +198,7 @@ var PanelTypes = []PanelType{
 	{0x0302, "fshub.navdata", "DATA"},
 	{0x0405, "adapter.realsimgear", "RSG"},
 	{0x0303, "fshub.flightctl", "FLT"},
+	{0x0104, "garmin.gnc355", "GNC"},
 }
 
 // TypeByName returns the panel type with the given name.

@@ -62,7 +62,7 @@ func TestMapDeclutterLabels(t *testing.T) {
 	}
 	u := New(db)
 	u.Update(nav.State{Valid: true, Pos: geo.Destination(c0, 270, 3), GSKt: 100, TrackTrue: 90, Time: time.Now().UTC()})
-	v := mapView{r: mainRect, centre: mapCentre, pxPerNM: float64(mapRingR) / 5, rotation: 90, pos: u.state.Pos}
+	v := mapView{r: mainRect, centre: gtnGeom.mapCentre, pxPerNM: float64(gtnGeom.mapRingR) / 5, rotation: 90, pos: u.state.Pos}
 	c := gfx.New(ScreenW, ScreenH)
 	syms, labels := u.drawWaypoints(c.Sub(mainRect), v, 5)
 	if syms >= 31 || labels >= syms || labels == 0 {

@@ -72,11 +72,9 @@ type mapPage struct {
 	sel    *navdb.Waypoint // symbol under the cursor in pan mode
 }
 
-// map geometry, measured from the trainer
-var (
-	mapCentre = image.Pt(273, 135)
-	mapRingR  = 100
-)
+// Map geometry is per model (geometry.mapCentre, mapRingR), measured from
+// each trainer: the GNC 355 puts the aircraft near the bottom of its shorter
+// map, so more of the view is ahead.
 
 func (p *mapPage) title() string { return "Map" }
 
@@ -108,7 +106,7 @@ func (p *mapPage) tap(u *Unit, pt image.Point) {
 	if !u.state.Valid || p.menu {
 		return
 	}
-	v := p.view(u, mainRect)
+	v := p.view(u, u.g.main)
 	p.pan, p.panned = v.unproject(pt), true
 	p.sel = nil
 	best := 12.0 // pixels
@@ -141,7 +139,7 @@ func (u *Unit) mapRotation() (float64, string) {
 
 func (p *mapPage) view(u *Unit, r image.Rectangle) mapView {
 	rot, _ := u.mapRotation()
-	v := mapView{r: r, centre: mapCentre, pxPerNM: float64(mapRingR) / mapRanges[u.mapRange], rotation: rot, pos: u.state.Pos}
+	v := mapView{r: r, centre: u.g.mapCentre, pxPerNM: float64(u.g.mapRingR) / mapRanges[u.mapRange], rotation: rot, pos: u.state.Pos}
 	if p.panned {
 		v.pos = p.pan
 	}
@@ -152,7 +150,7 @@ func (p *mapPage) drag(u *Unit, x, y, dx, dy int) {
 	if !u.state.Valid || p.menu {
 		return
 	}
-	v := p.view(u, mainRect)
+	v := p.view(u, u.g.main)
 	if !p.panned {
 		p.panned, p.pan = true, u.state.Pos
 		v.pos = p.pan
@@ -182,18 +180,23 @@ func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		acft = v.centre
 	}
 	// range ring with compass marks around the aircraft
-	c.Ring(acft.X, acft.Y, mapRingR, 1, white)
+	ringR := u.g.mapRingR
+	c.Ring(acft.X, acft.Y, ringR, 1, white)
 	for _, m := range []struct {
 		brg float64
 		s   string
 	}{{0, "N"}, {90, "E"}, {180, "S"}, {270, "W"}} {
 		a := (m.brg - v.rotation) * math.Pi / 180
-		x := acft.X + int(float64(mapRingR-10)*math.Sin(a))
-		y := acft.Y - int(float64(mapRingR-10)*math.Cos(a))
+		x := acft.X + int(float64(ringR-10)*math.Sin(a))
+		y := acft.Y - int(float64(ringR-10)*math.Cos(a))
 		c.TextC(x, y-gfx.LineH(gfx.Label)/2, m.s, white, gfx.Label)
 	}
 	num, unit := fmtRange(mapRanges[u.mapRange])
-	lx, ly := acft.X+int(float64(mapRingR)*0.71), acft.Y+int(float64(mapRingR)*0.71)
+	lx, ly := acft.X+int(float64(ringR)*0.71), acft.Y+int(float64(ringR)*0.71)
+	if u.model == GNC355 {
+		// GNC trainer: the range label sits on the ring up and to the left
+		lx, ly = acft.X-int(float64(ringR)*0.71), acft.Y-int(float64(ringR)*0.71)
+	}
 	c.Fill(image.Rect(lx-26, ly-9, lx+36, ly+9), black)
 	drawValueUnit(c, lx+5, ly-8, num, unit, white, gfx.Label, 1)
 	drawAircraft(c, acft, geo.Norm180(u.state.TrackTrue-v.rotation))
@@ -201,6 +204,9 @@ func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	// orientation
 	_, orient := u.mapRotation()
 	ox, oy := r.Min.X+30, r.Min.Y+122
+	if u.model == GNC355 {
+		ox, oy = r.Min.X+30, r.Min.Y+70 // between the left corner fields
+	}
 	na := -v.rotation * math.Pi / 180
 	tip := [2]float64{float64(ox) + 14*math.Sin(na), float64(oy) - 14*math.Cos(na)}
 	left := [2]float64{float64(ox) + 9*math.Sin(na-2.4), float64(oy) - 9*math.Cos(na-2.4)}
@@ -211,6 +217,9 @@ func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	// corner fields
 	corner := []image.Point{{r.Min.X + 55, r.Min.Y + 6}, {r.Max.X - 58, r.Min.Y + 6},
 		{r.Min.X + 55, r.Max.Y - 58}, {r.Max.X - 58, r.Max.Y - 58}}
+	if u.model == GNC355 {
+		corner[2].Y, corner[3].Y = r.Min.Y+100, r.Min.Y+100
+	}
 	for i, pt := range corner {
 		f := u.mapFields[i]
 		c.TextC(pt.X, pt.Y, f.label(), white, gfx.Label)
@@ -251,6 +260,9 @@ func (p *mapPage) drawMenu(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.TextC(mr.Min.X+mr.Dx()/2, mr.Min.Y+4, "Map Menu", white, gfx.Body)
 	_, orient := u.mapRotation()
 	k := mapMenuKey
+	if u.model == GNC355 {
+		k = gncMapMenuKey
+	}
 	// Map Setup and Map Detail (guide 8.1): detail 0 shows the most
 	u.drawKey(c, k(2, 0), &softKey{label: "Map Setup", icon: iconMap, fn: func() { p.menu = false; u.push(&mapSetupPage{}) }})
 	u.valueKey(c, k(2, 1), "Map Detail", fmt.Sprintf("%d", u.mapSet.detail), "", true, func() {
@@ -270,6 +282,15 @@ func mapMenuKey(col, row int) image.Rectangle {
 	w := (mr.Dx() - 40) / 3
 	x, y := mr.Min.X+10+col*(w+10), mr.Min.Y+28+row*(96+10)
 	return image.Rect(x, y, x+w, y+96)
+}
+
+// gncMapMenuKey is mapMenuKey in the GNC's shorter main area.
+func gncMapMenuKey(col, row int) image.Rectangle {
+	m := gncGeom.main
+	mr := image.Rect(m.Min.X+20, m.Min.Y+4, m.Max.X-20, m.Max.Y-4)
+	w, h := (mr.Dx()-40)/3, 64
+	x, y := mr.Min.X+10+col*(w+10), mr.Min.Y+26+row*(h+6)
+	return image.Rect(x, y, x+w, y+h)
 }
 
 // drawMap draws waypoints, the flight plan / direct-to course and labels.

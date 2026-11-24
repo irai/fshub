@@ -10,12 +10,28 @@ The GTN 625 is a GPS/SBAS navigator only: no COM radio (that is the 635) and
 no NAV receiver (that is the 650). So the right-hand column shows two data
 fields and the transponder instead of frequencies.
 
+## GNC 355
+
+The same package also models a GNC 355 GPS/COM (`unit.NewModel(db,
+unit.GNC355)`, panel type `garmin.gnc355`). It shares the pages, the
+navigation and the simulator output, and has its own frame: a 600 x 195
+screen, a COM window and Direct-To key in the right column, one dual knob
+with page navigation, standby tuning and volume modes, the COM Standby
+panel, and the GNC's own menus (`gnc.go`). Its sources are the *GPS
+175/GNC 355/GNX 375 Pilot's Guide* and the GNC 355 trainer, under the same
+clean-room rules. See `checks/2026-11-25-gnc355.md`.
+
+```
+fshub -panel gnc355                    # then open http://localhost:8600
+```
+
 ## Clean-room rules (same as gns/README.md)
 
 Sources allowed:
 
 - Garmin's published **pilot's guide and cockpit reference guide** for the
-  GTN 625/635/650 (user documentation).
+  GTN 625/635/650, and the GPS 175/GNC 355/GNX 375 pilot's guide (user
+  documentation).
 - **Observed behaviour** of the running Windows trainer: screenshots, touches,
   key presses and what the screen does in response. Trainer screenshots stay
   out of the repo, because they show Garmin and Jeppesen content. Check
@@ -35,7 +51,7 @@ Never used:
 
 | Package | Role |
 |---|---|
-| `gtn/unit` | The device: HOME and Direct-To keys, dual concentric knob, touch targets and page stack (`unit.go`), the screen frame of left keys, right data column and annunciator bar (`frame.go`), and the Home, Map, Default Navigation, Direct-To, keypad, Flight Plan, Procedures (`proc.go`), Nearest, Waypoint Info (`wptinfo.go`) and Utilities (`util.go`, `trip.go`, `dalt.go`) pages. The screen is 600 x 266. |
+| `gtn/unit` | The device (GTN 625 or, in `gnc.go`, GNC 355): HOME and Direct-To keys, dual concentric knob, touch targets and page stack (`unit.go`), the screen frame of left keys, right data column and annunciator bar (`frame.go`), and the Home, Map, Default Navigation, Direct-To, keypad, Flight Plan, Procedures (`proc.go`), Nearest, Waypoint Info (`wptinfo.go`) and Utilities (`util.go`, `trip.go`, `dalt.go`) pages. The screen is 600 x 266. |
 | `cmd/gtn` | Runs a unit in a browser (SVG bezel and live screen), fed by a demo flight, MSFS or X-Plane. |
 
 ## Run it

@@ -101,10 +101,10 @@ func (p *cleanPage) wide() bool           { return true }
 func (p *cleanPage) keys(*Unit) frameKeys { return frameKeys{noBack: true} }
 
 func (p *cleanPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
-	c.Fill(image.Rect(0, 0, ScreenW, ScreenH), black)
-	drawCaption(c, image.Rect(0, 60, ScreenW, 120), "Screen Cleaning Mode", white, gfx.Ident)
-	drawCaption(c, image.Rect(0, 130, ScreenW, 170), "Press HOME to exit", label, gfx.Body)
-	u.block(image.Rect(0, 0, ScreenW, ScreenH))
+	c.Fill(u.screenRect(), black)
+	drawCaption(c, image.Rect(0, 60, u.g.w, 120), "Screen Cleaning Mode", white, gfx.Ident)
+	drawCaption(c, image.Rect(0, 130, u.g.w, 170), "Press HOME to exit", label, gfx.Body)
+	u.block(u.screenRect())
 }
 
 // ---- Flight Timers ----

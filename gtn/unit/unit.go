@@ -23,10 +23,24 @@ import (
 	"github.com/irai/fshub/gns/terrain"
 )
 
-// Screen size (pilot's guide 1.3: "600 x 266 pixel, 4.9 inch diagonal").
+// GTN 625 screen size (pilot's guide 1.3: "600 x 266 pixel, 4.9 inch
+// diagonal"). Unit.Size gives the size of a unit's model.
 const (
 	ScreenW = 600
 	ScreenH = 266
+)
+
+// Model is the navigator a unit behaves as. The models share their pages
+// and navigation; they differ in the screen frame, the bezel and the knob.
+type Model int
+
+const (
+	// GTN625 is the GTN 625 GPS navigator (the default).
+	GTN625 Model = iota
+	// GNC355 is the GNC 355 GPS/COM: a 2-inch-tall unit with a COM radio
+	// window in place of the GTN's data fields and transponder, a
+	// Home key and one dual knob (GPS 175/GNC 355/GNX 375 Pilot's Guide).
+	GNC355
 )
 
 // Key is a bezel key or a knob push.
@@ -114,6 +128,10 @@ type hit struct {
 type Unit struct {
 	mu sync.Mutex
 
+	model Model
+	g     *geometry // the model's screen layout
+	gnc   gncState  // GNC 355 knob focus, COM radio and page shortcuts
+
 	DB  *navdb.DB
 	Nav *nav.Engine
 	// Procs holds instrument procedures (not used by this slice yet).
@@ -122,9 +140,10 @@ type Unit struct {
 	state nav.State
 	sol   nav.Solution
 
-	stack []page // stack[0] is Home
-	home  *homePage
-	hits  []hit
+	stack  []page // stack[0] is Home
+	home   page
+	hits   []hit
+	hitOff image.Point // offset of the page being drawn (see hit)
 
 	nearestAt  time.Time
 	nearestPos geo.LatLon
@@ -187,9 +206,15 @@ func (u *Unit) SetTerrain(t *terrain.DB) {
 	u.terrain = t
 }
 
-// New creates a unit using db for its waypoint data, showing the Home page.
-func New(db *navdb.DB) *Unit {
+// New creates a GTN 625 unit using db for its waypoint data, showing the
+// Home page.
+func New(db *navdb.DB) *Unit { return NewModel(db, GTN625) }
+
+// NewModel creates a unit of model m.
+func NewModel(db *navdb.DB, m Model) *Unit {
 	u := &Unit{
+		model:      m,
+		g:          &gtnGeom,
 		DB:         db,
 		Nav:        nav.New(),
 		nearest:    map[navdb.Kind][]navdb.Near{},
@@ -209,9 +234,15 @@ func New(db *navdb.DB) *Unit {
 	}
 	u.updateTimers(u.now()) // power on
 	u.home = &homePage{}
+	if m == GNC355 {
+		u.initGNC()
+	}
 	u.stack = []page{u.home}
 	return u
 }
+
+// Model returns the unit's model.
+func (u *Unit) Model() Model { return u.model }
 
 // Update feeds a new aircraft state (call about once per second or faster).
 func (u *Unit) Update(s nav.State) {
@@ -310,23 +341,16 @@ func (u *Unit) after() {
 // Press handles a momentary key press.
 func (u *Unit) Press(k Key) {
 	u.mu.Lock()
+	if u.model == GNC355 && u.gncPress(k) {
+		u.mu.Unlock()
+		u.after()
+		return
+	}
 	switch k {
 	case KeyHome:
 		u.stack = []page{u.home}
 	case KeyDirect:
-		switch t := u.top().(type) {
-		case *directPage:
-			// pressing Direct-To again leaves the page as it is
-		case interface{ directTarget() *navdb.Waypoint }:
-			// a waypoint page offers its waypoint
-			d := newDirectPage(u)
-			if w := t.directTarget(); w != nil {
-				d.wpt = w
-			}
-			u.push(d)
-		default:
-			u.push(newDirectPage(u))
-		}
+		u.direct()
 	case KeyPush:
 		if p, ok := u.top().(pusher); ok {
 			p.push(u)
@@ -338,6 +362,13 @@ func (u *Unit) Press(k Key) {
 
 // Hold handles a press-and-hold.
 func (u *Unit) Hold(k Key) {
+	if u.model == GNC355 {
+		u.mu.Lock()
+		u.gncHold(k)
+		u.mu.Unlock()
+		u.after()
+		return
+	}
 	if k != KeyHome {
 		u.Press(k)
 		return
@@ -354,7 +385,9 @@ func (u *Unit) Turn(k Knob, n int) {
 		return
 	}
 	u.mu.Lock()
-	if p, ok := u.top().(knobber); ok {
+	if u.model == GNC355 {
+		u.gncTurn(k, n)
+	} else if p, ok := u.top().(knobber); ok {
 		p.knob(u, k, n)
 	}
 	u.mu.Unlock()
@@ -366,7 +399,7 @@ func (u *Unit) Touch(x, y int) {
 	u.mu.Lock()
 	u.layout()
 	pt := image.Pt(x, y)
-	u.touchPt = pt
+	u.touchPt = image.Pt(u.pagePoint(u.top(), x, y))
 	var fn func()
 	for i := len(u.hits) - 1; i >= 0; i-- {
 		if pt.In(u.hits[i].r) {
@@ -384,8 +417,11 @@ func (u *Unit) Touch(x, y int) {
 // Drag is a touch at (x,y) that moved (dx,dy) pixels since the last call.
 func (u *Unit) Drag(x, y, dx, dy int) {
 	u.mu.Lock()
-	if p, ok := u.top().(dragger); ok && image.Pt(x, y).In(mainRect) {
+	if p, ok := u.top().(dragger); ok && image.Pt(x, y).In(u.g.main) {
+		x, y = u.pagePoint(u.top(), x, y)
 		p.drag(u, x, y, dx, dy)
+	} else if u.model == GNC355 && gncTitled(u.top()) {
+		u.scrollPage(-dy) // the GNC scrolls a page too tall for its screen
 	}
 	u.mu.Unlock()
 	u.after()
@@ -393,12 +429,13 @@ func (u *Unit) Drag(x, y, dx, dy int) {
 
 // layout draws a frame at scale 1 to find the current touch targets.
 func (u *Unit) layout() {
-	u.render(gfx.New(ScreenW, ScreenH))
+	u.render(gfx.New(u.g.w, u.g.h))
 }
 
-// hit registers a touch target for the frame being drawn.
+// hit registers a touch target for the frame being drawn. While a page is
+// drawn shifted (GNC titled pages), hitOff moves its targets the same way.
 func (u *Unit) hit(r image.Rectangle, fn func()) {
-	u.hits = append(u.hits, hit{r: r, fn: fn})
+	u.hits = append(u.hits, hit{r: r.Add(u.hitOff), fn: fn})
 }
 
 // block makes r absorb touches, so keys under a pop-up window do not act.

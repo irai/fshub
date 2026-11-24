@@ -71,7 +71,7 @@ func TestTripPlanning(t *testing.T) {
 	u := newTestUnit(t)
 	fakeClock(u, time.Date(2026, 11, 23, 0, 59, 0, 0, time.UTC))
 	u.Press(KeyDirect)
-	u.Touch(centre(dtWpt))
+	u.Touch(centre(dtGTN.wpt))
 	typeIdent(t, u, "YSCN")
 	u.Press(KeyPush)
 	u.Press(KeyPush) // direct to YSCN, as on the trainer

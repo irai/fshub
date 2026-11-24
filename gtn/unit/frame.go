@@ -7,6 +7,31 @@ import (
 	"github.com/irai/fshub/gns/gfx"
 )
 
+// geometry is a model's screen layout. Both models share the x columns (left
+// keys 0-66, main area 66-481, right column 481-600), so pages drawn for the
+// GTN keep their horizontal layout on the GNC; only heights differ.
+type geometry struct {
+	w, h                        int
+	left, slotMenu, slotMsg     image.Rectangle
+	slotBack, main, right, wide image.Rectangle
+	bar                         image.Rectangle
+	barField                    [2]image.Rectangle // GTN data fields
+	xpdr, rightKeys             image.Rectangle    // GTN XPDR window and context keys
+	barCells                    []int              // annunciator bar cell edges
+	comActive, comStby, comKey  image.Rectangle    // GNC COM window and the key below it
+	mapCentre                   image.Point
+	mapRingR                    int
+}
+
+// gtnGeom is the GTN 625 layout (the package-level rectangles below).
+var gtnGeom = geometry{
+	w: ScreenW, h: ScreenH,
+	left: leftRect, slotMenu: slotMenu, slotMsg: slotMsg, slotBack: slotBack,
+	main: mainRect, right: rightRect, wide: wideRect, bar: barRect,
+	barField: barField, xpdr: xpdrRect, rightKeys: rightKeys, barCells: barCells,
+	mapCentre: image.Pt(273, 135), mapRingR: 100,
+}
+
 // Screen layout, measured from the trainer (its 815 x 366 screen image
 // scaled to 600 x 266): a key column on the left, the main area, a column on
 // the right with two data fields, the XPDR window and context keys, and the
@@ -66,7 +91,7 @@ var wideRect = image.Rect(66, 0, 600, 245)
 func (u *Unit) DrawScaled(s int) *image.RGBA {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	c := gfx.NewScaled(ScreenW, ScreenH, s)
+	c := gfx.NewScaled(u.g.w, u.g.h, s)
 	u.render(c)
 	return c.Img
 }
@@ -74,14 +99,24 @@ func (u *Unit) DrawScaled(s int) *image.RGBA {
 // Draw renders the screen at its native size.
 func (u *Unit) Draw() *image.RGBA { return u.DrawScaled(1) }
 
+// Size is the screen size in pixels: 600 x 266 (GTN 625) or 600 x 195 (GNC 355).
+func (u *Unit) Size() (w, h int) { return u.g.w, u.g.h }
+
+// screenRect is the whole screen.
+func (u *Unit) screenRect() image.Rectangle { return image.Rect(0, 0, u.g.w, u.g.h) }
+
 // render draws the whole screen and records the touch targets.
 func (u *Unit) render(c *gfx.Canvas) {
 	u.hits = u.hits[:0]
 	p := u.top()
 	if _, ok := p.(*cleanPage); ok {
 		// the whole screen is dark and takes no touches until HOME
-		c.Fill(image.Rect(0, 0, ScreenW, ScreenH), black)
-		p.draw(u, c, image.Rect(0, 0, ScreenW, ScreenH))
+		c.Fill(u.screenRect(), black)
+		p.draw(u, c, u.screenRect())
+		return
+	}
+	if u.model == GNC355 {
+		u.renderGNC(c, p)
 		return
 	}
 	fk := p.keys(u)

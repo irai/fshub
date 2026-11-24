@@ -67,6 +67,16 @@ func (c *Canvas) Sub(r image.Rectangle) *Canvas {
 	return &Canvas{Img: c.Img, S: c.S, clip: r.Intersect(c.clip)}
 }
 
+// Translate returns a canvas sharing the same pixels on which drawing at
+// logical point p lands at p+d. Its clip is c's clip, in the new
+// coordinates. The touchscreen navigator uses it to draw a page laid out
+// for one screen into another's frame.
+func (c *Canvas) Translate(d image.Point) *Canvas {
+	img := *c.Img
+	img.Rect = c.Img.Rect.Sub(d.Mul(c.S))
+	return &Canvas{Img: &img, S: c.S, clip: c.clip.Sub(d)}
+}
+
 // Bounds is the logical clip rectangle.
 func (c *Canvas) Bounds() image.Rectangle { return c.clip }
 

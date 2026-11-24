@@ -71,7 +71,7 @@ func typeIdent(t *testing.T, u *Unit, s string) {
 		found := false
 		for ri, row := range rows {
 			if i := strings.IndexRune(row, ch); i >= 0 {
-				u.Touch(x0[ri]+i*kpPitch+kpKeyW/2, ys[ri]+kpKeyH/2)
+				u.Touch(x0[ri]+i*kpPitch+kpKeyW/2, ys[ri]+kpGTN.keyH/2)
 				found = true
 			}
 		}
@@ -122,7 +122,7 @@ func TestDirectToByKeypad(t *testing.T) {
 		t.Fatalf("Direct-To key shows %q", u.Page())
 	}
 	shot(t, u, "10-direct")
-	u.Touch(centre(dtWpt))
+	u.Touch(centre(dtGTN.wpt))
 	if u.Page() != "Waypoint Identifier" {
 		t.Fatalf("touching the identifier shows %q", u.Page())
 	}
