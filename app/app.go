@@ -6,6 +6,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -24,7 +25,6 @@ type Options struct {
 	Version string
 	Host    string // shown in the cockpit; default os.Hostname
 	Iface   string // network interface ("" = default route)
-	Solo    bool   // no network: an in-process bus
 	NoSim   bool   // never become the gateway
 	// NoHardware: don't host USB/TCP hardware panels (a second instance on
 	// the same host).
@@ -51,7 +51,6 @@ type Options struct {
 type App struct {
 	Opts     Options
 	Instance *bus.Instance
-	Net      *bus.MemNet // solo mode
 	envLoad  envOnce
 }
 
@@ -79,16 +78,9 @@ func New(o Options) (*App, error) {
 		o.Store = s
 	}
 	a := &App{Opts: o}
-	var tr bus.Transport
-	if o.Solo {
-		a.Net = bus.NewMemNet()
-		tr = a.Net.Endpoint("solo")
-	} else {
-		u, err := bus.ListenUDP(bus.UDPConfig{Iface: o.Iface})
-		if err != nil {
-			return nil, err
-		}
-		tr = u
+	tr, err := bus.ListenUDP(bus.UDPConfig{Iface: o.Iface})
+	if err != nil {
+		return nil, err
 	}
 	cfg := bus.Config{Transport: tr, Store: o.Store, App: "fshub " + o.Version, Host: o.Host, Logger: o.Logger}
 	if !o.NoSim {
@@ -141,14 +133,39 @@ func (a *App) Run(ctx context.Context) error {
 		ln, err := net.Listen("tcp", addr)
 		if err != nil {
 			log.Warn("fshub: no web server", "addr", addr, "error", err)
+			fmt.Printf("\nfshub: no panel pages: %v\n\n", err)
 		} else {
-			log.Info("fshub: panels in a browser", "url", "http://localhost:"+portOf(addr))
+			printURLs(portOf(addr))
 			srv := &http.Server{Handler: a.Handler()}
 			go srv.Serve(ln)
 			go func() { <-ctx.Done(); srv.Close() }()
 		}
 	}
 	return a.Instance.Run(ctx)
+}
+
+// printURLs prints where to open the panel pages, on stdout so it stands
+// out from the log: this computer, and other devices on the LAN.
+func printURLs(port string) {
+	fmt.Printf("\nfshub: open the panels at http://localhost:%s\n", port)
+	if ip := lanIP(); ip != "" {
+		fmt.Printf("fshub: from another device: http://%s\n", net.JoinHostPort(ip, port))
+	}
+	fmt.Println()
+}
+
+// lanIP is this host's address on the default route. Dialling UDP sends
+// nothing; it only picks the outgoing interface.
+func lanIP() string {
+	c, err := net.Dial("udp4", "192.0.2.1:9")
+	if err != nil {
+		return ""
+	}
+	defer c.Close()
+	if a, ok := c.LocalAddr().(*net.UDPAddr); ok && !a.IP.IsLoopback() {
+		return a.IP.String()
+	}
+	return ""
 }
 
 func portOf(addr string) string {

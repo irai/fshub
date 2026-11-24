@@ -13,7 +13,7 @@ differs and what has not been tested on real hardware.
 | 3 hardware host | `panels/csvpanel` | Every instance hosts USB serial and TCP :8080 CSV panels. |
 | 4 software panels | `panels/garmin/*`, `panels/navbus`, `panels/sim/coupler.go` | The coupler and `PROC_FETCH` are extensions of the sim panel. Procedures travel as the simulator's raw facility data (JSON object), and each navigator builds them with its own waypoints. |
 | 5 objects | `gns/nav/shared.go`, `panels/navbus/crossfill.go`, `panels/navdata` | Plan changes are detected by comparing a snapshot each update instead of a hook in every editing page. GTN and GNS share one crossfill group (`crossfill:garmin`). Nav data sharing covers the OurAirports CSVs only. |
-| 6 zero-config, Pi | `app`, `display`, `bus/fallback.go`, `install/` | Bare `fshub` runs the app; the old hub is `fshub legacy`. Install scripts are provided, not an SD image. |
+| 6 zero-config, Pi | `app`, `display`, `bus/fallback.go`, `install/` | Bare `fshub` runs the app. Old CSV panels are detected and work in it, so the pre-network hub command was removed. Install scripts are provided, not an SD image. |
 | 7 native USB | `firmware/fsbuspico`, `firmware/pico`, `panels/native` | A native Pico is recognised by its identify answer (protocol `fsbus-1.0`), not by frame magic. |
 | 8 more panels | `panels/gdu`, `panels/simple`, `panels/instructor` | |
 | 9 adapters | `panels/adapters/*` | EFB output, X-Plane UDP facade, MobiFlight host and FIX Gateway feed. No GDL 90 (no traffic source) and no X-Plane `BECN` beacon. |
@@ -329,8 +329,7 @@ How each kind of panel fits the contract:
 
 Panels in the same instance still talk only through the `Port`. The in-process
 bus delivers locally with no encoding, but follows the same rules. So a panel
-behaves the same in one process, on another Pi, or on a Pico, and `fshub
---solo` tests the real paths.
+behaves the same in one process, on another Pi, or on a Pico.
 
 **The gateway becomes a panel.** The sim panel publishes the sensor labels,
 serves `SIM_SET`, `SIM_INC`, `SIM_SET_STRING`, `NAV_SOURCE_SELECT`,
@@ -750,11 +749,10 @@ Adapters, in order of value against effort:
 ## One binary, any role
 
 ```
-fshub                      # zero-config: discover, elect, host USB panels; on a Pi with a screen,
-                           #   show the saved panel or the first-boot picker
-fshub --panel gtn650       # force a software panel on this host's screen
-fshub --browser :8700      # also serve software panels to browsers
-fshub --solo               # no network: everything in one process (desktop dev, today's behaviour)
+fshub                      # zero-config: discover, elect, host USB panels (CSV or native);
+                           #   on a Pi with a screen, show the saved panel or the first-boot picker
+fshub -panel gtn625        # also run a software panel here (on this host's screen if it has one)
+fshub -web :8700           # serve the browser pages on another port
 fshub bus dump             # tool: watch frames, the instance table and the election
 ```
 

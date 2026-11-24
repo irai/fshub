@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-// MemNet is an in-process network of instances: tests, and --solo (every
-// panel in one process). It can drop, delay (reorder) and partition.
+// MemNet is an in-process network of instances for tests. It can drop,
+// delay (reorder) and partition.
 type MemNet struct {
 	mu        sync.Mutex
 	eps       map[string]*memEP

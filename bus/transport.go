@@ -12,8 +12,7 @@ type Packet struct {
 }
 
 // Transport moves datagrams and requests between instances. udpnet is the
-// real one; memnet runs many instances in one process for tests and
-// --solo.
+// real one; memnet runs many instances in one process for tests.
 type Transport interface {
 	// Broadcast sends to every instance (multicast).
 	Broadcast(b []byte) error

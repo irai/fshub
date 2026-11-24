@@ -7,8 +7,18 @@ them, and start the simulator. There is nothing to configure. See
 [docs/network-architecture.md](docs/network-architecture.md).
 
 ```powershell
-fshub                      # join the cockpit; gateway on the FS host; panels at http://localhost:8600
-fshub node -panel gtn625   # also run a GTN here (on a Pi with a screen: full screen)
+fshub
+```
+
+That is all most people need. It prints the address of the panel pages
+(http://localhost:8600). It connects to the simulator if one is running on
+this computer. USB panels are found by themselves, old (CSV) and new.
+
+Options, only if you want them:
+
+```powershell
+fshub -panel gtn625        # also run a GTN here (on a Pi with a screen: full screen)
+fshub -web :9000           # panel pages on another port
 fshub bus dump             # watch instances, panels and traffic
 ```
 
