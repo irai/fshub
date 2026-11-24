@@ -129,8 +129,11 @@ type Unit struct {
 	mu sync.Mutex
 
 	model Model
-	g     *geometry // the model's screen layout
-	gnc   gncState  // GNC 355 knob focus, COM radio and page shortcuts
+	g     *geometry       // the model's screen layout
+	gnc   gncState        // GNC 355 knob focus, COM radio and page shortcuts
+	trfc  trafficState    // GNC 355 Traffic page
+	fisb  map[string]bool // GNC 355 FIS-B products shown
+	vcalc vcalcSettings   // GNC 355 VCALC
 
 	DB  *navdb.DB
 	Nav *nav.Engine
@@ -262,6 +265,9 @@ func (u *Unit) Update(s nav.State) {
 	}
 	u.updateTerrainAlert()
 	u.vnavMessages()
+	if u.model == GNC355 {
+		u.vcalcMessages()
+	}
 	u.updateMAPPopup()
 	now := u.now()
 	u.updateTimers(now)

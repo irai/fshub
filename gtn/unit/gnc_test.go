@@ -310,6 +310,48 @@ func TestGNCPageScroll(t *testing.T) {
 	}
 }
 
+// TestGNCFlightPlanColumns: DTK, DIS and CUM by default (PG 3-39); Edit
+// Data Fields changes a column.
+func TestGNCFlightPlanColumns(t *testing.T) {
+	u := newGNC(t)
+	for _, id := range []string{"YSBK", "YSCN", "YWOL"} {
+		u.Nav.InsertWaypoint(len(planIdents(u)), u.DB.Find(id, u.state.Pos)[0])
+	}
+	s := u.state
+	s.GSKt = 120
+	u.Update(s)
+	tapGNCTile(t, u, "Flight\nPlan")
+	if u.gnc.fplCols != defaultFPLCols {
+		t.Fatalf("columns %v", u.gnc.fplCols)
+	}
+	fp := u.Nav.Plan()
+	dist := u.distancesAhead(fp)
+	dtk, _ := u.fplValue(fplDTK, fp, 2, dist)
+	dis, _ := u.fplValue(fplDIS, fp, 2, dist)
+	cum, _ := u.fplValue(fplCUM, fp, 2, dist)
+	if dtk == "___" || dis == "___" || cum == "___" {
+		t.Fatalf("YWOL row: DTK %s DIS %s CUM %s", dtk, dis, cum)
+	}
+	if dis != fmtNM(fp.LegDistance(2)) {
+		t.Fatalf("DIS %s is not the leg distance %s", dis, fmtNM(fp.LegDistance(2)))
+	}
+	shot(t, u, "gnc-fpl")
+	// Menu > Edit Data Fields > Column 3 > ETE
+	touchIn(u, gncGeom.slotMenu)
+	u.Touch(gncFPLMenuKey(5).Min.X+5, gncFPLMenuKey(5).Min.Y+5)
+	if u.Page() != "Edit Data Fields" {
+		t.Fatalf("menu key opened %q", u.Page())
+	}
+	shot(t, u, "gnc-fpl-fields")
+	u.gnc.fplCols[2] = fplETE
+	if v, _ := u.fplValue(fplETE, fp, 2, dist); v == "__:__" {
+		t.Fatal("no ETE at 120 kt")
+	}
+	u.Press(KeyHome)
+	tapGNCTile(t, u, "Flight\nPlan")
+	shot(t, u, "gnc-fpl-ete")
+}
+
 // TestGNCMessageKey: the Message key shows only while there are messages
 // (PG 6-2).
 func TestGNCMessageKey(t *testing.T) {

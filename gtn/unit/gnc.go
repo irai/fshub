@@ -96,13 +96,22 @@ type gncState struct {
 
 	scroll   int  // titled GTN page scrolled up by this many pixels
 	scrolled page // the page scroll belongs to
+
+	fplCols [3]fplField // Active Flight Plan data columns
+
+	lookup     bool // reverse frequency look-up (PG 2-26; on by default, trainer)
+	sideLink   bool // sidetone linked to the COM volume (PG 2-27)
+	sideOffset int  // sidetone offset, percent
 }
 
 // initGNC switches a new unit to the GNC 355.
 func (u *Unit) initGNC() {
 	u.g = &gncGeom
 	u.home = &gncMenu{name: "Home", ic: iconHome, tiles: gncHomeTiles, home: true}
-	u.gnc = gncState{vol: 60, shortcuts: [3]string{"MAP", "TERR", "NRST"}}
+	u.gnc = gncState{vol: 60, shortcuts: defaultShortcuts, fplCols: defaultFPLCols, lookup: true}
+	u.vcalc = defaultVCALC()
+	u.trfc.rng = 2 // 4 NM (trainer)
+	u.fisb = map[string]bool{"NEXRAD": true, "METAR": true}
 }
 
 // SetCOMControl connects the COM radio to the simulator.
@@ -341,6 +350,10 @@ func (u *Unit) shortcutPage(name string) page {
 		return newFPLPage()
 	case "PROC":
 		return &procMainPage{}
+	case "TRFC":
+		return &trafficPage{sel: -1}
+	case "WX":
+		return &weatherPage{}
 	}
 	return nil
 }
@@ -361,6 +374,10 @@ func (u *Unit) locatorIndex() int {
 		name = "FPL"
 	case *procMainPage:
 		name = "PROC"
+	case *trafficPage:
+		name = "TRFC"
+	case *weatherPage:
+		name = "WX"
 	}
 	for i, s := range u.gnc.shortcuts {
 		if s != "" && s == name {
@@ -402,6 +419,18 @@ var gncTitles = map[string]struct {
 	"Direct To":          {"", iconDirect},
 	"Map":                {"", iconNone},
 	"Terrain":            {"", iconNone},
+	"Sys Setup":          {"Sys Setup", iconSystem},
+	"Shortcuts":          {"Shortcuts", iconMenu},
+	"VCALC":              {"VCALC", iconVNAV},
+	"RAIM PRED":          {"RAIM PRED", iconRAIM},
+	"Logs":               {"Logs", iconLogs},
+	"Sys Status":         {"Sys Status", iconSystem},
+	"GPS Status":         {"GPS Status", iconRAIM},
+	"NRST ARTCC":         {"NRST ARTCC", iconFreq},
+	"NRST FSS":           {"NRST FSS", iconFreq},
+	"NRST WX":            {"NRST WX", iconFreq},
+	"Traffic":            {"", iconNone},
+	"FIS-B Weather":      {"", iconNone},
 }
 
 // renderGNC draws the GNC 355 screen.
@@ -544,6 +573,9 @@ func (u *Unit) gncRight(c *gfx.Canvas, p page, fk frameKeys) {
 	}
 	u.drawCOMWindow(c)
 	keys := gncRightKeys(fk)
+	if _, ok := p.(*directPage); ok {
+		keys = append([]*softKey{u.obsKey()}, keys...) // trainer: OBS over Activate
+	}
 	switch len(keys) {
 	case 0:
 		// the Direct-To key: a large symbol, no caption (trainer)
@@ -569,10 +601,19 @@ func (u *Unit) drawCOMWindow(c *gfx.Canvas) {
 	a, s := g.comActive, g.comStby
 	drawKeyFace(c, a, false)
 	c.Text(a.Min.X+6, a.Min.Y+2, "COM", label, gfx.Label)
-	if u.gnc.mon {
-		c.TextR(a.Max.X-6, a.Min.Y+2, "MON", white, gfx.Label)
-	} else if u.gnc.sq {
-		c.TextR(a.Max.X-6, a.Min.Y+2, "SQ", white, gfx.Label)
+	// status (PG 2-28): MON, SQ; then the reverse look-up (PG 2-26)
+	x := a.Min.X + 10 + gfx.TextW("COM", gfx.Label)
+	for _, st := range []struct {
+		on bool
+		s  string
+	}{{u.gnc.mon, "MON"}, {u.gnc.sq, "SQ"}} {
+		if st.on {
+			c.Text(x, a.Min.Y+2, st.s, white, gfx.Label)
+			x += gfx.TextW(st.s, gfx.Label) + 4
+		}
+	}
+	if l := u.comLookup(u.gnc.active); l != "" {
+		c.TextR(a.Max.X-5, a.Min.Y+2, truncate(l, gfx.Label, a.Max.X-5-x), white, gfx.Label)
 	}
 	c.TextC(a.Min.X+a.Dx()/2, a.Min.Y+17, fmtCOM(u.gnc.active), green, gfx.Value)
 	u.hit(a, u.swapCOM)
@@ -592,6 +633,10 @@ func (u *Unit) drawCOMWindow(c *gfx.Canvas) {
 		col, lcol = black, black
 	}
 	c.Text(s.Min.X+6, s.Min.Y+2, "STBY", lcol, gfx.Label)
+	if l := u.comLookup(u.gnc.stby); l != "" {
+		x := s.Min.X + 10 + gfx.TextW("STBY", gfx.Label)
+		c.TextR(s.Max.X-5, s.Min.Y+2, truncate(l, gfx.Label, s.Max.X-5-x), col, gfx.Label)
+	}
 	c.TextC(s.Min.X+s.Dx()/2, s.Min.Y+16, fmtCOM(u.gnc.stby), col, gfx.Value)
 	if _, ok := u.top().(*comPage); !ok {
 		u.hit(s, func() {
@@ -1020,9 +1065,9 @@ func (p *comFindPage) drag(u *Unit, x, y, dx, dy int) {
 var (
 	gncHomeTiles = []tile{
 		{"Map", iconMap, func(*Unit) page { return &mapPage{} }},
-		{"Traffic", iconTraffic, nil},
+		{"Traffic", iconTraffic, func(*Unit) page { return &trafficPage{sel: -1} }},
 		{"Terrain", iconTerrain, func(*Unit) page { return &terrainPage{} }},
-		{"FIS-B\nWeather", iconWeather, nil},
+		{"FIS-B\nWeather", iconWeather, func(*Unit) page { return &weatherPage{} }},
 		{"Nearest", iconNearest, func(*Unit) page { return gncNearestMenu() }},
 		{"Flight\nPlan", iconFPL, func(*Unit) page { return newFPLPage() }},
 		{"PROC", iconProc, func(*Unit) page { return &procMainPage{} }},
@@ -1033,9 +1078,9 @@ var (
 	gncNearestTiles = []tile{
 		nearestTiles[0], nearestTiles[1], nearestTiles[2], nearestTiles[3], nearestTiles[4],
 		nearestTiles[5], nearestTiles[6],
-		{"ARTCC", iconFreq, nil},
-		{"FSS", iconFreq, nil},
-		{"WX FREQ", iconFreq, nil},
+		{"ARTCC", iconFreq, func(*Unit) page { return newNearestFreq(freqARTCC) }},
+		{"FSS", iconFreq, func(*Unit) page { return newNearestFreq(freqFSS) }},
+		{"WX FREQ", iconFreq, func(*Unit) page { return newNearestFreq(freqWX) }},
 	}
 	gncWptTiles = []tile{
 		wptTiles[0], wptTiles[1], wptTiles[2], wptTiles[3],
@@ -1043,20 +1088,20 @@ var (
 		{"Create WPT", iconUser, func(u *Unit) page { return newUserWptPage(u, u.state.Pos) }},
 	}
 	gncUtilTiles = []tile{
-		{"VCALC", iconVNAV, nil},
+		{"VCALC", iconVNAV, func(*Unit) page { return &vcalcPage{} }},
 		{"Fuel\nPlanning", iconFuel, func(u *Unit) page { return newTripPage(u, true) }},
 		{"DALT / TAS /\nWinds", iconDALT, func(*Unit) page { return &daltPage{} }},
-		{"RAIM\nPrediction", iconRAIM, nil},
+		{"RAIM\nPrediction", iconRAIM, func(u *Unit) page { return newRAIMPage(u) }},
 		{"Clock /\nTimers", iconTimer, func(*Unit) page { return &timersPage{} }},
 		{"Scheduled\nMessages", iconSched, func(*Unit) page { return &schedPage{} }},
-		{"Logs", iconLogs, nil},
+		{"Logs", iconLogs, func(*Unit) page { return &logsPage{} }},
 	}
 	gncSysTiles = []tile{
-		{"System\nStatus", iconSystem, nil},
-		{"GPS\nStatus", iconRAIM, nil},
-		{"GDL 88\nStatus", iconLogs, nil},
-		{"Setup", iconSystem, func(*Unit) page { return &setupPage{} }},
-		{"Page\nShortcuts", iconMenu, nil},
+		{"System\nStatus", iconSystem, func(*Unit) page { return &sysStatusPage{} }},
+		{"GPS\nStatus", iconRAIM, func(*Unit) page { return &gpsStatusPage{} }},
+		{"GDL 88\nStatus", iconLogs, func(*Unit) page { return &gdlStatusPage{} }},
+		{"Setup", iconSystem, func(*Unit) page { return &gncSetupPage{} }},
+		{"Page\nShortcuts", iconMenu, func(*Unit) page { return &shortcutsPage{} }},
 		{"Airspace\nAlerts", iconAirspace, nil},
 		{"Units", iconDALT, nil},
 		{"Backlight", iconClean, nil},

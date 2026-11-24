@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/bus/fsconv"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gtn/unit"
@@ -105,7 +106,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	d := bus.NewDescriptor(Type, bus.KindSoftware)
 	d.Impl = "fshub gnc355"
 	d.Roles = []string{navbus.RoleNavigator, navbus.RoleNavSource, navbus.RoleCrossfill}
-	d.Subscribes = []labels.Label{labels.GPSPosition, labels.AirData, labels.Attitude, labels.SimInfo, labels.ComNav, labels.CDISource, labels.SimGPSLeg}
+	d.Subscribes = []labels.Label{labels.GPSPosition, labels.AirData, labels.Attitude, labels.SimInfo, labels.ComNav, labels.NavReceiver, labels.CDISource, labels.SimGPSLeg}
 	d.Publishes = []bus.LabelRate{{Label: labels.NavSolution, MaxHz: 5}, {Label: labels.GPSSteering, MaxHz: 10}}
 	d.Owns = []bus.ObjectSchema{{Name: navbus.ObjFPL, Min: navbus.FPLSchema1, Max: navbus.FPLSchema2}}
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch, labels.CmdDrag, labels.CmdMessage, labels.CmdEFBRouteOffer, labels.CmdEFBRouteRequest}
@@ -211,6 +212,12 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 		case <-tk.C:
 		}
 		if s, ok := p.state.Read(port); ok {
+			// the HSI's course knob sets the OBS course in OBS mode (PG 3-35)
+			if r, ok := port.Latest(labels.NavReceiver, 0); ok {
+				if n := fsconv.Navigation(labels.DecodeNavReceiver(r.Rec)); n.ObsCourseMag != 0 {
+					u.SetExternalOBS(n.ObsCourseMag)
+				}
+			}
 			u.Update(s)
 		}
 		if c, ok := port.Latest(labels.ComNav, 0); ok {

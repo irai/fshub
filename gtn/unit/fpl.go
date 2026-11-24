@@ -85,11 +85,11 @@ func (p *fplPage) items(u *Unit) []fplRowItem {
 
 func (p *fplPage) rows(u *Unit) int { return len(p.items(u)) }
 
-// fplRows is how many rows the page shows: two on the shorter GNC 355
-// screen (trainer).
+// fplRows is how many rows the page shows: three shorter rows on the GNC
+// 355 (trainer).
 func (u *Unit) fplRows() int {
 	if u.model == GNC355 {
-		return 2
+		return 3
 	}
 	return fplRows
 }
@@ -138,6 +138,10 @@ func (p *fplPage) insert(u *Unit, i int, w *navdb.Waypoint) {
 }
 
 func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
+	if u.model == GNC355 {
+		p.drawGNC(u, c, r)
+		return
+	}
 	c.Fill(r, black)
 	fp := u.Nav.Plan()
 	name := "_____ / _____"
@@ -357,6 +361,9 @@ func magVar(u *Unit, w *navdb.Waypoint) float64 {
 // drawOptions is the waypoint options window.
 func (p *fplPage) drawOptions(u *Unit, c *gfx.Canvas, r image.Rectangle, w *navdb.Waypoint, i int) {
 	wr := image.Rect(r.Min.X+40, r.Min.Y+24, r.Max.X-40, r.Max.Y-8)
+	if u.model == GNC355 {
+		wr = image.Rect(r.Min.X+20, r.Min.Y+3, r.Max.X-20, r.Max.Y-3)
+	}
 	c.FillRound(wr, 8, slateDk)
 	c.RoundRect(wr, 8, 1, keyRim)
 	u.block(wr)
@@ -391,10 +398,13 @@ func (p *fplPage) drawOptions(u *Unit, c *gfx.Canvas, r image.Rectangle, w *navd
 		}},
 		{"Close", false, func() {}},
 	}
-	bw, bh := (wr.Dx()-40)/3, 72
+	bw, bh, gap := (wr.Dx()-40)/3, 72, 10
+	if u.model == GNC355 {
+		bh, gap = (wr.Dy()-40)/2, 6
+	}
 	for k, o := range opts {
 		col, row := k%3, k/3
-		kr := image.Rect(wr.Min.X+10+col*(bw+10), wr.Min.Y+30+row*(bh+10), wr.Min.X+10+col*(bw+10)+bw, wr.Min.Y+30+row*(bh+10)+bh)
+		kr := image.Rect(wr.Min.X+10+col*(bw+10), wr.Min.Y+30+row*(bh+gap), wr.Min.X+10+col*(bw+10)+bw, wr.Min.Y+30+row*(bh+gap)+bh)
 		drawKeyFace(c, kr, false)
 		tc := white
 		if o.disabled {
@@ -410,6 +420,10 @@ func (p *fplPage) drawOptions(u *Unit, c *gfx.Canvas, r image.Rectangle, w *navd
 
 func (p *fplPage) drawMenu(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	wr := fplMenuRect
+	keyRect := fplMenuKey
+	if u.model == GNC355 {
+		wr, keyRect = gncFPLMenuRect, gncFPLMenuKey
+	}
 	c.FillRound(wr, 8, slateDk)
 	c.RoundRect(wr, 8, 1, keyRim)
 	u.block(wr)
@@ -436,13 +450,32 @@ func (p *fplPage) drawMenu(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			fn func()
 		}{"Activate\nEFB FPL", u.efb.offer != nil, func() { u.activateEFBOffer() }})
 	}
+	if u.model == GNC355 {
+		// PG 3-39: the GNC's columns are chosen here
+		keys = append(keys, struct {
+			s  string
+			on bool
+			fn func()
+		}{"Edit Data\nFields", true, func() { u.push(&fplFieldsPage{}) }})
+	}
 	for k, kk := range keys {
 		fn := kk.fn
-		u.drawKey(c, fplMenuKey(k), &softKey{label: kk.s, disabled: !kk.on, fn: func() { p.menu = false; fn() }})
+		u.drawKey(c, keyRect(k), &softKey{label: kk.s, disabled: !kk.on, fn: func() { p.menu = false; fn() }})
 	}
 }
 
-var fplMenuRect = image.Rect(66+20, 30, 481-20, 230)
+var (
+	fplMenuRect    = image.Rect(66+20, 30, 481-20, 230)
+	gncFPLMenuRect = image.Rect(66+12, 3, 481-12, 173)
+)
+
+// gncFPLMenuKey is key k of the GNC's Flight Plan menu: three rows of three.
+func gncFPLMenuKey(k int) image.Rectangle {
+	wr := gncFPLMenuRect
+	bw, bh := (wr.Dx()-40)/3, 42
+	x, y := wr.Min.X+10+(k%3)*(bw+10), wr.Min.Y+26+(k/3)*(bh+5)
+	return image.Rect(x, y, x+bw, y+bh)
+}
 
 // fplMenuKey is key k of the Flight Plan menu, three a row.
 func fplMenuKey(k int) image.Rectangle {
