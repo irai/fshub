@@ -30,7 +30,7 @@ func TestUserWaypoints(t *testing.T) {
 
 	// WPT group, last page: USER WPT
 	u.Turn(RightOuter, 1)
-	u.Turn(RightInner, -1)
+	u.Turn(RightInner, 9)
 	if _, title := u.Page(); title != "USER WPT" {
 		t.Fatalf("page %s", title)
 	}

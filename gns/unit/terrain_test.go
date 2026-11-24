@@ -82,9 +82,9 @@ func TestTerrainNotAvailable(t *testing.T) {
 	}
 	showTerrainPage(t, u)
 	u.Draw() // "TERRAIN NOT AVAILABLE", must not panic
-	// NAV group wraps: TERRAIN is the last page
+	// TERRAIN is the last NAV page: the small knob stops there
 	u.Turn(RightInner, 1)
-	if _, title := u.Page(); title != "DEFAULT NAV" {
+	if _, title := u.Page(); title != "TERRAIN" {
 		t.Errorf("after TERRAIN: %q", title)
 	}
 

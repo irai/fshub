@@ -468,12 +468,14 @@ func (u *Unit) turn(k Knob, n int) {
 		}
 		return
 	}
+	// The large knob selects the group and the small knob the page in it.
+	// Neither wraps: they stop at the first and last group or page, and the
+	// pilot turns back the other way (observed on the real GNS 530).
 	if k == RightOuter {
-		u.grp = Group((int(u.grp) + n%int(groupCount) + int(groupCount)) % int(groupCount))
+		u.grp = Group(clamp(int(u.grp)+n, 0, int(groupCount)-1))
 		return
 	}
-	pages := len(u.groups[u.grp])
-	u.pageIdx[u.grp] = ((u.pageIdx[u.grp]+n)%pages + pages) % pages
+	u.pageIdx[u.grp] = clamp(u.pageIdx[u.grp]+n, 0, len(u.groups[u.grp])-1)
 }
 
 // AddMessage queues a system message (MSG annunciator flashes until viewed).

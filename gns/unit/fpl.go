@@ -42,7 +42,7 @@ func (g *fplGroup) page(u *Unit, n int) {
 	if g.catalog.edit != nil {
 		return
 	}
-	g.idx = ((g.idx+n)%2 + 2) % 2
+	g.idx = clamp(g.idx+n, 0, 1) // stops at either page, like the main groups
 }
 
 func (g *fplGroup) title() string               { return "FPL" }

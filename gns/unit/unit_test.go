@@ -127,7 +127,7 @@ func TestDirectToBySpelling(t *testing.T) {
 
 func TestDirectToFromNearest(t *testing.T) {
 	u := newTestUnit(t)
-	u.Turn(RightOuter, -1) // NRST
+	u.Turn(RightOuter, 3) // NRST, the last group
 	u.Press(KeyRightPush)
 	u.Turn(RightOuter, 1) // second nearest
 	u.Press(KeyDirect)
@@ -424,4 +424,60 @@ func TestRenderAllPages(t *testing.T) {
 	u.Hold(KeyCLR)
 	u.Press(KeyMENU)
 	save("NAV_menu")
+}
+
+// The right knobs stop at the first and last page group and at the first
+// and last page of a group; they never wrap round (real GNS 530).
+func TestRightKnobsStopAtEnds(t *testing.T) {
+	u := newTestUnit(t)
+	page := func() string { g, p := u.Page(); return g + "/" + p }
+
+	u.Turn(RightOuter, -1) // NAV is the first group
+	if g, _ := u.Page(); g != "NAV" {
+		t.Fatalf("large knob left of NAV: %s", g)
+	}
+	u.Turn(RightOuter, 10) // NRST is the last
+	if g, _ := u.Page(); g != "NRST" {
+		t.Fatalf("large knob past NRST: %s", g)
+	}
+	u.Turn(RightOuter, 1)
+	if g, _ := u.Page(); g != "NRST" {
+		t.Fatalf("large knob right of NRST: %s", g)
+	}
+
+	for g := 0; g < int(groupCount); g++ {
+		u.Turn(RightOuter, -10)
+		u.Turn(RightOuter, g)
+		u.Turn(RightInner, -20)
+		first := page()
+		u.Turn(RightInner, -1)
+		if got := page(); got != first {
+			t.Errorf("small knob left of the first page %s: %s", first, got)
+		}
+		n := len(u.groups[g])
+		u.Turn(RightInner, n-1)
+		last := page()
+		u.Turn(RightInner, 1)
+		if got := page(); got != last {
+			t.Errorf("small knob right of the last page %s: %s", last, got)
+		}
+		u.Turn(RightInner, -(n - 1))
+		if got := page(); got != first {
+			t.Errorf("back from %s: %s, want %s", last, got, first)
+		}
+	}
+
+	// FPL: the active plan (page 0) and the catalogue (page 1), no wrap
+	u.Press(KeyFPL)
+	fplPage := func() int {
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		return u.overlay.(*fplGroup).idx
+	}
+	for _, tt := range []struct{ turn, want int }{{-1, 0}, {1, 1}, {1, 1}, {-1, 0}} {
+		u.Turn(RightInner, tt.turn)
+		if got := fplPage(); got != tt.want {
+			t.Errorf("FPL small knob %+d: page %d, want %d", tt.turn, got, tt.want)
+		}
+	}
 }

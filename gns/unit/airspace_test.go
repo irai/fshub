@@ -163,7 +163,7 @@ func TestNearestAirspacePage(t *testing.T) {
 	u := airspaceUnit(t)
 	flyAirspace(u, 6, 6)
 	u.Turn(RightOuter, 3) // NRST
-	u.Turn(RightInner, -1)
+	u.Turn(RightInner, 5) // the last NRST page
 	if _, title := u.Page(); title != "NRST AIRSPACE" {
 		t.Fatalf("on %q", title)
 	}
