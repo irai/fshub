@@ -16,10 +16,16 @@ func TestWaypointAlert(t *testing.T) {
 		u.Nav.InsertWaypoint(len(planIdents(u)), u.DB.Find(id, u.state.Pos)[0])
 	}
 	fp := u.Nav.Plan()
-	// 0.4 NM before YSCN at 120 kt, on course: a turn advisory
+	// fly the leg to YSCN at 120 kt, on course: a turn advisory comes before
+	// the turn. A steep turn (about 160° here) shows it only before the arc
+	// starts, never inside it (nav.turnGeom.nowAfter), so start well out.
 	brg := geo.Bearing(fp.Waypoints[0].Pos, fp.Waypoints[1].Pos)
-	p := geo.Destination(fp.Waypoints[1].Pos, brg+180, 0.4)
-	u.Update(nav.State{Valid: true, Pos: p, GSKt: 120, TrackTrue: brg, MagVar: 12.5, AltFt: 3000, Time: time.Now().UTC()})
+	at := time.Unix(0, 0).UTC()
+	for d := 3.0; d > 0 && u.sol.Alert == ""; d -= 120.0 / 3600 {
+		at = at.Add(time.Second)
+		p := geo.Destination(fp.Waypoints[1].Pos, brg+180, d)
+		u.Update(nav.State{Valid: true, Pos: p, GSKt: 120, TrackTrue: brg, MagVar: 12.5, AltFt: 3000, Time: at})
+	}
 	if u.sol.Alert == "" {
 		t.Fatal("no waypoint alert approaching YSCN")
 	}
