@@ -50,7 +50,7 @@ func (h *PanelCtxt) AcceptSerial() (*Panel, error) {
 				continue
 			}
 
-			if !p.IsUSB || isExcluded(p.Name) {
+			if !isPanelPort(p) || isExcluded(p.Name) {
 				continue
 			}
 
@@ -74,6 +74,18 @@ func (h *PanelCtxt) AcceptSerial() (*Panel, error) {
 		}
 		time.Sleep(time.Second * 5)
 	}
+}
+
+// picoVID is the Raspberry Pi USB vendor id. Every fshub hardware panel is
+// a Pico (CSV or native fsbus firmware), and every Pico firmware reports it.
+const picoVID = "2E8A"
+
+// isPanelPort reports whether a serial port can be an fshub panel. The
+// scanner opens only these: opening a port takes it from the program that
+// owns it and resets most Arduino-based boards (RealSimGear, GPS units), so
+// other USB serial devices are never touched.
+func isPanelPort(p *enumerator.PortDetails) bool {
+	return p.IsUSB && strings.EqualFold(p.VID, picoVID)
 }
 
 // portFailed records a failed port and retries it in 30 s, since a panel
@@ -134,9 +146,23 @@ func OpenSerialPort(name string) (comm *SerialTransport, err error) {
 
 	comm = &SerialTransport{Name: name, buffer: make([]byte, 0, 1024)}
 	comm._p = conn
-	comm.P = conn
+	comm.P = timeoutReader{conn}
 	comm.reader = bufio.NewReader(comm.P)
 	return comm, nil
+}
+
+// timeoutReader turns a serial read timeout, which the serial package
+// reports as 0 bytes and no error, into ErrTimeout. Without it bufio
+// retries an empty read 100 times, so identify held a silent port for
+// 100 s instead of 1 s.
+type timeoutReader struct{ io.ReadWriteCloser }
+
+func (t timeoutReader) Read(b []byte) (int, error) {
+	n, err := t.ReadWriteCloser.Read(b)
+	if n == 0 && err == nil && len(b) > 0 {
+		return 0, ErrTimeout
+	}
+	return n, err
 }
 
 func (c *SerialTransport) Close() error {

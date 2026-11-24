@@ -165,10 +165,17 @@ func (h *PanelCtxt) delPanel(id string) {
 
 func (h *PanelCtxt) identify(comm Transport) (panel *Panel, err error) {
 	var buffer [1024]byte
+	timeouts := 0
 	for i := 0; i < 32; i++ {
 		comm.Write([]byte("panel"))
 		comm.SetReadtimeout(time.Second * 1)
 		n, err := comm.Read(buffer[:])
+		// a panel answers within a second; allow a few for one that is
+		// still starting, but don't hold a silent port for long
+		if errors.Is(err, ErrTimeout) && timeouts < 2 {
+			timeouts++
+			continue
+		}
 		if err != nil {
 			return panel, err
 		}
