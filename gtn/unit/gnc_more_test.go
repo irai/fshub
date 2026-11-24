@@ -29,7 +29,7 @@ func TestGNCReverseLookup(t *testing.T) {
 		t.Fatalf("standby lookup %q", got)
 	}
 	shot(t, u, "gnc-lookup")
-	u.gnc.lookup = false
+	u.com.lookup = false
 	if got := u.comLookup(132800); got != "" {
 		t.Fatalf("lookup off still gives %q", got)
 	}
@@ -50,7 +50,7 @@ func TestGNCSetupPanes(t *testing.T) {
 	}
 	shot(t, u, "gnc-setup-3")
 	touchIn(u, image.Rect(96, 8, 256, 60)) // Channel Spacing
-	if !u.gnc.spacing833 {
+	if !u.com.spacing833 {
 		t.Fatal("spacing key did not switch to 8.33 kHz")
 	}
 	if _, ok := comComplete("12201", true); !ok {

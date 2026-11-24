@@ -55,13 +55,13 @@ Don't say "node" or "server". Use the terms above.
 | `msfs/`, `simconnect/`, `msfs/bridge/` | MSFS connection, SimConnect binding, EFB bridge (Go side and `wasm/` C side). |
 | `xplane/` | X-Plane 12 UDP connection (RREF/DREF/CMND, BECN). |
 | `gns/` | GNS 530W unit plus shared packages: `geo`, `navdb`, `nav`, `link` (sim coupling), `simnav`, `terrain`, `airspace`, `gfx`, `efbroute`. |
-| `gtn/unit/` | GTN 625 unit, and the GNC 355 as a second model (`gnc.go`). It reuses the shared `gns/...` packages. |
+| `gtn/unit/` | GTN 625 unit, with the GNC 355 (`gnc.go`) and GTN 635 (`gtn635.go`) as further models. It reuses the shared `gns/...` packages. |
 | `cmd/gns`, `cmd/gtn` | Browser front ends for the units. The `Source` interface in `source.go` is the seam to the sim, and to the bus later. |
 | `cmd/tcppanel` | A CLI test client for the CSV panel protocol. |
 | `hardware/` | 3D-printable hardware (CadQuery script and STL). |
 | `docs/` | Cross-cutting design docs. |
 | `bus/` | fsbus: the instance (discovery, election, signals, commands, objects), transports (`udpnet`, in-process `memnet`), `bus dump`. `bus/codec` and `bus/labels` are TinyGo-safe and shared with Pico firmware; `bus/labels/registry.lock` and `bus/testdata/` guard compatibility. |
-| `panels/` | One package per panel type, registered in `panels/all`: `sim` (the gateway's sim panel and coupler; `sim/demo` is the demo aircraft used when no simulator runs), `garmin/gtn625`, `garmin/gnc355` (the GNC 355 model of `gtn/unit`), `garmin/gns530`, `gdu`, `simple` (radio, AP, audio), `instructor`, `flightctl` (flight test panel for flying by hand), `csvpanel` (legacy CSV hardware), `native` (TinyGo Picos), `navdata`, `adapters/*`. `navbus` is the shared navigator glue; `simcalc` lets any panel run MSFS calculator code (L-vars, H-events) through the sim panel. |
+| `panels/` | One package per panel type, registered in `panels/all`: `sim` (the gateway's sim panel and coupler; `sim/demo` is the demo aircraft used when no simulator runs), `garmin/gtn625`, `garmin/gtn635` and `garmin/gnc355` (the GTN 635 and GNC 355 models of `gtn/unit`), `garmin/gns530`, `gdu`, `simple` (radio, AP, audio), `instructor`, `flightctl` (flight test panel for flying by hand), `csvpanel` (legacy CSV hardware), `native` (TinyGo Picos), `navdata`, `adapters/*`. `navbus` is the shared navigator glue (including COM 1 tuning, `com.go`); `simcalc` lets any panel run MSFS calculator code (L-vars, H-events) through the sim panel. |
 | `app/`, `display/` | The fshub app (panels, web server on :8600, Pi screen) and the framebuffer/touch backend. |
 | `firmware/` | TinyGo Pico library (`fsbuspico`) and an example panel. |
 | `install/` | Windows install script, Pi systemd unit, cross-build script. |

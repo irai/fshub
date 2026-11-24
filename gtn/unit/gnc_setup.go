@@ -116,7 +116,7 @@ func (p *gncSetupPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 				set: func(i int) { s.timeFormat = i }})
 		})
 	case 2:
-		g := &u.gnc
+		g := &u.com
 		// PG 2-25: the GNC 355A's channel spacing; fshub offers it on every unit
 		sp := "25.0 kHz"
 		if g.spacing833 {
@@ -213,7 +213,7 @@ var defaultShortcuts = [3]string{"MAP", "TERR", "NRST"}
 // and type ("YSBK TWR"), "+" when it has more than one type there. Only the
 // nearest airports are searched, as on the unit.
 func (u *Unit) comLookup(khz int) string {
-	if !u.gnc.lookup || khz <= 0 || !u.state.Valid {
+	if !u.com.lookup || khz <= 0 || !u.state.Valid {
 		return ""
 	}
 	for _, n := range u.nearest[navdb.Airport] {

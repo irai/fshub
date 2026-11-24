@@ -9,12 +9,9 @@ import (
 	"errors"
 	"image"
 	"log/slog"
-	"math"
 	"net/http"
 	"path/filepath"
-	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -57,11 +54,7 @@ type Panel struct {
 	h     http.Handler
 	xfill *navbus.Crossfill
 	leg   *navbus.SimLeg
-	tune  tuner
-
-	mu   sync.Mutex
-	port bus.Port
-	ctx  context.Context
+	com   *navbus.COM1
 }
 
 // New creates the panel; key names its stored flight plan file.
@@ -83,12 +76,12 @@ func New(env *navbus.Env, key string) *Panel {
 			slog.Error("gnc355: stored flight plans", "error", err)
 		}
 	}
-	p := &Panel{U: u, env: env, state: navbus.State{DB: env.DB}}
+	p := &Panel{U: u, env: env, state: navbus.State{DB: env.DB}, com: &navbus.COM1{Sim: &navbus.SimQueue{Name: "gnc355"}}}
 	p.xfill = &navbus.Crossfill{U: u, DB: env.DB, Procs: func() *navdb.ProcDB { return u.Procs }, Key: key}
 	p.leg = &navbus.SimLeg{U: u, DB: env.DB, Crossfill: p.xfill}
 	u.SetCOMControl(unit.COMControl{
-		Swap:    func() { p.setVar("COM_RADIO_STANDBY_SWAP", 1) },
-		Standby: p.setStandby,
+		Swap:    p.com.Swap,
+		Standby: p.com.SetStandby,
 	})
 	p.h = gtn625.HandlerPage(u, nil, indexHTML)
 	return p
@@ -152,45 +145,10 @@ func (p *Panel) Touch(x, y int) { p.U.Touch(x, y) }
 // Drag implements bus.Input.
 func (p *Panel) Drag(x, y, dx, dy int) { p.U.Drag(x, y, dx, dy) }
 
-// sim sends a command to the sim panel without blocking the caller.
-func (p *Panel) sim(id labels.Cmd, rec []byte) {
-	p.mu.Lock()
-	port, ctx := p.port, p.ctx
-	p.mu.Unlock()
-	if port == nil {
-		return
-	}
-	go func() {
-		cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-		defer cancel()
-		if _, err := port.Command(cctx, bus.ToRole("sim"), id, rec); err != nil {
-			slog.Error("gnc355: simulator command", "cmd", labels.CmdName(id), "error", err)
-		}
-	}()
-}
-
-func simVar(name string) uint16 { v, _ := labels.SimVarByName(name); return v }
-
-func (p *Panel) setVar(name string, v float32) {
-	p.sim(labels.CmdSimSet, labels.SimSetCmd{Var: simVar(name), Index: 1, Value: v}.Append(nil))
-}
-
-func (p *Panel) incVar(name string, n int) {
-	step := float32(1)
-	if n < 0 {
-		step, n = -1, -n
-	}
-	for i := 0; i < n; i++ {
-		p.sim(labels.CmdSimInc, labels.SimSetCmd{Var: simVar(name), Index: 1, Value: step}.Append(nil))
-	}
-}
-
 // Run implements bus.Panel.
 func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	u := p.U
-	p.mu.Lock()
-	p.port, p.ctx = port, ctx
-	p.mu.Unlock()
+	p.com.Sim.Start(ctx, port)
 	if p.env.SimProcs {
 		u.Procs = navbus.ProcDB(port, p.env.DB, p.env.CIFP)
 	}
@@ -225,11 +183,8 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 		if t, ok := port.Latest(labels.Traffic, 0); ok && time.Since(t.At) < navbus.MaxAge {
 			u.SetTraffic(traffic(fsconv.Traffic(t.Items())))
 		}
-		if c, ok := port.Latest(labels.ComNav, 0); ok {
-			r := labels.DecodeComNav(c.Rec)
-			a, s := parseKHz(r.Com1A), parseKHz(r.Com1S)
+		if a, s, ok := p.com.Tick(port); ok {
 			u.SetCOM(a, s)
-			p.tune.tick(time.Now(), s, p.incVar)
 		}
 		p.xfill.Tick()
 		p.leg.Tick(port)
@@ -247,100 +202,4 @@ func traffic(ts []fs.TrafficTarget) []unit.Traffic {
 			TrackTrue: t.TrackTrue, GSKt: t.GSKt, VSFpm: t.VSFpm, OnGround: t.OnGround})
 	}
 	return out
-}
-
-// parseKHz reads a simulator frequency string ("122.750") as kHz.
-func parseKHz(s string) int {
-	v, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
-	if err != nil || v <= 0 {
-		return 0
-	}
-	return int(math.Round(v * 1000))
-}
-
-// tuner moves the simulator's COM 1 standby to the frequency the pilot set.
-// The simulators only step the frequency (whole MHz and fraction events, as
-// the GNS panel uses), so it sends the steps from the standby the simulator
-// reports, waits for the simulator to catch up, and corrects. Fraction steps
-// are counted as 25 kHz; with 8.33 kHz spacing the correction converges in
-// a few rounds.
-type tuner struct {
-	mu     sync.Mutex
-	target int       // kHz, 0 none
-	wait   time.Time // steps sent: wait for the simulator before more
-	tries  int
-}
-
-// tunerWait is how long the simulator gets to apply a round of steps.
-const tunerWait = 600 * time.Millisecond
-
-// tunerTries bounds the rounds for one target.
-const tunerTries = 6
-
-func (t *tuner) set(khz int) { t.setAfter(khz, time.Time{}) }
-
-// setAfter takes a target but sends no steps before at: the simulator
-// gets time to take a direct set first.
-func (t *tuner) setAfter(khz int, at time.Time) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.target, t.tries, t.wait = khz, 0, at
-}
-
-// tunerGrace is how long a direct set gets before the tuner steps.
-const tunerGrace = 1500 * time.Millisecond
-
-// setStandby tunes the simulator's COM 1 standby: set directly
-// (COM_RADIO_STANDBY_SET, any channel spacing), with stepping as the
-// fallback for a gateway or simulator that does not take it.
-func (p *Panel) setStandby(khz int) {
-	p.setVar("COM_RADIO_STANDBY_SET", float32(khz))
-	p.tune.setAfter(khz, time.Now().Add(tunerGrace))
-}
-
-// tick sends the steps that take the simulator's standby (khz, 0 unknown)
-// to the target; inc(name, n) steps a simulator variable n times.
-func (t *tuner) tick(now time.Time, khz int, inc func(name string, n int)) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.target == 0 || khz == 0 || now.Before(t.wait) {
-		return
-	}
-	if khz == t.target || t.tries >= tunerTries {
-		if khz != t.target {
-			slog.Warn("gnc355: simulator COM standby did not follow", "want", t.target, "have", khz)
-		}
-		t.target = 0
-		return
-	}
-	t.tries++
-	whole, fract := tuneSteps(khz, t.target)
-	if whole != 0 {
-		inc("COM_RADIO_FREQ_WHOLE", whole)
-	}
-	if fract != 0 {
-		inc("COM_RADIO_FREQ_FRACT", fract)
-	}
-	t.wait = now.Add(tunerWait)
-}
-
-// tuneSteps is how many whole MHz and 25 kHz fraction steps go from one
-// frequency to another. The fraction wraps within the MHz in both
-// simulators, so the two are independent; each takes the shorter way round.
-func tuneSteps(from, to int) (whole, fract int) {
-	whole = to/1000 - from/1000
-	fract = (to%1000)/25 - (from%1000)/25
-	if fract == 0 && to%1000 != from%1000 {
-		// same 25 kHz block, different 8.33 kHz channel: one step past it
-		fract = 1
-		if to%1000 < from%1000 {
-			fract = -1
-		}
-	}
-	if fract > 20 {
-		fract -= 40
-	} else if fract < -20 {
-		fract += 40
-	}
-	return whole, fract
 }

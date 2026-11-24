@@ -12,7 +12,7 @@ import (
 //go:embed index.html
 var indexHTML []byte
 
-var knobs = map[string]unit.Knob{"Large": unit.Large, "Small": unit.Small}
+var knobs = map[string]unit.Knob{"Large": unit.Large, "Small": unit.Small, "Volume": unit.Volume}
 
 // post wraps a handler so it only accepts POST.
 func post(h http.HandlerFunc) http.HandlerFunc {

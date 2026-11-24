@@ -28,6 +28,7 @@ type keypadPage struct {
 	// characters, no waypoint matching
 	textEnter func(string)
 	maxLen    int
+	heading   string // text mode title and caption; "" Message
 }
 
 const identMax = 6
@@ -50,6 +51,9 @@ func (p *keypadPage) limit() int {
 
 func (p *keypadPage) title() string {
 	if p.textEnter != nil {
+		if p.heading != "" {
+			return p.heading
+		}
 		return "Message"
 	}
 	return "Waypoint Identifier"
@@ -221,7 +225,7 @@ func (p *keypadPage) drawText(u *Unit, c *gfx.Canvas) {
 	cx := tx + gfx.TextW(head, gfx.Body)
 	c.Fill(image.Rect(cx, ty+2, cx+2, ty+gfx.LineH(gfx.Body)-1), cyan)
 	c.Text(cx+3, ty, truncate(s[p.pos:], gfx.Body, kpEntry.Max.X-cx-6), cyan, gfx.Body)
-	c.Text(kpEntry.Min.X+2, kpEntry.Max.Y+3, "Message", white, gfx.Label)
+	c.Text(kpEntry.Min.X+2, kpEntry.Max.Y+3, p.title(), white, gfx.Label)
 	drawKeyFace(c, kpMatch, false)
 	lines := wrapText(s, gfx.Body, kpMatch.Dx()-12)
 	for i, l := range lines {

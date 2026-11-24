@@ -120,6 +120,9 @@ func (u *Unit) render(c *gfx.Canvas) {
 		return
 	}
 	fk := p.keys(u)
+	if u.model == GTN635 && u.knobOnCOM() {
+		fk.hint = "Com Freq" // trainer Home page
+	}
 	u.drawLeft(c, fk)
 	u.drawBar(c, fk)
 	if w, ok := p.(widePage); ok && w.wide() {
@@ -128,6 +131,9 @@ func (u *Unit) render(c *gfx.Canvas) {
 	}
 	u.drawRight(c, fk)
 	p.draw(u, c.Sub(mainRect), mainRect)
+	if u.model == GTN635 {
+		u.drawVolume635(c)
+	}
 	if u.mapPopup {
 		u.drawMAPPopup(c)
 	} else {
@@ -137,6 +143,9 @@ func (u *Unit) render(c *gfx.Canvas) {
 
 func (u *Unit) drawLeft(c *gfx.Canvas, fk frameKeys) {
 	c.FillGrad(leftRect, color.RGBA{36, 44, 54, 255}, color.RGBA{14, 18, 24, 255})
+	if u.model == GTN635 {
+		u.drawVolLabel(c)
+	}
 	if fk.menu != nil {
 		u.drawKey(c, slotMenu, fk.menu)
 	}
@@ -161,8 +170,12 @@ func (u *Unit) drawLeft(c *gfx.Canvas, fk frameKeys) {
 
 func (u *Unit) drawRight(c *gfx.Canvas, fk frameKeys) {
 	c.FillGrad(rightRect, panelTop, panelBot)
-	for i, r := range barField {
-		u.drawBarField(c, r, u.barFields[i], i == 0)
+	if u.model == GTN635 {
+		u.drawCOM635(c) // the COM window takes the data fields' place
+	} else {
+		for i, r := range barField {
+			u.drawBarField(c, r, u.barFields[i], i == 0)
+		}
 	}
 	if fk.xpdr != nil {
 		k := fk.xpdr

@@ -8,7 +8,30 @@ engine, databases and simulator output with the GNS 530W-style unit:
 
 The GTN 625 is a GPS/SBAS navigator only: no COM radio (that is the 635) and
 no NAV receiver (that is the 650). So the right-hand column shows two data
-fields and the transponder instead of frequencies.
+fields and the transponder instead of frequencies. The GTN 635 is modelled
+too (below); the 650 is not.
+
+## GTN 635
+
+The GTN 635 (`unit.NewModel(db, unit.GTN635)`, panel type `garmin.gtn635`)
+is the GTN 625 with a VHF COM radio (`gtn635.go`). The COM window takes the
+place of the two data fields. The right knobs tune the standby frequency on
+every page that does not use them for data entry (hint "Com Freq"), and
+holding the small knob flip-flops. The volume knob sets the COM volume;
+push it to override the squelch, hold it for 121.50. Touch STBY for the COM
+Standby keypad, with Find (recent, nearest, flight plan and user
+frequencies). User frequencies are saved with the stored flight plans. The
+COM radio state is shared with the GNC 355. See
+`checks/2026-11-25-gtn635.md`.
+
+```
+fshub -panel gtn635                    # then open http://localhost:8600
+```
+
+In the browser, the volume knob is at the upper left of the bezel: click a
+half to turn it, the centre to push, hold the centre 2 s for 121.50. Hold the
+centre of the right knob for the flip-flop. Keys: `f` flip-flop, `+`/`=` and
+`-` volume.
 
 ## GNC 355
 

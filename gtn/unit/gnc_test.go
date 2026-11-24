@@ -136,8 +136,8 @@ func TestGNCKnobFocus(t *testing.T) {
 	shot(t, u, "gnc-push2")
 	u.Turn(Small, 3)
 	u.Turn(Large, -1)
-	if u.gnc.vol != 53 || len(vols) != 2 {
-		t.Fatalf("volume %d (calls %v), want 53", u.gnc.vol, vols)
+	if u.com.vol != 53 || len(vols) != 2 {
+		t.Fatalf("volume %d (calls %v), want 53", u.com.vol, vols)
 	}
 	u.Press(KeyPush)
 	if u.gnc.focus != focusPage || u.Page() != "Home" {

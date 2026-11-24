@@ -40,6 +40,13 @@ type savedPlan struct {
 type savedCatalog struct {
 	Plans []savedPlan     `json:"plans"`
 	Users []savedWaypoint `json:"user_waypoints,omitempty"`
+	Freqs []savedFreq     `json:"user_frequencies,omitempty"` // GTN 635
+}
+
+// savedFreq is a GTN 635 user frequency.
+type savedFreq struct {
+	Name string `json:"name"`
+	KHz  int    `json:"khz"`
 }
 
 // LoadCatalog reads stored flight plans from path and saves later changes
@@ -64,6 +71,12 @@ func (u *Unit) LoadCatalog(path string) error {
 		w := &navdb.Waypoint{Ident: s.Ident, Name: "User Waypoint", Kind: navdb.User, Pos: geo.LatLon{Lat: s.Lat, Lon: s.Lon}, MagVar: math.NaN()}
 		u.DB.Add(w)
 		u.userWpts = append(u.userWpts, w)
+	}
+	u.gtn.users = nil
+	for _, f := range sc.Freqs {
+		if f.Name != "" && f.KHz >= comLoKHz && f.KHz <= comHiKHz+15 && len(u.gtn.users) < userFreqMax {
+			u.gtn.users = append(u.gtn.users, userFreq{name: f.Name, khz: f.KHz})
+		}
 	}
 	u.catalog = nil
 	for _, sp := range sc.Plans {
@@ -106,6 +119,9 @@ func (u *Unit) saveCatalog() {
 	}
 	for _, w := range u.userWpts {
 		sc.Users = append(sc.Users, savedWaypoint{Ident: w.Ident, Kind: w.Kind.String(), Lat: w.Pos.Lat, Lon: w.Pos.Lon})
+	}
+	for _, f := range u.gtn.users {
+		sc.Freqs = append(sc.Freqs, savedFreq{Name: f.name, KHz: f.khz})
 	}
 	b, _ := json.MarshalIndent(sc, "", "  ")
 	if err := os.MkdirAll(filepath.Dir(u.catalogPath), 0o755); err == nil {

@@ -41,6 +41,11 @@ const (
 	// window in place of the GTN's data fields and transponder, a
 	// Home key and one dual knob (GPS 175/GNC 355/GNX 375 Pilot's Guide).
 	GNC355
+	// GTN635 is the GTN 625 with a VHF COM radio: the COM window takes the
+	// place of the right column's data fields, the right knobs tune the
+	// standby frequency, and the volume knob sets the COM volume and
+	// squelch (GTN 625/635/650 Pilot's Guide, section 3).
+	GTN635
 )
 
 // Key is a bezel key or a knob push.
@@ -50,10 +55,11 @@ const (
 	KeyHome   Key = iota // HOME (hold: Default Navigation page)
 	KeyDirect            // Direct-To
 	KeyPush              // small right knob push (function shown in the hint)
+	KeyVol               // GTN 635 volume knob push (hold: 121.50)
 	keyCount
 )
 
-var keyNames = [...]string{"HOME", "DIRECT", "PUSH"}
+var keyNames = [...]string{"HOME", "DIRECT", "PUSH", "VOL"}
 
 func (k Key) String() string {
 	if k >= 0 && k < keyCount {
@@ -72,12 +78,14 @@ func ParseKey(s string) (Key, bool) {
 	return 0, false
 }
 
-// Knob is one of the two concentric right knobs.
+// Knob is one of the two concentric right knobs, or the GTN 635's volume
+// knob.
 type Knob int
 
 const (
-	Large Knob = iota // outer
-	Small             // inner
+	Large  Knob = iota // outer
+	Small              // inner
+	Volume             // GTN 635 volume knob (upper left of the bezel)
 )
 
 // page is one screen of the main area.
@@ -130,7 +138,9 @@ type Unit struct {
 
 	model Model
 	g     *geometry       // the model's screen layout
-	gnc   gncState        // GNC 355 knob focus, COM radio and page shortcuts
+	gnc   gncState        // GNC 355 knob focus and page shortcuts
+	com   comState        // COM radio (GNC 355, GTN 635)
+	gtn   gtnCOMState     // GTN 635 tuning cursor and volume display
 	trfc  trafficState    // GNC 355 Traffic page
 	fisb  map[string]bool // GNC 355 FIS-B products shown
 	vcalc vcalcSettings   // GNC 355 VCALC
@@ -238,8 +248,11 @@ func NewModel(db *navdb.DB, m Model) *Unit {
 	}
 	u.updateTimers(u.now()) // power on
 	u.home = &homePage{}
-	if m == GNC355 {
+	switch m {
+	case GNC355:
 		u.initGNC()
+	case GTN635:
+		u.initGTN635()
 	}
 	u.stack = []page{u.home}
 	return u
@@ -348,7 +361,7 @@ func (u *Unit) after() {
 // Press handles a momentary key press.
 func (u *Unit) Press(k Key) {
 	u.mu.Lock()
-	if u.model == GNC355 && u.gncPress(k) {
+	if u.model == GNC355 && u.gncPress(k) || u.model == GTN635 && u.gtnPress(k) {
 		u.mu.Unlock()
 		u.after()
 		return
@@ -376,6 +389,15 @@ func (u *Unit) Hold(k Key) {
 		u.after()
 		return
 	}
+	if u.model == GTN635 {
+		u.mu.Lock()
+		done := u.gtnHold(k)
+		u.mu.Unlock()
+		u.after()
+		if done {
+			return
+		}
+	}
 	if k != KeyHome {
 		u.Press(k)
 		return
@@ -392,9 +414,18 @@ func (u *Unit) Turn(k Knob, n int) {
 		return
 	}
 	u.mu.Lock()
-	if u.model == GNC355 {
+	switch {
+	case u.model == GTN635:
+		u.gtnTurn(k, n)
+	case k == Volume:
+		// only the GTN 635 has a volume knob (the 625's is power only)
+	case u.model == GNC355:
 		u.gncTurn(k, n)
-	} else if p, ok := u.top().(knobber); ok {
+	default:
+		p, ok := u.top().(knobber)
+		if !ok {
+			break
+		}
 		p.knob(u, k, n)
 	}
 	u.mu.Unlock()

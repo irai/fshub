@@ -138,6 +138,26 @@ var xpdrModes = map[string]string{
 	fs.TransponderStateOn: "ON", fs.TransponderStateAlt: "ALT",
 }
 
+// XPDRMode is the XPDR window's mode for a simulator transponder state.
+func XPDRMode(state string) string { return xpdrModes[state] }
+
+// XPDRControl sends the XPDR page's changes to the simulator through sim
+// (shared with the GTN 635 panel).
+func XPDRControl(sim *navbus.SimQueue) unit.XPDRControl {
+	return unit.XPDRControl{
+		Code: func(code string) {
+			if v, err := strconv.Atoi(code); err == nil {
+				sim.Set("TRANSPONDER", float32(v))
+			}
+		},
+		Mode: func(mode string) {
+			st := map[string]string{"STBY": fs.TransponderStateStby, "ON": fs.TransponderStateOn, "ALT": fs.TransponderStateAlt}[mode]
+			sim.SetString("TRANSPONDER_STATE", st)
+		},
+		Ident: func() { sim.Set("TRANSPONDER_IDENT", 1) },
+	}
+}
+
 // Run implements bus.Panel.
 func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	u := p.U
@@ -150,30 +170,9 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 			u.Procs.Prefetch(id)
 		}
 	})
-	sim := func(id labels.Cmd, rec []byte) {
-		go func() {
-			cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			defer cancel()
-			if _, err := port.Command(cctx, bus.ToRole("sim"), id, rec); err != nil {
-				slog.Error("gtn625: simulator command", "cmd", labels.CmdName(id), "error", err)
-			}
-		}()
-	}
-	num := func(name string) uint16 { n, _ := labels.SimVarByName(name); return n }
-	u.SetXPDRControl(unit.XPDRControl{
-		Code: func(code string) {
-			if v, err := strconv.Atoi(code); err == nil {
-				sim(labels.CmdSimSet, labels.SimSetCmd{Var: num("TRANSPONDER"), Index: 1, Value: float32(v)}.Append(nil))
-			}
-		},
-		Mode: func(mode string) {
-			st := map[string]string{"STBY": fs.TransponderStateStby, "ON": fs.TransponderStateOn, "ALT": fs.TransponderStateAlt}[mode]
-			sim(labels.CmdSimSetString, labels.SimSetStringCmd{Var: num("TRANSPONDER_STATE"), Index: 1, Value: st}.Append(nil))
-		},
-		Ident: func() {
-			sim(labels.CmdSimSet, labels.SimSetCmd{Var: num("TRANSPONDER_IDENT"), Index: 1, Value: 1}.Append(nil))
-		},
-	})
+	sim := &navbus.SimQueue{Name: "gtn625"}
+	sim.Start(ctx, port)
+	u.SetXPDRControl(XPDRControl(sim))
 	navbus.ServeInput(port, p)
 	port.Serve(labels.CmdMessage, func(c bus.Cmd) bus.Result {
 		u.AddMessage(labels.DecodeText(c.Rec).Text)

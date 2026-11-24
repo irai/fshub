@@ -84,16 +84,6 @@ type gncState struct {
 	focus   int
 	focusAt time.Time // last knob action while tuning the standby frequency
 
-	active, stby int       // COM frequencies in kHz (0 unknown)
-	stbySetAt    time.Time // when the pilot last changed the frequencies
-	activeWant   int       // what the pilot set, shown until the simulator reports it
-	stbyWant     int
-	vol          int   // percent
-	sq, mon      bool  // squelch open, monitor mode
-	spacing833   bool  // GNC 355A 8.33 kHz channels
-	recent       []int // recently tuned frequencies, newest first
-	ctl          COMControl
-
 	shortcuts [3]string // page locator: MAP and two pilot-chosen pages
 
 	scroll   int  // titled GTN page scrolled up by this many pixels
@@ -101,19 +91,37 @@ type gncState struct {
 
 	fplCols [3]fplField // Active Flight Plan data columns
 
-	lookup     bool // reverse frequency look-up (PG 2-26; on by default, trainer)
-	sideLink   bool // sidetone linked to the COM volume (PG 2-27)
-	sideOffset int  // sidetone offset, percent
-
 	airAlert  [gncAlertGroups]bool // Airspace Alerts per group (PG 2-57)
 	airBuffer int                  // Alt Buffer, feet
 }
+
+// comState is the VHF COM radio of the models that have one (GNC 355,
+// GTN 635).
+type comState struct {
+	active, stby int       // COM frequencies in kHz (0 unknown)
+	stbySetAt    time.Time // when the pilot last changed the frequencies
+	activeWant   int       // what the pilot set, shown until the simulator reports it
+	stbyWant     int
+	vol          int   // percent
+	sq, mon      bool  // squelch open, monitor mode
+	spacing833   bool  // 8.33 kHz channels (GNC 355A; GTN European configuration)
+	recent       []int // recently tuned frequencies, newest first
+	ctl          COMControl
+
+	lookup     bool // reverse frequency look-up (PG 2-26; on by default, trainer)
+	sideLink   bool // sidetone linked to the COM volume (PG 2-27)
+	sideOffset int  // sidetone offset, percent
+}
+
+// hasCOM reports whether the unit's model has a COM radio.
+func (u *Unit) hasCOM() bool { return u.model == GNC355 || u.model == GTN635 }
 
 // initGNC switches a new unit to the GNC 355.
 func (u *Unit) initGNC() {
 	u.g = &gncGeom
 	u.home = &gncMenu{name: "Home", ic: iconHome, tiles: gncHomeTiles, home: true}
-	u.gnc = gncState{vol: 60, shortcuts: defaultShortcuts, fplCols: defaultFPLCols, lookup: true}
+	u.gnc = gncState{shortcuts: defaultShortcuts, fplCols: defaultFPLCols}
+	u.com = comState{vol: 60, lookup: true}
 	u.vcalc = defaultVCALC()
 	for i := range u.gnc.airAlert {
 		u.gnc.airAlert[i] = true // trainer: all on
@@ -128,7 +136,7 @@ func (u *Unit) initGNC() {
 func (u *Unit) SetCOMControl(c COMControl) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.gnc.ctl = c
+	u.com.ctl = c
 }
 
 // comHold is how long a frequency the pilot set is shown while the
@@ -141,7 +149,7 @@ const comHold = 5 * time.Second
 func (u *Unit) SetCOM(active, standby int) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	g := &u.gnc
+	g := &u.com
 	held := u.now().Sub(g.stbySetAt) < comHold
 	take := func(sim int, shown, want *int) {
 		if sim <= 0 {
@@ -160,20 +168,20 @@ func (u *Unit) SetCOM(active, standby int) {
 func (u *Unit) COM() (active, standby int) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return u.gnc.active, u.gnc.stby
+	return u.com.active, u.com.stby
 }
 
 // setStby tunes the standby frequency.
 func (u *Unit) setStby(khz int) {
-	u.gnc.stby, u.gnc.stbyWant, u.gnc.stbySetAt = khz, khz, u.now()
-	if f := u.gnc.ctl.Standby; f != nil {
+	u.com.stby, u.com.stbyWant, u.com.stbySetAt = khz, khz, u.now()
+	if f := u.com.ctl.Standby; f != nil {
 		u.later(func() { f(khz) })
 	}
 }
 
 // swapCOM transfers the standby frequency to active (PG 2-31).
 func (u *Unit) swapCOM() {
-	g := &u.gnc
+	g := &u.com
 	if g.stby == 0 {
 		return
 	}
@@ -190,21 +198,21 @@ func (u *Unit) addRecent(khz int) {
 		return
 	}
 	r := []int{khz}
-	for _, f := range u.gnc.recent {
+	for _, f := range u.com.recent {
 		if f != khz && len(r) < 20 { // PG 2-33: up to 20
 			r = append(r, f)
 		}
 	}
-	u.gnc.recent = r
+	u.com.recent = r
 }
 
 func (u *Unit) setVolume(pct int) {
 	pct = clamp(pct, 0, 100)
-	if pct == u.gnc.vol {
+	if pct == u.com.vol {
 		return
 	}
-	u.gnc.vol = pct
-	if f := u.gnc.ctl.Volume; f != nil {
+	u.com.vol = pct
+	if f := u.com.ctl.Volume; f != nil {
 		u.later(func() { f(pct) })
 	}
 }
@@ -334,14 +342,14 @@ func (u *Unit) gncTurn(k Knob, n int) {
 	switch u.gnc.focus {
 	case focusStby:
 		u.gnc.focusAt = u.now()
-		u.setStby(tuneCOM(u.gnc.stby, k == Large, n, u.gnc.spacing833))
+		u.setStby(tuneCOM(u.com.stby, k == Large, n, u.com.spacing833))
 		return
 	case focusVol:
 		step := 1
 		if k == Large {
 			step = 10
 		}
-		u.setVolume(u.gnc.vol + n*step)
+		u.setVolume(u.com.vol + n*step)
 		return
 	}
 	p := u.top()
@@ -631,18 +639,18 @@ func (u *Unit) drawCOMWindow(c *gfx.Canvas) {
 	for _, st := range []struct {
 		on bool
 		s  string
-	}{{u.gnc.mon, "MON"}, {u.gnc.sq, "SQ"}} {
+	}{{u.com.mon, "MON"}, {u.com.sq, "SQ"}} {
 		if st.on {
 			c.Text(x, a.Min.Y+2, st.s, white, gfx.Label)
 			x += gfx.TextW(st.s, gfx.Label) + 4
 		}
 	}
 	// the look-up goes under the frequency, which moves up (trainer)
-	if l := u.comLookup(u.gnc.active); l != "" {
-		c.TextC(a.Min.X+a.Dx()/2, a.Min.Y+11, fmtCOM(u.gnc.active), green, gfx.Value)
+	if l := u.comLookup(u.com.active); l != "" {
+		c.TextC(a.Min.X+a.Dx()/2, a.Min.Y+11, fmtCOM(u.com.active), green, gfx.Value)
 		c.Text(a.Min.X+6, a.Max.Y-gfx.LineH(gfx.Label)+1, truncate(l, gfx.Label, a.Dx()-10), white, gfx.Label)
 	} else {
-		c.TextC(a.Min.X+a.Dx()/2, a.Min.Y+17, fmtCOM(u.gnc.active), green, gfx.Value)
+		c.TextC(a.Min.X+a.Dx()/2, a.Min.Y+17, fmtCOM(u.com.active), green, gfx.Value)
 	}
 	u.hit(a, u.swapCOM)
 	// the transfer arrows between the windows
@@ -661,11 +669,11 @@ func (u *Unit) drawCOMWindow(c *gfx.Canvas) {
 		col, lcol = black, black
 	}
 	c.Text(s.Min.X+6, s.Min.Y+2, "STBY", lcol, gfx.Label)
-	if l := u.comLookup(u.gnc.stby); l != "" {
-		c.TextC(s.Min.X+s.Dx()/2, s.Min.Y+10, fmtCOM(u.gnc.stby), col, gfx.Value)
+	if l := u.comLookup(u.com.stby); l != "" {
+		c.TextC(s.Min.X+s.Dx()/2, s.Min.Y+10, fmtCOM(u.com.stby), col, gfx.Value)
 		c.Text(s.Min.X+6, s.Max.Y-gfx.LineH(gfx.Label)+1, truncate(l, gfx.Label, s.Dx()-10), col, gfx.Label)
 	} else {
-		c.TextC(s.Min.X+s.Dx()/2, s.Min.Y+16, fmtCOM(u.gnc.stby), col, gfx.Value)
+		c.TextC(s.Min.X+s.Dx()/2, s.Min.Y+16, fmtCOM(u.com.stby), col, gfx.Value)
 	}
 	if _, ok := u.top().(*comPage); !ok {
 		u.hit(s, func() {
@@ -836,12 +844,12 @@ func (u *Unit) drawVolume(c *gfx.Canvas) {
 	if u.gnc.focus == focusVol {
 		c.RoundRect(frame, 6, 2, cyan) // knob focus
 	}
-	u.drawKey(c, volLeft, &softKey{label: "<", fn: func() { u.setVolume(u.gnc.vol - 5) }})
-	u.drawKey(c, volRight, &softKey{label: ">", fn: func() { u.setVolume(u.gnc.vol + 5) }})
+	u.drawKey(c, volLeft, &softKey{label: "<", fn: func() { u.setVolume(u.com.vol - 5) }})
+	u.drawKey(c, volRight, &softKey{label: ">", fn: func() { u.setVolume(u.com.vol + 5) }})
 	// relative volume: a ramp filled to the level
 	b := volBar
 	c.Fill(b, color.RGBA{60, 64, 70, 255})
-	fill := b.Min.X + b.Dx()*u.gnc.vol/100
+	fill := b.Min.X + b.Dx()*u.com.vol/100
 	for x := b.Min.X; x < b.Max.X; x++ {
 		h := (b.Dy() - 8) * (x - b.Min.X) / b.Dx()
 		col := color.RGBA{90, 90, 96, 255}
@@ -850,10 +858,10 @@ func (u *Unit) drawVolume(c *gfx.Canvas) {
 		}
 		c.VLine(x, b.Max.Y-4-h, b.Max.Y-4, col)
 	}
-	c.Text(b.Min.X+4, b.Min.Y+3, fmt.Sprintf("%d%%", u.gnc.vol), cyan, gfx.Body)
-	u.drawKey(c, volSQ, &softKey{label: "Open SQ", fn: func() { u.gnc.sq = !u.gnc.sq }})
+	c.Text(b.Min.X+4, b.Min.Y+3, fmt.Sprintf("%d%%", u.com.vol), cyan, gfx.Body)
+	u.drawKey(c, volSQ, &softKey{label: "Open SQ", fn: func() { u.com.sq = !u.com.sq }})
 	ind := image.Rect(volSQ.Min.X+40, volSQ.Max.Y-8, volSQ.Max.X-40, volSQ.Max.Y-5)
-	if u.gnc.sq {
+	if u.com.sq {
 		c.Fill(ind, green)
 	} else {
 		c.Fill(ind, dim)
@@ -864,13 +872,26 @@ func (u *Unit) drawVolume(c *gfx.Canvas) {
 
 type comPage struct {
 	typed string // digits typed, including an autofilled leading 1
+
+	// GTN 635 user frequency entry (PG figure 3-22): the frequency shown
+	// before a key is touched, and where Enter puts the frequency
+	base int
+	user func(khz int)
 }
 
 func newCOMPage(u *Unit) *comPage { return &comPage{} }
 
-func (p *comPage) title() string { return "COM Standby" }
+func (p *comPage) title() string {
+	if p.user != nil {
+		return "User FREQ"
+	}
+	return "COM Standby"
+}
 
 func (p *comPage) keys(u *Unit) frameKeys {
+	if u.model == GTN635 {
+		return p.keysGTN(u)
+	}
 	return frameKeys{
 		menu:  &softKey{label: "Find", icon: iconFind, fn: func() { u.push(&comFindPage{}) }},
 		right: []*softKey{{label: "Enter", fn: func() { p.enter(u) }}},
@@ -882,10 +903,34 @@ func (p *comPage) keys(u *Unit) frameKeys {
 // the standby frequency before a key is touched.
 func (p *comPage) value(u *Unit) int {
 	if p.typed == "" {
-		return u.gnc.stby
+		if p.user != nil {
+			return p.base
+		}
+		return u.com.stby
 	}
-	f, _ := comComplete(p.typed, u.gnc.spacing833)
+	f, _ := comComplete(p.typed, u.com.spacing833)
 	return f
+}
+
+// backspace removes the last digit typed; the autofilled leading 1 goes
+// with the digit after it.
+func (p *comPage) backspace() {
+	if n := len(p.typed); n > 0 {
+		p.typed = p.typed[:n-1]
+		if p.typed == "1" {
+			p.typed = ""
+		}
+	}
+}
+
+// xfer makes the entry the active frequency (PG 2-32, GTN PG 3.3 step 4): a
+// transfer autofills an unfinished entry first.
+func (p *comPage) xfer(u *Unit) {
+	if f := p.value(u); p.typed != "" && f > 0 {
+		u.setStby(f)
+	}
+	p.typed = ""
+	u.swapCOM()
 }
 
 // key adds a digit; one that no channel allows is ignored (PG 2-29). The
@@ -899,12 +944,19 @@ func (p *comPage) key(u *Unit, d byte) {
 	if len(t) > 6 {
 		return
 	}
-	if _, ok := comComplete(t, u.gnc.spacing833); ok {
+	if _, ok := comComplete(t, u.com.spacing833); ok {
 		p.typed = t
 	}
 }
 
 func (p *comPage) enter(u *Unit) {
+	if p.user != nil {
+		if f := p.value(u); f > 0 {
+			u.back()
+			p.user(f)
+		}
+		return
+	}
 	if f := p.value(u); f > 0 && p.typed != "" {
 		u.setStby(f)
 	}
@@ -915,7 +967,7 @@ func (p *comPage) push(u *Unit) { p.enter(u) }
 
 // knob tunes the entry: outer MHz, inner channels.
 func (p *comPage) knob(u *Unit, k Knob, n int) {
-	f := tuneCOM(p.value(u), k == Large, n, u.gnc.spacing833)
+	f := tuneCOM(p.value(u), k == Large, n, u.com.spacing833)
 	p.typed = comDigits(f)
 }
 
@@ -933,18 +985,15 @@ var (
 const comKeyR = 27
 
 func (p *comPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
+	if u.model == GTN635 {
+		p.drawGTN(u, c, r)
+		return
+	}
 	c.Fill(r, black)
-	u.drawKey(c, comXfer, &softKey{label: "XFER", fn: func() {
-		// PG 2-32: a transfer autofills an unfinished entry first
-		if f := p.value(u); p.typed != "" && f > 0 {
-			u.setStby(f)
-		}
-		p.typed = ""
-		u.swapCOM()
-	}})
-	u.drawKey(c, comMon, &softKey{label: "MON", fn: func() { u.gnc.mon = !u.gnc.mon }})
+	u.drawKey(c, comXfer, &softKey{label: "XFER", fn: func() { p.xfer(u) }})
+	u.drawKey(c, comMon, &softKey{label: "MON", fn: func() { u.com.mon = !u.com.mon }})
 	ind := image.Rect(comMon.Min.X+12, comMon.Max.Y-8, comMon.Max.X-12, comMon.Max.Y-5)
-	if u.gnc.mon {
+	if u.com.mon {
 		c.Fill(ind, green)
 	} else {
 		c.Fill(ind, dim)
@@ -969,14 +1018,7 @@ func (p *comPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		c.Text(tx, ty, s[:cut], white, gfx.Value)
 		c.Text(tx+gfx.TextW(s[:cut], gfx.Value), ty, s[cut:], dim, gfx.Value)
 	}
-	u.drawKey(c, comBksp, &softKey{label: "BKSP", fn: func() {
-		if n := len(p.typed); n > 0 {
-			p.typed = p.typed[:n-1]
-			if p.typed == "1" {
-				p.typed = ""
-			}
-		}
-	}})
+	u.drawKey(c, comBksp, &softKey{label: "BKSP", fn: p.backspace})
 	for i, d := range "1234567890" {
 		ctr := image.Pt(comKeyX[i%5], comKeyY[i/5])
 		kr := image.Rect(ctr.X-comKeyR, ctr.Y-comKeyR, ctr.X+comKeyR, ctr.Y+comKeyR)
@@ -988,7 +1030,7 @@ func (p *comPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	}
 	drawKeyFace(c, comVol, false)
 	c.TextC(comVol.Min.X+comVol.Dx()/2, comVol.Min.Y+4, "VOL", white, gfx.Body)
-	c.TextC(comVol.Min.X+comVol.Dx()/2, comVol.Min.Y+24, fmt.Sprintf("%d%%", u.gnc.vol), cyan, gfx.Body)
+	c.TextC(comVol.Min.X+comVol.Dx()/2, comVol.Min.Y+24, fmt.Sprintf("%d%%", u.com.vol), cyan, gfx.Body)
 	u.hit(comVol, func() { u.gnc.focus = focusVol })
 }
 
@@ -1029,7 +1071,7 @@ func (p *comFindPage) rows(u *Unit) []comFreqRow {
 			addApt(n.W)
 		}
 	case 1:
-		for _, k := range u.gnc.recent {
+		for _, k := range u.com.recent {
 			out = append(out, comFreqRow{name: "Recent", khz: k})
 		}
 	case 2:

@@ -1,4 +1,4 @@
-package gnc355
+package navbus
 
 import (
 	"testing"
@@ -31,17 +31,17 @@ func TestTunerGrace(t *testing.T) {
 	inc := func(string, int) { steps++ }
 	now := time.Now()
 	tr.setAfter(119900, now.Add(tunerGrace))
-	tr.tick(now.Add(500*time.Millisecond), 122750, inc)
+	tr.tick(now.Add(500*time.Millisecond), 122750, inc, "test")
 	if steps != 0 {
 		t.Fatal("stepped during the grace period")
 	}
-	tr.tick(now.Add(tunerGrace+time.Millisecond), 119900, inc)
+	tr.tick(now.Add(tunerGrace+time.Millisecond), 119900, inc, "test")
 	if steps != 0 || tr.target != 0 {
 		t.Fatalf("stepped (%d) or still busy after the direct set worked", steps)
 	}
 	// a simulator that ignored the set: stepping starts after the grace
 	tr.setAfter(119900, now.Add(tunerGrace))
-	tr.tick(now.Add(tunerGrace+time.Millisecond), 122750, inc)
+	tr.tick(now.Add(tunerGrace+time.Millisecond), 122750, inc, "test")
 	if steps == 0 {
 		t.Fatal("no fallback steps")
 	}
@@ -55,20 +55,20 @@ func TestTuner(t *testing.T) {
 	inc := func(name string, n int) { sent[name] += n }
 	now := time.Now()
 	tr.set(121500)
-	tr.tick(now, 118000, inc)
+	tr.tick(now, 118000, inc, "test")
 	if sent["COM_RADIO_FREQ_WHOLE"] != 3 || sent["COM_RADIO_FREQ_FRACT"] != 20 {
 		t.Fatalf("first round %v", sent)
 	}
-	tr.tick(now.Add(100*time.Millisecond), 118000, inc) // simulator not caught up
+	tr.tick(now.Add(100*time.Millisecond), 118000, inc, "test") // simulator not caught up
 	if sent["COM_RADIO_FREQ_WHOLE"] != 3 {
 		t.Fatalf("sent again while waiting: %v", sent)
 	}
 	// the simulator applied the MHz but lost a fraction step
-	tr.tick(now.Add(time.Second), 121475, inc)
+	tr.tick(now.Add(time.Second), 121475, inc, "test")
 	if sent["COM_RADIO_FREQ_FRACT"] != 21 {
 		t.Fatalf("correction %v", sent)
 	}
-	tr.tick(now.Add(2*time.Second), 121500, inc)
+	tr.tick(now.Add(2*time.Second), 121500, inc, "test")
 	if tr.target != 0 {
 		t.Fatal("tuner still busy at the target")
 	}
