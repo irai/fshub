@@ -29,6 +29,7 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/simcalc"
 )
 
 // Type is the panel type name.
@@ -161,13 +162,16 @@ func ParseConfig(s string) []Device {
 
 // ---- mapping ----
 
-// Action is a sim command: {"set": "AP_MASTER", "value": 1} or
-// {"inc": "HEADING_BUG", "value": -1}.
+// Action is a sim command: {"set": "AP_MASTER", "value": 1},
+// {"inc": "HEADING_BUG", "value": -1}, or gauge calculator code for
+// controls SIM_SET can't reach, such as {"calc": "(>H:AS530_ENT_Push)"}
+// (MSFS with the fshub bridge only).
 type Action struct {
 	Set   string  `json:"set,omitempty"`
 	Inc   string  `json:"inc,omitempty"`
 	Index uint8   `json:"index,omitempty"`
 	Value float32 `json:"value"`
+	Calc  string  `json:"calc,omitempty"`
 }
 
 // ButtonMap maps a button's press and release.
@@ -177,12 +181,17 @@ type ButtonMap struct {
 }
 
 // EncoderMap maps an encoder to steps of a sim variable; fast turns send
-// Fast steps (default 5).
+// Fast steps (default 5). Or it maps each direction to calculator code,
+// {"calc_inc": "(>H:AS530_RightLargeKnob_Right)", "calc_dec": ...}, which a
+// fast turn runs FastRepeat times (default 5).
 type EncoderMap struct {
-	Inc   string  `json:"inc"`
-	Index uint8   `json:"index,omitempty"`
-	Step  float32 `json:"step,omitempty"`
-	Fast  float32 `json:"fast,omitempty"`
+	Inc        string  `json:"inc,omitempty"`
+	Index      uint8   `json:"index,omitempty"`
+	Step       float32 `json:"step,omitempty"`
+	Fast       float32 `json:"fast,omitempty"`
+	CalcInc    string  `json:"calc_inc,omitempty"`
+	CalcDec    string  `json:"calc_dec,omitempty"`
+	FastRepeat int     `json:"fast_repeat,omitempty"`
 }
 
 // Mapping is the mobiflight.json file: devices by name ("Btn AP"), or by
@@ -307,6 +316,10 @@ func (b *Board) encoder(ctx context.Context, port bus.Port, name string, ev int)
 		if !ok {
 			continue
 		}
+		if m.CalcInc != "" || m.CalcDec != "" {
+			b.calc(ctx, port, encoderCalc(m, ev))
+			return
+		}
 		step := m.Step
 		if step == 0 {
 			step = 1
@@ -321,7 +334,49 @@ func (b *Board) encoder(ctx context.Context, port bus.Port, name string, ev int)
 	}
 }
 
+// encoderCalc is the calculator code for one encoder event: the direction's
+// code, repeated for a fast turn.
+func encoderCalc(m EncoderMap, ev int) []string {
+	code := m.CalcInc
+	if ev == EncLeft || ev == EncLeftF {
+		code = m.CalcDec
+	}
+	if code == "" {
+		return nil
+	}
+	n := 1
+	if ev == EncLeftF || ev == EncRightF {
+		n = m.FastRepeat
+		if n <= 0 {
+			n = 5
+		}
+	}
+	codes := make([]string, n)
+	for i := range codes {
+		codes[i] = code
+	}
+	return codes
+}
+
+// calc runs calculator code through the sim panel (panels/simcalc).
+func (b *Board) calc(ctx context.Context, port bus.Port, codes []string) {
+	if len(codes) == 0 {
+		return
+	}
+	go func() {
+		cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		if err := simcalc.Exec(cctx, port, codes...); err != nil {
+			b.log.Error("mobiflight: calculator code", "code", codes[0], "error", err)
+		}
+	}()
+}
+
 func (b *Board) send(ctx context.Context, port bus.Port, a Action) {
+	if a.Calc != "" {
+		b.calc(ctx, port, []string{a.Calc})
+		return
+	}
 	name, id := a.Set, labels.CmdSimSet
 	if a.Inc != "" {
 		name, id = a.Inc, labels.CmdSimInc

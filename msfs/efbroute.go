@@ -159,6 +159,7 @@ func (s *FS2020) bridgeMessage(b []byte) {
 		if hello.Has(bridge.CapRouteEFBGet) {
 			e.link.Send(bridge.EncodeGetRoute()) // re-sync
 		}
+		s.calcHello(hello)
 		if h.Hello != nil {
 			h.Hello(hello)
 		}
@@ -193,6 +194,8 @@ func (s *FS2020) bridgeMessage(b []byte) {
 		if h.Result != nil {
 			h.Result(res)
 		}
+	case bridge.MsgCalcResult, bridge.MsgWatchValues:
+		s.calcMessage(m)
 	default:
 		slog.Debug("msfs: bridge message ignored", "type", m.Type)
 	}

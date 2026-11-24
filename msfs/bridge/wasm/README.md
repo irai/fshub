@@ -9,10 +9,15 @@ data:
 - the EFB's "Sync Route From Avionics" request goes to fshub, which can
   answer it with its own flight plan.
 
+It also runs gauge calculator code (`execute_calculator_code`) for fshub, so
+fshub reaches the L-vars, H-events and B-events of complex aircraft: once,
+or as watches that send each change.
+
 The wire format is in [../PROTOCOL.md](../PROTOCOL.md). It is versioned and
 built to grow (capabilities, unknown records are skipped). The Go side is
 `msfs/bridge` (codec and link) plus `msfs/efbroute.go` (SimConnect wiring,
-`FS2020.SetEFBRouteHandlers`, `RequestEFBRoute`, `RespondEFBRouteRequest`).
+`FS2020.SetEFBRouteHandlers`, `RequestEFBRoute`, `RespondEFBRouteRequest`)
+and `msfs/calc.go` (`ExecCalc`, `EvalCalc`, `WatchCalc`, `UnwatchCalc`).
 
 ## Layout
 
@@ -20,7 +25,8 @@ built to grow (capabilities, unknown records are skipped). The Go side is
 |------|-|
 | `src/fshub_proto.[ch]` | frames, stop-and-wait link, records. No MSFS dependencies |
 | `src/fshub_route.[ch]` | `FsPlannedRoute` ⇄ `ROUTE` records |
-| `src/fshub_bridge.c` | module entry points, SimConnect, Planned Route API calls |
+| `src/fshub_calc.[ch]` | `CALC_EXEC` and watches, with the evaluator passed in. No MSFS dependencies |
+| `src/fshub_bridge.c` | module entry points, SimConnect, Planned Route API and `execute_calculator_code` calls |
 | `test/` | native harness and a stub of `MSFS_PlannedRoute.h` (from the SDK docs) used by `go test ./msfs/bridge` with gcc |
 | `package/manifest.json` | Community package manifest |
 | `build.ps1` | builds `build/fshub-bridge/` with the SDK's clang |

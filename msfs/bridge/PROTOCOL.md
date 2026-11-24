@@ -2,12 +2,17 @@
 
 The fshub bridge is a small WASM module (`msfs/bridge/wasm`) loaded by MSFS
 2024 from the Community folder. It gives out-of-process fshub clients access
-to the in-sim WASM-only APIs, starting with the EFB **Planned Route API**:
+to the in-sim WASM-only APIs:
 
-- EFB → client: the route pushed by "Send Route To Avionics", or the current
-  EFB route on request (`fsPlannedRouteGetEfbRoute`).
-- Client → EFB: answers to "Sync Route From Avionics" requests
-  (`fsPlannedRouteRespondToRequest`).
+- The EFB **Planned Route API**:
+  - EFB → client: the route pushed by "Send Route To Avionics", or the
+    current EFB route on request (`fsPlannedRouteGetEfbRoute`).
+  - Client → EFB: answers to "Sync Route From Avionics" requests
+    (`fsPlannedRouteRespondToRequest`).
+- **Calculator code** (`execute_calculator_code`), for the controls that
+  SimConnect can't reach: local variables (`L:`), panel events (`H:`),
+  input events (`B:`) and any other gauge RPN. A client can run code once,
+  or watch the value of an expression and get each change.
 
 The format is built to grow. Future avionics data (FMS performance, VNAV
 constraints, holds, ...) adds new message types and record tags. Existing
@@ -120,6 +125,11 @@ A **container** record's value is itself a sequence of records.
 | 4    | `ROUTE_REQUEST`  | bridge → client  | `REQUEST_ID` |
 | 5    | `ROUTE_RESPONSE` | client → bridge  | `REQUEST_ID`, `ROUTE` |
 | 6    | `RESULT`         | bridge → client  | `REF_MSG_TYPE`, `STATUS`, `TEXT`, `REQUEST_ID` (when relevant) |
+| 7    | `CALC_EXEC`      | client → bridge  | `CALC_CODE`+, `REQUEST_ID`, `CALC_KIND` |
+| 8    | `CALC_RESULT`    | bridge → client  | `REQUEST_ID`, `STATUS`, `CALC_NUMBER` or `CALC_STRING` |
+| 9    | `WATCH_SET`      | client → bridge  | `WATCH`* |
+| 10   | `WATCH_CLEAR`    | client → bridge  | none |
+| 11   | `WATCH_VALUES`   | bridge → client  | `WATCH_VALUE`* |
 
 - The bridge sends `HELLO` when it starts and in reply to a client `HELLO`. A
   client sends `HELLO` when it connects and never replies to the bridge's
@@ -135,7 +145,44 @@ A **container** record's value is itself a sequence of records.
   the player means.
 
 Capabilities in bridge `HELLO` (version 1): `route.efb.get`,
-`route.efb.broadcast`, `route.efb.request`.
+`route.efb.broadcast`, `route.efb.request`, `calc.exec` (`CALC_EXEC`),
+`calc.watch` (`WATCH_SET`, `WATCH_CLEAR`).
+
+### Calculator code
+
+The code is gauge RPN, as in the SDK's "Reverse Polish Notation" page, for
+example `(L:XMLVAR_Baro1_Mode)`, `1 (>H:AS1000_PFD_SOFTKEYS_1)` or
+`(A:INDICATED ALTITUDE, feet)`. The bridge passes it to
+`execute_calculator_code` unchanged. Code is at most 1024 bytes; longer code
+is refused.
+
+- `CALC_EXEC` runs each `CALC_CODE` record in order, in one sim frame. Use
+  several records to send a burst of events (a knob turned fast) as one
+  message.
+  - Without `REQUEST_ID` the bridge does not reply, even on error. This is
+    the form for events.
+  - With `REQUEST_ID` the bridge replies once with `CALC_RESULT`. `CALC_KIND`
+    says which result of the last code to return: 0 none, 1 number (the
+    default), 2 string. `STATUS` is 0 ok, or 1 error when
+    `execute_calculator_code` failed for any of the codes.
+- `WATCH_SET` adds or replaces watches. Each `WATCH` container holds
+  `WATCH_ID` (chosen by the client), `CALC_CODE`, `CALC_KIND` (1 number,
+  the default, or 2 string) and optionally `WATCH_EPSILON`. A `WATCH` with
+  no `CALC_CODE` removes that id. A bridge holds at most 1024 watches; when
+  a `WATCH_SET` would go over, the bridge keeps the ones that fit and
+  replies `RESULT` status error.
+- `WATCH_CLEAR` removes all watches.
+- The bridge evaluates every watch every 50 ms. It sends `WATCH_VALUES` with
+  one `WATCH_VALUE` (`WATCH_ID` and `CALC_NUMBER` or `CALC_STRING`) for each
+  watch whose value changed since it was last sent. A number has changed
+  when it differs by more than `WATCH_EPSILON` (default 0: any change). A new
+  or replaced watch always sends its first value. The bridge sends
+  `WATCH_VALUES` only when it has nothing else queued, so changes collapse
+  into the next message instead of piling up, and the latest value always
+  arrives.
+- Watches belong to the client session. The bridge drops all watches when
+  it receives a client `HELLO`. A client sends its watches again each time
+  it receives a bridge `HELLO`, which also covers a restart of the bridge.
 
 ### Generic records (`0x00xx`)
 
@@ -194,6 +241,19 @@ Approach records (inside `APPROACH`):
 | 0x0206 | `LATLON`   | float64 lat, float64 lon, degrees (kind 1) |
 | 0x0207 | `PBD_REF`  | icao: reference facility (kind 2) |
 | 0x0208 | `PBD`      | float64 bearing (degrees true), float64 distance (NM) (kind 2) |
+
+### Calculator records (`0x10xx`)
+
+| Tag    | Name            | Value |
+|--------|-----------------|-------|
+| 0x1001 | `CALC_CODE`     | string: gauge RPN; repeatable in `CALC_EXEC` |
+| 0x1002 | `CALC_KIND`     | uint8: 0 none, 1 number, 2 string |
+| 0x1003 | `CALC_NUMBER`   | float64 |
+| 0x1004 | `CALC_STRING`   | string, at most 255 bytes; may be empty (length 0) |
+| 0x1005 | `WATCH`         | container: `WATCH_ID`, `CALC_CODE`, `CALC_KIND`, `WATCH_EPSILON` |
+| 0x1006 | `WATCH_ID`      | uint32 |
+| 0x1007 | `WATCH_VALUE`   | container: `WATCH_ID`, `CALC_NUMBER` or `CALC_STRING` |
+| 0x1008 | `WATCH_EPSILON` | float64: smallest change of a number that is sent |
 
 ### Value encodings
 

@@ -27,7 +27,7 @@ func buildHarness(t *testing.T) string {
 	}
 	cmd := exec.Command(gcc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-O1",
 		"-I", "wasm/test/msfs_stub", "-o", exe,
-		"wasm/test/harness.c", "wasm/src/fshub_proto.c", "wasm/src/fshub_route.c")
+		"wasm/test/harness.c", "wasm/src/fshub_proto.c", "wasm/src/fshub_route.c", "wasm/src/fshub_calc.c")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("gcc: %v\n%s", err, out)
 	}

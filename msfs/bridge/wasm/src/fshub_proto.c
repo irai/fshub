@@ -132,10 +132,24 @@ void fshb_w_u16(fshb_writer *w, uint16_t tag, uint16_t v) {
 	}
 }
 
+void fshb_w_u32(fshb_writer *w, uint16_t tag, uint32_t v) {
+	uint8_t *p = w_rec(w, tag, 4);
+	if (p) {
+		fshb_put_u32(p, v);
+	}
+}
+
 void fshb_w_i64(fshb_writer *w, uint16_t tag, int64_t v) {
 	uint8_t *p = w_rec(w, tag, 8);
 	if (p) {
 		fshb_put_u64(p, (uint64_t)v);
+	}
+}
+
+void fshb_w_f64(fshb_writer *w, uint16_t tag, double v) {
+	uint8_t *p = w_rec(w, tag, 8);
+	if (p) {
+		fshb_put_u64(p, f64_bits(v));
 	}
 }
 
@@ -255,7 +269,11 @@ uint8_t fshb_rec_u8(const fshb_rec *rec) { return rec->len >= 1 ? rec->val[0] : 
 
 uint16_t fshb_rec_u16(const fshb_rec *rec) { return rec->len >= 2 ? fshb_get_u16(rec->val) : 0; }
 
+uint32_t fshb_rec_u32(const fshb_rec *rec) { return rec->len >= 4 ? fshb_get_u32(rec->val) : 0; }
+
 int64_t fshb_rec_i64(const fshb_rec *rec) { return rec->len >= 8 ? (int64_t)fshb_get_u64(rec->val) : 0; }
+
+double fshb_rec_f64(const fshb_rec *rec) { return rec->len >= 8 ? bits_f64(fshb_get_u64(rec->val)) : 0; }
 
 void fshb_rec_str(const fshb_rec *rec, char *dst, size_t dstsize) {
 	if (!dstsize) {

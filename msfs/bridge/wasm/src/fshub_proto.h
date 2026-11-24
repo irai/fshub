@@ -37,8 +37,27 @@ enum {
 	FSHB_MSG_GET_ROUTE = 3,
 	FSHB_MSG_ROUTE_REQUEST = 4,
 	FSHB_MSG_ROUTE_RESPONSE = 5,
-	FSHB_MSG_RESULT = 6
+	FSHB_MSG_RESULT = 6,
+	FSHB_MSG_CALC_EXEC = 7,
+	FSHB_MSG_CALC_RESULT = 8,
+	FSHB_MSG_WATCH_SET = 9,
+	FSHB_MSG_WATCH_CLEAR = 10,
+	FSHB_MSG_WATCH_VALUES = 11
 };
+
+/* calculator tags */
+enum {
+	FSHB_TAG_CALC_CODE = 0x1001,
+	FSHB_TAG_CALC_KIND = 0x1002,
+	FSHB_TAG_CALC_NUMBER = 0x1003,
+	FSHB_TAG_CALC_STRING = 0x1004,
+	FSHB_TAG_WATCH = 0x1005,
+	FSHB_TAG_WATCH_ID = 0x1006,
+	FSHB_TAG_WATCH_VALUE = 0x1007,
+	FSHB_TAG_WATCH_EPSILON = 0x1008
+};
+
+enum { FSHB_CALC_NONE = 0, FSHB_CALC_NUMBER = 1, FSHB_CALC_STRING = 2 };
 
 /* generic tags */
 enum {
@@ -128,7 +147,9 @@ void fshb_w_close(fshb_writer *w, size_t mark);
 void fshb_w_bytes(fshb_writer *w, uint16_t tag, const void *v, size_t n);
 void fshb_w_u8(fshb_writer *w, uint16_t tag, uint8_t v);
 void fshb_w_u16(fshb_writer *w, uint16_t tag, uint16_t v);
+void fshb_w_u32(fshb_writer *w, uint16_t tag, uint32_t v);
 void fshb_w_i64(fshb_writer *w, uint16_t tag, int64_t v);
+void fshb_w_f64(fshb_writer *w, uint16_t tag, double v);
 /* string record; nothing is written for NULL or "" */
 void fshb_w_str(fshb_writer *w, uint16_t tag, const char *s);
 /* string record of at most max bytes (stops at the first NUL) */
@@ -166,7 +187,9 @@ void fshb_r_sub(fshb_reader *sub, const fshb_rec *rec);
 
 uint8_t fshb_rec_u8(const fshb_rec *rec);
 uint16_t fshb_rec_u16(const fshb_rec *rec);
+uint32_t fshb_rec_u32(const fshb_rec *rec);
 int64_t fshb_rec_i64(const fshb_rec *rec);
+double fshb_rec_f64(const fshb_rec *rec);
 /* copies a string value into dst (NUL-terminated, truncated to dstsize-1) */
 void fshb_rec_str(const fshb_rec *rec, char *dst, size_t dstsize);
 /* malloc'ed NUL-terminated copy of a string value, NULL on failure */

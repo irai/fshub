@@ -61,7 +61,7 @@ Don't say "node" or "server". Use the terms above.
 | `hardware/` | 3D-printable hardware (CadQuery script and STL). |
 | `docs/` | Cross-cutting design docs. |
 | `bus/` | fsbus: the instance (discovery, election, signals, commands, objects), transports (`udpnet`, in-process `memnet`), `bus dump`. `bus/codec` and `bus/labels` are TinyGo-safe and shared with Pico firmware; `bus/labels/registry.lock` and `bus/testdata/` guard compatibility. |
-| `panels/` | One package per panel type, registered in `panels/all`: `sim` (the gateway's sim panel and coupler; `sim/demo` is the demo aircraft used when no simulator runs), `garmin/gtn625`, `garmin/gns530`, `gdu`, `simple` (radio, AP, audio), `instructor`, `flightctl` (flight test panel for flying by hand), `csvpanel` (legacy CSV hardware), `native` (TinyGo Picos), `navdata`, `adapters/*`. `navbus` is the shared navigator glue. |
+| `panels/` | One package per panel type, registered in `panels/all`: `sim` (the gateway's sim panel and coupler; `sim/demo` is the demo aircraft used when no simulator runs), `garmin/gtn625`, `garmin/gns530`, `gdu`, `simple` (radio, AP, audio), `instructor`, `flightctl` (flight test panel for flying by hand), `csvpanel` (legacy CSV hardware), `native` (TinyGo Picos), `navdata`, `adapters/*`. `navbus` is the shared navigator glue; `simcalc` lets any panel run MSFS calculator code (L-vars, H-events) through the sim panel. |
 | `app/`, `display/` | The fshub app (panels, web server on :8600, Pi screen) and the framebuffer/touch backend. |
 | `firmware/` | TinyGo Pico library (`fsbuspico`) and an example panel. |
 | `install/` | Windows install script, Pi systemd unit, cross-build script. |

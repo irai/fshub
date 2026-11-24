@@ -33,6 +33,11 @@ const (
 	MsgRouteRequest  MsgType = 4
 	MsgRouteResponse MsgType = 5
 	MsgResult        MsgType = 6
+	MsgCalcExec      MsgType = 7
+	MsgCalcResult    MsgType = 8
+	MsgWatchSet      MsgType = 9
+	MsgWatchClear    MsgType = 10
+	MsgWatchValues   MsgType = 11
 )
 
 // Tag identifies a record.
@@ -80,7 +85,22 @@ const (
 	TagPBDRef      Tag = 0x0207
 	TagPBD         Tag = 0x0208
 	tagFirstFuture Tag = 0x1000 // 0x1000-0x7FFF: future avionics data
-	tagFirstPriv   Tag = 0x8000 // 0x8000-0xFFFF: experimental / private
+)
+
+// Calculator tags (PROTOCOL.md, "Calculator records").
+const (
+	TagCalcCode     Tag = 0x1001
+	TagCalcKind     Tag = 0x1002
+	TagCalcNumber   Tag = 0x1003
+	TagCalcString   Tag = 0x1004
+	TagWatch        Tag = 0x1005
+	TagWatchID      Tag = 0x1006
+	TagWatchValue   Tag = 0x1007
+	TagWatchEpsilon Tag = 0x1008
+)
+
+const (
+	tagFirstPriv Tag = 0x8000 // 0x8000-0xFFFF: experimental / private
 )
 
 // Record is one tag-length-value record. Value aliases the decoded buffer.
@@ -175,7 +195,13 @@ func (w *Writer) U8(tag Tag, v uint8) { w.rec(tag, 1)[0] = v }
 
 func (w *Writer) U16(tag Tag, v uint16) { binary.LittleEndian.PutUint16(w.rec(tag, 2), v) }
 
+func (w *Writer) U32(tag Tag, v uint32) { binary.LittleEndian.PutUint32(w.rec(tag, 4), v) }
+
 func (w *Writer) I64(tag Tag, v int64) { binary.LittleEndian.PutUint64(w.rec(tag, 8), uint64(v)) }
+
+func (w *Writer) F64(tag Tag, v float64) {
+	binary.LittleEndian.PutUint64(w.rec(tag, 8), math.Float64bits(v))
+}
 
 // Str writes a string record; nothing for "".
 func (w *Writer) Str(tag Tag, s string) {
@@ -204,6 +230,20 @@ func (r Record) U16() uint16 {
 		return 0
 	}
 	return binary.LittleEndian.Uint16(r.Value)
+}
+
+func (r Record) U32() uint32 {
+	if len(r.Value) < 4 {
+		return 0
+	}
+	return binary.LittleEndian.Uint32(r.Value)
+}
+
+func (r Record) F64() float64 {
+	if len(r.Value) < 8 {
+		return 0
+	}
+	return math.Float64frombits(binary.LittleEndian.Uint64(r.Value))
 }
 
 func (r Record) I64() int64 {

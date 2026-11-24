@@ -105,12 +105,15 @@ const (
 	CmdSimSet           Cmd = 0x0001
 	CmdSimInc           Cmd = 0x0002
 	CmdSimSetString     Cmd = 0x0003
+	CmdSimCalc          Cmd = 0x0004 // run or evaluate gauge calculator code
+	CmdSimCalcWatch     Cmd = 0x0005 // the sender's whole set of calculator watches (a lease)
 	CmdNavSourceSelect  Cmd = 0x0010
 	CmdProcFetch        Cmd = 0x0011
 	CmdEFBRouteResponse Cmd = 0x0012
 	CmdEFBRouteOffer    Cmd = 0x0020
 	CmdEFBRouteRequest  Cmd = 0x0021
 	CmdMessage          Cmd = 0x0022
+	CmdSimCalcValues    Cmd = 0x0023 // changed watch values, sim panel to the watcher
 	CmdKey              Cmd = 0x0030
 	CmdKnob             Cmd = 0x0031
 	CmdTouch            Cmd = 0x0032
@@ -142,6 +145,9 @@ var Commands = []CmdInfo{
 	{CmdDrag, "DRAG"},
 	{CmdPanelSetup, "PANEL_SETUP"},
 	{CmdFail, "FAIL"},
+	{CmdSimCalc, "SIM_CALC"},
+	{CmdSimCalcWatch, "SIM_CALC_WATCH"},
+	{CmdSimCalcValues, "SIM_CALC_VALUES"},
 }
 
 // CmdName returns a command's name, or "UNKNOWN".

@@ -7,11 +7,14 @@
  *   harness fragment IN OUT    IN: message -> OUT: data frames the C link sends
  *   harness reassemble IN OUT  IN: concatenated frames -> OUT: delivered message
  *   harness selftest           C link to C link over a lossy channel
+ *   harness calc IN OUT        IN: messages for fshub_calc -> OUT: its replies
+ *                              and WATCH_VALUES (see calc() below)
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "../src/fshub_calc.h"
 #include "../src/fshub_proto.h"
 #include "../src/fshub_route.h"
 
@@ -264,9 +267,130 @@ static int selftest(void) {
 	return ok ? 0 : 1;
 }
 
+/* ---- calc: fshub_calc with a fake evaluator ----
+ *
+ * IN and OUT are sequences of messages, each preceded by its uint32 length.
+ * Each IN message goes to fshub_calc as the bridge would route it; after it
+ * the watches are evaluated once and any WATCH_VALUES is written to OUT, after
+ * the CALC_RESULT reply if there was one.
+ *
+ * The fake evaluator: code "fail..." fails; "(L:X)" is the number set by the
+ * harness message type 0xFFFF (record CALC_NUMBER); any other code is its own
+ * number (strtod) and its own string. */
+
+#define HARNESS_SET_X 0xFFFF
+
+static double fake_x = 0;
+static int fake_evals = 0;
+
+static bool fake_eval(void *ctx, const char *code, double *num, char *str, size_t strsize) {
+	(void)ctx;
+	fake_evals++;
+	if (strncmp(code, "fail", 4) == 0) {
+		return false;
+	}
+	*num = strcmp(code, "(L:X)") == 0 ? fake_x : strtod(code, NULL);
+	if (str) {
+		snprintf(str, strsize, "%s", code);
+	}
+	return true;
+}
+
+static void put_msg(FILE *f, const fshb_writer *w) {
+	uint8_t n[4];
+	fshb_put_u32(n, (uint32_t)w->len);
+	fwrite(n, 1, 4, f);
+	fwrite(w->buf, 1, w->len, f);
+}
+
+static int calc(const char *in, const char *out) {
+	size_t len;
+	uint8_t *b = read_file(in, &len);
+	if (!b) {
+		return 2;
+	}
+	FILE *f = fopen(out, "wb");
+	if (!f) {
+		return 2;
+	}
+	fshb_calc c;
+	fshb_calc_init(&c, fake_eval, NULL);
+	size_t off = 0;
+	while (off + 4 <= len) {
+		uint32_t n = fshb_get_u32(b + off);
+		off += 4;
+		if (n > len - off) {
+			return 3;
+		}
+		fshb_reader r;
+		uint16_t type;
+		fshb_r_init(&r, b + off, n);
+		off += n;
+		if (!fshb_r_msg(&r, &type)) {
+			return 4;
+		}
+		fshb_writer w;
+		fshb_w_init(&w);
+		switch (type) {
+		case FSHB_MSG_CALC_EXEC:
+			if (fshb_calc_exec(&c, &r, &w)) {
+				put_msg(f, &w);
+			}
+			break;
+		case FSHB_MSG_WATCH_SET:
+			if (!fshb_calc_watch_set(&c, &r)) {
+				/* stands in for the bridge's RESULT error */
+				fshb_w_msg(&w, FSHB_MSG_RESULT);
+				fshb_w_u16(&w, FSHB_TAG_REF_MSG_TYPE, FSHB_MSG_WATCH_SET);
+				fshb_w_u8(&w, FSHB_TAG_STATUS, FSHB_STATUS_ERROR);
+				put_msg(f, &w);
+			}
+			break;
+		case FSHB_MSG_WATCH_CLEAR:
+			fshb_calc_watch_clear(&c);
+			break;
+		case HARNESS_SET_X: {
+			fshb_rec rec;
+			while (fshb_r_next(&r, &rec)) {
+				if (rec.tag == FSHB_TAG_CALC_NUMBER) {
+					fake_x = fshb_rec_f64(&rec);
+				}
+			}
+			break;
+		}
+		default:
+			break;
+		}
+		fshb_w_free(&w);
+
+		/* half a period does nothing, a full one evaluates */
+		int before = fake_evals;
+		fshb_calc_tick(&c, FSHB_WATCH_PERIOD / 2);
+		if (fake_evals != before) {
+			return 5;
+		}
+		fshb_calc_tick(&c, FSHB_WATCH_PERIOD / 2 + 0.001f);
+		fshb_w_init(&w);
+		if (fshb_calc_values(&c, &w)) {
+			put_msg(f, &w);
+		}
+		if (w.failed) {
+			return 6;
+		}
+		fshb_w_free(&w);
+	}
+	fclose(f);
+	fshb_calc_free(&c);
+	free(b);
+	return off == len ? 0 : 7;
+}
+
 int main(int argc, char **argv) {
 	if (argc == 2 && strcmp(argv[1], "selftest") == 0) {
 		return selftest();
+	}
+	if (argc == 4 && strcmp(argv[1], "calc") == 0) {
+		return calc(argv[2], argv[3]);
 	}
 	if (argc == 4 && strcmp(argv[1], "roundtrip") == 0) {
 		return roundtrip(argv[2], argv[3]);
@@ -277,6 +401,6 @@ int main(int argc, char **argv) {
 	if (argc == 4 && strcmp(argv[1], "reassemble") == 0) {
 		return reassemble(argv[2], argv[3]);
 	}
-	fprintf(stderr, "usage: harness selftest | roundtrip IN OUT | fragment IN OUT | reassemble IN OUT\n");
+	fprintf(stderr, "usage: harness selftest | roundtrip IN OUT | fragment IN OUT | reassemble IN OUT | calc IN OUT\n");
 	return 64;
 }

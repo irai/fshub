@@ -722,3 +722,178 @@ func DecodeEFBRoute(b []byte) (v EFBRouteCmd) {
 	v.Route = r.Bytes()
 	return v
 }
+
+// Calculator result kinds for SIM_CALC and SIM_CALC_WATCH. They are the
+// msfs bridge's CALC_KIND numbers (msfs/bridge/PROTOCOL.md).
+const (
+	CalcNone   uint8 = 0
+	CalcNumber uint8 = 1
+	CalcString uint8 = 2
+)
+
+// SimCalcCmd is SIM_CALC: run gauge calculator code (RPN) in the sim, in
+// order and in one sim frame. With Kind CalcNone the sim panel answers once
+// the code is on its way, and the result has no record. Otherwise Codes is
+// one code and the result is a CalcValueRec of the given kind.
+type SimCalcCmd struct {
+	Kind  uint8
+	Codes []string
+}
+
+func (v SimCalcCmd) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.U8(v.Kind)
+	w.U16(uint16(len(v.Codes)))
+	for _, c := range v.Codes {
+		w.Str(c)
+	}
+	return w.B
+}
+
+func DecodeSimCalc(b []byte) (v SimCalcCmd) {
+	r := codec.NewReader(b)
+	v.Kind = r.U8()
+	n := int(r.U16())
+	for i := 0; i < n && r.More(); i++ {
+		v.Codes = append(v.Codes, r.Str())
+	}
+	return v
+}
+
+// CalcValueRec is the result of a SIM_CALC that asked for one.
+type CalcValueRec struct {
+	Number float64
+	String string
+}
+
+func (v CalcValueRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.F64(v.Number)
+	w.Str(v.String)
+	return w.B
+}
+
+func DecodeCalcValue(b []byte) (v CalcValueRec) {
+	r := codec.NewReader(b)
+	v.Number, v.String = r.F64(), r.Str()
+	return v
+}
+
+// CalcWatch is one watch in SIM_CALC_WATCH: the sim panel evaluates Code
+// every 50 ms and sends its value in SIM_CALC_VALUES when it changes (for
+// numbers, by more than Epsilon). ID is chosen by the watching panel.
+type CalcWatch struct {
+	ID      uint32
+	Kind    uint8 // CalcNumber or CalcString
+	Epsilon float64
+	Code    string
+}
+
+func (v CalcWatch) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.U32(v.ID)
+	w.U8(v.Kind)
+	w.F64(v.Epsilon)
+	w.Str(v.Code)
+	return w.B
+}
+
+func DecodeCalcWatch(b []byte) (v CalcWatch) {
+	r := codec.NewReader(b)
+	v.ID, v.Kind, v.Epsilon, v.Code = r.U32(), r.U8(), r.F64(), r.Str()
+	return v
+}
+
+// SimCalcWatchCmd is SIM_CALC_WATCH: the sender's complete set of watches.
+// It is a lease: the sim panel drops watches missing from the latest set,
+// and all of a panel's watches when it has not sent the set for
+// CalcLeaseSeconds. Panels send it again every CalcRenewSeconds, which also
+// rebuilds the watches on a new gateway. Each watch is length-prefixed, so
+// it can grow at the end.
+type SimCalcWatchCmd struct {
+	Watches []CalcWatch
+}
+
+// Calculator watch lease times, in seconds.
+const (
+	CalcRenewSeconds = 3
+	CalcLeaseSeconds = 10
+)
+
+func (v SimCalcWatchCmd) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.U16(uint16(len(v.Watches)))
+	for _, x := range v.Watches {
+		mark := len(w.B)
+		w.U16(0)
+		w.B = x.Append(w.B)
+		patchLen(w.B, mark)
+	}
+	return w.B
+}
+
+func DecodeSimCalcWatch(b []byte) (v SimCalcWatchCmd) {
+	r := codec.NewReader(b)
+	n := int(r.U16())
+	for i := 0; i < n && r.More(); i++ {
+		v.Watches = append(v.Watches, DecodeCalcWatch(r.Bytes()))
+	}
+	return v
+}
+
+// CalcValue is one changed watch in SIM_CALC_VALUES. String is set for
+// CalcString watches, Number for CalcNumber ones.
+type CalcValue struct {
+	ID     uint32
+	Number float64
+	String string
+}
+
+func (v CalcValue) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.U32(v.ID)
+	w.F64(v.Number)
+	w.Str(v.String)
+	return w.B
+}
+
+func DecodeCalcValueItem(b []byte) (v CalcValue) {
+	r := codec.NewReader(b)
+	v.ID, v.Number, v.String = r.U32(), r.F64(), r.Str()
+	return v
+}
+
+// SimCalcValuesCmd is SIM_CALC_VALUES, from the sim panel to a watching
+// panel: the values of its watches that changed, and the first value of
+// each new watch. Each value is length-prefixed, so it can grow at the end.
+type SimCalcValuesCmd struct {
+	Values []CalcValue
+}
+
+func (v SimCalcValuesCmd) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.U16(uint16(len(v.Values)))
+	for _, x := range v.Values {
+		mark := len(w.B)
+		w.U16(0)
+		w.B = x.Append(w.B)
+		patchLen(w.B, mark)
+	}
+	return w.B
+}
+
+func DecodeSimCalcValues(b []byte) (v SimCalcValuesCmd) {
+	r := codec.NewReader(b)
+	n := int(r.U16())
+	for i := 0; i < n && r.More(); i++ {
+		v.Values = append(v.Values, DecodeCalcValueItem(r.Bytes()))
+	}
+	return v
+}
+
+// patchLen writes the length of what follows the u16 at mark into it, so a
+// list entry is length-prefixed without encoding it into a buffer of its own.
+func patchLen(b []byte, mark int) {
+	n := len(b) - mark - 2
+	b[mark], b[mark+1] = byte(n), byte(n>>8)
+}

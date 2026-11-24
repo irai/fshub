@@ -332,8 +332,9 @@ bus delivers locally with no encoding, but follows the same rules. So a panel
 behaves the same in one process, on another Pi, or on a Pico.
 
 **The gateway becomes a panel.** The sim panel publishes the sensor labels,
-serves `SIM_SET`, `SIM_INC`, `SIM_SET_STRING`, `NAV_SOURCE_SELECT`,
-`PROC_FETCH` and the EFB commands, and owns the coupler. Winning the election
+serves `SIM_SET`, `SIM_INC`, `SIM_SET_STRING`, `SIM_CALC`,
+`SIM_CALC_WATCH`, `NAV_SOURCE_SELECT`, `PROC_FETCH` and the EFB commands,
+and owns the coupler. Winning the election
 means "start the sim panel here"; losing it means "stop it". The election
 logic and the sim logic stay separate.
 
@@ -543,6 +544,18 @@ are all that today's CSV panels can produce:
 | `SIM_INC` | var, index, signed steps | knobs: `HEADING_BUG`, `AP_ALTITUDE`, `AP_VERTICAL_SPEED`, `BARO_SETTING_MB`, `NAV_OBS`, `ELEVATOR_TRIM`; GNS COM/VLOC knobs (`COM_RADIO_FREQ_WHOLE`/`_FRACT`, `NAV_RADIO_FREQ_WHOLE`/`_FRACT`); transponder digits | CSV `inc` / `inc_n`; `FSInc` in the GNS radio code |
 | `SIM_SET_STRING` | var, index, string | GTN XPDR page (`TRANSPONDER_STATE`: STBY/ON/ALT) | CSV `set_s`; `FSSetString` in `cmd/gtn/source.go` |
 
+**To the gateway (calculator code).** Complex aircraft keep much of their
+cockpit in local variables (`L:`), panel events (`H:`) and input events
+(`B:`) that no sim variable reaches. The sim panel runs gauge calculator code
+(RPN) for them through the MSFS bridge (`msfs/bridge/PROTOCOL.md`,
+"Calculator code"). Panels use `panels/simcalc`. With X-Plane, or MSFS
+without the bridge, the sim panel answers unsupported.
+
+| Command | Fields | Issued by | Notes |
+|---|---|---|---|
+| `SIM_CALC` | result kind (none, number, string), codes | MobiFlight mappings (`"calc"`, `"calc_inc"`, `"calc_dec"`); any panel through `simcalc.Exec` / `Eval` | Codes run in order in one sim frame, so a fast knob is one command. With a result kind it takes one code and the result carries its value. |
+| `SIM_CALC_WATCH` | the sender's whole set of watches: id, kind, epsilon, code | panels through `simcalc.Client` | A lease: the panel sends its set every 3 s and the sim panel drops a panel's watches 10 s after its last one. A new gateway so rebuilds every watch within 3 s and holds nothing that can't be rebuilt. Panels watching the same code share one bridge watch. |
+
 **To the gateway (avionics functions).** These have meaning beyond one sim
 variable, so they are typed:
 
@@ -560,6 +573,7 @@ commands to give them an ack:
 | `EFB_ROUTE_OFFER` | route, source (broadcast or query) | the nav source navigator | "Send Route To Avionics" pressed in the MSFS EFB. |
 | `EFB_ROUTE_REQUEST` | EFB request id | the nav source navigator | "Sync Route From Avionics" pressed. |
 | `MESSAGE` | text, severity | a panel or all | For example "Flight plan sent to EFB". |
+| `SIM_CALC_VALUES` | watch id, number, string; repeated | the panel that set the watches | Changed values, and the current value of each new watch. At most one in flight per panel; changes in the meantime merge into the next, so the latest value always arrives. The panel lists it in its descriptor's accepts (`simcalc.Describe`). |
 
 **Panel to panel.**
 

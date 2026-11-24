@@ -8,9 +8,12 @@
  *   client GET_ROUTE               -> fsPlannedRouteGetEfbRoute -> ROUTE (source 2)
  *   EFB "Sync Route From Avionics" -> ROUTE_REQUEST             -> client
  *   client ROUTE_RESPONSE          -> fsPlannedRouteRespondToRequest
+ *   client CALC_EXEC               -> execute_calculator_code -> CALC_RESULT
+ *   client WATCH_SET               -> evaluated every 50 ms   -> WATCH_VALUES
  *
  * Compiled as C++ for WASM (build.ps1); the code is also valid C.
  */
+#include <MSFS/Legacy/gauges.h>
 #include <MSFS/MSFS.h>
 #include <MSFS/MSFS_PlannedRoute.h>
 #include <SimConnect.h>
@@ -20,10 +23,11 @@
 #include <string.h>
 #include <time.h>
 
+#include "fshub_calc.h"
 #include "fshub_proto.h"
 #include "fshub_route.h"
 
-#define BRIDGE_SOFTWARE "fshub-bridge 0.1.0"
+#define BRIDGE_SOFTWARE "fshub-bridge 0.2.0"
 
 /* client data ids, definitions and requests: private to this SimConnect
  * connection */
@@ -44,8 +48,34 @@ static HANDLE g_sim = 0;
 static fshb_link g_link;
 static bool g_link_ready = false;
 static pending_request g_pending[MAX_PENDING];
+static fshb_calc g_calc;
 
 static void logf_(const char *msg) { fprintf(stderr, "[fshub-bridge] %s\n", msg); }
+
+/* runs gauge RPN in the context of the user aircraft (SDK, "Gauge API",
+ * execute_calculator_code); the string result is only valid until the next
+ * call, so it is copied */
+static bool gauge_eval(void *ctx, const char *code, double *num, char *str, size_t strsize) {
+	(void)ctx;
+	FLOAT64 f = 0;
+	SINT32 i = 0;
+	PCSTRINGZ s = NULL;
+	if (!execute_calculator_code(code, &f, &i, &s)) {
+		return false;
+	}
+	*num = f;
+	if (str && strsize) {
+		size_t n = s ? strlen(s) : 0;
+		if (n >= strsize) {
+			n = strsize - 1;
+		}
+		if (n) {
+			memcpy(str, s, n);
+		}
+		str[n] = 0;
+	}
+	return true;
+}
 
 /* ---- outgoing messages ---- */
 
@@ -67,6 +97,8 @@ static void send_hello(void) {
 	fshb_w_str(&w, FSHB_TAG_CAPABILITY, "route.efb.get");
 	fshb_w_str(&w, FSHB_TAG_CAPABILITY, "route.efb.broadcast");
 	fshb_w_str(&w, FSHB_TAG_CAPABILITY, "route.efb.request");
+	fshb_w_str(&w, FSHB_TAG_CAPABILITY, "calc.exec");
+	fshb_w_str(&w, FSHB_TAG_CAPABILITY, "calc.watch");
 	send_msg(&w);
 }
 
@@ -209,7 +241,28 @@ static void on_msg(void *ctx, const uint8_t *msg, size_t len) {
 	}
 	switch (type) {
 	case FSHB_MSG_HELLO:
-		send_hello(); /* client (re)connected */
+		/* client (re)connected: its watches belong to the old session, and it
+		 * sends them again when it gets our HELLO */
+		fshb_calc_watch_clear(&g_calc);
+		send_hello();
+		break;
+	case FSHB_MSG_CALC_EXEC: {
+		fshb_writer w;
+		fshb_w_init(&w);
+		if (fshb_calc_exec(&g_calc, &r, &w)) {
+			send_msg(&w);
+		} else {
+			fshb_w_free(&w);
+		}
+		break;
+	}
+	case FSHB_MSG_WATCH_SET:
+		if (!fshb_calc_watch_set(&g_calc, &r)) {
+			send_result(type, FSHB_STATUS_ERROR, "some watches were malformed or did not fit", false, 0);
+		}
+		break;
+	case FSHB_MSG_WATCH_CLEAR:
+		fshb_calc_watch_clear(&g_calc);
 		break;
 	case FSHB_MSG_GET_ROUTE:
 		handle_get_route();
@@ -293,6 +346,7 @@ extern "C" {
 
 MSFS_CALLBACK void module_init(void) {
 	memset(g_pending, 0, sizeof(g_pending));
+	fshb_calc_init(&g_calc, gauge_eval, NULL);
 	fshb_link_init(&g_link, new_session(), link_send, on_msg, NULL);
 	if (!setup_simconnect()) {
 		return;
@@ -313,6 +367,18 @@ MSFS_CALLBACK void module_late_update(float dTime) {
 		return;
 	}
 	fshb_link_tick(&g_link, dTime);
+	fshb_calc_tick(&g_calc, dTime);
+	if (g_link.queued == 0) {
+		/* only when idle: changes collapse into the next message instead of
+		 * queueing behind each other (PROTOCOL.md, "Calculator code") */
+		fshb_writer w;
+		fshb_w_init(&w);
+		if (fshb_calc_values(&g_calc, &w)) {
+			send_msg(&w);
+		} else {
+			fshb_w_free(&w);
+		}
+	}
 	for (int i = 0; i < MAX_PENDING; i++) {
 		if (g_pending[i].used) {
 			g_pending[i].age += dTime;
@@ -332,6 +398,7 @@ MSFS_CALLBACK void module_deinit(void) {
 		g_sim = 0;
 	}
 	fshb_link_free(&g_link);
+	fshb_calc_free(&g_calc);
 }
 
 #ifdef __cplusplus

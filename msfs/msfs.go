@@ -79,8 +79,9 @@ type FS2020 struct {
 	gpsLegVarsID     uint32
 	gpsOverrideOn    atomic.Bool // gpsOverride, readable from other goroutines
 
-	fac facilities // airport facility requests (facilities.go)
-	efb efbBridge  // EFB route sync through the fshub bridge (efbroute.go)
+	fac  facilities // airport facility requests (facilities.go)
+	efb  efbBridge  // EFB route sync through the fshub bridge (efbroute.go)
+	calc calcState  // calculator code through the fshub bridge (calc.go)
 }
 
 type msfs2020Radio struct {
