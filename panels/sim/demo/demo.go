@@ -81,6 +81,7 @@ type Sim struct {
 	xpdrState string
 	comA      int // COM 1 active and standby, kHz
 	comS      int
+	ai        []*aiPlane // demo traffic (traffic.go)
 	last      time.Time
 
 	stop chan struct{}
@@ -94,6 +95,7 @@ func New(o Options) *Sim {
 	}
 	s := &Sim{magVarAt: o.MagVar, pos: o.Start, ias: o.IASKt, iasT: o.IASKt, alt: o.AltFt, altT: o.AltFt,
 		altHold: true, navGPS: true, xpdr: "1200", xpdrState: fs.TransponderStateStby, comA: 118100, comS: 121500, stop: make(chan struct{})}
+	s.ai = newAI(o.Start, o.AltFt)
 	s.updateMagVar(time.Now())
 	s.hdg = geo.Norm360(o.HeadingMag + s.magVar)
 	s.bug = geo.Norm360(o.HeadingMag)
@@ -192,6 +194,9 @@ func (s *Sim) Step(dt time.Duration) {
 
 	s.trk, s.gs = s.velocity()
 	s.pos = geo.Destination(s.pos, s.trk, s.gs*sec/3600)
+	for _, a := range s.ai {
+		a.step(sec)
+	}
 }
 
 // velocity returns the true track and ground speed from heading, true

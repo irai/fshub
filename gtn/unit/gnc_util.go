@@ -174,8 +174,8 @@ func (p *nearestFreqPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		}
 		c.VLine(nr.Max.X, rr.Min.Y+4, rr.Max.Y-4, keyRim)
 		mx := nr.Max.X + 62
-		drawValueUnit(c, mx+8, rr.Min.Y+3, fmtNM(row.disNM), "NM", white, gfx.Body, 1)
-		drawValueUnit(c, mx+14, rr.Min.Y+27, fmtDeg(row.brg-magVar(u, row.apt)), "°", white, gfx.Body, 1)
+		drawValueUnit(c, mx+8, rr.Min.Y+3, u.fmtDist(row.disNM), u.distU(), white, gfx.Body, 1)
+		drawValueUnit(c, mx+14, rr.Min.Y+27, u.fmtAngle(row.brg, magVar(u, row.apt)), u.angleU(), white, gfx.Body, 1)
 		if u.state.Valid {
 			drawBearingArrow(c, mx-30, rr.Min.Y+38, row.brg-u.state.TrackTrue, cyan)
 		}
@@ -372,8 +372,8 @@ func (p *vcalcPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			v.vsFpm = clamp(atoi(d), 100, 9999)
 		}))
 	})
-	u.valueKey(c, vcOff, "Offset", fmtNM(v.offsetNM), "NM", true, func() {
-		u.push(newNumPage("Offset", "NM", "", 3, fmt.Sprintf("%.0f", v.offsetNM), func(d string, _ bool) { v.offsetNM = float64(atoi(d)) }))
+	u.valueKey(c, vcOff, "Offset", u.fmtDist(v.offsetNM), u.distU(), true, func() {
+		u.push(newNumPage("Offset", u.distU(), "", 3, fmt.Sprintf("%.0f", v.offsetNM*u.distK()), func(d string, _ bool) { v.offsetNM = float64(atoi(d)) / u.distK() }))
 	})
 	ba := "Before"
 	if v.after {

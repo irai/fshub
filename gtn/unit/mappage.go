@@ -191,7 +191,7 @@ func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		y := acft.Y - int(float64(ringR-10)*math.Cos(a))
 		c.TextC(x, y-gfx.LineH(gfx.Label)/2, m.s, white, gfx.Label)
 	}
-	num, unit := fmtRange(mapRanges[u.mapRange])
+	num, unit := u.mapRangeLabel(mapRanges[u.mapRange])
 	lx, ly := acft.X+int(float64(ringR)*0.71), acft.Y+int(float64(ringR)*0.71)
 	if u.model == GNC355 {
 		// GNC trainer: the range label sits on the ring up and to the left
@@ -233,7 +233,7 @@ func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	if p.panned {
 		d := geo.Distance(u.state.Pos, p.pan)
 		brg := geo.Norm360(geo.Bearing(u.state.Pos, p.pan) - u.state.MagVar)
-		txt := fmt.Sprintf("%s°  %s NM", fmtDeg(brg), fmtNM(d))
+		txt := fmt.Sprintf("%s%s  %s %s", u.fmtAngle(brg+u.state.MagVar, u.state.MagVar), u.angleU(), u.fmtDist(d), u.distU())
 		if p.sel != nil {
 			txt = p.sel.Ident + "  " + txt
 		}

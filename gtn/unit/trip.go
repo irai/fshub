@@ -215,12 +215,12 @@ func (p *tripPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 
 	gs := "___"
 	if v := u.tripGS(); v > 0 {
-		gs = fmt.Sprintf("%.0f", v)
+		gs = u.fmtSpd(v)
 	}
 	gsKey := func(kr image.Rectangle) {
-		u.valueKey(c, kr, "Ground Speed", gs, "KT", !t.sensor, func() {
-			u.push(newNumPage("Ground Speed", "KT", "", 4, fmt.Sprintf("%.0f", t.gsKt), func(d string, _ bool) {
-				t.gsKt = float64(atoi(d))
+		u.valueKey(c, kr, "Ground Speed", gs, u.spdU(), !t.sensor, func() {
+			u.push(newNumPage("Ground Speed", u.spdU(), "", 4, fmt.Sprintf("%.0f", t.gsKt*u.distK()), func(d string, _ bool) {
+				t.gsKt = float64(atoi(d)) / u.distK()
 			}))
 		})
 	}
@@ -258,8 +258,8 @@ func (p *tripPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			}))
 		})
 	}
-	fuelKey(tpRight1, "Fuel on Board", "GL", &t.fob)
-	fuelKey(tpRow3[0], "Fuel Flow", "GPH", &t.ff)
+	fuelKey(tpRight1, "Fuel on Board", u.fuelU(), &t.fob)
+	fuelKey(tpRow3[0], "Fuel Flow", u.fuelFlowU(), &t.ff)
 	gsKey(tpRow3[1])
 }
 
@@ -312,14 +312,14 @@ func (p *tripPage) drawStats(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	if !p.fuel {
 		dtk := "___"
 		if single {
-			dtk = fmtDeg(geo.Bearing(pts[0], pts[1]) - u.state.MagVar)
+			dtk = u.fmtAngle(geo.Bearing(pts[0], pts[1]), u.state.MagVar)
 		}
 		esa := "_____"
 		if h, ok := u.terrain.MaxAlong(pts, 10); ok {
 			esa = fmt.Sprintf("%.0f", terrain.SafeAltitude(h))
 		}
-		stat(cx-95, r.Min.Y+70, "DIS", fmtNM(dis), "NM")
-		stat(cx, r.Min.Y+70, "DTK", dtk, "°")
+		stat(cx-95, r.Min.Y+70, "DIS", u.fmtDist(dis), u.distU())
+		stat(cx, r.Min.Y+70, "DTK", dtk, u.angleU())
 		stat(cx+95, r.Min.Y+70, "ESA", esa, "FT")
 		eteS, eta, zone := "__:__:__", "__:__", u.zone()
 		if gs > 0 {
@@ -371,11 +371,11 @@ func (p *tripPage) drawStats(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	if ok {
 		leftTime = time.Duration(left / t.ff * float64(time.Hour))
 	}
-	stat(cx-125, r.Min.Y+70, "Distance", fmtNM(dis), "NM")
-	stat(cx, r.Min.Y+70, "Fuel Required", f1(need), "GL")
-	stat(cx+125, r.Min.Y+70, "Fuel at Dest", f1(left), "GL")
+	stat(cx-125, r.Min.Y+70, "Distance", u.fmtDist(dis), u.distU())
+	stat(cx, r.Min.Y+70, "Fuel Required", f1(need), u.fuelU())
+	stat(cx+125, r.Min.Y+70, "Fuel at Dest", f1(left), u.fuelU())
 	stat(cx-125, r.Min.Y+122, "Time at Dest", hm(leftTime), "")
 	stat(cx, r.Min.Y+122, "Endurance", hm(endurance), "")
-	stat(cx+125, r.Min.Y+122, "Range", f1(rng), "NM")
+	stat(cx+125, r.Min.Y+122, "Range", u.fmtDist(rng), u.distU())
 	stat(cx, r.Min.Y+174, "Efficiency", f1(eff), "NM/GL")
 }

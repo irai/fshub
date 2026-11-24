@@ -113,14 +113,14 @@ func (u *Unit) updateAirspace() {
 			ac.Ground = airspace.Ground{Ft: h, OK: true}
 		}
 	}
-	u.airAlerts = u.airspace.Assess(ac, 200)
+	u.airAlerts = u.airspace.Assess(ac, u.airBufferFt())
 	seen := map[*airspace.Airspace]airspace.Status{}
 	for _, al := range u.airAlerts {
 		if al.Status == airspace.StatusNone {
 			continue
 		}
 		seen[al.A] = al.Status
-		if last, ok := u.airNotified[al.A]; !ok || al.Status < last {
+		if last, ok := u.airNotified[al.A]; (!ok || al.Status < last) && u.airAlertOn(al.A) {
 			u.msgs = append(u.msgs, al.Status.Message()+": "+al.A.Name)
 		}
 	}

@@ -102,6 +102,9 @@ type gncState struct {
 	lookup     bool // reverse frequency look-up (PG 2-26; on by default, trainer)
 	sideLink   bool // sidetone linked to the COM volume (PG 2-27)
 	sideOffset int  // sidetone offset, percent
+
+	airAlert  [gncAlertGroups]bool // Airspace Alerts per group (PG 2-57)
+	airBuffer int                  // Alt Buffer, feet
 }
 
 // initGNC switches a new unit to the GNC 355.
@@ -110,7 +113,11 @@ func (u *Unit) initGNC() {
 	u.home = &gncMenu{name: "Home", ic: iconHome, tiles: gncHomeTiles, home: true}
 	u.gnc = gncState{vol: 60, shortcuts: defaultShortcuts, fplCols: defaultFPLCols, lookup: true}
 	u.vcalc = defaultVCALC()
-	u.trfc.rng = 2 // 4 NM (trainer)
+	for i := range u.gnc.airAlert {
+		u.gnc.airAlert[i] = true // trainer: all on
+	}
+	u.gnc.airBuffer = 200 // trainer
+	u.trfc.rng = 2        // 4 NM (trainer)
 	u.fisb = map[string]bool{"NEXRAD": true, "METAR": true}
 }
 
@@ -421,6 +428,8 @@ var gncTitles = map[string]struct {
 	"Terrain":            {"", iconNone},
 	"Sys Setup":          {"Sys Setup", iconSystem},
 	"Shortcuts":          {"Shortcuts", iconMenu},
+	"Alerts":             {"Alerts", iconAirspace},
+	"Units":              {"Units", iconDALT},
 	"VCALC":              {"VCALC", iconVNAV},
 	"RAIM PRED":          {"RAIM PRED", iconRAIM},
 	"Logs":               {"Logs", iconLogs},
@@ -612,10 +621,13 @@ func (u *Unit) drawCOMWindow(c *gfx.Canvas) {
 			x += gfx.TextW(st.s, gfx.Label) + 4
 		}
 	}
+	// the look-up goes under the frequency, which moves up (trainer)
 	if l := u.comLookup(u.gnc.active); l != "" {
-		c.TextR(a.Max.X-5, a.Min.Y+2, truncate(l, gfx.Label, a.Max.X-5-x), white, gfx.Label)
+		c.TextC(a.Min.X+a.Dx()/2, a.Min.Y+7, fmtCOM(u.gnc.active), green, gfx.Value)
+		c.Text(a.Min.X+6, a.Max.Y-gfx.LineH(gfx.Label)+1, truncate(l, gfx.Label, a.Dx()-10), white, gfx.Label)
+	} else {
+		c.TextC(a.Min.X+a.Dx()/2, a.Min.Y+17, fmtCOM(u.gnc.active), green, gfx.Value)
 	}
-	c.TextC(a.Min.X+a.Dx()/2, a.Min.Y+17, fmtCOM(u.gnc.active), green, gfx.Value)
 	u.hit(a, u.swapCOM)
 	// the transfer arrows between the windows
 	mx, my := a.Min.X+a.Dx()/2, a.Max.Y+1
@@ -634,10 +646,11 @@ func (u *Unit) drawCOMWindow(c *gfx.Canvas) {
 	}
 	c.Text(s.Min.X+6, s.Min.Y+2, "STBY", lcol, gfx.Label)
 	if l := u.comLookup(u.gnc.stby); l != "" {
-		x := s.Min.X + 10 + gfx.TextW("STBY", gfx.Label)
-		c.TextR(s.Max.X-5, s.Min.Y+2, truncate(l, gfx.Label, s.Max.X-5-x), col, gfx.Label)
+		c.TextC(s.Min.X+s.Dx()/2, s.Min.Y+6, fmtCOM(u.gnc.stby), col, gfx.Value)
+		c.Text(s.Min.X+6, s.Max.Y-gfx.LineH(gfx.Label)+1, truncate(l, gfx.Label, s.Dx()-10), col, gfx.Label)
+	} else {
+		c.TextC(s.Min.X+s.Dx()/2, s.Min.Y+16, fmtCOM(u.gnc.stby), col, gfx.Value)
 	}
-	c.TextC(s.Min.X+s.Dx()/2, s.Min.Y+16, fmtCOM(u.gnc.stby), col, gfx.Value)
 	if _, ok := u.top().(*comPage); !ok {
 		u.hit(s, func() {
 			u.gnc.focus = focusPage
@@ -1102,8 +1115,8 @@ var (
 		{"GDL 88\nStatus", iconLogs, func(*Unit) page { return &gdlStatusPage{} }},
 		{"Setup", iconSystem, func(*Unit) page { return &gncSetupPage{} }},
 		{"Page\nShortcuts", iconMenu, func(*Unit) page { return &shortcutsPage{} }},
-		{"Airspace\nAlerts", iconAirspace, nil},
-		{"Units", iconDALT, nil},
+		{"Airspace\nAlerts", iconAirspace, func(*Unit) page { return &airAlertsPage{} }},
+		{"Units", iconDALT, func(*Unit) page { return &unitsPage{} }},
 		{"Backlight", iconClean, nil},
 		{"Connext\nSetup", iconFreq, nil},
 		// fshub addition: the simulator output settings (the GTN's External LRUs)

@@ -165,7 +165,7 @@ func (p *directPage) drawWaypoint(u *Unit, c *gfx.Canvas) {
 	// not in this version
 	crs := "___"
 	if p.wpt != nil && u.state.Valid {
-		crs = fmtDeg(geo.Bearing(u.state.Pos, p.wpt.Pos) - u.state.MagVar)
+		crs = u.fmtAngle(geo.Bearing(u.state.Pos, p.wpt.Pos), u.state.MagVar)
 	}
 	for i, sr := range g.side[:g.sides] {
 		drawKeyFace(c, sr, false)
@@ -191,8 +191,8 @@ func (p *directPage) drawWaypoint(u *Unit, c *gfx.Canvas) {
 	rel := math.NaN()
 	if w := p.wpt; w != nil && u.state.Valid {
 		b := geo.Bearing(u.state.Pos, w.Pos)
-		brg = fmtDeg(b - u.state.MagVar)
-		dis = fmtNM(geo.Distance(u.state.Pos, w.Pos))
+		brg = u.fmtAngle(b, u.state.MagVar)
+		dis = u.fmtDist(geo.Distance(u.state.Pos, w.Pos))
 		rel = b - u.state.TrackTrue
 	}
 	y := g.brgY
@@ -203,7 +203,7 @@ func (p *directPage) drawWaypoint(u *Unit, c *gfx.Canvas) {
 	drawValueUnit(c, g.valX, y, brg, "°", white, gfx.Ident, 2)
 	y += 34
 	c.Text(x, y+6, "DIS:", label, gfx.Body)
-	drawValueUnit(c, g.valX+10, y, dis, "NM", white, gfx.Ident, 2)
+	drawValueUnit(c, g.valX+10, y, dis, u.distU(), white, gfx.Ident, 2)
 }
 
 // drawList shows waypoints to pick from (FPL and NRST APT tabs).
@@ -228,7 +228,7 @@ func (p *directPage) drawList(u *Unit, c *gfx.Canvas, ws []*navdb.Waypoint, empt
 		c.Text(rr.Min.X+6, rr.Min.Y+4, w.Ident, col, gfx.Ident)
 		c.Text(rr.Min.X+6, rr.Min.Y+30, truncate(w.Name, gfx.Label, rr.Dx()-80), sub, gfx.Label)
 		if u.state.Valid {
-			c.TextR(rr.Max.X-6, rr.Min.Y+8, fmtNM(geo.Distance(u.state.Pos, w.Pos))+" NM", sub, gfx.Label)
+			c.TextR(rr.Max.X-6, rr.Min.Y+8, u.fmtDist(geo.Distance(u.state.Pos, w.Pos))+" "+u.distU(), sub, gfx.Label)
 		}
 		u.hit(rr, func() { p.wpt = w })
 	}

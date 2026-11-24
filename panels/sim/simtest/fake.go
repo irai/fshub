@@ -21,8 +21,12 @@ type FakeSim struct {
 	Sets []string
 	GPS  []fs.GPSOutput
 	Leg  fs.GPSLeg // active leg of the sim's own GPS plan (fs.GPSLegReporter)
-	stop chan struct{}
-	once sync.Once
+	// Targets are the other aircraft (fs.TrafficReporter); TrafficOK false
+	// means no list, as when the simulator has not answered
+	Targets   []fs.TrafficTarget
+	TrafficOK bool
+	stop      chan struct{}
+	once      sync.Once
 }
 
 // New returns a fake parked near Sydney.
@@ -53,6 +57,13 @@ func (f *FakeSim) GPSLeg() fs.GPSLeg {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.Leg
+}
+
+// Traffic implements fs.TrafficReporter.
+func (f *FakeSim) Traffic() ([]fs.TrafficTarget, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]fs.TrafficTarget(nil), f.Targets...), f.TrafficOK
 }
 
 func (f *FakeSim) GetNavigation() fs.Navigation {

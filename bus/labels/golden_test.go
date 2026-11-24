@@ -45,6 +45,9 @@ var golden = []struct {
 	{"sim_gps_leg", func() []byte {
 		return SimGPSLegRec{Valid: true, HasPrev: true, PrevLat: -33.926, PrevLon: 150.7625, NextLat: -33.7108, NextLon: 150.2996}.Append(nil)
 	}, func(b []byte) any { return DecodeSimGPSLeg(b) }},
+	{"traffic", func() []byte {
+		return TrafficRec{ID: "VH-ABC", Lat: -33.9, Lon: 151.1, AltFt: 3000, TrackTrue: 270, GSKt: 140, VSFpm: -500}.Append(nil)
+	}, func(b []byte) any { return DecodeTraffic(b) }},
 }
 
 const corpusVersion = "1.0"

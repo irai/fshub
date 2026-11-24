@@ -20,6 +20,8 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/fsconv"
 	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gtn/unit"
 	"github.com/irai/fshub/panels"
@@ -106,7 +108,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	d := bus.NewDescriptor(Type, bus.KindSoftware)
 	d.Impl = "fshub gnc355"
 	d.Roles = []string{navbus.RoleNavigator, navbus.RoleNavSource, navbus.RoleCrossfill}
-	d.Subscribes = []labels.Label{labels.GPSPosition, labels.AirData, labels.Attitude, labels.SimInfo, labels.ComNav, labels.NavReceiver, labels.CDISource, labels.SimGPSLeg}
+	d.Subscribes = []labels.Label{labels.GPSPosition, labels.AirData, labels.Attitude, labels.SimInfo, labels.ComNav, labels.NavReceiver, labels.CDISource, labels.SimGPSLeg, labels.Traffic}
 	d.Publishes = []bus.LabelRate{{Label: labels.NavSolution, MaxHz: 5}, {Label: labels.GPSSteering, MaxHz: 10}}
 	d.Owns = []bus.ObjectSchema{{Name: navbus.ObjFPL, Min: navbus.FPLSchema1, Max: navbus.FPLSchema2}}
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch, labels.CmdDrag, labels.CmdMessage, labels.CmdEFBRouteOffer, labels.CmdEFBRouteRequest}
@@ -220,6 +222,9 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 			}
 			u.Update(s)
 		}
+		if t, ok := port.Latest(labels.Traffic, 0); ok && time.Since(t.At) < navbus.MaxAge {
+			u.SetTraffic(traffic(fsconv.Traffic(t.Items())))
+		}
 		if c, ok := port.Latest(labels.ComNav, 0); ok {
 			r := labels.DecodeComNav(c.Rec)
 			a, s := parseKHz(r.Com1A), parseKHz(r.Com1S)
@@ -232,6 +237,16 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 		navbus.Publish(port, u.LinkInput(navbus.HeadingMag(port)))
 		u.SetLinkStatus(navbus.LinkStatus(port, port.Addr()))
 	}
+}
+
+// traffic converts the simulator's targets for the unit.
+func traffic(ts []fs.TrafficTarget) []unit.Traffic {
+	out := make([]unit.Traffic, 0, len(ts))
+	for _, t := range ts {
+		out = append(out, unit.Traffic{ID: t.ID, Pos: geo.LatLon{Lat: t.Lat, Lon: t.Lon}, AltFt: t.AltFt,
+			TrackTrue: t.TrackTrue, GSKt: t.GSKt, VSFpm: t.VSFpm, OnGround: t.OnGround})
+	}
+	return out
 }
 
 // parseKHz reads a simulator frequency string ("122.750") as kHz.

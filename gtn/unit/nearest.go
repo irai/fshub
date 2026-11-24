@@ -116,8 +116,8 @@ func (p *nearestList) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		u.hit(kr, func() { u.push(newWptInfo(u, w)) })
 
 		mx := kr.Max.X + 60
-		drawValueUnit(c, mx, rr.Min.Y+6, fmtNM(n.DistNM), "NM", white, gfx.Ident, 1)
-		brg := fmtDeg(n.BrgTrue - magVar(u, w))
+		drawValueUnit(c, mx, rr.Min.Y+6, u.fmtDist(n.DistNM), u.distU(), white, gfx.Ident, 1)
+		brg := u.fmtAngle(n.BrgTrue, magVar(u, w))
 		if n.DistNM < 0.05 {
 			brg = "360" // trainer: the airport you are at reads 360°
 		}

@@ -42,6 +42,7 @@ const (
 	LandingGear   Label = 0x0430
 	SimFlightPlan Label = 0x0440 // the simulator's own flight plan (legacy panels)
 	SimGPSLeg     Label = 0x0450 // active leg of the simulator's own GPS plan
+	Traffic       Label = 0x0460 // other aircraft near the user's (simulator AI and multiplayer)
 	Alerts        Label = 0x0500
 	SwitchState   Label = 0x0600 // hardware panel switch bitmap
 	EncoderState  Label = 0x0610 // hardware panel encoder counters
@@ -84,6 +85,7 @@ var Table = []LabelInfo{
 	{EncoderState, "ENCODER_STATE", 3, 50, 1},
 	{PanelLights, "PANEL_LIGHTS", 4, 20, 1},
 	{SimGPSLeg, "SIM_GPS_LEG", 5, 1, 1},
+	{Traffic, "TRAFFIC", 5, 2, 0.5},
 }
 
 // Info returns the send rules for l. Unknown labels (from newer hosts) get

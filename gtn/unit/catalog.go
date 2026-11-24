@@ -191,7 +191,7 @@ func (p *catalogPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			tc, sc = black, black
 		}
 		c.Text(kr.Min.X+8, kr.Min.Y+5, fmt.Sprintf("%02d  %s", i+1, fp.Name()), tc, gfx.Ident)
-		c.Text(kr.Min.X+40, kr.Min.Y+36, fmt.Sprintf("%d waypoints  %s NM", len(fp.Waypoints), fmtNM(planDistance(fp))), sc, gfx.Body)
+		c.Text(kr.Min.X+40, kr.Min.Y+36, fmt.Sprintf("%d waypoints  %s %s", len(fp.Waypoints), u.fmtDist(planDistance(fp)), u.distU()), sc, gfx.Body)
 		u.hit(kr, func() {
 			if p.sel == i {
 				p.sel = -1

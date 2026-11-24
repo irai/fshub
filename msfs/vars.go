@@ -554,6 +554,8 @@ func (fs *FS2020) setupVars() error {
 		fs.simConnect.AddToDataDefinition(fs.gpsLegVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
 	}
 
+	fs.setupTraffic()
+
 	// single var required to set state
 	fs.transponderStateVarID = fs.simConnect.NewDefineID()
 	fs.simConnect.AddToDataDefinition(fs.transponderStateVarID, radioTransponderStateVar.Name,

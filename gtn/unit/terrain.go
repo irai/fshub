@@ -206,7 +206,7 @@ func (p *terrainPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		} else {
 			c.Ring(acft.X, acft.Y, int(rr), 2, white)
 		}
-		num, unit := fmtRange(rng * f)
+		num, unit := u.mapRangeLabel(rng * f)
 		lx, ly := acft.X-int(rr*0.6), acft.Y-int(rr*0.8)-8
 		drawValueUnit(c, lx, ly, num, unit, white, gfx.Label, 1)
 	}

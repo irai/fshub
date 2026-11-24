@@ -59,24 +59,24 @@ func (u *Unit) fplValue(f fplField, fp *nav.FlightPlan, i int, dist map[int]floa
 	switch f {
 	case fplDTK:
 		if i == 0 {
-			return "___", "°"
+			return "___", u.angleU()
 		}
 		prev := fp.Waypoints[i-1]
-		return fmtDeg(geo.Bearing(prev.Pos, w.Pos) - magVar(u, prev)), "°"
+		return u.fmtAngle(geo.Bearing(prev.Pos, w.Pos), magVar(u, prev)), u.angleU()
 	case fplDIS:
 		// the active leg counts from the aircraft, later legs are leg lengths
 		if !ahead {
-			return "___", "NM"
+			return "___", u.distU()
 		}
 		if i == u.Nav.ActiveIndex() {
-			return fmtNM(d), "NM"
+			return u.fmtDist(d), u.distU()
 		}
-		return fmtNM(fp.LegDistance(i)), "NM"
+		return u.fmtDist(fp.LegDistance(i)), u.distU()
 	case fplCUM:
 		if !ahead {
-			return "___", "NM"
+			return "___", u.distU()
 		}
-		return fmtNM(d), "NM"
+		return u.fmtDist(d), u.distU()
 	case fplETE:
 		if !ahead || gs < 35 {
 			return "__:__", ""

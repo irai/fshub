@@ -36,6 +36,13 @@ func (u *Unit) SetTraffic(t []Traffic) {
 	u.trfc.targets, u.trfc.at = append([]Traffic(nil), t...), u.now()
 }
 
+// Traffic returns the targets last given by SetTraffic.
+func (u *Unit) Traffic() []Traffic {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return append([]Traffic(nil), u.trfc.targets...)
+}
+
 // traffic settings (PG 5-29)
 type trafficState struct {
 	targets []Traffic
@@ -381,7 +388,7 @@ func (p *weatherPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	u.drawMap(c, v, mapRanges[u.mapRange])
 	drawAircraft(c, v.centre, geo.Norm180(u.state.TrackTrue-rot))
 	c.Text(r.Min.X+8, r.Min.Y+4, orient, white, gfx.Label)
-	num, un := fmtRange(mapRanges[u.mapRange])
+	num, un := u.mapRangeLabel(mapRanges[u.mapRange])
 	drawValueUnit(c, r.Min.X+8, r.Min.Y+20, num, un, white, gfx.Label, 0)
 	// product status box (PG 5-9): no FIS-B source
 	sb := image.Rect(r.Max.X-112, r.Min.Y+3, r.Max.X-4, r.Min.Y+62)

@@ -4,6 +4,9 @@
 package fsconv
 
 import (
+	"math"
+	"sort"
+
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/fs"
 )
@@ -143,6 +146,39 @@ func SimFlightPlan(r labels.SimFlightPlanRec, items [][]byte) fs.FlightPlan {
 // ToSimGPSLeg converts the sim GPS active leg.
 func ToSimGPSLeg(l fs.GPSLeg) labels.SimGPSLegRec {
 	return labels.SimGPSLegRec{Valid: l.Valid, HasPrev: l.HasPrev, PrevLat: l.PrevLat, PrevLon: l.PrevLon, NextLat: l.NextLat, NextLon: l.NextLon}
+}
+
+// ToTraffic makes the TRAFFIC items: the targets nearest to the user's
+// position (lat, lon) first, at most labels.MaxTraffic of them.
+func ToTraffic(ts []fs.TrafficTarget, lat, lon float64) [][]byte {
+	ts = append([]fs.TrafficTarget(nil), ts...)
+	// an equirectangular distance is enough to order them
+	d2 := func(t fs.TrafficTarget) float64 {
+		dx := (t.Lon - lon) * math.Cos(lat*math.Pi/180)
+		dy := t.Lat - lat
+		return dx*dx + dy*dy
+	}
+	sort.SliceStable(ts, func(i, j int) bool { return d2(ts[i]) < d2(ts[j]) })
+	if len(ts) > labels.MaxTraffic {
+		ts = ts[:labels.MaxTraffic]
+	}
+	out := make([][]byte, 0, len(ts))
+	for _, t := range ts {
+		out = append(out, labels.TrafficRec{ID: t.ID, Lat: t.Lat, Lon: t.Lon, AltFt: f(t.AltFt), TrackTrue: f(t.TrackTrue),
+			GSKt: f(t.GSKt), VSFpm: f(t.VSFpm), OnGround: t.OnGround}.Append(nil))
+	}
+	return out
+}
+
+// Traffic rebuilds the targets from TRAFFIC items.
+func Traffic(items [][]byte) []fs.TrafficTarget {
+	out := make([]fs.TrafficTarget, 0, len(items))
+	for _, it := range items {
+		r := labels.DecodeTraffic(it)
+		out = append(out, fs.TrafficTarget{ID: r.ID, Lat: r.Lat, Lon: r.Lon, AltFt: float64(r.AltFt), TrackTrue: float64(r.TrackTrue),
+			GSKt: float64(r.GSKt), VSFpm: float64(r.VSFpm), OnGround: r.OnGround})
+	}
+	return out
 }
 
 func f(v float64) float32 { return float32(v) }

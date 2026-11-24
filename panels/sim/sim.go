@@ -179,7 +179,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	d.Impl = "fshub sim (" + p.Sim.Name() + ")"
 	d.Roles = []string{"sim"}
 	for _, l := range []labels.Label{labels.GPSPosition, labels.Attitude, labels.AirData, labels.SimInfo, labels.ComNav,
-		labels.Xpdr, labels.NavReceiver, labels.APState, labels.Engines, labels.LandingGear, labels.SimFlightPlan, labels.SimGPSLeg} {
+		labels.Xpdr, labels.NavReceiver, labels.APState, labels.Engines, labels.LandingGear, labels.SimFlightPlan, labels.SimGPSLeg, labels.Traffic} {
 		d.Publishes = append(d.Publishes, bus.LabelRate{Label: l, MaxHz: labels.Info(l).MaxHz})
 	}
 	d.Accepts = []labels.Cmd{labels.CmdSimSet, labels.CmdSimInc, labels.CmdSimSetString}
@@ -312,6 +312,13 @@ func (p *Panel) publishSlow(port bus.Port) {
 	port.Publish(labels.SimFlightPlan, bus.Normal, rec.Append(nil), legs...)
 	if r, ok := h.(fs.GPSLegReporter); ok {
 		port.Publish(labels.SimGPSLeg, bus.Normal, fsconv.ToSimGPSLeg(r.GPSLeg()).Append(nil))
+	}
+	// traffic: only while the handler has a current list, so the label goes
+	// stale (no traffic source) when it has none
+	if r, ok := h.(fs.TrafficReporter); ok {
+		if ts, ok := r.Traffic(); ok {
+			port.Publish(labels.Traffic, bus.Normal, []byte{}, fsconv.ToTraffic(ts, ci.Latitude, ci.Longitude)...)
+		}
 	}
 }
 

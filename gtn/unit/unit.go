@@ -134,6 +134,7 @@ type Unit struct {
 	trfc  trafficState    // GNC 355 Traffic page
 	fisb  map[string]bool // GNC 355 FIS-B products shown
 	vcalc vcalcSettings   // GNC 355 VCALC
+	units unitSettings    // display units (units.go)
 
 	DB  *navdb.DB
 	Nav *nav.Engine

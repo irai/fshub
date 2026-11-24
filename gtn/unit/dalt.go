@@ -60,26 +60,33 @@ func (p *daltPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		scale             float64 // digits / scale = value
 		show              string  // printf format
 		blank             string
+		to                func(float64) float64 // stored to shown units (nil: same)
+		from              func(float64) float64
 	}
+	spd := func(v float64) float64 { return v * u.distK() }
+	spdBack := func(v float64) float64 { return v / u.distK() }
 	fields := []field{
-		{"Indicated ALT", "FT", "", 5, true, &in.altFt, 1, "%.0f", "_____"},
-		{"BARO", "IN", "##.##", 0, false, &in.baroIn, 100, "%.2f", "__.__"},
-		{"CAS", "KT", "", 3, false, &in.casKt, 1, "%.0f", "___"},
-		{"TAT", "°C", "", 2, true, &in.tatC, 1, "%.0f", "___"},
-		{"TRK", "°", "", 3, false, &in.trk, 1, "%03.0f", "___"},
-		{"HDG", "°", "", 3, false, &in.hdg, 1, "%03.0f", "___"},
-		{"Ground Speed", "KT", "", 3, false, &in.gsKt, 1, "%.0f", "___"},
+		{"Indicated ALT", "FT", "", 5, true, &in.altFt, 1, "%.0f", "_____", nil, nil},
+		{"BARO", "IN", "##.##", 0, false, &in.baroIn, 100, "%.2f", "__.__", nil, nil},
+		{"CAS", u.spdU(), "", 3, false, &in.casKt, 1, "%.0f", "___", spd, spdBack},
+		{"TAT", u.tempU(), "", 3, true, &in.tatC, 1, "%.0f", "___", u.toTemp, u.fromTemp},
+		{"TRK", "°", "", 3, false, &in.trk, 1, "%03.0f", "___", nil, nil},
+		{"HDG", "°", "", 3, false, &in.hdg, 1, "%03.0f", "___", nil, nil},
+		{"Ground Speed", u.spdU(), "", 3, false, &in.gsKt, 1, "%.0f", "___", spd, spdBack},
 	}
 	for i, f := range fields {
 		val := f.blank
+		if f.to == nil {
+			f.to, f.from = func(v float64) float64 { return v }, func(v float64) float64 { return v }
+		}
 		if in.ok[i] {
-			val = fmt.Sprintf(f.show, *f.v)
+			val = fmt.Sprintf(f.show, f.to(*f.v))
 		}
 		i, f := i, f
 		u.valueKey(c, daltKeys[i], f.lbl, val, f.unit, true, func() {
 			cur := ""
 			if in.ok[i] {
-				cur = fmt.Sprintf("%.0f", math.Abs(*f.v*f.scale))
+				cur = fmt.Sprintf("%.0f", math.Abs(f.to(*f.v)*f.scale))
 			}
 			np := newNumPage(f.lbl, f.unit, f.format, f.max, cur, func(d string, neg bool) {
 				v := float64(atoi(d)) / f.scale
@@ -89,10 +96,10 @@ func (p *daltPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 				if (i == 4 || i == 5) && v >= 360 {
 					return
 				}
-				*f.v, in.ok[i] = v, true
+				*f.v, in.ok[i] = f.from(v), true
 			})
 			np.signed = f.signed
-			np.neg = in.ok[i] && *f.v < 0
+			np.neg = in.ok[i] && f.to(*f.v) < 0
 			u.push(np)
 		})
 	}
@@ -171,20 +178,20 @@ func (p *daltPage) drawResults(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		da = fmt.Sprintf("%.0f", res.densityAltFt)
 	}
 	if res.hasTAS {
-		tas = fmt.Sprintf("%.0f", res.tasKt)
+		tas = u.fmtSpd(res.tasKt)
 	}
 	hwLabel := "Head Wind"
 	if res.hasWx {
-		wind = fmt.Sprintf("%03.0f° / %.0f", res.windFrom, res.windKt)
-		hw = fmt.Sprintf("%.0f", math.Abs(res.headwindKt))
+		wind = fmt.Sprintf("%03.0f° / %s", res.windFrom, u.fmtSpd(res.windKt))
+		hw = u.fmtSpd(math.Abs(res.headwindKt))
 		if res.headwindKt < 0 {
 			hwLabel = "Tail Wind"
 		}
 	}
 	stat(cx-100, r.Min.Y+40, "Density ALT", da, "FT")
-	stat(cx+100, r.Min.Y+40, "TAS", tas, "KT")
-	stat(cx-100, r.Min.Y+120, "Wind", wind, "KT")
-	stat(cx+100, r.Min.Y+120, hwLabel, hw, "KT")
+	stat(cx+100, r.Min.Y+40, "TAS", tas, u.spdU())
+	stat(cx-100, r.Min.Y+120, "Wind", wind, u.spdU())
+	stat(cx+100, r.Min.Y+120, hwLabel, hw, u.spdU())
 	if !res.hasDALT {
 		c.TextC(cx, r.Max.Y-30, "Enter Indicated ALT, BARO and TAT", label, gfx.Body)
 	}

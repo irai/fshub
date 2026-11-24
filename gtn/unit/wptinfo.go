@@ -237,12 +237,12 @@ func (p *wptPage) drawHeader(u *Unit, c *gfx.Canvas) {
 	c.Text(x0, 50, "BRG:", label, gfx.Body)
 	dis, brg := "__._", "___"
 	if u.state.Valid {
-		dis = fmtNM(geo.Distance(u.state.Pos, w.Pos))
+		dis = u.fmtDist(geo.Distance(u.state.Pos, w.Pos))
 		b := geo.Bearing(u.state.Pos, w.Pos)
-		brg = fmtDeg(b - u.state.MagVar)
+		brg = u.fmtAngle(b, u.state.MagVar)
 		drawBearingArrow(c, x0+66, 58, b-u.state.TrackTrue, cyan)
 	}
-	drawValueUnit(c, x1, 12, dis, "NM", white, gfx.Ident, 2)
+	drawValueUnit(c, x1, 12, dis, u.distU(), white, gfx.Ident, 2)
 	drawValueUnit(c, x1, 46, brg, "°", white, gfx.Ident, 2)
 }
 
@@ -529,7 +529,7 @@ func (p *wptPage) drawPreview(u *Unit, c *gfx.Canvas, mr image.Rectangle) {
 	nx, ny := float64(mr.Min.X+20), float64(mr.Min.Y+12)
 	sub.FillPoly([][2]float64{{nx, ny}, {nx + 9, ny + 22}, {nx - 9, ny + 22}}, white)
 	sub.TextC(int(nx), int(ny)+9, "N", black, gfx.Label)
-	num, unit := fmtRange(mapRanges[p.rng])
+	num, unit := u.mapRangeLabel(mapRanges[p.rng])
 	drawValueUnit(sub, mr.Max.X-8, mr.Max.Y-22, num, unit, white, gfx.Label, 2)
 	sub.RoundRect(mr, 6, 2, colorRGBA(170, 200, 220))
 }
@@ -591,8 +591,8 @@ func (p *wptPage) drawNavaid(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		if ref == navdb.VOR {
 			brg = geo.Bearing(n.W.Pos, w.Pos)
 		}
-		drawValueUnit(c, cx-34, 204, fmtNM(n.DistNM), "NM", white, gfx.Body, 1)
-		drawValueUnit(c, cx+40, 204, fmtDeg(brg-magVar(u, n.W)), "°", white, gfx.Body, 1)
+		drawValueUnit(c, cx-34, 204, u.fmtDist(n.DistNM), u.distU(), white, gfx.Body, 1)
+		drawValueUnit(c, cx+40, 204, u.fmtAngle(brg, magVar(u, n.W)), u.angleU(), white, gfx.Body, 1)
 		break
 	}
 }

@@ -46,34 +46,34 @@ func (f field) value(u *Unit) (string, string) {
 	switch f {
 	case fDIS:
 		if !act {
-			return "__._", "NM"
+			return "__._", u.distU()
 		}
-		return fmtNM(sol.DISNM), "NM"
+		return u.fmtDist(sol.DISNM), u.distU()
 	case fDISD:
 		if !act {
-			return "__._", "NM"
+			return "__._", u.distU()
 		}
-		return fmtNM(sol.DestDISNM), "NM"
+		return u.fmtDist(sol.DestDISNM), u.distU()
 	case fBRG:
 		if !act {
 			return "___", "°"
 		}
-		return fmtDeg(sol.BRGMag), "°"
+		return u.fmtMagAngle(sol.BRGMag), u.angleU()
 	case fDTK:
 		if !act {
 			return "___", "°"
 		}
-		return fmtDeg(sol.DTKMag), "°"
+		return u.fmtMagAngle(sol.DTKMag), u.angleU()
 	case fTRK:
 		if !s.Valid {
 			return "___", "°"
 		}
-		return fmtDeg(geo.Norm360(s.TrackTrue - s.MagVar)), "°"
+		return u.fmtAngle(s.TrackTrue, s.MagVar), u.angleU()
 	case fGS:
 		if !s.Valid {
-			return "___", "KT"
+			return "___", u.spdU()
 		}
-		return fmt.Sprintf("%.0f", s.GSKt), "KT"
+		return u.fmtSpd(s.GSKt), u.spdU()
 	case fETE:
 		if !act {
 			return "__:__", ""
@@ -91,13 +91,13 @@ func (f field) value(u *Unit) (string, string) {
 		return u.clock(sol.ETA)
 	case fXTK:
 		if !act {
-			return "__._", "NM"
+			return "__._", u.distU()
 		}
 		side := "R"
 		if sol.XTKNM < 0 {
 			side = "L"
 		}
-		return fmtNM(math.Abs(sol.XTKNM)) + side, "NM"
+		return u.fmtDist(math.Abs(sol.XTKNM)) + side, u.distU()
 	case fTKE:
 		if !act || s.GSKt < 1 {
 			return "___", "°"

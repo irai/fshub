@@ -514,6 +514,45 @@ func DecodeSimGPSLeg(b []byte) (v SimGPSLegRec) {
 	return v
 }
 
+// TrafficRec is one TRAFFIC item: an aircraft near the user's. The frame
+// has no record of its own, only these items, nearest first and at most
+// MaxTraffic of them (a frame must fit one datagram). An empty list means
+// no traffic in range; a stale label means no traffic source.
+type TrafficRec struct {
+	ID        string  // ATC ID: registration or call sign
+	Lat, Lon  float64 // degrees
+	AltFt     float32 // MSL
+	TrackTrue float32 // degrees
+	GSKt      float32
+	VSFpm     float32
+	OnGround  bool
+}
+
+// MaxTraffic bounds the TRAFFIC items in a frame.
+const MaxTraffic = 20
+
+func (v TrafficRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.Str(v.ID)
+	w.F64(v.Lat)
+	w.F64(v.Lon)
+	w.F32(v.AltFt)
+	w.F32(v.TrackTrue)
+	w.F32(v.GSKt)
+	w.F32(v.VSFpm)
+	w.Bool(v.OnGround)
+	return w.B
+}
+
+func DecodeTraffic(b []byte) (v TrafficRec) {
+	r := codec.NewReader(b)
+	v.ID = r.Str()
+	v.Lat, v.Lon = r.F64(), r.F64()
+	v.AltFt, v.TrackTrue, v.GSKt, v.VSFpm = r.F32(), r.F32(), r.F32(), r.F32()
+	v.OnGround = r.Bool()
+	return v
+}
+
 // AlertRec is one ALERTS item.
 type AlertRec struct {
 	Severity uint8 // 0 advisory, 1 caution, 2 warning

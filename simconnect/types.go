@@ -295,13 +295,16 @@ var protos = map[string]Protocol{
 }
 
 const (
-	E_FAIL              uint32  = 0x80004005      // E_FAIL
-	UNUSED              uint32  = 0xffffffff      // SIMCONNECT_UNUSED
-	SIMOBJECT_TYPE_USER         = 0               // used in RequestDataOnSimObjectType
-	OBJECT_ID_USER              = 0               // used in RequestDataOnSimObject
-	CAMERA_IGNORE_FIELD float32 = math.MaxFloat32 // SIMCONNECT_CAMERA_IGNORE_FIELD: Used to tell the Camera API to NOT modify the value in this part of the argument.
-	CLIENTDATA_MAX_SIZE uint32  = 8192            // SIMCONNECT_CLIENTDATA_MAX_SIZE: maximum value for SimConnect_CreateClientData dwSize parameter
-	WM_USER_SIMCONNECT  uint32  = 0x0402          // WM_USER_SIMCONNECT
+	E_FAIL                    uint32  = 0x80004005      // E_FAIL
+	UNUSED                    uint32  = 0xffffffff      // SIMCONNECT_UNUSED
+	SIMOBJECT_TYPE_USER               = 0               // used in RequestDataOnSimObjectType
+	SIMOBJECT_TYPE_ALL                = 1               // SIMCONNECT_SIMOBJECT_TYPE_ALL
+	SIMOBJECT_TYPE_AIRCRAFT           = 2               // SIMCONNECT_SIMOBJECT_TYPE_AIRCRAFT
+	SIMOBJECT_TYPE_HELICOPTER         = 3               // SIMCONNECT_SIMOBJECT_TYPE_HELICOPTER
+	OBJECT_ID_USER                    = 0               // used in RequestDataOnSimObject
+	CAMERA_IGNORE_FIELD       float32 = math.MaxFloat32 // SIMCONNECT_CAMERA_IGNORE_FIELD: Used to tell the Camera API to NOT modify the value in this part of the argument.
+	CLIENTDATA_MAX_SIZE       uint32  = 8192            // SIMCONNECT_CLIENTDATA_MAX_SIZE: maximum value for SimConnect_CreateClientData dwSize parameter
+	WM_USER_SIMCONNECT        uint32  = 0x0402          // WM_USER_SIMCONNECT
 )
 
 type SimConnectDataType int
