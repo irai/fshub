@@ -18,6 +18,17 @@ type SharedPlan struct {
 	Procs     []SharedProc     `json:"procs,omitempty"`     // schema 2
 	Active    string           `json:"active,omitempty"`    // ident of the active TO waypoint
 	Direct    *SharedWaypoint  `json:"direct,omitempty"`
+	// DirectFrom is where the direct-to course starts. Without it a partner
+	// starts the course at its own present position, and a second Direct-To
+	// to the same waypoint (which restarts the course) would not be sent at
+	// all, leaving the partners on different courses.
+	DirectFrom *SharedPos `json:"directFrom,omitempty"`
+}
+
+// SharedPos is a position in a SharedPlan.
+type SharedPos struct {
+	Lat float64 `json:"lat"`
+	Lon float64 `json:"lon"`
 }
 
 // SharedWaypoint is a waypoint found again by ident, kind and position.
@@ -44,9 +55,14 @@ func shareWpt(w *navdb.Waypoint) SharedWaypoint {
 // Share returns the engine's active plan and direct-to as a SharedPlan.
 func (e *Engine) Share() SharedPlan {
 	var sp SharedPlan
-	if e.direct != nil && !e.planNav {
+	if e.direct != nil {
+		// also a direct-to a plan waypoint: its course starts at the
+		// present position, not at the previous plan waypoint
 		d := shareWpt(e.direct)
 		sp.Direct = &d
+		if e.directOrigin != (geo.LatLon{}) {
+			sp.DirectFrom = &SharedPos{Lat: e.directOrigin.Lat, Lon: e.directOrigin.Lon}
+		}
 	}
 	fp := e.plan
 	if fp == nil {
@@ -73,11 +89,14 @@ func (e *Engine) Share() SharedPlan {
 // it outside the unit's lock: finding procedures may wait for the
 // simulator.
 type ResolvedPlan struct {
-	Plan    *FlightPlan
-	Procs   []ProcRef
-	Active  string
-	Direct  *navdb.Waypoint
-	Missing []string // procedures not found
+	Plan   *FlightPlan
+	Procs  []ProcRef
+	Active string
+	Direct *navdb.Waypoint
+	// DirectFrom is where the direct-to course starts; zero means the
+	// present position.
+	DirectFrom geo.LatLon
+	Missing    []string // procedures not found
 }
 
 // ResolveWaypoint finds a shared waypoint in db (same ident and kind within
@@ -119,6 +138,19 @@ func Resolve(sp SharedPlan, db *navdb.DB, procs *navdb.ProcDB) ResolvedPlan {
 	r.Active = sp.Active
 	if sp.Direct != nil {
 		r.Direct = ResolveWaypoint(db, *sp.Direct)
+		if r.Plan != nil {
+			// the plan's own waypoint, so DirectTo continues the plan after it
+			// (a user waypoint resolves to a new value each time)
+			for _, w := range r.Plan.Waypoints {
+				if w.Ident == r.Direct.Ident && geo.Distance(w.Pos, r.Direct.Pos) < 0.01 {
+					r.Direct = w
+					break
+				}
+			}
+		}
+		if sp.DirectFrom != nil {
+			r.DirectFrom = geo.LatLon{Lat: sp.DirectFrom.Lat, Lon: sp.DirectFrom.Lon}
+		}
 	}
 	return r
 }
@@ -149,6 +181,9 @@ func (e *Engine) Load(r ResolvedPlan) {
 	}
 	if r.Direct != nil {
 		e.DirectTo(r.Direct)
+		if r.DirectFrom != (geo.LatLon{}) {
+			e.directOrigin = r.DirectFrom
+		}
 	}
 }
 
@@ -158,6 +193,9 @@ func (a SharedPlan) Equal(b SharedPlan) bool {
 		return false
 	}
 	if (a.Direct == nil) != (b.Direct == nil) || a.Direct != nil && *a.Direct != *b.Direct {
+		return false
+	}
+	if (a.DirectFrom == nil) != (b.DirectFrom == nil) || a.DirectFrom != nil && *a.DirectFrom != *b.DirectFrom {
 		return false
 	}
 	for i := range a.Waypoints {
