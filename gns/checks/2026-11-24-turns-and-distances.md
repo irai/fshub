@@ -59,7 +59,10 @@ updated.
 
 After D178N and D163P the aircraft overshot, and the CDI showed the
 cross-track as a number with an arrow ("2.0 →") until it was within full
-scale.
+scale (TERM, 1.0 NM: "1.3 →" was still a number, about 1.0 NM showed the
+needle at the edge). The number and arrow sit on the side the needle would
+be pegged, replacing that side's two dots; the TO/FROM triangle stays in
+the centre.
 
 ## DME arc and approach mode
 
@@ -91,7 +94,8 @@ true). The demo data uses 12.8° E; that is data, not changed.
 
 | Behaviour | Source | Test |
 |---|---|---|
-| "now" 4 s before the arc, kept 2 s after; countdown to "now" | trainer (150, 317 kt) | `TestTurnTiming150`, `TestFlightLogYSBK` |
+| "now" leads the arc by 1 s + bank ÷ 5°/s (4 s for a 15° arc, 7.8 s for the 34° arc of the 158° turn), shows at least 6 s; countdown to "now" | trainer (150, 317 kt; 158° turn first "now" between 2.83 and 2.79 NM, gone at the arc start) | `TestTurnTiming150`, `TestFlightLogYSBK`, `TestBigTurnLead` |
+| Off-scale cross-track as a number with an arrow on the CDI | trainer | `TestCDIOffScaleNumber` |
 | Countdown window 11 s | trainer | `TestTurnTiming150` |
 | Turn lead at most 60 s of flight; arc tightened to fit; turns up to 175° | trainer (one 158° turn); guide "Steep turn ahead" for 175° | `TestBigTurnLead` |
 | "Next DTK ###° in N sec" for fixes without anticipation (fly-over, arc ends, fix before an arc, course legs) | trainer; guide examples in section 5 | `TestDMEArc` |
@@ -101,9 +105,11 @@ true). The demo data uses 12.8° E; that is data, not changed.
 
 ## Differs or not checked
 
-- The 60 s lead cap comes from one turn. "now" led that turn by 7 s; ours
-  leads by 4 s.
-- The digital cross-track display on the CDI ("2.0 →") is not drawn by ours.
+- The 60 s lead cap and the bank-based "now" lead fit three turns, only one
+  of them with a bank above 15°; a 100–130° turn would test both.
+- Our off-scale number uses the normal font; the trainer's is a little
+  larger. Numbers of 100 NM or more are not seen on the trainer (ours drops
+  the decimal).
 - Missed approach on a non-GPS approach: no data in this database; ours
   keeps no MAPR mode for them.
 - CDI full-scale values in approach mode can't be read from the trainer

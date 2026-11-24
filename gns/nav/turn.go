@@ -14,23 +14,24 @@ import (
 //
 //   - leg transitions are smoothed with an arc flown at a nominal 15° bank,
 //     increased up to 30° when the legs are too short for it;
-//   - "Left/Right to ###° in xx sec" counts down 10 s to the "now" cue;
-//   - "Left/Right to ###° now" appears about 4 s before the arc starts (time
-//     to roll in) and stays until about 2 s after; the desired track
-//     switches to the next leg where the arc starts;
+//   - "Left/Right to ###° in xx sec" counts down about 11 s to the "now" cue;
+//   - "Left/Right to ###° now" appears before the arc starts, early enough
+//     to roll into the arc's bank (see nowLead), and shows for at least 6 s;
+//     the desired track switches to the next leg where the arc starts;
 //   - the active waypoint sequences at the midpoint of the turn (the bisector),
 //     where the TO/FROM flag flips momentarily.
 //
 // Trainer at 150 and 317 kt (gns/checks/2026-11-24-turns-and-distances.md):
-// DTK switched and the active waypoint sequenced exactly where a 15° bank arc
-// puts them, while "now" led the arc by 4 s at both speeds.
+// DTK switched and the active waypoint sequenced exactly where the arc puts
+// them; "now" led a 15° arc by 4 s at both speeds and the 34° arc of a 158°
+// turn by 7-8 s.
 const (
 	nominalBankDeg = 15.0
 	maxBankDeg     = 30.0
 	alertSecs      = 11.0  // countdown length: the trainer's first value was "in 11 sec" or "in 10 sec"
 	maxLeadSecs    = 60.0  // longest turn anticipation, in flight time (trainer, 158° turn at 150 kt)
-	nowLeadSecs    = 4.0   // "now" shows this long before the arc starts
-	nowAfterSecs   = 2.0   // and this long after it starts
+	nowShowSecs    = 6.0   // shortest time "now" shows
+	rollRateDegS   = 5.0   // roll-in rate behind the "now" lead
 	maxTurnDeg     = 175.0 // the guide's "Steep turn ahead" limit
 	gravity        = 9.80665
 )
@@ -49,11 +50,23 @@ type turnGeom struct {
 	outTrue   float64 // outbound course
 	change    float64 // signed course change, negative = left
 	r, lead   float64 // radius and anticipation distance
+	bank      float64 // bank angle that flies the arc at the turn's speed, degrees
 	cx, cy    float64 // arc centre
 	uin, uout [2]float64
 }
 
 func (t *turnGeom) left() bool { return t.change < 0 }
+
+// nowLead is how many seconds before the arc starts the "now" cue appears:
+// one second plus the time to roll into the arc's bank at 5°/s. This gives
+// the trainer's 4 s for a 15° arc (75° and 83° turns at 150 kt, 75° at
+// 317 kt) and 7.8 s for the 34° arc of its 158° turn (observed 7-8 s).
+func (t *turnGeom) nowLead() float64 { return 1 + t.bank/rollRateDegS }
+
+// nowAfter is how long "now" stays once the arc has started, so that it
+// shows for at least nowShowSecs in all (2 s after a 15° arc's start; none
+// after the 158° turn's, as on the trainer).
+func (t *turnGeom) nowAfter() float64 { return math.Max(0, nowShowSecs-t.nowLead()) }
 
 // local converts p to the flat frame centred on the waypoint.
 func (t *turnGeom) local(p geo.LatLon) (float64, float64) {
@@ -97,6 +110,8 @@ func newTurn(prev geo.LatLon, wp *navdb.Waypoint, outFrom geo.LatLon, next *navd
 		t.lead = maxLead
 		t.r = maxLead / half
 	}
+	v := gsKt * 1852 / 3600
+	t.bank = math.Atan(v*v/(gravity*t.r*1852)) * 180 / math.Pi
 
 	si, ci := math.Sincos(t.inTrue * math.Pi / 180)
 	so, co := math.Sincos(t.outTrue * math.Pi / 180)
@@ -183,7 +198,7 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 		if t := e.turnAt(e.activeIdx-1, e.legFrom(e.activeIdx-1), s.GSKt); t != nil &&
 			t.outboundDist(s.Pos) < t.lead && t.pastBisector(s.Pos) {
 			sol.XTKNM, sol.steerTrue = t.onArc(s.Pos)
-			if e.turnLeg == e.activeIdx-1 && !e.turnStart.IsZero() && s.Time.Sub(e.turnStart).Seconds() < nowAfterSecs {
+			if e.turnLeg == e.activeIdx-1 && !e.turnStart.IsZero() && s.Time.Sub(e.turnStart).Seconds() < t.nowAfter() {
 				sol.Alert = turnAdvisory(t.change, toMag(t.outTrue, s.MagVar), 0)
 			}
 		}
@@ -252,8 +267,8 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 	nextMag := toMag(t.outTrue, s.MagVar)
 	switch {
 	case remaining > t.lead:
-		// countdown to the "now" cue, which leads the arc by nowLeadSecs
-		if secs := (remaining-t.lead)/s.GSKt*3600 - nowLeadSecs; secs <= alertSecs {
+		// countdown to the "now" cue, which leads the arc by t.nowLead()
+		if secs := (remaining-t.lead)/s.GSKt*3600 - t.nowLead(); secs <= alertSecs {
 			sol.Alert = turnAdvisory(t.change, nextMag, math.Max(secs, 0))
 		}
 	default:
@@ -263,7 +278,7 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 		}
 		sol.XTKNM, sol.steerTrue = t.onArc(s.Pos)
 		sol.DTKMag = nextMag
-		if s.Time.Sub(e.turnStart).Seconds() < nowAfterSecs {
+		if s.Time.Sub(e.turnStart).Seconds() < t.nowAfter() {
 			sol.Alert = turnAdvisory(t.change, nextMag, 0)
 		}
 		if t.pastBisector(s.Pos) {

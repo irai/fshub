@@ -56,10 +56,19 @@ func TestBigTurnLead(t *testing.T) {
 	e := New()
 	e.ActivatePlan(&FlightPlan{Waypoints: []*navdb.Waypoint{in, fix, out}})
 	s := State{Valid: true, Pos: in.Pos, GSKt: 150, TrackTrue: 20, Time: time.Unix(0, 0).UTC()}
-	var dtk, seq float64
+	var dtk, seq, now float64
+	nowAfterDTK := false
 	for i := 0; i < 20000 && seq == 0; i++ {
 		sol := e.Update(s)
 		d := geo.Distance(s.Pos, fix.Pos)
+		if sol.Alert == "Right to 178° now" {
+			if now == 0 {
+				now = d
+			}
+			if dtk != 0 {
+				nowAfterDTK = true
+			}
+		}
 		if sol.ToIdent == "OUT" {
 			seq = d
 		} else if math.Round(sol.DTKMag) == 178 && dtk == 0 {
@@ -77,6 +86,13 @@ func TestBigTurnLead(t *testing.T) {
 	}
 	if math.Abs(seq-2.08) > 0.1 {
 		t.Errorf("sequenced %.2f NM from the fix, trainer 2.08", seq)
+	}
+	// "now" leads this 34° arc by 7-8 s: first shown between 2.83 and 2.79 NM
+	if now < 2.77 || now > 2.85 {
+		t.Errorf("\"now\" first at %.2f NM, trainer 2.79-2.83", now)
+	}
+	if nowAfterDTK {
+		t.Error("\"now\" still shown after the arc started; the trainer cleared it")
 	}
 }
 

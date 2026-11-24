@@ -332,35 +332,86 @@ func splitUnit(v string) (num, top, bottom string) {
 // drawCDI draws the graphic CDI as seen on the trainer: a cyan box with two
 // dots each side of centre, and a green TO/FROM triangle that moves with the
 // course deviation.
+//
+// Off scale (GPS cross-track beyond full scale) the trainer stops the needle
+// and shows the cross-track instead, on the side the needle would be pegged
+// with an arrow toward the course ("2.0 →" left of a DME arc it had to
+// join); the TO/FROM triangle stays in the centre (gns/checks/2026-11-24-turns-and-distances.md).
 func (u *Unit) drawCDI(c *gfx.Canvas, r image.Rectangle) {
 	c.Rect(r, gfx.Cyan)
 	cx := r.Min.X + r.Dx()/2
 	cy := r.Min.Y + r.Dy()/2
 	half := r.Dx()/2 - 6
+	active, defl, toFrom := u.cdiInputs()
+	off := 0 // side of an off-scale cross-track number: -1 left, +1 right
+	if active && u.Source != SourceVLOC && u.sol.CDIScaleNM > 0 && math.Abs(u.sol.XTKNM) > u.sol.CDIScaleNM {
+		off = 1 // right of course: steer left, so the number is on the left
+		if u.sol.XTKNM < 0 {
+			off = -1
+		}
+		off = -off
+	}
 	for _, i := range []int{-2, -1, 1, 2} {
+		if off != 0 && i*off > 0 {
+			continue // the number replaces these dots
+		}
 		x := cx + i*half/2
 		c.Fill(image.Rect(x-1, cy-1, x+2, cy+2), gfx.Cyan)
 	}
-	active, defl, toFrom := u.cdiInputs()
 	if u.Source == SourceVLOC {
 		c.Text(r.Min.X+3, r.Min.Y+1, "VLOC", gfx.Green, gfx.Tiny)
 	}
 	if !active {
 		return
 	}
+	if off != 0 {
+		drawXTKNumber(c, r, cy, math.Abs(u.sol.XTKNM), off)
+		drawToFrom(c, cx, cy, toFrom)
+		return
+	}
 	nx := cx + int(math.Round(defl*float64(half)))
-	col := gfx.Green
-	if toFrom == "FROM" {
-		// pointing down
-		for dy := 0; dy <= 6; dy++ {
-			c.HLine(nx-6+dy, nx+6-dy, cy-4+dy, col)
-		}
-	} else {
-		for dy := 0; dy <= 6; dy++ {
-			c.HLine(nx-dy, nx+dy, cy-4+dy, col)
+	drawToFrom(c, nx, cy, toFrom)
+	c.Fill(image.Rect(nx-1, cy+3, nx+2, r.Max.Y-2), gfx.Green)
+}
+
+// drawToFrom draws the green TO (up) or FROM (down) triangle at x.
+func drawToFrom(c *gfx.Canvas, x, cy int, toFrom string) {
+	for dy := 0; dy <= 6; dy++ {
+		if toFrom == "FROM" {
+			c.HLine(x-6+dy, x+6-dy, cy-4+dy, gfx.Green)
+		} else {
+			c.HLine(x-dy, x+dy, cy-4+dy, gfx.Green)
 		}
 	}
-	c.Fill(image.Rect(nx-1, cy+3, nx+2, r.Max.Y-2), col)
+}
+
+// drawXTKNumber draws an off-scale cross-track ("2.0") with an arrow toward
+// the course, against the side of the CDI box given by side (+1 right).
+func drawXTKNumber(c *gfx.Canvas, r image.Rectangle, cy int, xtk float64, side int) {
+	s := fmt.Sprintf("%.1f", xtk)
+	if xtk >= 99.95 {
+		s = fmt.Sprintf("%.0f", xtk)
+	}
+	const shaft, head = 4, 5 // arrow: shaft then a head pointing outwards
+	aw := shaft + head
+	tw := gfx.TextW(s, gfx.Normal)
+	// right "2.0 ->", left "<- 2.0"
+	ax, tx := r.Max.X-4-aw, r.Max.X-4-aw-2-tw
+	if side < 0 {
+		ax, tx = r.Min.X+4, r.Min.X+4+aw+2
+	}
+	c.Text(tx, cy-gfx.CharH/2, s, gfx.Green, gfx.Normal)
+	for i := 0; i < aw; i++ {
+		d := i // distance from the inner end
+		if side < 0 {
+			d = aw - 1 - i
+		}
+		h := 1 // shaft half-height
+		if d >= shaft {
+			h = head - 1 - (d - shaft) // head narrows to the tip
+		}
+		c.VLine(ax+i, cy-h, cy+h, gfx.Green)
+	}
 }
 
 // ---- NAVCOM page ----
