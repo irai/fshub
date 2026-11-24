@@ -15,10 +15,9 @@ import (
 // create one at the present position or from a reference waypoint, radial
 // and distance, or delete one. They are stored with the flight plan catalog.
 
-const nameChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-
-// nameEdit enters a new waypoint name: small knob picks the character,
-// large knob moves between characters (no Spell'N'Find completion).
+// nameEdit enters a new waypoint name: small knob picks the character on the
+// identifier wheel (A-Z, 0-9, blank), large knob moves between characters
+// (no Spell'N'Find completion).
 type nameEdit struct {
 	text []byte
 	pos  int
@@ -28,15 +27,11 @@ func (e *nameEdit) turn(n int) {
 	for len(e.text) <= e.pos {
 		e.text = append(e.text, 'A'-1)
 	}
-	i := strings.IndexByte(nameChars, e.text[e.pos])
-	if i < 0 {
-		i = -1
-		if n < 0 {
-			i = len(nameChars)
-		}
+	c := byte('A' - 1) // blank
+	if i := wheelTurn(wheelIndex(e.text[e.pos]), n); i != wheelBlank {
+		c = identChars[i]
 	}
-	i = ((i+n)%len(nameChars) + len(nameChars)) % len(nameChars)
-	e.text[e.pos] = nameChars[i]
+	e.text[e.pos] = c
 }
 
 func (e *nameEdit) move(n int) { e.pos = clamp(e.pos+n, 0, 5) }

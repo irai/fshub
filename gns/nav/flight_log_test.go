@@ -23,6 +23,7 @@ func TestFlightLogYSBK(t *testing.T) {
 	lastTo, lastAlert, lastMode := "", "", Mode("")
 	var seqDist, alertDist, nowDist float64
 	nowSecs := 0
+	nowNextDTK := false
 	for i := 0; i < 600; i++ {
 		sol := e.Update(s)
 		if sol.Mode != ModeTERM {
@@ -32,11 +33,16 @@ func TestFlightLogYSBK(t *testing.T) {
 			alertDist = sol.DISNM
 		}
 		if sol.Alert == "Left to 158° now" {
+			// "now" leads the arc by 4 s: DTK is still the inbound leg when
+			// it appears and switches to the next leg while it shows (trainer)
 			if nowDist == 0 {
 				nowDist = sol.DISNM
-				if math.Round(sol.DTKMag) != 158 {
-					t.Errorf("DTK at turn start %.0f, want next leg 158", sol.DTKMag)
+				if math.Round(sol.DTKMag) == 158 {
+					t.Errorf("DTK at the \"now\" cue %.0f, want the inbound leg until the arc starts", sol.DTKMag)
 				}
+			}
+			if math.Round(sol.DTKMag) == 158 {
+				nowNextDTK = true
 			}
 			nowSecs++
 		}
@@ -94,6 +100,9 @@ func TestFlightLogYSBK(t *testing.T) {
 	within("sequencing", seqDist, 1.4, 0.2)
 	if nowSecs < 5 || nowSecs > 7 {
 		t.Errorf("\"now\" shown %d s, trainer ~6 s", nowSecs)
+	}
+	if !nowNextDTK {
+		t.Error("DTK never switched to the next leg while \"now\" showed")
 	}
 	if verbose {
 		t.Logf("sequenced YSCN->YWOL %.2f NM before YSCN", seqDist)

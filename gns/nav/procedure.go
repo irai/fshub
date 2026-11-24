@@ -765,8 +765,8 @@ func (e *Engine) procStep(s State, sol *Solution, l *PlanLeg, to *navdb.Waypoint
 		if gsOK {
 			if secs := rem / s.GSKt * 3600; secs <= alertSecs {
 				if nc, ok := e.nextCourse(e.activeIdx); ok {
-					_, endTan, _ := arcTrack(l, to.Pos, to.Pos)
-					sol.Alert = turnAdvisory(geo.Norm180(nc-endTan), toMag(nc, s.MagVar), secs)
+					// the arc end is not anticipated (trainer, D163P)
+					sol.Alert = nextDTKAdvisory(toMag(nc, s.MagVar), secs)
 				} else {
 					sol.Alert = "Arriving at waypoint"
 				}
@@ -834,6 +834,8 @@ const (
 // else LNAV.
 func (e *Engine) approachAnnun(p *navdb.Procedure) Mode {
 	switch {
+	case !p.GPS():
+		return ModeLNAV // monitoring only (trainer, YSSY ILS 34L)
 	case p.SBAS:
 		return ModeLPV
 	case p.LNAVVNAV:
@@ -867,7 +869,9 @@ func (e *Engine) approachScale(s State, sol *Solution, idx int) (Mode, float64, 
 	if e.plan != nil && e.planNav && idx >= 0 && idx < len(e.plan.Waypoints) {
 		l = e.plan.Leg(e.plan.Waypoints[idx])
 	}
-	if l == nil || l.Proc == nil || !l.Proc.GPS() {
+	// Non-GPS approaches (ILS, VOR) are monitored the same way: the trainer
+	// annunciated LNAV on the YSSY ILS 34L once the FAF was the TO waypoint.
+	if l == nil || l.Proc == nil || (!l.Proc.GPS() && l.Seg == SegMissed) {
 		e.aprMode = false
 		return "", 0, false
 	}

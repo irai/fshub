@@ -14,17 +14,24 @@ import (
 //
 //   - leg transitions are smoothed with an arc flown at a nominal 15° bank,
 //     increased up to 30° when the legs are too short for it;
-//   - "Left/Right to ###° in xx sec" appears 10 s before the turn point;
-//   - "Left/Right to ###° now" appears at the turn point, where the desired
-//     track switches to the next leg;
+//   - "Left/Right to ###° in xx sec" counts down 10 s to the "now" cue;
+//   - "Left/Right to ###° now" appears about 4 s before the arc starts (time
+//     to roll in) and stays until about 2 s after; the desired track
+//     switches to the next leg where the arc starts;
 //   - the active waypoint sequences at the midpoint of the turn (the bisector),
 //     where the TO/FROM flag flips momentarily.
+//
+// Trainer at 150 and 317 kt (gns/checks/2026-11-24-turns-and-distances.md):
+// DTK switched and the active waypoint sequenced exactly where a 15° bank arc
+// puts them, while "now" led the arc by 4 s at both speeds.
 const (
 	nominalBankDeg = 15.0
 	maxBankDeg     = 30.0
-	alertSecs      = 10.0
-	nowAlertSecs   = 6.0 // trainer showed "now" for about 6 s at 317 kt
-	maxTurnDeg     = 135.0
+	alertSecs      = 11.0  // countdown length: the trainer's first value was "in 11 sec" or "in 10 sec"
+	maxLeadSecs    = 60.0  // longest turn anticipation, in flight time (trainer, 158° turn at 150 kt)
+	nowLeadSecs    = 4.0   // "now" shows this long before the arc starts
+	nowAfterSecs   = 2.0   // and this long after it starts
+	maxTurnDeg     = 175.0 // the guide's "Steep turn ahead" limit
 	gravity        = 9.80665
 )
 
@@ -83,6 +90,13 @@ func newTurn(prev geo.LatLon, wp *navdb.Waypoint, outFrom geo.LatLon, next *navd
 		t.r = math.Max(avail/half, turnRadiusNM(gsKt, maxBankDeg))
 	}
 	t.lead = t.r * half
+	// Big course changes would start the turn minutes early; the trainer
+	// started a 158° turn at 150 kt one minute (2.5 NM) out, which a tighter
+	// arc then joins (hypothesis from one turn, see the check record).
+	if maxLead := gsKt * maxLeadSecs / 3600; t.lead > maxLead {
+		t.lead = maxLead
+		t.r = maxLead / half
+	}
 
 	si, ci := math.Sincos(t.inTrue * math.Pi / 180)
 	so, co := math.Sincos(t.outTrue * math.Pi / 180)
@@ -147,6 +161,17 @@ func turnAdvisory(change, nextMag float64, secs float64) string {
 	return fmt.Sprintf("%s to %03.0f° in %d sec", dir, nextMag, int(math.Ceil(secs)))
 }
 
+// nextDTKAdvisory is the cue for a waypoint flown without turn anticipation
+// (fly-over, the end of a DME arc, the fix before an arc): the trainer
+// counted "Next DTK 088° in 11 sec" down to the fix itself whatever the
+// course change (90° left at D178N, 98° at D163P, 1° at SOSIJ).
+func nextDTKAdvisory(nextMag, secs float64) string {
+	if secs <= 0 {
+		return fmt.Sprintf("Next DTK %03.0f°", nextMag)
+	}
+	return fmt.Sprintf("Next DTK %03.0f° in %d sec", nextMag, int(math.Ceil(secs)))
+}
+
 // applyTurn adds turn anticipation to a straight-leg solution and performs
 // waypoint sequencing. from/to are the active leg; legLen its length.
 func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Waypoint, legLen float64) {
@@ -158,7 +183,7 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 		if t := e.turnAt(e.activeIdx-1, e.legFrom(e.activeIdx-1), s.GSKt); t != nil &&
 			t.outboundDist(s.Pos) < t.lead && t.pastBisector(s.Pos) {
 			sol.XTKNM, sol.steerTrue = t.onArc(s.Pos)
-			if e.turnLeg == e.activeIdx-1 && !e.turnStart.IsZero() && s.Time.Sub(e.turnStart).Seconds() < nowAlertSecs {
+			if e.turnLeg == e.activeIdx-1 && !e.turnStart.IsZero() && s.Time.Sub(e.turnStart).Seconds() < nowAfterSecs {
 				sol.Alert = turnAdvisory(t.change, toMag(t.outTrue, s.MagVar), 0)
 			}
 		}
@@ -214,7 +239,7 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 			}
 		case (cur != nil || next != nil) && secs <= alertSecs:
 			if nc, ok := e.nextCourse(e.activeIdx); ok {
-				sol.Alert = turnAdvisory(geo.Norm180(nc-geo.Bearing(from, to.Pos)), toMag(nc, s.MagVar), secs)
+				sol.Alert = nextDTKAdvisory(toMag(nc, s.MagVar), secs)
 			}
 		}
 		// no turn (straight on, fly-over, or too slow): sequence on passing
@@ -227,8 +252,9 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 	nextMag := toMag(t.outTrue, s.MagVar)
 	switch {
 	case remaining > t.lead:
-		if secs := (remaining - t.lead) / s.GSKt * 3600; secs <= alertSecs {
-			sol.Alert = turnAdvisory(t.change, nextMag, secs)
+		// countdown to the "now" cue, which leads the arc by nowLeadSecs
+		if secs := (remaining-t.lead)/s.GSKt*3600 - nowLeadSecs; secs <= alertSecs {
+			sol.Alert = turnAdvisory(t.change, nextMag, math.Max(secs, 0))
 		}
 	default:
 		// In the turn: guidance follows the arc, DTK shows the next leg.
@@ -237,7 +263,7 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 		}
 		sol.XTKNM, sol.steerTrue = t.onArc(s.Pos)
 		sol.DTKMag = nextMag
-		if s.Time.Sub(e.turnStart).Seconds() < nowAlertSecs {
+		if s.Time.Sub(e.turnStart).Seconds() < nowAfterSecs {
 			sol.Alert = turnAdvisory(t.change, nextMag, 0)
 		}
 		if t.pastBisector(s.Pos) {

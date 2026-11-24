@@ -1,4 +1,7 @@
-// Package geo provides great-circle navigation maths on a spherical earth.
+// Package geo provides navigation maths. Distances are geodesic distances on
+// the WGS-84 ellipsoid, as the 530W trainer shows them; courses, cross-track
+// and along-track use great circles on a sphere scaled to agree with those
+// distances.
 //
 // Distances are in nautical miles and angles in degrees unless stated.
 package geo
@@ -35,9 +38,58 @@ func Norm180(d float64) float64 {
 	return d
 }
 
-// Distance returns the great-circle distance between a and b in NM (haversine).
+// WGS-84 ellipsoid.
+const (
+	wgs84A = 6378137.0 / 1852 // semi-major axis, NM
+	wgs84F = 1 / 298.257223563
+)
+
+// Distance returns the geodesic distance between a and b in NM on the WGS-84
+// ellipsoid (Lambert's formula, within ~0.02 NM of Vincenty at 9000 NM).
+//
+// The trainer measures on the ellipsoid: Sydney to Perth shows 1773 NM, the
+// ellipsoid gives 1773.2 and a sphere 1769.5; YWOL to YGLB shows 54.6 NM
+// (ellipsoid 54.62, sphere 54.52). See gns/checks/2026-11-24-turns-and-distances.md.
 func Distance(a, b LatLon) float64 {
-	return angularDistance(a, b) * EarthRadiusNM
+	β1 := math.Atan((1 - wgs84F) * math.Tan(rad(a.Lat)))
+	β2 := math.Atan((1 - wgs84F) * math.Tan(rad(b.Lat)))
+	dλ := rad(b.Lon - a.Lon)
+	h := math.Sin((β2-β1)/2)*math.Sin((β2-β1)/2) + math.Cos(β1)*math.Cos(β2)*math.Sin(dλ/2)*math.Sin(dλ/2)
+	σ := 2 * math.Asin(math.Sqrt(math.Min(1, h)))
+	if σ < 1e-12 {
+		return 0
+	}
+	p, q := (β1+β2)/2, (β2-β1)/2
+	sp, cp, sq, cq := math.Sin(p), math.Cos(p), math.Sin(q), math.Cos(q)
+	c2, s2 := math.Cos(σ/2), math.Sin(σ/2)
+	x := (σ - math.Sin(σ)) * sp * sp * cq * cq / (c2 * c2)
+	y := (σ + math.Sin(σ)) * cp * cp * sq * sq / (s2 * s2)
+	if c2 < 1e-9 { // antipodal
+		return σ * wgs84A
+	}
+	return wgs84A * (σ - wgs84F/2*(x+y))
+}
+
+// legRadius is the earth radius that makes the spherical geometry of the
+// a→b great circle agree with the ellipsoidal Distance(a, b), so that the
+// along-track distance at b equals the leg length.
+func legRadius(a, b LatLon) float64 {
+	if δ := angularDistance(a, b); δ > 1e-9 {
+		return Distance(a, b) / δ
+	}
+	return localRadius(a.Lat, 0)
+}
+
+// localRadius is the ellipsoid's radius of curvature at latitude lat in the
+// direction brg (Euler's formula), in NM.
+func localRadius(lat, brg float64) float64 {
+	e2 := wgs84F * (2 - wgs84F)
+	s := math.Sin(rad(lat))
+	w := 1 - e2*s*s
+	m := wgs84A * (1 - e2) / (w * math.Sqrt(w)) // meridian
+	n := wgs84A / math.Sqrt(w)                  // prime vertical
+	c, sn := math.Cos(rad(brg)), math.Sin(rad(brg))
+	return 1 / (c*c/m + sn*sn/n)
 }
 
 func angularDistance(a, b LatLon) float64 {
@@ -59,7 +111,20 @@ func Bearing(a, b LatLon) float64 {
 
 // Destination returns the point reached from p travelling distNM on the initial true bearing brg.
 func Destination(p LatLon, brg, distNM float64) LatLon {
-	δ := distNM / EarthRadiusNM
+	δ := distNM / localRadius(p.Lat, brg)
+	q := sphereDest(p, brg, δ)
+	// refine so that Distance(p, q) is distNM on the ellipsoid
+	for i := 0; i < 2 && distNM > 0; i++ {
+		if d := Distance(p, q); d > 0 {
+			δ *= distNM / d
+			q = sphereDest(p, brg, δ)
+		}
+	}
+	return q
+}
+
+// sphereDest moves angular distance δ (radians) from p on initial bearing brg.
+func sphereDest(p LatLon, brg, δ float64) LatLon {
 	θ := rad(brg)
 	φ1, λ1 := rad(p.Lat), rad(p.Lon)
 	φ2 := math.Asin(math.Sin(φ1)*math.Cos(δ) + math.Cos(φ1)*math.Sin(δ)*math.Cos(θ))
@@ -73,21 +138,22 @@ func CrossTrack(a, b, p LatLon) float64 {
 	δ13 := angularDistance(a, p)
 	θ13 := rad(Bearing(a, p))
 	θ12 := rad(Bearing(a, b))
-	return math.Asin(math.Sin(δ13)*math.Sin(θ13-θ12)) * EarthRadiusNM
+	return math.Asin(math.Sin(δ13)*math.Sin(θ13-θ12)) * legRadius(a, b)
 }
 
 // AlongTrack returns the distance in NM from a, along the great circle a→b,
 // to the point abeam p. Negative when p is behind a.
 func AlongTrack(a, b, p LatLon) float64 {
 	δ13 := angularDistance(a, p)
-	δxt := CrossTrack(a, b, p) / EarthRadiusNM
+	θ13x, θ12x := rad(Bearing(a, p)), rad(Bearing(a, b))
+	δxt := math.Asin(math.Sin(δ13) * math.Sin(θ13x-θ12x))
 	c := math.Cos(δ13) / math.Cos(δxt)
 	if c > 1 {
 		c = 1
 	} else if c < -1 {
 		c = -1
 	}
-	d := math.Acos(c) * EarthRadiusNM
+	d := math.Acos(c) * legRadius(a, b)
 	θ13 := rad(Bearing(a, p))
 	θ12 := rad(Bearing(a, b))
 	if math.Cos(θ13-θ12) < 0 {

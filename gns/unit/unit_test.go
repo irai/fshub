@@ -28,52 +28,36 @@ func spell(u *Unit, ident string) {
 		if i > 0 {
 			u.Turn(RightOuter, 1)
 		}
-		// rotate from the current character to ch
-		cur := byte('A' - 1)
-		u.mu.Lock()
-		var ed *identEdit
-		switch p := u.current().(type) {
-		case *directPage:
-			ed = &p.ed
-		case *fplGroup:
-			ed = &p.active.ed
-			if p.idx == 1 && p.catalog.edit != nil {
-				ed = &p.catalog.edit.ed
-			}
-		case *aptInfoPage:
-			ed = &p.h.ed
-		}
-		if ed.editing && ed.pos < len(ed.text) {
-			cur = ed.text[ed.pos]
-		}
-		u.mu.Unlock()
-		target := indexChar(byte(ch))
-		from := indexChar(cur)
-		n := target - from
-		if from < 0 {
-			n = target + 1 // blank character starts at A
+		// click the small knob until the character under the cursor is ch
+		// (the first click on a blank field enters the region seed)
+		for clicks := 0; clicks <= len(identChars)+2; clicks++ {
 			u.mu.Lock()
-			if i == 0 && ed.text == "" && u.seedChar() != 0 {
-				// first click (either way) lands on the seed, then one letter per click
-				d := target - indexChar(u.seedChar())
-				n = d + sign(d)
-				if d == 0 {
-					n = 1
-				}
-			}
+			ed := currentIdentEdit(u)
+			done := ed != nil && ed.editing && ed.pos < len(ed.text) && rune(ed.text[ed.pos]) == ch
 			u.mu.Unlock()
+			if done {
+				break
+			}
+			u.Turn(RightInner, 1)
 		}
-		u.Turn(RightInner, n)
 	}
 }
 
-func indexChar(c byte) int {
-	for i := 0; i < len(identChars); i++ {
-		if identChars[i] == c {
-			return i
+// currentIdentEdit returns the identifier field being spelled on the
+// current page, or nil.
+func currentIdentEdit(u *Unit) *identEdit {
+	switch p := u.current().(type) {
+	case *directPage:
+		return &p.ed
+	case *fplGroup:
+		if p.idx == 1 && p.catalog.edit != nil {
+			return &p.catalog.edit.ed
 		}
+		return &p.active.ed
+	case *aptInfoPage:
+		return &p.h.ed
 	}
-	return -1
+	return nil
 }
 
 func TestPageNavigation(t *testing.T) {

@@ -50,7 +50,8 @@ trainer. Tests fly a hand-written CIFP excerpt for a fictional airport, KXMP
 - FPL page procedure headers: now drawn ("Approach RNAV 36" title rows).
 - Hold timer on the Default NAV page and holding/PT roll steering — ours only
   guides the inbound course.
-- Whether TERM/LNAV shows for overlay or ILS approaches (ours: no approach
-  mode for non-GPS route types, VLOC is primary).
+- ~~Whether TERM/LNAV shows for overlay or ILS approaches~~: the trainer
+  shows LNAV on an ILS from the FAF leg (2026-11-24-turns-and-distances.md);
+  ours now does too. The DME arc end is a "Next DTK" alert, not "Left to".
 - When "Load?" is used without activating, the trainer may treat sequencing
   into the approach differently; ours flies to the airport then the IAF.

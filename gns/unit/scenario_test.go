@@ -87,13 +87,14 @@ func TestTrainerObservations(t *testing.T) {
 		t.Errorf("bearing to own position = %s", b)
 	}
 
-	// One clockwise click on a blank Direct-To ident lands on "Y" at YSBK.
+	// One click on a blank Direct-To ident enters the ICAO region at YSBK
+	// ("YM"); the cursor stays on the first character (trainer).
 	u.Press(KeyDirect)
 	u.Turn(RightInner, 1)
 	u.mu.Lock()
-	text := u.overlay.(*directPage).ed.text
+	ed := u.overlay.(*directPage).ed
 	u.mu.Unlock()
-	if text == "" || text[0] != 'Y' {
-		t.Errorf("first click on blank ident = %q, want Y...", text)
+	if ed.text != "YM" || ed.pos != 0 {
+		t.Errorf("first click on blank ident = %q at %d, want YM at 0", ed.text, ed.pos)
 	}
 }

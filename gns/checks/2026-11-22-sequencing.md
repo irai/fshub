@@ -67,6 +67,8 @@ phase stays TERM.
 
 ## Still different / open
 
+- **Resolved 2026-11-24** (2026-11-24-turns-and-distances.md): the 150 kt
+  run shows "now" leads the 15° arc by 4 s; the arc itself was right.
 - **Turn start ~0.35 NM later than the trainer** at 317 kt (4.14 vs ~4.5 NM).
   Either the trainer's effective bank is ~14°, or it adds a few seconds of
   roll-in. A second run at another speed (e.g. 150 kt) would separate the two

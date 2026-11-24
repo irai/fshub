@@ -367,8 +367,14 @@ func TestDMEArc(t *testing.T) {
 			seen = append(seen, sol.ToIdent)
 			last = sol.ToIdent
 		}
-		if sol.Mode != ModeTERM {
-			t.Fatalf("mode %s", sol.Mode)
+		// TERM until the FAF is the TO waypoint, then LNAV although the
+		// approach is not GPS-approved (trainer, YSSY ILS 34L)
+		want := ModeTERM
+		if sol.ToIdent == "FAF18" && math.Abs(sol.TKE) < 45 || sol.ToIdent == "RW18" {
+			want = ModeLNAV
+		}
+		if sol.Mode != want && !(sol.ToIdent == "FAF18" && sol.Mode == ModeTERM) {
+			t.Fatalf("to %s: mode %s, want %s", sol.ToIdent, sol.Mode, want)
 		}
 		if sol.ToIdent == "DMARC" && e.activeLeg() != nil && e.activeLeg().Arc {
 			if b := geo.Bearing(xmp, m.s.Pos); b > 10 && b < 80 { // established on the arc
@@ -388,8 +394,9 @@ func TestDMEArc(t *testing.T) {
 	if maxArcErr > 0.15 {
 		t.Errorf("max deviation from the 10 DME arc %.2f NM", maxArcErr)
 	}
-	// End of the arc (tangent 270°) onto the 180° course: a left turn.
-	if !strings.HasPrefix(arcAlert, "Left to 177°") {
+	// End of the arc (tangent 270°) onto the 180° course: not anticipated,
+	// "Next DTK" counts down to the fix (trainer, D163P on YSSY ILS 34L).
+	if !strings.HasPrefix(arcAlert, "Next DTK 177°") {
 		t.Errorf("end of arc advisory %q", arcAlert)
 	}
 }

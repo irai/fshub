@@ -182,8 +182,11 @@ Implemented:
   line with the original in white, "PTK end in xx sec" the offset distance
   before the last leg it can be flown on, Cancel?).
 - Direct-To, OBS/SUSP (OBS course from the sim's HSI), CDI scaling ENR/TERM,
-  fly-by turn anticipation (15Â° bank), waypoint/turn/arrival alerts; Cancel
-  Direct-To resumes the plan on the closest leg.
+  fly-by turn anticipation (15Â° bank, at most one minute of lead, "now"
+  4 s before the arc), "Next DTK" alerts at fly-over fixes and arc ends,
+  arrival alerts; Cancel Direct-To resumes the plan on the closest leg.
+  Distances are on the WGS-84 ellipsoid, as the trainer shows them
+  (gns/checks/2026-11-24-turns-and-distances.md).
 - VNAV page (target altitude, offset, profile, VSR, messages) and VSR/FLOW fields.
 - COM/VLOC tuning and flip-flop (121.5 on hold), auto-tune from lists.
 - PROC: Select Approach/Arrival/Departure with procedure, transition

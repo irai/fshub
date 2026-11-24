@@ -97,7 +97,12 @@ func drawIdent(c *gfx.Canvas, x, y int, e *identEdit, selected bool) {
 	}
 	// proportional font: place each character after the measured prefix;
 	// the character under the cursor is boxed (trainer: outlined cell)
-	s := padTo(e.text, 5)
+	s := padTo(e.text, identMaxLen)
+	if e.text == "" && e.pos == 0 {
+		// trainer: the blank slot of the wheel shows as "+" in the first
+		// position, so an emptied field still shows where the cursor is
+		s = "+" + s[1:]
+	}
 	for i := 0; i < len(s); i++ {
 		cx := x + gfx.TextW(s[:i], gfx.Normal) + i
 		if i == e.pos {

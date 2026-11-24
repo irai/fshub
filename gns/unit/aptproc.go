@@ -168,16 +168,24 @@ func (p *aptProcPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 
 // ---- Spell'N'Find by facility name or city (APT INFO page) ----
 
-const searchChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -"
+// searchMaxLen is the number of character positions of a facility name or
+// city field.
+const searchMaxLen = 20
 
 // textSearch spells a facility name or city: small knob picks the character,
 // large knob moves; the first database entry matching the letters so far is
 // selected (quick reference: "As you spell the facility name or city, the
 // Spell'N'Find feature will select the first entry in the database").
+//
+// Trainer (gns/checks/2026-11-24-data-entry.md): the wheel is the identifier
+// wheel (A-Z, 0-9, blank; the blank is the space between words), the first
+// click only opens the field with a blank under the cursor, and the large
+// knob moves over blank positions too.
 type textSearch struct {
 	text    []byte
 	pos     int
 	editing bool
+	turned  bool // the opening click has been taken
 	city    bool
 	any     bool // any waypoint kind (Direct-To page), else airports
 	match   *navdb.Waypoint
@@ -188,28 +196,35 @@ func (s *textSearch) begin(city bool) {
 }
 
 func (s *textSearch) turnChar(u *Unit, n int) {
+	if !s.turned && n != 0 {
+		// the first click opens the field: blank under the cursor
+		s.turned = true
+		n -= sign(n)
+	}
+	if n == 0 {
+		return
+	}
 	for len(s.text) <= s.pos {
-		s.text = append(s.text, 0)
+		s.text = append(s.text, ' ')
 	}
-	i := strings.IndexByte(searchChars, s.text[s.pos])
-	if i < 0 {
-		i = -1
-		if n < 0 {
-			i = len(searchChars)
-		}
+	i := wheelTurn(wheelIndex(s.text[s.pos]), n)
+	c := byte(' ')
+	if i != wheelBlank {
+		c = identChars[i]
 	}
-	i = ((i+n)%len(searchChars) + len(searchChars)) % len(searchChars)
-	s.text[s.pos] = searchChars[i]
+	s.text[s.pos] = c
 	s.text = s.text[:s.pos+1]
-	prefix := string(s.text)
+	prefix := strings.TrimRight(string(s.text), " ")
 	kinds := []navdb.Kind{navdb.Airport}
 	if s.any {
 		kinds = nil
 	}
 	var hits []*navdb.Waypoint
-	if s.city {
+	switch {
+	case strings.TrimSpace(prefix) == "":
+	case s.city:
 		hits = u.DB.FindByCity(prefix, 1, kinds...)
-	} else {
+	default:
 		hits = u.DB.FindByName(prefix, 1, kinds...)
 	}
 	s.match = nil
@@ -219,5 +234,5 @@ func (s *textSearch) turnChar(u *Unit, n int) {
 }
 
 func (s *textSearch) move(n int) {
-	s.pos = clamp(s.pos+n, 0, len(s.text))
+	s.pos = clamp(s.pos+n, 0, searchMaxLen-1)
 }

@@ -647,6 +647,10 @@ func (e *Engine) Update(s State) Solution {
 		sol.ToFrom = "TO"
 		if arcRem <= 0 {
 			sol.ToFrom = "FROM"
+		} else {
+			// distance along the path: onto the arc, then round it (trainer:
+			// 6.16 NM at D178N, 2 NM inside a 4.2 NM arc of 16 DME)
+			sol.DISNM = arcRem + math.Abs(sol.XTKNM)
 		}
 	case math.Abs(geo.Norm180(geo.Bearing(s.Pos, to.Pos)-dtkTrue)) <= 90:
 		sol.ToFrom = "TO"

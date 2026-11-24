@@ -53,7 +53,8 @@ func TestAirportSearchByNameAndCity(t *testing.T) {
 	u.Turn(RightOuter, 1) // WPT, APT INFO
 	u.Press(KeyRightPush)
 	u.Turn(RightOuter, 1) // facility name
-	// spell "CAN" -> CANBERRA (YSCB)
+	// spell "CAN" -> CANBERRA (YSCB); the first click opens the field
+	u.Turn(RightInner, 1)
 	for i, ch := range "CAN" {
 		if i > 0 {
 			u.Turn(RightOuter, 1)
@@ -70,6 +71,7 @@ func TestAirportSearchByNameAndCity(t *testing.T) {
 	u.Draw()
 	// city field: "WOL" -> WOLLONGONG (YWOL)
 	u.Turn(RightOuter, 1)
+	u.Turn(RightInner, 1) // opens the field
 	for i, ch := range "WOL" {
 		if i > 0 {
 			u.Turn(RightOuter, 1)

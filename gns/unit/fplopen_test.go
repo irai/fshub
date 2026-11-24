@@ -133,6 +133,7 @@ func TestDirectToFieldsAndCourse(t *testing.T) {
 	d = u.overlay.(*directPage)
 	u.mu.Unlock()
 	u.Turn(RightOuter, dFacility)
+	u.Turn(RightInner, 1) // the first click opens the field
 	for _, ch := range "ILLA" {
 		u.Turn(RightInner, int(ch-'A')+1)
 		u.Turn(RightOuter, 1)
