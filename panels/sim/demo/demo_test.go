@@ -190,6 +190,11 @@ func TestCOM1(t *testing.T) {
 	if r := s.GetRadio(); r.Com1StandbyFreq != "118.975" {
 		t.Fatalf("standby %s, want 118.975", r.Com1StandbyFreq)
 	}
+	s.FSSet(fs.ComRadioStandbySet, 1, 119905) // a direct set, any spacing
+	if r := s.GetRadio(); r.Com1StandbyFreq != "119.905" {
+		t.Fatalf("direct set: standby %s", r.Com1StandbyFreq)
+	}
+	s.FSSet(fs.ComRadioStandbySet, 1, 118975)
 	s.FSSet(fs.ComRadioStandbySwap, 1, 1)
 	if r := s.GetRadio(); r.Com1ActiveFreq != "118.975" || r.Com1StandbyFreq != "118.100" {
 		t.Fatalf("after swap %s / %s", r.Com1ActiveFreq, r.Com1StandbyFreq)

@@ -23,6 +23,30 @@ func TestTuneSteps(t *testing.T) {
 	}
 }
 
+// TestTunerGrace: after a direct set the tuner sends no steps during the
+// grace period, and none at all once the simulator shows the frequency.
+func TestTunerGrace(t *testing.T) {
+	var tr tuner
+	steps := 0
+	inc := func(string, int) { steps++ }
+	now := time.Now()
+	tr.setAfter(119900, now.Add(tunerGrace))
+	tr.tick(now.Add(500*time.Millisecond), 122750, inc)
+	if steps != 0 {
+		t.Fatal("stepped during the grace period")
+	}
+	tr.tick(now.Add(tunerGrace+time.Millisecond), 119900, inc)
+	if steps != 0 || tr.target != 0 {
+		t.Fatalf("stepped (%d) or still busy after the direct set worked", steps)
+	}
+	// a simulator that ignored the set: stepping starts after the grace
+	tr.setAfter(119900, now.Add(tunerGrace))
+	tr.tick(now.Add(tunerGrace+time.Millisecond), 122750, inc)
+	if steps == 0 {
+		t.Fatal("no fallback steps")
+	}
+}
+
 // TestTuner: steps are sent once, the tuner waits for the simulator, then
 // corrects, and stops once the simulator shows the target.
 func TestTuner(t *testing.T) {

@@ -76,6 +76,7 @@ func init() {
 	fs2020Actions[fs.ComRadioStandbySwap.ID] = fs2020Action{id: fs.ComRadioStandbySwap, set: fs2020ComRadioSwap}
 	fs2020Actions[fs.ComRadioFreqWhole.ID] = fs2020Action{id: fs.ComRadioFreqWhole, inc: fs2020IncComRadioWhole}
 	fs2020Actions[fs.ComRadioFreqFract.ID] = fs2020Action{id: fs.ComRadioFreqFract, inc: fs2020IncComRadioFract}
+	fs2020Actions[fs.ComRadioStandbySet.ID] = fs2020Action{id: fs.ComRadioStandbySet, set: fs2020SetComStandby}
 	fs2020Actions[fs.NavRadioActiveToggle.ID] = fs2020Action{id: fs.NavRadioActiveToggle, set: fs2020Nav1Nav2Toggle}
 	fs2020Actions[fs.NavRadioStandbySwap.ID] = fs2020Action{id: fs.NavRadioStandbySwap, set: fs2020NavRadioSwap}
 	fs2020Actions[fs.NavRadioFreqWhole.ID] = fs2020Action{id: fs.NavRadioFreqWhole, inc: fs2020IncNavRadioWhole}
@@ -294,6 +295,16 @@ func fs2020ComRadioSwap(h *FS2020, index uint32, value float32) error {
 	default:
 		return h.transmitClientEvent(h.radioComSelected.swap, 0)
 	}
+}
+
+// fs2020SetComStandby sets a COM standby frequency directly (value in kHz,
+// index 2 for COM2), whatever the radio's channel spacing.
+func fs2020SetComStandby(h *FS2020, index uint32, value float32) error {
+	ev := "COM_STBY_RADIO_SET_HZ"
+	if index == 2 {
+		ev = "COM2_STBY_RADIO_SET_HZ"
+	}
+	return h.transmitClientEvent(h.simEvents[ev], uint32(value+0.5)*1000)
 }
 
 func fs2020IncComRadioWhole(h *FS2020, index uint32, value float32) error {

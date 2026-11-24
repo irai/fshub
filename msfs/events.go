@@ -151,6 +151,8 @@ func (fs *FS2020) setupEvents() error {
 		{Name: "COM_RADIO_WHOLE_INC", DefineID: fs.simConnect.NewEventID()},
 		{Name: "COM1_RADIO_SWAP", DefineID: fs.simConnect.NewEventID()},     // does not work on C172
 		{Name: "COM_STBY_RADIO_SWAP", DefineID: fs.simConnect.NewEventID()}, // works on C172
+		{Name: "COM_STBY_RADIO_SET_HZ", DefineID: fs.simConnect.NewEventID()},
+		{Name: "COM2_STBY_RADIO_SET_HZ", DefineID: fs.simConnect.NewEventID()},
 		{Name: "COM2_RADIO_FRACT_DEC", DefineID: fs.simConnect.NewEventID()},
 		{Name: "COM2_RADIO_FRACT_INC", DefineID: fs.simConnect.NewEventID()},
 		{Name: "COM2_RADIO_WHOLE_DEC", DefineID: fs.simConnect.NewEventID()},

@@ -69,6 +69,7 @@ func init() {
 	xplaneActions[fs.ComRadioStandbySwap.ID] = xplaneAction{id: fs.ComRadioStandbySwap, set: xplaneComRadioSwap}
 	xplaneActions[fs.ComRadioFreqWhole.ID] = xplaneAction{id: fs.ComRadioFreqWhole, inc: xplaneComRadioWholeInc}
 	xplaneActions[fs.ComRadioFreqFract.ID] = xplaneAction{id: fs.ComRadioFreqFract, inc: xplaneComRadioFractInc}
+	xplaneActions[fs.ComRadioStandbySet.ID] = xplaneAction{id: fs.ComRadioStandbySet, set: xplaneComStandbySet}
 	xplaneActions[fs.NavRadioActiveToggle.ID] = xplaneAction{id: fs.NavRadioActiveToggle, set: xplaneNav1Nav2Toggle}
 	xplaneActions[fs.NavRadioStandbySwap.ID] = xplaneAction{id: fs.NavRadioStandbySwap, set: xplaneNavRadioSwap}
 	xplaneActions[fs.NavRadioFreqWhole.ID] = xplaneAction{id: fs.NavRadioFreqWhole, inc: xplaneNavRadioWholeInc}
@@ -303,6 +304,17 @@ func xplaneCom1Com2Toggle(h *XPlane12, index uint32, value float32) error {
 		h.SetComRadio("COM1")
 	}
 	return h.sendCMND("sim/GPS/g1000n1_com12")
+}
+
+// xplaneComStandbySet writes a COM standby frequency (value in kHz) to the
+// 8.33 kHz dataref, which holds kHz despite its name (it is read the same
+// way, xplaneComFreq).
+func xplaneComStandbySet(h *XPlane12, index uint32, value float32) error {
+	ref := "sim/cockpit2/radios/actuators/com1_standby_frequency_hz_833"
+	if index == 2 || index == 0 && h.ActiveRadio.Name == "COM2" {
+		ref = "sim/cockpit2/radios/actuators/com2_standby_frequency_hz_833"
+	}
+	return h.sendDREF(ref, value)
 }
 
 func xplaneComRadioSwap(h *XPlane12, index uint32, value float32) error {

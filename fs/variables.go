@@ -179,6 +179,7 @@ var (
 		{Name: "TRANSPONDER_STATE", ID: id()},
 		{Name: "TRANSPONDER", ID: id()},
 		{Name: "TRANSPONDER_IDENT", ID: id()},
+		{Name: "COM_RADIO_STANDBY_SET", ID: id()}, // the standby frequency in kHz
 	}
 
 	ComRadioActiveToggle = mustFindVar(_radioList, "COM_RADIO_ACTIVE_TOGGLE") // G1000 digital selector push knob
@@ -196,6 +197,7 @@ var (
 	TransponderState     = mustFindVar(_radioList, "TRANSPONDER_STATE")
 	Transponder          = mustFindVar(_radioList, "TRANSPONDER")
 	TransponderIdent     = mustFindVar(_radioList, "TRANSPONDER_IDENT")
+	ComRadioStandbySet   = mustFindVar(_radioList, "COM_RADIO_STANDBY_SET")
 
 	TransponderStateValidation = map[int]string{
 		0: "OFF",

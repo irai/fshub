@@ -85,11 +85,13 @@ type gncState struct {
 	focusAt time.Time // last knob action while tuning the standby frequency
 
 	active, stby int       // COM frequencies in kHz (0 unknown)
-	stbySetAt    time.Time // the pilot changed the standby (sim value ignored briefly)
-	vol          int       // percent
-	sq, mon      bool      // squelch open, monitor mode
-	spacing833   bool      // GNC 355A 8.33 kHz channels
-	recent       []int     // recently tuned frequencies, newest first
+	stbySetAt    time.Time // when the pilot last changed the frequencies
+	activeWant   int       // what the pilot set, shown until the simulator reports it
+	stbyWant     int
+	vol          int   // percent
+	sq, mon      bool  // squelch open, monitor mode
+	spacing833   bool  // GNC 355A 8.33 kHz channels
+	recent       []int // recently tuned frequencies, newest first
 	ctl          COMControl
 
 	shortcuts [3]string // page locator: MAP and two pilot-chosen pages
@@ -129,18 +131,29 @@ func (u *Unit) SetCOMControl(c COMControl) {
 	u.gnc.ctl = c
 }
 
+// comHold is how long a frequency the pilot set is shown while the
+// simulator reports something else.
+const comHold = 5 * time.Second
+
 // SetCOM shows the simulator's COM 1 frequencies in kHz (0 = unknown). A
-// standby value the pilot set in the last two seconds is kept, so the
-// window does not flick back while the simulator catches up.
+// frequency the pilot set stays shown until the simulator reports it, or
+// for comHold, so the windows do not flick while the simulator catches up.
 func (u *Unit) SetCOM(active, standby int) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if active > 0 {
-		u.gnc.active = active
+	g := &u.gnc
+	held := u.now().Sub(g.stbySetAt) < comHold
+	take := func(sim int, shown, want *int) {
+		if sim <= 0 {
+			return
+		}
+		if *want != 0 && sim != *want && held {
+			return // still on its way
+		}
+		*shown, *want = sim, 0
 	}
-	if standby > 0 && u.now().Sub(u.gnc.stbySetAt) > 2*time.Second {
-		u.gnc.stby = standby
-	}
+	take(active, &g.active, &g.activeWant)
+	take(standby, &g.stby, &g.stbyWant)
 }
 
 // COM returns the COM frequencies shown, in kHz.
@@ -152,7 +165,7 @@ func (u *Unit) COM() (active, standby int) {
 
 // setStby tunes the standby frequency.
 func (u *Unit) setStby(khz int) {
-	u.gnc.stby, u.gnc.stbySetAt = khz, u.now()
+	u.gnc.stby, u.gnc.stbyWant, u.gnc.stbySetAt = khz, khz, u.now()
 	if f := u.gnc.ctl.Standby; f != nil {
 		u.later(func() { f(khz) })
 	}
@@ -165,7 +178,7 @@ func (u *Unit) swapCOM() {
 		return
 	}
 	g.active, g.stby = g.stby, g.active
-	g.stbySetAt = u.now()
+	g.activeWant, g.stbyWant, g.stbySetAt = g.active, g.stby, u.now()
 	u.addRecent(g.active)
 	if f := g.ctl.Swap; f != nil {
 		u.later(f)
@@ -625,7 +638,7 @@ func (u *Unit) drawCOMWindow(c *gfx.Canvas) {
 	}
 	// the look-up goes under the frequency, which moves up (trainer)
 	if l := u.comLookup(u.gnc.active); l != "" {
-		c.TextC(a.Min.X+a.Dx()/2, a.Min.Y+7, fmtCOM(u.gnc.active), green, gfx.Value)
+		c.TextC(a.Min.X+a.Dx()/2, a.Min.Y+11, fmtCOM(u.gnc.active), green, gfx.Value)
 		c.Text(a.Min.X+6, a.Max.Y-gfx.LineH(gfx.Label)+1, truncate(l, gfx.Label, a.Dx()-10), white, gfx.Label)
 	} else {
 		c.TextC(a.Min.X+a.Dx()/2, a.Min.Y+17, fmtCOM(u.gnc.active), green, gfx.Value)
@@ -648,7 +661,7 @@ func (u *Unit) drawCOMWindow(c *gfx.Canvas) {
 	}
 	c.Text(s.Min.X+6, s.Min.Y+2, "STBY", lcol, gfx.Label)
 	if l := u.comLookup(u.gnc.stby); l != "" {
-		c.TextC(s.Min.X+s.Dx()/2, s.Min.Y+6, fmtCOM(u.gnc.stby), col, gfx.Value)
+		c.TextC(s.Min.X+s.Dx()/2, s.Min.Y+10, fmtCOM(u.gnc.stby), col, gfx.Value)
 		c.Text(s.Min.X+6, s.Max.Y-gfx.LineH(gfx.Label)+1, truncate(l, gfx.Label, s.Dx()-10), col, gfx.Label)
 	} else {
 		c.TextC(s.Min.X+s.Dx()/2, s.Min.Y+16, fmtCOM(u.gnc.stby), col, gfx.Value)

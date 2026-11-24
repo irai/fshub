@@ -352,6 +352,8 @@ func (s *Sim) FSSet(v fs.Variable, index uint32, value float32) error {
 		s.iasT = math.Max(minIAS, math.Min(maxIAS, val))
 	case fs.ComRadioStandbySwap:
 		s.comA, s.comS = s.comS, s.comA
+	case fs.ComRadioStandbySet:
+		s.comS = int(value + 0.5)
 	case fs.Transponder:
 		c := strconv.Itoa(int(value))
 		for len(c) < 4 {

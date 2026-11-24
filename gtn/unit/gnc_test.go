@@ -179,6 +179,36 @@ func TestGNCFlipFlop(t *testing.T) {
 	}
 }
 
+// TestGNCCOMNoFlicker: while the simulator moves to the frequency the pilot
+// set, its in-between values are not shown; the window takes the
+// simulator's value once it matches, or after comHold.
+func TestGNCCOMNoFlicker(t *testing.T) {
+	u := newGNC(t)
+	now := time.Now()
+	u.now = func() time.Time { return now }
+	u.setStby(119900)
+	for _, sim := range []int{122750, 119750, 119905, 119880} {
+		now = now.Add(300 * time.Millisecond)
+		u.SetCOM(118000, sim)
+		if _, s := u.COM(); s != 119900 {
+			t.Fatalf("simulator at %d: window shows %d, want 119900", sim, s)
+		}
+	}
+	u.SetCOM(118000, 119900) // arrived
+	now = now.Add(time.Second)
+	u.SetCOM(118000, 121500) // the pilot turned the sim's own knob: shown at once
+	if _, s := u.COM(); s != 121500 {
+		t.Fatalf("after arriving, simulator change shows %d", s)
+	}
+	// a simulator that never gets there: its value after comHold
+	u.setStby(119900)
+	now = now.Add(comHold + time.Second)
+	u.SetCOM(118000, 119905)
+	if _, s := u.COM(); s != 119905 {
+		t.Fatalf("after comHold: %d, want the simulator's 119905", s)
+	}
+}
+
 // TestGNCDirectTuning: STBY opens the control panel; 2-1-5 autofills to
 // 121.50 (PG 2-30), Enter loads it.
 func TestGNCDirectTuning(t *testing.T) {

@@ -88,7 +88,7 @@ func New(env *navbus.Env, key string) *Panel {
 	p.leg = &navbus.SimLeg{U: u, DB: env.DB, Crossfill: p.xfill}
 	u.SetCOMControl(unit.COMControl{
 		Swap:    func() { p.setVar("COM_RADIO_STANDBY_SWAP", 1) },
-		Standby: p.tune.set,
+		Standby: p.setStandby,
 	})
 	p.h = gtn625.HandlerPage(u, nil, indexHTML)
 	return p
@@ -277,10 +277,25 @@ const tunerWait = 600 * time.Millisecond
 // tunerTries bounds the rounds for one target.
 const tunerTries = 6
 
-func (t *tuner) set(khz int) {
+func (t *tuner) set(khz int) { t.setAfter(khz, time.Time{}) }
+
+// setAfter takes a target but sends no steps before at: the simulator
+// gets time to take a direct set first.
+func (t *tuner) setAfter(khz int, at time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.target, t.tries, t.wait = khz, 0, time.Time{}
+	t.target, t.tries, t.wait = khz, 0, at
+}
+
+// tunerGrace is how long a direct set gets before the tuner steps.
+const tunerGrace = 1500 * time.Millisecond
+
+// setStandby tunes the simulator's COM 1 standby: set directly
+// (COM_RADIO_STANDBY_SET, any channel spacing), with stepping as the
+// fallback for a gateway or simulator that does not take it.
+func (p *Panel) setStandby(khz int) {
+	p.setVar("COM_RADIO_STANDBY_SET", float32(khz))
+	p.tune.setAfter(khz, time.Now().Add(tunerGrace))
 }
 
 // tick sends the steps that take the simulator's standby (khz, 0 unknown)

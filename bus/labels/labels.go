@@ -293,6 +293,7 @@ var SimVars = []SimVar{
 	{59, "TRANSPONDER"},
 	{60, "TRANSPONDER_IDENT"},
 	{61, "AP_AIRSPEED"},
+	{62, "COM_RADIO_STANDBY_SET"}, // value: kHz
 }
 
 // SimVarByName returns the frozen number for an fs.Variable name.
