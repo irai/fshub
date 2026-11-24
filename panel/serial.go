@@ -43,6 +43,7 @@ func (h *PanelCtxt) AcceptSerial() (*Panel, error) {
 		if err != nil {
 			return nil, err
 		}
+		h.forgetGonePorts(ports)
 
 		for _, p := range ports {
 			if e, found := h.serialPortInUse[p.Name]; found && e.retry.After(time.Now()) {
@@ -56,15 +57,13 @@ func (h *PanelCtxt) AcceptSerial() (*Panel, error) {
 			slog.Debug("opening serial port", slog.String("port", p.Name), slog.Any("detais", p))
 			comm, err := OpenSerialPort(p.Name)
 			if err != nil {
-				slog.Error("fail to open serial interface", slog.String("port", p.Name), slog.String("error", err.Error()))
-				h.serialPortInUse[p.Name] = port{name: p.Name, retry: time.Now().Add(time.Second * 30), panel: nil}
+				h.portFailed(p.Name, "panel: cannot open serial port; will retry quietly", err)
 				continue
 			}
 			panel, err := h.identify(comm)
 			if err != nil {
-				slog.Error("fail to get panel identifier", "port", p.Name, "error", err)
 				comm.Close()
-				h.serialPortInUse[p.Name] = port{name: p.Name, retry: time.Now().Add(time.Second * 30), panel: nil}
+				h.portFailed(p.Name, "panel: serial port is not an fshub panel; will retry quietly", err)
 				continue
 			}
 			panel.PortName = p.Name
@@ -74,6 +73,34 @@ func (h *PanelCtxt) AcceptSerial() (*Panel, error) {
 			return panel, nil
 		}
 		time.Sleep(time.Second * 5)
+	}
+}
+
+// portFailed records a failed port and retries it in 30 s, since a panel
+// can be slow to boot. It logs the failure once per port and error: other
+// USB serial devices (a GPS, a modem) fail every retry and would fill the
+// log.
+func (h *PanelCtxt) portFailed(name, msg string, err error) {
+	prev := h.serialPortInUse[name]
+	if prev.lastErr != err.Error() {
+		slog.Warn(msg, "port", name, "error", err)
+	} else {
+		slog.Debug(msg, "port", name, "error", err)
+	}
+	h.serialPortInUse[name] = port{name: name, retry: time.Now().Add(30 * time.Second), lastErr: err.Error()}
+}
+
+// forgetGonePorts drops failed ports that were unplugged, so a device
+// plugged in again is tried and logged afresh.
+func (h *PanelCtxt) forgetGonePorts(ports []*enumerator.PortDetails) {
+	present := make(map[string]bool, len(ports))
+	for _, p := range ports {
+		present[p.Name] = true
+	}
+	for name, e := range h.serialPortInUse {
+		if e.panel == nil && !present[name] {
+			delete(h.serialPortInUse, name)
+		}
 	}
 }
 

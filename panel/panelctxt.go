@@ -21,6 +21,9 @@ type port struct {
 	name  string
 	panel *Panel
 	retry time.Time
+	// lastErr is the last failure on a port that is not a panel, so the
+	// scanner logs it once instead of on every retry.
+	lastErr string
 }
 
 type PanelCtxt struct {
