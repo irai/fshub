@@ -65,6 +65,10 @@ type App struct {
 
 	bridgeMu    sync.Mutex
 	bridgeNotes []string // fshub bridge install results (bridge.go)
+
+	// stop ends Run, for the stop button on the cockpit page. It is set
+	// before the web server starts and is nil when Run is not running.
+	stop context.CancelFunc
 }
 
 // ConfigDir is where fshub keeps its settings.
@@ -107,8 +111,12 @@ func New(o Options) (*App, error) {
 	return a, nil
 }
 
-// Run runs until ctx ends.
+// Run runs until ctx ends or the app is stopped from the cockpit page. A
+// stop from the cockpit returns nil, so the process exits with status 0
+// and a service manager that restarts only on failure leaves it stopped.
 func (a *App) Run(ctx context.Context) error {
+	ctx, a.stop = context.WithCancel(ctx)
+	defer a.stop()
 	log := a.Opts.Logger
 	// Take the web port first: if another fshub (or anything else) has it,
 	// stop before starting panels, so the user does not end up with an

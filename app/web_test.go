@@ -179,6 +179,41 @@ func TestScreenOnlyPage(t *testing.T) {
 	}
 }
 
+// The cockpit page has a stop button; a POST to /stop answers with a page
+// and then ends Run's context. A GET does not stop anything.
+func TestStopFromCockpit(t *testing.T) {
+	a := newTestApp(t, bus.NewMemStore(), false)
+	h := a.Handler()
+	if page := get(t, h, "/").Body.String(); !strings.Contains(page, `action="/stop"`) {
+		t.Fatalf("cockpit page lacks the stop button:\n%s", page)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/stop", nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("stop before Run: %d", rec.Code)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	a.stop = func() { cancel(); close(stopped) }
+	if rec := get(t, h, "/stop"); rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("stop by GET: %d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/stop", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "fshub stopped") {
+		t.Fatalf("stop: %d %s", rec.Code, rec.Body)
+	}
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("stop did not end the app")
+	}
+	if ctx.Err() == nil {
+		t.Fatal("context not cancelled")
+	}
+}
+
 // The bridge install result shows on the cockpit page, escaped.
 func TestCockpitShowsBridgeNotes(t *testing.T) {
 	a := newTestApp(t, bus.NewMemStore(), false)

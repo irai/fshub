@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/panels"
@@ -30,7 +31,41 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("/enable", a.enablePanel)
 	mux.HandleFunc("/realsimgear", a.realSimGearSwitch)
 	mux.HandleFunc("/terrain", a.terrainSetting)
+	mux.HandleFunc("/stop", a.stopApp)
 	return mux
+}
+
+// stopDelay lets the "stopped" page reach the browser before the web
+// server closes its connections.
+const stopDelay = 300 * time.Millisecond
+
+// stopSection is the button that stops this instance. The browser asks
+// first, because the panels here go dark and only a restart on this host
+// brings them back.
+func (a *App) stopSection(w http.ResponseWriter) {
+	fmt.Fprintf(w, `<h2>Stop fshub</h2><p class=muted>Stop fshub on %s. Its panels stop, and another instance takes over as the gateway if one can. To start it again, run fshub on this host.</p>`, html.EscapeString(a.host()))
+	fmt.Fprint(w, `<form method=post action="/stop" onsubmit="return confirm('Stop fshub on this host?')"><button>stop fshub</button></form>`)
+}
+
+// stopApp stops this instance: it answers with a page saying so, then ends
+// Run.
+func (a *App) stopApp(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	if a.stop == nil {
+		http.Error(w, "fshub: not running", http.StatusServiceUnavailable)
+		return
+	}
+	a.Opts.Logger.Info("fshub: stopped from the cockpit page", "from", r.RemoteAddr)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprint(w, pageHead("fshub stopped"))
+	fmt.Fprintf(w, "<h1>fshub stopped</h1><p>fshub on %s is stopping. Run it again on that host to bring its panels back.</p></body></html>", html.EscapeString(a.host()))
+	if f, ok := w.(http.Flusher); ok {
+		f.Flush()
+	}
+	time.AfterFunc(stopDelay, a.stop)
 }
 
 // cockpitPage has three parts: the panels this instance runs (turned on
@@ -127,7 +162,9 @@ func (a *App) cockpitPage(w http.ResponseWriter, r *http.Request) {
 	for _, p := range in.Peers() {
 		fmt.Fprintf(w, "<tr><td>%s</td><td>%s</td><td>%d.%d</td><td>%s</td></tr>", html.EscapeString(p.Host), html.EscapeString(p.App), p.ProtoMajor, p.ProtoMinor, p.Role)
 	}
-	fmt.Fprint(w, "</table></body></html>")
+	fmt.Fprint(w, "</table>")
+	a.stopSection(w)
+	fmt.Fprint(w, "</body></html>")
 }
 
 func (a *App) host() string {
