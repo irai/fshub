@@ -190,6 +190,17 @@ func (p *Panel) radio(com bool, k unit.Knob, n int, flip bool) {
 	}
 }
 
+// drivesHSI reports whether this navigator is the coupler's nav source. With
+// no CDI_SOURCE yet (the coupler has not spoken) it assumes so, so a single
+// navigator's CDI key works from the start.
+func drivesHSI(port bus.Port) bool {
+	s, ok := port.Latest(labels.CDISource, 0)
+	if !ok || time.Since(s.At) > navbus.MaxAge {
+		return true
+	}
+	return bus.Addr(labels.DecodeCDISource(s.Rec).Src) == port.Addr()
+}
+
 func parseKHz(s string) int {
 	v, err := strconv.ParseFloat(s, 64)
 	if err != nil || v <= 0 {
@@ -227,8 +238,15 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 			u.Procs.Prefetch(id)
 		}
 	})
-	// CDI key: this navigator becomes the nav source, on GPS or VLOC
+	// CDI key: as on the real unit it switches only this navigator's own CDI
+	// output between GPS and VLOC (pilot's guide, CDI key). It never takes the HSI
+	// from another navigator; the cockpit's source switch (the GDU) does that.
+	// When this navigator already drives the HSI, the coupler is told so the
+	// simulator HSI follows.
 	u.OnSource = func(src unit.NavSource) {
+		if !drivesHSI(port) {
+			return
+		}
 		rec := labels.NavSourceSelectCmd{HSI: 1, Src: uint8(port.Addr()), VLOC: src == unit.SourceVLOC}.Append(nil)
 		p.sim(labels.CmdNavSourceSelect, rec)
 	}

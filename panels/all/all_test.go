@@ -13,6 +13,7 @@ import (
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/gns/unit"
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/garmin/gns530"
 	"github.com/irai/fshub/panels/garmin/gtn625"
@@ -112,7 +113,8 @@ func TestRemoteGTNFliesTheSim(t *testing.T) {
 	})
 }
 
-// The GNS on a Pi tunes COM1 in the sim and takes the CDI with its CDI key.
+// The GNS on a Pi tunes COM1 in the sim, and its CDI key moves the HSI to
+// VLOC only when the GNS is the selected nav source.
 func TestRemoteGNSRadiosAndCDI(t *testing.T) {
 	r := newRig(t, 3)
 	env := &navbus.Env{DB: navdb.Demo()}
@@ -140,14 +142,50 @@ func TestRemoteGNSRadiosAndCDI(t *testing.T) {
 	})
 	gns.Key("ENT", false) // power-up pages: database, then self-test
 	gns.Key("ENT", false)
-	gns.Key("CDI", false) // GPS -> VLOC: the GNS takes the HSI on its NAV radio
-	waitFor(t, "HSI switched to NAV1 and the GNS is the source", 3*time.Second, func() bool {
+	_, gnsPort, _ := r.ins[2].Panel("screen")
+	_, gtnPort, _ := r.ins[1].Panel("screen")
+	cdi := func() (labels.CDISourceRec, bool) {
 		s, ok := r.ins[1].Latest(labels.CDISource, 0)
-		if !ok {
-			return false
+		if !ok || time.Since(s.At) > time.Second {
+			return labels.CDISourceRec{}, false
 		}
-		c := labels.DecodeCDISource(s.Rec)
-		_, port, _ := r.ins[2].Panel("screen")
-		return c.VLOC && c.Src == uint8(port.Addr())
+		return labels.DecodeCDISource(s.Rec), true
+	}
+
+	// the GTN drives the HSI: the GNS's CDI key switches only its own CDI,
+	// as on the real unit, and does not take the HSI
+	selectSrc := func(a bus.Addr) {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if _, err := gtnPort.Command(ctx, bus.ToRole("sim"), labels.CmdNavSourceSelect, labels.NavSourceSelectCmd{HSI: 1, Src: uint8(a)}.Append(nil)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	selectSrc(gtnPort.Addr())
+	waitFor(t, "the GTN is the source", 3*time.Second, func() bool {
+		c, ok := cdi()
+		return ok && c.Src == uint8(gtnPort.Addr())
+	})
+	gns.Key("CDI", false) // GPS -> VLOC on the GNS only
+	if gns.U.Source != unit.SourceVLOC {
+		t.Fatal("GNS CDI not on VLOC")
+	}
+	time.Sleep(500 * time.Millisecond)
+	if c, ok := cdi(); !ok || c.VLOC || c.Src != uint8(gtnPort.Addr()) {
+		t.Fatalf("the GNS CDI key changed the HSI source: %+v", c)
+	}
+	gns.Key("CDI", false) // back to GPS
+
+	// the source switch gives the HSI to the GNS; now its CDI key moves the
+	// HSI to its NAV radio
+	selectSrc(gnsPort.Addr())
+	waitFor(t, "the GNS is the source", 3*time.Second, func() bool {
+		c, ok := cdi()
+		return ok && c.Src == uint8(gnsPort.Addr()) && !c.VLOC
+	})
+	gns.Key("CDI", false)
+	waitFor(t, "HSI switched to NAV1 and the GNS is the source", 3*time.Second, func() bool {
+		c, ok := cdi()
+		return ok && c.VLOC && c.Src == uint8(gnsPort.Addr())
 	})
 }
