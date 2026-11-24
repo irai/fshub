@@ -67,7 +67,7 @@ Don't say "node" or "server". Use the terms above.
 
 ## Build and test
 
-Go 1.21 module `github.com/irai/fshub`. The development machine is Windows
+Go 1.27 module `github.com/irai/fshub`. The development machine is Windows
 (PowerShell).
 
 ```powershell
