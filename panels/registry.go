@@ -36,8 +36,8 @@ type Info struct {
 	// Screen: the panel draws a screen (can be a Pi's or a browser panel).
 	Screen bool
 	// Page: the panel has its own browser page (Handler) but no screen.
-	// Screen and Page panels are opened from the cockpit page, which
-	// starts them on first open.
+	// Screen and Page panels are on by default on every instance; other
+	// user panels are services, off by default and run only on the gateway.
 	Page bool
 	// User: people may start it by hand (false for the sim panel and
 	// hardware proxies, which the app creates itself).

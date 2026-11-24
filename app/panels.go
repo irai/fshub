@@ -61,7 +61,7 @@ func (a *App) shareNavData(ctx context.Context) {
 			a.envLoad.mu.Lock()
 			a.envLoad.done = false
 			a.envLoad.mu.Unlock()
-			a.restorePanels()
+			a.reloadPanels()
 			return
 		}
 		if err == nil && navdata.Have(a.navCache()) {
@@ -91,35 +91,155 @@ func lookupType(typ string) (panels.Info, error) {
 	return info, nil
 }
 
+// Enabled reports whether a panel type is turned on for this instance.
+// Panels with a screen or a page are on unless turned off here, so a new
+// instance runs every panel without being configured. Services (EFB
+// output, X-Plane facade...) send data to other programs, so they are off
+// until turned on.
+func (a *App) Enabled(typ string) bool {
+	info, ok := panels.Lookup(typ)
+	if !ok || !info.User {
+		return false
+	}
+	if v, ok := a.Opts.Store.Get(enabledKey(typ)); ok {
+		return v == "1"
+	}
+	return info.Viewable()
+}
+
+func enabledKey(typ string) string { return "enabled." + typ }
+
+// SetEnabled turns a panel type on or off for this instance, saves the
+// choice and starts or stops the panel to match.
+func (a *App) SetEnabled(typ string, on bool) error {
+	info, err := lookupType(typ)
+	if err != nil {
+		return err
+	}
+	v := "0"
+	if on {
+		v = "1"
+	}
+	a.Opts.Store.Set(enabledKey(info.Type), v)
+	a.syncPanels()
+	return nil
+}
+
+// IsGateway reports whether this instance is the gateway (connected to
+// the simulator).
+func (a *App) IsGateway() bool {
+	r, _ := a.Instance.Role()
+	return r == bus.RoleGateway
+}
+
+// syncPanels starts and stops this instance's panels to match what is
+// enabled. Services run only while this instance is the gateway: they
+// feed the simulator's data to other programs, and only the gateway is
+// connected to the simulator.
+func (a *App) syncPanels() {
+	a.openMu.Lock()
+	defer a.openMu.Unlock()
+	gw := a.IsGateway()
+	for _, i := range panels.List() {
+		if !i.User {
+			continue
+		}
+		want := a.Enabled(i.Type) && (i.Viewable() || gw)
+		keys := a.keysOfType(i.Type)
+		switch {
+		case want && len(keys) == 0:
+			_, err := a.AddPanel(i.Type, "", nil)
+			a.logSyncError(i.Type, err)
+		case !want:
+			for _, k := range keys {
+				if k != ScreenKey { // this host's own screen stays
+					a.Instance.RemovePanel(k)
+				}
+			}
+		}
+	}
+}
+
+// logSyncError logs a panel that fails to start once, not on every sync.
+func (a *App) logSyncError(typ string, err error) {
+	a.syncMu.Lock()
+	defer a.syncMu.Unlock()
+	if a.syncErr == nil {
+		a.syncErr = map[string]string{}
+	}
+	msg := ""
+	if err != nil {
+		msg = err.Error()
+	}
+	if a.syncErr[typ] != msg && err != nil {
+		a.Opts.Logger.Error("fshub: starting panel", "type", typ, "error", err)
+	}
+	a.syncErr[typ] = msg
+}
+
+// watchGateway starts the enabled services when this instance becomes the
+// gateway and stops them when it stops being one.
+func (a *App) watchGateway(ctx context.Context) {
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	was := a.IsGateway()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if gw := a.IsGateway(); gw != was {
+			was = gw
+			a.syncPanels()
+		}
+	}
+}
+
 // OpenPanel returns the key of the panel of this type on this instance,
-// starting one if none runs yet. Opening a panel in the browser calls
-// this, so there is nothing to add first.
+// turning the type on first if it was off.
 func (a *App) OpenPanel(typ string) (string, error) {
 	info, err := lookupType(typ)
 	if err != nil {
 		return "", err
+	}
+	if !a.Enabled(info.Type) {
+		if err := a.SetEnabled(info.Type, true); err != nil {
+			return "", err
+		}
 	}
 	a.openMu.Lock()
 	defer a.openMu.Unlock()
 	if k := a.keyOfType(info.Type); k != "" {
 		return k, nil
 	}
+	if !info.Viewable() && !a.IsGateway() {
+		return "", errors.New("fshub: " + info.Title + " runs only on the gateway")
+	}
 	return a.AddPanel(info.Type, "", nil)
 }
 
 // keyOfType is the key of a local panel of this type, or "".
 func (a *App) keyOfType(typ string) string {
-	for _, k := range a.Instance.LocalKeys() {
-		if p, _, ok := a.Instance.Panel(k); ok && p.Descriptor().Type == typ {
-			return k
-		}
+	if k := a.keysOfType(typ); len(k) > 0 {
+		return k[0]
 	}
 	return ""
 }
 
+func (a *App) keysOfType(typ string) []string {
+	var out []string
+	for _, k := range a.Instance.LocalKeys() {
+		if p, _, ok := a.Instance.Panel(k); ok && p.Descriptor().Type == typ {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // AddPanel creates a panel of a registered type and puts it on the bus
-// under key ("" picks one). The panel and its key are saved so it comes
-// back after a restart.
+// under key ("" picks one). Whether it comes back after a restart depends
+// on whether its type is enabled, not on this call.
 func (a *App) AddPanel(typ, key string, opts map[string]string) (string, error) {
 	info, err := lookupType(typ)
 	if err != nil {
@@ -142,14 +262,7 @@ func (a *App) AddPanel(typ, key string, opts map[string]string) (string, error) 
 		return "", err
 	}
 	a.Instance.AddPanel(key, p)
-	a.savePanels()
 	return key, nil
-}
-
-// RemovePanel takes a panel off the bus and forgets it.
-func (a *App) RemovePanel(key string) {
-	a.Instance.RemovePanel(key)
-	a.savePanels()
 }
 
 func (a *App) freeKey(typ string) string {
@@ -166,35 +279,21 @@ func (a *App) freeKey(typ string) string {
 	}
 }
 
-// savePanels remembers the user panels on this instance (type per key).
-func (a *App) savePanels() {
-	var list []string
+// reloadPanels rebuilds this instance's panels under the same keys, so
+// they pick up newly copied navigation data.
+func (a *App) reloadPanels() {
+	a.openMu.Lock()
+	defer a.openMu.Unlock()
 	for _, k := range a.Instance.LocalKeys() {
 		p, _, ok := a.Instance.Panel(k)
 		if !ok {
 			continue
 		}
-		d := p.Descriptor()
-		if info, ok := panels.Lookup(d.Type); ok && info.User {
-			list = append(list, k+"="+d.Type)
-		}
-	}
-	a.Opts.Store.Set("panels", strings.Join(list, ","))
-}
-
-// restorePanels adds the panels saved by savePanels.
-func (a *App) restorePanels() {
-	s, ok := a.Opts.Store.Get("panels")
-	if !ok || s == "" {
-		return
-	}
-	for _, kv := range strings.Split(s, ",") {
-		k, typ, ok := strings.Cut(kv, "=")
-		if !ok {
-			continue
-		}
-		if _, err := a.AddPanel(typ, k, nil); err != nil {
-			a.Opts.Logger.Error("fshub: restoring panel", "key", k, "type", typ, "error", err)
+		typ := p.Descriptor().Type
+		if info, ok := panels.Lookup(typ); ok && info.User && info.Viewable() {
+			if _, err := a.AddPanel(typ, k, nil); err != nil {
+				a.Opts.Logger.Error("fshub: reloading panel", "key", k, "type", typ, "error", err)
+			}
 		}
 	}
 }

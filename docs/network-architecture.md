@@ -835,11 +835,13 @@ Release 1.0 is the compatibility baseline.
    hand over cleanly. Remote sim connection is out of scope.
 3. **Browser panels are on by default.** Every instance serves HTTP on port
    8600:
-   - `/` lists the panel types to open, every panel in the cockpit (with a
-     link to the instance that hosts each one), and background services;
-   - clicking a panel type opens it. The first open starts the panel on
-     this instance (for example a GTN for a tablet), and later opens go to
-     the same panel. There is nothing to add first. The app remembers
-     running panels across restarts; "stop" removes one;
+   - `/` has three parts: the panels on this instance, the services, and
+     every panel on the bus (with a link to the instance that hosts each
+     one);
+   - panels are not added. Every panel type with a screen or a page is on
+     by default and runs on each instance. Each one can be turned off or on
+     for that instance, and the choice is kept across restarts;
    - services with nothing to look at (EFB output, the X-Plane facade, the
-     FIX Gateway feed) have a start button.
+     FIX Gateway feed) are off by default and are turned on the same way.
+     They run only on the gateway, because they send the simulator's data
+     to other programs. Other instances link to the gateway's page.

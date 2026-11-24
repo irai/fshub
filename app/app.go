@@ -37,8 +37,8 @@ type Options struct {
 	Display string
 	FB      string // framebuffer device (default /dev/fb0)
 	Touch   string // evdev touch device ("" finds one, "-" none)
-	// Panels are added at start-up ("gtn625", "garmin.gns530", ...), on
-	// top of the panels saved from the last run.
+	// Panels are panel types to turn on ("gtn625", "garmin.gns530", ...),
+	// on top of the ones enabled in an earlier run.
 	Panels []string
 	// MobiFlight lists serial ports with MobiFlight boards (mapped with
 	// <config dir>/mobiflight.json).
@@ -53,7 +53,9 @@ type App struct {
 	Opts     Options
 	Instance *bus.Instance
 	envLoad  envOnce
-	openMu   sync.Mutex // one OpenPanel at a time, so two clicks start one panel
+	openMu   sync.Mutex // one OpenPanel or sync at a time, so two clicks start one panel
+	syncMu   sync.Mutex
+	syncErr  map[string]string // panel type -> last start error, logged once
 }
 
 // ConfigDir is where fshub keeps its settings.
@@ -109,7 +111,6 @@ func (a *App) Run(ctx context.Context) error {
 			}
 		}()
 	}
-	a.restorePanels()
 	go a.shareNavData(ctx)
 	panelsToAdd := a.Opts.Panels
 	if a.useFB() {
@@ -120,10 +121,12 @@ func (a *App) Run(ctx context.Context) error {
 		panelsToAdd = rest
 	}
 	for _, typ := range panelsToAdd {
-		if _, err := a.OpenPanel(typ); err != nil {
+		if err := a.SetEnabled(typ, true); err != nil {
 			return err
 		}
 	}
+	a.syncPanels()
+	go a.watchGateway(ctx)
 	if a.Opts.Web != "-" {
 		addr := a.Opts.Web
 		if addr == "" {

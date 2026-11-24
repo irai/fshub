@@ -25,11 +25,14 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("/", a.cockpitPage)
 	mux.HandleFunc("/open/", a.openPanel)
 	mux.HandleFunc("/panel/", a.panelPage)
-	mux.HandleFunc("/start", a.startPanel)
-	mux.HandleFunc("/remove", a.removePanel)
+	mux.HandleFunc("/enable", a.enablePanel)
 	return mux
 }
 
+// cockpitPage has three parts: the panels this instance runs (turned on
+// or off here), the services (only on the gateway, the instance connected
+// to the simulator), and every panel on the bus, which is read-only
+// because each panel is turned on or off on its own instance.
 func (a *App) cockpitPage(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
 		http.NotFound(w, r)
@@ -40,21 +43,6 @@ func (a *App) cockpitPage(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprint(w, pageHead("fshub cockpit"))
 	fmt.Fprintf(w, "<h1>fshub cockpit</h1><p class=muted>This instance: %s &middot; %s</p>", html.EscapeString(a.host()), html.EscapeString(in.Status()))
 
-	// Panels to look at: one click opens it, starting it on first open.
-	list := panels.List()
-	sort.Slice(list, func(i, j int) bool { return list[i].Title < list[j].Title })
-	fmt.Fprint(w, "<h2>Open a panel</h2><ul class=open>")
-	for _, i := range list {
-		if i.User && i.Viewable() {
-			note := ""
-			if a.keyOfType(i.Type) != "" {
-				note = " <span class=muted>(running)</span>"
-			}
-			fmt.Fprintf(w, `<li><a href="/open/%s">%s%s</a></li>`, i.Type, html.EscapeString(i.Title), note)
-		}
-	}
-	fmt.Fprint(w, "</ul>")
-
 	// instance id -> web address
 	web := map[uint64]string{}
 	for _, p := range in.Peers() {
@@ -62,13 +50,45 @@ func (a *App) cockpitPage(w http.ResponseWriter, r *http.Request) {
 			web[p.ID] = "http://" + net.JoinHostPort(h, strconv.Itoa(WebPort)) + "/"
 		}
 	}
+
+	list := panels.List()
+	sort.Slice(list, func(i, j int) bool { return list[i].Title < list[j].Title })
+	fmt.Fprintf(w, "<h2>Panels on %s</h2>", html.EscapeString(a.host()))
+	fmt.Fprint(w, "<p class=muted>Panels that are on run here and come back after a restart. Turn a panel off to stop it on this instance.</p><table>")
+	for _, i := range list {
+		if i.User && i.Viewable() {
+			a.enableRow(w, i, a.keyOfType(i.Type) != "")
+		}
+	}
+	fmt.Fprint(w, "</table>")
+
+	fmt.Fprint(w, "<h2>Services</h2>")
+	if a.IsGateway() {
+		fmt.Fprint(w, "<p class=muted>Services send the simulator's data to other programs. They run on this instance because it is the gateway, connected to the simulator.</p><table>")
+		for _, i := range list {
+			if i.User && !i.Viewable() {
+				a.enableRow(w, i, a.keyOfType(i.Type) != "")
+			}
+		}
+		fmt.Fprint(w, "</table>")
+	} else {
+		fmt.Fprint(w, "<p class=muted>Services run only on the gateway, the instance connected to the simulator.")
+		if gw := in.GatewayID(); gw == 0 {
+			fmt.Fprint(w, " No instance is connected to a simulator yet.")
+		} else if u, ok := web[gw]; ok {
+			fmt.Fprintf(w, ` Turn them on or off on <a href="%s">the gateway's page</a>.`, u)
+		}
+		fmt.Fprint(w, "</p>")
+	}
+
 	local := map[bus.Addr]string{}
 	for _, k := range in.LocalKeys() {
 		if _, port, ok := in.Panel(k); ok {
 			local[port.Addr()] = k
 		}
 	}
-	fmt.Fprint(w, "<h2>On the bus</h2><table><tr><th>Panel</th><th>Type</th><th>Host</th><th>Roles</th><th></th></tr>")
+	fmt.Fprint(w, "<h2>On the bus</h2><p class=muted>Every panel in the cockpit, on every instance: software panels, hardware on USB, services and the simulator connection.</p>")
+	fmt.Fprint(w, "<table><tr><th>Panel</th><th>Type</th><th>Host</th><th>Roles</th><th></th></tr>")
 	for _, p := range in.Directory().List() {
 		typ, roles := "?", ""
 		if p.Desc != nil {
@@ -77,11 +97,8 @@ func (a *App) cockpitPage(w http.ResponseWriter, r *http.Request) {
 		}
 		link := ""
 		if k, ok := local[p.Addr]; ok && p.Local {
-			if info, ok := panels.Lookup(typ); ok && info.User {
-				if info.Viewable() {
-					link = fmt.Sprintf(`<a href="/panel/%s/">open</a>`, k)
-				}
-				link += fmt.Sprintf(` <form method=post action="/remove?key=%s" style="display:inline"><button>stop</button></form>`, k)
+			if info, ok := panels.Lookup(typ); ok && info.Viewable() {
+				link = fmt.Sprintf(`<a href="/panel/%s/">open</a>`, k)
 			}
 		} else if u, ok := web[p.Instance]; ok {
 			link = fmt.Sprintf(`<a href="%s">on %s</a>`, u, html.EscapeString(p.Host))
@@ -92,20 +109,6 @@ func (a *App) cockpitPage(w http.ResponseWriter, r *http.Request) {
 		}
 		fmt.Fprintf(w, "<tr><td>%s%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>",
 			html.EscapeString(p.Name()), state, html.EscapeString(typ), html.EscapeString(p.Host), html.EscapeString(roles), link)
-	}
-	fmt.Fprint(w, "</table>")
-	// Background services (EFB output, X-Plane facade...): nothing to
-	// look at, so they are started explicitly.
-	fmt.Fprint(w, "<h2>Services on this instance</h2><table>")
-	for _, i := range list {
-		if !i.User || i.Viewable() {
-			continue
-		}
-		action := fmt.Sprintf(`<form method=post action="/start?type=%s" style="display:inline"><button>start</button></form>`, i.Type)
-		if k := a.keyOfType(i.Type); k != "" {
-			action = "running"
-		}
-		fmt.Fprintf(w, "<tr><td>%s</td><td>%s</td></tr>", html.EscapeString(i.Title), action)
 	}
 	fmt.Fprint(w, "</table>")
 	fmt.Fprint(w, "<h2>Instances</h2><table><tr><th>Host</th><th>App</th><th>Protocol</th><th>Role</th></tr>")
@@ -172,33 +175,41 @@ func (a *App) openPanel(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/panel/"+key+"/", http.StatusSeeOther)
 }
 
-// startPanel starts a background service panel.
-func (a *App) startPanel(w http.ResponseWriter, r *http.Request) {
+// enableRow writes one row of the panel or service table: its title (a
+// link to its page when it runs and has one), on/off, and the switch.
+func (a *App) enableRow(w http.ResponseWriter, i panels.Info, running bool) {
+	title := html.EscapeString(i.Title)
+	if running && i.Viewable() {
+		title = fmt.Sprintf(`<a href="/open/%s">%s</a>`, i.Type, title)
+	}
+	state, button, to := "off", "turn on", "1"
+	if a.Enabled(i.Type) {
+		state, button, to = "on", "turn off", "0"
+		if !running {
+			state = "on, not running" // a start error; see the log
+		}
+	}
+	fmt.Fprintf(w, `<tr><td>%s</td><td class=muted>%s</td><td><form method=post action="/enable?type=%s&amp;on=%s" style="display:inline"><button>%s</button></form></td></tr>`,
+		title, state, i.Type, to, button)
+}
+
+// enablePanel turns a panel type on or off for this instance.
+func (a *App) enablePanel(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
 		return
 	}
-	if _, err := a.OpenPanel(r.FormValue("type")); err != nil {
+	if err := a.SetEnabled(r.FormValue("type"), r.FormValue("on") == "1"); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
-func (a *App) removePanel(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
-		return
-	}
-	a.RemovePanel(r.URL.Query().Get("key"))
-	http.Redirect(w, r, "/", http.StatusSeeOther)
-}
-
 func pageHead(title string) string {
 	return `<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>` + title + `</title>
 <style>body{font:15px system-ui,sans-serif;margin:16px;background:#111;color:#ddd}a{color:#7cf}table{border-collapse:collapse}
-td,th{padding:4px 10px;border-bottom:1px solid #333;text-align:left}.muted{color:#888}button{font:inherit}
-ul.open{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px}ul.open a{display:block;padding:10px 14px;border:1px solid #444;border-radius:6px;text-decoration:none}</style></head><body>`
+td,th{padding:4px 10px;border-bottom:1px solid #333;text-align:left}.muted{color:#888}button{font:inherit}</style></head><body>`
 }
 
 const genericScreen = `<!doctype html><html><head><meta charset=utf-8><title>panel</title>
