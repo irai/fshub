@@ -25,6 +25,7 @@ panels over fsbus.
 | [gtn/README.md](gtn/README.md) | Working on `gtn/...` or `cmd/gtn`. |
 | [msfs/bridge/PROTOCOL.md](msfs/bridge/PROTOCOL.md) | Working on the MSFS bridge, or designing any binary protocol. Its TLV and extension rules are the house style for fsbus too. |
 | [msfs/bridge/wasm/README.md](msfs/bridge/wasm/README.md) | Building the WASM bridge package. |
+| [docs/realsimgear.md](docs/realsimgear.md) | Working on RealSimGear hardware: the serial protocol as observed, each model's control map, and how fshub detects and captures units. |
 | [simconnect/readme.md](simconnect/readme.md) | Working on the SimConnect binding. |
 | `gns/checks/`, `gtn/checks/` | Before changing avionics behaviour: what has been checked against the guide or trainer, and how. |
 

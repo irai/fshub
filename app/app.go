@@ -57,6 +57,7 @@ type App struct {
 	syncMu   sync.Mutex
 	syncErr  map[string]string // panel type -> last start error, logged once
 	screens  sync.Map          // panel key -> *webscreen.Encoder for the generic screen page
+	rsg      rsgHost           // RealSimGear units on USB (realsimgear.go)
 
 	bridgeMu    sync.Mutex
 	bridgeNotes []string // fshub bridge install results (bridge.go)

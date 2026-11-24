@@ -5,6 +5,7 @@ import (
 	"html"
 	"net"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,6 +27,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("/open/", a.openPanel)
 	mux.HandleFunc("/panel/", a.panelPage)
 	mux.HandleFunc("/enable", a.enablePanel)
+	mux.HandleFunc("/realsimgear", a.realSimGearSwitch)
 	return mux
 }
 
@@ -64,6 +66,7 @@ func (a *App) cockpitPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	fmt.Fprint(w, "</table>")
+	a.realSimGearSection(w)
 
 	fmt.Fprint(w, "<h2>Services</h2>")
 	if a.IsGateway() {
@@ -196,6 +199,47 @@ func (a *App) enableRow(w http.ResponseWriter, i panels.Info, running bool) {
 	}
 	fmt.Fprintf(w, `<tr><td>%s</td><td class=muted>%s</td><td><form method=post action="/enable?type=%s&amp;on=%s" style="display:inline"><button>%s</button></form></td></tr>`,
 		title, state, i.Type, to, button)
+}
+
+// realSimGearSection lists the RealSimGear units plugged into this host,
+// each with its own switch. It is left out when there are none.
+func (a *App) realSimGearSection(w http.ResponseWriter) {
+	units := a.RealSimGearUnits()
+	if len(units) == 0 {
+		return
+	}
+	fmt.Fprint(w, "<h2>RealSimGear</h2><p class=muted>RealSimGear units plugged into this host. A unit that is on drives the matching navigator on the bus. Turn it off to leave its port to RealSimGear's own software.</p><table>")
+	for _, u := range units {
+		button, to := "turn on", "1"
+		if a.RealSimGearEnabled(u.ID) {
+			button, to = "turn off", "0"
+		}
+		detail := u.Port
+		if u.ID != u.Port { // the USB serial number
+			detail += " &middot; SN " + html.EscapeString(u.ID)
+		}
+		if u.Ident.Unit > 0 {
+			detail += fmt.Sprintf(" &middot; unit %d", u.Ident.Unit)
+		}
+		fmt.Fprintf(w, `<tr><td>%s <span class=muted>%s</span></td><td class=muted>%s</td><td><form method=post action="/realsimgear?id=%s&amp;on=%s" style="display:inline"><button>%s</button></form></td></tr>`,
+			html.EscapeString(u.Title()), detail, html.EscapeString(u.State), url.QueryEscape(u.ID), to, button)
+	}
+	fmt.Fprint(w, "</table>")
+}
+
+// realSimGearSwitch turns capture of one RealSimGear unit on or off.
+func (a *App) realSimGearSwitch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	id := r.FormValue("id")
+	if id == "" {
+		http.Error(w, "no unit id", http.StatusBadRequest)
+		return
+	}
+	a.SetRealSimGear(id, r.FormValue("on") == "1")
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 // enablePanel turns a panel type on or off for this instance.

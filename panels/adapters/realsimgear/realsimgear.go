@@ -3,7 +3,7 @@
 // bus with KEY and KNOB commands, the way the browser bezel does.
 //
 // The protocol was observed on the user's own GNS530 gen4 by listening to
-// its serial port (docs/realsimgear-gns530.md). It is plain text, one
+// its serial port (docs/realsimgear.md). It is plain text, one
 // message per line: an identification line every 3 s, BTN_<name>=1/0 for a
 // button press and release, and ENC_<name>_UP/_DN for one knob detent.
 package realsimgear
