@@ -57,6 +57,12 @@ var (
 
 	scaledMu    sync.Mutex
 	scaledFaces = map[[2]int]face{} // (size, scale) -> face for rendering
+
+	// faceMu serialises every use of a face's glyphs: opentype faces keep
+	// internal buffers and are not safe for concurrent use, and panels draw
+	// their screens on different goroutines. Lock order: scaledMu, then
+	// faceMu.
+	faceMu sync.Mutex
 )
 
 func mkFace(px float64) face { return mkFaceOf(ttf, px) }
@@ -149,7 +155,9 @@ func faceAt(size, s int) face {
 		// exactly s times wider. Shrink it until a sample string is no wider
 		// than at scale 1 times s, keeping every layout identical.
 		const sample = "0123456789.ABCDEFGHIJKLMNOPQRSTUVWXYZ /-°"
+		faceMu.Lock()
 		limit := float64(font.MeasureString(faces[k[0]].f, sample).Ceil() * s)
+		faceMu.Unlock()
 		px := sizePx[k[0]] * float64(s)
 		t := fontOf(k[0])
 		f = mkFaceOf(t, px)
@@ -185,7 +193,10 @@ func CapHeight(size int) int { return capHeight(size) }
 
 // capHeight is the height of a capital letter at the given size.
 func capHeight(size int) int {
-	b, _, ok := faceFor(size).f.GlyphBounds('H')
+	f := faceFor(size)
+	faceMu.Lock()
+	b, _, ok := f.f.GlyphBounds('H')
+	faceMu.Unlock()
 	if !ok {
 		return faceFor(size).ascent
 	}
@@ -194,7 +205,10 @@ func capHeight(size int) int {
 
 // TextW returns the pixel width of s at the given size.
 func TextW(s string, size int) int {
-	return font.MeasureString(faceFor(size).f, s).Ceil()
+	f := faceFor(size)
+	faceMu.Lock()
+	defer faceMu.Unlock()
+	return font.MeasureString(f.f, s).Ceil()
 }
 
 // Text draws s with its top-left corner at (x,y).
@@ -212,11 +226,13 @@ func (c *Canvas) Text(x, y int, s string, col color.Color, size int) {
 	f := faceAt(size, S)
 	// physical origin: top of the logical line, baseline at the scaled ascent
 	px, py := x*S, (y+oy)*S+(lf.ascent*S-f.ascent)
+	faceMu.Lock()
 	w := font.MeasureString(f.f, s).Ceil() + 2*S
 	h := f.height + 2*S
 	mask := image.NewAlpha(image.Rect(0, 0, w, h))
 	d := font.Drawer{Dst: mask, Src: image.Opaque, Face: f.f, Dot: fixed.P(0, f.ascent)}
 	d.DrawString(s)
+	faceMu.Unlock()
 
 	clip := c.pclip()
 	if S == 1 {
