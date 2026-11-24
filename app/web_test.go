@@ -129,3 +129,16 @@ func TestServicesOnlyOnGateway(t *testing.T) {
 		t.Fatalf("gateway page lacks the service switch:\n%s", page)
 	}
 }
+
+// The bridge install result shows on the cockpit page, escaped.
+func TestCockpitShowsBridgeNotes(t *testing.T) {
+	a := newTestApp(t, bus.NewMemStore(), false)
+	a.bridgeNotes = []string{"Installed the fshub bridge 0.1.0 for MSFS 2024. If MSFS is running, restart it to load the bridge.", "<b>x</b>"}
+	page := get(t, a.Handler(), "/").Body.String()
+	if !strings.Contains(page, `<p class=note>Installed the fshub bridge 0.1.0`) {
+		t.Fatalf("no install note:\n%s", page)
+	}
+	if strings.Contains(page, "<b>x</b>") {
+		t.Fatal("note not escaped")
+	}
+}

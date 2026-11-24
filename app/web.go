@@ -42,6 +42,9 @@ func (a *App) cockpitPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	fmt.Fprint(w, pageHead("fshub cockpit"))
 	fmt.Fprintf(w, "<h1>fshub cockpit</h1><p class=muted>This instance: %s &middot; %s</p>", html.EscapeString(a.host()), html.EscapeString(in.Status()))
+	for _, n := range a.BridgeNotes() {
+		fmt.Fprintf(w, "<p class=note>%s</p>", html.EscapeString(n))
+	}
 
 	// instance id -> web address
 	web := map[uint64]string{}
@@ -209,7 +212,7 @@ func (a *App) enablePanel(w http.ResponseWriter, r *http.Request) {
 func pageHead(title string) string {
 	return `<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>` + title + `</title>
 <style>body{font:15px system-ui,sans-serif;margin:16px;background:#111;color:#ddd}a{color:#7cf}table{border-collapse:collapse}
-td,th{padding:4px 10px;border-bottom:1px solid #333;text-align:left}.muted{color:#888}button{font:inherit}</style></head><body>`
+td,th{padding:4px 10px;border-bottom:1px solid #333;text-align:left}.muted{color:#888}.note{border-left:3px solid #fc6;padding:4px 10px;background:#221d10}button{font:inherit}</style></head><body>`
 }
 
 const genericScreen = `<!doctype html><html><head><meta charset=utf-8><title>panel</title>

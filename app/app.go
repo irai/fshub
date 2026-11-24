@@ -56,6 +56,9 @@ type App struct {
 	openMu   sync.Mutex // one OpenPanel or sync at a time, so two clicks start one panel
 	syncMu   sync.Mutex
 	syncErr  map[string]string // panel type -> last start error, logged once
+
+	bridgeMu    sync.Mutex
+	bridgeNotes []string // fshub bridge install results (bridge.go)
 }
 
 // ConfigDir is where fshub keeps its settings.
@@ -117,6 +120,7 @@ func (a *App) Run(ctx context.Context) error {
 		defer ln.Close() // early returns below; harmless after the server closes it
 	}
 	log.Info("fshub: on the bus", "instance", strconv.FormatUint(a.Instance.ID(), 16))
+	go a.installBridge()
 	a.startMobiFlight(ctx)
 	if !a.Opts.NoHardware {
 		go func() {

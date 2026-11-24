@@ -12,7 +12,10 @@ fshub
 
 That is all most people need. It prints the address of the panel pages
 (http://localhost:8600). It connects to the simulator if one is running on
-this computer. USB panels are found by themselves, old (CSV) and new.
+this computer. USB panels are found by themselves, old (CSV) and new. On an
+MSFS 2024 computer it also installs the fshub bridge into the sim's
+Community folder, for EFB flight plan sync; start fshub before the sim, or
+restart the sim once after the first install.
 
 Options, only if you want them:
 

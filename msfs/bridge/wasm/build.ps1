@@ -6,8 +6,9 @@ Builds the fshub bridge WASM module and its Community package.
 Compiles src\*.c as C++ with the clang that ships with the MSFS 2024 SDK,
 links MSFS_WasmVersions.a (needed for the sim to treat it as a 2024 module),
 and writes build\fshub-bridge\ (manifest.json, layout.json,
-modules\fshub_bridge.wasm). Copy or link that folder into the Community
-folder.
+modules\fshub_bridge.wasm), and copies it to release\fshub-bridge, which
+is committed: fshub embeds it and installs it into the Community folder at
+startup.
 
 .PARAMETER Sdk
 MSFS 2024 SDK root. Defaults to $env:MSFS2024_SDK, then $env:MSFS_SDK.
@@ -83,6 +84,13 @@ $layout = [ordered]@{ content = $content } | ConvertTo-Json -Depth 4
 [IO.File]::WriteAllText((Join-Path $pkg 'layout.json'), $layout)
 
 Write-Host "built $out"
+
+# release\fshub-bridge is committed and embedded in fshub (wasm.go), which
+# installs it into the Community folder at startup
+$release = Join-Path $here 'release\fshub-bridge'
+if (Test-Path $release) { Remove-Item -Recurse -Force $release }
+Copy-Item -Recurse $pkg $release
+Write-Host "copied to $release (commit it so fshub can install it)"
 
 if ($Install) {
     $dest = Join-Path $Install 'fshub-bridge'

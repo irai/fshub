@@ -25,6 +25,27 @@ built to grow (capabilities, unknown records are skipped). The Go side is
 | `package/manifest.json` | Community package manifest |
 | `build.ps1` | builds `build/fshub-bridge/` with the SDK's clang |
 
+## Install
+
+Users don't install anything. The `fshub` app embeds the built package
+(`release/fshub-bridge`, see `wasm.go`) and, at startup on Windows, copies
+it into every MSFS 2024 Community folder it finds (`msfs/bridge/install`):
+
+- The Community folder comes from `InstalledPackagesPath` in `UserCfg.opt`,
+  for the Microsoft Store and the Steam versions.
+- It installs when the package is missing and updates when the installed
+  `package_version` is older. Raise `package_version` in
+  `package/manifest.json` for every release that changes the bridge.
+- It only writes the `fshub-bridge` folder, and never replaces one whose
+  manifest has another `creator`. The copy is made beside Community, then
+  swapped in: MSFS would load a stray copy inside Community.
+- MSFS loads Community packages when it starts. If it was running, the
+  console and the cockpit page say to restart it. An update fails while
+  MSFS holds the old files; the cockpit page says to close MSFS and start
+  fshub again.
+
+Until a build is committed to `release/`, fshub installs nothing.
+
 ## Build
 
 Needs the MSFS 2024 SDK (WASM component).
@@ -33,6 +54,9 @@ Needs the MSFS 2024 SDK (WASM component).
 .\msfs\bridge\wasm\build.ps1 -Sdk "C:\MSFS 2024 SDK"
 .\msfs\bridge\wasm\build.ps1 -Install "<your Community folder>"
 ```
+
+The script also copies the package to `release/fshub-bridge`. Commit that
+folder so fshub builds carry it.
 
 The script compiles `src/*.c` as C++ (the SDK headers are C++-friendly) with
 `WASM\llvm\bin\clang.exe`. It links `MSFS_WasmVersions.a`, which MSFS 2024

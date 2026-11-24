@@ -84,7 +84,8 @@ AUX > Setup 2 > SIMULATOR OUTPUT:
 ### EFB flight plan sync (MSFS 2024)
 
 Needs the `fshub-bridge` Community package (`msfs/bridge/wasm`, see its
-README). Once the bridge connects, the FPL page MENU gains "Activate EFB FPL?"
+README). The `fshub` app installs it into MSFS 2024 at startup. Once the
+bridge connects, the FPL page MENU gains "Activate EFB FPL?"
 and "Send FPL to EFB?". These are our additions: the real 530W has no EFB
 link.
 
