@@ -191,6 +191,7 @@ var PanelTypes = []PanelType{
 	{0x0404, "adapter.fixgw", "FIX"},
 	{0x0302, "fshub.navdata", "DATA"},
 	{0x0405, "adapter.realsimgear", "RSG"},
+	{0x0303, "fshub.flightctl", "FLT"},
 }
 
 // TypeByName returns the panel type with the given name.
@@ -282,6 +283,7 @@ var SimVars = []SimVar{
 	{58, "TRANSPONDER_STATE"},
 	{59, "TRANSPONDER"},
 	{60, "TRANSPONDER_IDENT"},
+	{61, "AP_AIRSPEED"},
 }
 
 // SimVarByName returns the frozen number for an fs.Variable name.

@@ -1,0 +1,382 @@
+// Package demo is a simulated aircraft that stands in for MSFS or X-Plane,
+// so the navigators can be tested with no simulator running. It is an
+// fs.FlightSimulatorInterface: the sim panel publishes its state and
+// carries out SIM_* commands on it, and the gateway's coupler drives its
+// GPS and heading bug, exactly as with a real simulator.
+//
+// The flight model is deliberately simple: standard-rate turns, a fixed
+// wind, a climb or descent at 1000 fpm and speed changes of 5 kt/s. The
+// autopilot has HDG (fly the heading bug), NAV (fly the GPS output written
+// by the coupler) and ALT (fly to the selected altitude). With no lateral
+// mode the wings stay level.
+package demo
+
+import (
+	"math"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/gns/geo"
+)
+
+// Name is the simulator name the sim panel reports ("sim.DEMO").
+const Name = "DEMO"
+
+// Demo wind: 10 kt from 300° true, so drift correction shows (as in the
+// cmd/gns and cmd/gtn demo flights).
+const (
+	WindFromTrue = 300.0
+	WindKt       = 10.0
+)
+
+// Flight model limits.
+const (
+	turnRate  = 3.0    // degrees per second (standard rate)
+	climbFPM  = 1000.0 // climb and descent rate
+	accelKtS  = 5.0    // speed change, knots per second
+	minIAS    = 40.0
+	maxIAS    = 300.0
+	maxAltFt  = 45000.0
+	altStepFt = 100.0 // one AP_ALTITUDE detent
+	gainDegNM = 30.0  // NAV mode: intercept angle per NM of cross-track
+	maxIntcpt = 45.0
+)
+
+// Options set the starting state.
+type Options struct {
+	Start      geo.LatLon
+	HeadingMag float64
+	IASKt      float64
+	AltFt      float64
+	// MagVar returns the magnetic variation at a position (nil = 0).
+	MagVar func(geo.LatLon) float64
+}
+
+// Sim is the demo aircraft. Its methods are safe for concurrent use.
+type Sim struct {
+	fs.FSEmpty
+	magVarAt func(geo.LatLon) float64
+
+	mu        sync.Mutex
+	pos       geo.LatLon
+	hdg       float64 // true heading
+	trk, gs   float64 // true track, ground speed
+	ias, iasT float64 // indicated airspeed and its target
+	alt, altT float64 // altitude and the selected altitude
+	vs        float64 // fpm
+	roll      float64
+	magVar    float64
+	mvAt      time.Time
+	bug, obs  float64 // magnetic
+	hdgHold   bool
+	navHold   bool
+	altHold   bool
+	navGPS    bool // the GPS drives the HSI (NAV_SOURCE)
+	override  bool // the coupler is driving the GPS
+	gpsOut    fs.GPSOutput
+	xpdr      string
+	xpdrState string
+	last      time.Time
+
+	stop chan struct{}
+	once sync.Once
+}
+
+// New returns a demo aircraft in level flight.
+func New(o Options) *Sim {
+	if o.IASKt <= 0 {
+		o.IASKt = 120
+	}
+	s := &Sim{magVarAt: o.MagVar, pos: o.Start, ias: o.IASKt, iasT: o.IASKt, alt: o.AltFt, altT: o.AltFt,
+		altHold: true, navGPS: true, xpdr: "1200", xpdrState: fs.TransponderStateStby, stop: make(chan struct{})}
+	s.updateMagVar(time.Now())
+	s.hdg = geo.Norm360(o.HeadingMag + s.magVar)
+	s.bug = geo.Norm360(o.HeadingMag)
+	s.obs = s.bug
+	s.trk, s.gs = s.velocity()
+	return s
+}
+
+// Name implements fs.FlightSimulatorInterface.
+func (s *Sim) Name() string { return Name }
+
+// ListenAndServe flies the aircraft in real time until Close.
+func (s *Sim) ListenAndServe() error {
+	tk := time.NewTicker(50 * time.Millisecond)
+	defer tk.Stop()
+	for {
+		select {
+		case <-s.stop:
+			return nil
+		case now := <-tk.C:
+			s.tick(now)
+		}
+	}
+}
+
+// Close implements fs.FlightSimulatorInterface.
+func (s *Sim) Close() error {
+	s.once.Do(func() { close(s.stop) })
+	return nil
+}
+
+func (s *Sim) tick(now time.Time) {
+	s.mu.Lock()
+	last := s.last
+	s.last = now
+	s.mu.Unlock()
+	if !last.IsZero() {
+		s.Step(now.Sub(last))
+	}
+}
+
+// Step advances the flight by dt (tests call it directly).
+func (s *Sim) Step(dt time.Duration) {
+	sec := dt.Seconds()
+	if sec <= 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.updateMagVar(time.Now())
+
+	// lateral
+	want, steer := s.hdg, false
+	switch {
+	case s.navHold && s.override && s.gpsOut.Active:
+		// fly the GPS course to steer plus an intercept angle, corrected
+		// for drift, as an autopilot in NAV/GPS mode does
+		o := s.gpsOut
+		intercept := math.Max(-maxIntcpt, math.Min(maxIntcpt, -o.CrossTrackNM*gainDegNM))
+		want, steer = geo.Norm360(o.CourseToSteerMag+s.magVar+intercept+geo.Norm180(s.hdg-s.trk)), true
+	case s.hdgHold:
+		want, steer = geo.Norm360(s.bug+s.magVar), true
+	}
+	s.roll = 0
+	if steer {
+		delta := geo.Norm180(want - s.hdg)
+		max := turnRate * sec
+		s.hdg = geo.Norm360(s.hdg + math.Max(-max, math.Min(max, delta)))
+		// bank: about 20° in a standard-rate turn, less as the turn ends
+		s.roll = math.Max(-20, math.Min(20, delta*2))
+	}
+
+	// vertical
+	s.vs = 0
+	if s.altHold {
+		d := s.altT - s.alt
+		step := climbFPM / 60 * sec
+		switch {
+		case d > step:
+			s.alt += step
+			s.vs = climbFPM
+		case d < -step:
+			s.alt -= step
+			s.vs = -climbFPM
+		default:
+			s.alt = s.altT
+		}
+	}
+
+	// speed
+	if d, step := s.iasT-s.ias, accelKtS*sec; math.Abs(d) > step {
+		s.ias += math.Copysign(step, d)
+	} else {
+		s.ias = s.iasT
+	}
+
+	s.trk, s.gs = s.velocity()
+	s.pos = geo.Destination(s.pos, s.trk, s.gs*sec/3600)
+}
+
+// velocity returns the true track and ground speed from heading, true
+// airspeed and the wind.
+func (s *Sim) velocity() (trk, gs float64) {
+	tas := s.ias * (1 + 0.02*s.alt/1000) // about 2% per 1000 ft
+	r := s.hdg * math.Pi / 180
+	ax, ay := tas*math.Sin(r), tas*math.Cos(r)
+	wto := (WindFromTrue + 180) * math.Pi / 180
+	gx, gy := ax+WindKt*math.Sin(wto), ay+WindKt*math.Cos(wto)
+	return geo.Norm360(math.Atan2(gx, gy) * 180 / math.Pi), math.Hypot(gx, gy)
+}
+
+func (s *Sim) updateMagVar(now time.Time) {
+	if s.magVarAt == nil || now.Sub(s.mvAt) < time.Minute {
+		return
+	}
+	s.magVar, s.mvAt = s.magVarAt(s.pos), now
+}
+
+// GetCoreInstruments implements fs.FlightSimulatorInterface.
+func (s *Sim) GetCoreInstruments() fs.CoreInstruments {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	pitch := s.vs / 200
+	return fs.CoreInstruments{IAS: s.ias, IndicatedAltitute: s.alt, PitchDegrees: pitch,
+		HeadingIndicator: geo.Norm360(s.hdg - s.magVar), HeadingIndicatorTrue: s.hdg, MagneticVariation: s.magVar,
+		VSI: s.vs, RollDegrees: s.roll, Latitude: s.pos.Lat, Longitude: s.pos.Lon, TurnCoordinator: s.roll / 20,
+		TurnRate: s.roll / 20 * turnRate, BaroSettingMB: 1013}
+}
+
+// GroundVelocity implements fs.GroundVelocityReporter.
+func (s *Sim) GroundVelocity() (gsKt, trackTrue float64, ok bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.gs, s.trk, true
+}
+
+// FlightSession implements fs.FlightSessioner: one flight for the life of
+// the demo, so the coupler's Auto check runs once.
+func (s *Sim) FlightSession() (uint64, string) { return 1, "Demo aircraft" }
+
+// IsFlying implements fs.FlightSimulatorInterface.
+func (s *Sim) IsFlying() bool { return true }
+
+// GetWeather implements fs.FlightSimulatorInterface.
+func (s *Sim) GetWeather() fs.Weather {
+	s.mu.Lock()
+	alt := s.alt
+	s.mu.Unlock()
+	to := (WindFromTrue + 180) * math.Pi / 180
+	return fs.Weather{OutsideAirTemperature: int32(math.Round(15 - 2*alt/1000)), WindDirection: WindFromTrue, WindSpeed: WindKt,
+		WindNorthSouthSpeed: int32(math.Round(WindKt * math.Cos(to))), WindEastWestSpeed: int32(math.Round(WindKt * math.Sin(to))),
+		ZuluTimeSec: int32(time.Now().UTC().Sub(time.Now().UTC().Truncate(24*time.Hour)) / time.Second)}
+}
+
+// GetAutopilot implements fs.FlightSimulatorInterface.
+func (s *Sim) GetAutopilot() fs.Autopilot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a := fs.Autopilot{Master: s.hdgHold || s.navHold || s.altHold, HeadingHold: s.hdgHold, NavHold: s.navHold,
+		AltitudeHold: s.altHold, HeadingLock: uint32(math.Round(geo.Norm360(s.bug))) % 360, AltitudeTarget: uint32(math.Max(0, s.altT))}
+	if s.altHold {
+		a.AltitudeLock = a.AltitudeTarget
+	}
+	return a
+}
+
+// GetNavigation implements fs.FlightSimulatorInterface: the HSI. With the
+// GPS as source it shows what the coupler wrote; there is no VOR or ILS
+// receiver, so NAV1 has no signal.
+func (s *Sim) GetNavigation() fs.Navigation {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := fs.Navigation{Source: "NAV1", ObsCourseMag: s.obs, GroundTrackMag: geo.Norm360(s.trk - s.magVar), FlightPhase: "ENR"}
+	if s.navGPS {
+		n.Source = "GPS"
+		if s.override && s.gpsOut.Active {
+			o := s.gpsOut
+			n.CdiValid, n.DesiredTrackMag, n.BearingMag, n.BearingValid = true, o.DesiredTrackMag, o.BearingMag, true
+			n.ToFrom, n.StationIdent, n.DistanceNM, n.CrossTrackM = o.ToFrom, o.NextIdent, o.DistanceNM, o.CrossTrackNM*1852
+			scale := o.CDIScaleNM
+			if scale <= 0 {
+				scale = 1
+			}
+			// needle toward the course: right of course deflects it left
+			n.CdiNeedle = int32(math.Max(-127, math.Min(127, -o.CrossTrackNM/scale*127)))
+		}
+	}
+	return n
+}
+
+// GetRadio implements fs.FlightSimulatorInterface.
+func (s *Sim) GetRadio() fs.Radio {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return fs.Radio{ComName: "COM1", Com1ActiveFreq: "118.100", Com1StandbyFreq: "121.500", Com2ActiveFreq: "124.000",
+		Com2StandbyFreq: "121.500", NavName: "NAV1", Nav1ActiveFreq: "110.000", Nav1StandbyFreq: "113.000",
+		Transponder: s.xpdr, TransponderState: s.xpdrState}
+}
+
+// SetGPSOutput implements fs.GPSDriver.
+func (s *Sim) SetGPSOutput(o fs.GPSOutput) error {
+	s.mu.Lock()
+	s.override, s.gpsOut = true, o
+	s.mu.Unlock()
+	return nil
+}
+
+// ReleaseGPS implements fs.GPSDriver.
+func (s *Sim) ReleaseGPS() error {
+	s.mu.Lock()
+	s.override, s.gpsOut = false, fs.GPSOutput{}
+	s.mu.Unlock()
+	return nil
+}
+
+// FSSet implements fs.FlightSimulatorInterface. Variables the demo has no
+// use for are ignored, as a simulator ignores events its aircraft lacks.
+func (s *Sim) FSSet(v fs.Variable, index uint32, value float32) error {
+	val := float64(value)
+	on := value > 0
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch v {
+	case fs.InstrumentHeadingBug:
+		s.bug = geo.Norm360(val)
+	case fs.NavObs:
+		s.obs = geo.Norm360(val)
+	case fs.NavSource:
+		s.navGPS = on
+	case fs.AutopilotMaster:
+		if !on {
+			s.hdgHold, s.navHold, s.altHold = false, false, false
+		}
+	case fs.AutopilotHeadingHold:
+		s.hdgHold = on
+		if on {
+			s.navHold = false
+		}
+	case fs.AutopilotNavHold:
+		s.navHold = on
+		if on {
+			s.hdgHold = false
+		}
+	case fs.AutopilotAltitudeHold:
+		s.altHold = on
+		if !on {
+			s.altT = math.Round(s.alt/altStepFt) * altStepFt // hold here when it comes back on
+		}
+	case fs.AutopilotAirspeed:
+		s.iasT = math.Max(minIAS, math.Min(maxIAS, val))
+	case fs.Transponder:
+		c := strconv.Itoa(int(value))
+		for len(c) < 4 {
+			c = "0" + c
+		}
+		s.xpdr = c
+	}
+	return nil
+}
+
+// FSInc implements fs.FlightSimulatorInterface. value is the number of
+// steps: degrees for the heading bug and OBS, 100 ft detents for the
+// selected altitude, knots for the airspeed.
+func (s *Sim) FSInc(v fs.Variable, index uint32, value float32) error {
+	val := float64(value)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch v {
+	case fs.InstrumentHeadingBug:
+		s.bug = geo.Norm360(s.bug + val)
+	case fs.NavObs:
+		s.obs = geo.Norm360(s.obs + val)
+	case fs.AutopilotAltitude:
+		s.altT = math.Max(0, math.Min(maxAltFt, s.altT+val*altStepFt))
+	case fs.AutopilotAirspeed:
+		s.iasT = math.Max(minIAS, math.Min(maxIAS, s.iasT+val))
+	}
+	return nil
+}
+
+// FSSetString implements fs.FlightSimulatorInterface (the transponder mode).
+func (s *Sim) FSSetString(v fs.Variable, index uint32, value string) error {
+	if v == fs.TransponderState {
+		s.mu.Lock()
+		s.xpdrState = value
+		s.mu.Unlock()
+	}
+	return nil
+}

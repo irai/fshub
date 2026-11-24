@@ -20,6 +20,7 @@ import (
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/msfs"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/simconnect"
 	"github.com/irai/fshub/xplane"
 )
 
@@ -37,20 +38,44 @@ type Hooks struct {
 	// Extensions are added to every sim panel this creates (the coupler,
 	// procedures, EFB): see AddExtension.
 	Extensions []Extension
+	// NoReal: never connect to MSFS or X-Plane (fshub -nosim). The demo
+	// aircraft can still run.
+	NoReal bool
+	// DemoOn reports whether the demo aircraft is turned on for this
+	// instance (nil = never). It is checked again while the demo flies, so
+	// turning it off ends the demo.
+	DemoOn func() bool
+	// NewDemo builds the demo aircraft (panels/sim/demo).
+	NewDemo func() fs.FlightSimulatorInterface
+	// RealRunning reports whether MSFS or X-Plane is running on this host,
+	// so a demo gateway steps down for it (nil = RealSimRunning).
+	RealRunning func() bool
 }
 
-// Connect tries MSFS, then X-Plane. Both fail fast when not running.
+// demoCheck is how often a running demo looks for a real simulator and
+// for being turned off.
+var demoCheck = 10 * time.Second
+
+// Connect tries MSFS, then X-Plane, then the demo aircraft if it is turned
+// on. MSFS and X-Plane fail fast when not running.
 func (h Hooks) Connect(ctx context.Context) (bus.SimPanel, error) {
 	var sim fs.FlightSimulatorInterface
-	if m, err := msfs.NewFS2020(); err == nil {
-		sim = m
-	} else if xplane.XplaneIsRunning() {
-		x, err := xplane.NewXplane12Handler()
-		if err != nil {
-			return nil, err
+	if !h.NoReal {
+		if m, err := msfs.NewFS2020(); err == nil {
+			sim = m
+		} else if xplane.XplaneIsRunning() {
+			x, err := xplane.NewXplane12Handler()
+			if err != nil {
+				return nil, err
+			}
+			sim = x
 		}
-		sim = x
-	} else {
+	}
+	demo := false
+	if sim == nil && h.DemoOn != nil && h.NewDemo != nil && h.DemoOn() {
+		sim, demo = h.NewDemo(), true
+	}
+	if sim == nil {
 		return nil, errors.New("sim: no simulator running")
 	}
 	p := New(sim)
@@ -61,7 +86,49 @@ func (h Hooks) Connect(ctx context.Context) (bus.SimPanel, error) {
 	for _, e := range exts {
 		p.AddExtension(e)
 	}
+	if demo {
+		go h.watchDemo(p)
+	}
 	return p, nil
+}
+
+// watchDemo ends the demo when it is turned off or a real simulator
+// starts on this host. The sim panel then reports the connection lost, the
+// gateway steps down, and the next election connects to the real one.
+func (h Hooks) watchDemo(p *Panel) {
+	realRunning := h.RealRunning
+	if realRunning == nil {
+		realRunning = RealSimRunning
+	}
+	tk := time.NewTicker(demoCheck)
+	defer tk.Stop()
+	for {
+		select {
+		case <-p.done:
+			return
+		case <-tk.C:
+		}
+		if !h.DemoOn() {
+			slog.Info("sim: demo aircraft turned off")
+			p.Sim.Close()
+			return
+		}
+		if !h.NoReal && realRunning() {
+			slog.Info("sim: a simulator started, ending the demo aircraft")
+			p.Sim.Close()
+			return
+		}
+	}
+}
+
+// RealSimRunning reports whether MSFS (its SimConnect port answers) or
+// X-Plane is running on this host. It opens no lasting connection.
+func RealSimRunning() bool {
+	if c, err := simconnect.Open("fshub probe", simconnect.DefaultAddr); err == nil {
+		c.Close()
+		return true
+	}
+	return xplane.XplaneIsRunning()
 }
 
 // DefaultExtensions are the gateway services every sim panel runs.

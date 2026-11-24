@@ -49,6 +49,7 @@ func init() {
 	fs2020Actions[fs.AutopilotFLC.ID] = fs2020Action{id: fs.AutopilotFLC, set: fs2020SetOnOff("FLIGHT_LEVEL_CHANGE", "FLIGHT_LEVEL_CHANGE")}
 	fs2020Actions[fs.AutopilotVerticalSpeed.ID] = fs2020Action{id: fs.AutopilotVerticalSpeed, inc: fs2020Inc("AP_VS_VAR_INC", "AP_VS_VAR_DEC")}
 	fs2020Actions[fs.AutopilotAltitude.ID] = fs2020Action{id: fs.AutopilotAltitude, inc: fs2020Inc("AP_ALT_VAR_INC", "AP_ALT_VAR_DEC")}
+	fs2020Actions[fs.AutopilotAirspeed.ID] = fs2020Action{id: fs.AutopilotAirspeed, set: fs2020SetAirspeed}
 
 	// controls
 	fs2020Actions[fs.ControlFlaps.ID] = fs2020Action{id: fs.ControlFlaps, set: fs2020SetFlaps}
@@ -136,6 +137,14 @@ func fs2020Percentage(s string) func(h *FS2020, index uint32, value float32) err
 
 func fs2020SetHeadingBug(h *FS2020, index uint32, value float32) error {
 	return h.transmitClientEvent(h.simEvents["HEADING_BUG_SET"], uint32(value))
+}
+
+// fs2020SetAirspeed sets the autopilot airspeed reference in knots.
+func fs2020SetAirspeed(h *FS2020, index uint32, value float32) error {
+	if value < 0 {
+		value = 0
+	}
+	return h.transmitClientEvent(h.simEvents["AP_SPD_VAR_SET"], uint32(value))
 }
 
 func fs2020SetBaroMB(h *FS2020, index uint32, value float32) error {

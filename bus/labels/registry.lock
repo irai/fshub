@@ -54,6 +54,7 @@ type 0x0403 adapter.mobiflight MF
 type 0x0404 adapter.fixgw FIX
 type 0x0302 fshub.navdata DATA
 type 0x0405 adapter.realsimgear RSG
+type 0x0303 fshub.flightctl FLT
 simvar 1 HEADING_BUG
 simvar 2 PRESSURE_ALTITUDE
 simvar 3 BARO_SETTING_MB
@@ -114,3 +115,4 @@ simvar 57 TRANSPONDER_DIGIT_4
 simvar 58 TRANSPONDER_STATE
 simvar 59 TRANSPONDER
 simvar 60 TRANSPONDER_IDENT
+simvar 61 AP_AIRSPEED

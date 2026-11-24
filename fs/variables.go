@@ -206,6 +206,17 @@ var (
 	}
 )
 
+// Variables added later go in their own list, appended after the others in
+// init, so the IDs above keep their order.
+var (
+	_apSpeedList = []Variable{
+		{Name: "AP_AIRSPEED", ID: id()}, // autopilot / selected airspeed, knots
+	}
+
+	// AutopilotAirspeed sets the selected airspeed in knots (SIM_SET).
+	AutopilotAirspeed = mustFindVar(_apSpeedList, "AP_AIRSPEED")
+)
+
 var allVariables []Variable
 
 func init() {
@@ -218,6 +229,7 @@ func init() {
 	allVariables = append(allVariables, _fuelList...)
 	allVariables = append(allVariables, _engineList...)
 	allVariables = append(allVariables, _radioList...)
+	allVariables = append(allVariables, _apSpeedList...)
 	// ID must match index in slice to allow for fast lookup so
 	// run a quick check to make sure all IDs are sequential during startup
 	for i := 0; i < len(allVariables); i++ {

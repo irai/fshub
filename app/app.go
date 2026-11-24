@@ -18,7 +18,6 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/panels/csvpanel"
 	"github.com/irai/fshub/panels/navbus"
-	"github.com/irai/fshub/panels/sim"
 )
 
 // Options configure the app.
@@ -100,9 +99,9 @@ func New(o Options) (*App, error) {
 		return nil, err
 	}
 	cfg := bus.Config{Transport: tr, Store: o.Store, App: "fshub " + o.Version, Host: o.Host, Logger: o.Logger}
-	if !o.NoSim {
-		cfg.Sim = sim.Hooks{}
-	}
+	// With -nosim the hooks still run, but only for the demo aircraft
+	// (demo.go); they never touch MSFS or X-Plane.
+	cfg.Sim = a.simHooks()
 	in, err := bus.New(cfg)
 	if err != nil {
 		return nil, err

@@ -1,0 +1,92 @@
+package app
+
+import (
+	"fmt"
+	"net/http"
+
+	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/gns/geo"
+	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/panels/navbus"
+	"github.com/irai/fshub/panels/sim"
+	"github.com/irai/fshub/panels/sim/demo"
+)
+
+// The demo aircraft stands in for a simulator, so navigators can be tested
+// with none running (panels/sim/demo). It is turned on for this instance on
+// the cockpit page and saved in the store, so no flag is needed. When it
+// is on and no real simulator runs here, this instance claims the gateway
+// with the demo aircraft as its simulator.
+
+// keyDemo is the store key of the demo setting: "1" on, else off.
+const keyDemo = "sim.demo"
+
+// demoStart is where the demo aircraft starts: the airport nearest this
+// point in the navigation data (Bankstown in the demo data, as in the
+// cmd/gns and cmd/gtn demo flights).
+var demoStart = geo.LatLon{Lat: -33.9244, Lon: 150.9883}
+
+// DemoOn reports whether the demo aircraft is turned on for this instance.
+func (a *App) DemoOn() bool {
+	v, _ := a.Opts.Store.Get(keyDemo)
+	return v == "1"
+}
+
+// SetDemo turns the demo aircraft on or off and saves the choice. Turning
+// it on starts it at the next election step if no simulator is connected;
+// turning it off ends it within a few seconds (sim.Hooks).
+func (a *App) SetDemo(on bool) {
+	v := "0"
+	if on {
+		v = "1"
+	}
+	a.Opts.Store.Set(keyDemo, v)
+}
+
+// simHooks connects the election to a simulator on this host, or to the
+// demo aircraft.
+func (a *App) simHooks() sim.Hooks {
+	return sim.Hooks{NoReal: a.Opts.NoSim, DemoOn: a.DemoOn, NewDemo: a.newDemo}
+}
+
+func (a *App) newDemo() fs.FlightSimulatorInterface {
+	var db *navdb.DB
+	if env, err := a.env(); err == nil {
+		db = env.DB
+	} else {
+		a.Opts.Logger.Warn("fshub: demo aircraft without navigation data", "error", err)
+	}
+	start := demoStart
+	var magVar func(geo.LatLon) float64
+	if db != nil {
+		if n := db.Nearest(start, navdb.Airport, 1, 20000, nil); len(n) > 0 {
+			start = n[0].W.Pos
+		}
+		magVar = func(p geo.LatLon) float64 { return navbus.MagVarAt(db, p) }
+	}
+	a.Opts.Logger.Info("fshub: flying the demo aircraft", "lat", start.Lat, "lon", start.Lon)
+	return demo.New(demo.Options{Start: start, HeadingMag: 100, IASKt: 120, AltFt: 3500, MagVar: magVar})
+}
+
+// demoSection is the demo aircraft's switch on the cockpit page.
+func (a *App) demoSection(w http.ResponseWriter) {
+	fmt.Fprint(w, "<h2>Demo aircraft</h2><p class=muted>A simulated aircraft for testing the navigators with no simulator. "+
+		"When it is on and no simulator runs on this host, this instance becomes the gateway and flies it. "+
+		"Fly it from the flight test panel. It ends when MSFS or X-Plane starts on this host.</p>")
+	state, button, to := "off", "turn on", "1"
+	if a.DemoOn() {
+		state, button, to = "on", "turn off", "0"
+	}
+	fmt.Fprintf(w, `<table><tr><td>Demo aircraft</td><td class=muted>%s</td><td><form method=post action="/demo?on=%s" style="display:inline"><button>%s</button></form></td></tr></table>`,
+		state, to, button)
+}
+
+// demoSwitch turns the demo aircraft on or off.
+func (a *App) demoSwitch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	a.SetDemo(r.FormValue("on") == "1")
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}

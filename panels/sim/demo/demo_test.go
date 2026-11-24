@@ -1,0 +1,178 @@
+package demo
+
+import (
+	"math"
+	"testing"
+	"time"
+
+	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/gns/geo"
+	"github.com/irai/fshub/gns/link"
+)
+
+func newSim() *Sim {
+	return New(Options{Start: geo.LatLon{Lat: -33.92, Lon: 150.99}, HeadingMag: 100, IASKt: 120, AltFt: 3500})
+}
+
+// fly steps the aircraft for d in 100 ms steps.
+func fly(s *Sim, d time.Duration) {
+	for t := time.Duration(0); t < d; t += 100 * time.Millisecond {
+		s.Step(100 * time.Millisecond)
+	}
+}
+
+func near(a, b, tol float64) bool { return math.Abs(geo.Norm180(a-b)) <= tol }
+
+func TestHDGFliesTheBug(t *testing.T) {
+	s := newSim()
+	s.FSSet(fs.InstrumentHeadingBug, 0, 160)
+	fly(s, 5*time.Second)
+	if h := s.GetCoreInstruments().HeadingIndicator; !near(h, 100, 0.5) {
+		t.Fatalf("turned with no lateral mode: heading %.1f", h)
+	}
+	s.FSSet(fs.AutopilotHeadingHold, 0, 1)
+	fly(s, 10*time.Second) // standard rate: 30° in 10 s
+	ci := s.GetCoreInstruments()
+	if !near(ci.HeadingIndicator, 130, 1) || ci.RollDegrees <= 0 {
+		t.Fatalf("after 10 s: heading %.1f roll %.1f, want 130 turning right", ci.HeadingIndicator, ci.RollDegrees)
+	}
+	fly(s, 15*time.Second)
+	if h := s.GetCoreInstruments().HeadingIndicator; !near(h, 160, 0.5) {
+		t.Fatalf("heading %.1f, want the bug 160", h)
+	}
+	if ap := s.GetAutopilot(); !ap.Master || !ap.HeadingHold || ap.HeadingLock != 160 {
+		t.Fatalf("autopilot %+v", ap)
+	}
+	s.FSInc(fs.InstrumentHeadingBug, 0, -5)
+	if ap := s.GetAutopilot(); ap.HeadingLock != 155 {
+		t.Fatalf("bug after -5: %d", ap.HeadingLock)
+	}
+}
+
+// NAV mode flies the GPS output the coupler writes: the course to steer
+// plus an intercept toward the course line.
+func TestNAVFliesTheGPSOutput(t *testing.T) {
+	s := newSim()
+	s.FSSet(fs.AutopilotNavHold, 0, 1)
+	fly(s, 3*time.Second)
+	if h := s.GetCoreInstruments().HeadingIndicator; !near(h, 100, 0.5) {
+		t.Fatalf("NAV with no GPS output turned the aircraft: %.1f", h)
+	}
+	// on course 090 with 0.5 NM of cross-track to the right: intercept left
+	s.SetGPSOutput(fs.GPSOutput{Active: true, DesiredTrackMag: 90, CourseToSteerMag: 90, CrossTrackNM: 0.5, CDIScaleNM: 1, ToFrom: "TO"})
+	fly(s, 20*time.Second)
+	want := 90 - 0.5*gainDegNM // 75, plus a little drift correction
+	if h := s.GetCoreInstruments().HeadingIndicator; !near(h, want, 6) {
+		t.Fatalf("heading %.1f, want about %.0f", h, want)
+	}
+	if n := s.GetNavigation(); n.Source != "GPS" || !n.CdiValid || n.CdiNeedle >= 0 || n.DesiredTrackMag != 90 {
+		t.Fatalf("HSI %+v", n)
+	}
+	// HDG cancels NAV
+	s.FSSet(fs.AutopilotHeadingHold, 0, 1)
+	if ap := s.GetAutopilot(); ap.NavHold || !ap.HeadingHold {
+		t.Fatalf("HDG did not replace NAV: %+v", ap)
+	}
+	s.ReleaseGPS()
+	if n := s.GetNavigation(); n.CdiValid {
+		t.Fatal("HSI still valid after the GPS was released")
+	}
+}
+
+// The coupler's Auto check finds the demo takes the GPS output, so NAV
+// mode follows the navigator directly (GPS override), as on MSFS.
+func TestCouplerAcceptsTheDemoGPS(t *testing.T) {
+	s := newSim()
+	if err := s.SetGPSOutput(fs.GPSOutput{Active: true, NextIdent: "TEST", DesiredTrackMag: 190, CourseToSteerMag: 190,
+		CrossTrackNM: 1, CDIScaleNM: 1, ToFrom: "TO"}); err != nil {
+		t.Fatal(err)
+	}
+	if !link.SimGPSAccepted(s.GetNavigation(), 190) {
+		t.Fatalf("Auto check would fail: %+v", s.GetNavigation())
+	}
+}
+
+func TestAltitudeAndSpeed(t *testing.T) {
+	s := newSim()
+	for i := 0; i < 5; i++ {
+		s.FSInc(fs.AutopilotAltitude, 0, 1)
+	}
+	if ap := s.GetAutopilot(); ap.AltitudeTarget != 4000 || !ap.AltitudeHold {
+		t.Fatalf("selected altitude %+v", ap)
+	}
+	fly(s, 10*time.Second)
+	ci := s.GetCoreInstruments()
+	if math.Abs(ci.IndicatedAltitute-3666.7) > 5 || ci.VSI != climbFPM {
+		t.Fatalf("after 10 s: %.0f ft at %.0f fpm", ci.IndicatedAltitute, ci.VSI)
+	}
+	fly(s, 30*time.Second)
+	if ci := s.GetCoreInstruments(); ci.IndicatedAltitute != 4000 || ci.VSI != 0 {
+		t.Fatalf("not level at 4000: %.0f ft %.0f fpm", ci.IndicatedAltitute, ci.VSI)
+	}
+
+	s.FSSet(fs.AutopilotAirspeed, 0, 150)
+	fly(s, 2*time.Second)
+	if ias := s.GetCoreInstruments().IAS; math.Abs(ias-130) > 0.5 {
+		t.Fatalf("IAS %.1f after 2 s, want 130 (5 kt/s)", ias)
+	}
+	fly(s, 10*time.Second)
+	if ias := s.GetCoreInstruments().IAS; ias != 150 {
+		t.Fatalf("IAS %.1f, want 150", ias)
+	}
+	gs, _, _ := s.GroundVelocity()
+	if gs < 140 || gs > 175 {
+		t.Fatalf("ground speed %.0f at 150 KIAS, 4000 ft, 10 kt wind", gs)
+	}
+
+	// ALT off: the aircraft stays where it is, even when the selection moves
+	s.FSSet(fs.AutopilotAltitudeHold, 0, 0)
+	s.FSInc(fs.AutopilotAltitude, 0, 3)
+	fly(s, 5*time.Second)
+	if alt := s.GetCoreInstruments().IndicatedAltitute; alt != 4000 {
+		t.Fatalf("climbed with ALT off: %.0f", alt)
+	}
+	// AP master off clears every mode
+	s.FSSet(fs.AutopilotHeadingHold, 0, 1)
+	s.FSSet(fs.AutopilotMaster, 0, 0)
+	if ap := s.GetAutopilot(); ap.Master || ap.HeadingHold {
+		t.Fatalf("modes left on: %+v", ap)
+	}
+}
+
+func TestMovesWithTheWind(t *testing.T) {
+	s := newSim()
+	start := s.GetCoreInstruments()
+	fly(s, 60*time.Second)
+	end := s.GetCoreInstruments()
+	d := geo.Distance(geo.LatLon{Lat: start.Latitude, Lon: start.Longitude}, geo.LatLon{Lat: end.Latitude, Lon: end.Longitude})
+	gs, trk, _ := s.GroundVelocity()
+	if math.Abs(d-gs/60) > 0.05 {
+		t.Fatalf("moved %.2f NM in a minute at %.0f kt", d, gs)
+	}
+	// wind from 300 on a 100° heading pushes the track right of the heading
+	if drift := geo.Norm180(trk - end.HeadingIndicatorTrue); drift <= 0 {
+		t.Fatalf("drift %.1f°, want positive", drift)
+	}
+}
+
+func TestTransponder(t *testing.T) {
+	s := newSim()
+	s.FSSet(fs.Transponder, 1, 452)
+	s.FSSetString(fs.TransponderState, 1, fs.TransponderStateAlt)
+	if r := s.GetRadio(); r.Transponder != "0452" || r.TransponderState != fs.TransponderStateAlt {
+		t.Fatalf("radio %+v", r)
+	}
+}
+
+func TestListenAndServeEndsOnClose(t *testing.T) {
+	s := newSim()
+	done := make(chan error)
+	go func() { done <- s.ListenAndServe() }()
+	time.Sleep(120 * time.Millisecond)
+	s.Close()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("ListenAndServe did not end")
+	}
+}
