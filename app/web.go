@@ -26,6 +26,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("/", a.cockpitPage)
 	mux.HandleFunc("/open/", a.openPanel)
 	mux.HandleFunc("/panel/", a.panelPage)
+	mux.HandleFunc("/screen/", a.screenPage)
 	mux.HandleFunc("/enable", a.enablePanel)
 	mux.HandleFunc("/realsimgear", a.realSimGearSwitch)
 	return mux
@@ -105,6 +106,9 @@ func (a *App) cockpitPage(w http.ResponseWriter, r *http.Request) {
 		if k, ok := local[p.Addr]; ok && p.Local {
 			if info, ok := panels.Lookup(typ); ok && info.Viewable() {
 				link = fmt.Sprintf(`<a href="/panel/%s/">open</a>`, k)
+				if info.Screen {
+					link += fmt.Sprintf(` &middot; <a href="/screen/%s/" title="the screen alone, for a display behind a hardware bezel">screen only</a>`, k)
+				}
 			}
 		} else if u, ok := web[p.Instance]; ok {
 			link = fmt.Sprintf(`<a href="%s">on %s</a>`, u, html.EscapeString(p.Host))
@@ -189,6 +193,9 @@ func (a *App) enableRow(w http.ResponseWriter, i panels.Info, running bool) {
 	title := html.EscapeString(i.Title)
 	if running && i.Viewable() {
 		title = fmt.Sprintf(`<a href="/open/%s">%s</a>`, i.Type, title)
+		if k := a.keyOfType(i.Type); i.Screen && k != "" {
+			title += fmt.Sprintf(` <a class=muted href="/screen/%s/" title="the screen alone, for a display behind a hardware bezel">screen only</a>`, k)
+		}
 	}
 	state, button, to := "off", "turn on", "1"
 	if a.Enabled(i.Type) {
