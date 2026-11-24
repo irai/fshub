@@ -88,6 +88,14 @@ type msfs2020Radio struct {
 	swap     *simEvent
 }
 
+// openTimeout bounds the wait for MSFS to answer Open. MSFS accepts the
+// TCP connection while it is still loading but answers only once it is up,
+// which can take minutes; the caller retries, so a connect never blocks
+// the gateway election for long.
+const openTimeout = 10 * time.Second
+
+// NewFS2020 connects to MSFS 2020 or 2024 on this host. It fails fast when
+// MSFS is not running and within openTimeout when it is still loading.
 func NewFS2020() (*FS2020, error) {
 	var err error
 	h := &FS2020{simEvents: make(map[string]*simEvent)}
@@ -96,13 +104,17 @@ func NewFS2020() (*FS2020, error) {
 	}
 
 	b := make([]byte, 1024*4)
+	h.simConnect.SetReadDeadline(time.Now().Add(openTimeout))
 	msg, err := h.simConnect.GetNextDispatch(b)
 	if err != nil {
-		return nil, err
+		h.simConnect.Close()
+		return nil, fmt.Errorf("msfs: waiting for simconnect open: %w", err)
 	}
+	h.simConnect.SetReadDeadline(time.Time{})
 
 	if msg.Type() != simconnect.RECV_OPEN {
-		return nil, errors.New("unexpected message type")
+		h.simConnect.Close()
+		return nil, errors.New("msfs: unexpected message type")
 	}
 	data := msg.ToRecvOpen()
 	slog.Debug("recv_id_open from simconnect", "data", data)
@@ -318,7 +330,7 @@ func (s *FS2020) ListenAndServe() error {
 			e := s.getSimEventById(evt.EventID)
 			if e == nil {
 				slog.Error("received unknown event ex1", "id", evt.EventID, "data", evt.Data, "group", evt.GroupID)
-				return nil
+				continue // not a reason to drop the connection
 			}
 			slog.Debug("received event ex1", "name", e.Name, "data", evt.Data, "group", evt.GroupID, "data", evt.Data)
 

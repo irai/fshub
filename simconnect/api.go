@@ -8,6 +8,7 @@ import (
 	"math"
 	"net"
 	"sync/atomic"
+	"time"
 )
 
 // package simconnect implements the simconnect api in pure go using tcp and simconnect native protocol.
@@ -77,6 +78,12 @@ func Open(name string, addr string) (*Handler, error) {
 // https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/General/SimConnect_Close.htm
 func (h *Handler) Close() error {
 	return h.socket.Close()
+}
+
+// SetReadDeadline sets the deadline for GetNextDispatch; the zero time
+// clears it. Use it to bound the wait for the server's reply to Open.
+func (h *Handler) SetReadDeadline(t time.Time) error {
+	return h.socket.SetReadDeadline(t)
 }
 
 func (h *Handler) NewDefineID() uint32 {

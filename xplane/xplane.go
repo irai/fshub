@@ -15,6 +15,11 @@ import (
 
 var ErrNotRunning = fmt.Errorf("not running")
 
+// silenceTimeout is how long ListenAndServe waits for a packet before it
+// decides X-Plane has quit. It is long enough to ride out the pause while
+// X-Plane loads a flight or scenery.
+const silenceTimeout = 20 * time.Second
+
 var _ fs.FlightSimulatorInterface = &XPlane12{}
 
 // XPlane12 implements the FlightSimulatorInterface for Xplane 12.
@@ -319,10 +324,16 @@ func (h *XPlane12) ListenAndServe() error {
 
 	for {
 		buffer := make([]byte, 2048) // RREF replies carry up to 183 values (1469 bytes)
+		// UDP has no disconnect: X-Plane sends RREF and DATA many times a
+		// second, even when paused, so silence means it has quit.
+		h.conn.SetReadDeadline(time.Now().Add(silenceTimeout))
 		n, addr, err := h.conn.ReadFrom(buffer)
 		if err != nil {
 			if h.shutdown {
 				return nil
+			}
+			if ne, ok := err.(net.Error); ok && ne.Timeout() {
+				return fmt.Errorf("xplane: no data for %v: %w", silenceTimeout, ErrNotRunning)
 			}
 			return err
 		}
