@@ -14,7 +14,13 @@ import (
 
 var version = "0.13.0"
 
-var programLevel = new(slog.LevelVar) // Info by default
+// programLevel is Error by default: the console shows problems only, and
+// -l info or -l debug shows more.
+var programLevel = func() *slog.LevelVar {
+	v := new(slog.LevelVar)
+	v.Set(slog.LevelError)
+	return v
+}()
 
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: programLevel}))
@@ -33,6 +39,8 @@ func setLogLevel(level string) {
 		programLevel.Set(slog.LevelDebug)
 	case "info":
 		programLevel.Set(slog.LevelInfo)
+	case "warn":
+		programLevel.Set(slog.LevelWarn)
 	default:
 		programLevel.Set(slog.LevelError)
 	}

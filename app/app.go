@@ -101,6 +101,21 @@ func New(o Options) (*App, error) {
 // Run runs until ctx ends.
 func (a *App) Run(ctx context.Context) error {
 	log := a.Opts.Logger
+	// Take the web port first: if another fshub (or anything else) has it,
+	// stop before starting panels, so the user does not end up with an
+	// instance whose panels can't be opened.
+	var ln net.Listener
+	if a.Opts.Web != "-" {
+		addr := a.Opts.Web
+		if addr == "" {
+			addr = ":" + strconv.Itoa(WebPort)
+		}
+		var err error
+		if ln, err = net.Listen("tcp", addr); err != nil {
+			return fmt.Errorf("fshub: can't use web port %s (is fshub already running?): %w", portOf(addr), err)
+		}
+		defer ln.Close() // early returns below; harmless after the server closes it
+	}
 	log.Info("fshub: on the bus", "instance", strconv.FormatUint(a.Instance.ID(), 16))
 	a.startMobiFlight(ctx)
 	if !a.Opts.NoHardware {
@@ -127,21 +142,11 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	a.syncPanels()
 	go a.watchGateway(ctx)
-	if a.Opts.Web != "-" {
-		addr := a.Opts.Web
-		if addr == "" {
-			addr = ":" + strconv.Itoa(WebPort)
-		}
-		ln, err := net.Listen("tcp", addr)
-		if err != nil {
-			log.Warn("fshub: no web server", "addr", addr, "error", err)
-			fmt.Printf("\nfshub: no panel pages: %v\n\n", err)
-		} else {
-			printURLs(portOf(addr))
-			srv := &http.Server{Handler: a.Handler()}
-			go srv.Serve(ln)
-			go func() { <-ctx.Done(); srv.Close() }()
-		}
+	if ln != nil {
+		printURLs(portOf(ln.Addr().String()))
+		srv := &http.Server{Handler: a.Handler()}
+		go srv.Serve(ln)
+		go func() { <-ctx.Done(); srv.Close() }()
 	}
 	return a.Instance.Run(ctx)
 }

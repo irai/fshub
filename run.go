@@ -26,7 +26,7 @@ func runApp(args []string) {
 	fbDev := fl.String("fb", "", "framebuffer device (default /dev/fb0)")
 	touch := fl.String("touch", "", "evdev touch device (default: found by name; - for none)")
 	mf := fl.String("mobiflight", "", "serial ports of MobiFlight boards, comma separated (mapped in <config dir>/mobiflight.json)")
-	logLevel := fl.String("l", "info", "log level: error, info, debug")
+	logLevel := fl.String("l", "error", "log level: error, warn, info, debug")
 	var env navbus.EnvOptions
 	fl.StringVar(&env.DataDir, "data", "", "folder with OurAirports CSVs and optional earth_fix.dat; empty uses demo data")
 	fl.StringVar(&env.CIFP, "cifp", "", "FAA CIFP file for US procedures")
