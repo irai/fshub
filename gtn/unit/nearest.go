@@ -113,7 +113,7 @@ func (p *nearestList) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		c.Text(kr.Min.X+7, kr.Min.Y+5, w.Ident, white, gfx.Ident)
 		c.Text(kr.Min.X+7, kr.Min.Y+38, truncate(w.Name, gfx.Label, nrstIdent-12), white, gfx.Label)
 		drawIcon(c, kindIcon(w.Kind), image.Rect(kr.Max.X-26, kr.Min.Y+8, kr.Max.X-8, kr.Min.Y+26), false)
-		u.hit(kr, func() { u.push(newWptInfo(u, w)) })
+		u.hit(kr, func() { u.push(u.wptInfoPage(w)) })
 
 		mx := kr.Max.X + 60
 		drawValueUnit(c, mx, rr.Min.Y+6, u.fmtDist(n.DistNM), u.distU(), white, gfx.Ident, 1)

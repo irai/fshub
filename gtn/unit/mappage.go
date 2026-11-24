@@ -92,7 +92,7 @@ func (p *mapPage) keys(u *Unit) frameKeys {
 		// CRG "Pan Mode": the Waypoint Info key shows the symbol under the
 		// cursor, or "Create Waypoint" over open map
 		if w := p.sel; w != nil {
-			fk.menu = &softKey{label: "Info", icon: iconWptInfo, fn: func() { u.push(newWptInfo(u, w)) }}
+			fk.menu = &softKey{label: "Info", icon: iconWptInfo, fn: func() { u.push(u.wptInfoPage(w)) }}
 		} else {
 			pos := p.pan
 			fk.menu = &softKey{label: "Create\nWpt", icon: iconUser, fn: func() { u.push(newUserWptPage(u, pos)) }}

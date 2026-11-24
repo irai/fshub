@@ -261,7 +261,7 @@ func (p *fplPage) drawHeader(u *Unit, c *gfx.Canvas, rr image.Rectangle, k navdb
 	drawKeyFace(c, ir, false)
 	drawCaption(c, ir, "APT\nInfo", label, gfx.Body)
 	apt := ref.Proc.Airport
-	u.hit(ir, func() { u.push(newWptInfo(u, apt)) })
+	u.hit(ir, func() { u.push(u.wptInfoPage(apt)) })
 }
 
 // distancesAhead is the distance along the route from the aircraft to each

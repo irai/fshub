@@ -97,7 +97,7 @@ func (p *userWptPage) keys(u *Unit) frameKeys {
 			}
 			w := u.addUserWpt(p.name, p.pos)
 			u.back()
-			u.push(newWptInfo(u, w))
+			u.push(u.wptInfoPage(w))
 		}}},
 	}
 }

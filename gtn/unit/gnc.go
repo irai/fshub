@@ -400,7 +400,8 @@ func (u *Unit) locatorIndex() int {
 func (u *Unit) locate(n int) {
 	i := u.locatorIndex()
 	if i < 0 {
-		i = 0
+		// the first click lands on the Map; each further click moves on
+		i = clamp(n-1, 0, len(u.gnc.shortcuts)-1)
 	} else {
 		i = clamp(i+n, 0, len(u.gnc.shortcuts)-1)
 	}
@@ -713,7 +714,9 @@ func (u *Unit) gncBar(c *gfx.Canvas, p page, fk frameKeys) {
 	}
 	// title
 	title, ic := p.title(), iconNone
-	if t, ok := gncTitles[title]; ok {
+	if bi, ok := p.(barIconer); ok {
+		ic = bi.barIcon()
+	} else if t, ok := gncTitles[title]; ok {
 		title, ic = t.s, t.ic
 	} else if _, ok := p.(*wptPage); ok {
 		title, ic = "WPT Info", iconWptInfo // the page shows the waypoint
@@ -1097,8 +1100,12 @@ var (
 		{"WX FREQ", iconFreq, func(*Unit) page { return newNearestFreq(freqWX) }},
 	}
 	gncWptTiles = []tile{
-		wptTiles[0], wptTiles[1], wptTiles[2], wptTiles[3],
-		wptTiles[4], wptTiles[5],
+		{"Airport", iconAirport, func(u *Unit) page { return newGNCWpt(u, navdb.Airport, u.wptDefault(navdb.Airport)) }},
+		{"INT", iconInt, func(u *Unit) page { return newGNCWpt(u, navdb.Intersection, u.wptDefault(navdb.Intersection)) }},
+		{"VOR", iconVOR, func(u *Unit) page { return newGNCWpt(u, navdb.VOR, u.wptDefault(navdb.VOR)) }},
+		wptTiles[3], // VRP: not in fshub's data
+		{"NDB", iconNDB, func(u *Unit) page { return newGNCWpt(u, navdb.NDB, u.wptDefault(navdb.NDB)) }},
+		{"User WPT", iconUser, gncUserWptOpen},
 		{"Create WPT", iconUser, func(u *Unit) page { return newUserWptPage(u, u.state.Pos) }},
 	}
 	gncUtilTiles = []tile{

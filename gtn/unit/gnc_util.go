@@ -168,7 +168,7 @@ func (p *nearestFreqPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			c.Text(nr.Min.X+6, nr.Min.Y+31, truncate(row.region, gfx.Label, 120), white, gfx.Label)
 			drawIcon(c, iconAirport, image.Rect(nr.Max.X-24, nr.Min.Y+6, nr.Max.X-8, nr.Min.Y+22), false)
 			apt := row.apt
-			u.hit(nr, func() { u.push(newWptInfo(u, apt)) })
+			u.hit(nr, func() { u.push(u.wptInfoPage(apt)) })
 		} else {
 			c.Text(nr.Min.X+6, nr.Min.Y+(nr.Dy()-gfx.LineH(gfx.Body))/2, truncate(row.name, gfx.Body, 160), white, gfx.Body)
 		}

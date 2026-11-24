@@ -280,15 +280,29 @@ var (
 		image.Rect(80, 33, 263, 97), image.Rect(281, 33, 465, 97), image.Rect(80, 104, 263, 169), image.Rect(281, 104, 465, 169)}
 	procApprBottom = [3]image.Rectangle{image.Rect(77, 180, 197, 243), image.Rect(208, 180, 329, 243), image.Rect(340, 180, 468, 243)}
 	procDepBottom  = [2]image.Rectangle{image.Rect(80, 180, 198, 243), image.Rect(220, 180, 339, 243)}
+	// GNC 355: the same fields in three shorter rows (page coordinates, the
+	// title hidden above the screen, see gncTitled)
+	gncProcApprFields = [4]image.Rectangle{
+		image.Rect(77, 28, 225, 82), image.Rect(242, 28, 474, 82), image.Rect(77, 86, 225, 140), image.Rect(242, 86, 474, 140)}
+	gncProcDepFields = [4]image.Rectangle{
+		image.Rect(80, 28, 263, 82), image.Rect(281, 28, 474, 82), image.Rect(80, 86, 263, 140), image.Rect(281, 86, 474, 140)}
+	gncProcApprBottom = [3]image.Rectangle{image.Rect(77, 144, 197, 200), image.Rect(208, 144, 329, 200), image.Rect(340, 144, 474, 200)}
+	gncProcDepBottom  = [2]image.Rectangle{image.Rect(80, 144, 198, 200), image.Rect(220, 144, 339, 200)}
 )
 
 func (p *procSelPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	fillSlate(c, r)
 	drawTitle(c, r, iconProc, "PROC - "+procKindNames[p.kind])
 
-	fields := procDepFields
+	fields, apprBottom, depBottom := procDepFields, procApprBottom, procDepBottom
 	if p.kind == navdb.Approach {
 		fields = procApprFields
+	}
+	if u.model == GNC355 {
+		fields, apprBottom, depBottom = gncProcDepFields, gncProcApprBottom, gncProcDepBottom
+		if p.kind == navdb.Approach {
+			fields = gncProcApprFields
+		}
 	}
 	box := func(fr image.Rectangle, lbl string, enabled bool, draw func(x, y, w int, col colorT), fn func()) {
 		drawKeyFace(c, fr, false)
@@ -297,7 +311,7 @@ func (p *procSelPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			lc, vc = dim, dim
 		}
 		c.TextC(fr.Min.X+fr.Dx()/2, fr.Min.Y+5, lbl, lc, gfx.Body)
-		draw(fr.Min.X+fr.Dx()/2, fr.Min.Y+30, fr.Dx()-10, vc)
+		draw(fr.Min.X+fr.Dx()/2, fr.Min.Y+min(30, fr.Dy()-26), fr.Dx()-10, vc)
 		if enabled && fn != nil {
 			u.hit(fr, fn)
 		}
@@ -384,13 +398,13 @@ func (p *procSelPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		u.drawKey(c, kr, &softKey{label: s, icon: ic, disabled: !ok, fn: fn})
 	}
 	if p.kind == navdb.Approach {
-		key(procApprBottom[0], "Preview", iconMap, func() { u.push(&procPreview{sel: p}) })
-		key(procApprBottom[1], "Load\nApproach", iconNone, func() { p.load(u, false) })
-		key(procApprBottom[2], "Load APPR\n& Activate", iconNone, func() { p.load(u, true) })
+		key(apprBottom[0], "Preview", iconMap, func() { u.push(&procPreview{sel: p}) })
+		key(apprBottom[1], "Load\nApproach", iconNone, func() { p.load(u, false) })
+		key(apprBottom[2], "Load APPR\n& Activate", iconNone, func() { p.load(u, true) })
 		return
 	}
-	key(procDepBottom[0], "Preview", iconMap, func() { u.push(&procPreview{sel: p}) })
-	key(procDepBottom[1], "Load\n"+procKindNames[p.kind], iconNone, func() { p.load(u, false) })
+	key(depBottom[0], "Preview", iconMap, func() { u.push(&procPreview{sel: p}) })
+	key(depBottom[1], "Load\n"+procKindNames[p.kind], iconNone, func() { p.load(u, false) })
 }
 
 func (p *procSelPage) procList(u *Unit, procs []*navdb.Procedure) *listPage {
@@ -448,6 +462,19 @@ const listRows, listPitch = 3, 69
 
 var listRow = image.Rect(86, 31, 457, 95)
 
+// GNC 355: three shorter rows under the heading
+var gncListRow = image.Rect(86, 26, 457, 72)
+
+const gncListPitch = 50
+
+// listGeom is the first row and the row pitch for the unit's model.
+func (u *Unit) listGeom() (image.Rectangle, int) {
+	if u.model == GNC355 {
+		return gncListRow, gncListPitch
+	}
+	return listRow, listPitch
+}
+
 func (p *listPage) title() string { return p.heading }
 
 func (p *listPage) keys(u *Unit) frameKeys {
@@ -462,7 +489,8 @@ func (p *listPage) knob(u *Unit, k Knob, n int) {
 }
 
 func (p *listPage) drag(u *Unit, x, y, dx, dy int) {
-	p.top = clamp(p.top-p.scroll.add(dy, listPitch), 0, max(0, len(p.items)-listRows))
+	_, pitch := u.listGeom()
+	p.top = clamp(p.top-p.scroll.add(dy, pitch), 0, max(0, len(p.items)-listRows))
 }
 
 var selTeal = colorRGBA(20, 110, 130)
@@ -477,6 +505,7 @@ func (p *listPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		return
 	}
 	p.top = clamp(p.top, 0, max(0, len(p.items)-listRows))
+	listRow, listPitch := u.listGeom()
 	for row := 0; row < listRows && p.top+row < len(p.items); row++ {
 		i := p.top + row
 		it := p.items[i]
