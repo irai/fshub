@@ -38,7 +38,11 @@ func newTestApp(t *testing.T, store bus.Store, withSim bool) *App {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go in.Run(ctx)
-	a := &App{Opts: Options{Store: store, Logger: quiet, Env: navbus.EnvOptions{PlansDir: t.TempDir()}}, Instance: in}
+	if _, ok := store.Get(keyTerrainDownload); !ok {
+		store.Set(keyTerrainDownload, "0") // tests never download
+	}
+	a := &App{Opts: Options{Store: store, Logger: quiet, Env: navbus.EnvOptions{PlansDir: t.TempDir()}, TerrainCache: t.TempDir()}, Instance: in}
+	t.Cleanup(a.closeTerrain)
 	a.syncPanels()
 	go a.watchGateway(ctx)
 	return a

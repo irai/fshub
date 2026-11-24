@@ -4,7 +4,7 @@
 //	go run ./cmd/gns -data D:\ourairports # real open data
 //	go run ./cmd/gns -sim msfs            # follow MSFS (or xplane / auto); procedures from the sim
 //	go run ./cmd/gns -data D:\ourairports -cifp D:\FAACIFP18  # + US procedures
-//	go run ./cmd/gns -terrain D:\srtm     # SRTM .hgt tiles for the TERRAIN page
+//	go run ./cmd/gns -terrain D:\srtm     # your own .hgt tiles (default: download as you fly)
 //	go run ./cmd/gns -airspace au.txt     # OpenAir airspace file
 //
 // Then open http://localhost:8530.
@@ -33,7 +33,7 @@ func main() {
 	addr := flag.String("addr", "localhost:8530", "HTTP listen address")
 	plansPath := flag.String("plans", "", "file for stored flight plans (default: <user config dir>/fshub/gns-flightplans.json)")
 	cifpPath := flag.String("cifp", "", "FAA CIFP file (FAACIFP18, ARINC 424) for approaches, SIDs and STARs; US only")
-	terrainDir := flag.String("terrain", "", "folder with SRTM .hgt terrain tiles (N34E150.hgt ...) for the TERRAIN page and ESA/MSA; empty shows Ter N/A")
+	terrainDir := flag.String("terrain", "", "folder with .hgt terrain tiles (N34E150.hgt ...) for the TERRAIN page and ESA/MSA; empty downloads tiles into <user cache dir>/fshub/terrain; off for none")
 	airspacePath := flag.String("airspace", "", "OpenAir airspace file (user-supplied); empty shows no airspace")
 	flag.BoolVar(&simProcs, "simprocs", true, "with -sim msfs: approaches, SIDs and STARs from the simulator's navigation database (worldwide, current AIRAC); -cifp then only fills gaps")
 	flag.Parse()
@@ -65,14 +65,12 @@ func main() {
 		}
 		slog.Info("gns: procedures loaded", "airports", u.Procs.Len(), "took", time.Since(start).Round(time.Millisecond))
 	}
-	if *terrainDir != "" {
-		tdb, err := terrain.Open(*terrainDir)
-		if err != nil {
-			slog.Error("gns: terrain data", "error", err)
-			os.Exit(1)
-		}
+	if tdb, err := terrain.Load(*terrainDir); err != nil {
+		slog.Error("gns: terrain data", "error", err)
+		os.Exit(1)
+	} else if tdb != nil {
 		u.SetTerrain(tdb)
-		slog.Info("gns: terrain tiles found", "tiles", tdb.Tiles())
+		slog.Info("gns: terrain tiles", "tiles", tdb.Tiles())
 	}
 	if *airspacePath != "" {
 		as, err := airspace.LoadFile(*airspacePath)

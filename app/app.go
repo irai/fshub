@@ -44,7 +44,10 @@ type Options struct {
 	// <config dir>/mobiflight.json).
 	MobiFlight []string
 	Env        navbus.EnvOptions
-	Store      bus.Store
+	// TerrainCache is the folder for downloaded terrain tiles ("" =
+	// <user cache dir>/fshub/terrain). Not used with Env.TerrainDir.
+	TerrainCache string
+	Store        bus.Store
 	Logger     *slog.Logger
 }
 
@@ -58,6 +61,7 @@ type App struct {
 	syncErr  map[string]string // panel type -> last start error, logged once
 	screens  sync.Map          // panel key -> *webscreen.Encoder for the generic screen page
 	rsg      rsgHost           // RealSimGear units on USB (realsimgear.go)
+	terr     terrainOnce       // terrain folder or download cache (terrain.go)
 
 	bridgeMu    sync.Mutex
 	bridgeNotes []string // fshub bridge install results (bridge.go)
@@ -121,6 +125,7 @@ func (a *App) Run(ctx context.Context) error {
 		}
 		defer ln.Close() // early returns below; harmless after the server closes it
 	}
+	defer a.closeTerrain()
 	log.Info("fshub: on the bus", "instance", strconv.FormatUint(a.Instance.ID(), 16))
 	go a.installBridge()
 	a.startMobiFlight(ctx)

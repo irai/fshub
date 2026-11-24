@@ -252,7 +252,7 @@ func (p *terrainPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 
 	switch {
 	case u.terrain == nil:
-		p.banner(c, r, "No terrain data (-terrain)")
+		p.banner(c, r, "No terrain data")
 	case !u.terrainAvailable():
 		p.banner(c, r, "Terrain Not Available")
 	}

@@ -151,7 +151,7 @@ type Unit struct {
 	sched   []*schedMsg
 	trip    tripInputs
 	dalt    daltInputs
-	terrain *terrain.DB // SRTM tiles for ESA, or nil
+	terrain *terrain.DB // terrain tiles (Terrain page, map layer, ESA), or nil
 
 	setup setupSettings // System - Setup
 
@@ -180,7 +180,7 @@ type Unit struct {
 	catalogPath string            // where they are saved ("" not saved)
 }
 
-// SetTerrain gives the unit terrain data (ESA on Trip Planning).
+// SetTerrain gives the unit terrain data (Terrain page, map layer, ESA).
 func (u *Unit) SetTerrain(t *terrain.DB) {
 	u.mu.Lock()
 	defer u.mu.Unlock()

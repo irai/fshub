@@ -29,7 +29,7 @@ func main() {
 	dataDir := flag.String("data", "", "folder with OurAirports CSVs (airports.csv, navaids.csv, ...) and optional earth_fix.dat; empty uses a small demo set")
 	simName := flag.String("sim", "demo", "position source: demo, msfs, xplane or auto")
 	addr := flag.String("addr", "localhost:8625", "HTTP listen address")
-	terrainDir := flag.String("terrain", "", "folder with SRTM .hgt terrain tiles (N34E150.hgt ...) for ESA on Trip Planning")
+	terrainDir := flag.String("terrain", "", "folder with .hgt terrain tiles (N34E150.hgt ...) for the Terrain page, map layer and ESA; empty downloads tiles into <user cache dir>/fshub/terrain; off for none")
 	plansPath := flag.String("plans", "", "file for stored flight plans (default: <user config dir>/fshub/gtn-flightplans.json)")
 	airspacePath := flag.String("airspace", "", "OpenAir airspace file (user-supplied); empty shows no airspace")
 	cifpPath := flag.String("cifp", "", "FAA CIFP file (FAACIFP18, ARINC 424) for approaches, SIDs and STARs; US only")
@@ -50,14 +50,12 @@ func main() {
 	}
 
 	u := unit.New(db)
-	if *terrainDir != "" {
-		tdb, err := terrain.Open(*terrainDir)
-		if err != nil {
-			slog.Error("gtn: terrain data", "error", err)
-			os.Exit(1)
-		}
+	if tdb, err := terrain.Load(*terrainDir); err != nil {
+		slog.Error("gtn: terrain data", "error", err)
+		os.Exit(1)
+	} else if tdb != nil {
 		u.SetTerrain(tdb)
-		slog.Info("gtn: terrain tiles found", "tiles", tdb.Tiles())
+		slog.Info("gtn: terrain tiles", "tiles", tdb.Tiles())
 	}
 	if *plansPath == "" {
 		if dir, err := os.UserConfigDir(); err == nil {

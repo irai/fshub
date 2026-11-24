@@ -13,8 +13,8 @@ Sources allowed:
   presses and what the screen does in response.
 - Public navigation maths (great-circle formulas) and **open data**
   (OurAirports, user-supplied X-Plane `earth_fix.dat` / `earth_nav.dat`, the
-  FAA's public-domain CIFP for procedures, user-supplied SRTM `.hgt` terrain
-  tiles).
+  FAA's public-domain CIFP for procedures, public terrain tiles downloaded
+  at run time or user-supplied SRTM `.hgt` tiles).
 - The user's own **simulator navigation database**, read at run time through
   the public SimConnect Facilities API (MSFS procedures, `gns/simnav`). Like
   `earth_fix.dat` it is licensed with the simulator: keep it in memory only,
@@ -34,7 +34,7 @@ Never used:
 | `gns/geo`      | Great-circle maths: distance, bearing, cross/along track, projection. |
 | `gns/navdb`    | Waypoint database (airports, VOR, NDB, intersections, user wpts) with ident lookup, Spell'N'Find, nearest search; loaders for OurAirports CSV, X-Plane fix files and FAA CIFP procedures (`procedures.go`). |
 | `gns/nav`      | Navigation engine: Direct-To, flight plans, leg sequencing, OBS/SUSP, CDI scaling (ENR/TERM/approach), procedures and their leg types (`procedure.go`), computed data (DTK, BRG, DIS, ETE, ETA, XTK, TKE...). |
-| `gns/terrain`  | Terrain elevation from user-supplied SRTM `.hgt` tiles: interpolated lookup, a coarse max-per-30" grid for drawing, highest terrain within a radius / along a route, Grid-MORA-style safe altitude. |
+| `gns/terrain`  | Terrain elevation from `.hgt` tiles, downloaded as you fly into a size-limited cache (`cache.go`, sources in `sources.go`) or from a user folder: interpolated lookup, a coarse max-per-30" grid for drawing, highest terrain within a radius / along a route, Grid-MORA-style safe altitude. |
 | `gns/airspace` | OpenAir airspace parser (classes, floor/ceiling, polygons, DA/DB arcs, circles) with inside / near / projected-entry queries. |
 | `gns/gfx`      | Minimal raster canvas (lines, circles, bitmap text) used to draw the screen. |
 | `gns/unit`     | The device: keys and knobs, page groups (NAV/WPT/AUX/NRST), FPL and Direct-To pages, COM/VLOC tuning, cursor data entry, messages, and `Draw()` for the 320x234 530W screen. |
@@ -49,7 +49,7 @@ go run ./cmd/gns                          # demo flight near Sydney, built-in de
 go run ./cmd/gns -data D:\navdata         # OurAirports CSVs (+ optional earth_fix.dat)
 go run ./cmd/gns -sim msfs -data D:\navdata   # + worldwide procedures from MSFS
 go run ./cmd/gns -data D:\navdata -cifp D:\navdata\FAACIFP18   # + US procedures
-go run ./cmd/gns -terrain D:\srtm         # SRTM tiles: TERRAIN page, ESA, MSA
+go run ./cmd/gns -terrain D:\srtm         # your own tiles (default: downloaded as you fly)
 go run ./cmd/gns -airspace D:\navdata\airspace.txt   # OpenAir airspace file
 ```
 
@@ -275,12 +275,31 @@ cycle from the FAA's "Digital Products / CIFP" page, unzip it and pass the
 use a hand-written excerpt for a fictional airport
 (`gns/navdb/testdata/kxmp.cifp`).
 
-Point `-terrain <dir>` at a folder (searched recursively) of SRTM `.hgt`
-tiles named after their south-west corner, e.g. `S34E151.hgt`: 1201x1201
-(3") or 3601x3601 (1") big-endian int16 metres, unzipped. Sources include
-NASA/USGS SRTM via EarthExplorer and the void-filled sets at
-viewfinderpanoramas.org. Missing tiles (open sea) show Ter N/A. Nothing is
-shipped; terrain from the trainer install is never read.
+Terrain is downloaded as you fly. With no `-terrain` option, the tiles around
+the aircraft are fetched from a public source and kept in
+`<user cache dir>/fshub/terrain/<source>` (on Windows,
+`%LocalAppData%\fshub\terrain`). Tiles stay there until the cache is over its
+size limit (1 GB by default). Then the tiles used longest ago are removed, so
+places you fly often are not downloaded again. Tiles used in the last half
+hour are never removed. Downloads are stored at 3" (the highest of each 3x3
+block of the 1" source, so peaks are kept), gzipped, about 2 MB a tile. In
+`fshub`, the cockpit page (Terrain) turns downloads on or off, picks the
+source, sets the size limit, clears the cache and shows the data credits.
+
+The one source today is the AWS Open Data Terrain Tiles (`skadi` layout,
+worldwide, land and sea floor, no account). Its data comes from USGS, NOAA
+and national agencies, and the credits their licences ask for are listed in
+`gns/terrain/sources.go` and on the cockpit page. More sources can be added
+there: each gets its own ID, cache folder and credits.
+
+To use your own tiles instead, point `-terrain <dir>` at a folder (searched
+recursively) of `.hgt` or `.hgt.gz` tiles named after their south-west
+corner, e.g. `S34E151.hgt`: 1201x1201 (3") or 3601x3601 (1") big-endian
+int16 metres. Sources include NASA/USGS SRTM via EarthExplorer and the
+void-filled sets at viewfinderpanoramas.org. Nothing is downloaded then, and
+missing tiles (open sea in SRTM sets) show Ter N/A. The stand-alone
+`cmd/gns` and `cmd/gtn` also take `-terrain off`. Nothing is shipped; terrain
+from the trainer install is never read.
 
 Airspace comes from an OpenAir text file you supply with `-airspace <file>`
 (many national gliding/paragliding sites publish them). Nothing is shipped.

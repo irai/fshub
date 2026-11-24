@@ -77,7 +77,7 @@ func TestRealSimGearSwitch(t *testing.T) {
 	go a.startRealSimGear(ctx)
 	h := a.Handler()
 
-	if page := get(t, h, "/").Body.String(); strings.Contains(page, "RealSimGear") {
+	if page := get(t, h, "/").Body.String(); strings.Contains(page, "<h2>RealSimGear") {
 		t.Fatal("RealSimGear section shown with no unit plugged in")
 	}
 
@@ -131,7 +131,7 @@ func TestRealSimGearSwitch(t *testing.T) {
 	usb.mu.Unlock()
 	waitFor(t, "the bezel gone", func() bool { return b.keyOfType("adapter.realsimgear") == "" })
 	b.SetRealSimGear("SN42", true) // look now
-	waitFor(t, "the section gone", func() bool { return !strings.Contains(get(t, b.Handler(), "/").Body.String(), "RealSimGear") })
+	waitFor(t, "the section gone", func() bool { return !strings.Contains(get(t, b.Handler(), "/").Body.String(), "<h2>RealSimGear") })
 }
 
 // A port another program holds is shown as waiting and not on the bus.

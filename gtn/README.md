@@ -45,7 +45,7 @@ go run ./cmd/gtn                       # demo flight from Bankstown, built-in de
 go run ./cmd/gtn -data D:\navdata      # OurAirports CSVs (+ optional earth_fix.dat)
 go run ./cmd/gtn -sim msfs             # follow MSFS (xplane, auto); procedures from the sim
 go run ./cmd/gtn -cifp D:\FAACIFP18    # US procedures from the FAA CIFP
-go run ./cmd/gtn -terrain D:\srtm      # SRTM .hgt tiles: Terrain page, map overlay, ESA
+go run ./cmd/gtn -terrain D:\srtm      # your own .hgt tiles (default: downloaded as you fly)
 go run ./cmd/gtn -airspace au.txt      # OpenAir airspace: map, Nearest Airspace, alerts
 ```
 

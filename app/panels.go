@@ -36,6 +36,12 @@ func (a *App) env() (*navbus.Env, error) {
 		if o.DataDir == "" && navdata.Have(a.navCache()) {
 			o.DataDir = a.navCache()
 		}
+		if t, err := a.Terrain(); err != nil {
+			// navigators still work, showing terrain as not available
+			a.Opts.Logger.Warn("fshub: no terrain", "error", err)
+		} else {
+			o.TerrainDB = t
+		}
 		e.env, e.err = navbus.LoadEnv(o, a.Opts.Logger)
 		e.done = true
 	}

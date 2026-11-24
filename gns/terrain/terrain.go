@@ -8,16 +8,22 @@
 // edge, -32768 for "no data". SRTM3 tiles have n = 1201 (3 arc-seconds),
 // SRTM1 tiles n = 3601 (1 arc-second); any square size is accepted.
 //
-// Nothing is shipped: the user points Open at a folder of tiles. Each tile
-// also gets a coarse grid (the highest sample in each ~30 arc-second cell)
-// so wide-range drawing and safe-altitude searches never miss a peak that
+// Nothing is shipped. Tiles come from a folder the user points Open at, or
+// are downloaded from a public Source and kept in a disk cache (OpenCache,
+// cache.go). Tiles may be gzipped (N34E150.hgt.gz). Each tile also gets a
+// coarse grid (the highest sample in each ~30 arc-second cell) so
+// wide-range drawing and safe-altitude searches never miss a peak that
 // falls between sample points.
 package terrain
 
 import (
+	"bufio"
+	"bytes"
+	"compress/gzip"
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"math"
 	"os"
@@ -73,16 +79,15 @@ type DB struct {
 	lru    []key
 	coarse map[key]*grid
 	bad    map[key]error
+	cache  *cache // downloaded tiles (OpenCache), or nil for a folder
 
 	// MaxFineTiles bounds how many full-resolution tiles stay in memory
 	// (coarse grids are small and always kept).
 	MaxFineTiles int
 }
 
-// Open indexes the .hgt tiles in dir (searched recursively). It returns an
-// error if dir holds no tiles.
-func Open(dir string) (*DB, error) {
-	d := &DB{
+func newDB(dir string) *DB {
+	return &DB{
 		dir:          dir,
 		files:        map[key]string{},
 		fine:         map[key]*tile{},
@@ -90,6 +95,12 @@ func Open(dir string) (*DB, error) {
 		bad:          map[key]error{},
 		MaxFineTiles: defaultFineTiles,
 	}
+}
+
+// Open indexes the .hgt and .hgt.gz tiles in dir (searched recursively).
+// It returns an error if dir holds no tiles. Nothing is downloaded.
+func Open(dir string) (*DB, error) {
+	d := newDB(dir)
 	err := filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -111,12 +122,18 @@ func Open(dir string) (*DB, error) {
 	return d, nil
 }
 
-// Tiles returns the number of tiles found.
-func (d *DB) Tiles() int { return len(d.files) }
+// Tiles returns the number of tiles found (or cached).
+func (d *DB) Tiles() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return len(d.files)
+}
 
 // TileName returns the .hgt file name for the tile containing p.
-func TileName(p geo.LatLon) string {
-	k := keyOf(p)
+func TileName(p geo.LatLon) string { return tileBase(keyOf(p)) + ".hgt" }
+
+// tileBase is the tile's name without extension: S34E151.
+func tileBase(k key) string {
 	ns, ew := 'N', 'E'
 	lat, lon := k.lat, k.lon
 	if lat < 0 {
@@ -125,12 +142,12 @@ func TileName(p geo.LatLon) string {
 	if lon < 0 {
 		ew, lon = 'W', -lon
 	}
-	return fmt.Sprintf("%c%02d%c%03d.hgt", ns, lat, ew, lon)
+	return fmt.Sprintf("%c%02d%c%03d", ns, lat, ew, lon)
 }
 
-// parseName decodes N34E150.hgt (case-insensitive).
+// parseName decodes N34E150.hgt or N34E150.hgt.gz (case-insensitive).
 func parseName(name string) (key, bool) {
-	s := strings.ToUpper(name)
+	s := strings.TrimSuffix(strings.ToUpper(name), ".GZ")
 	if len(s) != 11 || !strings.HasSuffix(s, ".HGT") {
 		return key{}, false
 	}
@@ -156,29 +173,55 @@ func parseName(name string) (key, bool) {
 	return key{lat, lon}, true
 }
 
-// Covered reports whether a tile exists for p.
+// Covered reports whether a tile exists for p. With downloads on, it is
+// also where p is taken as the aircraft's position: the tiles around it
+// are fetched, so call it as the aircraft moves.
 func (d *DB) Covered(p geo.LatLon) bool {
 	if d == nil {
 		return false
 	}
-	_, ok := d.files[keyOf(p)]
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	k := keyOf(p)
+	if c := d.cache; c != nil {
+		c.near, c.nearSet = k, true
+		d.want(k) // the tile under the aircraft first
+		for dl := -1; dl <= 1; dl++ {
+			for dn := -1; dn <= 1; dn++ {
+				d.want(key{k.lat + dl, wrapLon(k.lon + dn)})
+			}
+		}
+	}
+	_, ok := d.files[k]
+	if !ok {
+		_, ok = d.coarse[k] // its file was evicted, but the data is still here
+	}
 	return ok
 }
 
 // tile returns the full-resolution tile k, loading it if needed (d.mu held).
 func (d *DB) tile(k key) *tile {
 	if t, ok := d.fine[k]; ok {
+		d.used(k)
 		return t
 	}
 	path, ok := d.files[k]
-	if !ok || d.bad[k] != nil {
+	if !ok {
+		d.want(k)
+		return nil
+	}
+	if d.bad[k] != nil {
 		return nil
 	}
 	t, err := readHGT(path)
 	if err != nil {
+		if d.dropDamaged(k, err) {
+			return nil
+		}
 		d.bad[k] = err
 		return nil
 	}
+	d.used(k)
 	if _, ok := d.coarse[k]; !ok {
 		d.coarse[k] = t.coarse()
 	}
@@ -193,6 +236,7 @@ func (d *DB) tile(k key) *tile {
 
 func (d *DB) grid(k key) *grid {
 	if g, ok := d.coarse[k]; ok {
+		d.used(k)
 		return g
 	}
 	if d.tile(k) == nil {
@@ -201,20 +245,93 @@ func (d *DB) grid(k key) *grid {
 	return d.coarse[k]
 }
 
+// maxTileBytes bounds a tile read or download (a 1" tile is 25.9 MB).
+const maxTileBytes = 64 << 20
+
+// readHGT reads a tile file, gunzipping a .gz one.
 func readHGT(path string) (*tile, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
+	if strings.HasSuffix(strings.ToLower(path), ".gz") {
+		if b, err = gunzip(bytes.NewReader(b)); err != nil {
+			return nil, fmt.Errorf("terrain: %s: %w", path, err)
+		}
+	}
+	t, err := parseHGT(b)
+	if err != nil {
+		return nil, fmt.Errorf("terrain: %s: %w", path, err)
+	}
+	return t, nil
+}
+
+func gunzip(r io.Reader) ([]byte, error) {
+	zr, err := gzip.NewReader(r)
+	if err != nil {
+		return nil, err
+	}
+	defer zr.Close()
+	b, err := io.ReadAll(io.LimitReader(zr, maxTileBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > maxTileBytes {
+		return nil, errors.New("tile too large")
+	}
+	return b, nil
+}
+
+// parseHGT decodes the samples of a square tile.
+func parseHGT(b []byte) (*tile, error) {
 	n := int(math.Round(math.Sqrt(float64(len(b) / 2))))
 	if n < 2 || n*n*2 != len(b) {
-		return nil, fmt.Errorf("terrain: %s: %d bytes is not a square tile of int16 samples", path, len(b))
+		return nil, fmt.Errorf("%d bytes is not a square tile of int16 samples", len(b))
 	}
 	t := &tile{n: n, h: make([]int16, n*n)}
 	for i := range t.h {
 		t.h[i] = int16(binary.BigEndian.Uint16(b[2*i:]))
 	}
 	return t, nil
+}
+
+// reduce returns the tile with n samples a side, each the highest of the
+// samples around it, so peaks are kept. It is used to store 1" downloads
+// at 3" (a ninth of the disk and memory), which is finer than the pages
+// draw. A tile that can't be reduced evenly is returned as it is.
+func (t *tile) reduce(n int) *tile {
+	if t.n <= n || n < 2 || (t.n-1)%(n-1) != 0 {
+		return t
+	}
+	f := (t.n - 1) / (n - 1)
+	out := &tile{n: n, h: make([]int16, n*n)}
+	for r := 0; r < n; r++ {
+		for c := 0; c < n; c++ {
+			m := int16(Void)
+			for i := max(r*f-f/2, 0); i <= min(r*f+f/2, t.n-1); i++ {
+				for j := max(c*f-f/2, 0); j <= min(c*f+f/2, t.n-1); j++ {
+					if v := t.h[i*t.n+j]; v != Void && (m == Void || v > m) {
+						m = v
+					}
+				}
+			}
+			out.h[r*n+c] = m
+		}
+	}
+	return out
+}
+
+// writeSamples writes the tile's samples in .hgt order.
+func (t *tile) writeSamples(w io.Writer) error {
+	bw := bufio.NewWriter(w)
+	var b [2]byte
+	for _, v := range t.h {
+		binary.BigEndian.PutUint16(b[:], uint16(v))
+		if _, err := bw.Write(b[:]); err != nil {
+			return err
+		}
+	}
+	return bw.Flush()
 }
 
 // coarse builds the max-per-cell grid.
@@ -396,11 +513,26 @@ func WriteHGT(path string, n int, elevation func(row, col int) int16) error {
 	if n < 2 {
 		return errors.New("terrain: tile must be at least 2x2")
 	}
-	b := make([]byte, 2*n*n)
+	t := &tile{n: n, h: make([]int16, n*n)}
 	for r := 0; r < n; r++ {
 		for c := 0; c < n; c++ {
-			binary.BigEndian.PutUint16(b[2*(r*n+c):], uint16(elevation(r, c)))
+			t.h[r*n+c] = elevation(r, c)
 		}
 	}
-	return os.WriteFile(path, b, 0o644)
+	var buf bytes.Buffer
+	var w io.Writer = &buf
+	var zw *gzip.Writer
+	if strings.HasSuffix(strings.ToLower(path), ".gz") {
+		zw = gzip.NewWriter(&buf)
+		w = zw
+	}
+	if err := t.writeSamples(w); err != nil {
+		return err
+	}
+	if zw != nil {
+		if err := zw.Close(); err != nil {
+			return err
+		}
+	}
+	return os.WriteFile(path, buf.Bytes(), 0o644)
 }

@@ -116,6 +116,8 @@ Never commit or redistribute:
 - the simulator's navigation data (keep it in memory only, never write it to
   disk);
 - SRTM tiles, OpenAir files or OurAirports dumps (users supply these);
+- downloaded terrain tiles (fetched at run time into the user's cache
+  folder; keep each source's credits in `gns/terrain/sources.go`);
 - trainer files.
 
 Tests use small hand-written fixtures, for example `gns/navdb/testdata/kxmp.cifp`

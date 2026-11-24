@@ -28,6 +28,9 @@ type Env struct {
 type EnvOptions struct {
 	DataDir, CIFP, TerrainDir, Airspace, PlansDir string
 	NoSimProcs                                    bool
+	// TerrainDB is terrain the caller already opened (the app's download
+	// cache). It is used instead of TerrainDir.
+	TerrainDB *terrain.DB
 }
 
 // LoadEnv loads navigation data. With no data dir it uses the built-in
@@ -54,7 +57,9 @@ func LoadEnv(o EnvOptions, log *slog.Logger) (*Env, error) {
 			return nil, err
 		}
 	}
-	if o.TerrainDir != "" {
+	if o.TerrainDB != nil {
+		e.Terrain = o.TerrainDB
+	} else if o.TerrainDir != "" {
 		t, err := terrain.Open(o.TerrainDir)
 		if err != nil {
 			return nil, err
