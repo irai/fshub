@@ -399,7 +399,7 @@ panels/
 
 ### Panel lifecycle at run time
 
-1. **Appear**: a USB plug-in, "Add panel" in the browser, a saved panel at
+1. **Appear**: a USB plug-in, opening a panel in the browser, a saved panel at
    start-up, or the sim panel starting on the gateway.
 2. **Get an address**: the host instance proposes the panel's saved address,
    or the lowest free one, in its heartbeat. A clash goes to the lower
@@ -835,8 +835,11 @@ Release 1.0 is the compatibility baseline.
    hand over cleanly. Remote sim connection is out of scope.
 3. **Browser panels are on by default.** Every instance serves HTTP on port
    8600:
-   - `/` lists every panel in the cockpit, with a link to the instance that
-     hosts each one;
-   - each software panel this instance hosts has its own page;
-   - "Add panel" starts a new software panel in this instance, for example a
-     GTN on a tablet.
+   - `/` lists the panel types to open, every panel in the cockpit (with a
+     link to the instance that hosts each one), and background services;
+   - clicking a panel type opens it. The first open starts the panel on
+     this instance (for example a GTN for a tablet), and later opens go to
+     the same panel. There is nothing to add first. The app remembers
+     running panels across restarts; "stop" removes one;
+   - services with nothing to look at (EFB output, the X-Plane facade, the
+     FIX Gateway feed) have a start button.

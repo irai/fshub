@@ -74,23 +74,58 @@ func (a *App) shareNavData(ctx context.Context) {
 	}
 }
 
-// AddPanel creates a panel of a registered type and puts it on the bus
-// under key ("" picks one). The panel and its key are saved so it comes
-// back after a restart.
-func (a *App) AddPanel(typ, key string, opts map[string]string) (string, error) {
+// lookupType finds a registered type by full or short name (gtn625 ->
+// garmin.gtn625) that people may start.
+func lookupType(typ string) (panels.Info, error) {
 	info, ok := panels.Lookup(typ)
 	if !ok {
-		// short names: gtn625 -> garmin.gtn625
 		for _, i := range panels.List() {
 			if strings.HasSuffix(i.Type, "."+typ) {
 				info, ok = i, true
-				typ = i.Type
 			}
 		}
 	}
 	if !ok || !info.User {
-		return "", errors.New("fshub: unknown panel type " + typ)
+		return info, errors.New("fshub: unknown panel type " + typ)
 	}
+	return info, nil
+}
+
+// OpenPanel returns the key of the panel of this type on this instance,
+// starting one if none runs yet. Opening a panel in the browser calls
+// this, so there is nothing to add first.
+func (a *App) OpenPanel(typ string) (string, error) {
+	info, err := lookupType(typ)
+	if err != nil {
+		return "", err
+	}
+	a.openMu.Lock()
+	defer a.openMu.Unlock()
+	if k := a.keyOfType(info.Type); k != "" {
+		return k, nil
+	}
+	return a.AddPanel(info.Type, "", nil)
+}
+
+// keyOfType is the key of a local panel of this type, or "".
+func (a *App) keyOfType(typ string) string {
+	for _, k := range a.Instance.LocalKeys() {
+		if p, _, ok := a.Instance.Panel(k); ok && p.Descriptor().Type == typ {
+			return k
+		}
+	}
+	return ""
+}
+
+// AddPanel creates a panel of a registered type and puts it on the bus
+// under key ("" picks one). The panel and its key are saved so it comes
+// back after a restart.
+func (a *App) AddPanel(typ, key string, opts map[string]string) (string, error) {
+	info, err := lookupType(typ)
+	if err != nil {
+		return "", err
+	}
+	typ = info.Type
 	if key == "" {
 		key = a.freeKey(typ)
 	}

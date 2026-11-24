@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/panels/csvpanel"
@@ -52,6 +53,7 @@ type App struct {
 	Opts     Options
 	Instance *bus.Instance
 	envLoad  envOnce
+	openMu   sync.Mutex // one OpenPanel at a time, so two clicks start one panel
 }
 
 // ConfigDir is where fshub keeps its settings.
@@ -118,10 +120,7 @@ func (a *App) Run(ctx context.Context) error {
 		panelsToAdd = rest
 	}
 	for _, typ := range panelsToAdd {
-		if a.hasType(typ) {
-			continue
-		}
-		if _, err := a.AddPanel(typ, "", nil); err != nil {
+		if _, err := a.OpenPanel(typ); err != nil {
 			return err
 		}
 	}
@@ -174,19 +173,6 @@ func portOf(addr string) string {
 		return strconv.Itoa(WebPort)
 	}
 	return p
-}
-
-// hasType reports whether a panel of this type (or short name) runs here.
-func (a *App) hasType(typ string) bool {
-	for _, k := range a.Instance.LocalKeys() {
-		if p, _, ok := a.Instance.Panel(k); ok {
-			t := p.Descriptor().Type
-			if t == typ || filepath.Ext(t) == "."+typ {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // ErrNoPanel is returned for an unknown panel key.

@@ -16,7 +16,7 @@ import (
 // Config is what a panel constructor gets.
 type Config struct {
 	// Options are panel-specific settings (from the command line or the
-	// browser's "Add panel").
+	// browser).
 	Options map[string]string
 	// Store keeps the panel's settings across restarts.
 	Store bus.Store
@@ -31,15 +31,23 @@ type Factory func(cfg Config) (bus.Panel, error)
 // Info describes a registered panel type.
 type Info struct {
 	Type string // bus/labels panel type name
-	// Title is shown in the browser's "Add panel" list and the Pi picker.
+	// Title is shown on the browser's cockpit page and the Pi picker.
 	Title string
 	// Screen: the panel draws a screen (can be a Pi's or a browser panel).
 	Screen bool
-	// User: people may add it by hand (false for the sim panel and
+	// Page: the panel has its own browser page (Handler) but no screen.
+	// Screen and Page panels are opened from the cockpit page, which
+	// starts them on first open.
+	Page bool
+	// User: people may start it by hand (false for the sim panel and
 	// hardware proxies, which the app creates itself).
 	User bool
 	New  Factory
 }
+
+// Viewable reports whether the panel is something people look at (it has
+// a screen or a page), as opposed to a background service.
+func (i Info) Viewable() bool { return i.Screen || i.Page }
 
 var (
 	mu  sync.Mutex

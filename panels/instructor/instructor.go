@@ -24,7 +24,7 @@ import (
 const Type = "fshub.instructor"
 
 func init() {
-	panels.Register(panels.Info{Type: Type, Title: "Instructor station (failures)", User: true,
+	panels.Register(panels.Info{Type: Type, Title: "Instructor station (failures)", User: true, Page: true,
 		New: func(panels.Config) (bus.Panel, error) { return New(), nil }})
 }
 
