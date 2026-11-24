@@ -220,6 +220,26 @@ func TestGNCTraffic(t *testing.T) {
 	shot(t, u, "gnc-traffic-test")
 }
 
+// TestGNCTrafficOverlay: the Map shows traffic by default; Map Menu >
+// Traffic turns it off (PG 5-28, 5-29).
+func TestGNCTrafficOverlay(t *testing.T) {
+	u := newGNC(t)
+	pos := u.state.Pos
+	u.SetTraffic([]Traffic{{ID: "VH-ABC", Pos: geo.Destination(pos, 300, 2), AltFt: u.state.AltFt + 400, TrackTrue: 120, GSKt: 100}})
+	tapGNCTile(t, u, "Map")
+	if !u.trfc.overlay {
+		t.Fatal("overlay off by default")
+	}
+	shot(t, u, "gnc-map-traffic")
+	p := u.top().(*mapPage)
+	p.menu = true
+	shot(t, u, "gnc-map-menu")
+	touchIn(u, gncMapMenuKey(3, 0))
+	if u.trfc.overlay {
+		t.Fatal("Traffic key did not turn the overlay off")
+	}
+}
+
 // TestGNCWeather: the FIS-B page shows no data and the product menu works.
 func TestGNCWeather(t *testing.T) {
 	u := newGNC(t)

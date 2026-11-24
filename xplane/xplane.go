@@ -49,6 +49,7 @@ type XPlane12 struct {
 	rref             xplaneRREFValues
 	onGround         bool
 	shutdown         bool
+	traffic          xpTraffic // TCAS targets (traffic.go)
 }
 
 type xplaneRREFValues struct {
@@ -623,6 +624,9 @@ func (h *XPlane12) processRREF(b []byte) {
 		case varNav2Vertical.id:
 			h.rref.navVertical[1] = value
 		default:
+			if h.trafficRREF(id, value) {
+				break
+			}
 			if r, c, ok := navIDChar(id); ok {
 				h.rref.navID[r][c] = byte(value)
 				break

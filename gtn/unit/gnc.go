@@ -118,6 +118,7 @@ func (u *Unit) initGNC() {
 	}
 	u.gnc.airBuffer = 200 // trainer
 	u.trfc.rng = 2        // 4 NM (trainer)
+	u.trfc.overlay = true // trainer: the map shows the traffic overlay icon
 	u.fisb = map[string]bool{"NEXRAD": true, "METAR": true}
 }
 

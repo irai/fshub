@@ -55,6 +55,7 @@ type trafficState struct {
 	filter   int // altitude filter, altFilters
 	rng      int // index into trafficRanges
 	testEnd  time.Time
+	overlay  bool // traffic on the Map page (Map Menu > Traffic)
 }
 
 const (
@@ -120,6 +121,43 @@ func (u *Unit) trafficTargets() ([]Traffic, string) {
 		}
 	}
 	return out, "On"
+}
+
+// drawTrafficOverlay draws the traffic on a map (PG 5-28): the Traffic
+// page's symbols and altitude separation, inside the altitude filter, and
+// the overlay status icon at the lower left, crossed out while traffic is
+// unavailable. Motion vectors are on the Traffic page only (PG 5-30).
+func (u *Unit) drawTrafficOverlay(c *gfx.Canvas, v mapView, r image.Rectangle) {
+	targets, status := u.trafficTargets()
+	for _, t := range targets {
+		pt := v.project(t.Pos)
+		if !pt.In(r) {
+			continue
+		}
+		dAlt := t.AltFt - u.state.AltFt
+		d := geo.Distance(u.state.Pos, t.Pos)
+		col := colorT(white)
+		proximate := d <= 6 && math.Abs(dAlt) <= 1200
+		if proximate {
+			col = cyan
+		}
+		drawTarget(c, pt, t.TrackTrue-v.rotation, col, proximate)
+		sep := fmt.Sprintf("%+03.0f", dAlt/100)
+		if dAlt >= 0 {
+			c.TextC(pt.X, pt.Y-22, sep, col, gfx.Label)
+		} else {
+			c.TextC(pt.X, pt.Y+9, sep, col, gfx.Label)
+		}
+	}
+	// status icon: a small traffic symbol
+	ir := image.Rect(r.Min.X+6, r.Max.Y-24, r.Min.X+28, r.Max.Y-4)
+	c.FillRound(ir, 3, black)
+	c.RoundRect(ir, 3, 1, keyRim)
+	drawTarget(c, image.Pt(ir.Min.X+11, ir.Min.Y+10), 0, white, true)
+	if status != "On" && status != "Test" {
+		c.ThickLine(ir.Min.X+3, ir.Min.Y+3, ir.Max.X-4, ir.Max.Y-4, 2, yellow)
+		c.ThickLine(ir.Max.X-4, ir.Min.Y+3, ir.Min.X+3, ir.Max.Y-4, 2, yellow)
+	}
 }
 
 // trafficTest is the self-test pattern: four targets around the ownship.

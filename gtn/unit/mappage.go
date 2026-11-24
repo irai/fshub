@@ -175,6 +175,9 @@ func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		u.drawAirspace(c, v, mapRanges[u.mapRange])
 	}
 	u.drawMap(c, v, mapRanges[u.mapRange])
+	if u.trfc.overlay {
+		u.drawTrafficOverlay(c, v, r)
+	}
 	acft := v.project(u.state.Pos)
 	if !p.panned {
 		acft = v.centre
@@ -274,6 +277,10 @@ func (p *mapPage) drawMenu(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	// overlays (CRG "Map": Terrain ... Traffic)
 	u.toggleKey(c, k(0, 1), "Terrain", u.terr.onMap, u.terrain != nil, func() { u.terr.onMap = !u.terr.onMap })
 	u.toggleKey(c, k(1, 1), "Airspace", u.mapAirspace, u.airspace != nil, func() { u.mapAirspace = !u.mapAirspace })
+	if u.model == GNC355 {
+		// PG 5-29: Map > Menu > Traffic turns the traffic overlay on and off
+		u.toggleKey(c, k(3, 0), "Traffic", u.trfc.overlay, true, func() { u.trfc.overlay = !u.trfc.overlay })
+	}
 }
 
 // mapMenuKey is the Map Menu key in column col (0..2) and row (0..1).
@@ -288,7 +295,7 @@ func mapMenuKey(col, row int) image.Rectangle {
 func gncMapMenuKey(col, row int) image.Rectangle {
 	m := gncGeom.main
 	mr := image.Rect(m.Min.X+20, m.Min.Y+4, m.Max.X-20, m.Max.Y-4)
-	w, h := (mr.Dx()-40)/3, 64
+	w, h := (mr.Dx()-50)/4, 64 // four columns: the GNC adds Traffic
 	x, y := mr.Min.X+10+col*(w+10), mr.Min.Y+26+row*(h+6)
 	return image.Rect(x, y, x+w, y+h)
 }

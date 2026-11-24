@@ -127,7 +127,12 @@ func (u *Unit) valueKey(c *gfx.Canvas, kr image.Rectangle, lbl, val, unit string
 		lc, vc = dim, dim
 	}
 	c.TextC(kr.Min.X+kr.Dx()/2, kr.Min.Y+5, lbl, lc, gfx.Body)
-	drawValueUnit(c, kr.Min.X+kr.Dx()/2, kr.Min.Y+29, val, unit, vc, gfx.Ident, 1)
+	// a value too wide for a narrow key drops to the smaller size
+	size, y := gfx.Ident, kr.Min.Y+29
+	if gfx.TextW(val, size) > kr.Dx()-8 {
+		size, y = gfx.Body, kr.Min.Y+31
+	}
+	drawValueUnit(c, kr.Min.X+kr.Dx()/2, y, val, unit, vc, size, 1)
 	if enabled && fn != nil {
 		u.hit(kr, fn)
 	}
