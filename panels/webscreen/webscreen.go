@@ -8,7 +8,8 @@
 // sending the same PNG again. Hashing is far cheaper than PNG encoding.
 //
 // Protocol: the page sends the ETag of the frame it shows as the v query
-// parameter (screen.png?s=2&v=<etag>). The reply is 204 when the screen is
+// parameter (screen.png?s=2&w=1235&v=<etag>; w, the width it shows the
+// screen at in device pixels, is optional). The reply is 204 when the screen is
 // unchanged, else 200 with the PNG and its new ETag. A standard
 // If-None-Match request header works too and gets 304.
 package webscreen
@@ -22,14 +23,16 @@ import (
 	"net/http"
 	"strconv"
 	"sync"
+
+	xdraw "golang.org/x/image/draw"
 )
 
-// Encoder caches the last PNG frame per render scale. The zero value is
-// ready to use. It is safe for concurrent use.
+// Encoder caches the last PNG frame per render scale and width. The zero
+// value is ready to use. It is safe for concurrent use.
 type Encoder struct {
 	mu   sync.Mutex
 	enc  png.Encoder
-	last map[int]frame // render scale -> last frame sent
+	last map[[2]int]frame // (render scale, width) -> last frame sent
 }
 
 type frame struct {
@@ -46,23 +49,39 @@ var seed = maphash.MakeSeed()
 // render scale the image was drawn at; frames at different scales are
 // cached separately, so two browsers at different sizes don't evict each
 // other.
+//
+// A w query parameter narrower than img asks for the frame at exactly that
+// many pixels wide. Pages draw at the next whole render scale above the
+// size they show and pass their device-pixel width: resampling here with a
+// proper filter keeps thin text strokes even, where the browser's own
+// bilinear shrink (by 0.5 to 1) drops and doubles pixels and makes text
+// look grainy.
 func (e *Encoder) Serve(w http.ResponseWriter, r *http.Request, img image.Image, scale int) {
+	width, _ := strconv.Atoi(r.URL.Query().Get("w"))
+	if width <= 0 || width >= img.Bounds().Dx() {
+		width = 0
+	}
+	key := [2]int{scale, width}
 	sum := maphash.Bytes(seed, pixels(img))
 	e.mu.Lock()
 	if e.last == nil {
-		e.last = map[int]frame{}
+		e.last = map[[2]int]frame{}
 		e.enc.CompressionLevel = png.BestSpeed
 	}
-	f := e.last[scale]
+	f := e.last[key]
 	if f.etag == "" || f.sum != sum {
+		out := img
+		if width > 0 {
+			out = Resize(img, width)
+		}
 		var buf bytes.Buffer
-		if err := e.enc.Encode(&buf, img); err != nil {
+		if err := e.enc.Encode(&buf, out); err != nil {
 			e.mu.Unlock()
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		f = frame{sum: sum, etag: `"` + strconv.Itoa(scale) + "-" + strconv.FormatUint(sum, 36) + `"`, png: buf.Bytes()}
-		e.last[scale] = f
+		f = frame{sum: sum, etag: `"` + strconv.Itoa(scale) + "-" + strconv.Itoa(width) + "-" + strconv.FormatUint(sum, 36) + `"`, png: buf.Bytes()}
+		e.last[key] = f
 	}
 	e.mu.Unlock()
 
@@ -96,6 +115,17 @@ func pixels(img image.Image) []byte {
 	m := image.NewRGBA(b)
 	draw.Draw(m, b, img, b.Min, draw.Src)
 	return m.Pix
+}
+
+// Resize returns img scaled to width pixels wide, keeping its aspect
+// ratio, with a Catmull-Rom filter (which widens to cover every source
+// pixel when shrinking).
+func Resize(img image.Image, width int) *image.RGBA {
+	b := img.Bounds()
+	h := max(1, (b.Dy()*width+b.Dx()/2)/b.Dx())
+	out := image.NewRGBA(image.Rect(0, 0, width, h))
+	xdraw.CatmullRom.Scale(out, out.Bounds(), img, b, xdraw.Src, nil)
+	return out
 }
 
 // ServeScript serves Script; panels mount it as screen.js next to

@@ -115,20 +115,21 @@ img{display:block;image-rendering:auto;-webkit-user-drag:none}
 <script>
 const W = {W}, H = {H};
 const img = document.getElementById('s');
-let scale = 1, busy = false;
+let scale = 1, busy = false, deviceW = 0;
 
 function fit() {
   const k = Math.min(innerWidth / W, innerHeight / H);
   img.style.width = (W * k) + 'px';
   img.style.height = (H * k) + 'px';
   scale = Math.max(1, Math.min(8, Math.ceil(k * (devicePixelRatio || 1) - 0.05)));
+  deviceW = Math.round(W * k * (devicePixelRatio || 1));
   refresh();
 }
 
 function refresh() {
   if (busy) return;
   busy = true;
-  fetchScreen(img, 'screen.png?s=' + scale, () => { busy = false; });
+  fetchScreen(img, 'screen.png?s=' + scale + '&w=' + deviceW, () => { busy = false; });
 }
 
 const post = path => fetch(path, {method: 'POST'}).then(refresh);

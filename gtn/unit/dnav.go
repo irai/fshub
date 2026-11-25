@@ -35,10 +35,8 @@ func (p *dnavPage) keys(u *Unit) frameKeys {
 	}
 	return frameKeys{
 		menu: &softKey{label: "Menu", icon: iconMenu, fn: func() { p.menu = true }},
-		right: []*softKey{{label: "Map", icon: iconMap, fn: func() {
-			u.back()
-			u.push(&mapPage{})
-		}}},
+		// trainer: Back from the map returns here
+		right: []*softKey{{label: "Map", icon: iconMap, fn: func() { u.push(&mapPage{}) }}},
 	}
 }
 

@@ -31,7 +31,7 @@
 <script>
 const post =(path) => fetch(path, {method: 'POST'}).then(refresh);
 const stage = document.getElementById('stage');
-let scr, busy = false, renderScale = 1;
+let scr, busy = false, renderScale = 1, deviceW = 0;
 
 // renderScale is the screen's displayed width in device pixels (CSS size x
 // stage zoom x devicePixelRatio, which includes browser zoom and OS display
@@ -39,6 +39,7 @@ let scr, busy = false, renderScale = 1;
 function updateRenderScale() {
   if (!scr) return;
   const w = scr.getBoundingClientRect().width * (window.devicePixelRatio || 1);
+  deviceW = Math.round(w);
   renderScale = Math.max(1, Math.min(8, Math.ceil(w / 320 - 0.05)));
 }
 
@@ -46,7 +47,7 @@ function updateRenderScale() {
 function refresh() {
   if (busy || !scr) return;
   busy = true;
-  fetchScreen(scr, 'screen.png?s=' + renderScale, () => { busy = false; });
+  fetchScreen(scr, 'screen.png?s=' + renderScale + '&w=' + deviceW, () => { busy = false; });
 }
 
 // layout.json uses lowercase control fields; accept either spelling

@@ -14,6 +14,7 @@ import (
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/gns/gfx"
+	xdraw "golang.org/x/image/draw"
 )
 
 // Touch is a touch-screen event in device pixels.
@@ -33,8 +34,8 @@ type Device interface {
 // ErrUnsupported: no framebuffer display on this platform.
 var ErrUnsupported = errors.New("display: framebuffer output is Linux only")
 
-// ScaledScreen is a panel that can render at an integer scale (sharp text
-// on a big screen).
+// ScaledScreen is a panel that can render at an integer scale (sharp,
+// anti-aliased text on a big screen).
 type ScaledScreen interface {
 	DrawScaled(s int) image.Image
 }
@@ -98,13 +99,15 @@ func Run(ctx context.Context, dev Device, get func() bus.Panel) error {
 			b := img.Bounds()
 			srcW, srcH = b.Dx()/s, b.Dy()/s
 			native = image.Pt(srcW, srcH)
-			fit = Fit(b.Dx(), b.Dy(), w, h)
-			Blit(frame, img, fit)
-			hv := hashPix(frame.Pix)
+			// compare the panel's pixels before scaling them: most frames are
+			// unchanged, and resampling costs more than hashing
+			hv := hashImage(img)
 			if hv == last {
 				continue
 			}
 			last = hv
+			fit = Fit(b.Dx(), b.Dy(), w, h)
+			Blit(frame, img, fit)
 			if err := dev.Show(frame); err != nil {
 				return err
 			}
@@ -112,21 +115,30 @@ func Run(ctx context.Context, dev Device, get func() bus.Panel) error {
 	}
 }
 
-// render draws the panel as large as fits at an integer scale s. native
-// is the panel's own size (zero until the first frame).
+// render draws the panel at the smallest integer scale s that covers the
+// area it is shown in, so Blit only ever shrinks it, by less than half.
+// Drawing smaller and stretching the frame made text blocky and uneven
+// (600 px wide on an 800 px screen). native is the panel's own size (zero
+// until the first frame).
 func render(p bus.Panel, w, h int, native image.Point) (image.Image, int) {
 	scr, ok := p.(bus.Screen)
 	if !ok {
 		return nil, 1
 	}
 	ss, ok := p.(ScaledScreen)
-	if !ok || native.X == 0 {
+	if !ok {
 		return scr.Draw(), 1
 	}
-	s := 1
-	for (s+1)*native.X <= w && (s+1)*native.Y <= h && s < 8 {
-		s++
+	if native.X == 0 {
+		// first frame: learn the panel's size, then draw it at its scale
+		img := scr.Draw()
+		b := img.Bounds()
+		if native = image.Pt(b.Dx(), b.Dy()); native.X == 0 || native.Y == 0 {
+			return img, 1
+		}
 	}
+	fit := Fit(native.X, native.Y, w, h)
+	s := min(8, max(1, (fit.Dx()+native.X-1)/native.X))
 	if s == 1 {
 		return scr.Draw(), 1
 	}
@@ -147,7 +159,9 @@ func Fit(sw, sh, w, h int) image.Rectangle {
 	return image.Rect(x, y, x+dw, y+dh)
 }
 
-// Blit scales src into r of dst (nearest neighbour) and clears the rest.
+// Blit scales src into r of dst and clears the rest: a straight copy when
+// the sizes match, else a bilinear resample, which keeps anti-aliased text
+// smooth (render draws src at least as large as r).
 func Blit(dst *image.RGBA, src image.Image, r image.Rectangle) {
 	for i := range dst.Pix {
 		dst.Pix[i] = 0
@@ -156,6 +170,10 @@ func Blit(dst *image.RGBA, src image.Image, r image.Rectangle) {
 		dst.Pix[i] = 0xff
 	}
 	sb := src.Bounds()
+	if sb.Dx() != r.Dx() || sb.Dy() != r.Dy() {
+		xdraw.BiLinear.Scale(dst, r, src, sb, xdraw.Src, nil)
+		return
+	}
 	rgba, isRGBA := src.(*image.RGBA)
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		sy := sb.Min.Y + (y-r.Min.Y)*sb.Dy()/r.Dy()
@@ -171,6 +189,20 @@ func Blit(dst *image.RGBA, src image.Image, r image.Rectangle) {
 			dst.Pix[o], dst.Pix[o+1], dst.Pix[o+2], dst.Pix[o+3] = c.R, c.G, c.B, 0xff
 		}
 	}
+}
+
+// hashImage hashes an image's pixels.
+func hashImage(img image.Image) uint64 {
+	switch m := img.(type) {
+	case *image.RGBA:
+		return hashPix(m.Pix)
+	case *image.NRGBA:
+		return hashPix(m.Pix)
+	}
+	b := img.Bounds()
+	m := image.NewRGBA(b)
+	xdraw.Draw(m, b, img, b.Min, xdraw.Src)
+	return hashPix(m.Pix)
 }
 
 func hashPix(b []byte) uint64 {

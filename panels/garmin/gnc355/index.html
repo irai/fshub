@@ -69,19 +69,22 @@
 const SW = 600, SH = 195, KX = 905, KY = 240, W = 1000, H = 320;
 const stage = document.getElementById('stage');
 const scr = document.getElementById('scr');
-let busy = false, renderScale = 2;
+let busy = false, renderScale = 2, deviceW = 0;
 const post = (path) => fetch(path, {method: 'POST'}).then(refresh);
 
 function updateRenderScale() {
   const w = scr.getBoundingClientRect().width * (window.devicePixelRatio || 1);
-  renderScale = Math.max(1, Math.min(8, Math.ceil(w / SW - 0.05)));
+  deviceW = Math.round(w);
+  // at least 2: scale 1 draws text without anti-aliasing, grainy when shown
+  // small; the server shrinks larger frames smoothly to deviceW
+  renderScale = Math.max(2, Math.min(8, Math.ceil(w / SW - 0.05)));
 }
 
 // fetchScreen (screen.js) replaces the image only when the screen changed
 function refresh() {
   if (busy) return;
   busy = true;
-  fetchScreen(scr, 'screen.png?s=' + renderScale, () => { busy = false; });
+  fetchScreen(scr, 'screen.png?s=' + renderScale + '&w=' + deviceW, () => { busy = false; });
 }
 
 function fit() {

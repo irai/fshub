@@ -120,3 +120,18 @@ func TestDNavDataList(t *testing.T) {
 		t.Fatalf("%d pages", n)
 	}
 }
+
+// TestDNavMapBack: Map from Default Navigation, then Back, returns to
+// Default Navigation (trainer).
+func TestDNavMapBack(t *testing.T) {
+	u := newGTN635(t)
+	tapTile(u, 1, 0)
+	u.Touch(centre(rightKeys)) // Map
+	if u.Page() != "Map" {
+		t.Fatalf("Map key opened %q", u.Page())
+	}
+	u.Touch(centre(slotBack))
+	if u.Page() != "Default Navigation" {
+		t.Fatalf("Back from the map went to %q", u.Page())
+	}
+}

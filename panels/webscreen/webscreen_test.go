@@ -68,6 +68,33 @@ func TestSendsOnlyChangedFrames(t *testing.T) {
 	}
 }
 
+// A w parameter narrower than the drawn frame gets a frame exactly that
+// wide; a wider or missing one gets the frame as drawn.
+func TestWidth(t *testing.T) {
+	var e Encoder
+	img := image.NewRGBA(image.Rect(0, 0, 90, 30))
+	for _, tt := range []struct {
+		q            string
+		wantW, wantH int
+	}{
+		{"", 90, 30},
+		{"&w=61", 61, 20},
+		{"&w=200", 90, 30},
+		{"&w=x", 90, 30},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/screen.png?s=3"+tt.q, nil)
+		w := httptest.NewRecorder()
+		e.Serve(w, r, img, 3)
+		m, err := png.Decode(w.Body)
+		if err != nil {
+			t.Fatalf("%q: %v", tt.q, err)
+		}
+		if b := m.Bounds(); b.Dx() != tt.wantW || b.Dy() != tt.wantH {
+			t.Fatalf("%q: frame %v, want %dx%d", tt.q, b, tt.wantW, tt.wantH)
+		}
+	}
+}
+
 // Images without a flat pixel buffer still hash by content.
 func TestOtherImageTypes(t *testing.T) {
 	var e Encoder
