@@ -17,8 +17,9 @@ import (
 // Procs serves PROC_FETCH: airport and navaid facility records from the
 // simulator's navigation database (MSFS only). Each answer is stored as an
 // object of the sim panel ("fac/..."), which the navigator fetches and
-// turns into procedures with its own waypoint data (gns/simnav). Like the
-// rest of the simulator's data it is kept in memory only.
+// turns into procedures with its own waypoint data (gns/simnav). The
+// objects are kept in memory only; a navigator may keep the airport's
+// waypoint (not its procedures) in its host's waypoint cache.
 type Procs struct{}
 
 // Describe implements Extension.

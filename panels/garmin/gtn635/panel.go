@@ -154,6 +154,7 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.sim.Start(ctx, port)
 	if p.env.SimProcs {
 		u.Procs = navbus.ProcDB(port, p.env.DB, p.env.CIFP)
+		p.env.RefreshCache(ctx, port)
 	}
 	p.xfill.Start(port)
 	navbus.ServeEFB(ctx, port, u, func(id string) {

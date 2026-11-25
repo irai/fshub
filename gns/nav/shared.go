@@ -102,8 +102,19 @@ type ResolvedPlan struct {
 // ResolveWaypoint finds a shared waypoint in db (same ident and kind within
 // 1 NM), else makes it a user waypoint.
 func ResolveWaypoint(db *navdb.DB, s SharedWaypoint) *navdb.Waypoint {
+	return resolveWaypoint(db, nil, s)
+}
+
+// resolveWaypoint is ResolveWaypoint that also fetches an airport db lacks
+// from procs (the simulator), so a plan crossfilled from a host with other
+// data keeps its airports as airports.
+func resolveWaypoint(db *navdb.DB, procs *navdb.ProcDB, s SharedWaypoint) *navdb.Waypoint {
 	p := geo.LatLon{Lat: s.Lat, Lon: s.Lon}
-	for _, w := range db.Find(s.Ident, p) {
+	var fetch *navdb.ProcDB
+	if s.Kind == navdb.Airport.String() {
+		fetch = procs
+	}
+	for _, w := range db.FindOrFetch(s.Ident, p, fetch) {
 		if w.Kind.String() == s.Kind && geo.Distance(w.Pos, p) < 1 {
 			return w
 		}
@@ -117,7 +128,7 @@ func Resolve(sp SharedPlan, db *navdb.DB, procs *navdb.ProcDB) ResolvedPlan {
 	if len(sp.Waypoints) > 0 {
 		r.Plan = &FlightPlan{Comment: sp.Comment}
 		for _, s := range sp.Waypoints {
-			r.Plan.Waypoints = append(r.Plan.Waypoints, ResolveWaypoint(db, s))
+			r.Plan.Waypoints = append(r.Plan.Waypoints, resolveWaypoint(db, procs, s))
 		}
 	}
 	for _, p := range sp.Procs {
@@ -137,7 +148,7 @@ func Resolve(sp SharedPlan, db *navdb.DB, procs *navdb.ProcDB) ResolvedPlan {
 	}
 	r.Active = sp.Active
 	if sp.Direct != nil {
-		r.Direct = ResolveWaypoint(db, *sp.Direct)
+		r.Direct = resolveWaypoint(db, procs, *sp.Direct)
 		if r.Plan != nil {
 			// the plan's own waypoint, so DirectTo continues the plan after it
 			// (a user waypoint resolves to a new value each time)

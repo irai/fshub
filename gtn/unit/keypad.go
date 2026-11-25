@@ -135,6 +135,13 @@ func (p *keypadPage) accept(u *Unit) {
 	}
 	w := p.match(u)
 	if w == nil {
+		// an airport the database lacks but the simulator knows (YBTH on
+		// the demo data): fetched only on Enter, never while typing
+		if ws := u.DB.FindOrFetch(string(p.text), u.state.Pos, u.Procs); len(ws) > 0 {
+			w = ws[0]
+		}
+	}
+	if w == nil {
 		return
 	}
 	u.back()

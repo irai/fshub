@@ -1,10 +1,13 @@
 package navbus
 
 import (
+	"context"
 	"log/slog"
 	"os"
+	"sync"
 	"time"
 
+	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/terrain"
@@ -21,6 +24,12 @@ type Env struct {
 	PlansDir string
 	// SimProcs: take procedures from the simulator over the bus.
 	SimProcs bool
+	// Cache holds airports fetched from the simulator across restarts, or
+	// nil. It is this host's own: never shared with other hosts.
+	Cache *navdb.WaypointCache
+
+	refreshMu  sync.Mutex
+	refreshing bool
 }
 
 // EnvOptions are the data locations (the old -data, -cifp, -terrain and
@@ -31,6 +40,9 @@ type EnvOptions struct {
 	// TerrainDB is terrain the caller already opened (the app's download
 	// cache). It is used instead of TerrainDir.
 	TerrainDB *terrain.DB
+	// WaypointCache is the file of the simulator waypoint cache; empty
+	// means no cache.
+	WaypointCache string
 }
 
 // LoadEnv loads navigation data. With no data dir it uses the built-in
@@ -73,5 +85,71 @@ func LoadEnv(o EnvOptions, log *slog.Logger) (*Env, error) {
 		}
 		e.Airspace = as
 	}
+	if o.WaypointCache != "" && e.SimProcs {
+		c, err := navdb.OpenWaypointCache(o.WaypointCache, navdb.CacheSize)
+		if err != nil {
+			// a damaged cache starts empty; lookups still reach the sim
+			log.Warn("fshub: simulator waypoint cache", "error", err)
+		}
+		e.DB.SetWaypointCache(c)
+		e.Cache = c
+		log.Info("fshub: simulator waypoint cache", "waypoints", c.Len())
+	}
 	return e, nil
+}
+
+// cacheRefreshCheck is how often RefreshCache looks for the simulator.
+var cacheRefreshCheck = 30 * time.Second
+
+// cacheRefreshPause is the wait between two refresh fetches, so the
+// pilot's own requests are not held up.
+var cacheRefreshPause = time.Second
+
+// RefreshCache keeps the waypoint cache up to date while ctx runs: each
+// time the simulator's procedure source appears on the bus (MSFS connected
+// to the gateway), every cached waypoint is fetched again, so an AIRAC
+// update in the simulator reaches the cache. Navigator panels call it from
+// Run; only one refresher runs per Env.
+func (e *Env) RefreshCache(ctx context.Context, port bus.Port) {
+	if e == nil || e.Cache == nil {
+		return
+	}
+	e.refreshMu.Lock()
+	if e.refreshing {
+		e.refreshMu.Unlock()
+		return
+	}
+	e.refreshing = true
+	e.refreshMu.Unlock()
+	go func() {
+		defer func() {
+			e.refreshMu.Lock()
+			e.refreshing = false
+			e.refreshMu.Unlock()
+		}()
+		var done bus.Addr // the sim panel last refreshed from
+		tk := time.NewTicker(cacheRefreshCheck)
+		defer tk.Stop()
+		for {
+			switch addr := procsAddr(port); {
+			case addr == 0:
+				done = 0 // the simulator went away: refresh when it is back
+			case addr != done:
+				start, n := time.Now(), e.Cache.Len()
+				err := e.Cache.Refresh(ctx, e.DB, AirportFetcher(port, 10*time.Second), cacheRefreshPause)
+				if err == nil {
+					done = addr
+					slog.Info("navbus: simulator waypoint cache refreshed", "waypoints", n, "kept", e.Cache.Len(),
+						"took", time.Since(start).Round(time.Second))
+				} else if ctx.Err() == nil {
+					slog.Debug("navbus: simulator waypoint cache refresh", "error", err)
+				}
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-tk.C:
+			}
+		}
+	}()
 }

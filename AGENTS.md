@@ -113,12 +113,29 @@ unpublished wire formats.
 Never commit or redistribute:
 
 - `earth_fix.dat` / `earth_nav.dat` (licensed with X-Plane);
-- the simulator's navigation data (keep it in memory only, never write it to
-  disk);
+- the simulator's navigation data. Keep it in memory, except for the limited
+  waypoint cache below;
 - SRTM tiles, OpenAir files or OurAirports dumps (users supply these);
 - downloaded terrain tiles (fetched at run time into the user's cache
   folder; keep each source's credits in `gns/terrain/sources.go`);
 - trainer files.
+
+**Waypoint cache.** fshub may keep a small cache of waypoints fetched from
+the simulator on disk, so airports the open data lacks are there before the
+simulator connects. The limits:
+
+- at most about 200 waypoints (airports included), the most recently used;
+- only what a waypoint needs: ident, kind, region, name, position,
+  elevation, magnetic variation, and an airport's runways. No procedures,
+  legs or other bulk data;
+- in the user's cache folder only, never in the repository, and never in an
+  export. Each host keeps its own cache: the cache is never sent over the
+  bus or to another host (a navigator off the gateway fills and refreshes
+  its cache through the gateway's sim panel, `PROC_FETCH`);
+- refreshed from the simulator whenever it is connected: a cached entry is
+  used at once, fetched again in the background, and replaced if the
+  simulator's data differs (AIRAC updates). Entries the simulator no longer
+  has are removed.
 
 Tests use small hand-written fixtures, for example `gns/navdb/testdata/kxmp.cifp`
 (a fictional airport).

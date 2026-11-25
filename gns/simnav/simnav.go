@@ -4,8 +4,9 @@
 // STARs and approaches worldwide.
 //
 // The data is licensed with the simulator: it is read at run time from the
-// user's own simulator, kept in memory only, and never written to disk or
-// redistributed.
+// user's own simulator and kept in memory, never redistributed. The one
+// exception is the small waypoint cache (navdb.WaypointCache, AGENTS.md):
+// airport waypoints only, never procedures.
 package simnav
 
 import (
@@ -86,6 +87,23 @@ func MagVarEast(v float64) float64 {
 	return -geo.Norm180(v)
 }
 
+// AirportWaypoint is the airport waypoint of a facility answer, as the
+// waypoint cache keeps it: ident, ICAO region, name, position, elevation,
+// magnetic variation and runways. Runway width and surface are not
+// requested, so runways show as soft.
+func AirportWaypoint(fa *msfs.FacilityAirport) *navdb.Waypoint {
+	w := &navdb.Waypoint{Ident: fa.Ident, Kind: navdb.Airport, Region: fa.Region, Name: fa.Name,
+		Pos: geo.LatLon{Lat: fa.Lat, Lon: fa.Lon}, ElevFt: fa.ElevFt, MagVar: MagVarEast(fa.MagVar)}
+	for _, r := range fa.Runways {
+		name := r.Primary
+		if r.Secondary != "" {
+			name += "/" + r.Secondary
+		}
+		w.Runways = append(w.Runways, navdb.Runway{Name: name, LengthFt: int(math.Round(r.LengthFt))})
+	}
+	return w
+}
+
 // Convert builds the airport's procedures. db may be nil.
 func Convert(fa *msfs.FacilityAirport, db *navdb.DB) *navdb.AirportProcs {
 	return ConvertWith(fa, db, nil)
@@ -98,8 +116,16 @@ func ConvertWith(fa *msfs.FacilityAirport, db *navdb.DB, freqs map[string]int) *
 	pos := geo.LatLon{Lat: fa.Lat, Lon: fa.Lon}
 	apt := db.Match(fa.Ident, navdb.Airport, "", pos, magVar)
 	if apt.Name == "" {
-		apt.Name = fa.Name
-		apt.ElevFt = fa.ElevFt
+		// an airport the open data lacks (navdb.FindOrFetch adds it): its
+		// details come from the simulator
+		w := AirportWaypoint(fa)
+		apt.Name, apt.ElevFt = w.Name, w.ElevFt
+		if apt.Region == "" {
+			apt.Region = w.Region
+		}
+		if len(apt.Runways) == 0 {
+			apt.Runways = w.Runways
+		}
 	}
 	ap := navdb.NewAirportProcs(apt, magVar, runwayThresholds(fa))
 	c := &conv{db: db, magVar: magVar, cache: map[string]*navdb.Waypoint{}}

@@ -155,11 +155,17 @@ func (e *identEdit) move(n int) bool {
 }
 
 // resolve returns the waypoint for the entered ident (exact match), or nil.
+// An airport the database lacks is fetched from the simulator's navigation
+// database (navdb.FindOrFetch); resolve runs on ENT, not on each character.
 func (e *identEdit) resolve(u *Unit) *navdb.Waypoint {
 	if e.match != nil && e.match.Ident == e.text {
 		return e.match
 	}
-	for _, w := range u.DB.Find(e.text, u.state.Pos) {
+	var procs *navdb.ProcDB
+	if len(e.kinds) == 0 || kindIn(navdb.Airport, e.kinds) {
+		procs = u.Procs
+	}
+	for _, w := range u.DB.FindOrFetch(e.text, u.state.Pos, procs) {
 		if len(e.kinds) == 0 || kindIn(w.Kind, e.kinds) {
 			return w
 		}

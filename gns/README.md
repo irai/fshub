@@ -17,8 +17,10 @@ Sources allowed:
   at run time or user-supplied SRTM `.hgt` tiles).
 - The user's own **simulator navigation database**, read at run time through
   the public SimConnect Facilities API (MSFS procedures, `gns/simnav`). Like
-  `earth_fix.dat` it is licensed with the simulator: keep it in memory only,
-  never write it to disk, commit or redistribute it.
+  `earth_fix.dat` it is licensed with the simulator: keep it in memory,
+  never commit or redistribute it. The one exception is the limited
+  waypoint cache (at most about 200 waypoints, in the user's cache folder,
+  refreshed from the simulator) described in AGENTS.md.
 
 Never used:
 
@@ -265,7 +267,28 @@ Runway thresholds are the runway fixes in the airport's procedure legs
 (displaced thresholds included), else the pavement ends. The localizer or
 VOR of each non-GPS approach is looked up too, for its frequency (ILS CDI
 capture).
-Nothing is cached on disk. A `-cifp` file, if given, is used for airports
+An airport ident the waypoint data lacks (YBTH on the demo data, or an
+airport missing from OurAirports) is fetched the same way when the pilot
+enters it (ENT on the GNS, Enter on the GTN keypad, a crossfilled plan),
+never while the ident is being spelled. Name, position, elevation and
+runways come from the simulator. The airport is then added to the
+in-memory database, so the map, nearest lists and other panels in the
+instance find it. This is an fshub addition.
+
+The fshub app also keeps these airports in a waypoint cache,
+`<user cache dir>/fshub/simwaypoints.json` (on Windows,
+`%LocalAppData%\fshub\simwaypoints.json`), so they are there before the
+simulator connects. It holds the 200 most recently used, with only what a
+waypoint needs (ident, region, name, position, elevation, magnetic
+variation, runways). Each time the simulator connects, every cached airport
+is fetched again, one a second, so an AIRAC update reaches the cache: a
+changed airport is replaced, and one the simulator no longer has is
+removed. One the open data now has is dropped from the cache. Each host
+keeps its own cache. A navigator on a host without the simulator fetches
+through the gateway's sim panel, and its cache is never sent to other
+hosts.
+
+Procedures are never cached on disk. A `-cifp` file, if given, is used for airports
 the simulator has no procedures for; `-simprocs=false` turns this off.
 
 ### Procedures from the FAA CIFP

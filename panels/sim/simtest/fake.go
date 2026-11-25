@@ -5,8 +5,10 @@ package simtest
 import (
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/msfs"
 )
 
 // FakeSim is an fs.FlightSimulatorInterface with settable state and a
@@ -25,8 +27,11 @@ type FakeSim struct {
 	// means no list, as when the simulator has not answered
 	Targets   []fs.TrafficTarget
 	TrafficOK bool
-	stop      chan struct{}
-	once      sync.Once
+	// Airports answer AirportFacility (the simulator's navigation
+	// database); an ident not in the map is not found.
+	Airports map[string]*msfs.FacilityAirport
+	stop     chan struct{}
+	once     sync.Once
 }
 
 // New returns a fake parked near Sydney.
@@ -64,6 +69,23 @@ func (f *FakeSim) Traffic() ([]fs.TrafficTarget, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]fs.TrafficTarget(nil), f.Targets...), f.TrafficOK
+}
+
+// AirportFacility makes the fake a simnav.Source, as MSFS is.
+func (f *FakeSim) AirportFacility(ident string, _ time.Duration) (*msfs.FacilityAirport, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	a := f.Airports[ident]
+	if a == nil {
+		return nil, fmt.Errorf("%w: %s", msfs.ErrFacilityNotFound, ident)
+	}
+	cp := *a
+	return &cp, nil
+}
+
+// NavaidFacility implements simnav.Source: the fake has no navaids.
+func (f *FakeSim) NavaidFacility(ident, _ string, _ time.Duration) (*msfs.FacilityNavaid, error) {
+	return nil, fmt.Errorf("%w: %s", msfs.ErrFacilityNotFound, ident)
 }
 
 func (f *FakeSim) GetNavigation() fs.Navigation {

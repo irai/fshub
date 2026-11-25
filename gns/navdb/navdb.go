@@ -8,6 +8,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/irai/fshub/gns/geo"
 )
@@ -76,9 +77,12 @@ type Waypoint struct {
 // HasMagVar reports whether MagVar is known.
 func (w *Waypoint) HasMagVar() bool { return !math.IsNaN(w.MagVar) }
 
-// DB is an in-memory waypoint database. It is not safe for concurrent
-// mutation; build it fully before sharing.
+// DB is an in-memory waypoint database. Its methods are safe for concurrent
+// use: navigator panels share one database, and waypoints are added while
+// they run (user waypoints, airports fetched from the simulator).
 type DB struct {
+	mu      sync.Mutex
+	cache   *WaypointCache // simulator waypoints kept on disk, or nil
 	all     []*Waypoint
 	byIdent map[string][]*Waypoint
 	sorted  []*Waypoint // sorted by ident for prefix search
@@ -104,6 +108,12 @@ func (db *DB) Add(w *Waypoint) {
 	if w.Ident == "" {
 		return
 	}
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	db.add(w)
+}
+
+func (db *DB) add(w *Waypoint) {
 	db.all = append(db.all, w)
 	db.byIdent[w.Ident] = append(db.byIdent[w.Ident], w)
 	c := cellOf(w.Pos)
@@ -113,6 +123,8 @@ func (db *DB) Add(w *Waypoint) {
 
 // Remove deletes w (by identity) from the database.
 func (db *DB) Remove(w *Waypoint) {
+	db.mu.Lock()
+	defer db.mu.Unlock()
 	drop := func(list []*Waypoint) []*Waypoint {
 		out := list[:0]
 		for _, x := range list {
@@ -134,8 +146,13 @@ func (db *DB) Remove(w *Waypoint) {
 }
 
 // Len returns the number of waypoints.
-func (db *DB) Len() int { return len(db.all) }
+func (db *DB) Len() int {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	return len(db.all)
+}
 
+// index sorts the ident and name lists after a change. Called with mu held.
 func (db *DB) index() {
 	if !db.dirty {
 		return
@@ -157,8 +174,10 @@ func (db *DB) index() {
 // Find returns all waypoints with exactly this ident. When there are several
 // (duplicate idents) they are ordered nearest first relative to ref.
 func (db *DB) Find(ident string, ref geo.LatLon) []*Waypoint {
+	db.mu.Lock()
 	list := db.byIdent[strings.ToUpper(strings.TrimSpace(ident))]
 	out := append([]*Waypoint(nil), list...)
+	db.mu.Unlock()
 	sort.SliceStable(out, func(i, j int) bool {
 		return geo.Distance(ref, out[i].Pos) < geo.Distance(ref, out[j].Pos)
 	})
@@ -180,6 +199,8 @@ func (db *DB) FindKind(ident string, k Kind, ref geo.LatLon) []*Waypoint {
 // with prefix, optionally restricted to kinds. Returns nil when none match.
 // This mirrors the unit's behaviour of completing an ident as it is spelled.
 func (db *DB) SpellNFind(prefix string, kinds ...Kind) *Waypoint {
+	db.mu.Lock()
+	defer db.mu.Unlock()
 	db.index()
 	prefix = strings.ToUpper(prefix)
 	i := sort.Search(len(db.sorted), func(i int) bool { return db.sorted[i].Ident >= prefix })
@@ -198,6 +219,8 @@ func (db *DB) SpellNFind(prefix string, kinds ...Kind) *Waypoint {
 // Step returns the waypoint after (dir>0) or before (dir<0) cur in ident order,
 // restricted to kinds. Used when scrolling the last character of an ident.
 func (db *DB) Step(cur *Waypoint, dir int, kinds ...Kind) *Waypoint {
+	db.mu.Lock()
+	defer db.mu.Unlock()
 	db.index()
 	if cur == nil || len(db.sorted) == 0 {
 		return nil
@@ -222,6 +245,8 @@ func (db *DB) Step(cur *Waypoint, dir int, kinds ...Kind) *Waypoint {
 
 // FindByName returns waypoints whose name starts with prefix (case-insensitive).
 func (db *DB) FindByName(prefix string, max int, kinds ...Kind) []*Waypoint {
+	db.mu.Lock()
+	defer db.mu.Unlock()
 	db.index()
 	prefix = strings.ToUpper(prefix)
 	i := sort.Search(len(db.byName), func(i int) bool { return strings.ToUpper(db.byName[i].Name) >= prefix })
@@ -241,6 +266,8 @@ func (db *DB) FindByName(prefix string, max int, kinds ...Kind) []*Waypoint {
 // FindByCity returns waypoints whose city starts with prefix (case-insensitive),
 // in city then name order.
 func (db *DB) FindByCity(prefix string, max int, kinds ...Kind) []*Waypoint {
+	db.mu.Lock()
+	defer db.mu.Unlock()
 	db.index()
 	prefix = strings.ToUpper(prefix)
 	var out []*Waypoint
@@ -285,7 +312,9 @@ func (db *DB) Nearest(p geo.LatLon, k Kind, n int, maxNM float64, filter func(*W
 		dLon = 180
 	}
 	c := cellOf(p)
-	var out []Near
+	// collect under the lock, filter outside it: filter may use the database
+	var cand []*Waypoint
+	db.mu.Lock()
 	for la := c.lat - dLat; la <= c.lat+dLat; la++ {
 		for lo := c.lon - dLon; lo <= c.lon+dLon; lo++ {
 			wlo := lo
@@ -295,14 +324,21 @@ func (db *DB) Nearest(p geo.LatLon, k Kind, n int, maxNM float64, filter func(*W
 				wlo -= 360
 			}
 			for _, w := range db.grid[cell{la, wlo}] {
-				if w.Kind != k || (filter != nil && !filter(w)) {
-					continue
-				}
-				d := geo.Distance(p, w.Pos)
-				if d <= maxNM {
-					out = append(out, Near{W: w, DistNM: d, BrgTrue: geo.Bearing(p, w.Pos)})
+				if w.Kind == k {
+					cand = append(cand, w)
 				}
 			}
+		}
+	}
+	db.mu.Unlock()
+	var out []Near
+	for _, w := range cand {
+		if filter != nil && !filter(w) {
+			continue
+		}
+		d := geo.Distance(p, w.Pos)
+		if d <= maxNM {
+			out = append(out, Near{W: w, DistNM: d, BrgTrue: geo.Bearing(p, w.Pos)})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].DistNM < out[j].DistNM })

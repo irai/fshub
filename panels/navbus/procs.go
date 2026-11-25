@@ -29,15 +29,37 @@ type ProcSource struct{ Port bus.Port }
 
 var _ simnav.Source = ProcSource{}
 
-func (s ProcSource) fetch(query string, timeout time.Duration, v any) error {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
+// procsAddr is the sim panel that answers PROC_FETCH (on the gateway, MSFS
+// connected), or 0.
+func procsAddr(port bus.Port) bus.Addr {
 	var simAddr bus.Addr
-	for _, p := range s.Port.Directory().ByRole("sim") {
+	for _, p := range port.Directory().ByRole("sim") {
 		if p.Desc != nil && p.Desc.HasCap(CapProcs) {
 			simAddr = p.Addr
 		}
 	}
+	return simAddr
+}
+
+// AirportFetcher fetches an airport waypoint from the simulator over the bus
+// (for refreshing the waypoint cache).
+func AirportFetcher(port bus.Port, timeout time.Duration) navdb.WaypointFetcher {
+	return func(ident string) (*navdb.Waypoint, error) {
+		fa, err := ProcSource{port}.AirportFacility(ident, timeout)
+		if errors.Is(err, msfs.ErrFacilityNotFound) {
+			return nil, navdb.ErrNoWaypoint
+		}
+		if err != nil {
+			return nil, err
+		}
+		return simnav.AirportWaypoint(fa), nil
+	}
+}
+
+func (s ProcSource) fetch(query string, timeout time.Duration, v any) error {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	simAddr := procsAddr(s.Port)
 	if simAddr == 0 {
 		return errors.New("navbus: no simulator procedures on the bus")
 	}
