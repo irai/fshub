@@ -380,6 +380,30 @@ func (p *ProcDB) Airport(ident string) *AirportProcs {
 	return ap
 }
 
+// Known returns an airport's procedures without waiting: from a loaded
+// database at once, from an on-demand source only once its fetch is done
+// (else it starts the fetch and reports false). Pages drawn many times a
+// second, such as nearest lists, use it.
+func (p *ProcDB) Known(ident string) (*AirportProcs, bool) {
+	if p == nil {
+		return nil, false
+	}
+	ident = strings.ToUpper(ident)
+	if p.fetch == nil {
+		return p.airports[ident], true
+	}
+	e := p.start(ident)
+	select {
+	case <-e.done:
+	default:
+		if fb, ok := p.fallback.Known(ident); ok && fb != nil {
+			return fb, true
+		}
+		return nil, false
+	}
+	return p.Airport(ident), true
+}
+
 // Prefetch starts fetching an airport in the background (no-op for a loaded
 // database or when already fetched).
 func (p *ProcDB) Prefetch(ident string) {

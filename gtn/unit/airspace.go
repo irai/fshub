@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"strings"
 
 	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/gfx"
@@ -156,6 +157,10 @@ func (p *nearestAirspace) drag(u *Unit, x, y, dx, dy int) {
 }
 
 func (p *nearestAirspace) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
+	if u.model != GNC355 {
+		p.drawGTN(u, c, r)
+		return
+	}
 	c.Fill(r, black)
 	drawIcon(c, iconAirspace, image.Rect(r.Min.X+10, r.Min.Y+4, r.Min.X+28, r.Min.Y+22), false)
 	c.Text(r.Min.X+34, r.Min.Y+5, "Nearest Airspace", white, gfx.Body)
@@ -197,5 +202,53 @@ func (p *nearestAirspace) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		c.TextC(x, rr.Min.Y+24, a.Ceiling.String(), white, gfx.Label)
 		c.HLine(x-30, x+30, rr.Min.Y+41, keyRim)
 		c.TextC(x, rr.Min.Y+44, a.Floor.String(), white, gfx.Label)
+	}
+}
+
+// drawGTN is Nearest Airspace as on the GTN trainer: the airspace's name
+// in a key with its class symbol, and its status beside it.
+func (p *nearestAirspace) drawGTN(u *Unit, c *gfx.Canvas, r image.Rectangle) {
+	c.Fill(r, black)
+	kw := 246
+	drawNearestTitle(c, r, iconAirspace, "Nearest Airspace", "", "", 0)
+	c.TextC((nrstRow.Min.X+kw+nrstRow.Max.X)/2, r.Min.Y+7, "Status", label, gfx.Label)
+	list := u.airAlerts
+	switch {
+	case u.airspace == nil:
+		drawCaption(c, r, "No airspace data (-airspace)", label, gfx.Body)
+		return
+	case len(list) == 0:
+		drawCaption(c, r, "No airspace alerts", label, gfx.Body)
+		return
+	}
+	p.top = clamp(p.top, 0, max(0, len(list)-nrstRows))
+	for row := 0; row < nrstRows && p.top+row < len(list); row++ {
+		al := list[p.top+row]
+		a := al.A
+		rr := nrstRow.Add(image.Pt(0, row*nrstPitch))
+		c.FillRound(rr, 6, black)
+		c.RoundRect(rr, 6, 1, keyRim)
+		kr := image.Rect(rr.Min.X, rr.Min.Y, rr.Min.X+kw, rr.Max.Y)
+		drawKeyFace(c, kr, false)
+		c.Text(kr.Min.X+7, kr.Min.Y+5, truncate(strings.ToUpper(a.Name), gfx.Body, kw-60), white, gfx.Body)
+		// the class symbol: a dashed ring in the class colour
+		col, _ := airspaceStyle(a.Class)
+		cx, cy := kr.Max.X-28, kr.Min.Y+kr.Dy()/2
+		for d := 0; d < 360; d += 30 {
+			a0 := float64(d) * math.Pi / 180
+			a1 := float64(d+15) * math.Pi / 180
+			c.ThickLine(cx+int(20*math.Cos(a0)), cy+int(20*math.Sin(a0)), cx+int(20*math.Cos(a1)), cy+int(20*math.Sin(a1)), 2, col)
+		}
+		c.TextC(cx, cy-gfx.LineH(gfx.Label)/2, airspaceBadge(a.Class), white, gfx.Label)
+		status := al.Status.String()
+		if al.Status == airspace.StatusAhead && al.ToEntry > 0 {
+			status = fmt.Sprintf("Ahead %s", fmtDur(al.ToEntry))
+		}
+		lines := wrapText(status, gfx.Body, rr.Max.X-kr.Max.X-12)
+		x := (kr.Max.X + rr.Max.X) / 2
+		y := rr.Min.Y + (rr.Dy()-len(lines)*gfx.LineH(gfx.Body))/2
+		for i, l := range lines {
+			c.TextC(x, y+i*gfx.LineH(gfx.Body), l, white, gfx.Body)
+		}
 	}
 }

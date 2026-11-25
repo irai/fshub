@@ -61,13 +61,31 @@ type nearestFreqPage struct {
 	scroll dragScroll
 	rows   []freqRow
 	at     time.Time
-	pick   int // row whose Multiple FREQ window is open, -1 none
+	pick   int  // row whose Multiple FREQ window is open, -1 none
+	gtn    bool // the GTN's Nearest page layout (drawGTN)
 }
 
 func newNearestFreq(k freqKind) *nearestFreqPage { return &nearestFreqPage{kind: k, pick: -1} }
 
-func (p *nearestFreqPage) title() string        { return freqKindTitles[p.kind] }
-func (p *nearestFreqPage) keys(*Unit) frameKeys { return frameKeys{} }
+func (p *nearestFreqPage) title() string {
+	if p.gtn {
+		return gtnFreqTitles[p.kind]
+	}
+	return freqKindTitles[p.kind]
+}
+
+func (p *nearestFreqPage) keys(*Unit) frameKeys {
+	if !p.gtn {
+		return frameKeys{}
+	}
+	if p.pick >= 0 {
+		return frameKeys{back: &softKey{label: "Back", icon: iconBack, fn: func() { p.pick = -1 }}}
+	}
+	return frameKeys{right: []*softKey{
+		{label: "Up", icon: iconUp, disabled: p.top == 0, fn: func() { p.top-- }},
+		{label: "Down", icon: iconDown, disabled: p.top+nrstRows >= len(p.rows), fn: func() { p.top++ }},
+	}}
+}
 
 const nfRows, nfPitch = 3, 58
 
@@ -144,6 +162,10 @@ func titleCase(s string) string {
 func freqKHz(f navdb.Frequency) int { return int(f.MHz*1000 + 0.5) }
 
 func (p *nearestFreqPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
+	if p.gtn {
+		p.drawGTN(u, c, r)
+		return
+	}
 	c.Fill(r, black)
 	if !u.state.Valid {
 		drawCaption(c, r, "No GPS Position", yellow, gfx.Body)

@@ -566,7 +566,7 @@ func (p *wptPage) drawNavaid(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	u.drawKey(c, wptPreviewKey, &softKey{label: "Preview", icon: iconMap, fn: func() {
 		p.popup, p.panned, p.rng = popPreview, false, defaultPreviewRange(w)
 	}})
-	if f, _, _ := extraFor(w); f != "" {
+	if f := navFreq(w); f != "" {
 		fx := (wptPreviewKey.Max.X + 318) / 2
 		c.TextC(fx, wptPreviewKey.Min.Y+4, "Frequency", label, gfx.Body)
 		c.TextC(fx, wptPreviewKey.Min.Y+30, f, white, gfx.Ident)

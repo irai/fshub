@@ -546,7 +546,7 @@ func (p *gncWpt) drawNavaid(u *Unit, c *gfx.Canvas) {
 			rows = append(rows, [2]string{"Declination:", fmtVar(w.MagVar)})
 		}
 	}
-	if f, _, _ := extraFor(w); f != "" {
+	if f := navFreq(w); f != "" {
 		lbl := "FREQ:"
 		if w.Kind == navdb.NDB {
 			lbl = "Frequency:"
