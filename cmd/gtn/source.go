@@ -280,18 +280,18 @@ type demoSource struct {
 // demo wind: 10 kt from 300° true, so drift correction shows
 const demoWindFrom, demoWindKt = 300.0, 10.0
 
-// demoAP is the demo aircraft's autopilot as seen by the coupler.
+// demoAP is the demo aircraft as seen by the coupler: it keeps the CDI
+// course the coupler sets.
 type demoAP struct {
 	mu  sync.Mutex
-	bug float64 // magnetic
-	set bool
+	crs float64 // magnetic
 }
 
 func (a *demoAP) FSSet(v fs.Variable, index uint32, value float32) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if v == fs.InstrumentHeadingBug {
-		a.bug, a.set = float64(value), true
+	if v == fs.NavObs {
+		a.crs = float64(value)
 	}
 	return nil
 }
@@ -324,15 +324,9 @@ func (d *demoSource) State() (nav.State, bool) {
 	if !d.last.IsZero() {
 		dt := now.Sub(d.last).Seconds()
 		sol := d.u.Solution()
-		in := d.u.LinkInput(0)
 		want, steer := d.hdg, false
-		d.ap.mu.Lock()
-		bug, bugSet := d.ap.bug, d.ap.set
-		d.ap.mu.Unlock()
-		switch {
-		case (in.Mode == link.GPSS || in.Mode == link.Auto) && bugSet:
-			want, steer = geo.Norm360(bug+d.magVar), true
-		case in.Mode != link.GPSS && in.Mode != link.Auto && sol.Active && sol.ToFrom == "TO":
+		if sol.Active && sol.ToFrom == "TO" {
+			// autopilot in NAV mode: steer the track, correcting for drift
 			corr := math.Max(-30, math.Min(30, -sol.SteerXTKNM*30))
 			want, steer = geo.Norm360(sol.SteerMag+d.magVar+corr+geo.Norm180(d.hdg-d.trk)), true
 		}

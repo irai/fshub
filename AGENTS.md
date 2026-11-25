@@ -150,7 +150,8 @@ with them now:
   (the bus)**, even inside one process.
 - Panels find each other by **role and capability**, never by panel type.
 - Only the sim panel (on the gateway) writes to the simulator. Only one
-  coupler drives the sim GPS and heading bug.
+  coupler drives the sim GPS and CDI course. No panel's coupling writes the
+  heading bug; it belongs to the pilot.
 - The gateway holds no state that can't be rebuilt, so failover is cheap.
 - Adding a panel type touches only its own package, one registry line and
   the registry tables.

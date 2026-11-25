@@ -103,10 +103,10 @@ click the centre to push it, or use the mouse wheel. Hold HOME for one
 second to get Default Navigation. Keyboard: ←/→ small knob, ↑/↓ large knob,
 Enter = push, h = HOME, d = Direct-To.
 
-Simulator output uses the GNS coupler (`gns/link`). By default (Auto) it
-writes MSFS's GPS variables if the aircraft follows them, and otherwise
-steers through the heading bug. To change the mode, go to Home > System and
-touch Steering.
+Simulator output uses the GNS coupler (`gns/link`). It always sets the CDI
+course (NAV1 OBS) to the desired track. By default (Auto) it also writes
+MSFS's GPS variables if the aircraft follows them. It never writes the
+heading bug. To change the mode, go to Home > System and touch Steering.
 
 In the `fshub` app, a GTN with no flight plan follows the active leg of the
 simulator's own GPS plan (MSFS): see "Simulator GPS leg" in

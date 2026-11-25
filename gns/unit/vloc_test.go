@@ -37,11 +37,11 @@ func TestVLOCFromSimulator(t *testing.T) {
 	}
 	u.Draw() // station window from the simulator
 
-	// AUX Setup 2: AP coupling GPSS and HSI course on
+	// AUX Setup 2: AP coupling course only and HSI course on
 	u.mu.Lock()
-	u.setup.simOut, u.setup.hsiCourse = link.GPSS, true
+	u.setup.simOut, u.setup.hsiCourse = link.CourseOnly, true
 	u.mu.Unlock()
-	if in := u.LinkInput(90); in.Mode != link.GPSS || !in.HSICourse {
+	if in := u.LinkInput(90); in.Mode != link.CourseOnly || !in.HSICourse {
 		t.Fatalf("link input %+v", in)
 	}
 	u.Press(KeyCDI)

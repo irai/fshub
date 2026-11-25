@@ -13,6 +13,7 @@ import (
 	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/gns/link"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
 )
@@ -195,7 +196,8 @@ func New(db *navdb.DB) *Unit {
 		mapSet:   defaultMapSettings(),
 		terr:     terrainState{rng: 3}, // 10 NM
 		// guide: airspace alert messages are off by default; altitude buffer 200 ft
-		setup:     setupSettings{airBufferFt: 200},
+		// fshub: drive the sim GPS when it takes it, and the CDI course always
+		setup:     setupSettings{airBufferFt: 200, simOut: link.Auto, hsiCourse: true},
 		fplFields: defaultFPLFields,
 		menuMemo:  map[any]string{},
 	}

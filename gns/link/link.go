@@ -1,7 +1,10 @@
-// Package link drives the flight simulator from the navigator: GPS steering
-// through the heading bug (GPSS, any simulator), the simulator's own GPS
-// (MSFS: GPS OVERRIDDEN, so the HSI and the autopilot's GPS/NAV mode follow
-// the navigator), and the HSI course pointer.
+// Package link drives the flight simulator from the navigator: the
+// simulator's own GPS (MSFS: GPS OVERRIDDEN, so the HSI and the autopilot's
+// GPS/NAV mode follow the navigator) and the CDI course (NAV1 OBS).
+//
+// The navigator never writes the heading bug. The heading bug belongs to the
+// pilot and the autopilot's HDG mode; a real GPS couples to the autopilot
+// through the NAV/GPS mode, not by turning the bug.
 package link
 
 import (
@@ -13,23 +16,28 @@ import (
 	"github.com/irai/fshub/gns/nav"
 )
 
-// Mode is how the navigator drives the simulator.
+// Mode is how the navigator drives the simulator. The values go on the bus
+// (GPS_STEERING), so a value never changes meaning and is never reused.
 type Mode int
 
 const (
 	Off Mode = iota
 	// Auto tests the simulator GPS at the start of each flight (and when the
 	// aircraft changes): GPSOverride if the aircraft takes the navigator's
-	// course and cross-track, else GPSS. Many MSFS aircraft run their own
-	// avionics and ignore the legacy GPS variables, so this is per aircraft.
+	// course and cross-track, else CourseOnly. Many MSFS aircraft run their
+	// own avionics and ignore the legacy GPS variables, so this is per
+	// aircraft.
 	Auto
-	GPSS        // heading bug follows GPS roll steering; fly the autopilot in HDG mode
+	// CourseOnly sets the CDI course and nothing else. Value 2 was GPSS
+	// (heading bug steering), which is gone: a panel still sending 2 gets
+	// the CDI course only.
+	CourseOnly
 	GPSOverride // MSFS: the navigator replaces the sim GPS (HSI + autopilot NAV/GPS mode)
 	modeCount
 )
 
 func (m Mode) String() string {
-	return [...]string{"Off", "Auto", "GPSS (HDG bug)", "GPS override"}[m]
+	return [...]string{"Off", "Auto", "Course only", "GPS override"}[m]
 }
 
 // Next cycles the modes (for a settings knob).
@@ -47,9 +55,9 @@ type Sim interface {
 type Input struct {
 	Sol        nav.Solution
 	Valid      bool    // position fix
-	HeadingMag float64 // simulator heading indicator, for wind correction
+	HeadingMag float64 // simulator heading indicator (sets the Auto test course)
 	Mode       Mode
-	HSICourse  bool // also set the NAV1 course pointer to the GPS desired track
+	HSICourse  bool // set the CDI course (NAV1 OBS) to the GPS desired track
 	VLOC       bool // CDI key on VLOC: the radio drives the HSI, the GPS does not
 }
 
@@ -61,8 +69,6 @@ type navReader interface {
 // Coupler sends navigator output to a simulator, only when it changes.
 type Coupler struct {
 	sim      Sim
-	lastBug  float64
-	bugSet   bool
 	lastCrs  float64
 	crsSet   bool
 	lastSent time.Time
@@ -90,7 +96,7 @@ const (
 	checkDone
 )
 
-// Auto check parameters: a test course 90° off the heading with 1 NM of
+// Auto check parameters: a test course 90Â° off the heading with 1 NM of
 // cross-track; the simulator passes if it reports that course on the GPS
 // and the HSI needle moves.
 const (
@@ -105,25 +111,9 @@ const (
 func New(sim Sim) *Coupler { return &Coupler{sim: sim, now: time.Now} }
 
 const (
-	gainDegPerNM = 30.0 // intercept angle per NM of cross-track
-	maxIntercept = 45.0
-	minInterval  = 250 * time.Millisecond
-	deadbandDeg  = 1.0
+	minInterval = 250 * time.Millisecond
+	deadbandDeg = 1.0
 )
-
-// GPSSHeading returns the heading bug (degrees magnetic) that makes an
-// autopilot in HDG mode fly the GPS steering path: the steering course plus
-// an intercept angle for the cross-track error, corrected for drift (the
-// difference between the aircraft's heading and its track).
-func GPSSHeading(sol nav.Solution, headingMag float64) float64 {
-	intercept := math.Max(-maxIntercept, math.Min(maxIntercept, -sol.SteerXTKNM*gainDegPerNM))
-	track := sol.SteerMag + intercept
-	drift := geo.Norm180(headingMag - sol.TRKMag)
-	if sol.GSKt < 30 {
-		drift = 0 // no reliable track on the ground
-	}
-	return geo.Norm360(track + drift)
-}
 
 // Output builds the simulator GPS output from a solution.
 func Output(sol nav.Solution) fs.GPSOutput {
@@ -184,21 +174,16 @@ func (c *Coupler) Update(in Input) error {
 			firstErr = err
 		}
 	}
-	switch {
-	case wantOverride:
+	if wantOverride {
 		keep(driver.SetGPSOutput(Output(in.Sol)))
 		c.override = true
 		c.lastSent = now
-	case in.Mode == GPSS:
-		bug := math.Round(GPSSHeading(in.Sol, in.HeadingMag))
-		if !c.bugSet || math.Abs(geo.Norm180(bug-c.lastBug)) >= deadbandDeg {
-			keep(c.sim.FSSet(fs.InstrumentHeadingBug, 0, float32(bug)))
-			c.lastBug, c.bugSet, c.lastSent = bug, true, now
-		}
 	}
-	// HSI course pointer: the GPS desired track on NAV1 (not in OBS mode,
-	// where the pilot sets the course on the HSI and the navigator reads it).
-	if in.HSICourse && in.Mode != GPSOverride && in.Sol.OBSAnnun != "OBS" {
+	// CDI course: the GPS desired track on NAV1 OBS, in every mode, so the
+	// course pointer shows the leg also on aircraft whose CDI course is the
+	// NAV1 OBS. Not in OBS mode, where the pilot sets the course on the CDI
+	// and the navigator reads it.
+	if in.HSICourse && in.Sol.OBSAnnun != "OBS" {
 		crs := math.Round(in.Sol.DTKMag)
 		if !c.crsSet || math.Abs(geo.Norm180(crs-c.lastCrs)) >= deadbandDeg {
 			keep(c.sim.FSSet(fs.NavObs, 1, float32(geo.Norm360(crs))))
@@ -214,8 +199,8 @@ func (c *Coupler) auto(in Input, now time.Time) (mode Mode, busy bool, err error
 	driver, ok := c.sim.(fs.GPSDriver)
 	nr, ok2 := c.sim.(navReader)
 	if !ok || !ok2 {
-		c.status = "GPSS: no sim GPS input"
-		return GPSS, false, nil
+		c.status = "Course only: no sim GPS input"
+		return CourseOnly, false, nil
 	}
 	var seq uint64
 	var aircraft string
@@ -232,12 +217,12 @@ func (c *Coupler) auto(in Input, now time.Time) (mode Mode, busy bool, err error
 	switch c.chk {
 	case checkWait:
 		if now.Sub(c.chkSince) < settleTime || !in.Valid {
-			return GPSS, false, nil
+			return CourseOnly, false, nil
 		}
 		if c.override {
 			c.override = false
 			if err := driver.ReleaseGPS(); err != nil {
-				return GPSS, false, err
+				return CourseOnly, false, err
 			}
 		}
 		c.chkSrc = nr.GetNavigation().Source
@@ -250,14 +235,14 @@ func (c *Coupler) auto(in Input, now time.Time) (mode Mode, busy bool, err error
 			c.lastSent = now
 		}
 		if now.Sub(c.chkStart) < testTime {
-			return GPSS, true, err
+			return CourseOnly, true, err
 		}
 		c.simGPSOK = SimGPSAccepted(nr.GetNavigation(), c.chkDTK)
 		if e := c.endCheck(driver); err == nil {
 			err = e
 		}
 		c.chk = checkDone
-		c.status = "GPSS: sim GPS ignored"
+		c.status = "Course only: sim GPS ignored"
 		if c.simGPSOK {
 			c.status = "Sim GPS accepted"
 		}
@@ -270,7 +255,7 @@ func (c *Coupler) autoMode() Mode {
 	if c.simGPSOK {
 		return GPSOverride
 	}
-	return GPSS
+	return CourseOnly
 }
 
 // testOutput is the Auto check's GPS output: course dtk, 1 NM right of it.

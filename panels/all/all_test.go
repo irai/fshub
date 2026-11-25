@@ -77,7 +77,8 @@ func waitFor(t *testing.T, what string, d time.Duration, cond func() bool) {
 
 // Phase 4 milestone: a GTN on another host (a Pi) flies the sim. Its
 // solution goes over the bus to the one coupler on the gateway, which
-// writes the simulator's heading bug (GPSS while Auto tests the sim GPS).
+// sets the simulator's CDI course (NAV1 OBS). It never writes the heading
+// bug: that is the pilot's.
 func TestRemoteGTNFliesTheSim(t *testing.T) {
 	r := newRig(t, 2)
 	env := &navbus.Env{DB: navdb.Demo()}
@@ -89,14 +90,19 @@ func TestRemoteGTNFliesTheSim(t *testing.T) {
 	gtn.U.Nav.DirectTo(dest[0]) // before the panel runs: the unit is not yet shared
 	r.ins[1].AddPanel("screen", gtn)
 
-	waitFor(t, "the gateway steers the sim from the GTN", 6*time.Second, func() bool {
+	waitFor(t, "the gateway sets the CDI course from the GTN", 6*time.Second, func() bool {
 		for _, s := range r.sim.SetsCopy() {
-			if strings.HasPrefix(s, "set HEADING_BUG") {
+			if strings.HasPrefix(s, "set NAV_OBS 1 ") {
 				return true
 			}
 		}
 		return false
 	})
+	for _, s := range r.sim.SetsCopy() {
+		if strings.HasPrefix(s, "set HEADING_BUG") {
+			t.Fatalf("the coupler wrote the heading bug: %q", s)
+		}
+	}
 	// the GTN sees it is the coupled nav source
 	waitFor(t, "CDI source is the GTN", 3*time.Second, func() bool {
 		s, ok := r.ins[1].Latest(labels.CDISource, 0)

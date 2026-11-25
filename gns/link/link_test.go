@@ -1,12 +1,10 @@
 package link
 
 import (
-	"math"
 	"testing"
 	"time"
 
 	"github.com/irai/fshub/fs"
-	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
 )
@@ -42,90 +40,51 @@ func clock(c *Coupler) *time.Time {
 	return &t
 }
 
-func TestGPSSHeading(t *testing.T) {
-	sol := nav.Solution{SteerMag: 90, TRKMag: 90, GSKt: 120}
-	// on course, no wind
-	if h := GPSSHeading(sol, 90); h != 90 {
-		t.Fatalf("on course: %v", h)
-	}
-	// 0.5 NM right of course: turn left 15°
-	sol.SteerXTKNM = 0.5
-	if h := GPSSHeading(sol, 90); math.Abs(h-75) > 1e-9 {
-		t.Fatalf("right of course: %v", h)
-	}
-	// far left: capped 45° intercept
-	sol.SteerXTKNM = -5
-	if h := GPSSHeading(sol, 90); math.Abs(h-135) > 1e-9 {
-		t.Fatalf("far left: %v", h)
-	}
-	// on course with a crosswind: heading 100 gives track 090 -> keep 10° crab
-	sol.SteerXTKNM = 0
-	if h := GPSSHeading(sol, 100); math.Abs(h-100) > 1e-9 {
-		t.Fatalf("crosswind: %v", h)
-	}
-}
-
-func TestGPSSFliesTheCourse(t *testing.T) {
-	// a heading-hold autopilot with a 10 kt crosswind, coupled through the
-	// heading bug, should track a direct-to course within 0.1 NM
-	origin := geo.LatLon{Lat: -34, Lon: 151}
-	dest := geo.Destination(origin, 90, 40)
-	e := nav.New()
-	pos := geo.Destination(origin, 0, 2) // start 2 NM left of the course
-	hdg := 45.0
-	sim := &fakeSim{}
-	c := New(sim)
-	tm := clock(c)
-	e.Update(nav.State{Valid: true, Pos: origin, GSKt: 120, TrackTrue: 90})
-	e.DirectTo(&navdb.Waypoint{Ident: "DEST", Kind: navdb.User, Pos: dest, MagVar: math.NaN()})
-	maxLate := 0.0
-	for i := 0; i < 900; i++ {
-		// wind from the north at 10 kt: ground vector = air + wind
-		ax, ay := 120*math.Sin(hdg*math.Pi/180), 120*math.Cos(hdg*math.Pi/180)
-		gx, gy := ax, ay-10
-		trk := geo.Norm360(math.Atan2(gx, gy) * 180 / math.Pi)
-		gs := math.Hypot(gx, gy)
-		sol := e.Update(nav.State{Valid: true, Pos: pos, GSKt: gs, TrackTrue: trk, Time: *tm})
-		c.Update(Input{Sol: sol, Valid: true, HeadingMag: hdg, Mode: GPSS})
-		// autopilot: turn toward the bug at standard rate
-		d := math.Max(-3, math.Min(3, geo.Norm180(float64(sim.bug)-hdg)))
-		hdg = geo.Norm360(hdg + d)
-		pos = geo.Destination(pos, trk, gs/3600)
-		*tm = tm.Add(time.Second)
-		if i > 300 {
-			maxLate = math.Max(maxLate, math.Abs(sol.XTKNM))
+func TestNeverWritesHeadingBug(t *testing.T) {
+	sol := nav.Solution{Active: true, ToIdent: "YSCN", SteerMag: 90, SteerXTKNM: 0.5, TRKMag: 90, GSKt: 120, DTKMag: 90}
+	for m := Off; m < modeCount; m++ {
+		sim := &fakeSim{}
+		c := New(sim)
+		tm := clock(c)
+		for i := 0; i < 50; i++ {
+			c.Update(Input{Sol: sol, Valid: true, HeadingMag: 80, Mode: m, HSICourse: true})
+			*tm = tm.Add(200 * time.Millisecond)
+		}
+		for _, s := range sim.sets {
+			if s == fs.InstrumentHeadingBug.Name {
+				t.Fatalf("mode %v wrote the heading bug", m)
+			}
+		}
+		if sim.obs != 90 {
+			t.Fatalf("mode %v: CDI course %v", m, sim.obs)
 		}
 	}
-	t.Logf("max cross-track after intercept: %.3f NM", maxLate)
-	if maxLate > 0.1 {
-		t.Fatalf("cross-track %.2f NM after intercept with GPSS", maxLate)
-	}
 }
 
-func TestCouplerThrottleAndDeadband(t *testing.T) {
+func TestCourseThrottleAndDeadband(t *testing.T) {
 	sim := &fakeSim{}
 	c := New(sim)
 	tm := clock(c)
 	sol := nav.Solution{Active: true, SteerMag: 90, TRKMag: 90, GSKt: 120, DTKMag: 90}
-	in := Input{Sol: sol, Valid: true, HeadingMag: 90, Mode: GPSS}
+	in := Input{Sol: sol, Valid: true, HeadingMag: 90, Mode: CourseOnly, HSICourse: true}
 	c.Update(in)
 	c.Update(in) // too soon
 	*tm = tm.Add(time.Second)
 	c.Update(in) // unchanged: deadband
-	in.Sol.SteerMag = 90.4
+	in.Sol.DTKMag = 90.4
 	*tm = tm.Add(time.Second)
-	c.Update(in) // still inside 1°
+	c.Update(in) // still inside 1Â°
 	if len(sim.sets) != 1 {
 		t.Fatalf("sets %v", sim.sets)
 	}
-	in.Sol.SteerMag = 95
+	in.Sol.DTKMag = 95
 	*tm = tm.Add(time.Second)
 	c.Update(in)
-	if len(sim.sets) != 2 || sim.bug != 95 {
-		t.Fatalf("sets %v bug %v", sim.sets, sim.bug)
+	if len(sim.sets) != 2 || sim.obs != 95 {
+		t.Fatalf("sets %v course %v", sim.sets, sim.obs)
 	}
 	// nothing sent with no destination, no fix, or on VLOC
-	for _, bad := range []Input{{Sol: nav.Solution{}, Valid: true, Mode: GPSS}, {Sol: sol, Valid: false, Mode: GPSS}, {Sol: nav.Solution{Active: true, SteerMag: 200}, Valid: true, Mode: GPSS, VLOC: true}} {
+	for _, bad := range []Input{{Sol: nav.Solution{}, Valid: true, HSICourse: true}, {Sol: sol, Valid: false, HSICourse: true}, {Sol: nav.Solution{Active: true, DTKMag: 200}, Valid: true, HSICourse: true, VLOC: true}} {
 		*tm = tm.Add(time.Second)
 		c.Update(bad)
 	}
@@ -133,7 +92,6 @@ func TestCouplerThrottleAndDeadband(t *testing.T) {
 		t.Fatalf("sent while inactive: %v", sim.sets)
 	}
 }
-
 func TestHSICourseNotInOBS(t *testing.T) {
 	sim := &fakeSim{}
 	c := New(sim)
@@ -161,7 +119,13 @@ func TestGPSOverrideAndRelease(t *testing.T) {
 		t.Fatalf("outputs %+v", ds.outs)
 	}
 	if len(ds.sets) != 0 {
-		t.Fatalf("heading bug set in override mode: %v", ds.sets)
+		t.Fatalf("sim variables set in override mode without HSI course: %v", ds.sets)
+	}
+	// with HSI course on, the CDI course follows the leg in override too
+	*tm = tm.Add(time.Second)
+	c.Update(Input{Sol: sol, Valid: true, Mode: GPSOverride, HSICourse: true})
+	if ds.obs != 233 || ds.bug != 0 {
+		t.Fatalf("override: CDI course %v heading bug %v", ds.obs, ds.bug)
 	}
 	// switching to VLOC hands the GPS back
 	*tm = tm.Add(time.Second)
@@ -177,7 +141,7 @@ func TestGPSOverrideAndRelease(t *testing.T) {
 	if len(plain.sets) != 0 {
 		t.Fatalf("plain sim got %v", plain.sets)
 	}
-	if Mode(0).Next(-1) != GPSOverride || GPSS.String() != "GPSS (HDG bug)" {
+	if Mode(0).Next(-1) != GPSOverride || CourseOnly.String() != "Course only" {
 		t.Fatal("mode cycling")
 	}
 }
@@ -228,19 +192,19 @@ func runAuto(c *Coupler, tm *time.Time, in Input, d time.Duration) {
 func TestAutoChoosesPerFlight(t *testing.T) {
 	yscn := &navdb.Waypoint{Ident: "YSCN"}
 	sol := nav.Solution{Active: true, ToIdent: "YSCN", ToWaypoint: yscn, DTKMag: 233, SteerMag: 233, TRKMag: 233, GSKt: 100}
-	in := Input{Sol: sol, Valid: true, HeadingMag: 233, Mode: Auto}
+	in := Input{Sol: sol, Valid: true, HeadingMag: 233, Mode: Auto, HSICourse: true}
 
-	// an aircraft whose avionics ignore the sim GPS variables: GPSS, and
+	// an aircraft whose avionics ignore the sim GPS variables: the CDI course only, and
 	// the HSI goes back to NAV1 after the test
 	ign := &autoSim{fakeSim: &fakeSim{}, src: "VOR1", seq: 1, aircraft: "Dakota"}
 	c := New(ign)
 	tm := clock(c)
 	runAuto(c, tm, in, 10*time.Second)
-	if c.Status() != "GPSS: sim GPS ignored" || ign.override || ign.src != "VOR1" || ign.srcSets != 1 {
+	if c.Status() != "Course only: sim GPS ignored" || ign.override || ign.src != "VOR1" || ign.srcSets != 1 {
 		t.Fatalf("ignoring sim: status %q override %v src %s", c.Status(), ign.override, ign.src)
 	}
-	if ign.bug != 233 {
-		t.Fatalf("GPSS bug %v", ign.bug)
+	if ign.obs != 233 || ign.bug != 0 {
+		t.Fatalf("CDI course %v heading bug %v", ign.obs, ign.bug)
 	}
 	if o := ign.outs[0]; o.NextIdent != "TEST" || o.DesiredTrackMag != 323 || o.CrossTrackNM != testXTKNM {
 		t.Fatalf("test output %+v", o)
@@ -253,7 +217,7 @@ func TestAutoChoosesPerFlight(t *testing.T) {
 		t.Fatalf("accepting sim: status %q override %v last %+v", c.Status(), ign.override, ign.last)
 	}
 
-	// leaving Auto releases the GPS; a sim without GPS input is plain GPSS
+	// leaving Auto releases the GPS; a sim without GPS input gets the CDI course only
 	in.Mode = Off
 	runAuto(c, tm, in, time.Second)
 	if ign.override || c.Status() != "" {
@@ -262,7 +226,7 @@ func TestAutoChoosesPerFlight(t *testing.T) {
 	plain := New(&fakeSim{})
 	clock(plain)
 	plain.Update(Input{Sol: sol, Valid: true, HeadingMag: 233, Mode: Auto})
-	if plain.Status() != "GPSS: no sim GPS input" {
+	if plain.Status() != "Course only: no sim GPS input" {
 		t.Fatalf("plain sim: %q", plain.Status())
 	}
 }

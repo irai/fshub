@@ -15,8 +15,9 @@ import (
 
 // Coupler is the one GPS coupler in the cockpit. It runs on the gateway,
 // follows the selected nav source's NAV_SOLUTION and GPS_STEERING, and
-// drives the simulator's GPS, heading bug and HSI course (gns/link). It
-// serves NAV_SOURCE_SELECT and publishes CDI_SOURCE.
+// drives the simulator's GPS and CDI course (gns/link). It never writes the
+// heading bug, which is the pilot's. It serves NAV_SOURCE_SELECT and
+// publishes CDI_SOURCE.
 type Coupler struct{}
 
 // Describe implements Extension.
