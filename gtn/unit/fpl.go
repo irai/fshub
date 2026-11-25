@@ -3,7 +3,6 @@ package unit
 import (
 	"fmt"
 	"image"
-	"time"
 
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/nav"
@@ -16,16 +15,15 @@ import (
 // a Flight Plan"). Each loaded procedure starts with a header row ("Approach
 // - YSCN" and its name, with an APT Info key, as on the trainer) that opens
 // its PROC page. "Add Waypoint" follows the en route waypoints, before any
-// arrival or approach. Touching a waypoint opens its options; the Menu has
-// Delete and Invert.
+// arrival or approach. Touching a waypoint opens its Waypoint Options page;
+// Menu opens the Active Flight Plan Menu page (gtn_fpl.go, trainer).
 type fplPage struct {
-	top    int  // first row shown
-	sel    int  // waypoint whose options are shown, -1 none
-	menu   bool // Flight Plan menu shown
+	top    int // first row shown
+	sel    int // GNC 355: the waypoint drawn selected under its options, -1 none
 	scroll dragScroll
 
-	// cat is a catalog plan being edited (GNC 355 Edit CTLG FPL, PG 3-40),
-	// nil for the active plan.
+	// cat is a catalog plan being edited (Edit CTLG FPL, PG 3-40), nil for
+	// the active plan.
 	cat *nav.FlightPlan
 }
 
@@ -114,9 +112,10 @@ func (u *Unit) fplRows() int {
 
 func (p *fplPage) keys(u *Unit) frameKeys {
 	n := p.rows(u)
-	menu := func() { p.menu, p.sel = !p.menu, -1 }
+	// the menu is a page of its own on both models (trainer)
+	menu := func() { u.push(&gtnFPLMenu{fpl: p}) }
 	if u.model == GNC355 {
-		menu = func() { u.push(&gncFPLMenu{fpl: p}) } // a page of its own (trainer)
+		menu = func() { u.push(&gncFPLMenu{fpl: p}) }
 	}
 	return frameKeys{
 		menu: &softKey{label: "Menu", icon: iconMenu, fn: menu},
@@ -170,27 +169,31 @@ func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		return
 	}
 	c.Fill(r, black)
-	fp := u.Nav.Plan()
+	fp := p.plan(u)
+	static := p.cat != nil // a catalog plan being edited
 	name := "_____ / _____"
 	var ws []*navdb.Waypoint
 	if fp != nil {
 		name, ws = fp.Name(), fp.Waypoints
 	}
 	drawIcon(c, iconFPL, image.Rect(r.Min.X+8, r.Min.Y+3, r.Min.X+30, r.Min.Y+25), false)
-	if d := u.Nav.DirectTarget(); d != nil && u.Nav.ActiveIndex() < 0 {
+	if d := u.Nav.DirectTarget(); d != nil && u.Nav.ActiveIndex() < 0 && !static {
 		// trainer: a direct-to off the plan heads the page as "D-> YSCN"
 		drawDirectSymbol(c, r.Min.X+48, r.Min.Y+14, 9, magenta)
 		c.Text(r.Min.X+62, r.Min.Y+5, d.Ident, white, gfx.Body)
 	} else {
 		c.Text(r.Min.X+34, r.Min.Y+5, truncate(fplName(fp, name), gfx.Body, 190), white, gfx.Body)
 	}
-	c.TextC(fplCol[0], r.Min.Y+8, "ALT", label, gfx.Label)
-	c.TextC(fplCol[1], r.Min.Y+8, "DIS / ETA", label, gfx.Label)
-	dist := u.distancesAhead(fp)
+	c.TextC(fplCol[0], r.Min.Y+5, "ALT", label, gfx.Body)
+	c.TextC(fplCol[1]+2, r.Min.Y+5, fplFieldNames[u.fplCols[0]]+" / "+fplFieldNames[u.fplCols[1]], label, gfx.Body)
+	dist, active := u.distancesAhead(fp), u.Nav.ActiveIndex()
+	if static {
+		dist, active = cumulative(fp), -1
+	}
 
 	items := p.items(u)
 	p.top = clamp(p.top, 0, max(0, len(items)-u.fplRows()))
-	active := u.Nav.ActiveIndex()
+	activeRow := -1 // where the active waypoint's row is, for the leg bracket
 	for row := 0; row < u.fplRows() && p.top+row < len(items); row++ {
 		it := items[p.top+row]
 		rr := fplRow.Add(image.Pt(0, row*fplPitch))
@@ -213,56 +216,52 @@ func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		c.FillRound(rr, 6, black)
 		c.RoundRect(rr, 6, 1, keyRim)
 		kr := image.Rect(rr.Min.X, rr.Min.Y, rr.Min.X+fplIdent, rr.Max.Y)
-		drawKeyFace(c, kr, p.sel == i)
-		idc, nc := cyan, white
-		if p.sel == i {
-			idc, nc = black, black
+		drawKeyFace(c, kr, false)
+		// the active waypoint and its data are magenta, the others cyan
+		// (trainer)
+		idc, dc := colorT(cyan), colorT(white)
+		if i == active {
+			idc, dc = magenta, magenta
+			activeRow = row
 		}
 		c.Text(kr.Min.X+8, kr.Min.Y+5, w.Ident, idc, gfx.Ident)
-		c.Text(kr.Min.X+8, kr.Min.Y+36, truncate(w.Name, gfx.Body, fplIdent-16), nc, gfx.Body)
+		c.Text(kr.Min.X+8, kr.Min.Y+36, truncate(w.Name, gfx.Body, fplIdent-16), white, gfx.Body)
 		drawIcon(c, kindIcon(w.Kind), image.Rect(kr.Max.X-26, kr.Min.Y+7, kr.Max.X-8, kr.Min.Y+25), false)
 		// procedure fix role, small, left of the symbol (trainer "iaf")
-		if tag := fixTag(fp, w); tag != "" {
-			c.TextR(kr.Max.X-30, kr.Min.Y+8, tag, nc, gfx.Label)
+		tag := fixTag(fp, w)
+		if !static && u.Nav.PTKLeg(i) {
+			tag = "-p" // a parallel track leg
+		}
+		if tag != "" {
+			c.TextR(kr.Max.X-30, kr.Min.Y+8, tag, white, gfx.Label)
 		}
 		c.VLine(fplCol[0]+45, rr.Min.Y+6, rr.Max.Y-7, keyRim)
-		// ALT: the altitude constraint; touch for the VNAV options
-		ar := image.Rect(kr.Max.X+4, rr.Min.Y+4, fplCol[0]+42, rr.Max.Y-4)
-		u.drawAltCell(c, ar, fp, i)
-		wi := w
-		u.hit(ar, func() { u.push(&altOptions{w: wi, i: i}) })
-		// DIS / ETA from the aircraft along the route (blank once passed)
-		disS, etaS, zone := "____", "__:__", u.zone()
-		if d, ok := dist[i]; ok {
-			disS = fmtNM(d)
-			if gs := u.state.GSKt; gs > 35 {
-				etaS, zone = u.clock(u.now().Add(time.Duration(d / gs * float64(time.Hour))))
+		if i > 0 {
+			// ALT: a key with the altitude constraint, opening the VNAV
+			// options; the first waypoint has neither it nor data (trainer)
+			ar := image.Rect(kr.Max.X+3, rr.Min.Y+2, fplCol[0]+44, rr.Max.Y-2)
+			drawKeyFace(c, ar, false)
+			u.drawAltCell(c, ar, fp, i)
+			wi := w
+			u.hit(ar, func() { u.push(&altOptions{w: wi, i: i}) })
+			for k, f := range u.fplCols {
+				v, un := u.fplValue(f, fp, i, dist, active, static)
+				drawValueUnit(c, fplCol[1]+40, rr.Min.Y+6+k*28, v, un, dc, gfx.Body, 2)
 			}
 		}
-		drawValueUnit(c, fplCol[1]+35, rr.Min.Y+8, disS, "NM", white, gfx.Body, 2)
-		drawValueUnit(c, fplCol[1]+35, rr.Min.Y+34, etaS, zone, white, gfx.Body, 2)
-		if i == active {
-			// active leg: magenta arrow from the previous waypoint
-			x := rr.Min.X - 9
-			c.ThickLine(x, rr.Min.Y+rr.Dy()/2-fplPitch+4, x, rr.Min.Y+rr.Dy()/2, 2, magenta)
-			c.FillPoly([][2]float64{{float64(x - 1), float64(rr.Min.Y + rr.Dy()/2 - 6)}, {float64(x + 8), float64(rr.Min.Y + rr.Dy()/2)}, {float64(x - 1), float64(rr.Min.Y + rr.Dy()/2 + 6)}}, magenta)
-		}
-		u.hit(kr, func() {
-			if p.sel == i {
-				p.sel = -1
-			} else {
-				p.sel, p.menu = i, false
-			}
-		})
+		u.hit(kr, func() { u.push(&gtnWptOptions{fpl: p, i: i, ident: w.Ident}) })
 	}
-	if p.sel >= len(ws) {
-		p.sel = -1
-	}
-	if p.sel >= 0 {
-		p.drawOptions(u, c, r, ws[p.sel], p.sel)
-	}
-	if p.menu {
-		p.drawMenu(u, c, r)
+	if activeRow > 0 {
+		// active leg: a magenta bracket from the FROM waypoint to the TO
+		// waypoint (trainer)
+		x := fplRow.Min.X - 8
+		y1 := fplRow.Min.Y + (activeRow-1)*fplPitch + 20
+		y2 := fplRow.Min.Y + activeRow*fplPitch + 20
+		c.ThickLine(x+8, y1, x+3, y1, 2, magenta)
+		c.ThickLine(x+3, y1, x, y1+3, 2, magenta)
+		c.ThickLine(x, y1+3, x, y2-3, 2, magenta)
+		c.ThickLine(x, y2-3, x+3, y2, 2, magenta)
+		c.FillPoly([][2]float64{{float64(x + 2), float64(y2 - 6)}, {float64(x + 10), float64(y2)}, {float64(x + 2), float64(y2 + 6)}}, magenta)
 	}
 }
 
@@ -331,7 +330,8 @@ func fixTag(fp *nav.FlightPlan, w *navdb.Waypoint) string {
 func (u *Unit) drawAltCell(c *gfx.Canvas, r image.Rectangle, fp *nav.FlightPlan, i int) {
 	a, use, ok := u.consAt(fp, i)
 	if !ok {
-		c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2-8, "_____", dim, gfx.Body)
+		// trainer: cyan dashes, the field can be set
+		drawValueUnit(c, r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2-gfx.LineH(gfx.Body)/2, "_____", "FT", cyan, gfx.Body, 1)
 		return
 	}
 	col := colorT(white)
@@ -374,6 +374,10 @@ func fplName(fp *nav.FlightPlan, def string) string {
 	if l := fp.Leg(last); l != nil && l.Proc != nil && l.Proc.Airport != nil {
 		last = l.Proc.Airport
 	}
+	if len(fp.Waypoints) == 1 {
+		// trainer: one waypoint is the destination, "______ / KSLE"
+		return "______ / " + last.Ident
+	}
 	return first.Ident + " / " + last.Ident
 }
 
@@ -383,103 +387,4 @@ func magVar(u *Unit, w *navdb.Waypoint) float64 {
 		return w.MagVar
 	}
 	return u.state.MagVar
-}
-
-// drawOptions is the waypoint options window.
-func (p *fplPage) drawOptions(u *Unit, c *gfx.Canvas, r image.Rectangle, w *navdb.Waypoint, i int) {
-	wr := image.Rect(r.Min.X+40, r.Min.Y+24, r.Max.X-40, r.Max.Y-8)
-	c.FillRound(wr, 8, slateDk)
-	c.RoundRect(wr, 8, 1, keyRim)
-	u.block(wr)
-	c.TextC(wr.Min.X+wr.Dx()/2, wr.Min.Y+5, w.Ident+" Options", white, gfx.Body)
-	type opt struct {
-		s        string
-		disabled bool
-		fn       func()
-	}
-	n := len(u.Nav.Plan().Waypoints)
-	opts := []opt{
-		{"Insert\nBefore", false, func() {
-			u.push(newKeypad(nil, func(nw *navdb.Waypoint) { p.insert(u, i, nw) }))
-		}},
-		{"Insert\nAfter", false, func() {
-			u.push(newKeypad(nil, func(nw *navdb.Waypoint) { p.insert(u, i+1, nw) }))
-		}},
-		{"Activate\nLeg To", i == 0 || n < 2, func() {
-			u.Nav.ActivateLeg(i)
-			u.sol = u.Nav.Update(u.state)
-		}},
-		{"Direct To", false, func() {
-			u.Nav.DirectTo(w)
-			u.sol = u.Nav.Update(u.state)
-		}},
-		{"Remove", false, func() {
-			u.Nav.RemoveWaypoint(i)
-			if len(u.Nav.Plan().Waypoints) == 0 {
-				u.Nav.DeletePlan()
-			}
-			u.sol = u.Nav.Update(u.state)
-		}},
-		{"Close", false, func() {}},
-	}
-	bw, bh, gap := (wr.Dx()-40)/3, 72, 10
-	for k, o := range opts {
-		col, row := k%3, k/3
-		kr := image.Rect(wr.Min.X+10+col*(bw+10), wr.Min.Y+30+row*(bh+gap), wr.Min.X+10+col*(bw+10)+bw, wr.Min.Y+30+row*(bh+gap)+bh)
-		drawKeyFace(c, kr, false)
-		tc := white
-		if o.disabled {
-			tc = dim
-		}
-		drawCaption(c, kr, o.s, tc, gfx.Body)
-		if !o.disabled {
-			fn := o.fn
-			u.hit(kr, func() { p.sel = -1; fn() })
-		}
-	}
-}
-
-func (p *fplPage) drawMenu(u *Unit, c *gfx.Canvas, r image.Rectangle) {
-	wr := fplMenuRect
-	keyRect := fplMenuKey
-	c.FillRound(wr, 8, slateDk)
-	c.RoundRect(wr, 8, 1, keyRim)
-	u.block(wr)
-	c.TextC(wr.Min.X+wr.Dx()/2, wr.Min.Y+5, "Flight Plan Menu", white, gfx.Body)
-	fp := u.Nav.Plan()
-	has := fp != nil && len(fp.Waypoints) > 0
-	keys := []struct {
-		s  string
-		on bool
-		fn func()
-	}{
-		// CRG "Flight Plan Menu": store the plan, view stored plans
-		{"Store", has, func() { u.storePlan(fp) }},
-		{"Catalog", true, func() { u.push(&catalogPage{sel: -1}) }},
-		{"Invert", has, func() { u.Nav.InvertPlan(); u.sol = u.Nav.Update(u.state) }},
-		{"Delete", has, func() { u.Nav.DeletePlan(); u.sol = u.Nav.Update(u.state); p.top = 0 }},
-		{"VNAV", true, func() { u.push(&vnavPage{}) }},
-	}
-	if u.efb.connected {
-		// EFB sync (MSFS 2024 bridge): activate the EFB's route, answer its request
-		keys = append(keys, struct {
-			s  string
-			on bool
-			fn func()
-		}{"Activate\nEFB FPL", u.efb.offer != nil, func() { u.activateEFBOffer() }})
-	}
-	for k, kk := range keys {
-		fn := kk.fn
-		u.drawKey(c, keyRect(k), &softKey{label: kk.s, disabled: !kk.on, fn: func() { p.menu = false; fn() }})
-	}
-}
-
-var fplMenuRect = image.Rect(66+20, 30, 481-20, 230)
-
-// fplMenuKey is key k of the Flight Plan menu, three a row.
-func fplMenuKey(k int) image.Rectangle {
-	wr := fplMenuRect
-	bw := (wr.Dx() - 40) / 3
-	x, y := wr.Min.X+10+(k%3)*(bw+10), wr.Min.Y+32+(k/3)*(78+8)
-	return image.Rect(x, y, x+bw, y+78)
 }

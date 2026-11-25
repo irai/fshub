@@ -429,12 +429,7 @@ func (u *Unit) drawCatalogRow(c *gfx.Canvas, k int, fp *nav.FlightPlan, sel bool
 
 // catRows is how many rows the catalog has: the plans, then Create New
 // Catalog Route on the GNC.
-func (p *catalogPage) catRows(u *Unit) int {
-	if u.model == GNC355 {
-		return len(u.catalog) + 1
-	}
-	return len(u.catalog)
-}
+func (p *catalogPage) catRows(u *Unit) int { return len(u.catalog) + 1 }
 
 func (p *catalogPage) drawGNC(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.Fill(r, black)
@@ -493,6 +488,14 @@ var (
 	groEdit     = image.Rect(392, 61, 476, 113)
 	groCopy     = image.Rect(302, 119, 386, 171)
 	groDelete   = image.Rect(392, 119, 476, 171)
+
+	// GTN: a window down the right of the catalog
+	groWinG  = image.Rect(275, 0, 480, 242)
+	groKeysG = [6]image.Rectangle{
+		image.Rect(285, 28, 375, 90), image.Rect(383, 28, 473, 90),
+		image.Rect(285, 100, 375, 162), image.Rect(383, 100, 473, 162),
+		image.Rect(285, 170, 375, 233), image.Rect(383, 170, 473, 233),
+	}
 )
 
 // activateStored activates a copy of a stored plan, inverted if asked, and
@@ -513,21 +516,33 @@ func (p *gncRouteOptions) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		return
 	}
 	fp := u.catalog[p.i]
+	gtn := u.model != GNC355
 	u.drawBehind(c, r, func() {
 		p.cp.sel = p.i
-		p.cp.drawGNC(u, c, r)
+		if gtn {
+			p.cp.drawList(u, c, r)
+		} else {
+			p.cp.drawGNC(u, c, r)
+		}
 		p.cp.sel = -1
 	})
-	c.FillRound(groWin, 8, slateDk)
-	c.RoundRect(groWin, 8, 1, keyRim)
-	u.block(groWin)
+	win, keys := groWin, [6]image.Rectangle{groActivate, groInvert, groPreview, groEdit, groCopy, groDelete}
+	if gtn {
+		win, keys = groWinG, groKeysG
+	}
+	c.FillRound(win, 8, slateDk)
+	c.RoundRect(win, 8, 1, keyRim)
+	u.block(win)
+	if gtn {
+		c.TextC(win.Min.X+win.Dx()/2, win.Min.Y+5, "Route Options", white, gfx.Body)
+	}
 	then := func(fn func()) func() { return func() { u.back(); fn() } }
 	n := len(fp.Waypoints)
-	u.bigKey(c, groActivate, &softKey{label: "Activate", fn: then(func() { u.activateStored(fp, false) })})
-	u.bigKey(c, groInvert, &softKey{label: "Invert &\nActivate", disabled: n < 2, fn: then(func() { u.activateStored(fp, true) })})
-	u.bigKey(c, groPreview, &softKey{label: "Preview", fn: then(func() { u.push(newRTEPreview(u, fp, true)) })})
-	u.bigKey(c, groEdit, &softKey{label: "Edit", fn: then(func() { u.push(&fplPage{sel: -1, cat: fp}) })})
-	u.bigKey(c, groCopy, &softKey{label: "Copy", fn: then(func() {
+	u.bigKey(c, keys[0], &softKey{label: "Activate", fn: then(func() { u.activateStored(fp, false) })})
+	u.bigKey(c, keys[1], &softKey{label: "Invert &\nActivate", disabled: n < 2, fn: then(func() { u.activateStored(fp, true) })})
+	u.bigKey(c, keys[2], &softKey{label: "Preview", fn: then(func() { u.push(newRTEPreview(u, fp, true)) })})
+	u.bigKey(c, keys[3], &softKey{label: "Edit", fn: then(func() { u.push(&fplPage{sel: -1, cat: fp}) })})
+	u.bigKey(c, keys[4], &softKey{label: "Copy", fn: then(func() {
 		if len(u.catalog) >= catalogMax {
 			u.msgs = append(u.msgs, "Flight plan catalog full")
 			return
@@ -538,14 +553,19 @@ func (p *gncRouteOptions) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		u.catalog = append(u.catalog, cp)
 		u.saveCatalog()
 	})})
-	u.bigKey(c, groDelete, &softKey{label: "Delete", fn: func() {
-		u.push(&gncConfirm{heading: "Route Options", text: "Delete all waypoints in flight plan?", ok: func() {
-			u.back() // the options
-			if i := u.catalogIndex(fp); i >= 0 {
-				u.catalog = append(u.catalog[:i], u.catalog[i+1:]...)
-				u.saveCatalog()
-			}
-		}})
+	del := func() {
+		u.back() // the options
+		if i := u.catalogIndex(fp); i >= 0 {
+			u.catalog = append(u.catalog[:i], u.catalog[i+1:]...)
+			u.saveCatalog()
+		}
+	}
+	u.bigKey(c, keys[5], &softKey{label: "Delete", fn: func() {
+		if gtn {
+			u.push(&gtnConfirm{text: "Delete Flight Plan " + routeComment(fp) + "?", ok: del})
+			return
+		}
+		u.push(&gncConfirm{heading: "Route Options", text: "Delete all waypoints in flight plan?", ok: del})
 	}})
 }
 
@@ -557,10 +577,11 @@ type rtePreview struct {
 	fp     *nav.FlightPlan
 	stored bool
 	rng    int
+	gtn    bool // the GTN's Flight Plan Preview: titled, In and Out keys (trainer)
 }
 
 func newRTEPreview(u *Unit, fp *nav.FlightPlan, stored bool) *rtePreview {
-	p := &rtePreview{fp: fp, stored: stored, rng: defaultPreviewRange(nil)}
+	p := &rtePreview{fp: fp, stored: stored, rng: defaultPreviewRange(nil), gtn: u.model != GNC355}
 	if len(fp.Waypoints) == 1 {
 		p.rng = defaultPreviewRange(fp.Waypoints[0])
 	} else if len(fp.Waypoints) > 1 {
@@ -580,8 +601,22 @@ func newRTEPreview(u *Unit, fp *nav.FlightPlan, stored bool) *rtePreview {
 	return p
 }
 
-func (p *rtePreview) title() string        { return "RTE Preview" }
-func (p *rtePreview) keys(*Unit) frameKeys { return frameKeys{} }
+func (p *rtePreview) title() string {
+	if p.gtn {
+		return "Flight Plan Preview"
+	}
+	return "RTE Preview"
+}
+
+func (p *rtePreview) keys(*Unit) frameKeys {
+	if !p.gtn {
+		return frameKeys{}
+	}
+	return frameKeys{right: []*softKey{
+		{label: "In", icon: iconZoomIn, disabled: p.rng == 0, fn: func() { p.rng-- }},
+		{label: "Out", icon: iconZoomOut, disabled: p.rng == len(mapRanges)-1, fn: func() { p.rng++ }},
+	}}
+}
 
 func (p *rtePreview) knob(u *Unit, k Knob, n int) {
 	if k == Small {
@@ -597,37 +632,51 @@ var (
 	rpMap  = image.Rect(217, 0, 481, 176)
 )
 
+// GTN Flight Plan Preview geometry (trainer, scaled): the title above the
+// list and the map
+var (
+	rpListG = image.Rect(69, 26, 245, 242)
+	rpEditG = image.Rect(71, 190, 155, 240)
+	rpACTVG = image.Rect(159, 190, 243, 240)
+	rpMapG  = image.Rect(249, 26, 479, 242)
+)
+
 func (p *rtePreview) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.Fill(r, black)
-	list := rpList
+	list, edit, actv, mr := rpList, rpEdit, rpACTV, rpMap
+	rowH := 22
+	if p.gtn {
+		list, edit, actv, mr = rpListG, rpEditG, rpACTVG, rpMapG
+		rowH = 26
+		drawTitle(c, r, iconPreview, p.title())
+	}
 	if p.stored {
-		list.Max.Y = rpEdit.Min.Y - 4
+		list.Max.Y = edit.Min.Y - 4
 	}
 	c.RoundRect(list, 4, 1, keyRim)
 	y := list.Min.Y + 1
 	for _, w := range p.fp.Waypoints {
-		if y+22 > list.Max.Y {
+		if y+rowH > list.Max.Y {
 			break
 		}
-		row := image.Rect(list.Min.X+1, y, list.Max.X-1, y+22)
+		row := image.Rect(list.Min.X+1, y, list.Max.X-1, y+rowH)
 		c.RoundRect(row, 3, 1, keyRim)
-		c.Text(row.Min.X+5, row.Min.Y+2, w.Ident, white, gfx.Body)
-		drawIcon(c, kindIcon(w.Kind), image.Rect(row.Max.X-20, row.Min.Y+3, row.Max.X-4, row.Max.Y-3), false)
-		y += 22
+		c.Text(row.Min.X+5, row.Min.Y+(rowH-gfx.LineH(gfx.Body))/2, w.Ident, white, gfx.Body)
+		drawIcon(c, kindIcon(w.Kind), image.Rect(row.Max.X-20, row.Min.Y+4, row.Max.X-4, row.Max.Y-4), false)
+		y += rowH
 	}
 	if p.stored {
 		fp := p.fp
-		u.bigKey(c, rpEdit, &softKey{label: "Edit", fn: func() {
+		u.bigKey(c, edit, &softKey{label: "Edit", fn: func() {
 			u.back()
 			u.push(&fplPage{sel: -1, cat: fp})
 		}})
-		u.bigKey(c, rpACTV, &softKey{label: "ACTV", disabled: len(fp.Waypoints) == 0, fn: func() { u.activateStored(fp, false) }})
+		u.bigKey(c, actv, &softKey{label: "ACTV", disabled: len(fp.Waypoints) == 0, fn: func() { u.activateStored(fp, false) }})
 	}
-	p.drawMap(u, c)
+	p.drawMap(u, c, mr)
 }
 
-func (p *rtePreview) drawMap(u *Unit, c *gfx.Canvas) {
-	mr := rpMap
+func (p *rtePreview) drawMap(u *Unit, c *gfx.Canvas, mr image.Rectangle) {
 	sub := c.Sub(mr)
 	sub.Fill(mr, black)
 	var pts []geo.LatLon
@@ -706,13 +755,39 @@ var (
 	ptkOffset    = image.Rect(298, 16, 412, 79)
 )
 
+// GTN Parallel Track geometry (trainer, scaled): a window over the dimmed
+// flight plan
+var (
+	ptkWinG       = image.Rect(90, 10, 460, 235)
+	ptkDirectionG = image.Rect(105, 50, 263, 112)
+	ptkOffsetG    = image.Rect(285, 50, 443, 112)
+)
+
 func (p *ptkPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
-	c.Fill(r, black)
+	dirKey, offKey := ptkDirection, ptkOffset
+	lineY, statusX, statusY, textW := 92, r.Min.X+16, 98, r.Dx()-40
+	if u.model == GNC355 {
+		c.Fill(r, black)
+	} else {
+		if n := len(u.stack); n >= 2 {
+			below := u.stack[n-2]
+			u.drawBehind(c, r, func() { below.draw(u, c, r) })
+		}
+		wr := ptkWinG
+		c.FillRound(wr, 8, black)
+		c.RoundRect(wr, 8, 1, keyRim)
+		u.block(r)
+		drawTitle(c, image.Rect(wr.Min.X, wr.Min.Y+4, wr.Max.X, wr.Max.Y), iconPTK, "Parallel Track")
+		dirKey, offKey = ptkDirectionG, ptkOffsetG
+		lineY, statusX, statusY, textW = 124, wr.Min.X+18, 136, wr.Dx()-36
+		c.HLine(wr.Min.X+14, wr.Max.X-14, lineY, keyRim)
+		lineY = -1
+	}
 	dir := "Left"
 	if p.right {
 		dir = "Right"
 	}
-	u.valueKey(c, ptkDirection, "Direction", dir, "", true, func() {
+	u.valueKey(c, dirKey, "Direction", dir, "", true, func() {
 		sel := 0
 		if p.right {
 			sel = 1
@@ -723,7 +798,7 @@ func (p *ptkPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	if p.offset > 0 {
 		off = strconv.Itoa(p.offset)
 	}
-	u.valueKey(c, ptkOffset, "Offset", off, "NM", true, func() {
+	u.valueKey(c, offKey, "Offset", off, "NM", true, func() {
 		cur := ""
 		if p.offset > 0 {
 			cur = strconv.Itoa(p.offset)
@@ -734,8 +809,10 @@ func (p *ptkPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			}
 		}))
 	})
-	c.HLine(r.Min.X+13, r.Max.X-24, 92, keyRim)
-	c.Text(r.Min.X+16, 98, "Status", label, gfx.Body)
+	if lineY > 0 {
+		c.HLine(r.Min.X+13, r.Max.X-24, lineY, keyRim)
+	}
+	c.Text(statusX, statusY, "Status", label, gfx.Body)
 	st := p.status
 	switch {
 	case st != "":
@@ -744,7 +821,7 @@ func (p *ptkPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	case u.Nav.ParallelTrack() != 0:
 		st = "Parallel track active."
 	}
-	for i, l := range wrapText(st, gfx.Body, r.Dx()-40) {
-		c.Text(r.Min.X+16, 120+i*gfx.LineH(gfx.Body), l, white, gfx.Body)
+	for i, l := range wrapText(st, gfx.Body, textW) {
+		c.Text(statusX, statusY+22+i*gfx.LineH(gfx.Body), l, white, gfx.Body)
 	}
 }

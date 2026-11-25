@@ -132,7 +132,7 @@ func TestFPLAltitudeColumn(t *testing.T) {
 	}
 	// VNAV page from the Flight Plan menu
 	u.Touch(centre(slotMenu))
-	u.Touch(centre(fplMenuKey(4)))
+	u.Touch(centre(gfmVNAV))
 	if u.Page() != "VNAV Profile" {
 		t.Fatalf("VNAV key opened %q", u.Page())
 	}

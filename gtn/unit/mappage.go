@@ -342,7 +342,7 @@ func (p *fieldPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	drawTitle(c, r, iconNone, "Select Field Type")
 	const cols = 4
 	w, h := 96, 46
-	for i := 0; i < int(fieldCount); i++ {
+	for i := 0; i < int(fieldGridCount); i++ {
 		col, row := i%cols, i/cols
 		kr := image.Rect(r.Min.X+12+col*(w+6), r.Min.Y+28+row*(h+6), r.Min.X+12+col*(w+6)+w, r.Min.Y+28+row*(h+6)+h)
 		f := field(i)

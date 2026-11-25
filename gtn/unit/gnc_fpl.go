@@ -29,12 +29,17 @@ const (
 	fplESA
 	fplETA
 	fplETE
+	fplALT // GTN only: the altitude constraint
+	fplFPA // GTN only: the flight path angle
 	fplFieldCount
 )
 
-var fplFieldNames = [...]string{"CUM", "DIS", "DTK", "ESA", "ETA", "ETE"}
+// gncFPLFields is how many fields the GNC's Edit Data Fields list offers.
+const gncFPLFields = fplETE + 1
 
-// fplFieldLong are the names on the Edit Data Fields list (PG 3-39).
+var fplFieldNames = [...]string{"CUM", "DIS", "DTK", "ESA", "ETA", "ETE", "ALT", "FPA"}
+
+// fplFieldLong are the names on the GNC's Edit Data Fields list (PG 3-39).
 var fplFieldLong = [...]string{"Cumulative Distance", "Distance", "Desired Track", "En Route Safe Altitude",
 	"Est. Time of Arrival", "Est. Time En Route"}
 
@@ -102,6 +107,17 @@ func (u *Unit) fplValue(f fplField, fp *nav.FlightPlan, i int, dist map[int]floa
 			return "_____", "FT"
 		}
 		return fmt.Sprintf("%.0f", terrain.SafeAltitude(h)), "FT"
+	case fplALT:
+		if a, _, ok := u.consAt(fp, i); ok {
+			return a.String(), "FT"
+		}
+		return "_____", "FT"
+	case fplFPA:
+		// VNAV's descent angle to a designated constraint
+		if _, use, ok := u.consAt(fp, i); ok && use && u.vnav.on {
+			return fmt.Sprintf("-%.1f", u.vnav.fpaDeg), "°"
+		}
+		return "__._", "°"
 	}
 	return "", ""
 }
@@ -217,7 +233,7 @@ func (p *fplFieldsPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		k := k
 		u.valueKey(c, kr, fmt.Sprintf("Column %d", k+1), fplFieldNames[u.gnc.fplCols[k]], "", true, func() {
 			l := &listPage{heading: fmt.Sprintf("Column %d", k+1), sel: int(u.gnc.fplCols[k])}
-			for f := fplField(0); f < fplFieldCount; f++ {
+			for f := fplField(0); f < gncFPLFields; f++ {
 				f := f
 				l.items = append(l.items, listItem{text: fplFieldNames[f] + "  " + fplFieldLong[f], fn: func() { u.gnc.fplCols[k] = f }})
 			}

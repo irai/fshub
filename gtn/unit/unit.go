@@ -163,18 +163,18 @@ type Unit struct {
 	nearestPos geo.LatLon
 	nearest    map[navdb.Kind][]navdb.Near
 
-	mapRange   int       // Map page range index (mapRanges)
-	mapOrient  int       // orientTrackUp (trainer default) or orientNorthUp
-	mapFields  [4]field  // Map page corner fields
-	dnavFields [6]field  // Default Navigation fields
-	barFields  [2]field  // data fields in the right column
-	xpdrCode   string    // simulator transponder code ("" unknown)
-	xpdrMode   string    // STBY, ON, ALT, GND, OFF
-	msgs       []string  // system messages
-	msgSeen    int       // messages already viewed
-	linkMode   link.Mode // simulator output mode
-	linkStatus string    // simulator output Auto result
-	pending    []func()  // calls made after the lock is released
+	mapRange   int          // Map page range index (mapRanges)
+	mapOrient  int          // orientTrackUp (trainer default) or orientNorthUp
+	mapFields  [4]field     // Map page corner fields
+	dnavFields [6]userField // Default Navigation fields
+	barFields  [2]field     // data fields in the right column
+	xpdrCode   string       // simulator transponder code ("" unknown)
+	xpdrMode   string       // STBY, ON, ALT, GND, OFF
+	msgs       []string     // system messages
+	msgSeen    int          // messages already viewed
+	linkMode   link.Mode    // simulator output mode
+	linkStatus string       // simulator output Auto result
+	pending    []func()     // calls made after the lock is released
 
 	wptSel map[navdb.Kind]*navdb.Waypoint // last waypoint viewed per Waypoint Info type
 
@@ -208,6 +208,8 @@ type Unit struct {
 
 	vnav    vnavSettings
 	altCons map[*navdb.Waypoint]*altCons // pilot-entered or changed altitude constraints
+
+	fplCols [2]fplField // GTN Active Flight Plan data fields, top and bottom
 
 	catalog     []*nav.FlightPlan // stored flight plans
 	catalogPath string            // where they are saved ("" not saved)
@@ -245,6 +247,7 @@ func NewModel(db *navdb.DB, m Model) *Unit {
 		mapSet:     defaultMapSettings(),
 		vnav:       defaultVNAV(),
 		altCons:    map[*navdb.Waypoint]*altCons{},
+		fplCols:    defaultGTNFPLCols,
 	}
 	u.updateTimers(u.now()) // power on
 	u.home = &homePage{}

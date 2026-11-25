@@ -54,7 +54,7 @@ func TestEFBSync(t *testing.T) {
 	u.Touch(centre(efbPopupKeys[0])) // Ignore
 	u.Touch(centre(slotMenu))
 	shot(t, u, "202-efb-menu")
-	u.Touch(centre(fplMenuKey(5))) // Activate EFB FPL
+	u.Touch(centre(rightKeys)) // Activate EFB FPL
 	if got := planIdents(u); len(got) == 0 || got[0] != "YSCN" {
 		t.Fatalf("menu activate: %v", got)
 	}
