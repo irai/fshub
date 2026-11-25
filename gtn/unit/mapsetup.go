@@ -43,12 +43,22 @@ type mapSettings struct {
 	rng       [mfCount]float64
 	heliports bool
 	detail    int // Map Detail 0 (most) .. 3 (least)
+
+	// GTN Map Setup (gtn_map.go)
+	northUpAbove float64    // NM; the map turns north up above this range, 0 Off
+	noRing       bool       // NAV Range Ring off
+	showBelow    int        // Show Airspaces: index into showAirspaceNames
+	asRng        [6]float64 // airspace ranges: B/TMA/AWY, C/CTA, A/D, restricted, MOA, other
 }
 
-// The guide's table does not survive in the text with its bold defaults;
-// these are moderate values.
+// defaultMapSettings are the trainer's Map Setup defaults (GTN 6.72).
 func defaultMapSettings() mapSettings {
-	return mapSettings{rng: [mfCount]float64{50, 4, 7.5, 50, 25}}
+	return mapSettings{
+		rng:          [mfCount]float64{25, 4, 5, 10, 5},
+		heliports:    true,
+		northUpAbove: 40,
+		asRng:        [6]float64{150, 150, 150, 150, 40, 150},
+	}
 }
 
 func featureOf(w *navdb.Waypoint) int {
@@ -205,12 +215,14 @@ func anyInPlan(in map[*navdb.Waypoint]bool, k navdb.Kind) bool {
 	return false
 }
 
-// ---- Map Setup page ----
+// ---- GNC Map Setup page ----
 
-type mapSetupPage struct{}
+// gncMapSetupPage is the GNC 355's Map Setup: a grid of the waypoint
+// ranges and Heliports. The GTN's tabbed Map Setup is in gtn_map.go.
+type gncMapSetupPage struct{}
 
-func (p *mapSetupPage) title() string        { return "Map Setup" }
-func (p *mapSetupPage) keys(*Unit) frameKeys { return frameKeys{} }
+func (p *gncMapSetupPage) title() string        { return "Map Setup" }
+func (p *gncMapSetupPage) keys(*Unit) frameKeys { return frameKeys{} }
 
 func fmtFeatureRange(nm float64) string {
 	if nm == 0 {
@@ -226,7 +238,7 @@ func mapSetupKey(i int) image.Rectangle {
 	return image.Rect(x, y, x+126, y+84)
 }
 
-func (p *mapSetupPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
+func (p *gncMapSetupPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	fillSlate(c, r)
 	drawTitle(c, r, iconMap, "Map Setup - Aviation")
 	s := &u.mapSet

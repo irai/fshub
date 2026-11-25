@@ -66,10 +66,12 @@ const (
 )
 
 type mapPage struct {
-	panned bool            // pan mode: map centred on pan, not the aircraft
-	pan    geo.LatLon      // pan centre: the cursor
-	menu   bool            // Map Menu shown
-	sel    *navdb.Waypoint // symbol under the cursor in pan mode
+	panned   bool            // pan mode: map centred on pan, not the aircraft
+	pan      geo.LatLon      // pan centre: the cursor
+	menu     bool            // Map Menu shown
+	overlays bool            // GTN: Map Overlays window over the menu
+	config   bool            // GTN: Change User Fields
+	sel      *navdb.Waypoint // symbol under the cursor in pan mode
 }
 
 // Map geometry is per model (geometry.mapCentre, mapRingR), measured from
@@ -79,6 +81,17 @@ type mapPage struct {
 func (p *mapPage) title() string { return "Map" }
 
 func (p *mapPage) keys(u *Unit) frameKeys {
+	if u.model != GNC355 {
+		// trainer: the menu and configuring take Menu and the zoom keys away
+		switch {
+		case p.overlays:
+			return frameKeys{back: &softKey{label: "Back", icon: iconBack, fn: func() { p.overlays = false }}}
+		case p.menu:
+			return frameKeys{back: &softKey{label: "Back", icon: iconBack, fn: func() { p.menu = false }}}
+		case p.config:
+			return frameKeys{back: &softKey{label: "Back", icon: iconBack, fn: func() { p.config = false }}}
+		}
+	}
 	fk := frameKeys{
 		menu: &softKey{label: "Menu", icon: iconMenu, fn: func() { p.menu = !p.menu }},
 		right: []*softKey{
@@ -103,7 +116,7 @@ func (p *mapPage) keys(u *Unit) frameKeys {
 
 // tap enters pan mode with the cursor where the map was touched.
 func (p *mapPage) tap(u *Unit, pt image.Point) {
-	if !u.state.Valid || p.menu {
+	if !u.state.Valid || p.menu || p.config {
 		return
 	}
 	v := p.view(u, u.g.main)
@@ -131,7 +144,9 @@ func (p *mapPage) knob(u *Unit, k Knob, n int) {
 }
 
 func (u *Unit) mapRotation() (float64, string) {
-	if u.mapOrient == orientNorthUp || !u.state.Valid {
+	// Map Setup North Up Above: track up turns north up at long ranges
+	above := u.model != GNC355 && u.mapSet.northUpAbove > 0 && mapRanges[u.mapRange] > u.mapSet.northUpAbove
+	if u.mapOrient == orientNorthUp || !u.state.Valid || above {
 		return 0, "NORTH UP"
 	}
 	return u.state.TrackTrue, "TRK UP"
@@ -147,7 +162,7 @@ func (p *mapPage) view(u *Unit, r image.Rectangle) mapView {
 }
 
 func (p *mapPage) drag(u *Unit, x, y, dx, dy int) {
-	if !u.state.Valid || p.menu {
+	if !u.state.Valid || p.menu || p.config {
 		return
 	}
 	v := p.view(u, u.g.main)
@@ -163,6 +178,7 @@ func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.Fill(r, black)
 	if !u.state.Valid {
 		drawCaption(c, r, "No GPS Position", yellow, gfx.Body)
+		p.drawWindows(u, c, r)
 		return
 	}
 	v := p.view(u, r)
@@ -184,24 +200,26 @@ func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	}
 	// range ring with compass marks around the aircraft
 	ringR := u.g.mapRingR
-	c.Ring(acft.X, acft.Y, ringR, 1, white)
-	for _, m := range []struct {
-		brg float64
-		s   string
-	}{{0, "N"}, {90, "E"}, {180, "S"}, {270, "W"}} {
-		a := (m.brg - v.rotation) * math.Pi / 180
-		x := acft.X + int(float64(ringR-10)*math.Sin(a))
-		y := acft.Y - int(float64(ringR-10)*math.Cos(a))
-		c.TextC(x, y-gfx.LineH(gfx.Label)/2, m.s, white, gfx.Label)
+	if !u.mapSet.noRing { // Map Setup NAV Range Ring
+		c.Ring(acft.X, acft.Y, ringR, 1, white)
+		for _, m := range []struct {
+			brg float64
+			s   string
+		}{{0, "N"}, {90, "E"}, {180, "S"}, {270, "W"}} {
+			a := (m.brg - v.rotation) * math.Pi / 180
+			x := acft.X + int(float64(ringR-10)*math.Sin(a))
+			y := acft.Y - int(float64(ringR-10)*math.Cos(a))
+			c.TextC(x, y-gfx.LineH(gfx.Label)/2, m.s, white, gfx.Label)
+		}
+		num, unit := u.mapRangeLabel(mapRanges[u.mapRange])
+		lx, ly := acft.X+int(float64(ringR)*0.71), acft.Y+int(float64(ringR)*0.71)
+		if u.model == GNC355 {
+			// GNC trainer: the range label sits on the ring up and to the left
+			lx, ly = acft.X-int(float64(ringR)*0.71), acft.Y-int(float64(ringR)*0.71)
+		}
+		c.Fill(image.Rect(lx-26, ly-9, lx+36, ly+9), black)
+		drawValueUnit(c, lx+5, ly-8, num, unit, white, gfx.Label, 1)
 	}
-	num, unit := u.mapRangeLabel(mapRanges[u.mapRange])
-	lx, ly := acft.X+int(float64(ringR)*0.71), acft.Y+int(float64(ringR)*0.71)
-	if u.model == GNC355 {
-		// GNC trainer: the range label sits on the ring up and to the left
-		lx, ly = acft.X-int(float64(ringR)*0.71), acft.Y-int(float64(ringR)*0.71)
-	}
-	c.Fill(image.Rect(lx-26, ly-9, lx+36, ly+9), black)
-	drawValueUnit(c, lx+5, ly-8, num, unit, white, gfx.Label, 1)
 	drawAircraft(c, acft, geo.Norm180(u.state.TrackTrue-v.rotation))
 
 	// orientation
@@ -228,10 +246,12 @@ func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		c.TextC(pt.X, pt.Y, f.label(), white, gfx.Label)
 		num, unit := f.value(u)
 		drawValueUnit(c, pt.X, pt.Y+17, num, unit, white, gfx.Value, 1)
-		i := i
-		u.hit(image.Rect(pt.X-55, pt.Y-4, pt.X+55, pt.Y+50), func() {
-			u.push(&fieldPage{target: &u.mapFields[i], def: defaultMapFields[i]})
-		})
+		if u.model == GNC355 {
+			i := i
+			u.hit(image.Rect(pt.X-55, pt.Y-4, pt.X+55, pt.Y+50), func() {
+				u.push(&fieldPage{target: &u.mapFields[i], def: defaultMapFields[i]})
+			})
+		}
 	}
 	if p.panned {
 		d := geo.Distance(u.state.Pos, p.pan)
@@ -250,8 +270,18 @@ func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			c.ThickLine(v.centre.X, v.centre.Y-10, v.centre.X, v.centre.Y+10, 2, cyan)
 		}
 	}
-	if p.menu {
+	p.drawWindows(u, c, r)
+}
+
+// drawWindows draws the Map Menu or Change User Fields over the map.
+func (p *mapPage) drawWindows(u *Unit, c *gfx.Canvas, r image.Rectangle) {
+	switch {
+	case p.menu && u.model != GNC355:
+		p.drawMenuGTN(u, c, r)
+	case p.menu:
 		p.drawMenu(u, c, r)
+	case p.config:
+		p.drawConfig(u, c, r)
 	}
 }
 
@@ -267,7 +297,7 @@ func (p *mapPage) drawMenu(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		k = gncMapMenuKey
 	}
 	// Map Setup and Map Detail (guide 8.1): detail 0 shows the most
-	u.drawKey(c, k(2, 0), &softKey{label: "Map Setup", icon: iconMap, fn: func() { p.menu = false; u.push(&mapSetupPage{}) }})
+	u.drawKey(c, k(2, 0), &softKey{label: "Map Setup", icon: iconMap, fn: func() { p.menu = false; u.push(&gncMapSetupPage{}) }})
 	u.valueKey(c, k(2, 1), "Map Detail", fmt.Sprintf("%d", u.mapSet.detail), "", true, func() {
 		u.mapSet.detail = (u.mapSet.detail + 1) % 4
 	})

@@ -108,11 +108,13 @@ func TestMapTerrainOverlay(t *testing.T) {
 	flyAt(u, 180, 3, 0, 120, 2500)
 	tapTile(u, 0, 0) // Map
 	u.Touch(centre(slotMenu))
-	u.Touch(centre(mapMenuKey(0, 1))) // Terrain
+	u.Touch(centre(gmmOverlays))
+	u.Touch(centre(gmoKey(1, 0))) // Terrain
 	if !u.terr.onMap {
 		t.Fatal("Terrain overlay key")
 	}
-	u.Touch(centre(slotMenu))
+	u.Touch(centre(slotBack))
+	u.Touch(centre(slotBack))
 	if countColour(u.Draw(), mainRect, terrainColor(0, 0)) == 0 {
 		t.Fatal("no terrain on the map")
 	}

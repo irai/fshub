@@ -51,6 +51,9 @@ func (u *Unit) drawAirspace(c *gfx.Canvas, v mapView, ring float64) {
 		if u.mapSet.detail >= 2 && a.Class != airspace.ClassRestricted && a.Class != airspace.ClassProhibited && a.Class != airspace.ClassMOA {
 			continue
 		}
+		if u.model != GNC355 && !u.airspaceShown(a, ring) {
+			continue // Map Setup Airspace tab
+		}
 		col, dashed := airspaceStyle(a.Class)
 		prev := v.project(a.Points[len(a.Points)-1])
 		for _, p := range a.Points {

@@ -14,6 +14,9 @@ import (
 
 func TestMapShownRules(t *testing.T) {
 	u := New(navdb.New())
+	// the ranges the cases were written for, heliports off
+	u.mapSet.rng = [mfCount]float64{50, 4, 7.5, 50, 25}
+	u.mapSet.heliports = false
 	apt := func(sub string) *navdb.Waypoint { return &navdb.Waypoint{Kind: navdb.Airport, SubType: sub} }
 	large, small, heli := apt("large_airport"), apt("small_airport"), apt("heliport")
 	vor := &navdb.Waypoint{Kind: navdb.VOR}
@@ -80,27 +83,77 @@ func TestMapDeclutterLabels(t *testing.T) {
 	}
 }
 
+// TestMapSetupPage follows the trainer: Map Menu (Map Detail slider, Map
+// Overlays), Map Setup's tabs, a range list and the Heliports toggle.
 func TestMapSetupPage(t *testing.T) {
 	u := newTestUnit(t)
 	tapTile(u, 0, 0) // Map
 	u.Touch(centre(slotMenu))
 	shot(t, u, "160-map-menu")
-	u.Touch(centre(mapMenuKey(2, 1))) // Map Detail
+	u.Touch(gmmSlider.Min.X+30, gmmBar.Min.Y+gmmBar.Dy()/3) // one step down
 	if u.mapSet.detail != 1 {
 		t.Fatalf("detail %d", u.mapSet.detail)
 	}
-	u.Touch(centre(mapMenuKey(2, 0))) // Map Setup
+	u.Touch(centre(gmmOverlays))
+	shot(t, u, "162-map-overlays")
+	u.Touch(centre(gmoKey(2, 1))) // Traffic
+	if !u.trfc.overlay {
+		t.Fatal("Traffic overlay")
+	}
+	u.Touch(centre(slotBack)) // to the menu
+	u.Touch(centre(gmmSetup))
 	if _, ok := u.top().(*mapSetupPage); !ok {
 		t.Fatalf("Map Setup opened %q", u.Page())
 	}
 	shot(t, u, "161-map-setup")
-	u.Touch(centre(mapSetupKey(mfVOR)))
+	u.Touch(centre(msTabs[1])) // Aviation
+	shot(t, u, "163-map-setup-aviation")
+	u.Touch(centre(msRow.Add(imagePt(0, msPitch)))) // Heliports: on by default
+	if u.mapSet.heliports {
+		t.Fatal("Heliports toggle")
+	}
+	u.Touch(centre(slotMenu))                         // nothing there
+	u.Touch(centre(rightKeys.Add(imagePt(30, 0))))    // Down two rows
+	u.Touch(centre(rightKeys.Add(imagePt(30, 0))))    // Intersection, NDB, VOR
+	u.Touch(centre(msRow.Add(imagePt(0, 2*msPitch)))) // VOR Range
 	tapList(t, u, "25 NM")
 	if u.mapSet.rng[mfVOR] != 25 {
 		t.Fatalf("VOR range %v", u.mapSet.rng[mfVOR])
 	}
-	u.Touch(centre(mapSetupKey(5)))
-	if !u.mapSet.heliports {
-		t.Fatal("Heliports key")
+	u.Touch(centre(msTabs[3])) // Airspace: MOA at 40 NM
+	if u.mapSet.asRng[4] != 40 {
+		t.Fatal("MOA range default")
+	}
+}
+
+// TestMapUserFields: Change User Fields, a corner key, Select User Field
+// with data only (trainer).
+func TestMapUserFields(t *testing.T) {
+	u := newTestUnit(t)
+	tapTile(u, 0, 0)
+	p := u.top().(*mapPage)
+	u.Touch(centre(slotMenu))
+	u.Touch(centre(gmmChange))
+	if !p.config {
+		t.Fatal("Change User Fields")
+	}
+	shot(t, u, "164-map-config")
+	u.Touch(centre(mapCornerKey(0)))
+	sp, ok := u.top().(*userFieldPage)
+	if !ok || sp.allowFP {
+		t.Fatalf("corner key opened %q", u.Page())
+	}
+	u.Touch(centre(ufRow)) // above DTK: DIS to Dest
+	if u.mapFields[0] != fDISD {
+		t.Fatalf("top left field %v", u.mapFields[0])
+	}
+	u.Touch(centre(slotBack))
+	if p.config {
+		t.Fatal("Back did not end configuring")
+	}
+	u.Touch(centre(slotMenu))
+	u.Touch(centre(gmmRestore))
+	if u.mapFields != defaultMapFields {
+		t.Fatal("Restore Defaults")
 	}
 }

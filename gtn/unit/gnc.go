@@ -533,7 +533,7 @@ func (u *Unit) pageScroll() int {
 // up by gncTitleH, which hides its title and gains the space.
 func gncTitled(p page) bool {
 	switch p.(type) {
-	case *unavailablePage, *msgPage, *fieldPage, *mapSetupPage, *datePage,
+	case *unavailablePage, *msgPage, *fieldPage, *mapSetupPage, *gncMapSetupPage, *datePage,
 		*procMainPage, *procSelPage, *setupPage, *choicePage, *setupCDIPage,
 		*setupTimePage, *setupNearestPage, *userFieldsPage, *simOutPage,
 		*tripPage, *userWptPage, *timersPage, *schedPage, *schedEdit,

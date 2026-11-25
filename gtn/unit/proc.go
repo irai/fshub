@@ -1,8 +1,10 @@
 package unit
 
 import (
+	"fmt"
 	"image"
 	"math"
+	"strings"
 
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
@@ -456,6 +458,7 @@ type listItem struct {
 	text string
 	proc *navdb.Procedure // drawn with drawProcName instead of text
 	fn   func()
+	off  bool // shown grey, cannot be chosen
 }
 
 const listRows, listPitch = 3, 69
@@ -517,10 +520,17 @@ func (p *listPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			drawKeyFace(c, kr, false)
 		}
 		y := kr.Min.Y + (kr.Dy()-gfx.LineH(gfx.Ident))/2
+		col := colorT(white)
+		if it.off {
+			col = dim
+		}
 		if it.proc != nil {
-			drawProcName(c, kr.Min.X+kr.Dx()/2, y, it.proc, false, white, gfx.Ident, kr.Dx()-10)
+			drawProcName(c, kr.Min.X+kr.Dx()/2, y, it.proc, false, col, gfx.Ident, kr.Dx()-10)
 		} else {
-			c.TextC(kr.Min.X+kr.Dx()/2, y, it.text, white, gfx.Ident)
+			drawValueText(c, kr.Min.X+kr.Dx()/2, y, it.text, col)
+		}
+		if it.off {
+			continue
 		}
 		fn := it.fn
 		u.hit(kr, func() { u.back(); fn() })
@@ -542,8 +552,25 @@ type procPreview struct{ sel *procSelPage }
 
 func (p *procPreview) title() string { return "Preview" }
 
+// heading is the GTN preview's title: "KSLE – LOC 31 Y – GLORR" (trainer).
+func (p *procPreview) heading() string {
+	ref := p.sel.ref()
+	s := ref.Proc.Name
+	if ref.Proc.Airport != nil {
+		s = ref.Proc.Airport.Ident + " – " + s
+	}
+	if ref.Trans != "" {
+		s += " – " + ref.Trans
+	}
+	return s
+}
+
 func (p *procPreview) keys(u *Unit) frameKeys {
 	s := p.sel
+	if s.kind == navdb.Approach && u.model != GNC355 {
+		// trainer: the approach preview offers only Activate Approach
+		return frameKeys{right: []*softKey{{label: "Activate\nApproach", fn: func() { s.load(u, true) }}}}
+	}
 	if s.kind == navdb.Approach {
 		return frameKeys{right: []*softKey{
 			{label: "Load", fn: func() { s.load(u, false) }},
@@ -564,23 +591,54 @@ func (p *procPreview) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			start, has = ref.Proc.Airport.Pos, true
 		}
 	}
-	wps, _ := nav.BuildProcedure(ref, start, has)
+	wps, legs := nav.BuildProcedure(ref, start, has)
+	gtn := u.model != GNC355
 
 	// sequence list on the left
 	list := image.Rect(r.Min.X+4, r.Min.Y+4, r.Min.X+120, r.Max.Y-4)
+	mr := image.Rect(list.Max.X+4, r.Min.Y, r.Max.X, r.Max.Y)
+	if gtn {
+		// trainer: the title across the top, "Sequence" over the list, the
+		// fix symbols and role letters beside each identifier
+		c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+2, truncate(p.heading(), gfx.Ident, r.Dx()-10), white, gfx.Ident)
+		list = image.Rect(r.Min.X+4, r.Min.Y+24, r.Min.X+134, r.Max.Y-2)
+		mr = image.Rect(list.Max.X+2, r.Min.Y+24, r.Max.X-2, r.Max.Y-2)
+	}
 	c.FillRound(list, 6, slateDk)
 	c.RoundRect(list, 6, 1, keyRim)
 	y := list.Min.Y + 4
-	for _, w := range wps {
+	if gtn {
+		c.TextC(list.Min.X+list.Dx()/2, y, "Sequence", label, gfx.Body)
+		y += gfx.LineH(gfx.Body) + 2
+	}
+	for i, w := range wps {
 		if y > list.Max.Y-gfx.LineH(gfx.Body) {
 			break
 		}
-		c.Text(list.Min.X+8, y, w.Ident, cyan, gfx.Body)
-		y += gfx.LineH(gfx.Body) + 2
+		if !gtn {
+			c.Text(list.Min.X+8, y, w.Ident, cyan, gfx.Body)
+			y += gfx.LineH(gfx.Body) + 2
+			continue
+		}
+		var l *nav.PlanLeg
+		if i < len(legs) {
+			l = legs[i]
+		}
+		id := w.Ident
+		if l != nil && strings.HasPrefix(l.Src.Type, "H") {
+			id = "Hold"
+		}
+		c.Text(list.Min.X+6, y, id, white, gfx.Body)
+		if id != "Hold" {
+			drawIcon(c, kindIcon(w.Kind), image.Rect(list.Max.X-46, y+3, list.Max.X-30, y+19), false)
+		}
+		if role := procRole(legs, i); role != "" {
+			cx, cy := list.Max.X-15, y+11
+			c.Disc(cx, cy, 8, magenta)
+			c.TextC(cx, cy-gfx.LineH(gfx.Label)/2, role, white, gfx.Label)
+		}
+		y += 24
 	}
-
-	// map fitted to the procedure
-	mr := image.Rect(list.Max.X+4, r.Min.Y, r.Max.X, r.Max.Y)
 	pts := []geo.LatLon{}
 	if has {
 		pts = append(pts, start)
@@ -607,12 +665,50 @@ func (p *procPreview) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		}
 		prev = pt
 	}
-	for _, w := range wps {
+	for i, w := range wps {
 		pt := v.project(w.Pos)
 		sub.Disc(pt.X, pt.Y, 3, cyan)
 		sub.Text(pt.X+6, pt.Y-14, w.Ident, white, gfx.Label)
+		if gtn && i < len(legs) && legs[i].Src.Alt1 > 0 {
+			// trainer: the altitude in a box beside the fix
+			s := fmt.Sprintf("%.0fFT", legs[i].Src.Alt1)
+			bw := gfx.TextW(s, gfx.Label) + 8
+			br := image.Rect(pt.X-bw-6, pt.Y+4, pt.X-6, pt.Y+4+gfx.LineH(gfx.Label)+2)
+			sub.FillRound(br, 3, black)
+			sub.RoundRect(br, 3, 1, white)
+			sub.Text(br.Min.X+4, br.Min.Y+1, s, white, gfx.Label)
+		}
+	}
+	if gtn {
+		// north arrow, top left (trainer)
+		nx, ny := float64(mr.Min.X+18), float64(mr.Min.Y+8)
+		c.FillPoly([][2]float64{{nx, ny}, {nx + 9, ny + 22}, {nx - 9, ny + 22}}, white)
+		c.TextC(int(nx), int(ny)+9, "N", black, gfx.Label)
+		return
 	}
 	c.TextR(mr.Max.X-6, mr.Min.Y+4, "NORTH UP", label, gfx.Label)
+}
+
+// procRole is a procedure fix's role letter in the preview's sequence: i
+// (IAF), f (FAF), m (MAP), h (missed approach holding fix) (trainer).
+func procRole(legs []*nav.PlanLeg, i int) string {
+	if i >= len(legs) {
+		return ""
+	}
+	l := legs[i]
+	switch {
+	case strings.HasPrefix(l.Src.Type, "H"):
+		return "" // the hold itself is its own row
+	case l.FAF:
+		return "f"
+	case l.MAP:
+		return "m"
+	case l.Src.IAF():
+		return "i"
+	case i+1 < len(legs) && strings.HasPrefix(legs[i+1].Src.Type, "H"):
+		return "h"
+	}
+	return ""
 }
 
 // fitBox returns the middle of the points and their east-west and

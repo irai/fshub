@@ -455,15 +455,23 @@ func drawCDI(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 // or a page (trainer: the tabs are grey for the bottom row). Touching a
 // choice sets the field and returns to configuring.
 type userFieldPage struct {
-	target  *userField
-	allowFP bool   // the Function and Page tabs are available
-	tab     ufKind // ufData, ufFunc or ufPage
-	top     int
-	scroll  dragScroll
+	cur      userField       // the field's current choice
+	set      func(userField) // stores a choice
+	allowFP  bool            // the Function and Page tabs are available
+	allowOff bool            // the lists end with OFF
+	tab      ufKind          // ufData, ufFunc or ufPage
+	top      int
+	scroll   dragScroll
 }
 
 func newUserFieldPage(target *userField, allowFP bool) *userFieldPage {
-	p := &userFieldPage{target: target, allowFP: allowFP, tab: target.kind}
+	return newUserFieldChooser(*target, allowFP, true, func(uf userField) { *target = uf })
+}
+
+// newUserFieldChooser is Select User Field for any field: the Map page's
+// corner fields use it with data only (trainer).
+func newUserFieldChooser(cur userField, allowFP, allowOff bool, set func(userField)) *userFieldPage {
+	p := &userFieldPage{cur: cur, set: set, allowFP: allowFP, allowOff: allowOff, tab: cur.kind}
 	if p.tab == ufOff || !allowFP {
 		p.tab = ufData
 	}
@@ -487,18 +495,24 @@ func (p *userFieldPage) items() []ufItem {
 		for _, d := range dnavData {
 			out = append(out, ufItem{d.short + " – " + d.long, d.off, userField{kind: ufData, f: d.f}})
 		}
-		out = append(out, ufItem{"OFF – Do Not Display Data Field", false, userField{kind: ufOff}})
+		if p.allowOff {
+			out = append(out, ufItem{"OFF – Do Not Display Data Field", false, userField{kind: ufOff}})
+		}
 	case ufFunc:
 		for i, f := range dnavFuncs {
 			out = append(out, ufItem{f.long, false, userField{kind: ufFunc, n: i}})
 		}
-		out = append(out, ufItem{"OFF – Do Not Display Function Field", false, userField{kind: ufOff}})
+		if p.allowOff {
+			out = append(out, ufItem{"OFF – Do Not Display Function Field", false, userField{kind: ufOff}})
+		}
 	case ufPage:
 		for i, pg := range dnavPages {
 			// trainer: the page cannot point at itself
 			out = append(out, ufItem{pg.short + " – " + pg.long, i == 0, userField{kind: ufPage, n: i}})
 		}
-		out = append(out, ufItem{"OFF – Do Not Display Page Field", false, userField{kind: ufOff}})
+		if p.allowOff {
+			out = append(out, ufItem{"OFF – Do Not Display Page Field", false, userField{kind: ufOff}})
+		}
 	}
 	return out
 }
@@ -506,7 +520,7 @@ func (p *userFieldPage) items() []ufItem {
 // selIndex is the current choice's row in the shown tab, or -1.
 func (p *userFieldPage) selIndex() int {
 	for i, it := range p.items() {
-		if it.set == *p.target && it.set.kind != ufOff {
+		if it.set == p.cur && it.set.kind != ufOff {
 			return i
 		}
 	}
@@ -582,7 +596,7 @@ func (p *userFieldPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		if !it.off {
 			set := it.set
 			u.hit(kr, func() {
-				*p.target = set
+				p.set(set)
 				u.back()
 			})
 		}
