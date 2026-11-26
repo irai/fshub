@@ -1,0 +1,287 @@
+package gdu1210
+
+import (
+	"math"
+	"time"
+
+	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/gns/nav"
+	"github.com/irai/fshub/panels/navbus"
+)
+
+// state is everything one frame draws, read from the bus once so the
+// panes agree with each other. The ...OK flags say a label is usable:
+// present, recent and not flagged failed.
+type state struct {
+	now time.Time
+
+	att   labels.AttitudeRec
+	attOK bool
+	air   labels.AirDataRec
+	airOK bool
+	gps   labels.GPSPositionRec
+	gpsOK bool
+	sim   labels.SimInfoRec
+	simOK bool
+	ap    labels.APStateRec
+	apOK  bool
+	eng   []engine
+	engOK bool
+
+	tasKt float64 // computed from IAS, altitude and OAT; 0 when unknown
+	// trend vectors (PG 3-27, 3-36, 3-51): where airspeed, altitude and
+	// heading will be in 6 seconds at the present rate
+	iasTrend, altTrend, hdgTrend float64
+	turnRate                     float64 // degrees per second, from the heading
+
+	nav     navView
+	plan    nav.SharedPlan
+	hasPlan bool
+
+	knob    string // the PFD knob's function
+	profile profile
+}
+
+// navView is what the HSI shows for the selected CDI source.
+type navView struct {
+	ok      bool // a source is selected
+	vloc    bool
+	name    string // "GPS1", "VOR1", "LOC1"
+	valid   bool   // the source has a usable deviation
+	crs     float64
+	dev     float64 // full scale = ±1 (two dots)
+	toFrom  uint8   // labels.ToFrom*
+	ident   string
+	disNM   float64
+	disOK   bool
+	phase   string // GPS flight phase: ENR, TERM, LPV...
+	obs     string // "OBS", "SUSP" or ""
+	gsOK    bool
+	gsDev   float64 // glideslope diamond, ±1 full scale, positive = up (aircraft below the path)
+	srcAddr bus.Addr
+}
+
+// engine is one engine in display units. The ENGINES label carries oil,
+// fuel flow and EGT as 0..1 gauge positions over fixed ranges (msfs/vars.go),
+// so those are scaled back here; phase 2 adds real units to the label.
+// Values the label does not carry yet are NaN and show as dashes.
+type engine struct {
+	rpm                   float64
+	mapInHg               float64
+	ffGPH                 float64
+	egtF, chtF            float64
+	oilPSI, oilF, fuelPSI float64
+}
+
+func engineFrom(e labels.EngineRec) engine {
+	nan := math.NaN()
+	return engine{
+		rpm:     float64(e.RPM),
+		mapInHg: nan,
+		ffGPH:   float64(e.FuelFlow) * 20,     // 0..20 GPH
+		egtF:    float64(e.EGT)*2000 - 459.67, // 0..2000 °R
+		chtF:    nan,
+		oilPSI:  float64(e.OilPressure) * 120,               // 0..120 psi
+		oilF:    (40+float64(e.OilTemperature)*80)*9/5 + 32, // 40..120 °C
+		fuelPSI: nan,
+	}
+}
+
+// trends keeps the previous sample of the values the trend vectors are
+// computed from, and their smoothed rates.
+type trends struct {
+	at               time.Time
+	ias, hdg         float64
+	iasRate, hdgRate float64
+}
+
+// trendSeconds is the look-ahead of the trend vectors (PG 3-27, 3-36,
+// 3-51).
+const trendSeconds = 6
+
+// update folds a new sample into the smoothed rates. Samples closer than
+// 100 ms are skipped so two pages drawing at once don't produce spikes.
+func (t *trends) update(now time.Time, ias, hdg float64) {
+	if t.at.IsZero() {
+		t.at, t.ias, t.hdg = now, ias, hdg
+		return
+	}
+	dt := now.Sub(t.at).Seconds()
+	if dt < 0.1 {
+		return
+	}
+	if dt > 3 { // a gap: start again
+		t.at, t.ias, t.hdg, t.iasRate, t.hdgRate = now, ias, hdg, 0, 0
+		return
+	}
+	const k = 0.3 // low-pass weight of the new sample
+	t.iasRate += k * ((ias-t.ias)/dt - t.iasRate)
+	t.hdgRate += k * (normSigned(hdg-t.hdg)/dt - t.hdgRate)
+	t.at, t.ias, t.hdg = now, ias, hdg
+}
+
+func (p *Panel) latest(l labels.Label, src bus.Addr) (bus.Signal, bool) {
+	p.mu.Lock()
+	port := p.port
+	p.mu.Unlock()
+	if port == nil {
+		return bus.Signal{}, false
+	}
+	s, ok := port.Latest(l, src)
+	if !ok || s.Status == bus.FailureWarning || s.Status == bus.NoComputedData || time.Since(s.At) > navbus.MaxAge {
+		return bus.Signal{}, false
+	}
+	return s, true
+}
+
+func (p *Panel) fresh(l labels.Label, src bus.Addr) ([]byte, bool) {
+	s, ok := p.latest(l, src)
+	return s.Rec, ok
+}
+
+func (p *Panel) cdiSource() (labels.CDISourceRec, bool) {
+	rec, ok := p.fresh(labels.CDISource, 0)
+	if !ok {
+		return labels.CDISourceRec{}, false
+	}
+	return labels.DecodeCDISource(rec), true
+}
+
+// snapshot reads the bus into a state.
+func (p *Panel) snapshot() state {
+	st := state{now: p.now(), profile: defaultProfile}
+	if rec, ok := p.fresh(labels.Attitude, 0); ok {
+		st.att, st.attOK = labels.DecodeAttitude(rec), true
+	}
+	if rec, ok := p.fresh(labels.AirData, 0); ok {
+		st.air, st.airOK = labels.DecodeAirData(rec), true
+	}
+	if rec, ok := p.fresh(labels.GPSPosition, 0); ok {
+		st.gps, st.gpsOK = labels.DecodeGPSPosition(rec), true
+	}
+	if rec, ok := p.fresh(labels.SimInfo, 0); ok {
+		st.sim, st.simOK = labels.DecodeSimInfo(rec), true
+	}
+	if rec, ok := p.fresh(labels.APState, 0); ok {
+		st.ap, st.apOK = labels.DecodeAPState(rec), true
+	}
+	if s, ok := p.latest(labels.Engines, 0); ok {
+		for _, it := range s.Items() {
+			st.eng = append(st.eng, engineFrom(labels.DecodeEngine(it)))
+		}
+		st.engOK = len(st.eng) > 0
+	}
+	if st.airOK {
+		st.tasKt = trueAirspeed(float64(st.air.IAS), float64(st.air.AltIndFt), float64(st.air.BaroMB), float64(st.air.OATC))
+		st.altTrend = float64(st.air.VSFPM) / 60 * trendSeconds
+	}
+	p.mu.Lock()
+	if st.airOK && st.attOK {
+		p.trend.update(st.now, float64(st.air.IAS), float64(st.att.HeadingMag))
+		st.iasTrend = p.trend.iasRate * trendSeconds
+		st.turnRate = p.trend.hdgRate
+		st.hdgTrend = p.trend.hdgRate * trendSeconds
+	}
+	st.knob = p.knob
+	p.mu.Unlock()
+	st.nav = p.navView()
+	st.plan, st.hasPlan = p.activePlan(st.nav)
+	return st
+}
+
+// navView reads the selected CDI source: the coupled navigator's
+// NAV_SOLUTION on GPS, the simulator's NAV_RECEIVER on VLOC.
+func (p *Panel) navView() navView {
+	src, ok := p.cdiSource()
+	if !ok {
+		return navView{}
+	}
+	v := navView{ok: true, vloc: src.VLOC, srcAddr: bus.Addr(src.Src)}
+	if src.VLOC {
+		v.name = "VOR1"
+		if rec, ok := p.fresh(labels.NavReceiver, 0); ok {
+			n := labels.DecodeNavReceiver(rec)
+			v.crs, v.dev, v.valid = float64(n.ObsCourseMag), float64(n.CdiNeedle)/127, n.CdiValid
+			v.toFrom = map[string]uint8{"TO": labels.ToFromTo, "FROM": labels.ToFromFrom}[n.ToFrom]
+			v.ident, v.disNM, v.disOK = n.StationIdent, float64(n.DistanceNM), n.DistanceNM > 0
+			if n.GlideslopeValid {
+				v.name = "LOC1"
+				v.gsOK, v.gsDev = true, float64(n.GlideslopeDev)/119
+			}
+		}
+		return v
+	}
+	v.name = "GPS1"
+	if rec, ok := p.fresh(labels.NavSolution, bus.Addr(src.Src)); ok {
+		n := labels.DecodeNavSolution(rec)
+		v.valid = n.Valid && n.Active
+		v.crs = float64(n.DTKMag)
+		if n.CDIScaleNM > 0 {
+			// right of course: XTK > 0, the needle goes left
+			v.dev = -float64(n.XTKNM / n.CDIScaleNM)
+		}
+		v.toFrom, v.ident, v.disNM, v.disOK = n.ToFrom, n.ToIdent, float64(n.DISNM), v.valid
+		v.phase, v.obs = n.Phase, n.OBSAnnun
+	}
+	if rec, ok := p.fresh(labels.VertSolution, bus.Addr(src.Src)); ok {
+		vs := labels.DecodeVertSolution(rec)
+		if vs.Valid {
+			// VDI full scale is ±150 ft on an approach (LPV/LNAV+V);
+			// above the path the diamond is below centre
+			v.gsOK, v.gsDev = true, -float64(vs.VDIFt)/150
+		}
+	}
+	return v
+}
+
+// activePlan is the flight plan of the coupled navigator, else the newest
+// plan any navigator shares.
+func (p *Panel) activePlan(v navView) (nav.SharedPlan, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if sp, ok := p.plans[v.srcAddr]; ok && v.ok {
+		return sp, true
+	}
+	for _, sp := range p.plans {
+		return sp, true
+	}
+	return nav.SharedPlan{}, false
+}
+
+// trueAirspeed is TAS from IAS (taken as CAS), indicated altitude, the
+// altimeter setting and the outside air temperature: IAS / sqrt(σ), with
+// the density ratio σ from the ISA pressure at the pressure altitude.
+func trueAirspeed(ias, altFt, baroMB, oatC float64) float64 {
+	if ias <= 0 {
+		return 0
+	}
+	if baroMB <= 0 {
+		baroMB = 1013.25
+	}
+	pa := altFt + (1013.25-baroMB)*27 // about 27 ft per hPa near sea level
+	pRatio := math.Pow(1-6.8756e-6*pa, 5.2559)
+	sigma := pRatio * 288.15 / (oatC + 273.15)
+	if sigma <= 0 {
+		return ias
+	}
+	return ias / math.Sqrt(sigma)
+}
+
+// normDeg normalises an angle to 0..360.
+func normDeg(d float64) float64 {
+	d = math.Mod(d, 360)
+	if d < 0 {
+		d += 360
+	}
+	return d
+}
+
+// normSigned normalises an angle to -180..180.
+func normSigned(d float64) float64 {
+	d = normDeg(d)
+	if d > 180 {
+		d -= 360
+	}
+	return d
+}

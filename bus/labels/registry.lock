@@ -123,3 +123,4 @@ type 0x0104 garmin.gnc355 GNC
 label 0x0460 TRAFFIC
 simvar 62 COM_RADIO_STANDBY_SET
 type 0x0105 garmin.gtn635 GTN
+type 0x0106 garmin.gdu1210 GDU

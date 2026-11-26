@@ -253,6 +253,23 @@ func (s *Sim) GetWeather() fs.Weather {
 		ZuluTimeSec: int32(time.Now().UTC().Sub(time.Now().UTC().Truncate(24*time.Hour)) / time.Second)}
 }
 
+// GetEngines implements fs.FlightSimulatorInterface: one piston engine at
+// cruise power, so engine displays have something to show. Power follows
+// the speed and the climb. Values are fs.Engine gauge positions.
+func (s *Sim) GetEngines() []fs.Engine {
+	s.mu.Lock()
+	ias, vs := s.ias, s.vs
+	s.mu.Unlock()
+	rpm := math.Max(1800, math.Min(2700, 1500+ias*7+vs*0.3))
+	ff := math.Max(6, math.Min(18, 4+ias*0.06+vs*0.004)) // GPH
+	return []fs.Engine{{FuelPump: true, FuelValve: true, RPM: uint32(math.Round(rpm)),
+		OilPressure:    62.0 / 120,             // psi, of the 0..120 gauge
+		OilTemperature: (88.0 - 40) / 80,       // °C, of the 40..120 °C gauge
+		FuelFlow:       ff / 20,                // of the 0..20 GPH gauge
+		EGT:            (1380 + 459.67) / 2000, // °F as °R, of the 0..2000 °R gauge
+		Vacuum:         5.0 / 8}}
+}
+
 // GetAutopilot implements fs.FlightSimulatorInterface.
 func (s *Sim) GetAutopilot() fs.Autopilot {
 	s.mu.Lock()

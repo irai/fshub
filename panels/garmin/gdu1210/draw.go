@@ -1,0 +1,157 @@
+package gdu1210
+
+import (
+	"image"
+	"image/color"
+	"math"
+	"strconv"
+
+	"github.com/irai/fshub/gns/gfx"
+)
+
+// Colours. The TXi uses the usual glass-cockpit code (PG 3-27, 3-51): cyan
+// for pilot selections (bugs, selected values), magenta for GPS guidance
+// and trends, green for VLOC and normal engine ranges, yellow for caution,
+// red for warnings and failures.
+var (
+	bezelBg  = color.RGBA{0x0a, 0x0a, 0x0c, 0xff}
+	sky      = color.RGBA{0x1c, 0x4c, 0xf0, 0xff}
+	skyHigh  = color.RGBA{0x10, 0x28, 0xb8, 0xff}
+	ground   = color.RGBA{0x7a, 0x52, 0x28, 0xff}
+	white    = color.RGBA{0xff, 0xff, 0xff, 0xff}
+	black    = color.RGBA{0x00, 0x00, 0x00, 0xff}
+	grey     = color.RGBA{0x9a, 0x9a, 0xa0, 0xff}
+	darkGrey = color.RGBA{0x30, 0x30, 0x34, 0xff}
+	cyan     = color.RGBA{0x30, 0xe0, 0xf0, 0xff}
+	magenta  = color.RGBA{0xf0, 0x30, 0xf0, 0xff}
+	green    = color.RGBA{0x30, 0xe0, 0x30, 0xff}
+	yellow   = color.RGBA{0xff, 0xe0, 0x10, 0xff}
+	red      = color.RGBA{0xff, 0x20, 0x20, 0xff}
+	symbol   = color.RGBA{0xf0, 0xe0, 0x20, 0xff} // aircraft symbol yellow
+	tapeBg   = color.RGBA{0x00, 0x00, 0x00, 0x60} // translucent tape background
+	fieldBg  = color.RGBA{0x14, 0x18, 0x1c, 0xe0} // data field background
+	fieldRim = color.RGBA{0x50, 0x58, 0x60, 0xff}
+	eisBg    = color.RGBA{0x24, 0x26, 0x2a, 0xff}
+	eisPanel = color.RGBA{0x06, 0x06, 0x08, 0xff}
+	mapBg    = color.RGBA{0x06, 0x0a, 0x10, 0xff}
+)
+
+// Text sizes, from the gfx touchscreen faces.
+const (
+	small = gfx.Label // 13 px: units, small labels
+	body  = gfx.Body  // 16 px: labels
+	mid   = gfx.Ident // 21 px: values
+	big   = gfx.Value // 29 px: the airspeed, altitude and heading readouts
+)
+
+// field draws a data field: a rounded dark box with a grey rim.
+func field(c *gfx.Canvas, r image.Rectangle) {
+	c.FillRound(r, 5, fieldBg)
+	c.RoundRect(r, 5, 1, fieldRim)
+}
+
+// labelValue draws a control field as above the HSI: a small white label
+// over a large coloured value (PG 3-50: HDG, CRS, VS).
+func labelValue(c *gfx.Canvas, r image.Rectangle, label, value string, col color.Color, selected bool) {
+	field(c, r)
+	if selected {
+		c.RoundRect(r, 5, 2, cyan)
+	}
+	cx := r.Min.X + r.Dx()/2
+	c.TextC(cx, r.Min.Y+1, label, white, body)
+	c.TextC(cx, r.Max.Y-gfx.LineH(mid)-1, value, col, mid)
+}
+
+// failX draws the red X used for failed or missing data (PG section 10).
+func failX(c *gfx.Canvas, r image.Rectangle, what string) {
+	c.ThickLine(r.Min.X, r.Min.Y, r.Max.X, r.Max.Y, 3, red)
+	c.ThickLine(r.Min.X, r.Max.Y, r.Max.X, r.Min.Y, 3, red)
+	if what != "" {
+		w := gfx.TextW(what, body) + 8
+		cx, cy := r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2
+		box := image.Rect(cx-w/2, cy-gfx.LineH(body)/2-2, cx+w/2, cy+gfx.LineH(body)/2+2)
+		c.Fill(box, black)
+		c.TextC(cx, box.Min.Y+2, what, red, body)
+	}
+}
+
+// deg3 formats a heading or course as three digits with a degree sign,
+// 360 for north (PG 3-50).
+func deg3(v float64) string {
+	n := int(math.Round(v))
+	n = ((n % 360) + 360) % 360
+	if n == 0 {
+		n = 360
+	}
+	s := strconv.Itoa(n)
+	for len(s) < 3 {
+		s = "0" + s
+	}
+	return s + "°"
+}
+
+// itoa rounds v to a multiple of step and formats it.
+func itoa(v float64, step float64) string {
+	return strconv.Itoa(int(math.Round(v/step) * step))
+}
+
+// polar returns the point at angle a (degrees clockwise from up) and
+// radius r from the centre.
+func polar(cx, cy, r, a float64) (float64, float64) {
+	s, co := math.Sincos(a * math.Pi / 180)
+	return cx + r*s, cy - r*co
+}
+
+// tri fills a triangle.
+func tri(c *gfx.Canvas, x0, y0, x1, y1, x2, y2 float64, col color.Color) {
+	c.FillPoly([][2]float64{{x0, y0}, {x1, y1}, {x2, y2}}, col)
+}
+
+// outline draws a closed polygon's edges.
+func outline(c *gfx.Canvas, pts [][2]float64, w int, col color.Color) {
+	for i := range pts {
+		a, b := pts[i], pts[(i+1)%len(pts)]
+		c.ThickLine(int(math.Round(a[0])), int(math.Round(a[1])), int(math.Round(b[0])), int(math.Round(b[1])), w, col)
+	}
+}
+
+// profile holds the installation settings the real unit gets from its
+// configuration: airspeed markings (PG 3-29) and engine gauge ranges (PG
+// section 9). Phase 2 picks one by aircraft; until then every aircraft
+// gets the default, a high-performance single like the trainer's.
+type profile struct {
+	vso, vs1, vfe, vno, vne    float64 // knots
+	vsiRange                   float64 // fpm, ±
+	mapRange, rpmRange         gauge
+	ffRange                    gauge
+	egt, oilPSI, oilF, fuelPSI gauge
+	tanks                      []string
+	tankGal                    float64
+}
+
+// gauge is an engine instrument's scale and its coloured ranges.
+type gauge struct {
+	min, max float64
+	bands    []band
+	ticks    float64 // major tick spacing
+}
+
+// band is a coloured range of a gauge.
+type band struct {
+	from, to float64
+	col      color.Color
+}
+
+var defaultProfile = profile{
+	vso: 55, vs1: 62, vfe: 123, vno: 165, vne: 203,
+	vsiRange: 2000,
+	mapRange: gauge{min: 10, max: 35, ticks: 5, bands: []band{{15, 29.6, green}, {29.6, 30.1, red}}},
+	rpmRange: gauge{min: 0, max: 2800, ticks: 500, bands: []band{{1000, 2600, green}, {2600, 2700, red}}},
+	ffRange:  gauge{min: 0, max: 30, ticks: 5},
+	egt:      gauge{min: 1100, max: 1650, ticks: 50},
+	oilPSI:   gauge{min: 0, max: 110, bands: []band{{10, 12, red}, {12, 30, yellow}, {30, 60, green}, {60, 100, green}, {100, 102, red}}},
+	oilF:     gauge{min: 75, max: 250, bands: []band{{75, 100, white}, {100, 240, green}, {240, 243, red}}},
+	fuelPSI:  gauge{min: 0, max: 40, bands: []band{{3, 4, red}, {4, 12, yellow}, {12, 34, green}, {34, 35, red}}},
+	tanks:    []string{"AUX1", "MAIN", "MAIN", "AUX2"},
+	tankGal:  40,
+}

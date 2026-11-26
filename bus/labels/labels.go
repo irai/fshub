@@ -201,7 +201,8 @@ var PanelTypes = []PanelType{
 	{0x0405, "adapter.realsimgear", "RSG"},
 	{0x0303, "fshub.flightctl", "FLT"},
 	{0x0104, "garmin.gnc355", "GNC"},
-	{0x0105, "garmin.gtn635", "GTN"}, // shares the GTN unit numbering: GTN#1, GTN#2
+	{0x0105, "garmin.gtn635", "GTN"},  // shares the GTN unit numbering: GTN#1, GTN#2
+	{0x0106, "garmin.gdu1210", "GDU"}, // shares the GDU unit numbering
 }
 
 // TypeByName returns the panel type with the given name.

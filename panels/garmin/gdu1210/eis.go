@@ -1,0 +1,225 @@
+package gdu1210
+
+import (
+	"image"
+	"image/color"
+	"math"
+	"strconv"
+
+	"github.com/irai/fshub/gns/gfx"
+)
+
+// drawEIS draws the engine indication strip for a piston single (PG section 9,
+// 9-20): manifold pressure and RPM dials, the fuel flow tape, EGT, oil
+// pressure and temperature, fuel pressure, fuel quantity and the
+// electrical readouts. Values the bus does not carry yet show dashes.
+func drawEIS(c *gfx.Canvas, st state) {
+	b := c.Bounds()
+	c.Fill(b, eisBg)
+	pr := st.profile
+	var e engine
+	if st.engOK {
+		e = st.eng[0]
+	} else {
+		n := math.NaN()
+		e = engine{rpm: n, mapInHg: n, ffGPH: n, egtF: n, chtF: n, oilPSI: n, oilF: n, fuelPSI: n}
+	}
+	x0 := b.Min.X
+	dial(c, float64(x0+82), 74, 66, pr.mapRange, e.mapInHg, "MAP", "IN", 1, white)
+	dial(c, float64(x0+82), 238, 72, pr.rpmRange, e.rpm, "RPM", "", 0, green)
+	ffTape(c, image.Rect(x0+168, 8, b.Max.X-4, 314), pr.ffRange, e.ffGPH)
+
+	low := image.Rect(x0+4, 320, b.Max.X-4, b.Max.Y-2)
+	c.FillRound(low, 6, eisPanel)
+	y := low.Min.Y + 6
+	egtBar(c, image.Rect(low.Min.X+8, y, low.Max.X-8, y+62), pr.egt, e.egtF)
+	y += 70
+	for _, g := range []struct {
+		name string
+		g    gauge
+		v    float64
+		dp   int
+	}{{"Oil PSI", pr.oilPSI, e.oilPSI, 0}, {"Oil °F", pr.oilF, e.oilF, 0}, {"Fuel PSI", pr.fuelPSI, e.fuelPSI, 1}} {
+		hbar(c, image.Rect(low.Min.X+8, y, low.Max.X-8, y+58), g.name, g.g, g.v, g.dp)
+		y += 64
+	}
+	fuelQty(c, image.Rect(low.Min.X+8, y, low.Max.X-8, y+120), pr)
+	y += 124
+	elec(c, image.Rect(low.Min.X+8, y, low.Max.X-8, low.Max.Y-4))
+}
+
+// valueText formats an engine value, or dashes when unknown.
+func valueText(v float64, dp int) string {
+	if math.IsNaN(v) {
+		if dp > 0 {
+			return "--.-"
+		}
+		return "---"
+	}
+	return strconv.FormatFloat(v, 'f', dp, 64)
+}
+
+// bandColour is the colour of the band v is in: white when in none.
+func bandColour(g gauge, v float64) color.Color {
+	for _, b := range g.bands {
+		if v >= b.from && v <= b.to {
+			if b.col == white {
+				return white
+			}
+			return b.col
+		}
+	}
+	if len(g.bands) > 0 && (v < g.bands[0].from || v > g.bands[len(g.bands)-1].to) {
+		return red
+	}
+	return white
+}
+
+// dial draws a round gauge (MAP, RPM) on a 260° arc with its coloured
+// bands, a needle and the digital value below.
+func dial(c *gfx.Canvas, cx, cy, r float64, g gauge, v float64, name, unit string, dp int, numCol color.Color) {
+	const a0, sweep = -130.0, 260.0
+	ang := func(x float64) float64 {
+		f := (x - g.min) / (g.max - g.min)
+		return a0 + sweep*math.Max(0, math.Min(1, f))
+	}
+	c.Disc(int(cx), int(cy), int(r)+4, color.RGBA{0x50, 0x52, 0x58, 0xff})
+	c.Disc(int(cx), int(cy), int(r), eisPanel)
+	for _, b := range g.bands {
+		for a := ang(b.from); a < ang(b.to); a += 1.5 {
+			x0, y0 := polar(cx, cy, r-3, a)
+			x1, y1 := polar(cx, cy, r-9, a)
+			c.ThickLine(int(x0), int(y0), int(x1), int(y1), 3, b.col)
+		}
+	}
+	for t := g.min; t <= g.max+0.001; t += g.ticks {
+		x0, y0 := polar(cx, cy, r-2, ang(t))
+		x1, y1 := polar(cx, cy, r-14, ang(t))
+		c.ThickLine(int(x0), int(y0), int(x1), int(y1), 2, white)
+		lab := t
+		if g.max > 1000 {
+			lab = t / 100
+		}
+		tx, ty := polar(cx, cy, r-27, ang(t))
+		c.TextC(int(tx), int(ty)-gfx.LineH(small)/2, strconv.Itoa(int(lab)), white, small)
+	}
+	c.TextC(int(cx), int(cy)+8, name, white, small)
+	if unit != "" {
+		c.TextC(int(cx), int(cy)-24, unit, white, small)
+	}
+	if !math.IsNaN(v) {
+		nx, ny := polar(cx, cy, r-10, ang(v))
+		c.ThickLine(int(cx), int(cy), int(nx), int(ny), 3, white)
+		c.Disc(int(cx), int(cy), 5, white)
+		col := numCol
+		if bc := bandColour(g, v); bc == red || bc == yellow {
+			col = bc
+		}
+		c.TextC(int(cx), int(cy+r*0.38), valueText(v, dp), col, big)
+	} else {
+		c.TextC(int(cx), int(cy+r*0.38), valueText(v, dp), white, big)
+	}
+}
+
+// ffTape draws the fuel flow vertical tape with a pointer and the value
+// in GPH below.
+func ffTape(c *gfx.Canvas, r image.Rectangle, g gauge, v float64) {
+	c.FillRound(r, 6, eisPanel)
+	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+4, "FF", white, body)
+	top, bot := float64(r.Min.Y+34), float64(r.Max.Y-74)
+	y := func(x float64) float64 { return bot - (x-g.min)/(g.max-g.min)*(bot-top) }
+	sx := r.Min.X + 30
+	c.ThickLine(sx, int(top), sx, int(bot), 2, white)
+	for t := g.min; t <= g.max+0.001; t += g.ticks {
+		yy := int(y(t))
+		c.ThickLine(sx, yy, sx+8, yy, 2, white)
+		c.Text(sx+12, yy-gfx.LineH(small)/2, strconv.Itoa(int(t)), white, small)
+	}
+	if !math.IsNaN(v) {
+		yy := y(math.Max(g.min, math.Min(g.max, v)))
+		tri(c, float64(sx)-2, yy, float64(sx)-18, yy-9, float64(sx)-18, yy+9, white)
+	}
+	c.TextC(r.Min.X+r.Dx()/2, r.Max.Y-66, "GPH", white, body)
+	c.TextC(r.Min.X+r.Dx()/2, r.Max.Y-40, valueText(v, 1), white, mid)
+}
+
+// egtBar draws the EGT bar: a scale of 50 °F divisions with a pointer and
+// the value.
+func egtBar(c *gfx.Canvas, r image.Rectangle, g gauge, v float64) {
+	c.Text(r.Min.X, r.Min.Y, "EGT 50 °F/DIV", white, body)
+	c.TextR(r.Max.X, r.Min.Y, valueText(v, 0), white, body)
+	y := r.Min.Y + 40
+	c.ThickLine(r.Min.X, y, r.Max.X, y, 2, white)
+	n := int((g.max - g.min) / g.ticks)
+	for i := 0; i <= n; i++ {
+		x := r.Min.X + i*r.Dx()/n
+		c.ThickLine(x, y-6, x, y+6, 2, white)
+	}
+	if !math.IsNaN(v) {
+		f := math.Max(0, math.Min(1, (v-g.min)/(g.max-g.min)))
+		x := float64(r.Min.X) + f*float64(r.Dx())
+		pointer(c, x, float64(y)-8)
+	}
+}
+
+// pointer draws the white pentagon pointer of the bar gauges, its tip at
+// (x, y).
+func pointer(c *gfx.Canvas, x, y float64) {
+	p := [][2]float64{{x, y}, {x + 8, y - 8}, {x + 8, y - 20}, {x - 8, y - 20}, {x - 8, y - 8}}
+	c.FillPoly(p, white)
+	outline(c, p, 1, black)
+}
+
+// hbar draws a horizontal bar gauge with coloured bands, a pointer and the
+// value coloured by its band.
+func hbar(c *gfx.Canvas, r image.Rectangle, name string, g gauge, v float64, dp int) {
+	c.HLine(r.Min.X, r.Max.X, r.Min.Y-3, darkGrey)
+	c.Text(r.Min.X, r.Min.Y, name, white, body)
+	y := r.Min.Y + 40
+	bx1 := r.Max.X - 64
+	xf := func(x float64) int {
+		return r.Min.X + int(math.Max(0, math.Min(1, (x-g.min)/(g.max-g.min)))*float64(bx1-r.Min.X))
+	}
+	c.ThickLine(r.Min.X, y, bx1, y, 2, white)
+	for _, b := range g.bands {
+		x0, x1 := xf(b.from), xf(b.to)
+		if b.col == red {
+			c.ThickLine(x0+1, y-8, x0+1, y+8, 4, red)
+			continue
+		}
+		c.Fill(image.Rect(x0, y-2, x1, y+3), b.col)
+	}
+	col := color.Color(white)
+	if !math.IsNaN(v) {
+		pointer(c, float64(xf(v)), float64(y)-4)
+		col = bandColour(g, v)
+	}
+	c.TextR(r.Max.X, y-gfx.LineH(mid)+4, valueText(v, dp), col, mid)
+}
+
+// fuelQty draws the fuel quantity bars, one per tank. The bus
+// has no fuel quantity yet (phase 2), so the bars are empty with dashes.
+func fuelQty(c *gfx.Canvas, r image.Rectangle, pr profile) {
+	c.HLine(r.Min.X, r.Max.X, r.Min.Y-3, darkGrey)
+	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y, "Fuel Quantity GAL", white, body)
+	n := len(pr.tanks)
+	w := r.Dx() / n
+	for i, t := range pr.tanks {
+		x := r.Min.X + i*w + w/2
+		c.TextC(x, r.Min.Y+20, "--", white, body)
+		bar := image.Rect(x-9, r.Min.Y+42, x+9, r.Max.Y-24)
+		c.Fill(bar, color.RGBA{0x18, 0x1c, 0x22, 0xff})
+		c.Rect(bar, grey)
+		c.TextC(x, r.Max.Y-20, t, white, small)
+	}
+}
+
+// elec draws the ammeters and voltmeter: dashes until phase 2.
+func elec(c *gfx.Canvas, r image.Rectangle) {
+	c.HLine(r.Min.X, r.Max.X, r.Min.Y-3, darkGrey)
+	c.Text(r.Min.X, r.Min.Y+2, "--A", white, mid)
+	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+6, "1 ALT 2", white, body)
+	c.TextR(r.Max.X, r.Min.Y+2, "--A", white, mid)
+	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+34, "BAT", white, body)
+	c.TextR(r.Max.X, r.Min.Y+30, "--.-V", white, mid)
+}
