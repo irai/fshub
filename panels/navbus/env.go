@@ -1,16 +1,22 @@
 package navbus
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"encoding/json"
 	"log/slog"
+	"math"
 	"os"
 	"sync"
 	"time"
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/gns/airspace"
+	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/terrain"
+	"github.com/irai/fshub/msfs"
 )
 
 // Env is the navigation data an instance loads once and shares with its
@@ -98,20 +104,29 @@ func LoadEnv(o EnvOptions, log *slog.Logger) (*Env, error) {
 	return e, nil
 }
 
-// cacheRefreshCheck is how often RefreshCache looks for the simulator.
-var cacheRefreshCheck = 30 * time.Second
+// simSyncCheck is how often SyncSim looks for the simulator, and
+// cacheRetry how long it waits before trying a failed cache refresh again.
+var (
+	simSyncCheck = 5 * time.Second
+	cacheRetry   = 30 * time.Second
+)
 
 // cacheRefreshPause is the wait between two refresh fetches, so the
 // pilot's own requests are not held up.
 var cacheRefreshPause = time.Second
 
-// RefreshCache keeps the waypoint cache up to date while ctx runs: each
-// time the simulator's procedure source appears on the bus (MSFS connected
-// to the gateway), every cached waypoint is fetched again, so an AIRAC
-// update in the simulator reaches the cache. Navigator panels call it from
-// Run; only one refresher runs per Env.
-func (e *Env) RefreshCache(ctx context.Context, port bus.Port) {
-	if e == nil || e.Cache == nil {
+// SyncSim keeps the instance's navigation data in step with the simulator
+// while ctx runs. Each time the simulator's procedure source appears on the
+// bus (MSFS connected to the gateway), it:
+//
+//   - adds the simulator's world airport list (FacAirportList, MSFS 2024)
+//     to the database as partial airports, so any of them can be spelled;
+//   - fetches every waypoint in the waypoint cache again, so an AIRAC update
+//     in the simulator reaches the cache.
+//
+// Navigator panels call it from Run; only one runs per Env.
+func (e *Env) SyncSim(ctx context.Context, port bus.Port) {
+	if e == nil {
 		return
 	}
 	e.refreshMu.Lock()
@@ -127,18 +142,24 @@ func (e *Env) RefreshCache(ctx context.Context, port bus.Port) {
 			e.refreshing = false
 			e.refreshMu.Unlock()
 		}()
-		var done bus.Addr // the sim panel last refreshed from
-		tk := time.NewTicker(cacheRefreshCheck)
+		var listDone, cacheDone bus.Addr // the sim panel each was last done with
+		var cacheTried time.Time
+		tk := time.NewTicker(simSyncCheck)
 		defer tk.Stop()
 		for {
-			switch addr := procsAddr(port); {
-			case addr == 0:
-				done = 0 // the simulator went away: refresh when it is back
-			case addr != done:
+			addr := procsAddr(port)
+			if addr == 0 {
+				listDone, cacheDone = 0, 0 // the simulator went away: again when it is back
+			}
+			if addr != 0 && addr != listDone && e.loadAirportList(ctx, port, addr) {
+				listDone = addr
+			}
+			if addr != 0 && addr != cacheDone && e.Cache != nil && time.Since(cacheTried) >= cacheRetry {
+				cacheTried = time.Now()
 				start, n := time.Now(), e.Cache.Len()
 				err := e.Cache.Refresh(ctx, e.DB, AirportFetcher(port, 10*time.Second), cacheRefreshPause)
 				if err == nil {
-					done = addr
+					cacheDone = addr
 					slog.Info("navbus: simulator waypoint cache refreshed", "waypoints", n, "kept", e.Cache.Len(),
 						"took", time.Since(start).Round(time.Second))
 				} else if ctx.Err() == nil {
@@ -152,4 +173,41 @@ func (e *Env) RefreshCache(ctx context.Context, port bus.Port) {
 			}
 		}
 	}()
+}
+
+// loadAirportList fetches the simulator's world airport list from the sim
+// panel and adds it to the database. It reports false while the list is not
+// there yet (the gateway is still reading it, or the simulator has none:
+// X-Plane, the demo aircraft).
+func (e *Env) loadAirportList(ctx context.Context, port bus.Port, sim bus.Addr) bool {
+	cctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	obj, err := port.Objects().Fetch(cctx, sim, FacAirportList, FacSchema)
+	if err != nil {
+		return false
+	}
+	list, err := DecodeAirportList(obj.Data)
+	if err != nil {
+		slog.Warn("navbus: simulator airport list", "error", err)
+		return true // a bad list is not fetched again from this sim panel
+	}
+	ws := make([]*navdb.Waypoint, len(list))
+	for i, a := range list {
+		ws[i] = &navdb.Waypoint{Ident: a.Ident, Region: a.Region, Pos: geo.LatLon{Lat: a.Lat, Lon: a.Lon},
+			ElevFt: a.ElevFt, MagVar: math.NaN()}
+	}
+	n := e.DB.AddPartial(ws)
+	slog.Info("navbus: simulator airport list", "airports", len(list), "added", n)
+	return true
+}
+
+// DecodeAirportList decodes the FacAirportList object.
+func DecodeAirportList(b []byte) ([]msfs.ListAirport, error) {
+	zr, err := gzip.NewReader(bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	var list []msfs.ListAirport
+	err = json.NewDecoder(zr).Decode(&list)
+	return list, err
 }

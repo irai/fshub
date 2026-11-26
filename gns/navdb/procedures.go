@@ -888,7 +888,8 @@ func matchDB(db *DB, f *fixRec) *Waypoint {
 func (db *DB) Match(ident string, k Kind, sub string, pos geo.LatLon, magVar float64) *Waypoint {
 	if db != nil && sub == "" {
 		for _, w := range db.Find(ident, pos) {
-			if w.Kind == k && geo.Distance(w.Pos, pos) < 1 {
+			// a partial airport is replaced by the whole one, not filled in
+			if w.Kind == k && !w.Partial && geo.Distance(w.Pos, pos) < 1 {
 				return w
 			}
 		}

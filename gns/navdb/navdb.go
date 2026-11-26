@@ -72,6 +72,15 @@ type Waypoint struct {
 
 	Runways []Runway
 	Freqs   []Frequency
+
+	// Partial: an airport from the simulator's world list, with only its
+	// ident, region and position (enough to spell it). FindOrFetch,
+	// Complete and CompleteKnown replace it with the whole airport.
+	Partial bool
+	// FromSim: the whole airport came from the simulator's navigation
+	// database (the open data lacks it), so the waypoint cache keeps it
+	// once the pilot enters it.
+	FromSim bool
 }
 
 // HasMagVar reports whether MagVar is known.
@@ -125,6 +134,10 @@ func (db *DB) add(w *Waypoint) {
 func (db *DB) Remove(w *Waypoint) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
+	db.remove(w)
+}
+
+func (db *DB) remove(w *Waypoint) {
 	drop := func(list []*Waypoint) []*Waypoint {
 		out := list[:0]
 		for _, x := range list {

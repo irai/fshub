@@ -18,9 +18,12 @@ import (
 const (
 	FacAirportPrefix = "fac/apt/"
 	FacNavaidPrefix  = "fac/nav/"
-	FacSchema        = 1 // JSON of the msfs facility structs
-	CapProcs         = "procs.sim"
-	NotFound         = "facility not found"
+	// FacAirportList is the simulator's world airport list (gzipped JSON
+	// of []msfs.ListAirport), for spelling idents.
+	FacAirportList = "fac/airports"
+	FacSchema      = 1 // JSON of the msfs facility structs
+	CapProcs       = "procs.sim"
+	NotFound       = "facility not found"
 )
 
 // ProcSource is a simnav.Source that asks the sim panel over the bus, so a

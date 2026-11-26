@@ -265,7 +265,7 @@ func recordOf(w *Waypoint) cachedWaypoint {
 
 func (r cachedWaypoint) waypoint() *Waypoint {
 	w := &Waypoint{Ident: strings.ToUpper(r.Ident), Kind: kindOf(r.Kind), Region: r.Region, Name: r.Name,
-		Pos: geo.LatLon{Lat: r.Lat, Lon: r.Lon}, ElevFt: r.ElevFt, MagVar: math.NaN(),
+		Pos: geo.LatLon{Lat: r.Lat, Lon: r.Lon}, ElevFt: r.ElevFt, MagVar: math.NaN(), FromSim: true,
 		Runways: append([]Runway(nil), r.Runways...)}
 	if r.MagVar != nil {
 		w.MagVar = *r.MagVar

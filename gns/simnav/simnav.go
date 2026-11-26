@@ -92,7 +92,7 @@ func MagVarEast(v float64) float64 {
 // magnetic variation and runways. Runway width and surface are not
 // requested, so runways show as soft.
 func AirportWaypoint(fa *msfs.FacilityAirport) *navdb.Waypoint {
-	w := &navdb.Waypoint{Ident: fa.Ident, Kind: navdb.Airport, Region: fa.Region, Name: fa.Name,
+	w := &navdb.Waypoint{Ident: fa.Ident, Kind: navdb.Airport, Region: fa.Region, Name: fa.Name, FromSim: true,
 		Pos: geo.LatLon{Lat: fa.Lat, Lon: fa.Lon}, ElevFt: fa.ElevFt, MagVar: MagVarEast(fa.MagVar)}
 	for _, r := range fa.Runways {
 		name := r.Primary
@@ -119,7 +119,7 @@ func ConvertWith(fa *msfs.FacilityAirport, db *navdb.DB, freqs map[string]int) *
 		// an airport the open data lacks (navdb.FindOrFetch adds it): its
 		// details come from the simulator
 		w := AirportWaypoint(fa)
-		apt.Name, apt.ElevFt = w.Name, w.ElevFt
+		apt.Name, apt.ElevFt, apt.FromSim = w.Name, w.ElevFt, true
 		if apt.Region == "" {
 			apt.Region = w.Region
 		}

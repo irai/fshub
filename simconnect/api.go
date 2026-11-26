@@ -3,6 +3,7 @@ package simconnect
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"math"
@@ -41,12 +42,25 @@ type Handler struct {
 	defineID  uint32 // sequencial object id
 	eventID   uint32 // sequential event id
 	requestID uint32 // sequential request id
+	proto     uint32 // protocol number in each packet header; 0: the package default
 }
 
 // Open: send a request to the Flight Simulator server to open up communications with a new client.
 // https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/General/SimConnect_Open.htm
 func Open(name string, addr string) (*Handler, error) {
-	h := &Handler{}
+	return OpenWith(name, addr, KittyHawk)
+}
+
+// OpenWith is Open with a given protocol (KittyHawk for MSFS 2020 and
+// 2024, SunRise for calls only MSFS 2024 has, such as
+// RequestAllFacilities). The protocol also sets how the server lays out
+// some answers (SunRise airport idents are 9 characters, not 6).
+func OpenWith(name, addr, protoName string) (*Handler, error) {
+	proto, ok := protos[protoName]
+	if !ok || proto.Number == 0 {
+		return nil, fmt.Errorf("simconnect: unknown protocol %q", protoName)
+	}
+	h := &Handler{proto: proto.Number}
 	tcpAddr, err := net.ResolveTCPAddr("tcp", addr)
 	if err != nil {
 		return nil, err
@@ -56,7 +70,6 @@ func Open(name string, addr string) (*Handler, error) {
 		return nil, err
 	}
 
-	proto := protos[KittyHawk]
 	msg := Message(make([]byte, txHeaderLen+256+4+1+3+4+4+4+4))
 	msg.setTxHeader(0x01, h.getNextPacketID())                              // bytes 0-16 : standard header (see above)
 	putString256(msg[16:], name)                                            // 16 - char[256] : application name (standard 256 bytes long string, padded with zeros)
@@ -654,6 +667,21 @@ func (h *Handler) SubscribeToFacilities(facilityListType, requestID uint32) erro
 	// 	HANDLE hSimConnect,
 	// 	SIMCONNECT_FACILITY_LIST_TYPE type,
 	// 	SIMCONNECT_DATA_REQUEST_ID RequestID)
+// RequestAllFacilities asks for every facility of a type in the world
+// (FACILITY_LIST_TYPE_AIRPORT ...), whatever its distance. MSFS 2024 only:
+// open the handler with the SunRise protocol. The answer comes as several
+// RECV_AIRPORT_LIST (VOR, NDB, WAYPOINT) messages; see ToRecvAirportList.
+// The packet type (0x5e) and field order follow node-simconnect (MIT).
+// https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simconnect/api-reference/facilities/simconnect_requestallfacilities/
+func (h *Handler) RequestAllFacilities(listType, requestID uint32) error {
+	msg := Message(make([]byte, txHeaderLen+4+4))
+	msg.setTxHeader(0x5e, h.getNextPacketID())
+	binary.LittleEndian.PutUint32(msg[16:16+4], listType)
+	binary.LittleEndian.PutUint32(msg[20:20+4], requestID)
+	_, err := h.write(msg)
+	return err
+}
+
 	return ErrNotImplemented
 }
 
@@ -800,3 +828,6 @@ func (s *Handler) write(b []byte) (n int, err error) {
 	}
 	return s.socket.Write(msg)
 }
+	if s.proto != 0 {
+		binary.LittleEndian.PutUint32(msg[4:8], s.proto)
+	}

@@ -83,6 +83,18 @@ func (f *FakeSim) AirportFacility(ident string, _ time.Duration) (*msfs.Facility
 	return &cp, nil
 }
 
+// AllAirports is the world airport list (MSFS 2024): the Airports idents,
+// in no particular order.
+func (f *FakeSim) AllAirports(time.Duration) ([]msfs.ListAirport, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []msfs.ListAirport
+	for id, a := range f.Airports {
+		out = append(out, msfs.ListAirport{Ident: id, Region: a.Region, Lat: a.Lat, Lon: a.Lon, ElevFt: a.ElevFt})
+	}
+	return out, nil
+}
+
 // NavaidFacility implements simnav.Source: the fake has no navaids.
 func (f *FakeSim) NavaidFacility(ident, _ string, _ time.Duration) (*msfs.FacilityNavaid, error) {
 	return nil, fmt.Errorf("%w: %s", msfs.ErrFacilityNotFound, ident)

@@ -121,7 +121,7 @@ func (p *keypadPage) drawGNC(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		c.Text(gkMatch.Min.X+6, gkMatch.Min.Y+3, m.Ident, white, gfx.Ident)
 		c.Text(gkMatch.Min.X+6, gkMatch.Max.Y-gfx.LineH(gfx.Label)-3, truncate(m.Name, gfx.Label, gkMatch.Dx()-10), white, gfx.Label)
 		drawIcon(c, kindIcon(m.Kind), image.Rect(gkMatch.Max.X-22, gkMatch.Min.Y+6, gkMatch.Max.X-6, gkMatch.Min.Y+22), false)
-		u.hit(gkMatch, func() { u.back(); p.enter(m) })
+		u.hit(gkMatch, func() { u.back(); p.enter(u.DB.Complete(m, u.Procs)) })
 	}
 
 	key := func(kr image.Rectangle, s string, size int, disabled bool, fn func()) {
@@ -157,7 +157,7 @@ func (p *keypadPage) drawGNC(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	}
 
 	// Enter: the caption over a return arrow
-	noEnter := m == nil || !p.typed
+	noEnter := !p.typed || m == nil && !p.mayFetch(u)
 	if p.textEnter != nil {
 		noEnter = strings.TrimSpace(string(p.text)) == ""
 	}

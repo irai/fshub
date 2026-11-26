@@ -27,7 +27,7 @@ func fakeProcs(db *DB, apts map[string]*Waypoint) *ProcDB {
 		}
 		return func() *AirportProcs {
 			w := db.Match(ident, Airport, "", a.Pos, a.MagVar)
-			w.Name, w.Runways = a.Name, a.Runways
+			w.Name, w.Runways, w.FromSim = a.Name, a.Runways, true // as simnav marks it
 			return NewAirportProcs(w, a.MagVar, nil)
 		}, nil
 	}, time.Second, nil)

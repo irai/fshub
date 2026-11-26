@@ -2,6 +2,7 @@ package simconnect
 
 import (
 	"encoding/binary"
+	"fmt"
 	"math"
 )
 
@@ -154,6 +155,66 @@ func (m Message) ToRecvFacilityDataEnd() uint32 {
 	return binary.LittleEndian.Uint32(m[12:16])
 }
 
+// FACILITY_LIST_TYPE_AIRPORT is SIMCONNECT_FACILITY_LIST_TYPE_AIRPORT.
+const FACILITY_LIST_TYPE_AIRPORT = 0
+
+// FacilityListAirport is one SIMCONNECT_DATA_FACILITY_AIRPORT.
+type FacilityListAirport struct {
+	Ident     string
+	Region    string
+	Lat, Lon  float64
+	AltitudeM float64
+}
+
+// RecvAirportList is SIMCONNECT_RECV_AIRPORT_LIST: one packet of a list
+// split over OutOf packets (EntryNumber counts from 0).
+type RecvAirportList struct {
+	RequestID   uint32
+	EntryNumber uint32
+	OutOf       uint32
+	Airports    []FacilityListAirport
+}
+
+// ToRecvAirportList decodes a RECV_AIRPORT_LIST message. Entries are 36
+// bytes with MSFS 2024's protocol (9-character ident) and 33 before it (6);
+// each is the ident, a 3-character region and latitude, longitude, altitude
+// (metres) as doubles, packed. MSFS 2024 was seen sending room for one
+// entry more than the count, so the size is taken as 36 whenever the
+// packet holds that many bytes.
+func (m Message) ToRecvAirportList() (RecvAirportList, error) {
+	const hdr = 28
+	if len(m) < hdr {
+		return RecvAirportList{}, ErrInvalidMessage
+	}
+	l := RecvAirportList{
+		RequestID:   binary.LittleEndian.Uint32(m[12:16]),
+		EntryNumber: binary.LittleEndian.Uint32(m[20:24]),
+		OutOf:       binary.LittleEndian.Uint32(m[24:28]),
+	}
+	n := int(binary.LittleEndian.Uint32(m[16:20]))
+	if n == 0 {
+		return l, nil
+	}
+	size := 36
+	if len(m)-hdr < n*size {
+		size = 33
+	}
+	if len(m)-hdr < n*size {
+		return l, fmt.Errorf("simconnect: airport list of %d entries in %d bytes: %w", n, len(m)-hdr, ErrInvalidMessage)
+	}
+	identLen := size - 3 - 24
+	for i := 0; i < n; i++ {
+		e := m[hdr+i*size : hdr+(i+1)*size]
+		f := func(o int) float64 { return math.Float64frombits(binary.LittleEndian.Uint64(e[o : o+8])) }
+		l.Airports = append(l.Airports, FacilityListAirport{
+			Ident:  ToString(e[:identLen]),
+			Region: ToString(e[identLen : identLen+3]),
+			Lat:    f(identLen + 3), Lon: f(identLen + 11), AltitudeM: f(identLen + 19),
+		})
+	}
+	return l, nil
+}
+
 // FacilityDataType is SIMCONNECT_FACILITY_DATA_TYPE: the struct carried by a
 // RECV_FACILITY_DATA message.
 type FacilityDataType uint32
@@ -243,6 +304,7 @@ const (
 )
 
 type Protocol struct {
+	Number     uint32 // in each packet header (0x05 KittyHawk, 0x06 SunRise)
 	Major      uint32
 	Minor      uint32
 	BuildMajor uint32
@@ -277,6 +339,7 @@ var protos = map[string]Protocol{
 		UserName:   "XSF.SP2",
 	},
 	KittyHawk: {
+		Number:     0x05,
 		Major:      11,
 		Minor:      0,
 		BuildMajor: 62651,
@@ -284,12 +347,14 @@ var protos = map[string]Protocol{
 		Alias:      "HK",
 		UserName:   "FS2020",
 	},
+	// SunRise (MSFS 2024): the version node-simconnect (MIT) opens with
 	SunRise: {
+		Number:     0x06,
 		Major:      12,
-		Minor:      0,
-		BuildMajor: 0,
-		BuildMinor: 0,
-		Alias:      "SR",
+		Minor:      2,
+		BuildMajor: 282174,
+		BuildMinor: 999,
+		Alias:      "RS",
 		UserName:   "FS2024",
 	},
 }

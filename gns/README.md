@@ -267,9 +267,17 @@ Runway thresholds are the runway fixes in the airport's procedure legs
 (displaced thresholds included), else the pavement ends. The localizer or
 VOR of each non-GPS approach is looked up too, for its frequency (ILS CDI
 capture).
+With MSFS 2024, the gateway also reads the simulator's world airport list
+(`SimConnect_RequestAllFacilities`, about 85,000 airports, ident, region
+and position) each time the simulator connects, and puts it on the bus.
+Every navigator adds the airports its data lacks as partial airports, so
+Spell'N'Find and the GTN keypad complete any airport the simulator has.
+The list is kept in memory only. MSFS 2020 has no such call; X-Plane and
+the demo aircraft have no list.
+
 An airport ident the waypoint data lacks (YBTH on the demo data, or an
-airport missing from OurAirports) is fetched the same way when the pilot
-enters it (ENT on the GNS, Enter on the GTN keypad, a crossfilled plan),
+airport missing from OurAirports), or a partial airport, is fetched the
+same way when the pilot enters it (ENT on the GNS, Enter on the GTN keypad, a crossfilled plan),
 never while the ident is being spelled. Name, position, elevation and
 runways come from the simulator. The airport is then added to the
 in-memory database, so the map, nearest lists and other panels in the

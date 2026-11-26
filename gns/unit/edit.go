@@ -103,7 +103,8 @@ func (e *identEdit) turnChar(u *Unit, n int) {
 func (e *identEdit) complete(u *Unit, prefix string) {
 	e.match = nil
 	if prefix != "" && !strings.ContainsRune(prefix, gapChar) {
-		e.match = u.DB.SpellNFind(prefix, e.kinds...)
+		// a partial airport starts its fetch now, so its name can show
+		e.match = u.DB.CompleteKnown(u.DB.SpellNFind(prefix, e.kinds...), u.Procs)
 	}
 	if e.match != nil {
 		e.text = e.match.Ident
@@ -158,12 +159,14 @@ func (e *identEdit) move(n int) bool {
 // An airport the database lacks is fetched from the simulator's navigation
 // database (navdb.FindOrFetch); resolve runs on ENT, not on each character.
 func (e *identEdit) resolve(u *Unit) *navdb.Waypoint {
-	if e.match != nil && e.match.Ident == e.text {
-		return e.match
-	}
 	var procs *navdb.ProcDB
 	if len(e.kinds) == 0 || kindIn(navdb.Airport, e.kinds) {
 		procs = u.Procs
+	}
+	if e.match != nil && e.match.Ident == e.text {
+		// a partial airport from the simulator's list: its name and runways
+		e.match = u.DB.Complete(e.match, procs)
+		return e.match
 	}
 	for _, w := range u.DB.FindOrFetch(e.text, u.state.Pos, procs) {
 		if len(e.kinds) == 0 || kindIn(w.Kind, e.kinds) {

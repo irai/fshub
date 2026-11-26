@@ -86,7 +86,10 @@ func (p *keypadPage) keys(u *Unit) frameKeys {
 }
 
 // match is the waypoint the entry names: an exact ident (nearest of
-// duplicates), else the first in order starting with the entry.
+// duplicates), else the first in order starting with the entry. A partial
+// airport (from the simulator's world list) is fetched in the background
+// and shows its name once the answer is in, as the trainer shows the best
+// match's name beside the entry.
 func (p *keypadPage) match(u *Unit) *navdb.Waypoint {
 	if p.textEnter != nil {
 		return nil
@@ -96,9 +99,16 @@ func (p *keypadPage) match(u *Unit) *navdb.Waypoint {
 		return p.initial
 	}
 	if ws := u.DB.Find(s, u.state.Pos); len(ws) > 0 {
-		return ws[0]
+		return u.DB.CompleteKnown(ws[0], u.Procs)
 	}
-	return u.DB.SpellNFind(s)
+	return u.DB.CompleteKnown(u.DB.SpellNFind(s), u.Procs)
+}
+
+// mayFetch reports whether Enter can look the entry up in the simulator's
+// navigation database (an airport the database lacks, such as YBTH on the
+// demo data), so Enter stays available without a local match.
+func (p *keypadPage) mayFetch(u *Unit) bool {
+	return p.textEnter == nil && u.Procs != nil && navdb.FetchableIdent(string(p.text))
 }
 
 func (p *keypadPage) typeChar(ch byte) {
@@ -133,7 +143,7 @@ func (p *keypadPage) accept(u *Unit) {
 		}
 		return
 	}
-	w := p.match(u)
+	w := u.DB.Complete(p.match(u), u.Procs) // a partial airport: its name and runways
 	if w == nil {
 		// an airport the database lacks but the simulator knows (YBTH on
 		// the demo data): fetched only on Enter, never while typing
@@ -298,7 +308,7 @@ func (p *keypadPage) drawIdent(u *Unit, c *gfx.Canvas) {
 		c.Text(kpMatch.Min.X+8, kpMatch.Min.Y+6, m.Ident, white, gfx.Ident)
 		c.Text(kpMatch.Min.X+8, kpMatch.Min.Y+34, truncate(m.Name, gfx.Body, kpMatch.Dx()-14), white, gfx.Body)
 		drawIcon(c, kindIcon(m.Kind), image.Rect(kpMatch.Max.X-26, kpMatch.Min.Y+8, kpMatch.Max.X-8, kpMatch.Min.Y+26), false)
-		u.hit(kpMatch, func() { u.back(); p.enter(m) })
+		u.hit(kpMatch, func() { u.back(); p.enter(u.DB.Complete(m, u.Procs)) })
 	}
 }
 
@@ -338,7 +348,7 @@ func (p *keypadPage) drawKeys(u *Unit, c *gfx.Canvas, m *navdb.Waypoint) {
 		key(image.Rect(227+3*kpPitch, ys[1], 227+3*kpPitch+kpKeyW, ys[1]+kpKeyH), "0", gfx.Value, false, func() { p.typeChar('0') })
 	}
 	key(image.Rect(68, ys[2], 136, ys[2]+kpKeyH), "Space", gfx.Body, false, func() { p.typeChar(' ') })
-	noEnter := m == nil || !p.typed
+	noEnter := !p.typed || m == nil && !p.mayFetch(u)
 	if p.textEnter != nil {
 		noEnter = strings.TrimSpace(string(p.text)) == ""
 	}

@@ -584,6 +584,13 @@ func (u *Unit) drawWaypointPopup(c *gfx.Canvas, r image.Rectangle, title string,
 			w = found[0]
 		}
 	}
+	// a partial airport shows its name once the simulator has answered
+	if full := u.DB.CompleteKnown(w, u.Procs); full != w {
+		if ed.match == w {
+			ed.match = full
+		}
+		w = full
+	}
 	if w != nil {
 		c.Text(x+50, y, w.Kind.String(), gfx.Cyan, 1)
 		c.TextR(box.Max.X-6, y, w.Region, gfx.Green, 1)
