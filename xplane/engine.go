@@ -17,6 +17,10 @@ var (
 	varGenAmps     = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit2/electrical/generator_amps[0]"}
 	varBatteryAmps = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit2/electrical/battery_amps[0]"}
 	varGLoad       = dataRef{id: newDataRefID(), freq: 5, name: "sim/flightmodel2/misc/gforce_normal"}
+	// angle of attack; X-Plane gives the stall warning angle, not the stall
+	// or zero-lift angle (Airframe)
+	varAOA          = dataRef{id: newDataRefID(), freq: 5, name: "sim/flightmodel2/misc/AoA_angle_degrees"}
+	varStallWarnAOA = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/overflow/acf_stall_warn_alpha"}
 
 	// selected airspeed and the flight director, for the autopilot record
 	varAPAirspeedDial = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/autopilot/airspeed_dial_kts_mach"}
@@ -31,12 +35,15 @@ type apExtra struct {
 	airspeedDial, fdMode, fdPitch, fdRoll float32
 }
 
+// xpZeroLiftAOA is the zero-lift angle assumed for X-Plane aircraft.
+const xpZeroLiftAOA = -2.0
+
 // avgasKgPerGal converts X-Plane's fuel masses to US gallons.
 const avgasKgPerGal = 2.72
 
 func init() {
 	aircraftDataRefs = append(aircraftDataRefs, varEngMAP, varEngOilPSI, varEngOilC, varEngEGTC, varEngCHTC, varEngFuelPSI,
-		varFuelTank0, varFuelTank1, varBusVolts, varGenAmps, varBatteryAmps, varGLoad,
+		varFuelTank0, varFuelTank1, varBusVolts, varGenAmps, varBatteryAmps, varGLoad, varAOA, varStallWarnAOA,
 		varAPAirspeedDial, varFDMode, varFDPitch, varFDRoll)
 }
 
@@ -92,6 +99,16 @@ func (h *XPlane12) engineValue(id int32, value float32) bool {
 		a.BatAmps = float64(value)
 	case varGLoad.id:
 		a.GLoad = float64(value)
+	case varAOA.id:
+		a.AOADeg = float64(value)
+	case varStallWarnAOA.id:
+		// the stall warning comes a little before the stall: taking it as
+		// the stall angle puts the low-speed band slightly high, the safe
+		// side; a light single's wing has no lift at about -2 degrees
+		// (both unverified in X-Plane)
+		if value > 0 {
+			a.StallAOADeg, a.ZeroLiftAOADeg = float64(value), xpZeroLiftAOA
+		}
 	default:
 		return false
 	}

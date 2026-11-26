@@ -12,8 +12,8 @@ import (
 // 7), TERRAIN in black on yellow for a terrain caution and in white on red
 // for a warning (PG 8-22).
 var (
-	annTraffic = image.Rect(114, 296, 202, 322)
-	annTerrain = image.Rect(114, 326, 202, 352)
+	annTraffic = image.Rect(124, 296, 212, 322)
+	annTerrain = image.Rect(124, 326, 212, 352)
 )
 
 func drawAnnunciations(c *gfx.Canvas, st state) {

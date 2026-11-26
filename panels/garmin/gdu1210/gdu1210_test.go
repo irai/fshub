@@ -353,8 +353,9 @@ func TestPhase5Screens(t *testing.T) {
 	st.selIAS = 140
 	st.altAlert = alert1000
 	st.tas, st.terrainLevel = 1, terrainWarning
+	st.stallKt = 115 // in the low-speed band: red readout, approach cue at 150
 	savePNG(t, "gdu1210-fd-bearings-mins.png", draw(st))
-	st.tas, st.terrainLevel = 0, terrainNone
+	st.tas, st.terrainLevel, st.stallKt = 0, terrainNone, 0
 	st.menu = true
 	savePNG(t, "gdu1210-menu.png", draw(st))
 	st = cruise()

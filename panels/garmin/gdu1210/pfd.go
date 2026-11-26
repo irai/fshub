@@ -193,10 +193,16 @@ func drawSpeedTape(c *gfx.Canvas, st state) {
 	strip := func(from, to float64, x0, x1 int, col color.Color) {
 		t.Fill(image.Rect(x0, y(to), x1, y(from)), col)
 	}
-	strip(20, pr.vso, 90, 98, red) // low speed awareness
+	// low-speed awareness: up to the stall speed from the angle of attack
+	// when the sender has one, else up to VSO (PG 3-29)
+	low := pr.vso
+	if st.stallKt > 0 {
+		low = st.stallKt
+	}
 	strip(pr.vso, pr.vfe, 94, 98, white)
 	strip(pr.vs1, pr.vno, 90, 94, green)
 	strip(pr.vno, pr.vne, 90, 98, yellow)
+	strip(20, low, 90, 98, red) // over the arcs: it moves with the angle of attack
 	for k := pr.vne; k < pr.vne+400; k += 10 {
 		strip(k, k+5, 90, 98, red)
 		strip(k+5, k+10, 90, 98, white)
@@ -219,14 +225,14 @@ func drawSpeedTape(c *gfx.Canvas, st state) {
 	// readout: black pointer box with a rolling units digit; the box turns
 	// red above VNE (PG 3-31)
 	bg := black
-	if ias > pr.vne {
+	if ias > pr.vne || (st.stallKt > 0 && ias < st.stallKt) { // and in the low-speed band (PG 3-31)
 		bg = color.RGBA{0xc0, 0x10, 0x10, 0xff}
 	}
 	box := [][2]float64{{4, cy - 24}, {74, cy - 24}, {74, cy - 34}, {94, cy - 34}, {94, cy - 8}, {101, cy}, {94, cy + 8}, {94, cy + 34}, {74, cy + 34}, {74, cy + 24}, {4, cy + 24}}
 	c.FillPoly(box, bg)
 	outline(c, box, 2, white)
 	col := white
-	if ias+st.iasTrend > pr.vne || (ias > 20 && ias+st.iasTrend < pr.vso) {
+	if ias+st.iasTrend > pr.vne || (ias > 20 && ias+st.iasTrend < low) {
 		col = yellow
 	}
 	if ias < 20 {
@@ -247,6 +253,13 @@ func drawSpeedTape(c *gfx.Canvas, st state) {
 		c.FillPoly([][2]float64{{x, by - 13}, {x - 9, by - 13}, {x - 9, by - 5}, {x - 3, by}, {x - 9, by + 5}, {x - 9, by + 13}, {x, by + 13}}, cyan)
 	}
 	drawVSpeedBugs(c, st, y)
+	// approach speed cue: a hollow green circle at about 1.3 times the stall
+	// speed, from the angle of attack (PG 3-27)
+	if st.stallKt > 0 {
+		if cy := y(1.3 * st.stallKt); cy > spdTape.Min.Y+8 && cy < spdTape.Max.Y-8 {
+			t.Ring(84, cy, 6, 2, green)
+		}
+	}
 	// selected airspeed box (PG 3-27)
 	c.Fill(selSpdBox, fieldBg)
 	c.Rect(selSpdBox, fieldRim)

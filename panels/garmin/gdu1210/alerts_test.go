@@ -1,6 +1,7 @@
 package gdu1210
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -77,6 +78,26 @@ func TestTerrainAlert(t *testing.T) {
 		if got := terrainAlert(st); got != tc.want {
 			t.Errorf("%s: %d, want %d", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestStallSpeed(t *testing.T) {
+	afr := labels.AirframeRec{StallAOADeg: 15, ZeroLiftAOADeg: -2}
+	for _, tc := range []struct {
+		ias, aoa, want float64
+	}{
+		{110, -2 + 17*0.25, 55}, // a quarter of the stall angle: stall at half the speed
+		{55, 15, 55},            // at the stall
+		{110, -1.8, 0},          // too little lift to tell
+		{30, 10, 0},             // on the ground
+	} {
+		afr.AOADeg = float32(tc.aoa)
+		if got := stallSpeed(tc.ias, afr); math.Abs(got-tc.want) > 0.5 {
+			t.Errorf("ias %v aoa %v: %v, want %v", tc.ias, tc.aoa, got, tc.want)
+		}
+	}
+	if got := stallSpeed(110, labels.AirframeRec{AOADeg: 4}); got != 0 {
+		t.Errorf("no stall angle: %v", got)
 	}
 }
 

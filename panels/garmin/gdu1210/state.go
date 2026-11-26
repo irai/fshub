@@ -58,7 +58,8 @@ type state struct {
 	db        *navdb.DB                              // airports and navaids, or nil
 	terrain   func(geo.LatLon) (ft float64, ok bool) // terrain height, or nil
 
-	tas          int // traffic advisories (alerts.go)
+	stallKt      float64 // stall speed now, from the angle of attack; 0 when unknown
+	tas          int     // traffic advisories (alerts.go)
 	terrainLevel int // terrainNone, terrainCaution, terrainWarning
 }
 
@@ -208,6 +209,9 @@ func (p *Panel) snapshot() state {
 	}
 	if st.simOK {
 		st.profile = profileFor(st.sim.Aircraft)
+	}
+	if st.afrOK && st.airOK {
+		st.stallKt = stallSpeed(float64(st.air.IAS), st.afr)
 	}
 	if st.airOK {
 		st.tasKt = trueAirspeed(float64(st.air.IAS), float64(st.air.AltIndFt), float64(st.air.BaroMB), float64(st.air.OATC))
@@ -394,4 +398,18 @@ func normSigned(d float64) float64 {
 		d -= 360
 	}
 	return d
+}
+
+// stallSpeed is the speed at which the wing would stall at the present
+// load factor, from the angle of attack (PG 3-29: the low-speed awareness
+// band "incorporates angle of attack information"). Lift goes with the
+// angle above zero lift times the speed squared, so the stall comes at
+// ias * sqrt((aoa - zero) / (stall - zero)). It is 0 when the sender has no
+// angle of attack, on the ground and at very low angles.
+func stallSpeed(ias float64, a labels.AirframeRec) float64 {
+	aoa, stall, zero := float64(a.AOADeg), float64(a.StallAOADeg), float64(a.ZeroLiftAOADeg)
+	if stall-zero < 2 || aoa-zero < 0.5 || ias < 40 {
+		return 0
+	}
+	return ias * math.Sqrt((aoa-zero)/(stall-zero))
 }

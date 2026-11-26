@@ -113,7 +113,7 @@ func ToEngines(es []fs.Engine) [][]byte {
 func ToAirframe(a fs.Airframe) labels.AirframeRec {
 	return labels.AirframeRec{LeftMainGal: f(a.LeftMainGal), RightMainGal: f(a.RightMainGal), LeftAuxGal: f(a.LeftAuxGal),
 		RightAuxGal: f(a.RightAuxGal), CenterGal: f(a.CenterGal), BusVolts: f(a.BusVolts), AltAmps: f(a.AltAmps),
-		BatAmps: f(a.BatAmps), GLoad: f(a.GLoad)}
+		BatAmps: f(a.BatAmps), GLoad: f(a.GLoad), AOADeg: f(a.AOADeg), StallAOADeg: f(a.StallAOADeg), ZeroLiftAOADeg: f(a.ZeroLiftAOADeg)}
 }
 
 // Engines rebuilds []fs.Engine from ENGINES items.

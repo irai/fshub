@@ -232,6 +232,10 @@ var engineVars = []*simVar{
 	// and battery load variables at 0; these two still read (varsToAirframe).
 	{Name: "ELECTRICAL BATTERY VOLTAGE", Unit: "volts", DataType: simconnect.FLOAT64, epsilon: 0.1},
 	{Name: "ELECTRICAL TOTAL LOAD AMPS", Unit: "amperes", DataType: simconnect.FLOAT64, epsilon: 0.5},
+	// angle of attack for the low-speed awareness band (offsets 216-232)
+	{Name: "INCIDENCE ALPHA", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.1},
+	{Name: "STALL ALPHA", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.1},
+	{Name: "ZERO LIFT ALPHA", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.1},
 }
 
 // rankineToF and celsiusToF convert temperatures for engine displays.
@@ -249,6 +253,9 @@ func varsToAirframe(b []byte) (fs.Airframe, bool) {
 		BusVolts: v(168), AltAmps: v(176), BatAmps: -v(184), GLoad: v(192)}
 	if len(b) >= 216 {
 		a = modularElectrics(a, v(200), v(208))
+	}
+	if len(b) >= 240 {
+		a.AOADeg, a.StallAOADeg, a.ZeroLiftAOADeg = v(216), v(224), v(232)
 	}
 	return a, true
 }
