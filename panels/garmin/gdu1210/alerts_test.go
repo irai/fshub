@@ -1,0 +1,118 @@
+package gdu1210
+
+import (
+	"testing"
+	"time"
+
+	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/gns/geo"
+)
+
+func TestClassifyTraffic(t *testing.T) {
+	o := own{pos: geo.LatLon{Lat: -34, Lon: 151}, altFt: 3000, gsKt: 120, trkTrue: 0, airborne: true}
+	ahead := func(nm float64) (float64, float64) { p := geo.Destination(o.pos, 0, nm); return p.Lat, p.Lon }
+	tests := []struct {
+		name string
+		t    func() labels.TrafficRec
+		want threat
+	}{
+		{"head-on 2 NM, same level: 30 s at 240 kt closure", func() labels.TrafficRec {
+			lat, lon := ahead(1.9)
+			return labels.TrafficRec{Lat: lat, Lon: lon, AltFt: 3000, GSKt: 120, TrackTrue: 180}
+		}, threatTA},
+		{"head-on 2 NM, 1500 ft above", func() labels.TrafficRec {
+			lat, lon := ahead(1.9)
+			return labels.TrafficRec{Lat: lat, Lon: lon, AltFt: 4500, GSKt: 120, TrackTrue: 180}
+		}, threatOther},
+		{"same track and speed 1 NM ahead, 500 ft below: no closure", func() labels.TrafficRec {
+			lat, lon := ahead(1)
+			return labels.TrafficRec{Lat: lat, Lon: lon, AltFt: 2500, GSKt: 120, TrackTrue: 0}
+		}, threatProximate},
+		{"inside the protected range", func() labels.TrafficRec {
+			lat, lon := ahead(0.4)
+			return labels.TrafficRec{Lat: lat, Lon: lon, AltFt: 3300, GSKt: 120, TrackTrue: 0}
+		}, threatTA},
+		{"on the ground", func() labels.TrafficRec {
+			lat, lon := ahead(0.4)
+			return labels.TrafficRec{Lat: lat, Lon: lon, AltFt: 3000, OnGround: true}
+		}, threatOther},
+		{"diverging 5 NM", func() labels.TrafficRec {
+			lat, lon := ahead(5)
+			return labels.TrafficRec{Lat: lat, Lon: lon, AltFt: 3000, GSKt: 200, TrackTrue: 0}
+		}, threatProximate},
+	}
+	for _, tt := range tests {
+		if got := classify(o, tt.t()); got != tt.want {
+			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+// TestTerrainAlert flies level at 3000 ft towards a ridge.
+func TestTerrainAlert(t *testing.T) {
+	st := cruise()
+	st.db = nil
+	here := geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}
+	st.air.AltIndFt, st.air.VSFPM, st.air.IAS = 3000, 0, 140
+	st.gps.GSKt, st.gps.TrackTrue = 140, 0
+	ridge := func(atNM, ft float64) func(geo.LatLon) (float64, bool) {
+		return func(p geo.LatLon) (float64, bool) {
+			if geo.Distance(here, p) >= atNM {
+				return ft, true
+			}
+			return 500, true
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		terrain func(geo.LatLon) (float64, bool)
+		want    int
+	}{
+		{"flat", ridge(100, 500), terrainNone},
+		{"ridge 2 NM ahead above us: within 30 s", ridge(0.9, 3100), terrainWarning},
+		{"ridge 2 NM ahead, 200 ft below", ridge(2, 2800), terrainCaution},
+		{"ridge beyond a minute", ridge(3, 3500), terrainNone},
+	} {
+		st.terrain = tc.terrain
+		if got := terrainAlert(st); got != tc.want {
+			t.Errorf("%s: %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestAuralSequence(t *testing.T) {
+	var a auralState
+	st := cruise()
+	st.minsOn, st.minsFt = true, 1000
+	step := func(alt float64, vs float32, alert, tas, terrain int) {
+		st.now = st.now.Add(time.Second)
+		st.air.AltIndFt, st.air.VSFPM, st.altAlert = float32(alt), vs, alert
+		a.observe(st, tas, terrain)
+	}
+	step(1200, -500, alertNone, 0, terrainNone)
+	step(1100, -500, alert1000, 0, terrainNone) // tone
+	step(1050, -500, alert1000, 0, terrainNone) // no repeat
+	step(990, -500, alertNone, 1, terrainNone)  // minimums, traffic
+	step(980, -500, alertNone, 1, terrainCaution)
+	step(970, -500, alertNone, 1, terrainWarning)
+	var got []string
+	for _, m := range a.since(0) {
+		if m.Tone {
+			got = append(got, "tone")
+		} else {
+			got = append(got, m.Text)
+		}
+	}
+	want := []string{"tone", "Minimums, minimums", "Traffic", "Caution, Terrain, Terrain", "Warning, Terrain, Terrain"}
+	if len(got) != len(want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	}
+	if n := len(a.since(a.seq)); n != 0 {
+		t.Errorf("%d messages after the last", n)
+	}
+}

@@ -56,6 +56,7 @@ func drawPFD(c *gfx.Canvas, st state) {
 	}
 	drawAFCS(c, st)
 	drawGlideslope(c, st)
+	drawAnnunciations(c, st)
 	if st.hsiMap {
 		drawLDI(c, st)
 	}

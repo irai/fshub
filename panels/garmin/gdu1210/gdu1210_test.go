@@ -352,7 +352,9 @@ func TestPhase5Screens(t *testing.T) {
 	st.minsOn, st.minsFt = true, 5200
 	st.selIAS = 140
 	st.altAlert = alert1000
+	st.tas, st.terrainLevel = 1, terrainWarning
 	savePNG(t, "gdu1210-fd-bearings-mins.png", draw(st))
+	st.tas, st.terrainLevel = 0, terrainNone
 	st.menu = true
 	savePNG(t, "gdu1210-menu.png", draw(st))
 	st = cruise()

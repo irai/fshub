@@ -74,6 +74,7 @@ type Panel struct {
 	pend     map[string]pending
 	prevBaro float64  // the pilot's setting before STD BARO, hPa
 	alert    altAlert // selected altitude alerting (phase5.go)
+	aural    auralState
 	webState
 }
 

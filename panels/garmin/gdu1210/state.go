@@ -57,6 +57,9 @@ type state struct {
 	trafficOK bool
 	db        *navdb.DB                              // airports and navaids, or nil
 	terrain   func(geo.LatLon) (ft float64, ok bool) // terrain height, or nil
+
+	tas          int // traffic advisories (alerts.go)
+	terrainLevel int // terrainNone, terrainCaution, terrainWarning
 }
 
 // navView is what the HSI shows for the selected CDI source.
@@ -245,6 +248,11 @@ func (p *Panel) snapshot() state {
 	}
 	st.bearing[0] = p.bearingView(st.bearing1, st.nav)
 	st.bearing[1] = p.bearingView(st.bearing2, st.nav)
+
+	st.tas, st.terrainLevel = taCount(st), terrainAlert(st)
+	p.mu.Lock()
+	p.aural.observe(st, st.tas, st.terrainLevel)
+	p.mu.Unlock()
 	return st
 }
 

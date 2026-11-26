@@ -203,20 +203,17 @@ func hexagon(x, y, r float64) [][2]float64 {
 	return p
 }
 
-// Traffic thresholds for the symbols (PG section 7, simplified: the
-// unit's own TA logic comes from its traffic system, which the simulators
-// don't have).
-const (
-	taNM, taFt       = 2.0, 600.0  // traffic advisory: yellow circle
-	proxNM, proxFt   = 6.0, 1200.0 // proximate: filled white diamond
-	trafficVSArrowFt = 500.0       // a climb or descent arrow beyond this rate
-)
-
 // traffic draws the TRAFFIC targets with their relative altitude in
-// hundreds of feet and a climb/descent arrow.
+// hundreds of feet and a climb/descent arrow: a yellow disc for a traffic
+// advisory, a filled diamond for proximate traffic, else an open diamond
+// (PG section 7; the advisory rule is in alerts.go).
 func (v mapView) traffic(st state, ownAlt float64) {
 	if !st.trafficOK {
 		return
+	}
+	o, ok := ownshipOf(st)
+	if !ok {
+		o = own{pos: v.here, altFt: ownAlt}
 	}
 	for _, t := range st.traffic {
 		if t.OnGround {
@@ -226,14 +223,13 @@ func (v mapView) traffic(st state, ownAlt float64) {
 		if !v.inside(x, y, 8) {
 			continue
 		}
-		dist := geo.Distance(v.here, geo.LatLon{Lat: t.Lat, Lon: t.Lon})
 		rel := float64(t.AltFt) - ownAlt
 		col := color.Color(white)
-		switch {
-		case dist <= taNM && math.Abs(rel) <= taFt:
+		switch classify(o, t) {
+		case threatTA:
 			col = yellow
 			v.c.Disc(int(x), int(y), 7, yellow)
-		case dist <= proxNM && math.Abs(rel) <= proxFt:
+		case threatProximate:
 			v.c.FillPoly([][2]float64{{x, y - 8}, {x + 7, y}, {x, y + 8}, {x - 7, y}}, white)
 		default:
 			outline(v.c, [][2]float64{{x, y - 8}, {x + 7, y}, {x, y + 8}, {x - 7, y}}, 2, white)
