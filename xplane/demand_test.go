@@ -1,10 +1,28 @@
 package xplane
 
 import (
+	"math"
 	"testing"
 
 	"github.com/irai/fshub/fs"
 )
+
+// The variation is east positive, from X-Plane's headings (live values at
+// Sydney: true 124.03, magnetic 111.24, 12.8°E).
+func TestMagVar(t *testing.T) {
+	for _, tt := range []struct{ tru, mag, want float64 }{
+		{124.03, 111.24, 12.79},
+		{5, 355, 10},   // across north
+		{350, 10, -20}, // west
+	} {
+		if got := xplaneMagVar(tt.tru, tt.mag); math.Abs(got-tt.want) > 0.01 {
+			t.Errorf("xplaneMagVar(%v, %v) = %v, want %v", tt.tru, tt.mag, got, tt.want)
+		}
+	}
+	if got := xplaneTrueToMag(318.36, xplaneMagVar(124.03, 111.24)); math.Abs(got-305.57) > 0.01 {
+		t.Errorf("true track 318.36 is magnetic %v, want 305.57", got)
+	}
+}
 
 func TestDemandGroups(t *testing.T) {
 	tests := map[string]string{

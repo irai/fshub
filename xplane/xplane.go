@@ -136,12 +136,15 @@ func NewXplane12Handler() (h *XPlane12, err error) {
 
 func NewXplane12Client() (h *XPlane12, err error) {
 	h = &XPlane12{}
-	if h.hostAddr.IP, err = lookupHostIPAddress(); err != nil {
-		return nil, err
-	}
-	h.hostAddr.Port = localUDPPort
+	// X-Plane runs on this host (fshub connects only to a local simulator),
+	// so X-Plane sends its data to the loopback address, and fshub listens
+	// on every interface. The host name's first address is not a safe
+	// choice: on a PC with a VPN or a virtual switch it can be a link-local
+	// address X-Plane's replies never reach (found 2026-11-26: Tailscale's
+	// 169.254.x.x).
+	h.hostAddr = net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: localUDPPort}
 
-	h.conn, err = net.ListenUDP("udp", &h.hostAddr)
+	h.conn, err = net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4zero, Port: localUDPPort})
 	if err != nil {
 		return nil, err
 	}
@@ -398,7 +401,11 @@ func (h *XPlane12) processDATA(b []byte) {
 			h.coreInstruments.RollDegrees = float64(packet.Float32_2())
 			h.coreInstruments.HeadingIndicatorTrue = float64(packet.Float32_3()) // heading true
 			h.coreInstruments.HeadingIndicator = float64(packet.Float32_5())     // heading magnetic
-			h.coreInstruments.MagneticVariation = float64(packet.Float32_6())    // magnetic variation
+			// magnetic variation, east positive as fshub uses it: from X-Plane's
+			// own true and magnetic headings. The packet's variation field is
+			// west positive (it read -12.8 at Sydney, 12.8°E), and taken as it
+			// was it put every magnetic course 25° out (live run, 2026-11-26).
+			h.coreInstruments.MagneticVariation = xplaneMagVar(h.coreInstruments.HeadingIndicatorTrue, h.coreInstruments.HeadingIndicator)
 			// h.coreInstruments.MagneticCompass = float64(packet.Float32_6()) // magnetic compass
 		case 20:
 			h.coreInstruments.Latitude = float64(packet.Float32_1())
@@ -745,6 +752,12 @@ func xplaneDotsToNeedle(dots float32) int32 {
 		dots = -fullScaleDots
 	}
 	return int32(dots / fullScaleDots * 127)
+}
+
+// xplaneMagVar is the magnetic variation, east positive, from a true and a
+// magnetic heading.
+func xplaneMagVar(headingTrue, headingMag float64) float64 {
+	return math.Mod(headingTrue-headingMag+540, 360) - 180
 }
 
 func xplaneTrueToMag(track, magVar float64) float64 {
