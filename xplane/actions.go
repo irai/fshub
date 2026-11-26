@@ -42,8 +42,8 @@ func init() {
 	xplaneActions[fs.AutopilotFlightDir.ID] = xplaneAction{id: fs.AutopilotFlightDir, set: incCMND("sim/autopilot/fdir_on", "sim/autopilot/fdir_off")}
 	xplaneActions[fs.AutopilotApproachHold.ID] = xplaneAction{id: fs.AutopilotApproachHold, set: incCMND("sim/autopilot/approach", "sim/autopilot/approach")}
 	xplaneActions[fs.AutopilotFLC.ID] = xplaneAction{id: fs.AutopilotFLC, set: incCMND("sim/autopilot/level_change", "sim/autopilot/level_change")}
-	xplaneActions[fs.AutopilotVerticalSpeed.ID] = xplaneAction{id: fs.AutopilotVerticalSpeed, inc: incCMND("sim/autopilot/vertical_speed_up", "sim/autopilot/vertical_speed_down")}
-	xplaneActions[fs.AutopilotAltitude.ID] = xplaneAction{id: fs.AutopilotAltitude, inc: incCMND("sim/autopilot/altitude_up", "sim/autopilot/altitude_down")}
+	xplaneActions[fs.AutopilotVerticalSpeed.ID] = xplaneAction{id: fs.AutopilotVerticalSpeed, inc: incCMND("sim/autopilot/vertical_speed_up", "sim/autopilot/vertical_speed_down"), set: setDREF("sim/cockpit2/autopilot/vvi_dial_fpm")}
+	xplaneActions[fs.AutopilotAltitude.ID] = xplaneAction{id: fs.AutopilotAltitude, inc: incCMND("sim/autopilot/altitude_up", "sim/autopilot/altitude_down"), set: setDREF("sim/cockpit2/autopilot/altitude_dial_ft")}
 	xplaneActions[fs.AutopilotAirspeed.ID] = xplaneAction{id: fs.AutopilotAirspeed, set: setDREF("sim/cockpit2/autopilot/airspeed_dial_kts_mach")}
 
 	// controls

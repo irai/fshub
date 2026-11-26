@@ -141,16 +141,16 @@ func (p *Panel) sync(f string) {
 		}
 	case "ALT":
 		if st.airOK && st.apOK {
-			want := math.Round(float64(st.air.AltIndFt)/100) * 100
-			if n := math.Round((want - float64(st.ap.AltitudeTarget)) / 100); n != 0 {
-				p.simInc("AP_ALTITUDE", 0, n)
+			// a direct set (AP_ALT_VAR_SET_ENGLISH, altitude_dial_ft):
+			// steps would be capped by the sim panel's write limit
+			if want := math.Round(float64(st.air.AltIndFt)/100) * 100; want != float64(st.ap.AltitudeTarget) {
+				p.simSet("AP_ALTITUDE", 0, want)
 			}
 		}
 	case "VS":
 		if st.airOK && st.apOK {
-			want := math.Round(float64(st.air.VSFPM)/100) * 100
-			if n := math.Round((want - float64(st.ap.VerticalHoldLock)) / 100); n != 0 {
-				p.simInc("AP_VERTICAL_SPEED", 0, n)
+			if want := math.Round(float64(st.air.VSFPM)/100) * 100; want != float64(st.ap.VerticalHoldLock) {
+				p.simSet("AP_VERTICAL_SPEED", 0, want)
 			}
 		}
 	case "IAS":

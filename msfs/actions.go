@@ -2,6 +2,7 @@ package msfs
 
 import (
 	"log/slog"
+	"math"
 
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/simconnect"
@@ -47,8 +48,8 @@ func init() {
 	fs2020Actions[fs.AutopilotFlightDir.ID] = fs2020Action{id: fs.AutopilotFlightDir, set: fs2020SetOnOff("TOGGLE_FLIGHT_DIRECTOR", "TOGGLE_FLIGHT_DIRECTOR")}
 	fs2020Actions[fs.AutopilotApproachHold.ID] = fs2020Action{id: fs.AutopilotApproachHold, set: fs2020SetOnOff("AP_APR_HOLD", "AP_APR_HOLD")}
 	fs2020Actions[fs.AutopilotFLC.ID] = fs2020Action{id: fs.AutopilotFLC, set: fs2020SetOnOff("FLIGHT_LEVEL_CHANGE", "FLIGHT_LEVEL_CHANGE")}
-	fs2020Actions[fs.AutopilotVerticalSpeed.ID] = fs2020Action{id: fs.AutopilotVerticalSpeed, inc: fs2020Inc("AP_VS_VAR_INC", "AP_VS_VAR_DEC")}
-	fs2020Actions[fs.AutopilotAltitude.ID] = fs2020Action{id: fs.AutopilotAltitude, inc: fs2020Inc("AP_ALT_VAR_INC", "AP_ALT_VAR_DEC")}
+	fs2020Actions[fs.AutopilotVerticalSpeed.ID] = fs2020Action{id: fs.AutopilotVerticalSpeed, inc: fs2020Inc("AP_VS_VAR_INC", "AP_VS_VAR_DEC"), set: fs2020SetSigned("AP_VS_VAR_SET_ENGLISH")}
+	fs2020Actions[fs.AutopilotAltitude.ID] = fs2020Action{id: fs.AutopilotAltitude, inc: fs2020Inc("AP_ALT_VAR_INC", "AP_ALT_VAR_DEC"), set: fs2020SetSigned("AP_ALT_VAR_SET_ENGLISH")}
 	fs2020Actions[fs.AutopilotAirspeed.ID] = fs2020Action{id: fs.AutopilotAirspeed, set: fs2020SetAirspeed}
 
 	// controls
@@ -130,6 +131,14 @@ func fs2020Inc(inc, dec string) func(h *FS2020, index uint32, value float32) err
 	}
 }
 
+// fs2020SetSigned sends a set event whose parameter is a signed whole
+// number (AP_VS_VAR_SET_ENGLISH takes negative rates as two's complement).
+func fs2020SetSigned(event string) func(h *FS2020, index uint32, value float32) error {
+	return func(h *FS2020, index uint32, value float32) error {
+		return h.transmitClientEvent(h.simEvents[event], uint32(int32(math.Round(float64(value)))))
+	}
+}
+
 func fs2020Percentage(s string) func(h *FS2020, index uint32, value float32) error {
 	return func(h *FS2020, index uint32, value float32) error {
 		return h.transmitClientEvent(h.simEvents[s], pToAxis(value))
@@ -155,9 +164,9 @@ func fs2020SetBaroMB(h *FS2020, index uint32, value float32) error {
 func fs2020SetNavObs(h *FS2020, index uint32, value float32) error {
 	switch index {
 	case 2:
-		return h.transmitClientEvent(h.simEvents["VOR2_OBS_SET"], uint32(value))
+		return h.transmitClientEvent(h.simEvents["VOR2_SET"], uint32(value))
 	case 1:
-		return h.transmitClientEvent(h.simEvents["VOR1_OBS_SET"], uint32(value))
+		return h.transmitClientEvent(h.simEvents["VOR1_SET"], uint32(value))
 	default:
 		return h.transmitClientEvent(h.simEvents["GPS_OBS_SET"], uint32(value))
 	}
@@ -165,10 +174,21 @@ func fs2020SetNavObs(h *FS2020, index uint32, value float32) error {
 
 func fs2020SetNavSource(h *FS2020, index uint32, value float32) error {
 	_ = index
-	if value > 0 {
-		return h.transmitClientEvent(h.simEvents["GPS_DRIVES_NAV1"], 1)
+	return h.setGPSDrivesNav1(value > 0)
+}
+
+// setGPSDrivesNav1 sets the GPS/NAV switch. MSFS has only a toggle event
+// (TOGGLE_GPS_DRIVES_NAV1; there is no GPS_DRIVES_NAV1 event), so it
+// toggles when the GPS DRIVES NAV1 variable differs from on.
+func (h *FS2020) setGPSDrivesNav1(on bool) error {
+	if h.gpsDrivesNav1.Load() == on {
+		return nil
 	}
-	return h.transmitClientEvent(h.simEvents["GPS_DRIVES_NAV1"], 0)
+	if err := h.transmitClientEvent(h.simEvents["TOGGLE_GPS_DRIVES_NAV1"], 0); err != nil {
+		return err
+	}
+	h.gpsDrivesNav1.Store(on) // until the next navigation update says otherwise
+	return nil
 }
 
 func fs2020SetFlaps(h *FS2020, index uint32, pos float32) error {

@@ -383,6 +383,8 @@ func (s *Sim) FSSet(v fs.Variable, index uint32, value float32) error {
 		s.obs = geo.Norm360(val)
 	case fs.NavSource:
 		s.navGPS = on
+	case fs.AutopilotAltitude:
+		s.altT = math.Max(0, math.Min(maxAltFt, val))
 	case fs.AutopilotMaster:
 		if !on {
 			s.hdgHold, s.navHold, s.altHold = false, false, false

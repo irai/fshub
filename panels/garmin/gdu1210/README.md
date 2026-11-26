@@ -111,15 +111,19 @@ demo aircraft, and recorded in `checks/`.
 - **Not built:** CHRT and SXM pages, charts, weather, aural alerts, the Fast/Slow and AOA indications,
   TCAS II RAs, VNAV target fields (no navigator publishes VERT_SOLUTION
   yet), the BARO preset and metric units, and the HPM/DG heading modes.
-- **MSFS flight director signs** are read as the PLANE PITCH/BANK
-  DEGREES convention (nose down and left bank positive) and negated; this
-  has not been checked against a live MSFS flight director yet.
 - **Baro** steps 1 hPa per detent: the simulators report the setting in
   whole hectopascals.
-- **Altitude and VS sync** step the selection 100 ft (or 100 fpm) at a
-  time, because the simulators have no direct set. The sim panel sends at
-  most 50 steps per burst, so a push syncs at most about 5000 ft; push
-  again for more.
+- **Altitude and VS sync** set the selection directly
+  (`AP_ALT_VAR_SET_ENGLISH` and `AP_VS_VAR_SET_ENGLISH` in MSFS, the
+  autopilot dial datarefs in X-Plane); turning the knob steps it.
+- **MSFS flight director** pitch and bank use the PLANE PITCH/BANK
+  DEGREES sign convention (checked on the MSFS 2024 Dakota: both read
+  about the aircraft's own attitude in level flight), so they are negated
+  like the attitude.
+- **MSFS bus volts and amps**: aircraft with modular electrics (the MSFS
+  2024 Dakota) leave the main bus voltage and battery load at 0. The
+  display then shows the battery voltage and the battery supplying
+  whatever load the alternator does not.
 
 ## Tests
 

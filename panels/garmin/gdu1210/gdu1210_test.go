@@ -613,14 +613,14 @@ func TestOnTheBus(t *testing.T) {
 		return writes(r.fake.SetsCopy()) == want
 	})
 
-	// pushes of the PFD knob: ALT to the present altitude (3500 ft, from
-	// 6000: 25 detents down), IAS to the present airspeed, STD BARO
+	// pushes of the PFD knob: ALT to the present altitude (3500 ft, set
+	// directly), IAS to the present airspeed, STD BARO
 	p.Knob("ALT", 0)
 	p.Key("PFD_PUSH", false)
 	p.Knob("IAS", 0)
 	p.Key("PFD_PUSH", false)
 	p.Key("BARO_STD", false)
-	want = "AP_ALTITUDE -27; AP_VERTICAL_SPEED 1; HEADING_BUG 3; set AP_AIRSPEED 0 100; set BARO_SETTING_MB 0 1013.25"
+	want = "AP_ALTITUDE -2; AP_VERTICAL_SPEED 1; HEADING_BUG 3; set AP_ALTITUDE 0 3500; set AP_AIRSPEED 0 100; set BARO_SETTING_MB 0 1013.25"
 	deadline := time.Now().Add(5 * time.Second)
 	for writes(r.fake.SetsCopy()) != want && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
