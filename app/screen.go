@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 
-	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/display"
 	"github.com/irai/fshub/panels"
 )
@@ -58,12 +57,13 @@ func (a *App) startScreen(ctx context.Context) ([]string, error) {
 		}
 		a.Opts.Store.Set("screen.type", typ)
 	}
+	a.hasScreen = true
+	if name, _ := a.Opts.Store.Get(keyMirror); name != "" {
+		a.setMirror(name) // it mirrored another host's panel before
+	}
 	go func() {
 		defer dev.Close()
-		display.Run(ctx, dev, func() bus.Panel {
-			p, _, _ := a.Instance.Panel(ScreenKey)
-			return p
-		})
+		display.Run(ctx, dev, a.screenShown)
 	}()
 	return rest, nil
 }

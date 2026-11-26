@@ -42,6 +42,7 @@ cmd 0x0050 FAIL
 cmd 0x0004 SIM_CALC
 cmd 0x0005 SIM_CALC_WATCH
 cmd 0x0023 SIM_CALC_VALUES
+cmd 0x0041 COCKPIT_EDIT
 type 0x0001 fshub.sim SIM
 type 0x0101 garmin.gns530 GNS
 type 0x0102 garmin.gtn625 GTN
@@ -61,6 +62,10 @@ type 0x0405 adapter.realsimgear RSG
 type 0x0303 fshub.flightctl FLT
 type 0x0104 garmin.gnc355 GNC
 type 0x0105 garmin.gtn635 GTN
+type 0x0002 fshub.gps GPS
+type 0x0003 fshub.adc ADC
+type 0x0004 fshub.ahrs AHRS
+type 0x0304 fshub.cockpit CKPT
 simvar 1 HEADING_BUG
 simvar 2 PRESSURE_ALTITUDE
 simvar 3 BARO_SETTING_MB

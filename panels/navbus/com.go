@@ -11,6 +11,7 @@ import (
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/panels/cockpit"
 )
 
 // SimQueue sends SIM_* commands to the sim panel in order, on one
@@ -69,8 +70,11 @@ func (s *SimQueue) Send(id labels.Cmd, rec []byte) {
 func simVar(name string) uint16 { v, _ := labels.SimVarByName(name); return v }
 
 // Set sets simulator variable name (index 1) to v.
-func (s *SimQueue) Set(name string, v float32) {
-	s.Send(labels.CmdSimSet, labels.SimSetCmd{Var: simVar(name), Index: 1, Value: v}.Append(nil))
+func (s *SimQueue) Set(name string, v float32) { s.SetAt(name, 1, v) }
+
+// SetAt sets simulator variable name at index (COM 2: 2) to v.
+func (s *SimQueue) SetAt(name string, index int, v float32) {
+	s.Send(labels.CmdSimSet, labels.SimSetCmd{Var: simVar(name), Index: uint8(index), Value: v}.Append(nil))
 }
 
 // SetString sets a string simulator variable (index 1).
@@ -79,45 +83,68 @@ func (s *SimQueue) SetString(name, v string) {
 }
 
 // Inc steps simulator variable name n times (negative: down).
-func (s *SimQueue) Inc(name string, n int) {
-	step := float32(1)
-	if n < 0 {
-		step, n = -1, -n
+func (s *SimQueue) Inc(name string, n int) { s.IncAt(name, 1, n) }
+
+// IncAt steps simulator variable name at index n times (negative: down),
+// as one SIM_INC of n steps.
+func (s *SimQueue) IncAt(name string, index, n int) {
+	if n == 0 {
+		return
 	}
-	for i := 0; i < n; i++ {
-		s.Send(labels.CmdSimInc, labels.SimSetCmd{Var: simVar(name), Index: 1, Value: step}.Append(nil))
-	}
+	s.Send(labels.CmdSimInc, labels.SimSetCmd{Var: simVar(name), Index: uint8(index), Value: float32(n)}.Append(nil))
 }
 
-// COM1 drives the simulator's COM 1 for a navigator with a COM radio (GNC
+// COM1 drives a simulator COM radio for a navigator with a COM radio (GNC
 // 355, GTN 635): flip-flop and standby tuning go out on Sim, and Tick
-// reads the frequencies back from the ComNav label.
+// reads the frequencies back from the ComNav label. Which radio is the
+// cockpit profile's (cockpit.Profile.ComIndex): COM 1 unless set, as in a
+// single installation; a second navigator is often wired to COM 2.
 type COM1 struct {
 	Sim  *SimQueue
 	tune tuner
+
+	mu  sync.Mutex
+	idx int // 1 or 2, from the profile at each Tick
 }
 
-// Swap flip-flops the simulator's COM 1.
-func (c *COM1) Swap() { c.Sim.Set("COM_RADIO_STANDBY_SWAP", 1) }
+func (c *COM1) index() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.idx == 0 {
+		return 1
+	}
+	return c.idx
+}
 
-// SetStandby tunes the simulator's COM 1 standby: set directly
+// Swap flip-flops the simulator's COM radio.
+func (c *COM1) Swap() { c.Sim.SetAt("COM_RADIO_STANDBY_SWAP", c.index(), 1) }
+
+// SetStandby tunes the simulator's COM standby: set directly
 // (COM_RADIO_STANDBY_SET, any channel spacing), with stepping as the
 // fallback for a gateway or simulator that does not take it.
 func (c *COM1) SetStandby(khz int) {
-	c.Sim.Set("COM_RADIO_STANDBY_SET", float32(khz))
+	c.Sim.SetAt("COM_RADIO_STANDBY_SET", c.index(), float32(khz))
 	c.tune.setAfter(khz, time.Now().Add(tunerGrace))
 }
 
-// Tick reads the simulator's COM 1 from the ComNav label, in kHz (0
+// Tick reads the simulator's COM radio from the ComNav label, in kHz (0
 // unknown), and steps the standby towards a frequency the pilot set.
 func (c *COM1) Tick(port bus.Port) (active, standby int, ok bool) {
+	idx := cockpit.Current(port).ComIndex(port.Descriptor().Name())
+	c.mu.Lock()
+	c.idx = idx
+	c.mu.Unlock()
 	s, ok := port.Latest(labels.ComNav, 0)
 	if !ok {
 		return 0, 0, false
 	}
 	r := labels.DecodeComNav(s.Rec)
-	active, standby = ParseKHz(r.Com1A), ParseKHz(r.Com1S)
-	c.tune.tick(time.Now(), standby, c.Sim.Inc, c.Sim.Name)
+	if idx == 2 {
+		active, standby = ParseKHz(r.Com2A), ParseKHz(r.Com2S)
+	} else {
+		active, standby = ParseKHz(r.Com1A), ParseKHz(r.Com1S)
+	}
+	c.tune.tick(time.Now(), standby, func(name string, n int) { c.Sim.IncAt(name, idx, n) }, c.Sim.Name)
 	return active, standby, true
 }
 

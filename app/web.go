@@ -33,6 +33,9 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("/realsimgear", a.realSimGearSwitch)
 	mux.HandleFunc("/terrain", a.terrainSetting)
 	mux.HandleFunc("/demo", a.demoSwitch)
+	mux.HandleFunc("/cockpit", a.cockpitEdit)
+	mux.HandleFunc("/addr/", a.addrScreen)
+	mux.HandleFunc("/mirror", a.mirrorSetting)
 	mux.HandleFunc("/stop", a.stopApp)
 	return mux
 }
@@ -109,6 +112,8 @@ func (a *App) cockpitPage(w http.ResponseWriter, r *http.Request) {
 	a.terrainSection(w)
 	a.demoSection(w)
 
+	a.cockpitSection(w)
+	a.mirrorSection(w)
 	a.simLinkSection(w)
 	fmt.Fprint(w, "<h2>Services</h2>")
 	if a.IsGateway() {

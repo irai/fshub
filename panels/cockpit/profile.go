@@ -1,0 +1,275 @@
+// Package cockpit is the cockpit profile: how the panels of this cockpit
+// are wired together, the way a real aircraft's installation and
+// configuration pages settle it (docs/network-architecture.md, "Cockpit
+// profile: the installation").
+//
+// The profile says:
+//
+//   - which crossfill groups exist and whether their navigators share one
+//     flight plan or run independently;
+//   - which navigator (or VLOC) is the nav source for each HSI;
+//   - which unit of each sensor (GPS, ADC, AHRS) a panel reads;
+//   - which COM and NAV radio a navigator tunes.
+//
+// It is one object, replicated to every instance by the cockpit panel each
+// instance runs (Panel). An empty profile means the defaults, which are
+// fshub's behaviour without a profile, so nothing has to be set up. The
+// gateway holds none of it: a new gateway reads it from the bus.
+package cockpit
+
+import (
+	"encoding/json"
+	"errors"
+	"sort"
+)
+
+// Object name and schema of the profile on the bus.
+const (
+	ObjName = "cockpit"
+	Schema  = 1
+)
+
+// Rev orders profile edits: a counter, then the editing cockpit panel's
+// id, so two edits made at once settle the same way everywhere.
+type Rev struct {
+	N  uint64 `json:"n"`
+	ID uint64 `json:"id"`
+}
+
+// Newer reports whether r is newer than o.
+func (r Rev) Newer(o Rev) bool {
+	if r.N != o.N {
+		return r.N > o.N
+	}
+	return r.ID > o.ID
+}
+
+// Mode is how the navigators of a crossfill group work together.
+type Mode string
+
+// Crossfill modes.
+const (
+	// Shared: the navigators share the active flight plan; an edit on one
+	// shows on the others (a dual installation with crossfill on).
+	Shared Mode = "shared"
+	// Independent: each navigator keeps its own plan and is used on its
+	// own (crossfill off, or two separate installations).
+	Independent Mode = "independent"
+)
+
+// Group is a crossfill group. Name is the family in the panels'
+// crossfill role ("garmin" for "crossfill:garmin"). Members lists panel
+// names; empty means every panel with the role.
+type Group struct {
+	Name    string   `json:"name"`
+	Mode    Mode     `json:"mode"`
+	Members []string `json:"members,omitempty"`
+}
+
+// NavSource is the nav source of one HSI: a navigator by panel name, and
+// whether its VLOC (NAV radio) drives the HSI instead of its GPS.
+type NavSource struct {
+	HSI   int    `json:"hsi"`
+	Panel string `json:"panel"`
+	VLOC  bool   `json:"vloc,omitempty"`
+}
+
+// Sensor binds a panel to a unit of a sensor role: GDU#2 reads AHRS#2.
+type Sensor struct {
+	Panel string `json:"panel"`
+	Role  string `json:"role"`
+	Unit  int    `json:"unit"`
+}
+
+// Radio binds a navigator to the simulator radios it tunes.
+type Radio struct {
+	Panel string `json:"panel"`
+	Com   int    `json:"com,omitempty"` // 0: 1
+	Nav   int    `json:"nav,omitempty"` // 0: 1
+}
+
+// Profile is the cockpit profile. The zero value is the default cockpit.
+type Profile struct {
+	Rev        Rev         `json:"rev"`
+	Groups     []Group     `json:"groups,omitempty"`
+	NavSources []NavSource `json:"navSources,omitempty"`
+	Sensors    []Sensor    `json:"sensors,omitempty"`
+	Radios     []Radio     `json:"radios,omitempty"`
+}
+
+// Decode reads a profile.
+func Decode(b []byte) (Profile, error) {
+	var p Profile
+	err := json.Unmarshal(b, &p)
+	return p, err
+}
+
+// Encode writes a profile.
+func (p Profile) Encode() []byte {
+	b, _ := json.Marshal(p)
+	return b
+}
+
+// Group returns the crossfill group of a family. With none set, the
+// family is one group sharing its plan, which is fshub's behaviour
+// without a profile.
+func (p Profile) Group(family string) Group {
+	for _, g := range p.Groups {
+		if g.Name == family {
+			if g.Mode == "" {
+				g.Mode = Shared
+			}
+			return g
+		}
+	}
+	return Group{Name: family, Mode: Shared}
+}
+
+// SharesPlan reports whether two navigators of a family share their
+// flight plan.
+func (p Profile) SharesPlan(family, a, b string) bool {
+	g := p.Group(family)
+	if g.Mode != Shared {
+		return false
+	}
+	if len(g.Members) == 0 {
+		return true
+	}
+	return contains(g.Members, a) && contains(g.Members, b)
+}
+
+// NavSource returns the nav source of an HSI, if the profile sets one.
+func (p Profile) NavSource(hsi int) (NavSource, bool) {
+	for _, n := range p.NavSources {
+		if n.HSI == hsi {
+			return n, true
+		}
+	}
+	return NavSource{}, false
+}
+
+// SensorUnit returns the unit of a sensor role a panel reads, 0 for the
+// default (unit 1).
+func (p Profile) SensorUnit(panel, role string) int {
+	for _, s := range p.Sensors {
+		if s.Panel == panel && s.Role == role {
+			return s.Unit
+		}
+	}
+	return 0
+}
+
+// ComIndex returns the simulator COM radio a navigator tunes (1 or 2).
+func (p Profile) ComIndex(panel string) int {
+	for _, r := range p.Radios {
+		if r.Panel == panel && r.Com > 0 {
+			return r.Com
+		}
+	}
+	return 1
+}
+
+// NavIndex returns the simulator NAV radio a navigator tunes (1 or 2).
+func (p Profile) NavIndex(panel string) int {
+	for _, r := range p.Radios {
+		if r.Panel == panel && r.Nav > 0 {
+			return r.Nav
+		}
+	}
+	return 1
+}
+
+// Edit is one change to the profile, sent as COCKPIT_EDIT.
+type Edit struct {
+	Op      string   `json:"op"` // "navsource", "sensor", "group", "radio"
+	HSI     int      `json:"hsi,omitempty"`
+	Panel   string   `json:"panel,omitempty"`
+	VLOC    bool     `json:"vloc,omitempty"`
+	Role    string   `json:"role,omitempty"`
+	Unit    int      `json:"unit,omitempty"`
+	Group   string   `json:"group,omitempty"`
+	Mode    Mode     `json:"mode,omitempty"`
+	Members []string `json:"members,omitempty"`
+	Com     int      `json:"com,omitempty"`
+	Nav     int      `json:"nav,omitempty"`
+}
+
+// Encode writes an edit.
+func (e Edit) Encode() []byte {
+	b, _ := json.Marshal(e)
+	return b
+}
+
+// DecodeEdit reads an edit.
+func DecodeEdit(b []byte) (Edit, error) {
+	var e Edit
+	err := json.Unmarshal(b, &e)
+	return e, err
+}
+
+// ErrEdit is returned for an edit the profile can't take.
+var ErrEdit = errors.New("cockpit: invalid edit")
+
+// Apply makes one edit. It leaves Rev alone; the cockpit panel sets it.
+func (p *Profile) Apply(e Edit) error {
+	switch e.Op {
+	case "navsource":
+		if e.HSI < 1 || e.Panel == "" {
+			return ErrEdit
+		}
+		p.NavSources = replace(p.NavSources, func(n NavSource) bool { return n.HSI == e.HSI }, NavSource{HSI: e.HSI, Panel: e.Panel, VLOC: e.VLOC})
+		sort.Slice(p.NavSources, func(i, j int) bool { return p.NavSources[i].HSI < p.NavSources[j].HSI })
+	case "sensor":
+		if e.Panel == "" || e.Role == "" || e.Unit < 0 {
+			return ErrEdit
+		}
+		match := func(s Sensor) bool { return s.Panel == e.Panel && s.Role == e.Role }
+		if e.Unit == 0 {
+			p.Sensors = remove(p.Sensors, match)
+		} else {
+			p.Sensors = replace(p.Sensors, match, Sensor{Panel: e.Panel, Role: e.Role, Unit: e.Unit})
+		}
+	case "group":
+		if e.Group == "" || (e.Mode != Shared && e.Mode != Independent) {
+			return ErrEdit
+		}
+		p.Groups = replace(p.Groups, func(g Group) bool { return g.Name == e.Group }, Group{Name: e.Group, Mode: e.Mode, Members: e.Members})
+	case "radio":
+		if e.Panel == "" || e.Com < 0 || e.Com > 2 || e.Nav < 0 || e.Nav > 2 {
+			return ErrEdit
+		}
+		p.Radios = replace(p.Radios, func(r Radio) bool { return r.Panel == e.Panel }, Radio{Panel: e.Panel, Com: e.Com, Nav: e.Nav})
+	default:
+		return ErrEdit
+	}
+	return nil
+}
+
+func replace[T any](list []T, match func(T) bool, v T) []T {
+	for i := range list {
+		if match(list[i]) {
+			list[i] = v
+			return list
+		}
+	}
+	return append(list, v)
+}
+
+func remove[T any](list []T, match func(T) bool) []T {
+	out := list[:0]
+	for _, x := range list {
+		if !match(x) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}

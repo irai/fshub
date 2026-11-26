@@ -24,6 +24,7 @@ import (
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/unit"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/navbus"
 )
 
@@ -165,28 +166,42 @@ func (p *Panel) sim(id labels.Cmd, rec []byte) {
 	}()
 }
 
-// radio tunes COM1/NAV1 in the simulator: one SIM_INC per click (the sim's
-// increment events move one step), or a swap.
+// radios returns the simulator COM and NAV radios this unit tunes, from
+// the cockpit profile (1 and 1 unless set).
+func (p *Panel) radios() (com, nav int) {
+	p.mu.Lock()
+	port := p.port
+	p.mu.Unlock()
+	if port == nil {
+		return 1, 1
+	}
+	prof, name := cockpit.Current(port), port.Descriptor().Name()
+	return prof.ComIndex(name), prof.NavIndex(name)
+}
+
+// radio tunes the unit's COM or NAV radio in the simulator: one SIM_INC of
+// n steps (the sim panel sends one event per step), or a swap.
 func (p *Panel) radio(com bool, k unit.Knob, n int, flip bool) {
 	num := func(name string) uint16 { v, _ := labels.SimVarByName(name); return v }
+	comIdx, navIdx := p.radios()
+	idx := uint8(navIdx)
+	if com {
+		idx = uint8(comIdx)
+	}
 	if flip {
 		v := "NAV_RADIO_STANDBY_SWAP"
 		if com {
 			v = "COM_RADIO_STANDBY_SWAP"
 		}
-		p.sim(labels.CmdSimSet, labels.SimSetCmd{Var: num(v), Index: 1, Value: 1}.Append(nil))
+		p.sim(labels.CmdSimSet, labels.SimSetCmd{Var: num(v), Index: idx, Value: 1}.Append(nil))
 		return
 	}
 	v := map[[2]bool]string{
 		{true, true}: "COM_RADIO_FREQ_WHOLE", {true, false}: "COM_RADIO_FREQ_FRACT",
 		{false, true}: "NAV_RADIO_FREQ_WHOLE", {false, false}: "NAV_RADIO_FREQ_FRACT",
 	}[[2]bool{com, k == unit.LeftOuter}]
-	step := float32(1)
-	if n < 0 {
-		step, n = -1, -n
-	}
-	for i := 0; i < n; i++ {
-		p.sim(labels.CmdSimInc, labels.SimSetCmd{Var: num(v), Index: 1, Value: step}.Append(nil))
+	if n != 0 {
+		p.sim(labels.CmdSimInc, labels.SimSetCmd{Var: num(v), Index: idx, Value: float32(n)}.Append(nil))
 	}
 }
 
@@ -274,7 +289,16 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 			}
 			if c, ok := port.Latest(labels.ComNav, 0); ok {
 				r := labels.DecodeComNav(c.Rec)
-				u.SetRadios(parseKHz(r.Com1A), parseKHz(r.Com1S), parseKHz(r.Nav1A), parseKHz(r.Nav1S))
+				comA, comS, navA, navS := r.Com1A, r.Com1S, r.Nav1A, r.Nav1S
+				if com, nav := p.radios(); com == 2 || nav == 2 {
+					if com == 2 {
+						comA, comS = r.Com2A, r.Com2S
+					}
+					if nav == 2 {
+						navA, navS = r.Nav2A, r.Nav2S
+					}
+				}
+				u.SetRadios(parseKHz(comA), parseKHz(comS), parseKHz(navA), parseKHz(navS))
 			}
 			u.Update(s)
 		}

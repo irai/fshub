@@ -121,6 +121,7 @@ const (
 	CmdTouch            Cmd = 0x0032
 	CmdDrag             Cmd = 0x0033
 	CmdPanelSetup       Cmd = 0x0040
+	CmdCockpitEdit      Cmd = 0x0041 // one change to the cockpit profile (panels/cockpit)
 	CmdFail             Cmd = 0x0050
 )
 
@@ -150,6 +151,7 @@ var Commands = []CmdInfo{
 	{CmdSimCalc, "SIM_CALC"},
 	{CmdSimCalcWatch, "SIM_CALC_WATCH"},
 	{CmdSimCalcValues, "SIM_CALC_VALUES"},
+	{CmdCockpitEdit, "COCKPIT_EDIT"},
 }
 
 // CmdName returns a command's name, or "UNKNOWN".
@@ -201,10 +203,11 @@ var PanelTypes = []PanelType{
 	{0x0405, "adapter.realsimgear", "RSG"},
 	{0x0303, "fshub.flightctl", "FLT"},
 	{0x0104, "garmin.gnc355", "GNC"},
-	{0x0105, "garmin.gtn635", "GTN"}, // shares the GTN unit numbering: GTN#1, GTN#2
-	{0x0002, "fshub.gps", "GPS"},     // the simulator's GPS receiver, on the gateway
-	{0x0003, "fshub.adc", "ADC"},     // the simulator's air data computer
-	{0x0004, "fshub.ahrs", "AHRS"},   // the simulator's attitude and heading reference
+	{0x0105, "garmin.gtn635", "GTN"},  // shares the GTN unit numbering: GTN#1, GTN#2
+	{0x0002, "fshub.gps", "GPS"},      // the simulator's GPS receiver, on the gateway
+	{0x0003, "fshub.adc", "ADC"},      // the simulator's air data computer
+	{0x0004, "fshub.ahrs", "AHRS"},    // the simulator's attitude and heading reference
+	{0x0304, "fshub.cockpit", "CKPT"}, // keeps the cockpit profile, one per instance
 }
 
 // TypeByName returns the panel type with the given name.

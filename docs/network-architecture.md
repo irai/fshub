@@ -1205,6 +1205,29 @@ Tests: two navigators as independent, then shared plan; a profile edit
 on one instance reaches the others and survives a restart; mixed minors
 (an old instance ignores the object and behaves as today).
 
+**Built (2026-11-26).** Where it differs from the steps above:
+
+- The profile carries its own revision (counter, then the editing cockpit
+  panel's id). A cockpit panel adopts another copy only when its revision
+  is newer, so re-announcing a copy never starts another round.
+- Edits are `COCKPIT_EDIT` commands (navsource, sensor, group, radio) to
+  any cockpit panel, or the "Cockpit setup" section on each instance's
+  page. `PANEL_SETUP` is unchanged.
+- Repeater mode is not a crossfill mode. A second display of one unit is a
+  mirror instead: a host with a screen can show a panel that runs on
+  another host and drive it (touches and keys go as `TOUCH`, `KEY`, `KNOB`,
+  `DRAG`). Frames come over HTTP from `/addr/<address>/screen.png`. A
+  mirror shows the same unit, so there is no second state to keep in step.
+  It assumes the other host serves on port 8600. In the browser, the "On
+  the bus" table already links to each panel's own host.
+- The coupler follows the profile's nav source; a `NAV_SOURCE_SELECT`
+  applies at once and is written to the profile, which wins again after
+  3 s.
+- The radio binding covers the GNC 355 and GTN 635 COM radio and the
+  GNS 530 COM and VLOC. The GTN 625 has no radio.
+- Check record: `gtn/checks/2026-11-26-crossfill-profile.md`. The modes
+  have not been checked against the pilot's guides.
+
 MSFS check: `GTN#1` and `GNS#2` on two hosts, switched between
 independent and shared plan while flying. Change the nav source for
 HSI 1 and watch the simulator's CDI follow. Kill the gateway instance and

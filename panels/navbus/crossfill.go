@@ -10,6 +10,7 @@ import (
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/panels/cockpit"
 )
 
 // Flight plan crossfill: each navigator owns its active plan as the "fpl"
@@ -28,7 +29,9 @@ const (
 	// RoleCrossfill is the crossfill group of the fshub Garmin navigators:
 	// GTN and GNS share plans (unlike the real units, which only crossfill
 	// with their own kind) because a cockpit here mixes them.
-	RoleCrossfill = "crossfill:garmin"
+	RoleCrossfill = "crossfill:" + Family
+	// Family is the crossfill group's name in the cockpit profile.
+	Family = "garmin"
 )
 
 // Planner is a navigator unit (gtn/unit, gns/unit).
@@ -153,10 +156,15 @@ func (c *Crossfill) Adopt() {
 	c.mu.Unlock()
 }
 
-// partner reports whether the panel at a is in our crossfill group.
+// partner reports whether the panel at a shares its plan with this one:
+// both in the crossfill group, and the cockpit profile has the group in
+// shared mode (the default) with both as members.
 func (c *Crossfill) partner(a bus.Addr) bool {
 	p, ok := c.port.Directory().Get(a)
-	return ok && p.HasRole(RoleCrossfill)
+	if !ok || !p.HasRole(RoleCrossfill) {
+		return false
+	}
+	return cockpit.Current(c.port).SharesPlan(Family, c.port.Descriptor().Name(), p.Name())
 }
 
 func (c *Crossfill) remote(o bus.Object) {
