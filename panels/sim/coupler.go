@@ -62,6 +62,11 @@ type couplerState struct {
 	vloc    bool
 	selAt   time.Time // when src was selected here
 	lastErr time.Time
+
+	// the HSI source last set in the simulator; set again when the
+	// selection changes, also when it comes from the cockpit profile (a
+	// new gateway after a failover, or an edit on another instance)
+	simVLOC, simSet bool
 }
 
 // profileLag is how long a selection made here wins over the cockpit
@@ -85,23 +90,42 @@ func (c *couplerState) selectSource(cmd bus.Cmd) bus.Result {
 			}
 		}()
 	}
-	if s.VLOC {
-		// the NAV1 radio drives the simulator HSI
-		if err := c.p.Sim.FSSet(fs.NavSource, 1, 0); err != nil {
-			return fail(err)
-		}
+	if err := c.applyHSI(s.VLOC); err != nil {
+		return fail(err)
 	}
 	slog.Info("sim: nav source selected", "addr", s.Src, "vloc", s.VLOC)
 	return bus.OK
 }
 
-// source returns the selected nav source's address.
-func (c *couplerState) source() (bus.Addr, bool) {
+// applyHSI makes the simulator's HSI follow the selection: the NAV1 radio
+// for VLOC, else the GPS. It writes only when the selection changed.
+func (c *couplerState) applyHSI(vloc bool) error {
+	c.mu.Lock()
+	if c.simSet && c.simVLOC == vloc {
+		c.mu.Unlock()
+		return nil
+	}
+	c.simVLOC, c.simSet = vloc, true
+	c.mu.Unlock()
+	v := float32(1)
+	if vloc {
+		v = 0
+	}
+	return c.p.Sim.FSSet(fs.NavSource, 1, v)
+}
+
+// source returns the selected nav source's address and whether VLOC is
+// selected. explicit is false when nothing chose it (no NAV_SOURCE_SELECT
+// and no profile entry): the #1 navigator by default, and the simulator's
+// HSI source is left as the pilot set it.
+func (c *couplerState) source() (src bus.Addr, vloc, explicit bool) {
 	c.mu.Lock()
 	src, vloc, selAt := c.src, c.vloc, c.selAt
 	c.mu.Unlock()
+	explicit = !selAt.IsZero()
 	if time.Since(selAt) > profileLag {
 		if ns, ok := cockpit.Current(c.port).NavSource(1); ok {
+			explicit = true
 			if a, ok := cockpit.PanelAddr(c.port.Directory(), ns.Panel); ok {
 				src, vloc = a, ns.VLOC
 			}
@@ -110,17 +134,23 @@ func (c *couplerState) source() (bus.Addr, bool) {
 	srcs := navbus.NavSources(c.port.Directory())
 	for _, s := range srcs {
 		if s.Addr == src {
-			return src, vloc
+			return src, vloc, explicit
 		}
 	}
 	if len(srcs) > 0 {
-		return srcs[0].Addr, vloc // the selected one left: #1
+		return srcs[0].Addr, vloc, explicit // the selected one left: #1
 	}
-	return 0, vloc
+	return 0, vloc, explicit
 }
 
 func (c *couplerState) step() {
-	src, vloc := c.source()
+	src, vloc, explicit := c.source()
+	if explicit {
+		if err := c.applyHSI(vloc); err != nil && time.Since(c.lastErr) > 10*time.Second {
+			c.lastErr = time.Now()
+			slog.Error("sim: setting the HSI source", "vloc", vloc, "error", err)
+		}
+	}
 	var in link.Input
 	if src != 0 {
 		ns, ok1 := c.port.Latest(labels.NavSolution, src)

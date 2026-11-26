@@ -177,12 +177,21 @@ func fs2020SetNavObs(h *FS2020, index uint32, value float32) error {
 	}
 }
 
+// fs2020SetNavSource sets whether the GPS drives NAV1 (value > 0) or the
+// NAV1 radio does. GPS_DRIVES_NAV1 acts as a toggle on some aircraft, so it
+// is sent only when the state differs; aircraft with their own CDI logic
+// ignore it (the MSFS 2024 Dakota, 2026-11-26).
 func fs2020SetNavSource(h *FS2020, index uint32, value float32) error {
 	_ = index
-	if value > 0 {
-		return h.transmitClientEvent(h.simEvents["GPS_DRIVES_NAV1"], 1)
+	want := value > 0
+	if h.navigationRaw.gpsDrivesNav1 == want {
+		return nil
 	}
-	return h.transmitClientEvent(h.simEvents["GPS_DRIVES_NAV1"], 0)
+	v := uint32(0)
+	if want {
+		v = 1
+	}
+	return h.transmitClientEvent(h.simEvents["GPS_DRIVES_NAV1"], v)
 }
 
 func fs2020SetFlaps(h *FS2020, index uint32, pos float32) error {
