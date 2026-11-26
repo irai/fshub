@@ -106,6 +106,9 @@ type SimInfoRec struct {
 	Aircraft             string
 	OriginLat, OriginLon float64
 	EFB                  bool // MSFS 2024 EFB bridge connected
+	// SimRxHz and SimTxHz are the messages per second the gateway receives
+	// from and sends to the simulator: fshub's load on it. 0 when unknown.
+	SimRxHz, SimTxHz float32
 }
 
 func (v SimInfoRec) Append(b []byte) []byte {
@@ -123,6 +126,8 @@ func (v SimInfoRec) Append(b []byte) []byte {
 	w.F64(v.OriginLat)
 	w.F64(v.OriginLon)
 	w.Bool(v.EFB)
+	w.F32(v.SimRxHz)
+	w.F32(v.SimTxHz)
 	return w.B
 }
 
@@ -134,6 +139,7 @@ func DecodeSimInfo(b []byte) (v SimInfoRec) {
 	v.Sim, v.Aircraft = r.Str(), r.Str()
 	v.OriginLat, v.OriginLon = r.F64(), r.F64()
 	v.EFB = r.Bool()
+	v.SimRxHz, v.SimTxHz = r.F32(), r.F32()
 	return v
 }
 

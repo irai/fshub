@@ -172,6 +172,52 @@ type Panel struct {
 	prev    geo.LatLon
 	prevT   time.Time
 	gs, trk float64
+
+	// link rates (LinkRates), from the handler's counters once a second
+	lastStats fs.LinkStats
+	lastAt    time.Time
+	rates     LinkRates
+}
+
+// LinkRates is the traffic between the gateway and the simulator, per
+// second, over the last second: fshub's load on the simulator.
+type LinkRates struct {
+	RxHz, TxHz     float64            // messages
+	RxKBps, TxKBps float64            // kilobytes
+	Groups         map[string]float64 // data updates per group
+	At             time.Time
+}
+
+// LinkRates returns the latest rates. ok is false when the simulator
+// handler does not count its traffic (fs.LinkStatsReporter).
+func (p *Panel) LinkRates() (LinkRates, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.rates, !p.rates.At.IsZero()
+}
+
+// updateRates turns the handler's counters into rates.
+func (p *Panel) updateRates(now time.Time) {
+	r, ok := p.Sim.(fs.LinkStatsReporter)
+	if !ok {
+		return
+	}
+	st := r.LinkStats()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.lastAt.IsZero() {
+		dt := now.Sub(p.lastAt).Seconds()
+		if dt > 0 {
+			lr := LinkRates{At: now, Groups: map[string]float64{},
+				RxHz: float64(st.RxMsgs-p.lastStats.RxMsgs) / dt, TxHz: float64(st.TxMsgs-p.lastStats.TxMsgs) / dt,
+				RxKBps: float64(st.RxBytes-p.lastStats.RxBytes) / dt / 1024, TxKBps: float64(st.TxBytes-p.lastStats.TxBytes) / dt / 1024}
+			for g, n := range st.Groups {
+				lr.Groups[g] = float64(n-p.lastStats.Groups[g]) / dt
+			}
+			p.rates = lr
+		}
+	}
+	p.lastStats, p.lastAt = st, now
 }
 
 // New wraps a connected simulator and starts its dispatch loop.
@@ -252,6 +298,9 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 		}
 		n++
 		p.publishFast(port)
+		if n%50 == 0 { // 1 Hz
+			p.updateRates(time.Now())
+		}
 		if n%5 == 0 { // 10 Hz
 			p.publishSlow(port)
 		}
@@ -320,6 +369,9 @@ func (p *Panel) publishSlow(port bus.Port) {
 	w := h.GetWeather()
 	si := fsconv.ToSimInfo(ci, w, h.GetFlight(), h.Name(), h.IsFlying())
 	si.EFB = efbUp.Load()
+	if lr, ok := p.LinkRates(); ok {
+		si.SimRxHz, si.SimTxHz = float32(lr.RxHz), float32(lr.TxHz)
+	}
 	port.Publish(labels.SimInfo, bus.Normal, si.Append(nil))
 	r := h.GetRadio()
 	port.Publish(labels.ComNav, bus.Normal, fsconv.ToComNav(r).Append(nil))

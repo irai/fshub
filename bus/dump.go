@@ -89,6 +89,10 @@ func Dump(ctx context.Context, cfg Config, w io.Writer, period time.Duration) er
 			names = append(names, n)
 		}
 		sort.Strings(names)
+		if s, ok := in.Latest(labels.SimInfo, 0); ok {
+			si := labels.DecodeSimInfo(s.Rec)
+			fmt.Fprintf(w, "simulator %s: %.0f messages/s received, %.0f sent by the gateway\n", si.Sim, si.SimRxHz, si.SimTxHz)
+		}
 		fmt.Fprintf(w, "traffic: %.0f datagrams/s, %.1f KB/s\n", float64(total.frames)/secs, float64(total.bytes)/secs/1024)
 		for _, n := range names {
 			s := stats[n]

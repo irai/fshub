@@ -13,6 +13,7 @@ import (
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/webscreen"
 )
 
@@ -108,6 +109,7 @@ func (a *App) cockpitPage(w http.ResponseWriter, r *http.Request) {
 	a.terrainSection(w)
 	a.demoSection(w)
 
+	a.simLinkSection(w)
 	fmt.Fprint(w, "<h2>Services</h2>")
 	if a.IsGateway() {
 		fmt.Fprint(w, "<p class=muted>Services send the simulator's data to other programs. They run on this instance because it is the gateway, connected to the simulator.</p><table>")
@@ -167,6 +169,38 @@ func (a *App) cockpitPage(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprint(w, "</table>")
 	a.stopSection(w)
 	fmt.Fprint(w, "</body></html>")
+}
+
+// simLinkSection shows fshub's load on the simulator: messages per second
+// each way, and data updates per group. Only the gateway has it.
+func (a *App) simLinkSection(w http.ResponseWriter) {
+	p, _, ok := a.Instance.Panel(bus.SimPanelKey)
+	if !ok {
+		return
+	}
+	sp, ok := p.(*sim.Panel)
+	if !ok {
+		return
+	}
+	lr, ok := sp.LinkRates()
+	if !ok {
+		return
+	}
+	fmt.Fprintf(w, "<h2>Simulator link</h2><p class=muted>fshub's load on %s, over the last second.</p>", html.EscapeString(sp.Sim.Name()))
+	fmt.Fprintf(w, "<table><tr><td>received</td><td>%.0f messages/s</td><td>%.1f KB/s</td></tr><tr><td>sent</td><td>%.0f messages/s</td><td>%.1f KB/s</td></tr></table>",
+		lr.RxHz, lr.RxKBps, lr.TxHz, lr.TxKBps)
+	var groups []string
+	for g := range lr.Groups {
+		groups = append(groups, g)
+	}
+	sort.Strings(groups)
+	if len(groups) > 0 {
+		fmt.Fprint(w, "<table><tr><th>Data group</th><th>Updates/s</th></tr>")
+		for _, g := range groups {
+			fmt.Fprintf(w, "<tr><td>%s</td><td>%.1f</td></tr>", html.EscapeString(g), lr.Groups[g])
+		}
+		fmt.Fprint(w, "</table>")
+	}
 }
 
 func (a *App) host() string {

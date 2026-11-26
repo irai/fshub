@@ -30,8 +30,10 @@ type FakeSim struct {
 	// Airports answer AirportFacility (the simulator's navigation
 	// database); an ident not in the map is not found.
 	Airports map[string]*msfs.FacilityAirport
-	stop     chan struct{}
-	once     sync.Once
+	// Stats is what LinkStats reports (fs.LinkStatsReporter).
+	Stats fs.LinkStats
+	stop  chan struct{}
+	once  sync.Once
 }
 
 // New returns a fake parked near Sydney.
@@ -55,6 +57,18 @@ func (f *FakeSim) GetCoreInstruments() fs.CoreInstruments {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.CI
+}
+
+// LinkStats implements fs.LinkStatsReporter.
+func (f *FakeSim) LinkStats() fs.LinkStats {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	st := f.Stats
+	st.Groups = map[string]uint64{}
+	for k, v := range f.Stats.Groups {
+		st.Groups[k] = v
+	}
+	return st
 }
 
 // GPSLeg implements fs.GPSLegReporter.

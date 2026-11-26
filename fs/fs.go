@@ -8,6 +8,22 @@ var (
 	ErrInvalidNotification = errors.New("invalid notification")
 )
 
+// LinkStats counts the traffic between fshub and the simulator since the
+// connection opened. Counters only grow; callers turn them into rates.
+type LinkStats struct {
+	RxMsgs, RxBytes uint64 // received from the simulator
+	TxMsgs, TxBytes uint64 // sent to the simulator
+	// Groups counts data updates received per data group (core, radio,
+	// autopilot...). Nil when the simulator has no groups.
+	Groups map[string]uint64
+}
+
+// LinkStatsReporter is a simulator handler that counts its traffic. The
+// gateway shows it, to measure fshub's load on the simulator.
+type LinkStatsReporter interface {
+	LinkStats() LinkStats
+}
+
 type FlightSimulatorInterface interface {
 	Close() error
 	Name() string

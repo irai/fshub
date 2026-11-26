@@ -43,6 +43,9 @@ type Handler struct {
 	eventID   uint32 // sequential event id
 	requestID uint32 // sequential request id
 	proto     uint32 // protocol number in each packet header; 0: the package default
+
+	// traffic counters (Counts)
+	rxMsgs, rxBytes, txMsgs, txBytes atomic.Uint64
 }
 
 // Open: send a request to the Flight Simulator server to open up communications with a new client.
@@ -825,7 +828,16 @@ func (s *Handler) read(b []byte) (n int, err error) {
 		return n, ErrInvalidMessage
 	}
 	msg = Message(b[:msg.Size()])
+	s.rxMsgs.Add(1)
+	s.rxBytes.Add(uint64(msg.Size()))
 	return int(msg.Size()), nil
+}
+
+// Counts returns the messages and bytes received from and sent to the
+// simulator since Open. fshub shows them as rates, to measure its load on
+// the simulator.
+func (s *Handler) Counts() (rxMsgs, rxBytes, txMsgs, txBytes uint64) {
+	return s.rxMsgs.Load(), s.rxBytes.Load(), s.txMsgs.Load(), s.txBytes.Load()
 }
 
 func (s *Handler) write(b []byte) (n int, err error) {
@@ -836,5 +848,7 @@ func (s *Handler) write(b []byte) (n int, err error) {
 	if s.proto != 0 {
 		binary.LittleEndian.PutUint32(msg[4:8], s.proto)
 	}
+	s.txMsgs.Add(1)
+	s.txBytes.Add(uint64(len(b)))
 	return s.socket.Write(msg)
 }

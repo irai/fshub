@@ -83,6 +83,8 @@ type FS2020 struct {
 	efb     efbBridge    // EFB route sync through the fshub bridge (efbroute.go)
 	calc    calcState    // calculator code through the fshub bridge (calc.go)
 	traffic trafficState // AI and multiplayer aircraft (traffic.go)
+
+	groupCount [numGroups]atomic.Uint64 // data updates per group (LinkStats)
 }
 
 type msfs2020Radio struct {
@@ -445,8 +447,70 @@ func (s *FS2020) processEvent(msg simconnect.Message) error {
 	return nil
 }
 
+// LinkStats implements fs.LinkStatsReporter.
+func (h *FS2020) LinkStats() fs.LinkStats {
+	rm, rb, tm, tb := h.simConnect.Counts()
+	st := fs.LinkStats{RxMsgs: rm, RxBytes: rb, TxMsgs: tm, TxBytes: tb, Groups: map[string]uint64{}}
+	for i := range h.groupCount {
+		if n := h.groupCount[i].Load(); n > 0 {
+			st.Groups[groupNames[i]] = n
+		}
+	}
+	return st
+}
+
+// Data groups, for LinkStats.
+const (
+	groupCore = iota
+	groupAircraft
+	groupEngine
+	groupRadio
+	groupAutopilot
+	groupGear
+	groupWeather
+	groupNavigation
+	groupFlightPlan
+	groupGPSLeg
+	groupTraffic
+	numGroups
+)
+
+var groupNames = [numGroups]string{"core", "aircraft", "engine", "radio", "autopilot", "gear", "weather", "navigation", "flightplan", "gpsleg", "traffic"}
+
+// group returns the data group of a define id, or -1.
+func (s *FS2020) group(defineID uint32) int {
+	switch defineID {
+	case s.coreInstrumentsVarsId:
+		return groupCore
+	case s.aircraftVarsID:
+		return groupAircraft
+	case s.engineVarsID:
+		return groupEngine
+	case s.radioVarsID:
+		return groupRadio
+	case s.autopilotVarsID:
+		return groupAutopilot
+	case s.landingGearVarsID:
+		return groupGear
+	case s.weatherVarsID:
+		return groupWeather
+	case s.navigationVarsID:
+		return groupNavigation
+	case s.flightPlanVarsID:
+		return groupFlightPlan
+	case s.gpsLegVarsID:
+		return groupGPSLeg
+	case s.traffic.defineID:
+		return groupTraffic
+	}
+	return -1
+}
+
 func (s *FS2020) processData(msg simconnect.Message) error {
 	obj, data := msg.ToRecvSimObjectData()
+	if g := s.group(obj.DefineID); g >= 0 {
+		s.groupCount[g].Add(1)
+	}
 
 	switch obj.DefineID {
 	case s.traffic.defineID:
