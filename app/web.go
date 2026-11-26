@@ -115,6 +115,7 @@ func (a *App) cockpitPage(w http.ResponseWriter, r *http.Request) {
 	a.cockpitSection(w)
 	a.mirrorSection(w)
 	a.simLinkSection(w)
+	a.dataSection(w)
 	fmt.Fprint(w, "<h2>Services</h2>")
 	if a.IsGateway() {
 		fmt.Fprint(w, "<p class=muted>Services send the simulator's data to other programs. They run on this instance because it is the gateway, connected to the simulator.</p><table>")

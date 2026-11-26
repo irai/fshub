@@ -89,7 +89,7 @@ func MagVarEast(v float64) float64 {
 // magnetic variation, runways and frequencies. Runway width and surface are
 // not requested, so runways show as soft.
 func AirportWaypoint(fa *facility.Airport) *navdb.Waypoint {
-	w := &navdb.Waypoint{Ident: fa.Ident, Kind: navdb.Airport, Region: fa.Region, Name: fa.Name, FromSim: true,
+	w := &navdb.Waypoint{Ident: fa.Ident, Kind: navdb.Airport, Region: fa.Region, Name: fa.Name, FromSim: true, Source: navdb.SourceSimulator,
 		Pos: geo.LatLon{Lat: fa.Lat, Lon: fa.Lon}, ElevFt: fa.ElevFt, MagVar: MagVarEast(fa.MagVar)}
 	for _, r := range fa.Runways {
 		name := r.Primary

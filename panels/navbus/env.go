@@ -193,7 +193,7 @@ func (e *Env) loadAirportList(ctx context.Context, port bus.Port, sim bus.Addr) 
 	}
 	ws := make([]*navdb.Waypoint, len(list))
 	for i, a := range list {
-		ws[i] = &navdb.Waypoint{Ident: a.Ident, Region: a.Region, Pos: geo.LatLon{Lat: a.Lat, Lon: a.Lon},
+		ws[i] = &navdb.Waypoint{Ident: a.Ident, Region: a.Region, Pos: geo.LatLon{Lat: a.Lat, Lon: a.Lon}, Source: navdb.SourceSimulator,
 			ElevFt: a.ElevFt, MagVar: math.NaN()}
 	}
 	n := e.DB.AddPartial(ws)

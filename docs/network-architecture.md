@@ -1360,6 +1360,31 @@ complex-aircraft profile drives and reads back three switches that
    full local set.
 5. Measure memory on a Pi before and after.
 
+**Partly built (2026-11-26).** Built: steps 3 and 5.
+
+- Step 3: every waypoint records its source (`navdb.Source`: open data,
+  X-Plane fixes, simulator, demo, or made in the unit). It is not shown on
+  the navigators' pages, which keep to the real units. Each instance's
+  page shows waypoints by source.
+- Step 5: each instance's page shows its memory use, so a Pi's numbers can
+  be read off it.
+
+Not built, and why:
+
+- **Terrain service.** Serving terrain tiles to other hosts would
+  redistribute downloaded tiles, which AGENTS.md forbids ("Data
+  licensing"). Each host keeps downloading its own tiles as it flies,
+  into its own size-limited cache, as now.
+- **Remote nav data lookups (steps 1, 2, 4).** The navigators look
+  waypoints up synchronously as the pilot types and scrolls. A lookup that
+  waits on another host would stall the screen, so it needs a design with
+  a local index and a background fill, not a drop-in layer. Whether a Pi 3
+  needs it at all is the question step 5 now answers: first measure a Pi
+  with the full OurAirports set loaded. The bulk copy (`panels/navdata`)
+  stays as it is.
+- **Traffic role.** Traffic already comes from the sim panel as
+  `TRAFFIC`. A role adds nothing until there is a second traffic source.
+
 MSFS check: a navigator on a host with no data files spells an airport,
 loads a procedure and shows terrain, all through the gateway host.
 
