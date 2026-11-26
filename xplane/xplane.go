@@ -44,6 +44,7 @@ type XPlane12 struct {
 	engines          [4]fs.Engine
 	airframe         fs.Airframe // engine.go
 	airframeOK       bool
+	apExtra          apExtra // engine.go
 	navigation       fs.Navigation
 	gpsFlightPlan    fs.FlightPlan
 	fplLegCount      int
@@ -430,7 +431,7 @@ func (h *XPlane12) processRREF(b []byte) {
 	for i := 0; i < n; i++ {
 		id := int32(simconnect.ToUint32(b[i*8:]))
 		value := math.Float32frombits(simconnect.ToUint32(b[i*8+4:]))
-		if h.engineValue(id, value) {
+		if h.engineValue(id, value) || h.apValue(id, value) {
 			continue
 		}
 
@@ -710,6 +711,11 @@ func (h *XPlane12) rebuildAutopilot() {
 		AltitudeArm: r.apAltHoldStat == 0 && r.apAltHoldIsAltSel == 1 && !altEngaged,
 		VSArm:       r.apAltitudeMode == 0 && r.apAltHoldIsAltSel == 1 && !vsEngaged,
 		FLCArm:      false, // X-Plane has no distinct FLC armed dataref
+		// engine.go
+		AirspeedTarget: float64(h.apExtra.airspeedDial),
+		FDActive:       h.apExtra.fdMode >= 1,
+		FDPitch:        float64(h.apExtra.fdPitch),
+		FDBank:         float64(h.apExtra.fdRoll),
 	}
 }
 

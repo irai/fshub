@@ -84,7 +84,8 @@ func ToAPState(a fs.Autopilot) labels.APStateRec {
 	return labels.APStateRec{Master: a.Master, AirspeedHold: a.AirspeedHold, AltitudeHold: a.AltitudeHold, AttitudeHold: a.AttitudeHold,
 		HeadingHold: a.HeadingHold, VsHold: a.VsHold, NavHold: a.NavHold, FLC: a.FLC, ApproachHold: a.ApproachHold,
 		HeadingLock: a.HeadingLock, AltitudeLock: a.AltitudeLock, AltitudeTarget: a.AltitudeTarget, VerticalHoldLock: a.VerticalHoldLock,
-		HeadingArm: a.HeadingArm, NavArm: a.NavArm, ApproachArm: a.ApproachArm, AltitudeArm: a.AltitudeArm, VSArm: a.VSArm, FLCArm: a.FLCArm}
+		HeadingArm: a.HeadingArm, NavArm: a.NavArm, ApproachArm: a.ApproachArm, AltitudeArm: a.AltitudeArm, VSArm: a.VSArm, FLCArm: a.FLCArm,
+		AirspeedTarget: f(a.AirspeedTarget), FDActive: a.FDActive, FDPitch: f(a.FDPitch), FDBank: f(a.FDBank)}
 }
 
 // Autopilot rebuilds fs.Autopilot.
@@ -92,7 +93,8 @@ func Autopilot(a labels.APStateRec) fs.Autopilot {
 	return fs.Autopilot{Master: a.Master, AirspeedHold: a.AirspeedHold, AltitudeHold: a.AltitudeHold, AttitudeHold: a.AttitudeHold,
 		HeadingHold: a.HeadingHold, VsHold: a.VsHold, NavHold: a.NavHold, FLC: a.FLC, ApproachHold: a.ApproachHold,
 		HeadingLock: a.HeadingLock, AltitudeLock: a.AltitudeLock, AltitudeTarget: a.AltitudeTarget, VerticalHoldLock: a.VerticalHoldLock,
-		HeadingArm: a.HeadingArm, NavArm: a.NavArm, ApproachArm: a.ApproachArm, AltitudeArm: a.AltitudeArm, VSArm: a.VSArm, FLCArm: a.FLCArm}
+		HeadingArm: a.HeadingArm, NavArm: a.NavArm, ApproachArm: a.ApproachArm, AltitudeArm: a.AltitudeArm, VSArm: a.VSArm, FLCArm: a.FLCArm,
+		AirspeedTarget: float64(a.AirspeedTarget), FDActive: a.FDActive, FDPitch: float64(a.FDPitch), FDBank: float64(a.FDBank)}
 }
 
 // Engines returns ENGINES items.

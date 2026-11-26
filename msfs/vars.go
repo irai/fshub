@@ -152,9 +152,28 @@ var autopilotVars = []*simVar{
 	// NOTE: MSFS SimConnect does not expose reliable armed-mode simvars.
 	// Armed-mode detection is X-Plane only (via *_status datarefs). The armed
 	// fields in fs.Autopilot stay false for MSFS; the panel defaults to false.
+
+	// selected airspeed and the flight director (byte 48 on)
+	{Name: "AUTOPILOT AIRSPEED HOLD VAR", Unit: "knots", DataType: simconnect.FLOAT64, epsilon: 0.5},
+	{Name: "AUTOPILOT FLIGHT DIRECTOR ACTIVE", Unit: "bool", DataType: simconnect.INT32},
+	{Name: "AUTOPILOT FLIGHT DIRECTOR PITCH", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.2},
+	{Name: "AUTOPILOT FLIGHT DIRECTOR BANK", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.2},
 }
 
 func (s *FS2020) varsToAutopilot(b []byte) fs.Autopilot {
+	a := varsToAutopilotBase(b)
+	if len(b) >= 76 {
+		a.AirspeedTarget = simconnect.ToFloat64(b[48:56])
+		a.FDActive = simconnect.ToUint32(b[56:60]) == 1
+		// MSFS gives the command bars in its own signs, as PLANE PITCH and
+		// BANK DEGREES: nose down and left bank positive
+		a.FDPitch = -simconnect.ToFloat64(b[60:68])
+		a.FDBank = -simconnect.ToFloat64(b[68:76])
+	}
+	return a
+}
+
+func varsToAutopilotBase(b []byte) fs.Autopilot {
 	return fs.Autopilot{
 		Master:           simconnect.ToUint32(b[0:4]) == 1,
 		AirspeedHold:     simconnect.ToUint32(b[4:8]) == 1,

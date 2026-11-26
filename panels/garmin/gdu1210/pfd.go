@@ -62,6 +62,9 @@ func drawPFD(c *gfx.Canvas, st state) {
 	drawHSI(c, st)
 	drawAirFields(c, st) // over the HSI card's edge, as on the trainer
 	drawPFDKeys(c, st)
+	if st.menu {
+		drawMenu(c, st)
+	}
 }
 
 // drawAttitude draws the sky and ground, the pitch scale, the roll scale
@@ -156,6 +159,7 @@ func drawAttitude(c *gfx.Canvas, st state) {
 	sx := float64(attCX) + slip
 	c.FillPoly([][2]float64{{sx - 12, attCY - rollR + 23}, {sx + 12, attCY - rollR + 23}, {sx + 14, attCY - rollR + 29}, {sx - 14, attCY - rollR + 29}}, white)
 
+	drawFD(c, st)
 	drawAircraftSymbol(c)
 }
 
@@ -233,11 +237,25 @@ func drawSpeedTape(c *gfx.Canvas, st state) {
 		roll := c.Sub(image.Rect(74, attCY-33, 93, attCY+33))
 		rollDigits(roll, 84, ias, 1, 26, func(k int) string { return strconv.Itoa(((k % 10) + 10) % 10) }, col, big)
 	}
-	// selected airspeed box (PG 3-27): the simulators do not report a
-	// selected airspeed yet, so it shows dashes
+	// selected airspeed bug: cyan, on the tape's right inboard edge,
+	// parked at the end when out of range (PG 3-27)
+	if st.selIAS > 0 {
+		by := math.Max(float64(spdTape.Min.Y)+10, math.Min(float64(spdTape.Max.Y)-10, cy-(st.selIAS-ias)*ktPx))
+		x := float64(spdTape.Max.X) - 1
+		c.FillPoly([][2]float64{{x, by - 13}, {x - 9, by - 13}, {x - 9, by - 5}, {x - 3, by}, {x - 9, by + 5}, {x - 9, by + 13}, {x, by + 13}}, cyan)
+	}
+	drawVSpeedBugs(c, st, y)
+	// selected airspeed box (PG 3-27)
 	c.Fill(selSpdBox, fieldBg)
 	c.Rect(selSpdBox, fieldRim)
-	c.TextC(selSpdBox.Min.X+selSpdBox.Dx()/2, selSpdBox.Min.Y+5, "- - -", cyan, mid)
+	if st.knob == "IAS" {
+		c.Rect(selSpdBox, cyan)
+	}
+	txt := "- - -"
+	if st.selIAS > 0 {
+		txt = itoa(st.selIAS, 1) + "KT"
+	}
+	c.TextC(selSpdBox.Min.X+selSpdBox.Dx()/2, selSpdBox.Min.Y+5, txt, cyan, mid)
 }
 
 // rollDigits draws a rolling counter column centred on x and on the
@@ -308,23 +326,34 @@ func drawAltTape(c *gfx.Canvas, st state) {
 	av := math.Abs(alt)
 	rollDigits(roll, 468, av, 20, 24, func(k int) string { return fmt.Sprintf("%02d", ((k*20)%100+100)%100) }, white, mid)
 
-	// selected altitude box above the tape (PG 3-36). Within 1000 ft of
-	// it the box turns cyan with black text (PG 3-40).
+	drawMinimums(c, st, y)
+
+	// selected altitude box above the tape (PG 3-36), with the alerting
+	// (PG 3-40): approaching, black on cyan; within 200 ft, flashing
+	// cyan; deviating after reaching it, flashing yellow
 	c.Fill(selAltBox, fieldBg)
 	c.Rect(selAltBox, fieldRim)
 	if st.knob == "ALT" {
 		c.Rect(selAltBox, cyan)
 	}
-	txt, fg := "- - - -", cyan
+	txt, fg := "- - - -", color.Color(cyan)
+	show := true
 	if haveSel {
 		txt = strconv.Itoa(int(sel))
-		if d := math.Abs(alt - sel); d <= 1000 && d > 200 {
+		switch st.altAlert {
+		case alert1000:
 			c.Fill(selAltBox.Inset(2), cyan)
 			fg = black
+		case alert200:
+			show = flashOn(st.now)
+		case alertDeviate:
+			fg, show = yellow, flashOn(st.now)
 		}
 	}
-	c.FillPoly([][2]float64{{399, 59}, {407, 59}, {407, 65}, {403, 69}, {407, 73}, {407, 79}, {399, 79}}, fg)
-	c.TextR(selAltBox.Max.X-6, selAltBox.Min.Y+5, txt, fg, mid)
+	if show {
+		c.FillPoly([][2]float64{{399, 59}, {407, 59}, {407, 65}, {403, 69}, {407, 73}, {407, 79}, {399, 79}}, fg)
+		c.TextR(selAltBox.Max.X-6, selAltBox.Min.Y+5, txt, fg, mid)
+	}
 
 	// barometric setting below the tape, in inches (PG 3-37); STD at
 	// 29.92
@@ -333,8 +362,12 @@ func drawAltTape(c *gfx.Canvas, st state) {
 	if st.knob == "BARO" {
 		c.Rect(baroBox, cyan)
 	}
-	inHg := float64(st.air.BaroMB) * 0.0295300
-	if st.air.BaroMB == 1013 {
+	mb := st.baroMB
+	if mb <= 0 {
+		mb = float64(st.air.BaroMB)
+	}
+	inHg := mb * 0.0295300
+	if math.Abs(mb-1013.25) < 0.6 {
 		c.TextC(baroBox.Min.X+baroBox.Dx()/2, baroBox.Min.Y+4, "STD BARO", cyan, body)
 	} else {
 		c.TextR(baroBox.Max.X-24, baroBox.Min.Y+3, fmt.Sprintf("%.2f", inHg), cyan, mid)
@@ -430,7 +463,7 @@ func drawAFCS(c *gfx.Canvas, st state) {
 		}
 	case a.HeadingHold:
 		lat = "HDG"
-	case a.Master:
+	case a.Master || a.FDActive:
 		lat = "ROL"
 	}
 	switch {
@@ -446,7 +479,10 @@ func drawAFCS(c *gfx.Canvas, st state) {
 		vert = "VS " + strconv.Itoa(int(a.VerticalHoldLock)) + "FPM"
 	case a.FLC:
 		vert = "IAS"
-	case a.Master:
+		if a.AirspeedTarget > 0 {
+			vert += " " + strconv.Itoa(int(math.Round(float64(a.AirspeedTarget)))) + "KT"
+		}
+	case a.Master || a.FDActive:
 		vert = "PIT"
 	}
 	switch {
@@ -457,15 +493,18 @@ func drawAFCS(c *gfx.Canvas, st state) {
 	case a.FLCArm:
 		vertArm = "IAS"
 	}
-	if lat == "" && vert == "" && !a.Master {
+	if lat == "" && vert == "" && !a.Master && !a.FDActive {
 		return
 	}
 	r := image.Rect(104, 0, 390, 26)
 	c.Fill(r, color.RGBA{0x10, 0x10, 0x12, 0xe8})
 	c.Text(r.Min.X+6, r.Min.Y+4, lat, green, body)
 	c.Text(r.Min.X+48, r.Min.Y+4, latArm, white, body)
-	if a.Master {
+	switch {
+	case a.Master:
 		c.TextC(r.Min.X+118, r.Min.Y+4, "AP", green, body)
+	case a.FDActive:
+		c.TextC(r.Min.X+118, r.Min.Y+4, "FD", white, body)
 	}
 	c.TextR(r.Max.X-6, r.Min.Y+4, vert, green, body)
 	c.TextR(r.Max.X-6-gfx.TextW(vert, body)-8, r.Min.Y+4, vertArm, white, body)

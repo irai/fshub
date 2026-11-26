@@ -97,6 +97,7 @@ func drawHSI(c *gfx.Canvas, st state) {
 		drawCoursePointer(c, st, hdg)
 		ownship(c, cx, cy)
 	} else {
+		drawBearingPointers(c, st, hdg)
 		drawCourse(c, st, hdg)
 		// aircraft symbol in the centre
 		c.ThickLine(hsiCX, hsiCY-18, hsiCX, hsiCY+20, 3, white)

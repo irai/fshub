@@ -83,6 +83,7 @@ type Sim struct {
 	comS      int
 	ai        []*aiPlane // demo traffic (traffic.go)
 	fuel      [2]float64 // main tanks, gallons
+	baro      float64    // altimeter setting, hPa
 	last      time.Time
 
 	stop chan struct{}
@@ -98,6 +99,7 @@ func New(o Options) *Sim {
 		altHold: true, navGPS: true, xpdr: "1200", xpdrState: fs.TransponderStateStby, comA: 118100, comS: 121500, stop: make(chan struct{})}
 	s.ai = newAI(o.Start, o.AltFt)
 	s.fuel = [2]float64{demoFuelGal, demoFuelGal}
+	s.baro = 1013
 	s.updateMagVar(time.Now())
 	s.hdg = geo.Norm360(o.HeadingMag + s.magVar)
 	s.bug = geo.Norm360(o.HeadingMag)
@@ -231,7 +233,7 @@ func (s *Sim) GetCoreInstruments() fs.CoreInstruments {
 	return fs.CoreInstruments{IAS: s.ias, IndicatedAltitute: s.alt, PitchDegrees: pitch,
 		HeadingIndicator: geo.Norm360(s.hdg - s.magVar), HeadingIndicatorTrue: s.hdg, MagneticVariation: s.magVar,
 		VSI: s.vs, RollDegrees: s.roll, Latitude: s.pos.Lat, Longitude: s.pos.Lon, TurnCoordinator: s.roll / 20,
-		TurnRate: s.roll / 20 * turnRate, BaroSettingMB: 1013}
+		TurnRate: s.roll / 20 * turnRate, BaroSettingMB: uint32(math.Round(s.baro))}
 }
 
 // GroundVelocity implements fs.GroundVelocityReporter.
@@ -304,7 +306,13 @@ func (s *Sim) GetAutopilot() fs.Autopilot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	a := fs.Autopilot{Master: s.hdgHold || s.navHold || s.altHold, HeadingHold: s.hdgHold, NavHold: s.navHold,
-		AltitudeHold: s.altHold, HeadingLock: uint32(math.Round(geo.Norm360(s.bug))) % 360, AltitudeTarget: uint32(math.Max(0, s.altT))}
+		AltitudeHold: s.altHold, HeadingLock: uint32(math.Round(geo.Norm360(s.bug))) % 360, AltitudeTarget: uint32(math.Max(0, s.altT)),
+		AirspeedTarget: s.iasT}
+	// the flight director commands what the autopilot flies, so its bars
+	// stay centred on the aircraft symbol
+	if a.Master {
+		a.FDActive, a.FDPitch, a.FDBank = true, s.vs/200, s.roll
+	}
 	if s.altHold {
 		a.AltitudeLock = a.AltitudeTarget
 	}
@@ -396,6 +404,8 @@ func (s *Sim) FSSet(v fs.Variable, index uint32, value float32) error {
 		}
 	case fs.AutopilotAirspeed:
 		s.iasT = math.Max(minIAS, math.Min(maxIAS, val))
+	case fs.BaroSettingMB:
+		s.baro = math.Max(900, math.Min(1100, val))
 	case fs.ComRadioStandbySwap:
 		s.comA, s.comS = s.comS, s.comA
 	case fs.ComRadioStandbySet:
@@ -426,6 +436,11 @@ func (s *Sim) FSInc(v fs.Variable, index uint32, value float32) error {
 		s.altT = math.Max(0, math.Min(maxAltFt, s.altT+val*altStepFt))
 	case fs.AutopilotAirspeed:
 		s.iasT = math.Max(minIAS, math.Min(maxIAS, s.iasT+val))
+	case fs.AutopilotVerticalSpeed:
+		// the demo climbs and descends at a fixed rate; the selection is
+		// accepted and ignored
+	case fs.PressureAltitude:
+		s.baro = math.Max(900, math.Min(1100, s.baro+val))
 	case fs.ComRadioFreqWhole:
 		s.comS = comStep(s.comS, int(value), true)
 	case fs.ComRadioFreqFract:

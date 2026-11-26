@@ -269,6 +269,12 @@ type Autopilot struct {
 	AltitudeArm bool
 	VSArm       bool
 	FLCArm      bool
+	// AirspeedTarget is the selected airspeed, knots (0 when unknown).
+	AirspeedTarget float64
+	// Flight director: on, and its command bars' pitch and bank in
+	// degrees (pitch up and right bank positive).
+	FDActive        bool
+	FDPitch, FDBank float64
 }
 
 func (ap Autopilot) ToMsg() []string {

@@ -1,0 +1,82 @@
+<!doctype html>
+<html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>GDU 1210</title>
+<style>
+html,body{margin:0;background:#111;color:#aaa;font:13px system-ui,sans-serif}
+#bezel{position:relative;margin:8px auto;width:min(98vw,1400px);aspect-ratio:1400/1010;background:linear-gradient(#2a2b2e,#18191b);border-radius:18px;box-shadow:0 0 0 2px #000 inset}
+#brand{position:absolute;top:1.6%;left:0;right:0;text-align:center;color:#ccc;font:600 min(2.2vw,28px) system-ui;letter-spacing:.15em}
+#s{position:absolute;left:4.3%;top:6.3%;width:91.4%;height:auto;aspect-ratio:1280/800;touch-action:none;user-select:none;-webkit-user-drag:none;display:block;background:#000}
+.knob{position:absolute;bottom:2%;width:13%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 40% 35%,#555,#1c1c1e 70%);box-shadow:0 2px 6px #000}
+.knob .inner{position:absolute;left:28%;top:28%;width:44%;height:44%;border-radius:50%;background:radial-gradient(circle at 40% 35%,#666,#222 70%);box-shadow:0 0 0 2px #0008}
+.knob button{position:absolute;background:#0000;border:0;color:#8ab;font:700 min(1.8vw,20px) system-ui;cursor:pointer;padding:0}
+.knob button:hover{color:#fff}
+#kl{left:2%} #kr{right:2%}
+.oL{left:0;top:30%;width:22%;height:40%} .oR{right:0;top:30%;width:22%;height:40%}
+.iL{left:30%;top:30%;width:20%;height:40%} .iR{right:30%;top:30%;width:20%;height:40%}
+.push{left:42%;top:42%;width:16%;height:16%;border-radius:50%}
+.lab{position:absolute;bottom:-1.6em;left:0;right:0;text-align:center;font-size:11px;color:#777}
+p{max-width:1100px;margin:22px auto 8px;padding:0 12px}
+</style></head><body>
+<div id=bezel>
+  <div id=brand>GDU 1210</div>
+  <img id=s alt="GDU 1210 screen">
+  <div class=knob id=kl title="PFD knob: outer = function, inner = adjust, push = sync">
+    <div class=inner></div>
+    <button class=oL data-knob=PFD_OUTER data-n=-1>&#8634;</button><button class=oR data-knob=PFD_OUTER data-n=1>&#8635;</button>
+    <button class=iL data-knob=PFD data-n=-1>&#8722;</button><button class=iR data-knob=PFD data-n=1>+</button>
+    <button class=push data-key=PFD_PUSH>&#9679;</button>
+    <div class=lab>PFD</div>
+  </div>
+  <div class=knob id=kr title="MFD knob: outer = page, inner = range, push = heading/north up">
+    <div class=inner></div>
+    <button class=oL data-knob=MFD_OUTER data-n=-1>&#8634;</button><button class=oR data-knob=MFD_OUTER data-n=1>&#8635;</button>
+    <button class=iL data-knob=RANGE data-n=-1>&#8722;</button><button class=iR data-knob=RANGE data-n=1>+</button>
+    <button class=push data-key=MFD_PUSH>&#9679;</button>
+    <div class=lab>MFD</div>
+  </div>
+</div>
+<p>Touch the screen as on the unit: the HDG, CRS and VS controls, the selected airspeed and altitude boxes and the baro box pick what the PFD knob adjusts; the lower half of the altitude tape sets minimums; CDI changes the nav source; Menu opens the PFD menu; Full switches layouts; the bottom bar picks the knob function and the MFD page. Scroll over a knob to turn its inner ring (Shift: outer ring). Keys: arrows turn the PFD knob, PageUp/PageDown the range, Enter pushes the PFD knob, C is CDI.</p>
+<script src="screen.js"></script>
+<script>
+const W = 1280, H = 800;
+const s = document.getElementById('s');
+let busy = false;
+const scale = () => Math.min(4, Math.max(1, Math.round(window.devicePixelRatio * s.clientWidth / W) || 1));
+const refresh = () => { if (busy) return; busy = true; fetchScreen(s, 'screen.png?s=' + scale(), () => { busy = false; }); };
+refresh(); setInterval(refresh, 200);
+const post = u => fetch(u, {method: 'POST'}).then(refresh);
+const knob = (name, n) => post('knob?name=' + name + '&n=' + n);
+const key = name => post('key?name=' + name);
+
+s.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  const r = s.getBoundingClientRect();
+  post('touch?x=' + Math.round((e.clientX - r.left) * W / r.width) + '&y=' + Math.round((e.clientY - r.top) * H / r.height));
+});
+s.addEventListener('contextmenu', e => e.preventDefault());
+
+// knob buttons repeat while held
+for (const b of document.querySelectorAll('.knob button')) {
+  let t = null;
+  const fire = () => b.dataset.key ? key(b.dataset.key) : knob(b.dataset.knob, b.dataset.n);
+  const stop = () => { clearTimeout(t); clearInterval(t); t = null; };
+  b.addEventListener('pointerdown', e => {
+    e.preventDefault(); stop(); fire();
+    if (!b.dataset.key) t = setTimeout(() => { t = setInterval(fire, 90); }, 350);
+  });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, stop);
+}
+// wheel over a knob: inner ring, Shift: outer ring
+for (const [id, inner, outer] of [['kl', 'PFD', 'PFD_OUTER'], ['kr', 'RANGE', 'MFD_OUTER']]) {
+  document.getElementById(id).addEventListener('wheel', e => {
+    e.preventDefault();
+    knob(e.shiftKey ? outer : inner, e.deltaY < 0 ? 1 : -1);
+  }, {passive: false});
+}
+addEventListener('keydown', e => {
+  const k = {ArrowUp: () => knob('PFD', 1), ArrowRight: () => knob('PFD', 1), ArrowDown: () => knob('PFD', -1), ArrowLeft: () => knob('PFD', -1),
+    PageUp: () => knob('RANGE', -1), PageDown: () => knob('RANGE', 1), Enter: () => key('PFD_PUSH'), c: () => key('CDI'), C: () => key('CDI')}[e.key];
+  if (k) { e.preventDefault(); k(); }
+});
+</script>
+</body></html>

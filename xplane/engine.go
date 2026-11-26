@@ -17,14 +17,46 @@ var (
 	varGenAmps     = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit2/electrical/generator_amps[0]"}
 	varBatteryAmps = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit2/electrical/battery_amps[0]"}
 	varGLoad       = dataRef{id: newDataRefID(), freq: 5, name: "sim/flightmodel2/misc/gforce_normal"}
+
+	// selected airspeed and the flight director, for the autopilot record
+	varAPAirspeedDial = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/autopilot/airspeed_dial_kts_mach"}
+	varFDMode         = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/autopilot/flight_director_mode"}
+	varFDPitch        = dataRef{id: newDataRefID(), freq: 10, name: "sim/cockpit2/autopilot/flight_director_pitch_deg"}
+	varFDRoll         = dataRef{id: newDataRefID(), freq: 10, name: "sim/cockpit2/autopilot/flight_director_roll_deg"}
 )
+
+// apExtra holds the autopilot datarefs rebuildAutopilot adds to
+// fs.Autopilot.
+type apExtra struct {
+	airspeedDial, fdMode, fdPitch, fdRoll float32
+}
 
 // avgasKgPerGal converts X-Plane's fuel masses to US gallons.
 const avgasKgPerGal = 2.72
 
 func init() {
 	aircraftDataRefs = append(aircraftDataRefs, varEngMAP, varEngOilPSI, varEngOilC, varEngEGTC, varEngCHTC, varEngFuelPSI,
-		varFuelTank0, varFuelTank1, varBusVolts, varGenAmps, varBatteryAmps, varGLoad)
+		varFuelTank0, varFuelTank1, varBusVolts, varGenAmps, varBatteryAmps, varGLoad,
+		varAPAirspeedDial, varFDMode, varFDPitch, varFDRoll)
+}
+
+// apValue stores an autopilot dataref of apExtra and rebuilds the
+// autopilot. It reports whether id was one of them.
+func (h *XPlane12) apValue(id int32, value float32) bool {
+	switch id {
+	case varAPAirspeedDial.id:
+		h.apExtra.airspeedDial = value
+	case varFDMode.id:
+		h.apExtra.fdMode = value
+	case varFDPitch.id:
+		h.apExtra.fdPitch = value
+	case varFDRoll.id:
+		h.apExtra.fdRoll = value
+	default:
+		return false
+	}
+	h.rebuildAutopilot()
+	return true
 }
 
 func cToF(c float32) float64 { return float64(c)*9/5 + 32 }

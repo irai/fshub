@@ -20,8 +20,6 @@ import (
 	"encoding/json"
 	"image"
 	"log/slog"
-	"math"
-	"slices"
 	"sync"
 	"time"
 
@@ -72,6 +70,12 @@ type Panel struct {
 	now   func() time.Time
 	env   *navbus.Env // navigation data and terrain for the map, or nil
 	set   settings
+	// pend holds values the panel just sent, shown until the simulator
+	// reports them, so a fast knob builds on its own steps (input.go)
+	pend     map[string]pending
+	prevBaro float64  // the pilot's setting before STD BARO, hPa
+	alert    altAlert // selected altitude alerting (phase5.go)
+	webState
 }
 
 // settings are the pilot's display choices.
@@ -82,11 +86,19 @@ type settings struct {
 	hsiRangeNM  float64 // HSI map
 	northUp     bool
 	hsiMap      bool // the HSI shows the map, with the deviation strip (PG 4-2)
+
+	menu               bool   // the PFD menu is open (PG 1-12)
+	bearing1, bearing2 string // bearing pointer sources: "", "NAV1", "GPS" (PG 3-71)
+	vspeeds            bool   // reference speed bugs on the tape (PG 3-32)
+	minsOn             bool   // barometric minimums set (PG 3-41)
+	minsFt             float64
+	full               bool // full-screen PFD with the EIS strip (PG section 1)
 }
 
 // defaultSettings match the trainer at power-up: the map page and the HSI
-// map on.
-var defaultSettings = settings{mfdPage: pageMap, rangeNM: 20, trfcRangeNM: 6, hsiRangeNM: 10, hsiMap: true}
+// map on, V-speed bugs on.
+var defaultSettings = settings{mfdPage: pageMap, rangeNM: 20, trfcRangeNM: 6, hsiRangeNM: 10, hsiMap: true,
+	vspeeds: true, minsFt: 500}
 
 type simCmd struct {
 	id  labels.Cmd
@@ -102,7 +114,7 @@ func New() *Panel { return NewWithEnv(nil) }
 // and terrain from env.
 func NewWithEnv(env *navbus.Env) *Panel {
 	return &Panel{plans: map[bus.Addr]nav.SharedPlan{}, cmds: make(chan simCmd, 64), knob: "HDG", now: time.Now,
-		env: env, set: defaultSettings}
+		env: env, set: defaultSettings, pend: map[string]pending{}, prevBaro: 1013.25}
 }
 
 // Descriptor implements bus.Panel.
@@ -183,209 +195,21 @@ func (p *Panel) DrawScaled(s int) image.Image {
 	return c.Img
 }
 
+// fullShift moves the PFD right in the full layout, so it sits in the
+// middle of the space the MFD leaves.
+const fullShift = (1027 - 514) / 2
+
 // render draws a whole screen from a snapshot. Tests call it directly.
+// In the full layout the PFD takes the PFD and MFD panes, centred, with
+// its attitude display across both (PG section 1: PFD/EIS).
 func render(c *gfx.Canvas, st state) {
 	c.Fill(c.Bounds(), bezelBg)
-	drawPFD(c.Sub(pfdRect), st)
-	drawMFD(c.Sub(mfdRect), st)
+	if st.full {
+		drawPFD(c.Sub(image.Rect(0, 0, mfdRect.Max.X, pfdRect.Max.Y)).Translate(image.Pt(fullShift, 0)), st)
+	} else {
+		drawPFD(c.Sub(pfdRect), st)
+		drawMFD(c.Sub(mfdRect), st)
+	}
 	drawEIS(c.Sub(eisRect), st)
 	drawBar(c.Sub(barRect), st)
-}
-
-// Knob functions of the PFD control knob, in the order the bottom bar
-// lists them (PG section 1: HDG, ALT, VS, IAS, CRS, BARO). IAS needs a selected
-// airspeed the simulators don't report, so it is left out for now.
-var knobFuncs = []string{"HDG", "ALT", "VS", "CRS", "BARO"}
-
-// Key implements bus.Input.
-//
-//   - "CDI" cycles the HSI's nav source: each navigator's GPS, then VLOC
-//     (PG 3-56, CDI source selector).
-//   - "PFD_PUSH" is a push of the PFD knob: with HDG selected it is HDG
-//     SYNC, the bug to the current heading (PG 3-52).
-//   - "PFD_FUNC" steps the knob to its next function, as tapping the next
-//     control on the touchscreen does.
-//   - "MFD" shows the next MFD page (MAP, TRFC, FPL, ENG).
-//   - "MAP_ORIENT" switches the maps between heading up and north up.
-//   - "HSI_MAP" switches the HSI between the map with a deviation strip
-//     and the standard HSI with its course needle (PG 4-2).
-func (p *Panel) Key(name string, hold bool) {
-	switch name {
-	case "CDI":
-		p.cycleCDI()
-	case "MFD":
-		p.mu.Lock()
-		for i, pg := range mfdPages {
-			if pg == p.set.mfdPage {
-				p.set.mfdPage = mfdPages[(i+1)%len(mfdPages)]
-				break
-			}
-		}
-		p.mu.Unlock()
-	case "MAP_ORIENT":
-		p.mu.Lock()
-		p.set.northUp = !p.set.northUp
-		p.mu.Unlock()
-	case "HSI_MAP":
-		p.mu.Lock()
-		p.set.hsiMap = !p.set.hsiMap
-		p.mu.Unlock()
-	case "PFD_FUNC":
-		p.mu.Lock()
-		for i, f := range knobFuncs {
-			if f == p.knob {
-				p.knob = knobFuncs[(i+1)%len(knobFuncs)]
-				break
-			}
-		}
-		p.mu.Unlock()
-	case "PFD_PUSH":
-		// BARO to standard needs a SIM_SET of the baro setting, which
-		// the MSFS binding does not have yet (phase 4).
-		if p.knobFunc() == "HDG" {
-			if st := p.snapshot(); st.attOK {
-				p.simSet("HEADING_BUG", 0, math.Round(float64(st.att.HeadingMag)))
-			}
-		}
-	}
-}
-
-func (p *Panel) knobFunc() string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.knob
-}
-
-// Knob implements bus.Input. "PFD" turns the PFD knob, which adjusts the
-// selected function; "HDG", "ALT", "VS", "CRS" and "BARO" select the
-// function and adjust it in one go (hardware panels with one knob each).
-// n is the number of detents, positive clockwise. "RANGE" zooms the MFD
-// map or traffic page out (clockwise) or in, "HSI_RANGE" the HSI map.
-func (p *Panel) Knob(name string, n int) {
-	switch name {
-	case "RANGE":
-		p.mu.Lock()
-		if p.set.mfdPage == pageTrfc {
-			p.set.trfcRangeNM = stepRange(trafficRanges, p.set.trfcRangeNM, n)
-		} else {
-			p.set.rangeNM = stepRange(mapRanges, p.set.rangeNM, n)
-		}
-		p.mu.Unlock()
-		return
-	case "HSI_RANGE":
-		p.mu.Lock()
-		p.set.hsiRangeNM = stepRange(mapRanges, p.set.hsiRangeNM, n)
-		p.mu.Unlock()
-		return
-	}
-	if name == "PFD" {
-		name = p.knobFunc()
-	} else {
-		p.mu.Lock()
-		for _, f := range knobFuncs {
-			if f == name {
-				p.knob = f
-			}
-		}
-		p.mu.Unlock()
-	}
-	switch name {
-	case "HDG":
-		p.simInc("HEADING_BUG", 0, float64(n))
-	case "ALT":
-		p.simInc("AP_ALTITUDE", 0, float64(n)) // 100 ft per detent (PG 3-40)
-	case "VS":
-		p.simInc("AP_VERTICAL_SPEED", 0, float64(n))
-	case "BARO":
-		p.simInc("BARO_SETTING_MB", 0, float64(n))
-	case "CRS":
-		st := p.snapshot()
-		if st.nav.ok {
-			p.simSet("NAV_OBS", 1, normDeg(st.nav.crs+float64(n)))
-		}
-	}
-}
-
-// Touch implements bus.Input: the CDI key under the HSI switches the nav
-// source, the controls above the HSI and on the tapes pick the knob
-// function, as on the touchscreen.
-func (p *Panel) Touch(x, y int) {
-	pt := image.Pt(x, y)
-	switch {
-	case pt.In(cdiKey):
-		p.Key("CDI", false)
-	case pt.In(hdgCtl):
-		p.setKnob("HDG")
-	case pt.In(crsCtl):
-		p.setKnob("CRS")
-	case pt.In(vsCtl):
-		p.setKnob("VS")
-	case pt.In(selAltBox):
-		p.setKnob("ALT")
-	case pt.In(baroBox):
-		p.setKnob("BARO")
-	case pt.In(menuKey):
-		p.Key("HSI_MAP", false)
-	case pt.In(barRect):
-		pfd, mfd := barLayout()
-		for _, k := range pfd {
-			if pt.In(k.r) {
-				p.setKnob(k.name)
-			}
-		}
-		for _, k := range mfd {
-			if pt.In(k.r) && slices.Contains(mfdPages, k.name) {
-				p.mu.Lock()
-				p.set.mfdPage = k.name
-				p.mu.Unlock()
-			}
-		}
-	}
-}
-
-// trafficRanges are the traffic page's outer ring radii (PG section 7).
-var trafficRanges = []float64{2, 6, 12, 24}
-
-func (p *Panel) setKnob(f string) {
-	p.mu.Lock()
-	p.knob = f
-	p.mu.Unlock()
-}
-
-// Drag implements bus.Input.
-func (p *Panel) Drag(x, y, dx, dy int) {}
-
-// cycleCDI selects the next nav source for HSI 1: each navigator's GPS, then
-// the first navigator's VLOC.
-func (p *Panel) cycleCDI() {
-	p.mu.Lock()
-	port := p.port
-	p.mu.Unlock()
-	if port == nil {
-		return
-	}
-	srcs := navbus.NavSources(port.Directory())
-	type opt struct {
-		addr bus.Addr
-		vloc bool
-	}
-	var opts []opt
-	for _, s := range srcs {
-		opts = append(opts, opt{s.Addr, false})
-	}
-	if len(srcs) > 0 {
-		opts = append(opts, opt{srcs[0].Addr, true})
-	}
-	if len(opts) == 0 {
-		return
-	}
-	cur, _ := p.cdiSource()
-	next := 0
-	for i, o := range opts {
-		if o.addr == bus.Addr(cur.Src) && o.vloc == cur.VLOC {
-			next = (i + 1) % len(opts)
-		}
-	}
-	o := opts[next]
-	p.send(bus.ToRole("sim"), labels.CmdNavSourceSelect, labels.NavSourceSelectCmd{HSI: 1, Src: uint8(o.addr), VLOC: o.vloc}.Append(nil))
 }

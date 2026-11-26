@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"math"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -248,6 +249,112 @@ func TestTouchBar(t *testing.T) {
 	}
 }
 
+// TestAltAlert follows the selected altitude alerting through a climb to
+// 6000 ft and a later deviation (PG 3-40).
+func TestAltAlert(t *testing.T) {
+	var a altAlert
+	t0 := time.Unix(1000, 0)
+	steps := []struct {
+		sec  int
+		alt  float64
+		want int
+	}{
+		{0, 4000, alertNone},
+		{10, 5100, alert1000},
+		{14, 5300, alert1000},
+		{16, 5500, alertNone}, // five seconds are over
+		{20, 5850, alert200},
+		{22, 6000, alert200},
+		{40, 6010, alertNone},
+		{60, 6300, alertDeviate},
+		{62, 6250, alertDeviate},
+	}
+	for _, s := range steps {
+		now := t0.Add(time.Duration(s.sec) * time.Second)
+		a.update(now, s.alt, 6000)
+		if got := a.active(now); got != s.want {
+			t.Errorf("t=%ds alt %v: alert %d, want %d", s.sec, s.alt, got, s.want)
+		}
+	}
+	// a new selection resets the alerting: 750 ft below 7000 ft is
+	// approaching it
+	a.update(t0.Add(70*time.Second), 6250, 7000)
+	if a.reached || a.state != alert1000 {
+		t.Errorf("after a new selection: reached %v, state %d; want false, approaching", a.reached, a.state)
+	}
+}
+
+// TestMenu opens the PFD menu, turns bearing pointer 1 to NAV1 and closes
+// it.
+func TestMenu(t *testing.T) {
+	p := New()
+	p.Key("MENU", false)
+	if !p.set.menu {
+		t.Fatal("menu not open")
+	}
+	r := menuKeyRect(1) // Bearing 1
+	p.Touch(r.Min.X+5, r.Min.Y+5)
+	if p.set.bearing1 != "NAV1" {
+		t.Errorf("bearing 1 %q, want NAV1", p.set.bearing1)
+	}
+	r = menuKeyRect(len(menuItems) - 1) // Close
+	p.Touch(r.Min.X+5, r.Min.Y+5)
+	if p.set.menu {
+		t.Error("menu still open")
+	}
+	p.Touch(fullKey.Min.X+5, fullKey.Min.Y+5)
+	if !p.set.full {
+		t.Error("Full key did not switch the layout")
+	}
+	// in the full layout the PFD is shifted: its Full key is too
+	p.Touch(fullKey.Min.X+fullShift+5, fullKey.Min.Y+5)
+	if p.set.full {
+		t.Error("Full key in the full layout did not switch back")
+	}
+}
+
+// TestWebPage serves the browser page and turns the PFD knob through it.
+func TestWebPage(t *testing.T) {
+	p := New()
+	h := p.Handler()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "GDU 1210") {
+		t.Fatalf("page: %d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("POST", "/knob?name=PFD_OUTER&n=2", nil))
+	if rec.Code != 204 || p.knob != "VS" {
+		t.Errorf("knob: %d, function %s; want VS", rec.Code, p.knob)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/screen.png?s=1", nil))
+	if rec.Code != 200 {
+		t.Errorf("screen: %d", rec.Code)
+	}
+}
+
+// TestPhase5Screens renders the flight director, bearing pointers,
+// minimums and the menu, and the full layout.
+func TestPhase5Screens(t *testing.T) {
+	st := cruise()
+	st.hsiMap = false
+	st.ap.FDActive, st.ap.FDPitch, st.ap.FDBank = true, 4, 15
+	st.att.Pitch, st.att.Roll = 1, 5
+	st.bearing[0] = bearingView{src: "NAV1", ok: true, brg: 120, ident: "SY", disNM: 8.2, disOK: true}
+	st.bearing[1] = bearingView{src: "GPS", ok: true, brg: 210, ident: "KXMP", disNM: 12.4, disOK: true}
+	st.bearing1, st.bearing2 = "NAV1", "GPS"
+	st.minsOn, st.minsFt = true, 5200
+	st.selIAS = 140
+	st.altAlert = alert1000
+	savePNG(t, "gdu1210-fd-bearings-mins.png", draw(st))
+	st.menu = true
+	savePNG(t, "gdu1210-menu.png", draw(st))
+	st = cruise()
+	st.full = true
+	savePNG(t, "gdu1210-full.png", draw(st))
+}
+
 func TestProfiles(t *testing.T) {
 	tests := []struct{ title, want string }{
 		{"Cessna Skyhawk G1000 Asobo", "C172"},
@@ -409,6 +516,21 @@ func TestOnTheBus(t *testing.T) {
 	p.Touch(cdiKey.Min.X+10, cdiKey.Min.Y+10) // no navigator: nothing to select
 	want := []string{"inc HEADING_BUG 0 3", "inc AP_ALTITUDE 0 -2", "inc AP_VERTICAL_SPEED 0 1"}
 	waitFor(t, "the knobs reach the simulator", 5*time.Second, func() bool {
+		return len(r.fake.SetsCopy()) >= len(want)
+	})
+	if got := strings.Join(r.fake.SetsCopy(), "; "); got != strings.Join(want, "; ") {
+		t.Errorf("simulator got %q, want %q", got, strings.Join(want, "; "))
+	}
+
+	// pushes of the PFD knob: ALT to the present altitude (3500 ft, from
+	// 6000: 25 detents down), IAS to the present airspeed, STD BARO
+	p.Knob("ALT", 0)
+	p.Key("PFD_PUSH", false)
+	p.Knob("IAS", 0)
+	p.Key("PFD_PUSH", false)
+	p.Key("BARO_STD", false)
+	want = append(want, "inc AP_ALTITUDE 0 -25", "set AP_AIRSPEED 0 100", "set BARO_SETTING_MB 0 1013.25")
+	waitFor(t, "the pushes reach the simulator", 5*time.Second, func() bool {
 		return len(r.fake.SetsCopy()) >= len(want)
 	})
 	if got := strings.Join(r.fake.SetsCopy(), "; "); got != strings.Join(want, "; ") {

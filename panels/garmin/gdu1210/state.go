@@ -47,6 +47,11 @@ type state struct {
 	profile profile
 	settings
 
+	altAlert int     // selected altitude alert showing (phase5.go)
+	selIAS   float64 // selected airspeed, knots; 0 when unknown
+	baroMB   float64 // altimeter setting shown, hPa
+	bearing  [2]bearingView
+
 	traffic   []labels.TrafficRec
 	trafficOK bool
 	db        *navdb.DB                              // airports and navaids, or nil
@@ -70,6 +75,8 @@ type navView struct {
 	gsOK    bool
 	gsDev   float64 // glideslope diamond, ±1 full scale, positive = up (aircraft below the path)
 	srcAddr bus.Addr
+	brg     float64 // bearing to the VOR, for CRS sync
+	brgOK   bool
 }
 
 // engine is one engine in display units. Values the sender does not have
@@ -206,6 +213,10 @@ func (p *Panel) snapshot() state {
 		st.turnRate = p.trend.hdgRate
 		st.hdgTrend = p.trend.hdgRate * trendSeconds
 	}
+	if st.airOK && st.apOK {
+		p.alert.update(st.now, float64(st.air.AltIndFt), float64(st.ap.AltitudeTarget))
+		st.altAlert = p.alert.active(st.now)
+	}
 	st.knob = p.knob
 	st.settings = p.set
 	env := p.env
@@ -221,7 +232,59 @@ func (p *Panel) snapshot() state {
 	}
 	st.nav = p.navView()
 	st.plan, st.hasPlan = p.activePlan(st.nav)
+
+	// values the panel just sent, until the simulator reports them
+	st.selIAS = p.pendingOr("IAS", float64(st.ap.AirspeedTarget))
+	st.baroMB = p.pendingOr("BARO", float64(st.air.BaroMB))
+	if st.nav.vloc {
+		st.nav.crs = p.pendingOr("CRS", st.nav.crs)
+	}
+	st.bearing[0] = p.bearingView(st.bearing1, st.nav)
+	st.bearing[1] = p.bearingView(st.bearing2, st.nav)
 	return st
+}
+
+// bearingView is what a bearing pointer shows (PG 3-71).
+type bearingView struct {
+	src   string // "NAV1", "GPS"; "" when off
+	ok    bool   // the source has a bearing (else the pointer is absent)
+	brg   float64
+	ident string
+	disNM float64
+	disOK bool
+}
+
+// bearingView reads a bearing pointer's source: NAV1 from the simulator's
+// NAV_RECEIVER (absent on a localizer, PG 3-74), GPS from the coupled
+// navigator, else the first one.
+func (p *Panel) bearingView(src string, cdi navView) bearingView {
+	b := bearingView{src: src}
+	switch src {
+	case "NAV1":
+		if rec, ok := p.fresh(labels.NavReceiver, 0); ok {
+			n := labels.DecodeNavReceiver(rec)
+			b.ok = n.BearingValid && !n.GlideslopeValid && n.Source != "GPS"
+			b.brg, b.ident, b.disNM, b.disOK = float64(n.BearingMag), n.StationIdent, float64(n.DistanceNM), n.DistanceNM > 0
+		}
+	case "GPS":
+		addr := cdi.srcAddr
+		if !cdi.ok || cdi.vloc || addr == 0 {
+			p.mu.Lock()
+			port := p.port
+			p.mu.Unlock()
+			if port != nil {
+				if srcs := navbus.NavSources(port.Directory()); len(srcs) > 0 {
+					addr = srcs[0].Addr
+				}
+			}
+		}
+		if rec, ok := p.fresh(labels.NavSolution, addr); ok && addr != 0 {
+			n := labels.DecodeNavSolution(rec)
+			b.ok = n.Valid && n.Active
+			b.brg, b.ident, b.disNM, b.disOK = float64(n.BRGMag), n.ToIdent, float64(n.DISNM), true
+		}
+	}
+	return b
 }
 
 // navView reads the selected CDI source: the coupled navigator's
@@ -239,6 +302,7 @@ func (p *Panel) navView() navView {
 			v.crs, v.dev, v.valid = float64(n.ObsCourseMag), float64(n.CdiNeedle)/127, n.CdiValid
 			v.toFrom = map[string]uint8{"TO": labels.ToFromTo, "FROM": labels.ToFromFrom}[n.ToFrom]
 			v.ident, v.disNM, v.disOK = n.StationIdent, float64(n.DistanceNM), n.DistanceNM > 0
+			v.brg, v.brgOK = float64(n.BearingMag), n.BearingValid
 			if n.GlideslopeValid {
 				v.name = "LOC1"
 				v.gsOK, v.gsDev = true, float64(n.GlideslopeDev)/119

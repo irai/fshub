@@ -361,6 +361,9 @@ type APStateRec struct {
 	VerticalHoldLock                                 int32
 	HeadingArm, NavArm, ApproachArm                  bool
 	AltitudeArm, VSArm, FLCArm                       bool
+	AirspeedTarget                                   float32 // knots, 0 when unknown
+	FDActive                                         bool
+	FDPitch, FDBank                                  float32 // degrees, pitch up and right bank positive
 }
 
 func (v APStateRec) Append(b []byte) []byte {
@@ -375,6 +378,10 @@ func (v APStateRec) Append(b []byte) []byte {
 	for _, f := range [...]bool{v.HeadingArm, v.NavArm, v.ApproachArm, v.AltitudeArm, v.VSArm, v.FLCArm} {
 		w.Bool(f)
 	}
+	w.F32(v.AirspeedTarget)
+	w.Bool(v.FDActive)
+	w.F32(v.FDPitch)
+	w.F32(v.FDBank)
 	return w.B
 }
 
@@ -386,6 +393,9 @@ func DecodeAPState(b []byte) (v APStateRec) {
 	v.VerticalHoldLock = r.I32()
 	v.HeadingArm, v.NavArm, v.ApproachArm = r.Bool(), r.Bool(), r.Bool()
 	v.AltitudeArm, v.VSArm, v.FLCArm = r.Bool(), r.Bool(), r.Bool()
+	v.AirspeedTarget = r.F32()
+	v.FDActive = r.Bool()
+	v.FDPitch, v.FDBank = r.F32(), r.F32()
 	return v
 }
 
