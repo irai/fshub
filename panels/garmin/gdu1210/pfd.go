@@ -56,6 +56,9 @@ func drawPFD(c *gfx.Canvas, st state) {
 	}
 	drawAFCS(c, st)
 	drawGlideslope(c, st)
+	if st.hsiMap {
+		drawLDI(c, st)
+	}
 	drawHSI(c, st)
 	drawAirFields(c, st) // over the HSI card's edge, as on the trainer
 	drawPFDKeys(c, st)
@@ -84,7 +87,11 @@ func drawAttitude(c *gfx.Canvas, st state) {
 	// pitch scale: a line every 2.5°, 5° lines labelled (PG 3-18)
 	// clipped below the roll scale and above the HSI controls, as on the
 	// trainer
-	lad := c.Sub(image.Rect(104, 84, 390, 372))
+	ladBottom := 372
+	if st.hsiMap {
+		ladBottom = ldiRect.Min.Y - 2 // above the deviation strip
+	}
+	lad := c.Sub(image.Rect(104, 84, 390, ladBottom))
 	for i := -36; i <= 36; i++ {
 		d := float64(i) * 2.5
 		if i == 0 || math.Abs(d-pitch) > 22 {

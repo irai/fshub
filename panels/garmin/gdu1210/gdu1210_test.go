@@ -20,6 +20,7 @@ import (
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/nav"
+	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/simtest"
 )
@@ -27,26 +28,34 @@ import (
 // cruise is a state in level cruise with every source valid.
 func cruise() state {
 	return state{
-		now:     time.Unix(0, 0),
-		att:     labels.AttitudeRec{HeadingMag: 166, HeadingTrue: 178},
-		attOK:   true,
-		air:     labels.AirDataRec{IAS: 132, AltIndFt: 5300, VSFPM: 0, BaroMB: 1009, OATC: 5},
-		airOK:   true,
-		gps:     labels.GPSPositionRec{Lat: -33.9, Lon: 151, GSKt: 140, TrackTrue: 180, Fix: true},
-		gpsOK:   true,
-		sim:     labels.SimInfoRec{MagVar: 12, WindDir: 300, WindKt: 10, ZuluSec: 6*3600 + 35*60},
-		simOK:   true,
-		ap:      labels.APStateRec{Master: true, HeadingHold: true, AltitudeHold: true, HeadingLock: 170, AltitudeLock: 5300, AltitudeTarget: 5300},
-		apOK:    true,
-		eng:     []engine{{rpm: 2340, mapInHg: math.NaN(), ffGPH: 10, egtF: 1380, chtF: math.NaN(), oilPSI: 60, oilF: 190, fuelPSI: math.NaN()}},
-		engOK:   true,
-		afr:     labels.AirframeRec{LeftMainGal: 12, RightMainGal: 12, LeftAuxGal: 12, RightAuxGal: 3, BusVolts: 29.2, AltAmps: 11, BatAmps: 1, GLoad: 1},
-		afrOK:   true,
-		tasKt:   140,
-		nav:     navView{ok: true, name: "GPS1", valid: true, crs: 150, dev: 0.3, toFrom: labels.ToFromTo, ident: "KXMP", disNM: 12.4, disOK: true, phase: "ENR"},
-		knob:    "HDG",
-		profile: defaultProfile,
-		hasPlan: true,
+		now:      time.Unix(0, 0),
+		att:      labels.AttitudeRec{HeadingMag: 166, HeadingTrue: 178},
+		attOK:    true,
+		air:      labels.AirDataRec{IAS: 132, AltIndFt: 5300, VSFPM: 0, BaroMB: 1009, OATC: 5},
+		airOK:    true,
+		gps:      labels.GPSPositionRec{Lat: -33.9, Lon: 151, GSKt: 140, TrackTrue: 180, Fix: true},
+		gpsOK:    true,
+		sim:      labels.SimInfoRec{MagVar: 12, WindDir: 300, WindKt: 10, ZuluSec: 6*3600 + 35*60},
+		simOK:    true,
+		ap:       labels.APStateRec{Master: true, HeadingHold: true, AltitudeHold: true, HeadingLock: 170, AltitudeLock: 5300, AltitudeTarget: 5300},
+		apOK:     true,
+		eng:      []engine{{rpm: 2340, mapInHg: math.NaN(), ffGPH: 10, egtF: 1380, chtF: math.NaN(), oilPSI: 60, oilF: 190, fuelPSI: math.NaN()}},
+		engOK:    true,
+		afr:      labels.AirframeRec{LeftMainGal: 12, RightMainGal: 12, LeftAuxGal: 12, RightAuxGal: 3, BusVolts: 29.2, AltAmps: 11, BatAmps: 1, GLoad: 1},
+		afrOK:    true,
+		tasKt:    140,
+		nav:      navView{ok: true, name: "GPS1", valid: true, crs: 150, dev: 0.3, toFrom: labels.ToFromTo, ident: "KXMP", disNM: 12.4, disOK: true, phase: "ENR"},
+		knob:     "HDG",
+		profile:  defaultProfile,
+		settings: defaultSettings,
+		db:       navdb.Demo(),
+		traffic: []labels.TrafficRec{
+			{ID: "VH-ABC", Lat: -33.95, Lon: 151.0, AltFt: 5500, VSFpm: -700},
+			{ID: "VH-XYZ", Lat: -34.0, Lon: 150.9, AltFt: 3000},
+			{ID: "VH-TA", Lat: -33.915, Lon: 151.0, AltFt: 5200},
+		},
+		trafficOK: true,
+		hasPlan:   true,
 		plan: nav.SharedPlan{Active: "KXMP", Waypoints: []nav.SharedWaypoint{
 			{Ident: "YSSY", Lat: -33.75, Lon: 151.08}, {Ident: "KXMP", Lat: -34.10, Lon: 150.95}, {Ident: "BOBET", Lat: -34.30, Lon: 150.70}}},
 	}
@@ -153,6 +162,90 @@ func TestScreens(t *testing.T) {
 	st.engOK, st.eng, st.gpsOK, st.simOK, st.apOK = false, nil, false, false, false
 	st.nav = navView{}
 	savePNG(t, "gdu1210-nodata.png", draw(st))
+}
+
+// TestPages renders each MFD page and the standard HSI, with and without
+// north up.
+func TestPages(t *testing.T) {
+	for _, pg := range mfdPages {
+		for _, north := range []bool{false, true} {
+			st := cruise()
+			st.mfdPage, st.northUp = pg, north
+			name := "gdu1210-page-" + pg
+			if north {
+				name += "-north"
+			}
+			savePNG(t, name+".png", draw(st))
+		}
+	}
+	st := cruise()
+	st.hsiMap = false
+	savePNG(t, "gdu1210-standard-hsi.png", draw(st))
+	// a direct-to on the flight plan page
+	st = cruise()
+	st.mfdPage = pageFPL
+	st.plan.Direct = &nav.SharedWaypoint{Ident: "YSCN", Lat: -34.04, Lon: 150.69}
+	savePNG(t, "gdu1210-page-FPL-direct.png", draw(st))
+}
+
+func TestClipCircle(t *testing.T) {
+	tests := []struct {
+		name               string
+		x0, y0, x1, y1     float64
+		ok                 bool
+		wx0, wy0, wx1, wy1 float64
+	}{
+		{"inside", -1, 0, 1, 0, true, -1, 0, 1, 0},
+		{"through", -20, 0, 20, 0, true, -10, 0, 10, 0},
+		{"half out", 0, 0, 0, 30, true, 0, 0, 0, 10},
+		{"outside", 20, 20, 30, 20, false, 0, 0, 0, 0},
+	}
+	for _, tt := range tests {
+		x0, y0, x1, y1, ok := clipCircle(tt.x0, tt.y0, tt.x1, tt.y1, 0, 0, 10)
+		if ok != tt.ok || (ok && (math.Abs(x0-tt.wx0) > 1e-9 || math.Abs(y0-tt.wy0) > 1e-9 || math.Abs(x1-tt.wx1) > 1e-9 || math.Abs(y1-tt.wy1) > 1e-9)) {
+			t.Errorf("%s: got %v %v %v %v %v", tt.name, x0, y0, x1, y1, ok)
+		}
+	}
+}
+
+func TestStepRange(t *testing.T) {
+	if r := stepRange(mapRanges, 20, 1); r != 40 {
+		t.Errorf("20 +1 = %v", r)
+	}
+	if r := stepRange(mapRanges, 20, -10); r != 1 {
+		t.Errorf("20 -10 = %v", r)
+	}
+	if r := stepRange(mapRanges, 300, 3); r != 300 {
+		t.Errorf("300 +3 = %v", r)
+	}
+}
+
+// TestTouchBar checks the knob function bar: touching a page shows it,
+// touching a knob function selects it.
+func TestTouchBar(t *testing.T) {
+	p := New()
+	pfd, mfd := barLayout()
+	for _, k := range mfd {
+		if k.name == pageFPL {
+			p.Touch(k.r.Min.X+k.r.Dx()/2, k.r.Min.Y+k.r.Dy()/2)
+		}
+	}
+	for _, k := range pfd {
+		if k.name == "CRS" {
+			p.Touch(k.r.Min.X+k.r.Dx()/2, k.r.Min.Y+k.r.Dy()/2)
+		}
+	}
+	if p.set.mfdPage != pageFPL || p.knob != "CRS" {
+		t.Errorf("page %s, knob %s; want FPL, CRS", p.set.mfdPage, p.knob)
+	}
+	p.Key("MFD", false)
+	if p.set.mfdPage != pageEng {
+		t.Errorf("MFD key from FPL: %s, want ENG", p.set.mfdPage)
+	}
+	p.Knob("RANGE", 1)
+	if p.set.rangeNM != 40 {
+		t.Errorf("range %v, want 40", p.set.rangeNM)
+	}
 }
 
 func TestProfiles(t *testing.T) {

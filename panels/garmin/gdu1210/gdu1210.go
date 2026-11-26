@@ -21,6 +21,7 @@ import (
 	"image"
 	"log/slog"
 	"math"
+	"slices"
 	"sync"
 	"time"
 
@@ -53,7 +54,10 @@ var (
 
 func init() {
 	panels.Register(panels.Info{Type: Type, Title: "GDU 1210 (TXi PFD/MFD/EIS)", Screen: true, User: true,
-		New: func(panels.Config) (bus.Panel, error) { return New(), nil }})
+		New: func(cfg panels.Config) (bus.Panel, error) {
+			env, _ := cfg.Env.(*navbus.Env)
+			return NewWithEnv(env), nil
+		}})
 }
 
 // Panel is a GDU 1210. Its methods are safe for concurrent use.
@@ -66,7 +70,23 @@ type Panel struct {
 	trend trends
 	knob  string // the PFD knob's function (bottom bar): HDG, ALT, VS, CRS, BARO
 	now   func() time.Time
+	env   *navbus.Env // navigation data and terrain for the map, or nil
+	set   settings
 }
+
+// settings are the pilot's display choices.
+type settings struct {
+	mfdPage     string
+	rangeNM     float64 // MFD map
+	trfcRangeNM float64 // traffic page
+	hsiRangeNM  float64 // HSI map
+	northUp     bool
+	hsiMap      bool // the HSI shows the map, with the deviation strip (PG 4-2)
+}
+
+// defaultSettings match the trainer at power-up: the map page and the HSI
+// map on.
+var defaultSettings = settings{mfdPage: pageMap, rangeNM: 20, trfcRangeNM: 6, hsiRangeNM: 10, hsiMap: true}
 
 type simCmd struct {
 	id  labels.Cmd
@@ -74,9 +94,15 @@ type simCmd struct {
 	rec []byte
 }
 
-// New returns a display unit.
-func New() *Panel {
-	return &Panel{plans: map[bus.Addr]nav.SharedPlan{}, cmds: make(chan simCmd, 64), knob: "HDG", now: time.Now}
+// New returns a display unit without navigation data: the map shows the
+// flight plan and traffic only.
+func New() *Panel { return NewWithEnv(nil) }
+
+// NewWithEnv returns a display unit whose map also shows airports, navaids
+// and terrain from env.
+func NewWithEnv(env *navbus.Env) *Panel {
+	return &Panel{plans: map[bus.Addr]nav.SharedPlan{}, cmds: make(chan simCmd, 64), knob: "HDG", now: time.Now,
+		env: env, set: defaultSettings}
 }
 
 // Descriptor implements bus.Panel.
@@ -85,7 +111,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	d.Impl = "fshub gdu1210"
 	d.Roles = []string{"display", "pfd", "mfd", "eis"}
 	d.Subscribes = []labels.Label{labels.Attitude, labels.AirData, labels.GPSPosition, labels.SimInfo,
-		labels.CDISource, labels.NavSolution, labels.NavReceiver, labels.APState, labels.Engines, labels.VertSolution, labels.Airframe}
+		labels.CDISource, labels.NavSolution, labels.NavReceiver, labels.APState, labels.Engines, labels.VertSolution, labels.Airframe, labels.Traffic}
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch, labels.CmdDrag}
 	d.Caps = []string{"screen.1280x800"}
 	return d
@@ -179,10 +205,31 @@ var knobFuncs = []string{"HDG", "ALT", "VS", "CRS", "BARO"}
 //     SYNC, the bug to the current heading (PG 3-52).
 //   - "PFD_FUNC" steps the knob to its next function, as tapping the next
 //     control on the touchscreen does.
+//   - "MFD" shows the next MFD page (MAP, TRFC, FPL, ENG).
+//   - "MAP_ORIENT" switches the maps between heading up and north up.
+//   - "HSI_MAP" switches the HSI between the map with a deviation strip
+//     and the standard HSI with its course needle (PG 4-2).
 func (p *Panel) Key(name string, hold bool) {
 	switch name {
 	case "CDI":
 		p.cycleCDI()
+	case "MFD":
+		p.mu.Lock()
+		for i, pg := range mfdPages {
+			if pg == p.set.mfdPage {
+				p.set.mfdPage = mfdPages[(i+1)%len(mfdPages)]
+				break
+			}
+		}
+		p.mu.Unlock()
+	case "MAP_ORIENT":
+		p.mu.Lock()
+		p.set.northUp = !p.set.northUp
+		p.mu.Unlock()
+	case "HSI_MAP":
+		p.mu.Lock()
+		p.set.hsiMap = !p.set.hsiMap
+		p.mu.Unlock()
 	case "PFD_FUNC":
 		p.mu.Lock()
 		for i, f := range knobFuncs {
@@ -212,8 +259,25 @@ func (p *Panel) knobFunc() string {
 // Knob implements bus.Input. "PFD" turns the PFD knob, which adjusts the
 // selected function; "HDG", "ALT", "VS", "CRS" and "BARO" select the
 // function and adjust it in one go (hardware panels with one knob each).
-// n is the number of detents, positive clockwise.
+// n is the number of detents, positive clockwise. "RANGE" zooms the MFD
+// map or traffic page out (clockwise) or in, "HSI_RANGE" the HSI map.
 func (p *Panel) Knob(name string, n int) {
+	switch name {
+	case "RANGE":
+		p.mu.Lock()
+		if p.set.mfdPage == pageTrfc {
+			p.set.trfcRangeNM = stepRange(trafficRanges, p.set.trfcRangeNM, n)
+		} else {
+			p.set.rangeNM = stepRange(mapRanges, p.set.rangeNM, n)
+		}
+		p.mu.Unlock()
+		return
+	case "HSI_RANGE":
+		p.mu.Lock()
+		p.set.hsiRangeNM = stepRange(mapRanges, p.set.hsiRangeNM, n)
+		p.mu.Unlock()
+		return
+	}
 	if name == "PFD" {
 		name = p.knobFunc()
 	} else {
@@ -260,8 +324,27 @@ func (p *Panel) Touch(x, y int) {
 		p.setKnob("ALT")
 	case pt.In(baroBox):
 		p.setKnob("BARO")
+	case pt.In(menuKey):
+		p.Key("HSI_MAP", false)
+	case pt.In(barRect):
+		pfd, mfd := barLayout()
+		for _, k := range pfd {
+			if pt.In(k.r) {
+				p.setKnob(k.name)
+			}
+		}
+		for _, k := range mfd {
+			if pt.In(k.r) && slices.Contains(mfdPages, k.name) {
+				p.mu.Lock()
+				p.set.mfdPage = k.name
+				p.mu.Unlock()
+			}
+		}
 	}
 }
+
+// trafficRanges are the traffic page's outer ring radii (PG section 7).
+var trafficRanges = []float64{2, 6, 12, 24}
 
 func (p *Panel) setKnob(f string) {
 	p.mu.Lock()

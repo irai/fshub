@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 )
 
@@ -25,6 +26,9 @@ func drawHSI(c *gfx.Canvas, st state) {
 	hdg := float64(st.att.HeadingMag)
 	// the card: a dark disc with 5° and 10° ticks and labels every 30°
 	c.Disc(hsiCX, hsiCY, hsiR, color.RGBA{0x12, 0x14, 0x18, 0xff})
+	if st.hsiMap {
+		drawHSIMap(c, st)
+	}
 	c.Ring(hsiCX, hsiCY, hsiR, 2, grey)
 	for d := 0; d < 360; d += 5 {
 		a := float64(d) - hdg
@@ -89,12 +93,101 @@ func drawHSI(c *gfx.Canvas, st state) {
 		x, y := polar(cx, cy, r-9, trk-hdg)
 		c.FillPoly([][2]float64{{x, y - 7}, {x + 6, y}, {x, y + 7}, {x - 6, y}}, magenta)
 	}
-	drawCourse(c, st, hdg)
-	// aircraft symbol in the centre and the lubber line
-	c.ThickLine(hsiCX, hsiCY-18, hsiCX, hsiCY+20, 3, white)
-	c.ThickLine(hsiCX-16, hsiCY-4, hsiCX+16, hsiCY-4, 3, white)
-	c.ThickLine(hsiCX-7, hsiCY+16, hsiCX+7, hsiCY+16, 3, white)
+	if st.hsiMap {
+		drawCoursePointer(c, st, hdg)
+		ownship(c, cx, cy)
+	} else {
+		drawCourse(c, st, hdg)
+		// aircraft symbol in the centre
+		c.ThickLine(hsiCX, hsiCY-18, hsiCX, hsiCY+20, 3, white)
+		c.ThickLine(hsiCX-16, hsiCY-4, hsiCX+16, hsiCY-4, 3, white)
+		c.ThickLine(hsiCX-7, hsiCY+16, hsiCX+7, hsiCY+16, 3, white)
+	}
+	// lubber line
 	tri(c, cx, cy-r+2, cx-9, cy-r-12, cx+9, cy-r-12, white)
+}
+
+// drawHSIMap draws the map inside the HSI card (PG 4-2): heading up, the
+// aircraft in the centre, the flight plan and traffic, and its range.
+func drawHSIMap(c *gfx.Canvas, st state) {
+	if !st.gpsOK {
+		return
+	}
+	in := float64(hsiR - 22) // inside the tick marks
+	v := mapView{c: c, here: geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}, ac: image.Pt(hsiCX, hsiCY),
+		up: float64(st.att.HeadingTrue), pxPerNM: in / st.hsiRangeNM, clipR: in, clipC: image.Pt(hsiCX, hsiCY)}
+	v.plan(st)
+	alt := 0.0
+	if st.airOK {
+		alt = float64(st.air.AltIndFt)
+	}
+	v.traffic(st, alt)
+	// range at the card's lower left, as on the trainer
+	s := rangeText(st.hsiRangeNM)
+	x, y := hsiCX-hsiR-2, hsiCY-gfx.LineH(body)
+	c.Fill(image.Rect(x-2, y-1, x+gfx.TextW(s, body)+4, y+gfx.LineH(body)+1), black)
+	c.Rect(image.Rect(x-2, y-1, x+gfx.TextW(s, body)+4, y+gfx.LineH(body)+1), white)
+	c.Text(x+1, y, s, white, body)
+}
+
+// drawCoursePointer draws the selected course as an arrowhead on the
+// card's rim, as the HSI map does (the needle is in the deviation strip).
+func drawCoursePointer(c *gfx.Canvas, st state, hdg float64) {
+	if !st.nav.ok {
+		return
+	}
+	col := color.Color(magenta)
+	if st.nav.vloc {
+		col = green
+	}
+	a := st.nav.crs - hdg
+	tx, ty := polar(hsiCX, hsiCY, hsiR-30, a)
+	lx, ly := polar(hsiCX, hsiCY, hsiR-6, a-5)
+	rx, ry := polar(hsiCX, hsiCY, hsiR-6, a+5)
+	tri(c, tx, ty, lx, ly, rx, ry, col)
+}
+
+// ldiRect is the lateral deviation strip under the attitude display, used
+// with the HSI map.
+var ldiRect = image.Rect(104, 356, 392, 386)
+
+// drawLDI draws the lateral deviation indicator (PG 3-50, 3-56): the CDI
+// source on the left, a two-dot scale either side of the centre, the
+// deviation bar and the GPS phase on the right.
+func drawLDI(c *gfx.Canvas, st state) {
+	r := ldiRect
+	c.Shade(r, color.RGBA{0, 0, 0, 0xa0})
+	n := st.nav
+	if !n.ok {
+		c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+6, "NO CDI SOURCE", grey, body)
+		return
+	}
+	col := color.Color(magenta)
+	if n.vloc {
+		col = green
+	}
+	cy := r.Min.Y + r.Dy()/2
+	c.Text(r.Min.X+4, cy-gfx.LineH(mid)/2, n.name, col, mid)
+	const dot = 34
+	for _, d := range []int{-2, -1, 1, 2} {
+		c.Circle(attCX+d*dot, cy, 4, white)
+	}
+	c.ThickLine(attCX, r.Min.Y+2, attCX, r.Max.Y-2, 2, white)
+	if !n.vloc && n.phase != "" {
+		c.TextR(r.Max.X-4, cy-gfx.LineH(body)/2, n.phase, col, body)
+	}
+	if !n.valid {
+		failX(c, image.Rect(attCX-60, r.Min.Y+2, attCX+60, r.Max.Y-2), "")
+		return
+	}
+	x := float64(attCX) + math.Max(-1, math.Min(1, n.dev))*2*dot
+	c.FillPoly([][2]float64{{x - 5, float64(r.Min.Y + 4)}, {x + 5, float64(r.Min.Y + 4)}, {x + 5, float64(r.Max.Y - 4)}, {x - 5, float64(r.Max.Y - 4)}}, col)
+	switch n.toFrom {
+	case labels.ToFromTo:
+		tri(c, x, float64(r.Min.Y+1), x-5, float64(r.Min.Y+7), x+5, float64(r.Min.Y+7), col)
+	case labels.ToFromFrom:
+		tri(c, x, float64(r.Max.Y-1), x-5, float64(r.Max.Y-7), x+5, float64(r.Max.Y-7), col)
+	}
 }
 
 // drawCourse draws the course pointer, the deviation scale and bar, and

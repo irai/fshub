@@ -6,7 +6,9 @@ import (
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/nav"
+	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/panels/navbus"
 )
 
@@ -43,6 +45,12 @@ type state struct {
 
 	knob    string // the PFD knob's function
 	profile profile
+	settings
+
+	traffic   []labels.TrafficRec
+	trafficOK bool
+	db        *navdb.DB                              // airports and navaids, or nil
+	terrain   func(geo.LatLon) (ft float64, ok bool) // terrain height, or nil
 }
 
 // navView is what the HSI shows for the selected CDI source.
@@ -199,7 +207,18 @@ func (p *Panel) snapshot() state {
 		st.hdgTrend = p.trend.hdgRate * trendSeconds
 	}
 	st.knob = p.knob
+	st.settings = p.set
+	env := p.env
 	p.mu.Unlock()
+	if s, ok := p.latest(labels.Traffic, 0); ok {
+		st.traffic, st.trafficOK = trafficItems(s.Items()), true
+	}
+	if env != nil {
+		st.db = env.DB
+		if env.Terrain != nil {
+			st.terrain = env.Terrain.Elevation
+		}
+	}
 	st.nav = p.navView()
 	st.plan, st.hasPlan = p.activePlan(st.nav)
 	return st
