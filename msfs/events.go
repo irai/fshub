@@ -87,8 +87,8 @@ func (fs *FS2020) setupEvents() error {
 		{Name: "KOHLSMAN_DEC", DefineID: fs.simConnect.NewEventID()},
 		{Name: "KOHLSMAN_SET", DefineID: fs.simConnect.NewEventID()},
 		{Name: "GPS_OBS_SET", DefineID: fs.simConnect.NewEventID()},
-		{Name: "VOR1_OBS_SET", DefineID: fs.simConnect.NewEventID()},
-		{Name: "VOR2_OBS_SET", DefineID: fs.simConnect.NewEventID()},
+		{Name: "VOR1_SET", DefineID: fs.simConnect.NewEventID()},
+		{Name: "VOR2_SET", DefineID: fs.simConnect.NewEventID()},
 		{Name: "GPS_DRIVES_NAV1", DefineID: fs.simConnect.NewEventID()},
 	}
 	fs.miscGroupID = fs.simConnect.NewDefineID()
@@ -132,6 +132,8 @@ func (fs *FS2020) setupEvents() error {
 		{Name: "AP_APR_HOLD", DefineID: fs.simConnect.NewEventID()},  // toggle
 		{Name: "AP_ALT_VAR_DEC", DefineID: fs.simConnect.NewEventID()},
 		{Name: "AP_ALT_VAR_INC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "AP_ALT_VAR_SET_ENGLISH", DefineID: fs.simConnect.NewEventID()}, // feet
+		{Name: "AP_VS_VAR_SET_ENGLISH", DefineID: fs.simConnect.NewEventID()},  // feet per minute
 		{Name: "AP_SPD_VAR_SET", DefineID: fs.simConnect.NewEventID()},
 		{Name: "FLIGHT_LEVEL_CHANGE", DefineID: fs.simConnect.NewEventID()}, // toggle
 	}

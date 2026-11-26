@@ -2,6 +2,7 @@ package msfs
 
 import (
 	"log/slog"
+	"math"
 
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/simconnect"
@@ -47,8 +48,10 @@ func init() {
 	fs2020Actions[fs.AutopilotFlightDir.ID] = fs2020Action{id: fs.AutopilotFlightDir, set: fs2020SetOnOff("TOGGLE_FLIGHT_DIRECTOR", "TOGGLE_FLIGHT_DIRECTOR")}
 	fs2020Actions[fs.AutopilotApproachHold.ID] = fs2020Action{id: fs.AutopilotApproachHold, set: fs2020SetOnOff("AP_APR_HOLD", "AP_APR_HOLD")}
 	fs2020Actions[fs.AutopilotFLC.ID] = fs2020Action{id: fs.AutopilotFLC, set: fs2020SetOnOff("FLIGHT_LEVEL_CHANGE", "FLIGHT_LEVEL_CHANGE")}
-	fs2020Actions[fs.AutopilotVerticalSpeed.ID] = fs2020Action{id: fs.AutopilotVerticalSpeed, inc: fs2020Inc("AP_VS_VAR_INC", "AP_VS_VAR_DEC")}
-	fs2020Actions[fs.AutopilotAltitude.ID] = fs2020Action{id: fs.AutopilotAltitude, inc: fs2020Inc("AP_ALT_VAR_INC", "AP_ALT_VAR_DEC")}
+	// SIM_SET of the references used to be ignored (inc only): a live run on
+	// 2026-11-26 set AP_ALTITUDE 2500 and the reference stayed at 0
+	fs2020Actions[fs.AutopilotVerticalSpeed.ID] = fs2020Action{id: fs.AutopilotVerticalSpeed, set: fs2020SetSigned("AP_VS_VAR_SET_ENGLISH"), inc: fs2020Inc("AP_VS_VAR_INC", "AP_VS_VAR_DEC")}
+	fs2020Actions[fs.AutopilotAltitude.ID] = fs2020Action{id: fs.AutopilotAltitude, set: fs2020SetSigned("AP_ALT_VAR_SET_ENGLISH"), inc: fs2020Inc("AP_ALT_VAR_INC", "AP_ALT_VAR_DEC")}
 	fs2020Actions[fs.AutopilotAirspeed.ID] = fs2020Action{id: fs.AutopilotAirspeed, set: fs2020SetAirspeed}
 
 	// controls
@@ -102,6 +105,14 @@ func init() {
 	}
 }
 
+// fs2020SetSigned sends a value event whose value may be negative (a
+// vertical speed): the event data is the int32's bits.
+func fs2020SetSigned(event string) func(h *FS2020, index uint32, value float32) error {
+	return func(h *FS2020, index uint32, value float32) error {
+		return h.transmitClientEvent(h.simEvents[event], uint32(int32(math.Round(float64(value)))))
+	}
+}
+
 func fs2020NoAction(h *FS2020, index uint32, value float32) error {
 	slog.Error("invalid", "index", index, "value", value)
 	return nil
@@ -152,12 +163,15 @@ func fs2020SetBaroMB(h *FS2020, index uint32, value float32) error {
 	return h.transmitClientEvent(h.simEvents["KOHLSMAN_SET"], uint32(value*16))
 }
 
+// fs2020SetNavObs sets a course: VOR1_SET / VOR2_SET for NAV1 and NAV2
+// (MSFS 2024 ignores VOR1_OBS_SET, found in a live run on 2026-11-26),
+// GPS_OBS_SET for index 0.
 func fs2020SetNavObs(h *FS2020, index uint32, value float32) error {
 	switch index {
 	case 2:
-		return h.transmitClientEvent(h.simEvents["VOR2_OBS_SET"], uint32(value))
+		return h.transmitClientEvent(h.simEvents["VOR2_SET"], uint32(value))
 	case 1:
-		return h.transmitClientEvent(h.simEvents["VOR1_OBS_SET"], uint32(value))
+		return h.transmitClientEvent(h.simEvents["VOR1_SET"], uint32(value))
 	default:
 		return h.transmitClientEvent(h.simEvents["GPS_OBS_SET"], uint32(value))
 	}
