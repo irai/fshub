@@ -202,6 +202,35 @@ type Engine struct {
 	FuelFlow       float64 // 0..1 (0–20 GPH)
 	EGT            float64 // 0..1
 	Vacuum         float64 // 0..1
+	// Units is true when the fields below are set: the same readings in
+	// real units, for engine displays. Handlers that only fill the gauge
+	// positions above leave it false.
+	Units        bool
+	ManifoldInHg float64
+	FuelFlowGPH  float64
+	EGTF, CHTF   float64 // °F
+	OilPSI       float64
+	OilF         float64 // °F
+	FuelPSI      float64
+}
+
+// Airframe is fuel, electrical and load data for engine displays. Tank
+// quantities are in US gallons; a tank the aircraft lacks is 0.
+type Airframe struct {
+	LeftMainGal, RightMainGal float64
+	LeftAuxGal, RightAuxGal   float64
+	CenterGal                 float64
+	BusVolts                  float64
+	AltAmps                   float64 // alternator (generator) 1 load
+	BatAmps                   float64 // battery load, negative when discharging
+	GLoad                     float64 // normal load factor, 1 in level flight
+}
+
+// AirframeReporter is implemented by simulator handlers that read fuel
+// quantity, electrics and load factor. It is optional: use a type
+// assertion. ok is false until the first values arrive.
+type AirframeReporter interface {
+	Airframe() (a Airframe, ok bool)
 }
 
 type LandingGear struct {
@@ -227,7 +256,7 @@ type Autopilot struct {
 	HeadingHold      bool
 	VsHold           bool
 	NavHold          bool
-	FLC              bool   // flight level change
+	FLC              bool // flight level change
 	ApproachHold     bool
 	HeadingLock      uint32 // same as heading bug
 	AltitudeLock     uint32 // captured / active altitude hold (AP annunc)

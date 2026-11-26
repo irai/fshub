@@ -6,6 +6,7 @@ import (
 	"math"
 	"strconv"
 
+	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/gfx"
 )
 
@@ -25,8 +26,13 @@ func drawEIS(c *gfx.Canvas, st state) {
 		e = engine{rpm: n, mapInHg: n, ffGPH: n, egtF: n, chtF: n, oilPSI: n, oilF: n, fuelPSI: n}
 	}
 	x0 := b.Min.X
-	dial(c, float64(x0+82), 74, 66, pr.mapRange, e.mapInHg, "MAP", "IN", 1, white)
-	dial(c, float64(x0+82), 238, 72, pr.rpmRange, e.rpm, "RPM", "", 0, green)
+	if pr.hasMAP {
+		dial(c, float64(x0+82), 74, 66, pr.mapRange, e.mapInHg, "MAP", "IN", 1, white)
+		dial(c, float64(x0+82), 238, 72, pr.rpmRange, e.rpm, "RPM", "", 0, green)
+	} else {
+		// fixed-pitch propeller: the tachometer alone, larger
+		dial(c, float64(x0+82), 150, 78, pr.rpmRange, e.rpm, "RPM", "", 0, green)
+	}
 	ffTape(c, image.Rect(x0+168, 8, b.Max.X-4, 314), pr.ffRange, e.ffGPH)
 
 	low := image.Rect(x0+4, 320, b.Max.X-4, b.Max.Y-2)
@@ -43,9 +49,9 @@ func drawEIS(c *gfx.Canvas, st state) {
 		hbar(c, image.Rect(low.Min.X+8, y, low.Max.X-8, y+58), g.name, g.g, g.v, g.dp)
 		y += 64
 	}
-	fuelQty(c, image.Rect(low.Min.X+8, y, low.Max.X-8, y+120), pr)
+	fuelQty(c, image.Rect(low.Min.X+8, y, low.Max.X-8, y+120), pr, st)
 	y += 124
-	elec(c, image.Rect(low.Min.X+8, y, low.Max.X-8, low.Max.Y-4))
+	elec(c, image.Rect(low.Min.X+8, y, low.Max.X-8, low.Max.Y-4), st)
 }
 
 // valueText formats an engine value, or dashes when unknown.
@@ -197,29 +203,81 @@ func hbar(c *gfx.Canvas, r image.Rectangle, name string, g gauge, v float64, dp 
 	c.TextR(r.Max.X, y-gfx.LineH(mid)+4, valueText(v, dp), col, mid)
 }
 
-// fuelQty draws the fuel quantity bars, one per tank. The bus
-// has no fuel quantity yet (phase 2), so the bars are empty with dashes.
-func fuelQty(c *gfx.Canvas, r image.Rectangle, pr profile) {
+// tankGal returns one tank's quantity from AIRFRAME.
+func tankGal(a labels.AirframeRec, which int) float64 {
+	switch which {
+	case tankLeftMain:
+		return float64(a.LeftMainGal)
+	case tankRightMain:
+		return float64(a.RightMainGal)
+	case tankLeftAux:
+		return float64(a.LeftAuxGal)
+	case tankRightAux:
+		return float64(a.RightAuxGal)
+	case tankCenter:
+		return float64(a.CenterGal)
+	}
+	return 0
+}
+
+// lowFuelFraction is where a tank bar turns yellow, then red at a
+// quarter of that: the usual low fuel caution and warning levels.
+const lowFuelFraction = 0.2
+
+// fuelQty draws the fuel quantity bars, one per tank, filled to the
+// quantity with the value above (PG section 9). Without AIRFRAME the bars
+// are empty with dashes.
+func fuelQty(c *gfx.Canvas, r image.Rectangle, pr profile, st state) {
 	c.HLine(r.Min.X, r.Max.X, r.Min.Y-3, darkGrey)
 	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y, "Fuel Quantity GAL", white, body)
 	n := len(pr.tanks)
 	w := r.Dx() / n
 	for i, t := range pr.tanks {
 		x := r.Min.X + i*w + w/2
-		c.TextC(x, r.Min.Y+20, "--", white, body)
 		bar := image.Rect(x-9, r.Min.Y+42, x+9, r.Max.Y-24)
 		c.Fill(bar, color.RGBA{0x18, 0x1c, 0x22, 0xff})
+		txt := "--"
+		if st.afrOK {
+			g := tankGal(st.afr, t.which)
+			f := math.Max(0, math.Min(1, g/pr.tankGal))
+			col := color.Color(color.RGBA{0x60, 0xb8, 0xf0, 0xff})
+			switch {
+			case f < lowFuelFraction/4:
+				col = red
+			case f < lowFuelFraction:
+				col = yellow
+			}
+			top := bar.Max.Y - int(f*float64(bar.Dy()))
+			c.Fill(image.Rect(bar.Min.X, top, bar.Max.X, bar.Max.Y), col)
+			txt = strconv.Itoa(int(math.Round(g)))
+		}
 		c.Rect(bar, grey)
-		c.TextC(x, r.Max.Y-20, t, white, small)
+		c.TextC(x, r.Min.Y+20, txt, white, body)
+		c.TextC(x, r.Max.Y-20, t.label, white, small)
 	}
 }
 
-// elec draws the ammeters and voltmeter: dashes until phase 2.
-func elec(c *gfx.Canvas, r image.Rectangle) {
+// elec draws the alternator and battery ammeters and the bus voltmeter
+// (PG section 9). Dashes without AIRFRAME.
+func elec(c *gfx.Canvas, r image.Rectangle, st state) {
 	c.HLine(r.Min.X, r.Max.X, r.Min.Y-3, darkGrey)
-	c.Text(r.Min.X, r.Min.Y+2, "--A", white, mid)
-	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+6, "1 ALT 2", white, body)
-	c.TextR(r.Max.X, r.Min.Y+2, "--A", white, mid)
-	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+34, "BAT", white, body)
-	c.TextR(r.Max.X, r.Min.Y+30, "--.-V", white, mid)
+	alt, bat, volts := "--A", "--A", "--.-V"
+	vcol := color.Color(white)
+	if st.afrOK {
+		alt = strconv.Itoa(int(math.Round(float64(st.afr.AltAmps)))) + "A"
+		bat = strconv.Itoa(int(math.Round(float64(st.afr.BatAmps)))) + "A"
+		v := float64(st.afr.BusVolts)
+		volts = strconv.FormatFloat(v, 'f', 1, 64) + "V"
+		if v < 25 || v > 30.5 { // a 28 V system outside its normal range
+			vcol = yellow
+		}
+		if v < 1 {
+			vcol = red
+		}
+	}
+	c.Text(r.Min.X, r.Min.Y+2, alt, white, mid)
+	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+6, "ALT  BAT", white, body)
+	c.TextR(r.Max.X, r.Min.Y+2, bat, white, mid)
+	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+34, "BUS", white, body)
+	c.TextR(r.Max.X, r.Min.Y+30, volts, vcol, mid)
 }

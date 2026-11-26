@@ -100,9 +100,18 @@ func ToEngines(es []fs.Engine) [][]byte {
 	var out [][]byte
 	for _, e := range es {
 		out = append(out, labels.EngineRec{FuelPump: e.FuelPump, AntiIce: e.AntiIce, FuelValve: e.FuelValve, RPM: e.RPM,
-			OilPressure: f(e.OilPressure), OilTemperature: f(e.OilTemperature), FuelFlow: f(e.FuelFlow), EGT: f(e.EGT), Vacuum: f(e.Vacuum)}.Append(nil))
+			OilPressure: f(e.OilPressure), OilTemperature: f(e.OilTemperature), FuelFlow: f(e.FuelFlow), EGT: f(e.EGT), Vacuum: f(e.Vacuum),
+			Units: e.Units, ManifoldInHg: f(e.ManifoldInHg), FuelFlowGPH: f(e.FuelFlowGPH), EGTF: f(e.EGTF), CHTF: f(e.CHTF),
+			OilPSI: f(e.OilPSI), OilF: f(e.OilF), FuelPSI: f(e.FuelPSI)}.Append(nil))
 	}
 	return out
+}
+
+// ToAirframe returns the AIRFRAME record.
+func ToAirframe(a fs.Airframe) labels.AirframeRec {
+	return labels.AirframeRec{LeftMainGal: f(a.LeftMainGal), RightMainGal: f(a.RightMainGal), LeftAuxGal: f(a.LeftAuxGal),
+		RightAuxGal: f(a.RightAuxGal), CenterGal: f(a.CenterGal), BusVolts: f(a.BusVolts), AltAmps: f(a.AltAmps),
+		BatAmps: f(a.BatAmps), GLoad: f(a.GLoad)}
 }
 
 // Engines rebuilds []fs.Engine from ENGINES items.
@@ -112,7 +121,9 @@ func Engines(items [][]byte) []fs.Engine {
 		e := labels.DecodeEngine(it)
 		out = append(out, fs.Engine{FuelPump: e.FuelPump, AntiIce: e.AntiIce, FuelValve: e.FuelValve, RPM: e.RPM,
 			OilPressure: float64(e.OilPressure), OilTemperature: float64(e.OilTemperature), FuelFlow: float64(e.FuelFlow),
-			EGT: float64(e.EGT), Vacuum: float64(e.Vacuum)})
+			EGT: float64(e.EGT), Vacuum: float64(e.Vacuum), Units: e.Units, ManifoldInHg: float64(e.ManifoldInHg),
+			FuelFlowGPH: float64(e.FuelFlowGPH), EGTF: float64(e.EGTF), CHTF: float64(e.CHTF), OilPSI: float64(e.OilPSI),
+			OilF: float64(e.OilF), FuelPSI: float64(e.FuelPSI)})
 	}
 	return out
 }

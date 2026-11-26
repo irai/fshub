@@ -85,7 +85,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	d.Impl = "fshub gdu1210"
 	d.Roles = []string{"display", "pfd", "mfd", "eis"}
 	d.Subscribes = []labels.Label{labels.Attitude, labels.AirData, labels.GPSPosition, labels.SimInfo,
-		labels.CDISource, labels.NavSolution, labels.NavReceiver, labels.APState, labels.Engines, labels.VertSolution}
+		labels.CDISource, labels.NavSolution, labels.NavReceiver, labels.APState, labels.Engines, labels.VertSolution, labels.Airframe}
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch, labels.CmdDrag}
 	d.Caps = []string{"screen.1280x800"}
 	return d

@@ -195,6 +195,35 @@ var engineVars = []*simVar{
 	{Name: "ENG FUEL FLOW GPH:1", Unit: "gallons per hour", DataType: simconnect.FLOAT64},
 	{Name: "ENG EXHAUST GAS TEMPERATURE:1", Unit: "rankine", DataType: simconnect.FLOAT64},
 	{Name: "SUCTION PRESSURE", Unit: "inches of mercury", DataType: simconnect.FLOAT64},
+	// engine displays: real units for engine 1, fuel, electrics and load
+	// factor (byte 104 on)
+	{Name: "ENG MANIFOLD PRESSURE:1", Unit: "inches of mercury", DataType: simconnect.FLOAT64, epsilon: 0.05},
+	{Name: "RECIP ENG CYLINDER HEAD TEMPERATURE:1", Unit: "celsius", DataType: simconnect.FLOAT64, epsilon: 1},
+	{Name: "GENERAL ENG FUEL PRESSURE:1", Unit: "psi", DataType: simconnect.FLOAT64, epsilon: 0.2},
+	{Name: "FUEL TANK LEFT MAIN QUANTITY", Unit: "gallons", DataType: simconnect.FLOAT64, epsilon: 0.05},
+	{Name: "FUEL TANK RIGHT MAIN QUANTITY", Unit: "gallons", DataType: simconnect.FLOAT64, epsilon: 0.05},
+	{Name: "FUEL TANK LEFT AUX QUANTITY", Unit: "gallons", DataType: simconnect.FLOAT64, epsilon: 0.05},
+	{Name: "FUEL TANK RIGHT AUX QUANTITY", Unit: "gallons", DataType: simconnect.FLOAT64, epsilon: 0.05},
+	{Name: "FUEL TANK CENTER QUANTITY", Unit: "gallons", DataType: simconnect.FLOAT64, epsilon: 0.05},
+	{Name: "ELECTRICAL MAIN BUS VOLTAGE", Unit: "volts", DataType: simconnect.FLOAT64, epsilon: 0.1},
+	{Name: "ELECTRICAL GENALT BUS AMPS:1", Unit: "amperes", DataType: simconnect.FLOAT64, epsilon: 0.5},
+	{Name: "ELECTRICAL BATTERY LOAD", Unit: "amperes", DataType: simconnect.FLOAT64, epsilon: 0.5},
+	{Name: "G FORCE", Unit: "GForce", DataType: simconnect.FLOAT64, epsilon: 0.05},
+}
+
+// rankineToF and celsiusToF convert temperatures for engine displays.
+func rankineToF(r float64) float64 { return r - 459.67 }
+func celsiusToF(c float64) float64 { return c*9/5 + 32 }
+
+// varsToAirframe reads the fuel, electrical and load factor fields at the
+// end of the engine block. ok is false for a shorter block.
+func varsToAirframe(b []byte) (fs.Airframe, bool) {
+	if len(b) < 200 {
+		return fs.Airframe{}, false
+	}
+	v := func(off int) float64 { return simconnect.ToFloat64(b[off : off+8]) }
+	return fs.Airframe{LeftMainGal: v(128), RightMainGal: v(136), LeftAuxGal: v(144), RightAuxGal: v(152), CenterGal: v(160),
+		BusVolts: v(168), AltAmps: v(176), BatAmps: -v(184), GLoad: v(192)}, true
 }
 
 func msfsOilPressureGauge(psi float64) float64 {
@@ -267,6 +296,13 @@ func (s *FS2020) varsToEngines(b []byte) (e [4]fs.Engine) {
 		e[0].FuelFlow = msfsFuelFlowGauge(simconnect.ToFloat64(b[80 : 80+8]))
 		e[0].EGT = msfsEGTGauge(simconnect.ToFloat64(b[88 : 88+8]))
 		e[0].Vacuum = msfsVacuumGauge(simconnect.ToFloat64(b[96 : 96+8]))
+	}
+	if len(b) >= 128 {
+		v := func(off int) float64 { return simconnect.ToFloat64(b[off : off+8]) }
+		e[0].Units = true
+		e[0].OilPSI, e[0].OilF = v(64), celsiusToF(v(72))
+		e[0].FuelFlowGPH, e[0].EGTF = v(80), rankineToF(v(88))
+		e[0].ManifoldInHg, e[0].CHTF, e[0].FuelPSI = v(104), celsiusToF(v(112)), v(120)
 	}
 	return e
 }

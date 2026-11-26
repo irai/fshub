@@ -28,6 +28,8 @@ type state struct {
 	apOK  bool
 	eng   []engine
 	engOK bool
+	afr   labels.AirframeRec
+	afrOK bool
 
 	tasKt float64 // computed from IAS, altitude and OAT; 0 when unknown
 	// trend vectors (PG 3-27, 3-36, 3-51): where airspeed, altitude and
@@ -62,10 +64,8 @@ type navView struct {
 	srcAddr bus.Addr
 }
 
-// engine is one engine in display units. The ENGINES label carries oil,
-// fuel flow and EGT as 0..1 gauge positions over fixed ranges (msfs/vars.go),
-// so those are scaled back here; phase 2 adds real units to the label.
-// Values the label does not carry yet are NaN and show as dashes.
+// engine is one engine in display units. Values the sender does not have
+// are NaN and show as dashes.
 type engine struct {
 	rpm                   float64
 	mapInHg               float64
@@ -74,8 +74,17 @@ type engine struct {
 	oilPSI, oilF, fuelPSI float64
 }
 
+// engineFrom converts an ENGINES item. With Units set it uses the real
+// units. Older senders only have 0..1 gauge positions for oil, fuel flow
+// and EGT over the MSFS binding's fixed ranges (msfs/vars.go), so those
+// are scaled back and the rest is unknown.
 func engineFrom(e labels.EngineRec) engine {
 	nan := math.NaN()
+	if e.Units {
+		return engine{rpm: float64(e.RPM), mapInHg: float64(e.ManifoldInHg), ffGPH: float64(e.FuelFlowGPH),
+			egtF: float64(e.EGTF), chtF: float64(e.CHTF), oilPSI: float64(e.OilPSI), oilF: float64(e.OilF),
+			fuelPSI: float64(e.FuelPSI)}
+	}
 	return engine{
 		rpm:     float64(e.RPM),
 		mapInHg: nan,
@@ -171,6 +180,12 @@ func (p *Panel) snapshot() state {
 			st.eng = append(st.eng, engineFrom(labels.DecodeEngine(it)))
 		}
 		st.engOK = len(st.eng) > 0
+	}
+	if rec, ok := p.fresh(labels.Airframe, 0); ok {
+		st.afr, st.afrOK = labels.DecodeAirframe(rec), true
+	}
+	if st.simOK {
+		st.profile = profileFor(st.sim.Aircraft)
 	}
 	if st.airOK {
 		st.tasKt = trueAirspeed(float64(st.air.IAS), float64(st.air.AltIndFt), float64(st.air.BaroMB), float64(st.air.OATC))

@@ -1,0 +1,71 @@
+package xplane
+
+import "github.com/irai/fshub/fs"
+
+// Engine and airframe readings in real units for engine displays
+// (fs.Engine Units fields and fs.AirframeReporter), engine 1 only.
+var (
+	varEngMAP      = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/engine/indicators/MPR_in_hg[0]"}
+	varEngOilPSI   = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/engine/indicators/oil_pressure_psi[0]"}
+	varEngOilC     = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/engine/indicators/oil_temperature_deg_C[0]"}
+	varEngEGTC     = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/engine/indicators/EGT_deg_C[0]"}
+	varEngCHTC     = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/engine/indicators/CHT_deg_C[0]"}
+	varEngFuelPSI  = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/engine/indicators/fuel_pressure_psi[0]"}
+	varFuelTank0   = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit2/fuel/fuel_quantity[0]"}
+	varFuelTank1   = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit2/fuel/fuel_quantity[1]"}
+	varBusVolts    = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit2/electrical/bus_volts[0]"}
+	varGenAmps     = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit2/electrical/generator_amps[0]"}
+	varBatteryAmps = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit2/electrical/battery_amps[0]"}
+	varGLoad       = dataRef{id: newDataRefID(), freq: 5, name: "sim/flightmodel2/misc/gforce_normal"}
+)
+
+// avgasKgPerGal converts X-Plane's fuel masses to US gallons.
+const avgasKgPerGal = 2.72
+
+func init() {
+	aircraftDataRefs = append(aircraftDataRefs, varEngMAP, varEngOilPSI, varEngOilC, varEngEGTC, varEngCHTC, varEngFuelPSI,
+		varFuelTank0, varFuelTank1, varBusVolts, varGenAmps, varBatteryAmps, varGLoad)
+}
+
+func cToF(c float32) float64 { return float64(c)*9/5 + 32 }
+
+// engineValue stores an engine or airframe dataref value. It reports
+// whether id was one of them.
+func (h *XPlane12) engineValue(id int32, value float32) bool {
+	e := &h.engines[0]
+	a := &h.airframe
+	switch id {
+	case varEngMAP.id:
+		e.ManifoldInHg = float64(value)
+	case varEngOilPSI.id:
+		e.OilPSI = float64(value)
+	case varEngOilC.id:
+		e.OilF = cToF(value)
+	case varEngEGTC.id:
+		e.EGTF = cToF(value)
+	case varEngCHTC.id:
+		e.CHTF = cToF(value)
+	case varEngFuelPSI.id:
+		e.FuelPSI = float64(value)
+	case varFuelTank0.id:
+		a.LeftMainGal = float64(value) / avgasKgPerGal
+	case varFuelTank1.id:
+		a.RightMainGal = float64(value) / avgasKgPerGal
+	case varBusVolts.id:
+		a.BusVolts = float64(value)
+		h.airframeOK = true
+	case varGenAmps.id:
+		a.AltAmps = float64(value)
+	case varBatteryAmps.id:
+		a.BatAmps = float64(value)
+	case varGLoad.id:
+		a.GLoad = float64(value)
+	default:
+		return false
+	}
+	e.Units = true
+	return true
+}
+
+// Airframe implements fs.AirframeReporter.
+func (h *XPlane12) Airframe() (fs.Airframe, bool) { return h.airframe, h.airframeOK }

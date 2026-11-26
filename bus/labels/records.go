@@ -413,12 +413,19 @@ func DecodeCDISource(b []byte) (v CDISourceRec) {
 	return v
 }
 
-// EngineRec is one ENGINES item (fs.Engine).
+// EngineRec is one ENGINES item (fs.Engine). OilPressure to Vacuum are
+// 0..1 gauge positions. Units says the fields after it hold the readings
+// in real units; it is false from older senders and from handlers that
+// only have gauge positions.
 type EngineRec struct {
 	FuelPump, AntiIce, FuelValve bool
 	RPM                          uint32
 	OilPressure, OilTemperature  float32
 	FuelFlow, EGT, Vacuum        float32
+	Units                        bool
+	ManifoldInHg, FuelFlowGPH    float32
+	EGTF, CHTF                   float32 // °F
+	OilPSI, OilF, FuelPSI        float32 // psi, °F, psi
 }
 
 func (v EngineRec) Append(b []byte) []byte {
@@ -432,6 +439,14 @@ func (v EngineRec) Append(b []byte) []byte {
 	w.F32(v.FuelFlow)
 	w.F32(v.EGT)
 	w.F32(v.Vacuum)
+	w.Bool(v.Units)
+	w.F32(v.ManifoldInHg)
+	w.F32(v.FuelFlowGPH)
+	w.F32(v.EGTF)
+	w.F32(v.CHTF)
+	w.F32(v.OilPSI)
+	w.F32(v.OilF)
+	w.F32(v.FuelPSI)
 	return w.B
 }
 
@@ -440,6 +455,41 @@ func DecodeEngine(b []byte) (v EngineRec) {
 	v.FuelPump, v.AntiIce, v.FuelValve = r.Bool(), r.Bool(), r.Bool()
 	v.RPM = r.U32()
 	v.OilPressure, v.OilTemperature, v.FuelFlow, v.EGT, v.Vacuum = r.F32(), r.F32(), r.F32(), r.F32(), r.F32()
+	v.Units = r.Bool()
+	v.ManifoldInHg, v.FuelFlowGPH, v.EGTF, v.CHTF = r.F32(), r.F32(), r.F32(), r.F32()
+	v.OilPSI, v.OilF, v.FuelPSI = r.F32(), r.F32(), r.F32()
+	return v
+}
+
+// AirframeRec is AIRFRAME (fs.Airframe): fuel in US gallons per tank, the
+// main bus voltage, alternator and battery amps and the load factor.
+type AirframeRec struct {
+	LeftMainGal, RightMainGal float32
+	LeftAuxGal, RightAuxGal   float32
+	CenterGal                 float32
+	BusVolts                  float32
+	AltAmps, BatAmps          float32
+	GLoad                     float32
+}
+
+func (v AirframeRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.F32(v.LeftMainGal)
+	w.F32(v.RightMainGal)
+	w.F32(v.LeftAuxGal)
+	w.F32(v.RightAuxGal)
+	w.F32(v.CenterGal)
+	w.F32(v.BusVolts)
+	w.F32(v.AltAmps)
+	w.F32(v.BatAmps)
+	w.F32(v.GLoad)
+	return w.B
+}
+
+func DecodeAirframe(b []byte) (v AirframeRec) {
+	r := codec.NewReader(b)
+	v.LeftMainGal, v.RightMainGal, v.LeftAuxGal, v.RightAuxGal = r.F32(), r.F32(), r.F32(), r.F32()
+	v.CenterGal, v.BusVolts, v.AltAmps, v.BatAmps, v.GLoad = r.F32(), r.F32(), r.F32(), r.F32(), r.F32()
 	return v
 }
 

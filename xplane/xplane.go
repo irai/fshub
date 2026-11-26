@@ -42,6 +42,8 @@ type XPlane12 struct {
 	autopilot        fs.Autopilot
 	weather          fs.Weather
 	engines          [4]fs.Engine
+	airframe         fs.Airframe // engine.go
+	airframeOK       bool
 	navigation       fs.Navigation
 	gpsFlightPlan    fs.FlightPlan
 	fplLegCount      int
@@ -428,6 +430,9 @@ func (h *XPlane12) processRREF(b []byte) {
 	for i := 0; i < n; i++ {
 		id := int32(simconnect.ToUint32(b[i*8:]))
 		value := math.Float32frombits(simconnect.ToUint32(b[i*8+4:]))
+		if h.engineValue(id, value) {
+			continue
+		}
 
 		switch id {
 		case varNumEngines.id:
@@ -527,6 +532,7 @@ func (h *XPlane12) processRREF(b []byte) {
 		case varEngineFuelFlow.id:
 			h.rref.engineFuelFlow = value
 			h.engines[0].FuelFlow = xplaneFuelFlowGauge(float64(value))
+			h.engines[0].FuelFlowGPH = float64(value) * 3600 / avgasKgPerGal
 		case varEngineEGT.id:
 			h.rref.engineEGT = value
 			h.engines[0].EGT = float64(value)

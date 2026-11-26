@@ -116,17 +116,20 @@ func outline(c *gfx.Canvas, pts [][2]float64, w int, col color.Color) {
 }
 
 // profile holds the installation settings the real unit gets from its
-// configuration: airspeed markings (PG 3-29) and engine gauge ranges (PG
-// section 9). Phase 2 picks one by aircraft; until then every aircraft
-// gets the default, a high-performance single like the trainer's.
+// configuration: airspeed markings and reference speeds (PG 3-29, 3-32)
+// and engine gauge ranges (PG section 9). profileFor picks one by
+// aircraft (profiles.go).
 type profile struct {
+	name                       string
 	vso, vs1, vfe, vno, vne    float64 // knots
+	vx, vy, vr, glide          float64 // reference speed bugs, knots
 	vsiRange                   float64 // fpm, ±
+	hasMAP                     bool    // constant-speed propeller: a MAP gauge
 	mapRange, rpmRange         gauge
 	ffRange                    gauge
 	egt, oilPSI, oilF, fuelPSI gauge
-	tanks                      []string
-	tankGal                    float64
+	tanks                      []tank
+	tankGal                    float64 // full scale of each tank bar
 }
 
 // gauge is an engine instrument's scale and its coloured ranges.
@@ -143,7 +146,8 @@ type band struct {
 }
 
 var defaultProfile = profile{
-	vso: 55, vs1: 62, vfe: 123, vno: 165, vne: 203,
+	name: "default", hasMAP: true,
+	vso: 55, vs1: 62, vfe: 123, vno: 165, vne: 203, vx: 84, vy: 100, vr: 70, glide: 110,
 	vsiRange: 2000,
 	mapRange: gauge{min: 10, max: 35, ticks: 5, bands: []band{{15, 29.6, green}, {29.6, 30.1, red}}},
 	rpmRange: gauge{min: 0, max: 2800, ticks: 500, bands: []band{{1000, 2600, green}, {2600, 2700, red}}},
@@ -152,6 +156,6 @@ var defaultProfile = profile{
 	oilPSI:   gauge{min: 0, max: 110, bands: []band{{10, 12, red}, {12, 30, yellow}, {30, 60, green}, {60, 100, green}, {100, 102, red}}},
 	oilF:     gauge{min: 75, max: 250, bands: []band{{75, 100, white}, {100, 240, green}, {240, 243, red}}},
 	fuelPSI:  gauge{min: 0, max: 40, bands: []band{{3, 4, red}, {4, 12, yellow}, {12, 34, green}, {34, 35, red}}},
-	tanks:    []string{"AUX1", "MAIN", "MAIN", "AUX2"},
+	tanks:    []tank{{"AUX1", tankLeftAux}, {"MAIN", tankLeftMain}, {"MAIN", tankRightMain}, {"AUX2", tankRightAux}},
 	tankGal:  40,
 }

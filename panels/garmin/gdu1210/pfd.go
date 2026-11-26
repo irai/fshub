@@ -483,14 +483,24 @@ func drawAirFields(c *gfx.Canvas, st state) {
 	row(r.Min.Y+2, "TAS", tas)
 	row(r.Min.Y+23, "GS", gs)
 
-	sat := image.Rect(2, 400, 98, 430)
+	// G-meter readout over the static air temperature, as on the trainer
+	// (PG section 3: G-meter data)
+	sat := image.Rect(2, 398, 98, 440)
 	field(c, sat)
-	c.Text(sat.Min.X+5, sat.Min.Y+6, "SAT", white, body)
+	if st.afrOK {
+		g := float64(st.afr.GLoad)
+		col := color.Color(white)
+		if g > 3.8 || g < -1.52 { // normal category limits
+			col = yellow
+		}
+		c.TextC(sat.Min.X+sat.Dx()/2, sat.Min.Y+1, strconv.FormatFloat(g, 'f', 1, 64)+"G", col, body)
+	}
+	c.Text(sat.Min.X+5, sat.Min.Y+21, "SAT", white, body)
 	t := "---"
 	if st.airOK {
 		t = strconv.Itoa(int(math.Round(float64(st.air.OATC)))) + "°C"
 	}
-	c.TextR(sat.Max.X-5, sat.Min.Y+6, t, white, body)
+	c.TextR(sat.Max.X-5, sat.Min.Y+21, t, white, body)
 
 	drawWind(c, image.Rect(2, 436, 98, 508), st)
 

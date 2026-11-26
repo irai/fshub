@@ -82,6 +82,7 @@ type Sim struct {
 	comA      int // COM 1 active and standby, kHz
 	comS      int
 	ai        []*aiPlane // demo traffic (traffic.go)
+	fuel      [2]float64 // main tanks, gallons
 	last      time.Time
 
 	stop chan struct{}
@@ -96,6 +97,7 @@ func New(o Options) *Sim {
 	s := &Sim{magVarAt: o.MagVar, pos: o.Start, ias: o.IASKt, iasT: o.IASKt, alt: o.AltFt, altT: o.AltFt,
 		altHold: true, navGPS: true, xpdr: "1200", xpdrState: fs.TransponderStateStby, comA: 118100, comS: 121500, stop: make(chan struct{})}
 	s.ai = newAI(o.Start, o.AltFt)
+	s.fuel = [2]float64{demoFuelGal, demoFuelGal}
 	s.updateMagVar(time.Now())
 	s.hdg = geo.Norm360(o.HeadingMag + s.magVar)
 	s.bug = geo.Norm360(o.HeadingMag)
@@ -194,6 +196,10 @@ func (s *Sim) Step(dt time.Duration) {
 
 	s.trk, s.gs = s.velocity()
 	s.pos = geo.Destination(s.pos, s.trk, s.gs*sec/3600)
+	burn := fuelFlow(s.ias, s.vs) * sec / 3600 / 2 // from both tanks
+	for i := range s.fuel {
+		s.fuel[i] = math.Max(0, s.fuel[i]-burn)
+	}
 	for _, a := range s.ai {
 		a.step(sec)
 	}
@@ -253,21 +259,44 @@ func (s *Sim) GetWeather() fs.Weather {
 		ZuluTimeSec: int32(time.Now().UTC().Sub(time.Now().UTC().Truncate(24*time.Hour)) / time.Second)}
 }
 
+// demoFuelGal is the fuel in each main tank at the start, US gallons.
+const demoFuelGal = 30.0
+
+// fuelFlow is the demo engine's fuel flow in GPH: it follows the speed
+// and the climb.
+func fuelFlow(ias, vs float64) float64 { return math.Max(6, math.Min(18, 4+ias*0.06+vs*0.004)) }
+
 // GetEngines implements fs.FlightSimulatorInterface: one piston engine at
 // cruise power, so engine displays have something to show. Power follows
-// the speed and the climb. Values are fs.Engine gauge positions.
+// the speed and the climb. Both the gauge positions and the real units
+// are set.
 func (s *Sim) GetEngines() []fs.Engine {
 	s.mu.Lock()
 	ias, vs := s.ias, s.vs
 	s.mu.Unlock()
 	rpm := math.Max(1800, math.Min(2700, 1500+ias*7+vs*0.3))
-	ff := math.Max(6, math.Min(18, 4+ias*0.06+vs*0.004)) // GPH
+	ff := fuelFlow(ias, vs)
+	mp := math.Max(15, math.Min(29, 12+ias*0.1+vs*0.002))
+	egt := 1320 + (ff-6)*8
+	cht := 330 + vs*0.02
 	return []fs.Engine{{FuelPump: true, FuelValve: true, RPM: uint32(math.Round(rpm)),
-		OilPressure:    62.0 / 120,             // psi, of the 0..120 gauge
-		OilTemperature: (88.0 - 40) / 80,       // °C, of the 40..120 °C gauge
-		FuelFlow:       ff / 20,                // of the 0..20 GPH gauge
-		EGT:            (1380 + 459.67) / 2000, // °F as °R, of the 0..2000 °R gauge
-		Vacuum:         5.0 / 8}}
+		OilPressure:    62.0 / 120,            // psi, of the 0..120 gauge
+		OilTemperature: (88.0 - 40) / 80,      // °C, of the 40..120 °C gauge
+		FuelFlow:       ff / 20,               // of the 0..20 GPH gauge
+		EGT:            (egt + 459.67) / 2000, // °F as °R, of the 0..2000 °R gauge
+		Vacuum:         5.0 / 8,
+		Units:          true, ManifoldInHg: mp, FuelFlowGPH: ff, EGTF: egt, CHTF: cht,
+		OilPSI: 62, OilF: 88.0*9/5 + 32, FuelPSI: 24}}
+}
+
+// Airframe implements fs.AirframeReporter: two main tanks burning the
+// engine's fuel flow, a charging electrical system and the load factor of
+// the bank.
+func (s *Sim) Airframe() (fs.Airframe, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	g := 1 / math.Cos(s.roll*math.Pi/180)
+	return fs.Airframe{LeftMainGal: s.fuel[0], RightMainGal: s.fuel[1], BusVolts: 28.1, AltAmps: 14, BatAmps: 1.5, GLoad: g}, true
 }
 
 // GetAutopilot implements fs.FlightSimulatorInterface.

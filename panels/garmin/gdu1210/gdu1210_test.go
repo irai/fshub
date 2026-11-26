@@ -40,6 +40,8 @@ func cruise() state {
 		apOK:    true,
 		eng:     []engine{{rpm: 2340, mapInHg: math.NaN(), ffGPH: 10, egtF: 1380, chtF: math.NaN(), oilPSI: 60, oilF: 190, fuelPSI: math.NaN()}},
 		engOK:   true,
+		afr:     labels.AirframeRec{LeftMainGal: 12, RightMainGal: 12, LeftAuxGal: 12, RightAuxGal: 3, BusVolts: 29.2, AltAmps: 11, BatAmps: 1, GLoad: 1},
+		afrOK:   true,
 		tasKt:   140,
 		nav:     navView{ok: true, name: "GPS1", valid: true, crs: 150, dev: 0.3, toFrom: labels.ToFromTo, ident: "KXMP", disNM: 12.4, disOK: true, phase: "ENR"},
 		knob:    "HDG",
@@ -151,6 +153,47 @@ func TestScreens(t *testing.T) {
 	st.engOK, st.eng, st.gpsOK, st.simOK, st.apOK = false, nil, false, false, false
 	st.nav = navView{}
 	savePNG(t, "gdu1210-nodata.png", draw(st))
+}
+
+func TestProfiles(t *testing.T) {
+	tests := []struct{ title, want string }{
+		{"Cessna Skyhawk G1000 Asobo", "C172"},
+		{"Cirrus SR22T", "SR22"},
+		{"Piper PA-28-181 Archer III", "PA-28"},
+		{"Diamond DA40NG", "DA40"},
+		{"Beechcraft Bonanza G36", "G36"},
+		{"Some Unknown Jet", "default"},
+	}
+	for _, tt := range tests {
+		p := profileFor(tt.title)
+		if p.name != tt.want {
+			t.Errorf("%q: profile %s, want %s", tt.title, p.name, tt.want)
+		}
+		if p.vso <= 0 || p.vso >= p.vs1 || p.vs1 >= p.vno || p.vno >= p.vne || len(p.tanks) == 0 || p.tankGal <= 0 {
+			t.Errorf("%s: inconsistent profile %+v", p.name, p)
+		}
+		savePNG(t, "gdu1210-profile-"+p.name+".png", func() image.Image {
+			st := cruise()
+			st.profile = p
+			return draw(st)
+		}())
+	}
+}
+
+// TestEngineUnits checks both kinds of ENGINES item: real units, and the
+// gauge positions older senders have.
+func TestEngineUnits(t *testing.T) {
+	e := engineFrom(labels.EngineRec{RPM: 2400, Units: true, ManifoldInHg: 24.5, FuelFlowGPH: 11, EGTF: 1400, CHTF: 350, OilPSI: 60, OilF: 190, FuelPSI: 20})
+	if e.mapInHg != 24.5 || e.ffGPH != 11 || e.oilF != 190 || e.fuelPSI != 20 {
+		t.Errorf("real units: %+v", e)
+	}
+	e = engineFrom(labels.EngineRec{RPM: 2400, OilPressure: 0.5, OilTemperature: 0.5, FuelFlow: 0.5, EGT: 0.9})
+	if e.oilPSI != 60 || e.ffGPH != 10 || !math.IsNaN(e.mapInHg) || !math.IsNaN(e.fuelPSI) {
+		t.Errorf("gauge positions: %+v", e)
+	}
+	if math.Abs(e.oilF-176) > 0.5 { // 80 °C
+		t.Errorf("oil temperature %.1f °F, want 176", e.oilF)
+	}
 }
 
 func TestTrueAirspeed(t *testing.T) {

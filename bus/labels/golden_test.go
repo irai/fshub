@@ -48,6 +48,13 @@ var golden = []struct {
 	{"traffic", func() []byte {
 		return TrafficRec{ID: "VH-ABC", Lat: -33.9, Lon: 151.1, AltFt: 3000, TrackTrue: 270, GSKt: 140, VSFpm: -500}.Append(nil)
 	}, func(b []byte) any { return DecodeTraffic(b) }},
+	{"engine", func() []byte {
+		return EngineRec{FuelPump: true, FuelValve: true, RPM: 2400, OilPressure: 0.5, OilTemperature: 0.6, FuelFlow: 0.5, EGT: 0.9, Vacuum: 0.6,
+			Units: true, ManifoldInHg: 24.5, FuelFlowGPH: 10.2, EGTF: 1380, CHTF: 350, OilPSI: 62, OilF: 190, FuelPSI: 22}.Append(nil)
+	}, func(b []byte) any { return DecodeEngine(b) }},
+	{"airframe", func() []byte {
+		return AirframeRec{LeftMainGal: 20.5, RightMainGal: 19.5, BusVolts: 28.2, AltAmps: 12, BatAmps: 1.5, GLoad: 1.02}.Append(nil)
+	}, func(b []byte) any { return DecodeAirframe(b) }},
 }
 
 const corpusVersion = "1.0"

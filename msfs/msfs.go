@@ -76,6 +76,7 @@ type FS2020 struct {
 	aircraftTitle    atomic.Value  // string
 	groundVel        atomic.Value  // groundVelocity (fs.GroundVelocityReporter)
 	gpsLeg           atomic.Value  // fs.GPSLeg (fs.GPSLegReporter)
+	airframe         atomic.Value  // fs.Airframe (fs.AirframeReporter)
 	gpsLegVarsID     uint32
 	gpsOverrideOn    atomic.Bool // gpsOverride, readable from other goroutines
 
@@ -168,6 +169,13 @@ func (h *FS2020) GetFlight() fs.Flight {
 
 func (h *FS2020) GetLandingGear() fs.LandingGear {
 	return h.aircraftLandingGear
+}
+
+// Airframe implements fs.AirframeReporter: fuel, electrics and load
+// factor from the engine data block.
+func (h *FS2020) Airframe() (fs.Airframe, bool) {
+	a, ok := h.airframe.Load().(fs.Airframe)
+	return a, ok
 }
 
 func (h *FS2020) GetEngines() []fs.Engine {
@@ -536,6 +544,9 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 	case s.engineVarsID:
 		previous := s.aircraftEngines
 		s.aircraftEngines = s.varsToEngines(data)
+		if a, ok := varsToAirframe(data); ok {
+			s.airframe.Store(a)
+		}
 		if previous != s.aircraftEngines {
 			s.notification.Notify(fs.NotificationEngine)
 		}
