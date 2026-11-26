@@ -18,6 +18,28 @@ type SimHooks interface {
 	Connect(ctx context.Context) (SimPanel, error)
 }
 
+// RealSimHooks is implemented by SimHooks that can also stand in for a
+// simulator (the demo aircraft). ConnectReal connects to a real simulator
+// only, never the stand-in. A follower uses it to take the gateway from a
+// stand-in gateway: a real simulator anywhere in the cockpit always wins
+// over the demo aircraft.
+type RealSimHooks interface {
+	SimHooks
+	ConnectReal(ctx context.Context) (SimPanel, error)
+}
+
+// StandIn is implemented by a SimPanel that may stand in for a simulator.
+// The gateway reports it in its heartbeat, so an instance with a real
+// simulator claims the gateway from it.
+type StandIn interface {
+	StandIn() bool
+}
+
+func isStandIn(sp SimPanel) bool {
+	s, ok := sp.(StandIn)
+	return ok && s.StandIn()
+}
+
 // SimPanel is the sim connection as a panel.
 type SimPanel interface {
 	Panel
@@ -157,19 +179,36 @@ func (e *election) step(ctx context.Context, now time.Time) {
 	hooks := in.cfg.Sim
 	switch e.role {
 	case RoleFollower:
-		if gw := e.validGatewayLocked(now); gw != nil {
-			e.epoch = gw.hb.Epoch
+		if hooks == nil {
+			if gw := e.validGatewayLocked(now); gw != nil {
+				e.epoch = gw.hb.Epoch
+			} else {
+				e.epoch = e.maxEpoch
+			}
 			in.mu.Unlock()
 			return
 		}
-		e.epoch = e.maxEpoch
-		if hooks == nil || now.Sub(e.started) < in.t.Listen || now.Before(e.nextTry) ||
+		connect := hooks.Connect
+		if gw := e.validGatewayLocked(now); gw != nil {
+			e.epoch = gw.hb.Epoch
+			// a stand-in gateway (the demo aircraft) gives way to a real
+			// simulator on any host
+			r, ok := hooks.(RealSimHooks)
+			if !ok || !gw.hb.StandIn {
+				in.mu.Unlock()
+				return
+			}
+			connect = r.ConnectReal
+		} else {
+			e.epoch = e.maxEpoch
+		}
+		if now.Sub(e.started) < in.t.Listen || now.Before(e.nextTry) ||
 			now.Sub(e.claimHeardAt) < 2*in.t.ClaimWindow {
 			in.mu.Unlock()
 			return
 		}
 		in.mu.Unlock()
-		sp, err := hooks.Connect(ctx)
+		sp, err := connect(ctx)
 		in.mu.Lock()
 		if err != nil {
 			jitter := time.Duration(e.rnd.Int63n(int64(in.t.SimRetry)))
@@ -177,11 +216,16 @@ func (e *election) step(ctx context.Context, now time.Time) {
 			in.mu.Unlock()
 			return
 		}
-		// someone may have won while we connected
-		if e.validGatewayLocked(time.Now()) != nil || time.Since(e.claimHeardAt) < in.t.ClaimWindow {
+		// someone may have won while we connected; only a real simulator
+		// claims over a stand-in gateway
+		gw := e.validGatewayLocked(time.Now())
+		if (gw != nil && (!gw.hb.StandIn || isStandIn(sp))) || time.Since(e.claimHeardAt) < in.t.ClaimWindow {
 			in.mu.Unlock()
 			sp.Close()
 			return
+		}
+		if gw != nil {
+			in.log.Info("bus: a simulator found, taking the gateway from the demo aircraft", "gateway", gw.hb.Host)
 		}
 		e.role = RoleCandidate
 		e.epoch = e.maxEpoch + 1

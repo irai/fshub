@@ -59,6 +59,18 @@ var demoCheck = 10 * time.Second
 // Connect tries MSFS, then X-Plane, then the demo aircraft if it is turned
 // on. MSFS and X-Plane fail fast when not running.
 func (h Hooks) Connect(ctx context.Context) (bus.SimPanel, error) {
+	return h.connect(true)
+}
+
+// ConnectReal tries MSFS, then X-Plane, never the demo aircraft. The
+// election uses it to take the gateway from a demo aircraft on another
+// instance (bus.RealSimHooks): the demo never runs while a real simulator
+// is connected anywhere in the cockpit.
+func (h Hooks) ConnectReal(ctx context.Context) (bus.SimPanel, error) {
+	return h.connect(false)
+}
+
+func (h Hooks) connect(allowDemo bool) (bus.SimPanel, error) {
 	var sim fs.FlightSimulatorInterface
 	if !h.NoReal {
 		if m, err := msfs.NewFS2020(); err == nil {
@@ -72,13 +84,14 @@ func (h Hooks) Connect(ctx context.Context) (bus.SimPanel, error) {
 		}
 	}
 	demo := false
-	if sim == nil && h.DemoOn != nil && h.NewDemo != nil && h.DemoOn() {
+	if sim == nil && allowDemo && h.DemoOn != nil && h.NewDemo != nil && h.DemoOn() {
 		sim, demo = h.NewDemo(), true
 	}
 	if sim == nil {
 		return nil, errors.New("sim: no simulator running")
 	}
 	p := New(sim)
+	p.standIn = demo
 	exts := h.Extensions
 	if exts == nil {
 		exts = DefaultExtensions()
@@ -151,6 +164,9 @@ type Panel struct {
 	done   chan struct{}
 	closed atomic.Bool
 	exts   []Extension
+	// standIn: the simulator is the demo aircraft, which gives way to a
+	// real simulator on any instance (bus.StandIn)
+	standIn bool
 
 	mu      sync.Mutex
 	prev    geo.LatLon
@@ -169,6 +185,10 @@ func New(sim fs.FlightSimulatorInterface) *Panel {
 	}()
 	return p
 }
+
+// StandIn implements bus.StandIn: true when the simulator is the demo
+// aircraft.
+func (p *Panel) StandIn() bool { return p.standIn }
 
 // AddExtension adds an extension before the panel joins the bus.
 func (p *Panel) AddExtension(e Extension) { p.exts = append(p.exts, e) }

@@ -610,6 +610,7 @@ func (in *Instance) heartbeatLocked() heartbeat {
 		Instance: in.id, ProtoMajor: codec.ProtoMajor, ProtoMinor: in.cfg.ProtoMinor,
 		Role: in.el.role, Epoch: in.el.epoch, Sim: in.el.sim, UDPPort: udp, TCPPort: tcp,
 		Relay: in.el.wantRelayLocked(), Host: in.cfg.Host, App: in.cfg.App,
+		StandIn: in.el.role == RoleGateway && in.el.active != nil && isStandIn(in.el.active),
 	}
 	subs := map[labels.Label]bool{}
 	for _, lp := range in.local {

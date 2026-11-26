@@ -224,6 +224,104 @@ func TestElectionSplitBrainHeals(t *testing.T) {
 	})
 }
 
+// demoHooks stand in for a simulator (the demo aircraft): they always
+// connect, to a panel that reports StandIn.
+type demoHooks struct{ conns *atomic.Int32 }
+
+func (h demoHooks) Connect(ctx context.Context) (SimPanel, error) {
+	h.conns.Add(1)
+	d := NewDescriptor("fshub.sim", KindSim)
+	d.Roles = []string{"sim"}
+	return &demoSimPanel{fakeSimPanel{sim: &fakeSim{running: true}, desc: d}, h.conns}, nil
+}
+
+func (h demoHooks) ConnectReal(ctx context.Context) (SimPanel, error) {
+	return nil, errors.New("no sim")
+}
+
+type demoSimPanel struct {
+	fakeSimPanel
+	conns *atomic.Int32
+}
+
+func (p *demoSimPanel) StandIn() bool { return true }
+func (p *demoSimPanel) Close() error {
+	if !p.closed.Swap(true) {
+		p.conns.Add(-1)
+	}
+	return nil
+}
+
+// realHooks connect to a real simulator only; ConnectReal is the same.
+type realHooks struct{ fakeHooks }
+
+func (h realHooks) ConnectReal(ctx context.Context) (SimPanel, error) { return h.Connect(ctx) }
+
+// The demo aircraft is the gateway on one host; a simulator then starts on
+// another host. The simulator takes the gateway and the demo ends: the demo
+// never runs while a real simulator is connected.
+func TestElectionRealSimTakesGatewayFromDemo(t *testing.T) {
+	sim := &fakeSim{}
+	var demoConns atomic.Int32
+	c := newCockpit(t, 3, func(i int, cfg *Config) {
+		switch i {
+		case 0:
+			cfg.Sim = demoHooks{&demoConns}
+		case 1:
+			cfg.Sim = realHooks{fakeHooks{sim: sim}}
+		}
+	})
+	eventually(t, "the demo aircraft is the gateway", func() bool {
+		gws := gateways(c)
+		return len(gws) == 1 && gws[0] == c.insts[0]
+	})
+	sim.set(true) // the simulator starts on host1
+	eventually(t, "the simulator takes the gateway", func() bool {
+		gws := gateways(c)
+		return len(gws) == 1 && gws[0] == c.insts[1]
+	})
+	eventually(t, "everyone follows the simulator", func() bool {
+		for _, in := range c.insts {
+			if in.GatewayID() != c.insts[1].ID() {
+				return false
+			}
+		}
+		return true
+	})
+	eventually(t, "the demo aircraft ends", func() bool { return demoConns.Load() == 0 })
+	time.Sleep(300 * time.Millisecond)
+	if gws := gateways(c); len(gws) != 1 || gws[0] != c.insts[1] {
+		t.Fatal("the demo aircraft took the gateway back")
+	}
+	if demoConns.Load() != 0 {
+		t.Fatal("the demo aircraft runs beside the simulator")
+	}
+}
+
+// A demo aircraft never takes the gateway from a real simulator.
+func TestElectionDemoNeverPreemptsRealSim(t *testing.T) {
+	sim := &fakeSim{running: true}
+	var demoConns atomic.Int32
+	c := newCockpit(t, 2, func(i int, cfg *Config) {
+		if i == 0 {
+			cfg.Sim = realHooks{fakeHooks{sim: sim}}
+		} else {
+			cfg.Sim = demoHooks{&demoConns}
+		}
+	})
+	eventually(t, "the simulator is the gateway", func() bool {
+		gws := gateways(c)
+		return len(gws) == 1 && gws[0] == c.insts[0]
+	})
+	time.Sleep(300 * time.Millisecond)
+	if gws := gateways(c); len(gws) != 1 || gws[0] != c.insts[0] {
+		t.Fatal("the gateway moved")
+	}
+	if demoConns.Load() != 0 {
+		t.Fatal("the demo aircraft runs beside the simulator")
+	}
+}
+
 func TestElectionNewerMinorWinsTie(t *testing.T) {
 	a := claim{epoch: 3, instance: 1, minor: 0}
 	b := claim{epoch: 3, instance: 9, minor: 2}

@@ -40,6 +40,7 @@ type heartbeat struct {
 	UDPPort    uint16
 	TCPPort    uint16
 	Relay      bool // asks the gateway for unicast relay
+	StandIn    bool // the gateway's simulator is a stand-in (demo aircraft)
 	Host       string
 	App        string
 	Panels     []hbPanel
@@ -76,6 +77,7 @@ func (h *heartbeat) encode(epoch uint16) []byte {
 	w.U16(h.UDPPort)
 	w.U16(h.TCPPort)
 	w.Bool(h.Relay)
+	w.Bool(h.StandIn) // added in the fixed record's tail: older readers stop before it
 	bl.Add(hbTagFixed, w.B)
 	bl.Add(hbTagHost, []byte(h.Host))
 	bl.Add(hbTagApp, []byte(h.App))
@@ -120,6 +122,7 @@ func decodeHeartbeat(f *codec.Frame) (h heartbeat) {
 			h.UDPPort = r.U16()
 			h.TCPPort = r.U16()
 			h.Relay = r.Bool()
+			h.StandIn = r.Bool() // false when missing (older sender)
 		case hbTagHost:
 			h.Host = string(v)
 		case hbTagApp:
