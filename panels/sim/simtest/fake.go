@@ -34,6 +34,8 @@ type FakeSim struct {
 	Stats fs.LinkStats
 	// Demand is the last rate set for each data group (fs.DemandSetter).
 	Demand map[string]float64
+	// Title is the aircraft title (fs.AircraftTitler).
+	Title string
 	stop   chan struct{}
 	once   sync.Once
 }
@@ -71,6 +73,13 @@ func (f *FakeSim) LinkStats() fs.LinkStats {
 		st.Groups[k] = v
 	}
 	return st
+}
+
+// AircraftTitle implements fs.AircraftTitler.
+func (f *FakeSim) AircraftTitle() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.Title
 }
 
 // SetDemand implements fs.DemandSetter.

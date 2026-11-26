@@ -50,6 +50,8 @@ type Hooks struct {
 	// RealRunning reports whether MSFS or X-Plane is running on this host,
 	// so a demo gateway steps down for it (nil = RealSimRunning).
 	RealRunning func() bool
+	// AircraftDir holds the user's aircraft profile files (Systems).
+	AircraftDir string
 }
 
 // demoCheck is how often a running demo looks for a real simulator and
@@ -97,6 +99,9 @@ func (h Hooks) connect(allowDemo bool) (bus.SimPanel, error) {
 		exts = DefaultExtensions()
 	}
 	for _, e := range exts {
+		if s, ok := e.(Systems); ok && s.Dir == "" {
+			e = Systems{Dir: h.AircraftDir}
+		}
 		p.AddExtension(e)
 	}
 	if demo {
@@ -146,7 +151,7 @@ func RealSimRunning() bool {
 
 // DefaultExtensions are the gateway services every sim panel runs.
 func DefaultExtensions() []Extension {
-	return []Extension{Coupler{}, Procs{}, EFB{}, Calc{}}
+	return []Extension{Coupler{}, Procs{}, EFB{}, Calc{}, Systems{}}
 }
 
 // Extension adds behaviour to the sim panel: more commands, labels or

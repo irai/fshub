@@ -53,6 +53,7 @@ type XPlane12 struct {
 	traffic          xpTraffic    // TCAS targets (traffic.go)
 	demand           xpDemand     // dataref rates per group (demand.go)
 	coreAt           atomic.Int64 // Unix ms of the last DATA packet (fs.SampleTimer)
+	watches          xpWatches    // aircraft profile datarefs (datarefio.go)
 }
 
 type xplaneRREFValues struct {
@@ -441,6 +442,9 @@ func (h *XPlane12) processRREF(b []byte) {
 	for i := 0; i < n; i++ {
 		id := int32(simconnect.ToUint32(b[i*8:]))
 		value := math.Float32frombits(simconnect.ToUint32(b[i*8+4:]))
+		if h.watched(id, value) {
+			continue // an aircraft profile's dataref (datarefio.go)
+		}
 
 		switch id {
 		case varNumEngines.id:

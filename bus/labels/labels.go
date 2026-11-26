@@ -47,6 +47,7 @@ const (
 	SwitchState   Label = 0x0600 // hardware panel switch bitmap
 	EncoderState  Label = 0x0610 // hardware panel encoder counters
 	PanelLights   Label = 0x0620 // annunciator / backlight state for hardware panels
+	SysState      Label = 0x0700 // aircraft systems by neutral name (SysNames), from the aircraft profile
 )
 
 // LabelInfo describes a label's send rules.
@@ -86,6 +87,7 @@ var Table = []LabelInfo{
 	{PanelLights, "PANEL_LIGHTS", 4, 20, 1},
 	{SimGPSLeg, "SIM_GPS_LEG", 5, 1, 1},
 	{Traffic, "TRAFFIC", 5, 2, 0.5},
+	{SysState, "SYS_STATE", 4, 10, 1},
 }
 
 // Info returns the send rules for l. Unknown labels (from newer hosts) get
@@ -123,6 +125,8 @@ const (
 	CmdPanelSetup       Cmd = 0x0040
 	CmdCockpitEdit      Cmd = 0x0041 // one change to the cockpit profile (panels/cockpit)
 	CmdFail             Cmd = 0x0050
+	CmdSysSet           Cmd = 0x0060 // set an aircraft system by neutral name (SysNames)
+	CmdSysInc           Cmd = 0x0061 // step an aircraft system by neutral name
 )
 
 // CmdInfo names a command.
@@ -152,6 +156,57 @@ var Commands = []CmdInfo{
 	{CmdSimCalcWatch, "SIM_CALC_WATCH"},
 	{CmdSimCalcValues, "SIM_CALC_VALUES"},
 	{CmdCockpitEdit, "COCKPIT_EDIT"},
+	{CmdSysSet, "SYS_SET"},
+	{CmdSysInc, "SYS_INC"},
+}
+
+// SysName is a frozen number for an aircraft system, independent of
+// simulator and aircraft: the aircraft profile on the gateway maps it to
+// what each aircraft uses (a sim variable, an event, a local variable, a
+// dataref). New systems get new numbers. Append only.
+type SysName struct {
+	Num  uint16
+	Name string
+}
+
+// SysNames lists the aircraft systems. Values: switches 0 off, 1 on;
+// FLAPS_HANDLE the detent index; BUS_VOLTS volts.
+var SysNames = []SysName{
+	{1, "BATTERY_MASTER"},
+	{2, "AVIONICS_MASTER"},
+	{3, "GENERATOR"},
+	{4, "LIGHT_LANDING"},
+	{5, "LIGHT_TAXI"},
+	{6, "LIGHT_NAV"},
+	{7, "LIGHT_BEACON"},
+	{8, "LIGHT_STROBE"},
+	{9, "LIGHT_PANEL"},
+	{10, "FUEL_PUMP"},
+	{11, "PITOT_HEAT"},
+	{12, "PARKING_BRAKE"},
+	{13, "BUS_VOLTS"},
+	{14, "FLAPS_HANDLE"},
+	{15, "GEAR_HANDLE"},
+}
+
+// SysByName returns a system's number.
+func SysByName(name string) (uint16, bool) {
+	for _, s := range SysNames {
+		if s.Name == name {
+			return s.Num, true
+		}
+	}
+	return 0, false
+}
+
+// SysNameOf returns a system's name.
+func SysNameOf(num uint16) (string, bool) {
+	for _, s := range SysNames {
+		if s.Num == num {
+			return s.Name, true
+		}
+	}
+	return "", false
 }
 
 // CmdName returns a command's name, or "UNKNOWN".

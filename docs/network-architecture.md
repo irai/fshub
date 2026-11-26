@@ -1307,6 +1307,41 @@ the as-built code showed in R0 (same legs, same altitudes).
 Tests: a profile fixture and the fake; an unknown name answers
 unsupported; a profile change re-binds watches.
 
+**Built (2026-11-26), with these changes to the steps above:**
+
+- Steps 2 and 5: `SIM_SET` and `SIM_INC` keep the handlers' own actions
+  (`msfs/actions.go`, `xplane/actions.go`) and do not go through profiles.
+  Profiles cover the new system names only, so nothing that works today
+  changes. Moving the old variables onto profiles can come later, one
+  variable at a time.
+- Step 3: the names are `labels.SysNames` (lights, battery, avionics,
+  generator, fuel pump, pitot heat, parking brake, bus volts, flaps and
+  gear handles), the label is `SYS_STATE` (one item per system) and the
+  commands are `SYS_SET` and `SYS_INC`.
+- In MSFS, systems are read and written with calculator code, so they need
+  the fshub bridge. A sim variable is `(A:...)`, a key event `(>K:...)`
+  and a local variable `(L:...)` in the same file format. Without the
+  bridge the sim panel does not advertise `sim.systems` and answers
+  unsupported.
+- In X-Plane, a binding is a dataref (read, and written unless read-only)
+  and commands for on, off, up and down (`fs.DatarefIO`).
+- Profiles: the built-in Generic one, plus JSON files in
+  `<config>/aircraft/`. The first file whose `match` words appear in the
+  aircraft title is laid over Generic. For example, a file for an aircraft
+  that keeps its taxi light in a local variable:
+
+  ```json
+  {"match": ["Dakota"],
+   "systems": {"LIGHT_TAXI": {"msfs": {"read": "(L:TAXI_SW)", "write": "{v} (>L:TAXI_SW)"}}}}
+  ```
+
+  (`TAXI_SW` is a placeholder name.)
+- Step 6 not done: no profile for a real complex aircraft ships, because
+  its local variable names have to be found and checked in MSFS. The
+  Generic bindings have not been checked in MSFS or X-Plane either.
+  `TestLiveSystems` checks the nav lights against a running MSFS with the
+  bridge.
+
 MSFS check: the generic profile on a default aircraft behaves as R0. The
 complex-aircraft profile drives and reads back three switches that
 `SIM_SET` could not reach.

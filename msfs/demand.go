@@ -145,6 +145,12 @@ func (s *FS2020) SetDemand(group string, hz float64) {
 // Changes implements fs.ChangeCounter.
 func (s *FS2020) Changes() uint64 { return s.changes.Load() }
 
+// AircraftTitle implements fs.AircraftTitler.
+func (s *FS2020) AircraftTitle() string {
+	t, _ := s.aircraftTitle.Load().(string)
+	return t
+}
+
 // CoreSampleTime implements fs.SampleTimer.
 func (s *FS2020) CoreSampleTime() time.Time {
 	if ms := s.coreAt.Load(); ms != 0 {

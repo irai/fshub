@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"net/http"
+	"path/filepath"
 
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/gns/geo"
@@ -47,7 +48,7 @@ func (a *App) SetDemo(on bool) {
 // simHooks connects the election to a simulator on this host, or to the
 // demo aircraft.
 func (a *App) simHooks() sim.Hooks {
-	return sim.Hooks{NoReal: a.Opts.NoSim, DemoOn: a.DemoOn, NewDemo: a.newDemo}
+	return sim.Hooks{NoReal: a.Opts.NoSim, DemoOn: a.DemoOn, NewDemo: a.newDemo, AircraftDir: filepath.Join(ConfigDir(), "aircraft")}
 }
 
 func (a *App) newDemo() fs.FlightSimulatorInterface {

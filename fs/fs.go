@@ -64,6 +64,24 @@ type SampleTimer interface {
 	CoreSampleTime() time.Time
 }
 
+// AircraftTitler is a simulator handler that knows the loaded aircraft's
+// title. The gateway picks the aircraft profile by it.
+type AircraftTitler interface {
+	AircraftTitle() string
+}
+
+// DatarefIO is a simulator handler that reads and writes any dataref and
+// runs any command by name (X-Plane). Aircraft profiles bind systems to
+// them.
+type DatarefIO interface {
+	// WatchDataref calls fn with the dataref's value hz times a second
+	// until UnwatchDataref.
+	WatchDataref(name string, hz int, fn func(float32)) (id int32, err error)
+	UnwatchDataref(id int32) error
+	WriteDataref(name string, v float32) error
+	RunCommand(name string) error
+}
+
 type FlightSimulatorInterface interface {
 	Close() error
 	Name() string
