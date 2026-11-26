@@ -50,6 +50,7 @@ var menuItems = []menuItem{
 	{"Bearing 1", func(s settings) string { return orOff(s.bearing1) }, func(s *settings) { s.bearing1 = nextBearing(s.bearing1) }},
 	{"Bearing 2", func(s settings) string { return orOff(s.bearing2) }, func(s *settings) { s.bearing2 = nextBearing(s.bearing2) }},
 	{"V-Speeds", func(s settings) string { return onOff(s.vspeeds) }, func(s *settings) { s.vspeeds = !s.vspeeds }},
+	{"SVT", func(s settings) string { return onOff(s.svt) }, func(s *settings) { s.svt = !s.svt }},
 	{"Minimums", func(s settings) string {
 		if !s.minsOn {
 			return "Off"
@@ -72,7 +73,7 @@ var menuItems = []menuItem{
 }
 
 // menuRect is where the PFD menu is drawn, over the HSI.
-var menuRect = image.Rect(56, 446, 440, 702)
+var menuRect = image.Rect(56, 440, 440, 768)
 
 // menuKeyRect returns item i's key.
 func menuKeyRect(i int) image.Rectangle {

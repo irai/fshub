@@ -93,12 +93,13 @@ type settings struct {
 	minsOn             bool   // barometric minimums set (PG 3-41)
 	minsFt             float64
 	full               bool // full-screen PFD with the EIS strip (PG section 1)
+	svt                bool // synthetic vision terrain on the attitude display (PG 4-13)
 }
 
 // defaultSettings match the trainer at power-up: the map page and the HSI
 // map on, V-speed bugs on.
 var defaultSettings = settings{mfdPage: pageMap, rangeNM: 20, trfcRangeNM: 6, hsiRangeNM: 10, hsiMap: true,
-	vspeeds: true, minsFt: 500}
+	vspeeds: true, minsFt: 500, svt: true}
 
 type simCmd struct {
 	id  labels.Cmd

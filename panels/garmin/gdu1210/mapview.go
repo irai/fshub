@@ -259,12 +259,13 @@ func (v mapView) traffic(st state, ownAlt float64) {
 	}
 }
 
-// terrain shades the map by terrain height relative to the aircraft
-// (PG section 8): red where terrain is within 100 ft below or above, yellow
-// within 1000 ft below, else dark green or brown by height. It samples
-// every cell pixels.
-func (v mapView) terrain(st state, elev func(geo.LatLon) (float64, bool)) {
-	if elev == nil || !st.airOK {
+// terrain shades the map. The map page uses topographic shading, dark
+// green low to brown high (PG section 5, map setup); relative shading, as
+// on a terrain display (PG section 8), colours terrain red within 100 ft
+// below the aircraft or above it and yellow within 1000 ft below. It
+// samples every cell pixels.
+func (v mapView) terrain(st state, elev func(geo.LatLon) (float64, bool), relative bool) {
+	if elev == nil || (relative && !st.airOK) {
 		return
 	}
 	alt := float64(st.air.AltIndFt)
@@ -280,24 +281,44 @@ func (v mapView) terrain(st state, elev func(geo.LatLon) (float64, bool)) {
 			if !ok {
 				continue
 			}
-			var col color.Color
-			switch {
-			case h > alt-100:
-				col = color.RGBA{0xa0, 0x18, 0x18, 0xff}
-			case h > alt-1000:
-				col = color.RGBA{0x90, 0x80, 0x10, 0xff}
-			case h <= 0:
-				continue
-			case h < 1000:
-				col = color.RGBA{0x14, 0x34, 0x14, 0xff}
-			case h < 3000:
-				col = color.RGBA{0x2c, 0x34, 0x14, 0xff}
-			default:
-				col = color.RGBA{0x40, 0x30, 0x18, 0xff}
+			if h <= 0 {
+				continue // water: the map background
+			}
+			var col color.Color = topoColour(h)
+			if relative {
+				switch {
+				case h > alt-100:
+					col = color.RGBA{0xa0, 0x18, 0x18, 0xff}
+				case h > alt-1000:
+					col = color.RGBA{0x90, 0x80, 0x10, 0xff}
+				default:
+					col = color.RGBA{0x10, 0x14, 0x10, 0xff}
+				}
 			}
 			v.c.Fill(image.Rect(x, y, x+cell, y+cell), col)
 		}
 	}
+}
+
+// topoColour is the map's topographic shade for a terrain height: dark
+// green near sea level through olive to brown on high ground.
+func topoColour(h float64) color.RGBA {
+	stops := []struct {
+		ft  float64
+		col color.RGBA
+	}{
+		{0, color.RGBA{0x16, 0x3a, 0x18, 0xff}},
+		{1500, color.RGBA{0x34, 0x4a, 0x1c, 0xff}},
+		{4000, color.RGBA{0x5a, 0x4a, 0x24, 0xff}},
+		{9000, color.RGBA{0x6a, 0x50, 0x3a, 0xff}},
+	}
+	for i := 1; i < len(stops); i++ {
+		if h <= stops[i].ft {
+			f := (h - stops[i-1].ft) / (stops[i].ft - stops[i-1].ft)
+			return lerpRGBA(stops[i-1].col, stops[i].col, f)
+		}
+	}
+	return stops[len(stops)-1].col
 }
 
 // altitudeArc draws the range to altitude arc (PG 3-36): where the aircraft

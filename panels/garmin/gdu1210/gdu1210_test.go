@@ -19,10 +19,12 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/panels/sim"
+	"github.com/irai/fshub/panels/sim/demo"
 	"github.com/irai/fshub/panels/sim/simtest"
 )
 
@@ -353,6 +355,92 @@ func TestPhase5Screens(t *testing.T) {
 	st = cruise()
 	st.full = true
 	savePNG(t, "gdu1210-full.png", draw(st))
+}
+
+// TestFailFromInstructor flags ATTITUDE failed at the sim panel, as the
+// instructor station does: the display loses its attitude and heading.
+func TestFailFromInstructor(t *testing.T) {
+	r := newRig(t)
+	p := New()
+	r.ins[1].AddPanel("gdu", p)
+	waitFor(t, "the display sees the simulator", 5*time.Second, func() bool { return p.snapshot().attOK })
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, err := p.port.Command(ctx, bus.ToRole("sim"), labels.CmdFail, labels.FailCmd{Label: uint16(labels.Attitude), Status: uint8(bus.FailureWarning)}.Append(nil)); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "attitude flagged failed", 5*time.Second, func() bool { return !p.snapshot().attOK })
+	if !p.snapshot().airOK {
+		t.Error("air data failed too")
+	}
+	savePNG(t, "gdu1210-ahrs-fail.png", p.Draw())
+}
+
+// TestTwoDisplays runs two GDUs on different instances with the demo
+// aircraft: a heading bug set on one shows on the other, through the
+// simulator, as two TXi displays stay in step.
+func TestTwoDisplays(t *testing.T) {
+	net := bus.NewMemNet()
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	var ins []*bus.Instance
+	for i := 0; i < 3; i++ {
+		cfg := bus.Config{InstanceID: uint64(i + 1), Transport: net.Endpoint(fmt.Sprint(i)), Timing: bus.FastTiming(), Logger: quiet}
+		if i == 0 {
+			cfg.Sim = sim.Hooks{NoReal: true, Extensions: []sim.Extension{}, DemoOn: func() bool { return true },
+				NewDemo: func() fs.FlightSimulatorInterface {
+					return demo.New(demo.Options{Start: geo.LatLon{Lat: -33.9, Lon: 151}, HeadingMag: 90, IASKt: 120, AltFt: 3500})
+				}}
+		}
+		in, err := bus.New(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		go in.Run(ctx)
+		ins = append(ins, in)
+	}
+	a, b := New(), New()
+	ins[1].AddPanel("gdu", a)
+	ins[2].AddPanel("gdu", b)
+	waitFor(t, "both displays see the aircraft", 5*time.Second, func() bool { return a.snapshot().apOK && b.snapshot().apOK })
+	bug := b.snapshot().ap.HeadingLock
+	a.Knob("HDG", 10)
+	waitFor(t, "the second display shows the new bug", 5*time.Second, func() bool {
+		return b.snapshot().ap.HeadingLock == (bug+10)%360
+	})
+	// engine data from the demo, in real units
+	st := b.snapshot()
+	if !st.engOK || math.IsNaN(st.eng[0].mapInHg) || !st.afrOK {
+		t.Errorf("engines %v (%+v), airframe %v", st.engOK, st.eng, st.afrOK)
+	}
+}
+
+// TestSVT shades the attitude display's ground from a synthetic terrain:
+// sea to the east, a ridge rising to the south, and checks the ground is
+// no longer the plain brown. It also bounds the time a frame takes.
+func TestSVT(t *testing.T) {
+	st := cruise()
+	st.air.AltIndFt = 3000
+	st.terrain = func(p geo.LatLon) (float64, bool) {
+		if p.Lon > 151.15 {
+			return 0, true // the sea
+		}
+		return math.Max(0, 2500*math.Exp(-math.Pow((p.Lat+34.0)/0.04, 2))), true
+	}
+	start := time.Now()
+	img := draw(st)
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("a frame with SVT took %v", d)
+	}
+	savePNG(t, "gdu1210-svt.png", img)
+	if isGround(img.At(360, 280)) && img.At(360, 280) == ground {
+		t.Error("the ground is still the plain colour")
+	}
+	st.svt = false
+	if px := draw(st).At(360, 280); px != ground {
+		t.Errorf("SVT off: %v, want the plain ground", px)
+	}
 }
 
 func TestProfiles(t *testing.T) {

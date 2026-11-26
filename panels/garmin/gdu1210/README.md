@@ -3,134 +3,116 @@
 A GDU 1210-style display unit: the G500/G600 TXi's 1280 x 800 display in
 its split MFD/PFD/EIS layout. The PFD is on the left (40%), the MFD in the
 middle and the engine indication strip (EIS) on the right. The knob
-function bar runs along the bottom.
+function bar runs along the bottom. The Full key switches to the PFD/EIS
+layout.
 
 Sources (clean-room rules, see `gns/README.md`):
 
-- G500/G600 TXi Pilot's Guide, 190-01717-10 Rev. T ("PG"), sections 3
-  (PFD), 4 (AFCS), 5 (MFD) and 9 (EIS). It ships with the TXi trainer.
+- G500/G600 TXi Pilot's Guide, 190-01717-10 Rev. T ("PG"), sections 1
+  (pilot interface), 3 (PFD), 4 (HSI map, SVT, AFCS), 5 (MFD), 7
+  (traffic), 8 (terrain), 9 (EIS) and 10 (failures). It ships with the
+  TXi trainer.
 - The TXi trainer v3.85 ("TXi Trainer - GDU1"), observed on screen only.
   Nothing from its files is used, and no screenshot is committed.
 
 The panel reads labels and sends `SIM_*` and `NAV_SOURCE_SELECT` commands
 only, so it works with MSFS, X-Plane and the demo aircraft, on the gateway
-or on any other fshub host.
+or on any other fshub host. Two or more GDUs stay in step through the
+simulator.
+
+## Files
+
+| File | What |
+|---|---|
+| `gdu1210.go` | Registration, bus plumbing, settings, layout. |
+| `state.go` | One snapshot of the bus per frame; TAS, trends, engine units, bearing pointers. |
+| `pfd.go`, `hsi.go`, `phase5.go`, `svt.go` | The PFD: attitude and SVT, tapes, VSI, HSI and HSI map, FD, bearing pointers, minimums, alerting. |
+| `mfd.go`, `mapview.go` | MFD pages and the map renderer shared with the HSI map. |
+| `eis.go`, `profiles.go` | The engine strip and the aircraft profiles. |
+| `input.go`, `menu.go` | Knobs, keys, touches and the PFD menu. |
+| `web.go`, `index.html` | The browser page with the bezel and knobs. |
 
 ## Inputs
 
+The unit has two dual concentric knobs (PG section 1). On the browser
+page they sit at the bottom corners of the bezel; hardware sends the same
+names as bus KEY and KNOB commands.
+
 | Input | Does |
 |---|---|
-| Key `CDI` | Next CDI source: each navigator's GPS, then VLOC (PG 3-56). |
-| Key `PFD_FUNC` | Next PFD knob function: HDG, ALT, VS, CRS, BARO. |
-| Key `PFD_PUSH` | With HDG selected: HDG SYNC, the bug to the current heading (PG 3-52). |
+| Knob `PFD_OUTER` | Picks the PFD knob function: HDG, ALT, VS, IAS, CRS, BARO. |
 | Knob `PFD` | Turns the selected function. |
-| Knobs `HDG`, `ALT`, `VS`, `CRS`, `BARO` | Select that function and turn it (for hardware with one knob each). |
-| Touch | The CDI key; the HDG, CRS and VS controls, the selected altitude box and the baro box select the knob function. |
+| Key `PFD_PUSH` | Syncs it: heading, altitude, VS and airspeed to the present value, course to the VOR, STD BARO on and off (PG 3-39, 3-40, 3-49, 3-52). |
+| Knob `MFD_OUTER` | MFD page: MAP, TRFC, TERR, FPL, ENG. |
+| Knob `RANGE` | Map or traffic range. |
+| Key `MFD_PUSH` | Heading up / north up. |
+| Knobs `HDG` `ALT` `VS` `IAS` `CRS` `BARO` `MINS`, `HSI_RANGE` | Select and turn one function (one knob per function on hardware). |
+| Keys `CDI`, `MENU`, `FULL`, `HSI_MAP`, `MAP_ORIENT`, `BARO_STD`, `MFD` | As their names say. |
+| Touch | The CDI, Menu and Full keys; the HDG, CRS and VS controls, selected airspeed and altitude boxes and baro box pick the knob function; the lower half of the altitude tape sets minimums (PG 3-41); the bottom bar picks the knob function and the MFD page; the PFD menu's keys. |
 
 ## Build phases
 
-Each phase ends with something that flies. A phase is done when its tests
-pass, it has been looked at running with the demo aircraft, and its check
-record is written.
+All six phases are built. Each was tested, looked at running with the
+demo aircraft, and recorded in `checks/`.
 
-### Phase 1: flight instruments, engine strip, map (done)
+1. **Flight instruments, EIS strip, map.** Attitude with pitch and roll
+   scales, slip/skid and standard rate marks; airspeed tape with speed
+   bands, rolling digits, trend, TAS and GS; altimeter with rolling 20 ft
+   digits, selected altitude, trend and baro; VSI; 360° HSI with heading
+   bug, track, turn rate trend and course needle; SAT, wind, clock;
+   AFCS mode strip; glideslope; red X on failed data.
+2. **Engine and airframe data in real units.** ENGINES items grew a
+   Units flag with MAP, fuel flow, EGT, CHT, oil and fuel pressure in real
+   units. A new AIRFRAME label (0x0470) carries fuel per tank, volts,
+   amps and load factor, from MSFS, X-Plane and the demo. Aircraft
+   profiles by title (C172, SR22, PA-28, DA40, G36, else a trainer-like
+   high-performance single) set the speed bands, V-speeds and gauge
+   ranges. G-meter.
+3. **MFD pages and map layers.** MAP (range, heading/north up,
+   topographic terrain, airports and navaids, flight plan, traffic, range
+   to altitude arc), TRFC, TERR (terrain relative to the aircraft), FPL
+   (legs with DTK, distance and running total) and ENG (every reading,
+   fuel total, endurance, range). The HSI map with the lateral deviation strip, on by default as
+   on the trainer.
+4. **Controls.** The two knobs and their pushes, the PFD menu, the browser
+   page, selected airspeed and baro setting through the bindings (AP_STATE
+   grew the selected airspeed), values shown at once while the simulator
+   catches up.
+5. **Approach and autopilot detail.** Flight director command bars
+   (AP_STATE grew the FD state and bars), bearing pointers 1 and 2 with
+   their windows, minimums bug and annunciation, selected altitude
+   alerting (approaching, within 200 ft, deviating), V-speed bugs, FD and
+   FLC targets in the mode strip.
+6. **Layouts, failures, more displays, SVT.** The PFD/EIS layout, a red
+   X over the engine strip when engine data fails, failures set from the
+   instructor station, two GDUs on different hosts staying in step, and a
+   basic synthetic vision terrain on the attitude display.
 
-- **PFD**: sky and ground; pitch scale every 2.5°, labelled every 5°; roll
-  scale (10/20/30/45/60) turning with the sky, fixed roll pointer,
-  slip/skid bar, standard rate turn marks from TAS; chevron aircraft
-  symbol.
-- **Airspeed tape**: 4.2 px/kt from 20 kt, speed range strip
-  (low speed, flap, normal, caution, barber pole), rolling units digit,
-  6 s trend vector, overspeed and underspeed colours, TAS (computed from
-  IAS, altitude, baro and OAT) and GS.
-- **Altimeter**: 0.525 px/ft tape, rolling 20 ft digits, selected
-  altitude box and bug (cyan box within 1000 ft), 6 s trend vector, baro
-  setting in inches or STD BARO.
-- **VSI**: standard ±2000 fpm scale with pointer and selected VS bug.
-- **HSI**: 360° heading-up card, heading box, cyan heading bug, magenta
-  track diamond, turn rate indicator with 6 s trend, course pointer,
-  deviation bar and TO/FROM for GPS (magenta) and VLOC (green), source
-  name, GPS phase, OBS/SUSP, ident and distance. HDG, CRS and VS
-  controls above it.
-- **Other PFD fields**: AFCS mode strip, glideslope/glidepath indicator,
-  SAT, relative wind (No Wind Data below 30 kt GS, Calm at 2.5 kt or
-  less), UTC clock, Menu/CDI/Full keys.
-- **EIS**: MAP and RPM dials, fuel flow tape, EGT, oil pressure and
-  temperature, fuel pressure, fuel quantity, amps and volts. RPM, oil,
-  fuel flow and EGT are live; the rest show dashes until phase 2.
-- **MFD**: heading-up moving map with the coupled navigator's flight plan
-  (active leg magenta) and a data bar (GS, DTK, TRK, waypoint, distance,
-  ETE).
-- **Failures**: red X over attitude/heading (AHRS), airspeed and altitude
-  (ADC) when their labels are missing, stale or failed.
-- Demo aircraft engine data, so the EIS moves without a simulator.
+## What differs from the real unit
 
-### Phase 2: engine and airframe data in real units
-
-The ENGINES label carries oil, fuel flow and EGT as 0..1 gauge positions,
-and nothing for MAP, CHT, fuel pressure, fuel quantity or electrics.
-
-- Append real-unit fields to `EngineRec` (records only grow at the end):
-  MAP, fuel flow GPH, EGT and CHT °F, oil psi and °F, fuel psi.
-- A new label (or fields on an existing one) for fuel quantity per tank,
-  bus volts and alternator amps, G load and OAT in tenths.
-- MSFS simvars, X-Plane datarefs and the demo engine model for each.
-- Aircraft profiles: V-speeds, VSI range and gauge ranges picked from the
-  aircraft title (SIM_INFO), with the current default as the fallback.
-- G-meter readout (PG section 3) and CHT bar.
-
-### Phase 3: MFD pages and HSI map
-
-- Map: range knob, track-up/north-up, terrain shading (`gns/terrain`),
-  traffic (TRAFFIC label), airports and navaids from `navdb`, range to
-  altitude arc (PG 3-36).
-- HSI map mode with the lateral deviation indicator strip, as the trainer
-  shows by default (PG 4-2).
-- Active flight plan page with legs, DTK and distance (PG 5-39), and the
-  GPS NAV status field under the PFD (PG 3-76).
-- Ask a navigator for its plan when the display starts: today a plan is
-  only shared after an edit (`navbus.Crossfill` treats the start-up plan as
-  a baseline), so a display that starts after the navigator sees no plan
-  until the next edit.
-- Engine page with the full EIS (PG section 9).
-
-### Phase 4: controls and the browser page
-
-- A browser page with the bezel and the two concentric knobs, like
-  `panels/garmin/gns530/web.go`.
-- Touch menus: PFD Menu, Full/split toggle, bearing pointers, V-speeds,
-  minimums keypad (PG 3-32, 3-41).
-- Selected airspeed (IAS knob) and BARO STD: they need sim variables the
-  bindings don't have yet (a selected airspeed readback, a settable baro).
-- Push Sync for ALT and VS.
-
-### Phase 5: approach and autopilot detail
-
-- AFCS status box as on a GFC 500/600: armed and active modes, flashing on
-  change, flight director command bars (PG 4-22).
-- Bearing pointers 1 and 2 (PG 3-71), DME window, marker beacons.
-- VNAV indications: target altitude field, required VS chevron, VDI from a
-  navigator's VERT_SOLUTION (no navigator publishes it yet).
-- Minimums bug and alerting, selected altitude alerting with flashing
-  (PG 3-40, 3-44).
-- V-speed bugs on the tape.
-
-### Phase 6: reversion, failures and a second display
-
-- Full-screen PFD and reversionary layouts (PG section 10).
-- Per-instrument failure flags from the instructor's FAIL command.
-- Two GDUs on the bus (PFD + MFD), synchronised selections (heading,
-  altitude, baro) through the sim panel.
-- Synthetic vision (SVT) terrain on the attitude display (PG 4-13).
-
-## What differs from the trainer today
-
-- The ground is brown, as without SVT; the trainer has SVT on.
-- The trainer's PFD shows the HSI map with a separate deviation strip;
-  phase 1 draws the standard HSI.
-- Compass card labels are upright, not rotated with the card.
-- The selected airspeed box shows dashes (no data, phase 4).
-- The aircraft profile is fixed (phase 2).
+- **Fonts and artwork** are our own (Go fonts, simple shapes), as the
+  clean-room rules require.
+- **SVT** is basic: shaded terrain from the terrain tiles, no obstacles,
+  runways, flight path marker or pathway boxes. It needs terrain tiles
+  (the app downloads them around the aircraft); without them the ground
+  is the plain brown of a non-SVT unit.
+- **The full PFD** is the split PFD centred with a wider attitude display;
+  the real unit lays its full-screen PFD out again with larger tapes.
+- **Traffic alerting** is a simple distance and height rule; the real
+  unit takes advisories from its traffic system.
+- **Flight plan on the map** comes from the navigators' shared plan,
+  which a navigator only shares after an edit (`navbus.Crossfill` treats
+  its start-up plan as a baseline). A display that starts after the
+  navigator sees the plan after the next edit; the HSI and data bar work
+  from the start.
+- **Not built:** CHRT and SXM pages, charts, weather, aural alerts, the Fast/Slow and AOA indications,
+  TCAS II RAs, VNAV target fields (no navigator publishes VERT_SOLUTION
+  yet), the BARO preset and metric units, and the HPM/DG heading modes.
+- **MSFS flight director signs** are read as the PLANE PITCH/BANK
+  DEGREES convention (nose down and left bank positive) and negated; this
+  has not been checked against a live MSFS flight director yet.
+- **Baro** steps 1 hPa per detent: the simulators report the setting in
+  whole hectopascals.
 
 ## Tests
 

@@ -52,6 +52,12 @@ func drawEIS(c *gfx.Canvas, st state) {
 	fuelQty(c, image.Rect(low.Min.X+8, y, low.Max.X-8, y+120), pr, st)
 	y += 124
 	elec(c, image.Rect(low.Min.X+8, y, low.Max.X-8, low.Max.Y-4), st)
+	if !st.engOK {
+		// no engine data, or flagged failed: red X over the engine
+		// gauges (PG section 10)
+		failX(c, image.Rect(x0+8, 8, b.Max.X-8, 312), "ENGINE")
+		failX(c, image.Rect(low.Min.X+8, low.Min.Y+6, low.Max.X-8, low.Min.Y+258), "")
+	}
 }
 
 // valueText formats an engine value, or dashes when unknown.
@@ -65,18 +71,22 @@ func valueText(v float64, dp int) string {
 	return strconv.FormatFloat(v, 'f', dp, 64)
 }
 
-// bandColour is the colour of the band v is in: white when in none.
+// bandColour is the colour of the band v is in. Beyond a red line at
+// either end of the scale it is red; elsewhere outside the bands (an idle
+// RPM below the green arc, say) it is white.
 func bandColour(g gauge, v float64) color.Color {
 	for _, b := range g.bands {
 		if v >= b.from && v <= b.to {
-			if b.col == white {
-				return white
-			}
 			return b.col
 		}
 	}
-	if len(g.bands) > 0 && (v < g.bands[0].from || v > g.bands[len(g.bands)-1].to) {
-		return red
+	if n := len(g.bands); n > 0 {
+		if first := g.bands[0]; v < first.from && first.col == red {
+			return red
+		}
+		if last := g.bands[n-1]; v > last.to && last.col == red {
+			return red
+		}
 	}
 	return white
 }

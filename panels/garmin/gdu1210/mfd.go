@@ -11,17 +11,18 @@ import (
 	"github.com/irai/fshub/gns/gfx"
 )
 
-// MFD pages, as the knob function bar names them (PG section 5). TERR,
-// CHRT and SXM are listed but not built: terrain shows on the map page.
+// MFD pages, as the knob function bar names them (PG section 5). CHRT
+// and SXM are listed but not built.
 const (
 	pageMap  = "MAP"
 	pageTrfc = "TRFC"
+	pageTerr = "TERR"
 	pageFPL  = "FPL"
 	pageEng  = "ENG"
 )
 
 // mfdPages are the pages the MFD key cycles through.
-var mfdPages = []string{pageMap, pageTrfc, pageFPL, pageEng}
+var mfdPages = []string{pageMap, pageTrfc, pageTerr, pageFPL, pageEng}
 
 // drawMFD draws the MFD pane's selected page.
 func drawMFD(c *gfx.Canvas, st state) {
@@ -61,8 +62,18 @@ func drawMapPage(c *gfx.Canvas, st state) {
 	}
 	v := mapView{c: m, here: geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}, ac: ac, up: up,
 		pxPerNM: float64(ac.Y-mb.Min.Y-20) / st.rangeNM}
+	// the TERR page is the map with terrain shaded relative to the
+	// aircraft (PG section 8)
+	relative := st.mfdPage == pageTerr
 	if st.terrain != nil {
-		v.terrain(st, st.terrain)
+		v.terrain(st, st.terrain, relative)
+	}
+	if relative {
+		s := "TERRAIN"
+		if st.terrain == nil {
+			s = "TERRAIN: NO DATA"
+		}
+		m.TextOn(mb.Min.X+mb.Dx()/2-gfx.TextW(s, body)/2, mb.Min.Y+8, s, yellow, mapBg, body)
 	}
 	rangeRing(m, ac, v.pxPerNM*st.rangeNM/2, st.rangeNM/2)
 	v.navaids(st.db, st.rangeNM)

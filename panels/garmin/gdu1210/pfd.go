@@ -85,6 +85,7 @@ func drawAttitude(c *gfx.Canvas, st state) {
 	ax, ay := pt(-far, 0)
 	bx, by := pt(far, 0)
 	c.FillPoly([][2]float64{{ax, ay}, {bx, by}, {bx + far*sin, by + far*cos}, {ax + far*sin, ay + far*cos}}, ground)
+	drawSVT(c, st, pitch, roll)
 	c.ThickLine(int(ax), int(ay), int(bx), int(by), 2, white)
 
 	// pitch scale: a line every 2.5°, 5° lines labelled (PG 3-18)
