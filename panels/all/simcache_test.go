@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/irai/fshub/fs/facility"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
-	"github.com/irai/fshub/msfs"
 	"github.com/irai/fshub/panels/garmin/gtn625"
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sim/simtest"
@@ -37,8 +37,8 @@ func TestRemoteWaypointCacheRefresh(t *testing.T) {
 
 	r := newRig(t, 2)
 	r.sim.Update(func(f *simtest.FakeSim) {
-		f.Airports = map[string]*msfs.FacilityAirport{"YBTH": {Ident: "YBTH", Name: "BATHURST", Lat: ybth.Lat, Lon: ybth.Lon, MagVar: 348,
-			Runways: []msfs.FacilityRunway{{Primary: "17", Secondary: "35", LengthFt: 5600}, {Primary: "08", Secondary: "26", LengthFt: 2300}}}}
+		f.Airports = map[string]*facility.Airport{"YBTH": {Ident: "YBTH", Name: "BATHURST", Lat: ybth.Lat, Lon: ybth.Lon, MagVar: 348,
+			Runways: []facility.Runway{{Primary: "17", Secondary: "35", LengthFt: 5600}, {Primary: "08", Secondary: "26", LengthFt: 2300}}}}
 	})
 	waitFor(t, "gateway sim panel", 4*time.Second, func() bool { return len(r.ins[1].Directory().ByRole("sim")) == 1 })
 

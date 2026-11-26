@@ -18,14 +18,17 @@ var golden = []struct {
 	decode func([]byte) any
 }{
 	{"gps_position", func() []byte {
-		return GPSPositionRec{Lat: -33.9244, Lon: 150.9883, AltFt: 3500, GSKt: 120, TrackTrue: 110, Fix: true}.Append(nil)
+		return GPSPositionRec{Lat: -33.9244, Lon: 150.9883, AltFt: 3500, GSKt: 120, TrackTrue: 110, Fix: true, SampleMs: 1795000000123}.Append(nil)
 	}, func(b []byte) any { return DecodeGPSPosition(b) }},
 	{"attitude", func() []byte {
-		return AttitudeRec{Pitch: 2.5, Roll: -10, HeadingMag: 95, HeadingTrue: 107, TurnRate: 1.5, TurnCoordinator: -0.2}.Append(nil)
+		return AttitudeRec{Pitch: 2.5, Roll: -10, HeadingMag: 95, HeadingTrue: 107, TurnRate: 1.5, TurnCoordinator: -0.2, SampleMs: 1795000000123}.Append(nil)
 	}, func(b []byte) any { return DecodeAttitude(b) }},
 	{"air_data", func() []byte {
-		return AirDataRec{IAS: 110, TAS: 118, AltIndFt: 3500, VSFPM: -500, BaroMB: 1013, OATC: 15}.Append(nil)
+		return AirDataRec{IAS: 110, TAS: 118, AltIndFt: 3500, VSFPM: -500, BaroMB: 1013, OATC: 15, SampleMs: 1795000000123}.Append(nil)
 	}, func(b []byte) any { return DecodeAirData(b) }},
+	{"sim_info", func() []byte {
+		return SimInfoRec{MagVar: 12.5, WindDir: 270, WindKt: 15, ZuluSec: 3600, Flying: true, Sim: "FS2024", Aircraft: "Dakota", EFB: true, SimRxHz: 120, SimTxHz: 3}.Append(nil)
+	}, func(b []byte) any { return DecodeSimInfo(b) }},
 	{"nav_solution", func() []byte {
 		return NavSolutionRec{Valid: true, Active: true, ToIdent: "YSCN", DTKMag: 220, BRGMag: 221, DISNM: 12.3, XTKNM: -0.2, CDIScaleNM: 1, TRKMag: 219, GSKt: 120, ToFrom: ToFromTo, Phase: "TERM"}.Append(nil)
 	}, func(b []byte) any { return DecodeNavSolution(b) }},
@@ -57,7 +60,7 @@ var golden = []struct {
 	}, func(b []byte) any { return DecodeAirframe(b) }},
 }
 
-const corpusVersion = "1.0"
+const corpusVersion = "1.2"
 
 func TestGoldenCorpus(t *testing.T) {
 	dir := filepath.Join("..", "testdata", corpusVersion)
@@ -86,8 +89,16 @@ func TestGoldenCorpus(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// an older corpus is a prefix of today's encoding (records only
+			// grow at the end), and decodes like that prefix: the fields it
+			// has match, the newer ones are zero
+			enc := g.enc()
+			if !bytes.HasPrefix(enc, b) {
+				t.Errorf("%s/%s: no longer a prefix of the current encoding", v.Name(), g.name)
+				continue
+			}
 			got := g.decode(b)
-			want := g.decode(g.enc())
+			want := g.decode(enc[:len(b)])
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("%s/%s: decoded %+v, want %+v", v.Name(), g.name, got, want)
 			}

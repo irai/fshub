@@ -20,6 +20,7 @@ import (
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/panel"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/sensor"
 )
 
 // Type is the panel type name.
@@ -231,7 +232,7 @@ func (a *Adapter) notifyLoop(ctx context.Context, port bus.Port) {
 	}
 }
 
-func latest(port bus.Port, l labels.Label) (bus.Signal, bool) { return port.Latest(l, 0) }
+func latest(port bus.Port, l labels.Label) (bus.Signal, bool) { return sensor.Latest(port, l) }
 
 // Notification builds today's CSV notification line from bus labels.
 func Notification(name string, port bus.Port) ([]string, bool) {

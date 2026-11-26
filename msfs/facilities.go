@@ -14,7 +14,6 @@ package msfs
 
 import (
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -22,106 +21,24 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/irai/fshub/fs/facility"
 	"github.com/irai/fshub/simconnect"
 )
 
-// FacilityLeg is one procedure leg (ARINC 424 path and terminator).
-type FacilityLeg struct {
-	Type         string // "IF", "TF", "CF", "RF", "AF", "HM", ...; "" if unknown
-	FixIdent     string
-	FixRegion    string
-	FixType      byte // 'A' airport, 'V' VOR, 'N' NDB, 'W' waypoint, 'R' runway; 0 none
-	FixLat       float64
-	FixLon       float64
-	FlyOver      bool
-	Turn         byte   // 'L', 'R' or 0
-	Origin       string // recommended navaid ident
-	OriginRegion string
-	OriginType   byte
-	OriginLat    float64
-	OriginLon    float64
-	Theta        float64 // degrees, from the navaid to the fix
-	Rho          float64 // NM from the navaid
-	Course       float64 // degrees
-	CourseTrue   bool    // Course and Theta are true (else magnetic)
-	DistNM       float64 // route distance, NM (0 when given in minutes)
-	Minutes      float64 // route distance in minutes (holds)
-	AltDesc      byte    // ' ' at, '+' at or above, '-' at or below, 'B' between; 0 none
-	Alt1Ft       float64
-	Alt2Ft       float64
-	SpeedKt      float64
-	VertAngle    float64 // degrees as given by the simulator; 0 none
-	Center       string  // RF arc centre ident
-	CenterLat    float64
-	CenterLon    float64
-	RadiusNM     float64
-	IAF, IF      bool
-	FAF, MAP     bool
-}
+// The facility records are fshub's simulator-neutral ones (fs/facility);
+// these names stay for the code in this package.
+type (
+	FacilityLeg        = facility.Leg
+	FacilityTransition = facility.Transition
+	FacilityApproach   = facility.Approach
+	FacilityProcedure  = facility.Procedure
+	FacilityRunway     = facility.Runway
+	FacilityFrequency  = facility.Frequency
+	FacilityAirport    = facility.Airport
+	FacilityNavaid     = facility.Navaid
+)
 
-// FacilityTransition is a named sequence of legs: an approach transition
-// (Name is the IAF), a SID/STAR en route transition, or a runway
-// transition (Runway set, e.g. "04", "22L").
-type FacilityTransition struct {
-	Name   string
-	Runway string
-	Legs   []FacilityLeg
-}
-
-// FacilityApproach is one approach procedure.
-type FacilityApproach struct {
-	Type        int    // simulator approach type: 1 GPS, 2 VOR, 3 NDB, 4 ILS, 5 LOC, 6 SDF, 7 LDA, 8 VORDME, 9 NDBDME, 10 RNAV, 11 LOC BC
-	Suffix      byte   // multiple-approach letter (Y, Z, A...), 0 none
-	Runway      string // "04", "22L"; "" for circling approaches
-	HasLPV      bool
-	HasLNAVVNAV bool
-	HasLP       bool
-	Transitions []*FacilityTransition
-	Final       []FacilityLeg
-	Missed      []FacilityLeg
-}
-
-// FacilityProcedure is a departure (SID) or arrival (STAR).
-type FacilityProcedure struct {
-	Name    string
-	Runways []*FacilityTransition // runway transitions
-	Enroute []*FacilityTransition // en route transitions
-	Common  []FacilityLeg
-}
-
-// FacilityRunway is one physical runway; the primary end is the one at
-// Heading+180 from the centre.
-type FacilityRunway struct {
-	Lat, Lon  float64 // centre
-	HeadingT  float64 // degrees true
-	LengthFt  float64
-	Primary   string // "04", "16R"
-	Secondary string
-}
-
-// FacilityFrequency is one airport radio frequency.
-type FacilityFrequency struct {
-	Type int     // simulator type: 1 ATIS, 2 MULTICOM, 3 UNICOM, 4 CTAF, 5 GROUND, 6 TOWER, 7 CLEARANCE, 8 APPROACH, 9 DEPARTURE, 10 CENTER, 11 FSS, 12 AWOS, 13 ASOS, 14 CPT, 15 GCO
-	MHz  float64 // e.g. 135.5
-	Name string  // channel name, e.g. "RICHMOND TOWER"
-}
-
-// FacilityAirport is an airport with its procedures.
-type FacilityAirport struct {
-	Ident      string
-	Region     string
-	Name       string
-	Lat, Lon   float64
-	ElevFt     float64
-	MagVar     float64 // as given by the simulator
-	Runways    []FacilityRunway
-	Approaches []*FacilityApproach
-	Departures []*FacilityProcedure
-	Arrivals   []*FacilityProcedure
-	Freqs      []FacilityFrequency
-}
-
-var ErrFacilityNotFound = errors.New("facility not found")
+var ErrFacilityNotFound = facility.ErrNotFound
 
 // ---- field tables: one per struct, used both to define and to decode ----
 
@@ -372,12 +289,6 @@ func (h *FS2020) AirportFacility(ident string, timeout time.Duration) (*Facility
 
 // FacilityNavaid is a VOR, VOR/DME or localizer from the simulator's
 // navigation database.
-type FacilityNavaid struct {
-	Ident   string
-	Name    string
-	FreqKHz int     // e.g. 109100
-	LocCrs  float64 // localizer course, degrees (0 for a VOR)
-}
 
 // NavaidFacility requests a VOR or localizer (ILS) by ident and region (the
 // region may be empty).

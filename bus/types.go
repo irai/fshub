@@ -400,6 +400,15 @@ type Port interface {
 	Directory() Directory
 }
 
+// DemandPort is implemented by the Ports of package bus, found by type
+// assertion. Wanted reports whether any other panel, on this instance or
+// another, subscribes to a label. A producer that pays to make a label
+// (the sim panel asks the simulator for it) uses it to make only what is
+// used.
+type DemandPort interface {
+	Wanted(l labels.Label) bool
+}
+
 // Objects is a panel's view of versioned objects.
 type Objects interface {
 	// Put stores a new version of an object this panel owns and announces it.

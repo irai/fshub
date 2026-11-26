@@ -85,3 +85,73 @@ func TestLiveGateway(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 }
+
+// TestLiveSystems flips the nav lights through the Generic aircraft
+// profile and reads them back as SYS_STATE, then restores them. It needs
+// the fshub bridge in MSFS (calculator code).
+func TestLiveSystems(t *testing.T) {
+	if !RealSimRunning() {
+		t.Skip("no simulator running")
+	}
+	net := bus.NewMemNet()
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	var port bus.Port
+	for i := 0; i < 2; i++ {
+		cfg := bus.Config{InstanceID: uint64(i + 1), Transport: net.Endpoint(fmt.Sprint(i)), Logger: quiet}
+		if i == 0 {
+			cfg.Sim = Hooks{}
+		}
+		in, _ := bus.New(cfg)
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		go in.Run(ctx)
+		if i == 1 {
+			pr := &probe{d: bus.NewDescriptor("fshub.switches", bus.KindHardwareNative), ready: make(chan bus.Port, 1)}
+			pr.d.Subscribes = []labels.Label{labels.SysState}
+			in.AddPanel("sw", pr)
+			port = <-pr.ready
+		}
+	}
+	nav, _ := labels.SysByName("LIGHT_NAV")
+	value := func() (float32, bool) {
+		s, ok := port.Latest(labels.SysState, 0)
+		if !ok {
+			return 0, false
+		}
+		for _, it := range s.Items() {
+			if r := labels.DecodeSysItem(it); r.Num == nav {
+				return r.Value, true
+			}
+		}
+		return 0, false
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	var old float32
+	for {
+		if v, ok := value(); ok {
+			old = v
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Skip("no SYS_STATE: is the fshub bridge installed?")
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	set := func(v float32) {
+		if _, err := port.Command(context.Background(), bus.ToRole("sim"), labels.CmdSysSet, labels.SysSetCmd{Num: nav, Value: v}.Append(nil)); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			if got, ok := value(); ok && got == v {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("nav lights did not read back %v", v)
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	set(1 - old)
+	set(old)
+}

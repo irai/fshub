@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/irai/fshub/fs/facility"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
-	"github.com/irai/fshub/msfs"
 	"github.com/irai/fshub/panels/garmin/gtn635"
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sim/simtest"
@@ -21,7 +21,7 @@ func TestGTN635SimAirport(t *testing.T) {
 	ybth := geo.LatLon{Lat: -33.4094, Lon: 149.6519}
 	r := newRig(t, 2)
 	r.sim.Update(func(f *simtest.FakeSim) {
-		f.Airports = map[string]*msfs.FacilityAirport{
+		f.Airports = map[string]*facility.Airport{
 			"YBTH": {Ident: "YBTH", Region: "YM", Name: "Bathurst", Lat: ybth.Lat, Lon: ybth.Lon, MagVar: 348},
 			"YORG": {Ident: "YORG", Region: "YM", Name: "Orange", Lat: -33.3817, Lon: 149.1333, MagVar: 348},
 		}

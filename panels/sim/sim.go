@@ -50,6 +50,8 @@ type Hooks struct {
 	// RealRunning reports whether MSFS or X-Plane is running on this host,
 	// so a demo gateway steps down for it (nil = RealSimRunning).
 	RealRunning func() bool
+	// AircraftDir holds the user's aircraft profile files (Systems).
+	AircraftDir string
 }
 
 // demoCheck is how often a running demo looks for a real simulator and
@@ -97,6 +99,9 @@ func (h Hooks) connect(allowDemo bool) (bus.SimPanel, error) {
 		exts = DefaultExtensions()
 	}
 	for _, e := range exts {
+		if s, ok := e.(Systems); ok && s.Dir == "" {
+			e = Systems{Dir: h.AircraftDir}
+		}
 		p.AddExtension(e)
 	}
 	if demo {
@@ -146,7 +151,7 @@ func RealSimRunning() bool {
 
 // DefaultExtensions are the gateway services every sim panel runs.
 func DefaultExtensions() []Extension {
-	return []Extension{Coupler{}, Procs{}, EFB{}, Calc{}}
+	return []Extension{Coupler{}, Procs{}, EFB{}, Calc{}, Systems{}}
 }
 
 // Extension adds behaviour to the sim panel: more commands, labels or
@@ -172,6 +177,9 @@ type Panel struct {
 	prev    geo.LatLon
 	prevT   time.Time
 	gs, trk float64
+
+	wqOnce sync.Once
+	wq     *writeQueue // write coalescing (writes.go)
 
 	// link rates (LinkRates), from the handler's counters once a second
 	lastStats fs.LinkStats
@@ -244,16 +252,39 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	d := bus.NewDescriptor(Type, bus.KindSim)
 	d.Impl = "fshub sim (" + p.Sim.Name() + ")"
 	d.Roles = []string{"sim"}
-	for _, l := range []labels.Label{labels.GPSPosition, labels.Attitude, labels.AirData, labels.SimInfo, labels.ComNav,
+	// position, attitude and air data come from its sensor panels
+	// (Companions)
+	for _, l := range []labels.Label{labels.SimInfo, labels.ComNav,
 		labels.Xpdr, labels.NavReceiver, labels.APState, labels.Engines, labels.LandingGear, labels.SimFlightPlan, labels.SimGPSLeg, labels.Traffic, labels.Airframe} {
 		d.Publishes = append(d.Publishes, bus.LabelRate{Label: l, MaxHz: labels.Info(l).MaxHz})
 	}
 	d.Accepts = []labels.Cmd{labels.CmdSimSet, labels.CmdSimInc, labels.CmdSimSetString}
 	d.Caps = []string{"sim." + p.Sim.Name()}
+	if _, ok := p.Sim.(fs.TrafficReporter); ok {
+		d.Caps = append(d.Caps, CapTraffic)
+	}
 	for _, e := range p.exts {
-		e.Describe(&d)
+		if sd, ok := e.(SimDescriber); ok {
+			sd.DescribeSim(p, &d)
+		} else {
+			e.Describe(&d)
+		}
 	}
 	return d
+}
+
+// Capabilities the sim panel advertises only when its simulator has the
+// service, so panels gate features on them, never on the simulator's name.
+const (
+	CapTraffic     = "sim.traffic"      // TRAFFIC from the simulator
+	CapCalc        = "sim.calc"         // SIM_CALC runs (MSFS with the bridge)
+	CapAirportList = "nav.airport_list" // the facility object with every airport
+)
+
+// SimDescriber is an Extension whose description depends on what the
+// simulator can do; the sim panel calls DescribeSim instead of Describe.
+type SimDescriber interface {
+	DescribeSim(p *Panel, d *bus.Descriptor)
 }
 
 // Connected implements bus.SimPanel.
@@ -285,25 +316,117 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	for _, e := range p.exts {
 		go e.Run(ctx, p, port)
 	}
-	tk := time.NewTicker(20 * time.Millisecond)
+	ch := p.changes(100 * time.Millisecond)
+	defer ch.Stop()
+	tk := time.NewTicker(time.Second)
 	defer tk.Stop()
-	n := 0
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-p.done:
 			return nil
-		case <-tk.C:
+		case <-ch.C():
+			if ch.Due() {
+				p.publishSlow(port)
+			}
+		case now := <-tk.C:
+			p.updateRates(now)
+			p.updateDemand(port)
 		}
-		n++
-		p.publishFast(port)
-		if n%50 == 0 { // 1 Hz
-			p.updateRates(time.Now())
+	}
+}
+
+// changeGate paces a publisher: with a handler that counts its updates
+// (fs.ChangeCounter), Due is true only when something arrived since the
+// last publish, or a second has passed (the labels' minimum rate). Without
+// one (the demo aircraft), every tick.
+type changeGate struct {
+	tk     *time.Ticker
+	cc     fs.ChangeCounter
+	counts bool
+	seen   uint64
+	last   time.Time
+}
+
+func (p *Panel) changes(every time.Duration) *changeGate {
+	cc, ok := p.Sim.(fs.ChangeCounter)
+	return &changeGate{tk: time.NewTicker(every), cc: cc, counts: ok}
+}
+
+// C is the gate's ticker.
+func (g *changeGate) C() <-chan time.Time { return g.tk.C }
+
+// Due reports whether to publish now.
+func (g *changeGate) Due() bool {
+	now := time.Now()
+	if g.counts {
+		seq := g.cc.Changes()
+		if seq == g.seen && now.Sub(g.last) < time.Second {
+			return false
 		}
-		if n%5 == 0 { // 10 Hz
-			p.publishSlow(port)
+		g.seen = seq
+	}
+	g.last = now
+	return true
+}
+
+func (g *changeGate) Stop() { g.tk.Stop() }
+
+// groupLabels says which labels each simulator data group feeds. A group
+// is asked for at the highest maximum rate of its wanted labels, and at
+// least once a second (other state, such as the coupler's heading, comes
+// from it too). Traffic alone stops when nobody shows it.
+var groupLabels = []struct {
+	group  string
+	labels []labels.Label
+}{
+	{fs.GroupCore, []labels.Label{labels.Attitude, labels.AirData, labels.GPSPosition}},
+	{fs.GroupAircraft, nil},
+	{fs.GroupEngine, []labels.Label{labels.Engines, labels.Airframe}}, // MSFS reads the airframe with the engines
+	{fs.GroupRadio, []labels.Label{labels.ComNav, labels.Xpdr}},
+	{fs.GroupAutopilot, []labels.Label{labels.APState}},
+	{fs.GroupGear, []labels.Label{labels.LandingGear}},
+	{fs.GroupWeather, []labels.Label{labels.SimInfo}},
+	{fs.GroupNavigation, []labels.Label{labels.NavReceiver}},
+	{fs.GroupFlightPlan, []labels.Label{labels.SimFlightPlan}},
+	{fs.GroupGPSLeg, []labels.Label{labels.SimGPSLeg}},
+	{fs.GroupTraffic, []labels.Label{labels.Traffic}},
+}
+
+// Demand returns the rate each data group is wanted at, from which labels
+// any panel subscribes to.
+func Demand(wanted func(labels.Label) bool) map[string]float64 {
+	out := map[string]float64{}
+	for _, g := range groupLabels {
+		hz := 1.0
+		if g.group == fs.GroupTraffic {
+			hz = 0
 		}
+		for _, l := range g.labels {
+			if wanted(l) {
+				if r := float64(labels.Info(l).MaxHz); r > hz {
+					hz = r
+				}
+			}
+		}
+		out[g.group] = hz
+	}
+	return out
+}
+
+// updateDemand tells the simulator handler how often to send each group.
+func (p *Panel) updateDemand(port bus.Port) {
+	ds, ok := p.Sim.(fs.DemandSetter)
+	if !ok {
+		return
+	}
+	dp, ok := port.(bus.DemandPort)
+	if !ok {
+		return
+	}
+	for g, hz := range Demand(dp.Wanted) {
+		ds.SetDemand(g, hz)
 	}
 }
 
@@ -346,21 +469,6 @@ func (p *Panel) updateTrack(ci fs.CoreInstruments) bool {
 		p.prev, p.prevT = pos, now
 	}
 	return true
-}
-
-func (p *Panel) publishFast(port bus.Port) {
-	h := p.Sim
-	ci := h.GetCoreInstruments()
-	fix := p.updateTrack(ci)
-	gs, trk := p.Track()
-	st := bus.Normal
-	if !fix {
-		st = bus.NoComputedData
-	}
-	w := h.GetWeather()
-	port.Publish(labels.Attitude, st, fsconv.ToAttitude(ci).Append(nil))
-	port.Publish(labels.AirData, st, fsconv.ToAirData(ci, w).Append(nil))
-	port.Publish(labels.GPSPosition, st, fsconv.ToGPSPosition(ci, gs, trk, fix).Append(nil))
 }
 
 func (p *Panel) publishSlow(port bus.Port) {
@@ -420,12 +528,17 @@ func (p *Panel) simSet(c bus.Cmd) bus.Result {
 	if !ok {
 		return bus.Result{Status: labels.StatusUnsupported}
 	}
-	if err := p.Sim.FSSet(v, uint32(s.Index), s.Value); err != nil {
+	if math.IsNaN(float64(s.Value)) {
+		return bus.Result{Status: labels.StatusError}
+	}
+	if err := p.writes().set(v, uint32(s.Index), s.Value); err != nil {
 		return fail(err)
 	}
 	return bus.OK
 }
 
+// simInc serves SIM_INC. The value is a signed number of steps (a knob
+// that turned three detents sends 3); less than one step counts as one.
 func (p *Panel) simInc(c bus.Cmd) bus.Result {
 	s := labels.DecodeSimSet(c.Rec)
 	v, ok := variable(s.Var)
@@ -435,7 +548,7 @@ func (p *Panel) simInc(c bus.Cmd) bus.Result {
 	if math.IsNaN(float64(s.Value)) {
 		return bus.Result{Status: labels.StatusError}
 	}
-	if err := p.Sim.FSInc(v, uint32(s.Index), s.Value); err != nil {
+	if err := p.writes().inc(v, uint32(s.Index), steps(s.Value)); err != nil {
 		return fail(err)
 	}
 	return bus.OK

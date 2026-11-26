@@ -547,7 +547,7 @@ are all that today's CSV panels can produce:
 | Command | Fields | Issued by | Replaces / today |
 |---|---|---|---|
 | `SIM_SET` | var, index, float value | switch panels (lights, battery, alternator, magnetos, fuel pump, pitot heat, flaps, gear, parking brake, carb heat), AP panel (`AP_MASTER`, `AP_HEADING_HOLD`, ... `AP_FLC_HOLD`), radios (`COM_RADIO_STANDBY_SWAP`, `NAV_RADIO_STANDBY_SWAP`, `COM_RADIO_ACTIVE_TOGGLE`), GTN XPDR page (`TRANSPONDER`, `TRANSPONDER_IDENT`), throttle quadrant (`THROTTLE`, `MIXTURE`, `PROPELLER_PITCH`) | CSV `set` / `set_n`; `FSSet` in `cmd/gtn/source.go` and `cmd/gns/source.go` |
-| `SIM_INC` | var, index, signed steps | knobs: `HEADING_BUG`, `AP_ALTITUDE`, `AP_VERTICAL_SPEED`, `BARO_SETTING_MB`, `NAV_OBS`, `ELEVATOR_TRIM`; GNS COM/VLOC knobs (`COM_RADIO_FREQ_WHOLE`/`_FRACT`, `NAV_RADIO_FREQ_WHOLE`/`_FRACT`); transponder digits | CSV `inc` / `inc_n`; `FSInc` in the GNS radio code |
+| `SIM_INC` | var, index, signed steps (a whole number; less than one counts as one; at most 50) | knobs: `HEADING_BUG`, `AP_ALTITUDE`, `AP_VERTICAL_SPEED`, `BARO_SETTING_MB`, `NAV_OBS`, `ELEVATOR_TRIM`; GNS COM/VLOC knobs (`COM_RADIO_FREQ_WHOLE`/`_FRACT`, `NAV_RADIO_FREQ_WHOLE`/`_FRACT`); transponder digits | CSV `inc` / `inc_n`; `FSInc` in the GNS radio code |
 | `SIM_SET_STRING` | var, index, string | GTN XPDR page (`TRANSPONDER_STATE`: STBY/ON/ALT) | CSV `set_s`; `FSSetString` in `cmd/gtn/source.go` |
 
 **To the gateway (calculator code).** Complex aircraft keep much of their
@@ -858,9 +858,12 @@ Release 1.0 is the compatibility baseline.
    - `/` has three parts: the panels on this instance, the services, and
      every panel on the bus (with a link to the instance that hosts each
      one);
-   - panels are not added. Every panel type with a screen or a page is on
-     by default and runs on each instance. Each one can be turned off or on
-     for that instance, and the choice is kept across restarts;
+   - panels are not added. Every panel type with a screen or a page is
+     listed on each instance and starts the first time it is opened (in a
+     browser, on the host's screen, or by a bezel that drives it). It then
+     stays on, across restarts, until turned off. (Revised 2026-11-26, R1:
+     it was on by default everywhere, which ran every navigator on every
+     instance, the gateway included.);
    - services with nothing to look at (EFB output, the X-Plane facade, the
      FIX Gateway feed) are off by default and are turned on the same way.
      They run only on the gateway, because they send the simulator's data
@@ -1115,6 +1118,23 @@ scenario.
    grace time and keeps its address and unit. Navigators save and reload
    their active plan so a stop loses nothing.
 
+**Built (2026-11-26).** Where it differs from the steps above:
+
+- Step 2: X-Plane sends attitude, position and speeds in its DATA output,
+  at a rate set in X-Plane, so only its RREF groups (engine, autopilot,
+  radio, navigation) follow demand, and none stops below 1 Hz, because
+  silence is how fshub notices X-Plane has quit.
+- Step 4: steps are merged so opposite steps cancel, then sent one event
+  each, because simulators take one step per event. Turning a burst of
+  steps into one set needs to know each variable's step size, which comes
+  with aircraft profiles (R5). `SIM_INC` now means "this many steps": a
+  knob that sent 3 used to move MSFS one step.
+- Step 5: a panel is not stopped when nobody looks at it, because a
+  navigator would lose its active plan. It starts when first opened and
+  stays on until turned off. Turning the demo aircraft on starts the
+  flight test panel; a RealSimGear bezel starts its navigator when the
+  cockpit has none.
+
 MSFS check: parked with no panel open, SimConnect data messages drop to
 the once-a-second groups. Opening a GDU brings attitude up within a
 second. Frame rate with fshub on is within noise of fshub off. A fast
@@ -1137,6 +1157,21 @@ heading-bug spin on a hardware knob lands on the right value.
 5. The sim panel keeps publishing the old labels itself while any
    instance with an older protocol minor subscribes (the writer rule
    above).
+
+**Built (2026-11-26).** Protocol minor 1.1, corpus `bus/testdata/1.1/`.
+Where it differs from the steps above:
+
+- The sensors are companions of the sim panel (`bus.SimCompanions`):
+  the election adds them as `sim/gps`, `sim/adc` and `sim/ahrs` and
+  removes them with the sim panel.
+- `SampleMs` is the gateway's clock when the simulator sent the sample
+  (MSFS and X-Plane: when the core data arrived), not the simulator's own
+  time. Only differences between samples of one producer mean anything.
+- The sim panel stops publishing the three labels instead of publishing
+  both. Older instances read them with "any source", so they get them
+  from the sensors unchanged.
+- Readers go through `panels/sensor` (`Latest`, `Source`). R3 sets its
+  binding from the cockpit profile; until then it is unit 1.
 
 MSFS check: GDU and navigators show the same values as before. Failing
 `AHRS#1` from the instructor page flags the PFD only. The PFD moves
@@ -1170,6 +1205,29 @@ Tests: two navigators as independent, then shared plan; a profile edit
 on one instance reaches the others and survives a restart; mixed minors
 (an old instance ignores the object and behaves as today).
 
+**Built (2026-11-26).** Where it differs from the steps above:
+
+- The profile carries its own revision (counter, then the editing cockpit
+  panel's id). A cockpit panel adopts another copy only when its revision
+  is newer, so re-announcing a copy never starts another round.
+- Edits are `COCKPIT_EDIT` commands (navsource, sensor, group, radio) to
+  any cockpit panel, or the "Cockpit setup" section on each instance's
+  page. `PANEL_SETUP` is unchanged.
+- Repeater mode is not a crossfill mode. A second display of one unit is a
+  mirror instead: a host with a screen can show a panel that runs on
+  another host and drive it (touches and keys go as `TOUCH`, `KEY`, `KNOB`,
+  `DRAG`). Frames come over HTTP from `/addr/<address>/screen.png`. A
+  mirror shows the same unit, so there is no second state to keep in step.
+  It assumes the other host serves on port 8600. In the browser, the "On
+  the bus" table already links to each panel's own host.
+- The coupler follows the profile's nav source; a `NAV_SOURCE_SELECT`
+  applies at once and is written to the profile, which wins again after
+  3 s.
+- The radio binding covers the GNC 355 and GTN 635 COM radio and the
+  GNS 530 COM and VLOC. The GTN 625 has no radio.
+- Check record: `gtn/checks/2026-11-26-crossfill-profile.md`. The modes
+  have not been checked against the pilot's guides.
+
 MSFS check: `GTN#1` and `GNS#2` on two hosts, switched between
 independent and shared plan while flying. Change the nav source for
 HSI 1 and watch the simulator's CDI follow. Kill the gateway instance and
@@ -1197,6 +1255,28 @@ start it again: the profile is still there.
 6. X-Plane provider: read the user's X-Plane navigation data at run time
    into memory and serve the same records. This step is tested with
    X-Plane, not MSFS, and can follow later.
+
+**Built (2026-11-26), except step 6.** Where it differs from the steps
+above:
+
+- Steps 1 and 2: the facility structs were already fshub's own (ARINC 424
+  legs in aviation units, filled by `msfs/facilities.go`), so they moved
+  as they are to `fs/facility` and became the neutral schema. The JSON on
+  the bus is unchanged, so `fac` stays at schema 1 and no downgrade is
+  needed. `msfs` keeps type aliases. The approach and frequency type
+  numbers are MSFS's; other connectors map theirs to them.
+- Step 3: the rule covers `msfs`, `xplane` and `simconnect`
+  (`fs/facility/imports_test.go`). `msfs/bridge` stays where it is: it is
+  the EFB bridge's protocol, and the EFB route types it holds belong to
+  MSFS's EFB.
+- Step 5: the sim panel advertises `procs.sim` only with a
+  `facility.Source`, `nav.airport_list` only with a `facility.Lister`,
+  `sim.calc` only when the simulator runs calculator code, and
+  `sim.traffic` only with a traffic source.
+- **Step 6 not done.** An X-Plane facility provider needs parsers for
+  X-Plane's CIFP and navigation data formats. With no X-Plane data on the
+  development machine, its approach legs could not be checked, so it waits
+  for a session with X-Plane and its data.
 
 MSFS check: load an approach at an airport the open data lacks, on a
 navigator that is not on the gateway. Fly it. The procedure matches what
@@ -1227,6 +1307,41 @@ the as-built code showed in R0 (same legs, same altitudes).
 Tests: a profile fixture and the fake; an unknown name answers
 unsupported; a profile change re-binds watches.
 
+**Built (2026-11-26), with these changes to the steps above:**
+
+- Steps 2 and 5: `SIM_SET` and `SIM_INC` keep the handlers' own actions
+  (`msfs/actions.go`, `xplane/actions.go`) and do not go through profiles.
+  Profiles cover the new system names only, so nothing that works today
+  changes. Moving the old variables onto profiles can come later, one
+  variable at a time.
+- Step 3: the names are `labels.SysNames` (lights, battery, avionics,
+  generator, fuel pump, pitot heat, parking brake, bus volts, flaps and
+  gear handles), the label is `SYS_STATE` (one item per system) and the
+  commands are `SYS_SET` and `SYS_INC`.
+- In MSFS, systems are read and written with calculator code, so they need
+  the fshub bridge. A sim variable is `(A:...)`, a key event `(>K:...)`
+  and a local variable `(L:...)` in the same file format. Without the
+  bridge the sim panel does not advertise `sim.systems` and answers
+  unsupported.
+- In X-Plane, a binding is a dataref (read, and written unless read-only)
+  and commands for on, off, up and down (`fs.DatarefIO`).
+- Profiles: the built-in Generic one, plus JSON files in
+  `<config>/aircraft/`. The first file whose `match` words appear in the
+  aircraft title is laid over Generic. For example, a file for an aircraft
+  that keeps its taxi light in a local variable:
+
+  ```json
+  {"match": ["Dakota"],
+   "systems": {"LIGHT_TAXI": {"msfs": {"read": "(L:TAXI_SW)", "write": "{v} (>L:TAXI_SW)"}}}}
+  ```
+
+  (`TAXI_SW` is a placeholder name.)
+- Step 6 not done: no profile for a real complex aircraft ships, because
+  its local variable names have to be found and checked in MSFS. The
+  Generic bindings have not been checked in MSFS or X-Plane either.
+  `TestLiveSystems` checks the nav lights against a running MSFS with the
+  bridge.
+
 MSFS check: the generic profile on a default aircraft behaves as R0. The
 complex-aircraft profile drives and reads back three switches that
 `SIM_SET` could not reach.
@@ -1245,6 +1360,31 @@ complex-aircraft profile drives and reads back three switches that
    full local set.
 5. Measure memory on a Pi before and after.
 
+**Partly built (2026-11-26).** Built: steps 3 and 5.
+
+- Step 3: every waypoint records its source (`navdb.Source`: open data,
+  X-Plane fixes, simulator, demo, or made in the unit). It is not shown on
+  the navigators' pages, which keep to the real units. Each instance's
+  page shows waypoints by source.
+- Step 5: each instance's page shows its memory use, so a Pi's numbers can
+  be read off it.
+
+Not built, and why:
+
+- **Terrain service.** Serving terrain tiles to other hosts would
+  redistribute downloaded tiles, which AGENTS.md forbids ("Data
+  licensing"). Each host keeps downloading its own tiles as it flies,
+  into its own size-limited cache, as now.
+- **Remote nav data lookups (steps 1, 2, 4).** The navigators look
+  waypoints up synchronously as the pilot types and scrolls. A lookup that
+  waits on another host would stall the screen, so it needs a design with
+  a local index and a background fill, not a drop-in layer. Whether a Pi 3
+  needs it at all is the question step 5 now answers: first measure a Pi
+  with the full OurAirports set loaded. The bulk copy (`panels/navdata`)
+  stays as it is.
+- **Traffic role.** Traffic already comes from the sim panel as
+  `TRAFFIC`. A role adds nothing until there is a second traffic source.
+
 MSFS check: a navigator on a host with no data files spells an airport,
 loads a procedure and shows terrain, all through the gateway host.
 
@@ -1256,8 +1396,49 @@ loads a procedure and shows terrain, all through the gateway host.
    per-source signal slots, the wanted set, splitting the mutex.
 3. Browser screens move to server-sent events.
 
+**Built (2026-11-26).** `BenchmarkInstance` (`bus/bench_test.go`), one
+instance, development PC:
+
+| Per call, 100 panels | Before | After |
+|---|---|---|
+| Publish | 57 ns | 34 ns |
+| Latest, any source | 52 ns | 76 ns |
+| Directory Get | 66 µs, 814 allocations | 88 ns, none |
+| Directory ByRole | 121 µs, 823 allocations | 3.4 µs, 6 |
+| Tick with a heartbeat | 126 µs, 1266 allocations | 103 µs, 566 |
+
+- The directory is now a snapshot, built again only after a change.
+  Sensors, the cockpit profile and crossfill look it up several times per
+  update, so this was the cost that grew with the cockpit.
+- The descriptor hash in each heartbeat is computed again only when the
+  unit changes.
+- Not done, because the benchmark shows no need: per-source signal slots,
+  a cached wanted set and a split lock. Publishing and reading values
+  stay well under a microsecond at 100 panels.
+- Browser screens stay on polling. A poll of an unchanged screen already
+  answers 204 with no image. The cost is drawing the screen to find out,
+  and server-sent events would not avoid that.
+- Found while testing: a panel that picked a new address after a clash
+  left the objects it owned under its old address, so readers lost them
+  until its next change. They now move with it.
+
 MSFS check: the R0 scenario again. No regressions; record the final
 numbers next to the baseline.
+
+#### Protocol minor 1.2 (GDU 1210)
+
+Added for the GDU 1210 display (`panels/garmin/gdu1210`); corpus
+`bus/testdata/1.2/`:
+
+- `ENGINES` items grow a `Units` flag and readings in real units
+  (manifold pressure, fuel flow, EGT, CHT, oil and fuel pressure). Older
+  senders leave `Units` false; readers then use the 0..1 gauge positions.
+- New label `AIRFRAME` (0x0470): fuel per tank, bus volts, amps and load
+  factor. It feeds from the engine data group, so its demand raises that
+  group's rate. The sim panel publishes it only when its handler has
+  values (`fs.AirframeReporter`).
+- `AP_STATE` grows the selected airspeed and the flight director state
+  and bars.
 
 ### Testing with MSFS
 

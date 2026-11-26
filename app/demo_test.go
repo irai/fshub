@@ -17,7 +17,7 @@ import (
 
 // The demo aircraft is switched on from the cockpit page. With it on, an
 // instance started with -nosim becomes the gateway flying it, and the
-// flight test panel (on by default) sees it.
+// flight test panel, which turning the demo on starts, sees it.
 func TestDemoAircraft(t *testing.T) {
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	store := bus.NewMemStore()

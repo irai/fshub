@@ -52,6 +52,26 @@ type SimPanel interface {
 // SimPanelKey is the panel key of the sim panel on the gateway.
 const SimPanelKey = "sim"
 
+// SimCompanions is a SimPanel that brings more panels with it, such as
+// the simulator's sensors (GPS#1, ADC#1, AHRS#1). They join the bus when
+// the sim panel does and leave with it, under keys "sim/<name>".
+type SimCompanions interface {
+	Companions() map[string]Panel
+}
+
+// companionKeys are the panel keys of a sim panel's companions.
+func companionKeys(sp SimPanel) map[string]Panel {
+	c, ok := sp.(SimCompanions)
+	if !ok {
+		return nil
+	}
+	out := map[string]Panel{}
+	for name, p := range c.Companions() {
+		out[SimPanelKey+"/"+name] = p
+	}
+	return out
+}
+
 // election is the gateway election state (see "Gateway election").
 //
 //	follower --no valid gateway, sim connects--> candidate --claim window--> gateway
@@ -266,6 +286,9 @@ func (e *election) step(ctx context.Context, now time.Time) {
 		in.log.Info("bus: this instance is the gateway", "epoch", e.epoch)
 		in.mu.Unlock()
 		in.AddPanel(SimPanelKey, sp)
+		for k, p := range companionKeys(sp) {
+			in.AddPanel(k, p)
+		}
 		return
 	case RoleGateway:
 		// a higher-epoch gateway, or a better one in our epoch, wins
@@ -312,6 +335,11 @@ func (e *election) stepDown(why string) {
 	if was == RoleGateway {
 		in.log.Info("bus: no longer the gateway", "reason", why)
 		in.RemovePanel(SimPanelKey)
+		if sp != nil {
+			for k := range companionKeys(sp) {
+				in.RemovePanel(k)
+			}
+		}
 	}
 	if sp != nil {
 		sp.Close()

@@ -38,7 +38,16 @@ type calcSim interface {
 // simulator; without MSFS and its bridge they answer unsupported.
 func (Calc) Describe(d *bus.Descriptor) {
 	d.Accepts = append(d.Accepts, labels.CmdSimCalc, labels.CmdSimCalcWatch)
-	d.Caps = append(d.Caps, "sim.calc")
+	d.Caps = append(d.Caps, CapCalc)
+}
+
+// DescribeSim implements SimDescriber: the capability only with a
+// simulator that runs calculator code.
+func (Calc) DescribeSim(p *Panel, d *bus.Descriptor) {
+	d.Accepts = append(d.Accepts, labels.CmdSimCalc, labels.CmdSimCalcWatch)
+	if _, ok := p.Sim.(calcSim); ok {
+		d.Caps = append(d.Caps, CapCalc)
+	}
 }
 
 // Run implements Extension.

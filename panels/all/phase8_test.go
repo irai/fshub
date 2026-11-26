@@ -16,6 +16,7 @@ import (
 	"github.com/irai/fshub/panels/gdu"
 	"github.com/irai/fshub/panels/instructor"
 	"github.com/irai/fshub/panels/navbus"
+	"github.com/irai/fshub/panels/sensor"
 	"github.com/irai/fshub/panels/sim/simtest"
 	"github.com/irai/fshub/panels/simple"
 )
@@ -68,28 +69,44 @@ func TestDisplaysControllersAndInstructor(t *testing.T) {
 	})
 	savePNG(t, "gdu.png", d.Draw())
 
-	// the instructor fails the sim's attitude
-	var simAddr bus.Addr
-	for _, p := range r.ins[2].Directory().ByRole("sim") {
-		simAddr = p.Addr
+	// the instructor fails AHRS#1: attitude flags, air data does not
+	var ahrs, adc bus.Addr
+	for _, p := range r.ins[2].Directory().List() {
+		switch {
+		case p.HasRole(sensor.RoleAHRS):
+			ahrs = p.Addr
+		case p.HasRole(sensor.RoleADC):
+			adc = p.Addr
+		}
 	}
-	waitFor(t, "instructor on the bus", 3*time.Second, func() bool { return ios.Fail(simAddr, labels.Attitude, bus.FailureWarning) == nil })
+	if ahrs == 0 || adc == 0 {
+		t.Fatal("no AHRS#1 or ADC#1 on the bus")
+	}
+	waitFor(t, "instructor on the bus", 3*time.Second, func() bool { return ios.Fail(ahrs, labels.Attitude, bus.FailureWarning) == nil })
 	waitFor(t, "red X on the GDU", 3*time.Second, func() bool { return !attitudeShown() })
+	waitFor(t, "air data still normal", 3*time.Second, func() bool {
+		s, ok := r.ins[1].Latest(labels.AirData, adc)
+		return ok && s.Status == bus.Normal
+	})
 	savePNG(t, "gdu-attitude-fail.png", d.Draw())
-	ios.Fail(simAddr, labels.Attitude, bus.Normal)
+	ios.Fail(ahrs, labels.Attitude, bus.Normal)
 	waitFor(t, "attitude restored", 3*time.Second, attitudeShown)
 
 	// autopilot controller: NAV pressed, HDG knob turned
 	waitFor(t, "AP controller ready", 3*time.Second, func() bool { return apc.Port() != nil && apc.Port().Addr() != 0 })
 	apc.Key("NAV", false)
 	apc.Knob("HDG", 3)
+	// three detents are three steps (one event each in the simulator)
 	waitFor(t, "AP commands in the sim", 3*time.Second, func() bool {
-		var nav, hdg bool
+		var nav bool
+		hdg := 0
 		for _, s := range r.sim.SetsCopy() {
 			nav = nav || s == "set AP_NAV_HOLD 0 1"
-			hdg = hdg || s == "inc HEADING_BUG 0 3"
+			if s == "inc HEADING_BUG 0 1" {
+				hdg++
+			}
 		}
-		return nav && hdg
+		return nav && hdg == 3
 	})
 	// radio: COM swap
 	radio.Key("COMSWAP", false)

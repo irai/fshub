@@ -164,6 +164,32 @@ func (a *App) scanRealSimGear(ctx context.Context) {
 	}
 }
 
+// panelWait is how long a bezel waits to hear of a matching panel on the
+// bus before it starts one on its own host.
+var panelWait = 3 * time.Second
+
+// ensurePanelFor starts the panel a bezel drives on this instance when no
+// panel in the cockpit has the bezel's capability: panels run only once
+// opened, so a bezel plugged in with nothing open would drive nothing.
+func (a *App) ensurePanelFor(ctx context.Context, m realsimgear.Model) {
+	if m.Panel == "" {
+		return
+	}
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(panelWait): // let the directory fill from peers
+	}
+	for _, p := range a.Instance.Directory().List() {
+		if p.Desc != nil && p.Desc.HasCap(m.Cap) {
+			return
+		}
+	}
+	if _, err := a.OpenPanel(m.Panel); err != nil {
+		a.Opts.Logger.Warn("realsimgear: starting the panel for a bezel", "type", m.Panel, "error", err)
+	}
+}
+
 // hostRealSimGear opens one unit's port, waits for its identification line
 // and keeps it on the bus until it is unplugged or turned off.
 func (a *App) hostRealSimGear(ctx context.Context, u *rsgUnit, port string) {
@@ -210,6 +236,7 @@ func (a *App) hostRealSimGear(ctx context.Context, u *rsgUnit, port string) {
 	key := "rsg:" + u.ID
 	log.Info("realsimgear: bezel connected", "model", id.Model, "unit", id.Unit, "firmware", id.Firmware, "port", port)
 	a.Instance.AddPanel(key, b)
+	go a.ensurePanelFor(ctx, b.Model())
 	select {
 	case <-b.Closed():
 		state("disconnected")

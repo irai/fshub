@@ -12,6 +12,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +25,7 @@ import (
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/panels/sensor"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/demo"
 	"github.com/irai/fshub/panels/sim/simtest"
@@ -357,8 +360,9 @@ func TestPhase5Screens(t *testing.T) {
 	savePNG(t, "gdu1210-full.png", draw(st))
 }
 
-// TestFailFromInstructor flags ATTITUDE failed at the sim panel, as the
-// instructor station does: the display loses its attitude and heading.
+// TestFailFromInstructor flags ATTITUDE failed at AHRS#1, as the
+// instructor station does: the display loses its attitude and heading and
+// keeps its air data, which comes from the ADC.
 func TestFailFromInstructor(t *testing.T) {
 	r := newRig(t)
 	p := New()
@@ -366,7 +370,7 @@ func TestFailFromInstructor(t *testing.T) {
 	waitFor(t, "the display sees the simulator", 5*time.Second, func() bool { return p.snapshot().attOK })
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	if _, err := p.port.Command(ctx, bus.ToRole("sim"), labels.CmdFail, labels.FailCmd{Label: uint16(labels.Attitude), Status: uint8(bus.FailureWarning)}.Append(nil)); err != nil {
+	if _, err := p.port.Command(ctx, bus.ToRole(sensor.RoleAHRS), labels.CmdFail, labels.FailCmd{Label: uint16(labels.Attitude), Status: uint8(bus.FailureWarning)}.Append(nil)); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "attitude flagged failed", 5*time.Second, func() bool { return !p.snapshot().attOK })
@@ -602,13 +606,12 @@ func TestOnTheBus(t *testing.T) {
 	p.Key("PFD_FUNC", false) // ALT -> VS
 	p.Knob("PFD", 1)
 	p.Touch(cdiKey.Min.X+10, cdiKey.Min.Y+10) // no navigator: nothing to select
-	want := []string{"inc HEADING_BUG 0 3", "inc AP_ALTITUDE 0 -2", "inc AP_VERTICAL_SPEED 0 1"}
+	// SIM_INC is a number of steps; the sim panel sends them one at a
+	// time, so compare the net steps per variable
+	want := "AP_ALTITUDE -2; AP_VERTICAL_SPEED 1; HEADING_BUG 3"
 	waitFor(t, "the knobs reach the simulator", 5*time.Second, func() bool {
-		return len(r.fake.SetsCopy()) >= len(want)
+		return writes(r.fake.SetsCopy()) == want
 	})
-	if got := strings.Join(r.fake.SetsCopy(), "; "); got != strings.Join(want, "; ") {
-		t.Errorf("simulator got %q, want %q", got, strings.Join(want, "; "))
-	}
 
 	// pushes of the PFD knob: ALT to the present altitude (3500 ft, from
 	// 6000: 25 detents down), IAS to the present airspeed, STD BARO
@@ -617,11 +620,34 @@ func TestOnTheBus(t *testing.T) {
 	p.Knob("IAS", 0)
 	p.Key("PFD_PUSH", false)
 	p.Key("BARO_STD", false)
-	want = append(want, "inc AP_ALTITUDE 0 -25", "set AP_AIRSPEED 0 100", "set BARO_SETTING_MB 0 1013.25")
-	waitFor(t, "the pushes reach the simulator", 5*time.Second, func() bool {
-		return len(r.fake.SetsCopy()) >= len(want)
-	})
-	if got := strings.Join(r.fake.SetsCopy(), "; "); got != strings.Join(want, "; ") {
-		t.Errorf("simulator got %q, want %q", got, strings.Join(want, "; "))
+	want = "AP_ALTITUDE -27; AP_VERTICAL_SPEED 1; HEADING_BUG 3; set AP_AIRSPEED 0 100; set BARO_SETTING_MB 0 1013.25"
+	deadline := time.Now().Add(5 * time.Second)
+	for writes(r.fake.SetsCopy()) != want && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
 	}
+	if got := writes(r.fake.SetsCopy()); got != want {
+		t.Errorf("simulator got %q, want %q", got, want)
+	}
+}
+
+// writes sums the fake simulator's steps per variable and lists its sets
+// in order: "VAR n; ...; set VAR i v; ...".
+func writes(log []string) string {
+	steps := map[string]float64{}
+	var sets []string
+	for _, w := range log {
+		f := strings.Fields(w)
+		if len(f) == 4 && f[0] == "inc" {
+			v, _ := strconv.ParseFloat(f[3], 64)
+			steps[f[1]] += v
+			continue
+		}
+		sets = append(sets, w)
+	}
+	var out []string
+	for name, n := range steps {
+		out = append(out, name+" "+strconv.FormatFloat(n, 'f', -1, 64))
+	}
+	sort.Strings(out)
+	return strings.Join(append(out, sets...), "; ")
 }

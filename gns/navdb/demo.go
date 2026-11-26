@@ -12,7 +12,7 @@ import (
 func Demo() *DB {
 	db := New()
 	apt := func(id, name, city string, lat, lon, elev float64, rwys []Runway, freqs []Frequency) {
-		db.Add(&Waypoint{Ident: id, Name: name, City: city, Region: "AU-NSW", Kind: Airport, SubType: "medium_airport",
+		db.Add(&Waypoint{Source: SourceDemo, Ident: id, Name: name, City: city, Region: "AU-NSW", Kind: Airport, SubType: "medium_airport",
 			Pos: geo.LatLon{Lat: lat, Lon: lon}, ElevFt: elev, MagVar: 12.8, Runways: rwys, Freqs: freqs})
 	}
 	apt("YSSY", "SYDNEY KINGSFORD SMITH", "SYDNEY", -33.9461, 151.1772, 21,
@@ -37,7 +37,7 @@ func Demo() *DB {
 		[]Runway{{Name: "04/22", LengthFt: 4199, WidthFt: 98, Surface: "ASP", Hard: true}}, nil)
 
 	nav := func(id, name, sub string, k Kind, lat, lon, khz float64) {
-		db.Add(&Waypoint{Ident: id, Name: name, Kind: k, SubType: sub, Region: "AU",
+		db.Add(&Waypoint{Source: SourceDemo, Ident: id, Name: name, Kind: k, SubType: sub, Region: "AU",
 			Pos: geo.LatLon{Lat: lat, Lon: lon}, FreqKHz: khz, MagVar: 12.8})
 	}
 	nav("SY", "SYDNEY", "VOR-DME", VOR, -33.9411, 151.1736, 112100)
@@ -47,7 +47,7 @@ func Demo() *DB {
 	nav("GLB", "GOULBURN", "NDB", NDB, -34.8100, 149.7300, 365)
 
 	fix := func(id string, lat, lon float64) {
-		db.Add(&Waypoint{Ident: id, Kind: Intersection, Region: "YM", Pos: geo.LatLon{Lat: lat, Lon: lon}, MagVar: math.NaN()})
+		db.Add(&Waypoint{Source: SourceDemo, Ident: id, Kind: Intersection, Region: "YM", Pos: geo.LatLon{Lat: lat, Lon: lon}, MagVar: math.NaN()})
 	}
 	fix("PROSP", -33.83, 150.93)
 	fix("TWRN", -34.1, 150.95)

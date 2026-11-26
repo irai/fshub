@@ -106,19 +106,19 @@ func lookupType(typ string) (panels.Info, error) {
 }
 
 // Enabled reports whether a panel type is turned on for this instance.
-// Panels with a screen or a page are on unless turned off here, so a new
-// instance runs every panel without being configured. Services (EFB
-// output, X-Plane facade...) send data to other programs, so they are off
-// until turned on.
+// Nothing is on until used: a panel starts the first time it is opened (in
+// a browser, on this host's screen, or by a bezel that drives it) and then
+// stays on, across restarts, until turned off. So an instance runs only
+// the panels someone uses, and the gateway, which usually nobody looks at,
+// runs only the sim panel. Services (EFB output, X-Plane facade...) are
+// turned on the same way, from the gateway's page.
 func (a *App) Enabled(typ string) bool {
 	info, ok := panels.Lookup(typ)
 	if !ok || !info.User {
 		return false
 	}
-	if v, ok := a.Opts.Store.Get(enabledKey(typ)); ok {
-		return v == "1"
-	}
-	return info.Viewable()
+	v, ok := a.Opts.Store.Get(enabledKey(typ))
+	return ok && v == "1"
 }
 
 func enabledKey(typ string) string { return "enabled." + typ }

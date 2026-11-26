@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"math"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/irai/fshub/fs"
@@ -47,6 +48,7 @@ type trafficState struct {
 	done    map[uint32][]fs.TrafficTarget // last complete list per object type
 	at      time.Time                     // last complete list
 	types   map[uint32]uint32             // request ID -> object type
+	off     atomic.Bool                   // nobody shows traffic: don't ask (SetDemand)
 }
 
 func (s *FS2020) setupTraffic() {
@@ -74,6 +76,9 @@ func (s *FS2020) requestTraffic(stop <-chan struct{}) {
 		}
 		if s.shutdown {
 			return
+		}
+		if s.traffic.off.Load() {
+			continue
 		}
 		for _, typ := range []uint32{simconnect.SIMOBJECT_TYPE_AIRCRAFT, simconnect.SIMOBJECT_TYPE_HELICOPTER} {
 			id := s.simConnect.NewRequestID()

@@ -10,6 +10,7 @@ import (
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/panels/navbus"
+	"github.com/irai/fshub/panels/sensor"
 )
 
 // state is everything one frame draws, read from the bus once so the
@@ -151,6 +152,9 @@ func (p *Panel) latest(l labels.Label, src bus.Addr) (bus.Signal, bool) {
 	p.mu.Unlock()
 	if port == nil {
 		return bus.Signal{}, false
+	}
+	if src == 0 {
+		src = sensor.Source(port, l) // the GPS, ADC or AHRS this display reads
 	}
 	s, ok := port.Latest(l, src)
 	if !ok || s.Status == bus.FailureWarning || s.Status == bus.NoComputedData || time.Since(s.At) > navbus.MaxAge {

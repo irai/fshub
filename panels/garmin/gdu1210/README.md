@@ -17,8 +17,11 @@ Sources (clean-room rules, see `gns/README.md`):
 
 The panel reads labels and sends `SIM_*` and `NAV_SOURCE_SELECT` commands
 only, so it works with MSFS, X-Plane and the demo aircraft, on the gateway
-or on any other fshub host. Two or more GDUs stay in step through the
-simulator.
+or on any other fshub host. Position, air data and attitude come from the
+sensor panels the cockpit profile binds (`panels/sensor`: GPS#1, ADC#1 and
+AHRS#1 by default), so failing AHRS#1 fails only the attitude. Two or more
+GDUs stay in step through the simulator. Another host's screen can mirror
+the display and drive it.
 
 ## Files
 
@@ -113,6 +116,10 @@ demo aircraft, and recorded in `checks/`.
   has not been checked against a live MSFS flight director yet.
 - **Baro** steps 1 hPa per detent: the simulators report the setting in
   whole hectopascals.
+- **Altitude and VS sync** step the selection 100 ft (or 100 fpm) at a
+  time, because the simulators have no direct set. The sim panel sends at
+  most 50 steps per burst, so a push syncs at most about 5000 ft; push
+  again for more.
 
 ## Tests
 

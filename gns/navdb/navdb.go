@@ -81,6 +81,47 @@ type Waypoint struct {
 	// database (the open data lacks it), so the waypoint cache keeps it
 	// once the pilot enters it.
 	FromSim bool
+	// Source is where the waypoint came from.
+	Source Source
+}
+
+// Source is where a waypoint came from. Data from several sources lives in
+// one database; the source says which, so a newer source can replace an
+// older one and the cockpit page can show what each host has.
+type Source uint8
+
+// Waypoint sources.
+const (
+	SourceUnit      Source = iota // made in the unit: user waypoints, map points
+	SourceOpenData                // OurAirports CSV files (public domain)
+	SourceXPlaneFix               // the user's X-Plane earth_fix.dat, read at run time
+	SourceSimulator               // the simulator's navigation database, at run time
+	SourceDemo                    // fshub's built-in demo data
+)
+
+func (s Source) String() string {
+	switch s {
+	case SourceOpenData:
+		return "open data"
+	case SourceXPlaneFix:
+		return "X-Plane fixes"
+	case SourceSimulator:
+		return "simulator"
+	case SourceDemo:
+		return "demo"
+	}
+	return "unit"
+}
+
+// CountBySource returns how many waypoints come from each source.
+func (db *DB) CountBySource() map[Source]int {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	out := map[Source]int{}
+	for _, w := range db.all {
+		out[w.Source]++
+	}
+	return out
 }
 
 // HasMagVar reports whether MagVar is known.

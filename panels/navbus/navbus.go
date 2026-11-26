@@ -15,6 +15,7 @@ import (
 	"github.com/irai/fshub/gns/link"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/panels/sensor"
 )
 
 // Role names navigators use.
@@ -39,7 +40,7 @@ type State struct {
 // Read returns the navigator state. ok is false when there is no data yet
 // (no sim panel); a stale or invalid position returns an invalid state.
 func (s *State) Read(port bus.Port) (nav.State, bool) {
-	sig, ok := port.Latest(labels.GPSPosition, 0)
+	sig, ok := sensor.Latest(port, labels.GPSPosition)
 	if !ok {
 		return nav.State{}, false
 	}
@@ -57,7 +58,7 @@ func (s *State) Read(port bus.Port) (nav.State, bool) {
 		s.mvAt = time.Now()
 	}
 	alt := float64(pos.AltFt)
-	if ad, ok := port.Latest(labels.AirData, 0); ok {
+	if ad, ok := sensor.Latest(port, labels.AirData); ok {
 		alt = float64(labels.DecodeAirData(ad.Rec).AltIndFt)
 	}
 	return nav.State{Valid: true, Pos: p, GSKt: float64(pos.GSKt), TrackTrue: float64(pos.TrackTrue),
@@ -66,7 +67,7 @@ func (s *State) Read(port bus.Port) (nav.State, bool) {
 
 // HeadingMag returns the simulator's heading indicator.
 func HeadingMag(port bus.Port) float64 {
-	if s, ok := port.Latest(labels.Attitude, 0); ok {
+	if s, ok := sensor.Latest(port, labels.Attitude); ok {
 		return float64(labels.DecodeAttitude(s.Rec).HeadingMag)
 	}
 	return 0

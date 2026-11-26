@@ -12,11 +12,11 @@ import (
 	"time"
 
 	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/fs/facility"
 	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/terrain"
-	"github.com/irai/fshub/msfs"
 )
 
 // Env is the navigation data an instance loads once and shares with its
@@ -193,7 +193,7 @@ func (e *Env) loadAirportList(ctx context.Context, port bus.Port, sim bus.Addr) 
 	}
 	ws := make([]*navdb.Waypoint, len(list))
 	for i, a := range list {
-		ws[i] = &navdb.Waypoint{Ident: a.Ident, Region: a.Region, Pos: geo.LatLon{Lat: a.Lat, Lon: a.Lon},
+		ws[i] = &navdb.Waypoint{Ident: a.Ident, Region: a.Region, Pos: geo.LatLon{Lat: a.Lat, Lon: a.Lon}, Source: navdb.SourceSimulator,
 			ElevFt: a.ElevFt, MagVar: math.NaN()}
 	}
 	n := e.DB.AddPartial(ws)
@@ -202,12 +202,12 @@ func (e *Env) loadAirportList(ctx context.Context, port bus.Port, sim bus.Addr) 
 }
 
 // DecodeAirportList decodes the FacAirportList object.
-func DecodeAirportList(b []byte) ([]msfs.ListAirport, error) {
+func DecodeAirportList(b []byte) ([]facility.ListAirport, error) {
 	zr, err := gzip.NewReader(bytes.NewReader(b))
 	if err != nil {
 		return nil, err
 	}
-	var list []msfs.ListAirport
+	var list []facility.ListAirport
 	err = json.NewDecoder(zr).Decode(&list)
 	return list, err
 }

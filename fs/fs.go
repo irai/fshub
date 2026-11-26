@@ -2,6 +2,7 @@ package fs
 
 import (
 	"errors"
+	"time"
 )
 
 var (
@@ -22,6 +23,63 @@ type LinkStats struct {
 // gateway shows it, to measure fshub's load on the simulator.
 type LinkStatsReporter interface {
 	LinkStats() LinkStats
+}
+
+// Data groups: the sets of simulator data fshub asks for together. The sim
+// panel sets each group's rate from what panels use (DemandSetter).
+const (
+	GroupCore       = "core"       // position, attitude, air data
+	GroupAircraft   = "aircraft"   // title, engines count, capabilities
+	GroupEngine     = "engine"     // engine gauges
+	GroupRadio      = "radio"      // COM, NAV, transponder
+	GroupAutopilot  = "autopilot"  // autopilot modes and references
+	GroupGear       = "gear"       // landing gear
+	GroupWeather    = "weather"    // wind, temperature, time
+	GroupNavigation = "navigation" // HSI, CDI, sim GPS needles
+	GroupFlightPlan = "flightplan" // the simulator's own flight plan
+	GroupGPSLeg     = "gpsleg"     // the simulator GPS's active leg
+	GroupTraffic    = "traffic"    // other aircraft
+)
+
+// DemandSetter is a simulator handler that can change how often it asks
+// the simulator for a data group. hz is the rate wanted: 0 stops the group,
+// up to 1 means once a second, more means that many times a second, as
+// close as the simulator allows. Handlers start with their own defaults
+// until told otherwise, and ignore groups they do not have.
+type DemandSetter interface {
+	SetDemand(group string, hz float64)
+}
+
+// ChangeCounter is a simulator handler that counts the data updates it has
+// received. The sim panel publishes when the count moves, instead of
+// encoding unchanged data on a timer.
+type ChangeCounter interface {
+	Changes() uint64
+}
+
+// SampleTimer is a simulator handler that knows when its core data
+// (position, attitude, air data) last arrived. Labels carry that time, so
+// displays can interpolate between samples.
+type SampleTimer interface {
+	CoreSampleTime() time.Time
+}
+
+// AircraftTitler is a simulator handler that knows the loaded aircraft's
+// title. The gateway picks the aircraft profile by it.
+type AircraftTitler interface {
+	AircraftTitle() string
+}
+
+// DatarefIO is a simulator handler that reads and writes any dataref and
+// runs any command by name (X-Plane). Aircraft profiles bind systems to
+// them.
+type DatarefIO interface {
+	// WatchDataref calls fn with the dataref's value hz times a second
+	// until UnwatchDataref.
+	WatchDataref(name string, hz int, fn func(float32)) (id int32, err error)
+	UnwatchDataref(id int32) error
+	WriteDataref(name string, v float32) error
+	RunCommand(name string) error
 }
 
 type FlightSimulatorInterface interface {

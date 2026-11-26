@@ -44,6 +44,7 @@ func LoadDir(dir string) (*DB, error) {
 			Pos:     geo.LatLon{Lat: r.float("latitude_deg"), Lon: r.float("longitude_deg")},
 			ElevFt:  r.float("elevation_ft"),
 			MagVar:  math.NaN(),
+			Source:  SourceOpenData,
 		}
 		db.Add(w)
 		apts[r.get("ident")] = w
@@ -76,6 +77,7 @@ func LoadDir(dir string) (*DB, error) {
 			ElevFt:  r.float("elevation_ft"),
 			MagVar:  mv,
 			FreqKHz: r.float("frequency_khz"),
+			Source:  SourceOpenData,
 		})
 	}); err != nil {
 		return nil, err
@@ -141,7 +143,7 @@ func LoadXPlaneFixes(db *DB, r io.Reader) error {
 		if len(f) >= 5 {
 			region = f[4]
 		}
-		db.Add(&Waypoint{Ident: f[2], Kind: Intersection, Region: region, Pos: geo.LatLon{Lat: lat, Lon: lon}, MagVar: math.NaN()})
+		db.Add(&Waypoint{Ident: f[2], Kind: Intersection, Region: region, Pos: geo.LatLon{Lat: lat, Lon: lon}, MagVar: math.NaN(), Source: SourceXPlaneFix})
 	}
 	return sc.Err()
 }

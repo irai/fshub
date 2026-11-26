@@ -30,6 +30,7 @@ import (
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/navbus"
+	"github.com/irai/fshub/panels/sensor"
 )
 
 // Type is the panel type name.
@@ -154,6 +155,9 @@ func (p *Panel) fresh(l labels.Label, src bus.Addr) ([]byte, bool) {
 	p.mu.Unlock()
 	if port == nil {
 		return nil, false
+	}
+	if src == 0 {
+		src = sensor.Source(port, l) // the sensor this panel reads
 	}
 	s, ok := port.Latest(l, src)
 	if !ok || s.Status == bus.FailureWarning || s.Status == bus.NoComputedData || time.Since(s.At) > navbus.MaxAge {

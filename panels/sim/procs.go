@@ -12,24 +12,20 @@ import (
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
-	"github.com/irai/fshub/gns/simnav"
-	"github.com/irai/fshub/msfs"
+	"github.com/irai/fshub/fs/facility"
 	"github.com/irai/fshub/panels/navbus"
 )
 
 // Procs serves PROC_FETCH: airport and navaid facility records from the
-// simulator's navigation database (MSFS only). Each answer is stored as an
+// simulator's navigation database (a facility.Source). Each answer is stored as an
 // object of the sim panel ("fac/..."), which the navigator fetches and
 // turns into procedures with its own waypoint data (gns/simnav). The
 // objects are kept in memory only; a navigator may keep the airport's
 // waypoint (not its procedures) in its host's waypoint cache.
 type Procs struct{}
 
-// AirportLister is a simulator that lists every airport it has (MSFS 2024,
-// msfs.FS2020.AllAirports).
-type AirportLister interface {
-	AllAirports(timeout time.Duration) ([]msfs.ListAirport, error)
-}
+// AirportLister is a simulator that lists every airport it has (MSFS 2024).
+type AirportLister = facility.Lister
 
 // serveAirportList puts the simulator's world airport list on the bus as
 // the object navbus.FacAirportList (gzipped JSON), once per connection, so
@@ -61,12 +57,26 @@ func (Procs) Describe(d *bus.Descriptor) {
 	d.Caps = append(d.Caps, navbus.CapProcs)
 }
 
+// DescribeSim implements SimDescriber: procedures only from a simulator
+// that answers facility requests, the airport list only from one that
+// lists its airports.
+func (Procs) DescribeSim(p *Panel, d *bus.Descriptor) {
+	d.Accepts = append(d.Accepts, labels.CmdProcFetch)
+	d.Owns = append(d.Owns, bus.ObjectSchema{Name: "fac/*", Min: navbus.FacSchema, Max: navbus.FacSchema})
+	if _, ok := p.Sim.(facility.Source); ok {
+		d.Caps = append(d.Caps, navbus.CapProcs)
+	}
+	if _, ok := p.Sim.(facility.Lister); ok {
+		d.Caps = append(d.Caps, CapAirportList)
+	}
+}
+
 // Run implements Extension.
 func (Procs) Run(ctx context.Context, p *Panel, port bus.Port) {
 	if l, ok := p.Sim.(AirportLister); ok {
 		go serveAirportList(ctx, l, port)
 	}
-	src, ok := p.Sim.(simnav.Source)
+	src, ok := p.Sim.(facility.Source)
 	port.Serve(labels.CmdProcFetch, func(c bus.Cmd) bus.Result {
 		if !ok {
 			return bus.Result{Status: labels.StatusUnsupported}
@@ -87,7 +97,7 @@ func (Procs) Run(ctx context.Context, p *Panel, port bus.Port) {
 			name = navbus.FacAirportPrefix + strings.ToUpper(q)
 			v, err = src.AirportFacility(strings.ToUpper(q), 5*time.Second)
 		}
-		if errors.Is(err, msfs.ErrFacilityNotFound) {
+		if errors.Is(err, facility.ErrNotFound) {
 			return bus.Result{Status: labels.StatusError, Rec: []byte(navbus.NotFound)}
 		}
 		if err != nil {

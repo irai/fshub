@@ -16,9 +16,13 @@ import (
 	"sync"
 
 	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/csvpanel"
 	"github.com/irai/fshub/panels/navbus"
 )
+
+// CockpitKey is the panel key of this instance's cockpit panel.
+const CockpitKey = "cockpit"
 
 // Options configure the app.
 type Options struct {
@@ -47,7 +51,7 @@ type Options struct {
 	// <user cache dir>/fshub/terrain). Not used with Env.TerrainDir.
 	TerrainCache string
 	Store        bus.Store
-	Logger     *slog.Logger
+	Logger       *slog.Logger
 }
 
 // App is a running fshub instance.
@@ -67,7 +71,14 @@ type App struct {
 
 	// stop ends Run, for the stop button on the cockpit page. It is set
 	// before the web server starts and is nil when Run is not running.
-	stop context.CancelFunc
+	stop   context.CancelFunc
+	runCtx context.Context // Run's context, for mirrors
+
+	// this host's screen (screen.go) and what it mirrors (mirror.go)
+	hasScreen  bool
+	mirrorMu   sync.Mutex
+	mirror     *Mirror
+	mirrorStop context.CancelFunc
 }
 
 // ConfigDir is where fshub keeps its settings.
@@ -116,6 +127,7 @@ func New(o Options) (*App, error) {
 func (a *App) Run(ctx context.Context) error {
 	ctx, a.stop = context.WithCancel(ctx)
 	defer a.stop()
+	a.runCtx = ctx
 	log := a.Opts.Logger
 	// Take the web port first: if another fshub (or anything else) has it,
 	// stop before starting panels, so the user does not end up with an
@@ -146,6 +158,8 @@ func (a *App) Run(ctx context.Context) error {
 		}()
 	}
 	go a.shareNavData(ctx)
+	// this instance's copy of the cockpit profile (panels/cockpit)
+	a.Instance.AddPanel(CockpitKey, cockpit.New(a.Opts.Store))
 	panelsToAdd := a.Opts.Panels
 	if a.useFB() {
 		rest, err := a.startScreen(ctx)

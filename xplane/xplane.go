@@ -7,6 +7,7 @@ import (
 	"math"
 	"net"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/irai/fshub/fs"
@@ -52,7 +53,10 @@ type XPlane12 struct {
 	rref             xplaneRREFValues
 	onGround         bool
 	shutdown         bool
-	traffic          xpTraffic // TCAS targets (traffic.go)
+	traffic          xpTraffic    // TCAS targets (traffic.go)
+	demand           xpDemand     // dataref rates per group (demand.go)
+	coreAt           atomic.Int64 // Unix ms of the last DATA packet (fs.SampleTimer)
+	watches          xpWatches    // aircraft profile datarefs (datarefio.go)
 }
 
 type xplaneRREFValues struct {
@@ -328,7 +332,7 @@ func (h *XPlane12) ListenAndServe() error {
 	go func() {
 		time.Sleep(time.Millisecond * 150) // wait for reader to start
 		for _, dataref := range aircraftDataRefs {
-			if err := h.sendRREF(dataref.freq, dataref.id, dataref.name); err != nil {
+			if err := h.sendRREF(h.freqOf(dataref), dataref.id, dataref.name); err != nil {
 				slog.Error("error sending RREF", "dataref", dataref, "err", err)
 			}
 		}
@@ -365,7 +369,17 @@ func (h *XPlane12) ListenAndServe() error {
 	}
 }
 
+// CoreSampleTime implements fs.SampleTimer: when the last DATA packet
+// (attitude, speeds, position) arrived.
+func (h *XPlane12) CoreSampleTime() time.Time {
+	if ms := h.coreAt.Load(); ms != 0 {
+		return time.UnixMilli(ms)
+	}
+	return time.Time{}
+}
+
 func (h *XPlane12) processDATA(b []byte) {
+	h.coreAt.Store(time.Now().UnixMilli())
 	previous := h.coreInstruments
 	b = b[5:] // remove DATA0x00
 	n := len(b) / cmdDataPacketLen
@@ -433,6 +447,9 @@ func (h *XPlane12) processRREF(b []byte) {
 		value := math.Float32frombits(simconnect.ToUint32(b[i*8+4:]))
 		if h.engineValue(id, value) || h.apValue(id, value) {
 			continue
+		}
+		if h.watched(id, value) {
+			continue // an aircraft profile's dataref (datarefio.go)
 		}
 
 		switch id {

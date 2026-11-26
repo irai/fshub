@@ -125,7 +125,10 @@ func Parse(line string) Event {
 type Model struct {
 	// Cap is the capability the target panel must have: it says the panel
 	// takes this key set.
-	Cap   string
+	Cap string
+	// Panel is the panel type the bezel drives. The host starts one when
+	// the cockpit has no panel with Cap, so a bezel plugged in alone works.
+	Panel string
 	Keys  map[string]string // BTN name -> KEY name
 	Knobs map[string]string // ENC name -> KNOB name
 }
@@ -133,7 +136,8 @@ type Model struct {
 // Models are the units known, by the identification line's model field.
 var Models = map[string]Model{
 	"RealSimGear-GNS530": {
-		Cap: "keys.gns530",
+		Cap:   "keys.gns530",
+		Panel: "garmin.gns530",
 		Keys: map[string]string{
 			"COM_FF": "COMFLIP", "NAV_FF": "VLOCFLIP",
 			"NAV_COM_TOG": "LEFTPUSH", "FMS": "RIGHTPUSH",
@@ -219,6 +223,9 @@ func Open(port string, rw io.ReadWriteCloser, wait time.Duration) (*Bezel, error
 
 // Ident returns the unit's identification.
 func (b *Bezel) Ident() Ident { return b.id }
+
+// Model returns the unit's model.
+func (b *Bezel) Model() Model { return b.model }
 
 // Descriptor implements bus.Panel.
 func (b *Bezel) Descriptor() bus.Descriptor {

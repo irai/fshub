@@ -2,6 +2,7 @@ package sim
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/gns/link"
+	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/navbus"
 )
 
@@ -58,14 +60,31 @@ type couplerState struct {
 	mu      sync.Mutex
 	src     bus.Addr // selected source, 0 = the #1 nav source
 	vloc    bool
+	selAt   time.Time // when src was selected here
 	lastErr time.Time
 }
+
+// profileLag is how long a selection made here wins over the cockpit
+// profile, while the profile edit it sent reaches every instance.
+const profileLag = 3 * time.Second
 
 func (c *couplerState) selectSource(cmd bus.Cmd) bus.Result {
 	s := labels.DecodeNavSourceSelect(cmd.Rec)
 	c.mu.Lock()
-	c.src, c.vloc = bus.Addr(s.Src), s.VLOC
+	c.src, c.vloc, c.selAt = bus.Addr(s.Src), s.VLOC, time.Now()
 	c.mu.Unlock()
+	// the profile keeps the choice, so a new gateway after a failover
+	// couples to the same navigator
+	if p, ok := c.port.Directory().Get(bus.Addr(s.Src)); ok {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			e := cockpit.Edit{Op: "navsource", HSI: max(1, int(s.HSI)), Panel: p.Name(), VLOC: s.VLOC}
+			if err := cockpit.SendEdit(ctx, c.port, e); err != nil && !errors.Is(err, bus.ErrNoTarget) {
+				slog.Warn("sim: saving the nav source in the cockpit profile", "error", err)
+			}
+		}()
+	}
 	if s.VLOC {
 		// the NAV1 radio drives the simulator HSI
 		if err := c.p.Sim.FSSet(fs.NavSource, 1, 0); err != nil {
@@ -79,8 +98,15 @@ func (c *couplerState) selectSource(cmd bus.Cmd) bus.Result {
 // source returns the selected nav source's address.
 func (c *couplerState) source() (bus.Addr, bool) {
 	c.mu.Lock()
-	src, vloc := c.src, c.vloc
+	src, vloc, selAt := c.src, c.vloc, c.selAt
 	c.mu.Unlock()
+	if time.Since(selAt) > profileLag {
+		if ns, ok := cockpit.Current(c.port).NavSource(1); ok {
+			if a, ok := cockpit.PanelAddr(c.port.Directory(), ns.Panel); ok {
+				src, vloc = a, ns.VLOC
+			}
+		}
+	}
 	srcs := navbus.NavSources(c.port.Directory())
 	for _, s := range srcs {
 		if s.Addr == src {

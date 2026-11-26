@@ -140,7 +140,15 @@ func TestCSVPanelOnAnyHost(t *testing.T) {
 			if len(m) > 2 && m[2] == "124.700" {
 				// unplugging removes the panel from the bus
 				conn.Close()
-				for len(ins[0].Directory().List()) != 1 {
+				listed := func() bool {
+					for _, p := range ins[0].Directory().List() {
+						if p.Short == "CSV" {
+							return true
+						}
+					}
+					return false
+				}
+				for listed() {
 					if time.Now().After(deadline.Add(3 * time.Second)) {
 						t.Fatal("panel still listed")
 					}

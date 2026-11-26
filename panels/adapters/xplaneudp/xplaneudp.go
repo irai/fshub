@@ -24,6 +24,7 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/sensor"
 )
 
 // Type is the panel type name.
@@ -37,7 +38,7 @@ func init() {
 type reader func(port bus.Port) float32
 
 func latest(port bus.Port, l labels.Label) ([]byte, bool) {
-	s, ok := port.Latest(l, 0)
+	s, ok := sensor.Latest(port, l)
 	return s.Rec, ok
 }
 

@@ -33,6 +33,9 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("/realsimgear", a.realSimGearSwitch)
 	mux.HandleFunc("/terrain", a.terrainSetting)
 	mux.HandleFunc("/demo", a.demoSwitch)
+	mux.HandleFunc("/cockpit", a.cockpitEdit)
+	mux.HandleFunc("/addr/", a.addrScreen)
+	mux.HandleFunc("/mirror", a.mirrorSetting)
 	mux.HandleFunc("/stop", a.stopApp)
 	return mux
 }
@@ -98,7 +101,7 @@ func (a *App) cockpitPage(w http.ResponseWriter, r *http.Request) {
 	list := panels.List()
 	sort.Slice(list, func(i, j int) bool { return list[i].Title < list[j].Title })
 	fmt.Fprintf(w, "<h2>Panels on %s</h2>", html.EscapeString(a.host()))
-	fmt.Fprint(w, "<p class=muted>Panels that are on run here and come back after a restart. Turn a panel off to stop it on this instance.</p><table>")
+	fmt.Fprint(w, "<p class=muted>A panel starts here when you open it, and then stays on, across restarts, until you turn it off.</p><table>")
 	for _, i := range list {
 		if i.User && i.Viewable() {
 			a.enableRow(w, i, a.keyOfType(i.Type) != "")
@@ -109,7 +112,10 @@ func (a *App) cockpitPage(w http.ResponseWriter, r *http.Request) {
 	a.terrainSection(w)
 	a.demoSection(w)
 
+	a.cockpitSection(w)
+	a.mirrorSection(w)
 	a.simLinkSection(w)
+	a.dataSection(w)
 	fmt.Fprint(w, "<h2>Services</h2>")
 	if a.IsGateway() {
 		fmt.Fprint(w, "<p class=muted>Services send the simulator's data to other programs. They run on this instance because it is the gateway, connected to the simulator.</p><table>")
@@ -266,9 +272,10 @@ func (a *App) openPanel(w http.ResponseWriter, r *http.Request) {
 // link to its page when it runs and has one), on/off, and the switch.
 func (a *App) enableRow(w http.ResponseWriter, i panels.Info, running bool) {
 	title := html.EscapeString(i.Title)
-	if running && i.Viewable() {
+	if i.Viewable() {
+		// opening a panel starts it if it is off
 		title = fmt.Sprintf(`<a href="/open/%s">%s</a>`, i.Type, title)
-		if k := a.keyOfType(i.Type); i.Screen && k != "" {
+		if k := a.keyOfType(i.Type); running && i.Screen && k != "" {
 			title += fmt.Sprintf(` <a class=muted href="/screen/%s/" title="the screen alone, for a display behind a hardware bezel">screen only</a>`, k)
 		}
 	}

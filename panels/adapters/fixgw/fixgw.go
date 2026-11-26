@@ -21,6 +21,7 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/sensor"
 )
 
 // Type is the panel type name.
@@ -59,17 +60,17 @@ func (p *Panel) Descriptor() bus.Descriptor {
 func Values(port bus.Port) []KV {
 	var out []KV
 	ok := func(s bus.Signal) bool { return s.Status == bus.Normal && time.Since(s.At) < 3*time.Second }
-	if s, have := port.Latest(labels.GPSPosition, 0); have {
+	if s, have := sensor.Latest(port, labels.GPSPosition); have {
 		r := labels.DecodeGPSPosition(s.Rec)
 		f := !ok(s) || !r.Fix
 		out = append(out, KV{"LAT", r.Lat, f}, KV{"LONG", r.Lon, f}, KV{"GS", float64(r.GSKt), f}, KV{"TRACK", float64(r.TrackTrue), f})
 	}
-	if s, have := port.Latest(labels.Attitude, 0); have {
+	if s, have := sensor.Latest(port, labels.Attitude); have {
 		r := labels.DecodeAttitude(s.Rec)
 		f := !ok(s)
 		out = append(out, KV{"PITCH", float64(r.Pitch), f}, KV{"ROLL", float64(r.Roll), f}, KV{"HEAD", float64(r.HeadingMag), f})
 	}
-	if s, have := port.Latest(labels.AirData, 0); have {
+	if s, have := sensor.Latest(port, labels.AirData); have {
 		r := labels.DecodeAirData(s.Rec)
 		f := !ok(s)
 		out = append(out, KV{"IAS", float64(r.IAS), f}, KV{"TAS", float64(r.TAS), f}, KV{"ALT", float64(r.AltIndFt), f})
