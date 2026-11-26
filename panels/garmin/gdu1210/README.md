@@ -103,11 +103,6 @@ demo aircraft, and recorded in `checks/`.
   the real unit lays its full-screen PFD out again with larger tapes.
 - **Traffic alerting** is a simple distance and height rule; the real
   unit takes advisories from its traffic system.
-- **Flight plan on the map** comes from the navigators' shared plan,
-  which a navigator only shares after an edit (`navbus.Crossfill` treats
-  its start-up plan as a baseline). A display that starts after the
-  navigator sees the plan after the next edit; the HSI and data bar work
-  from the start.
 - **Not built:** CHRT and SXM pages, charts, weather, aural alerts, the Fast/Slow and AOA indications,
   TCAS II RAs, VNAV target fields (no navigator publishes VERT_SOLUTION
   yet), the BARO preset and metric units, and the HPM/DG heading modes.

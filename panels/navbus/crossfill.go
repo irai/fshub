@@ -32,7 +32,46 @@ const (
 	RoleCrossfill = "crossfill:" + Family
 	// Family is the crossfill group's name in the cockpit profile.
 	Family = "garmin"
+	// ObjFPLView is the plan a navigator shows, for displays (PFD and MFD
+	// maps). Unlike ObjFPL it is put from start-up and after a crossfill
+	// load, and partners never load it, so a navigator that joins still
+	// adopts its partners' plan. Same JSON as ObjFPL schema 2.
+	ObjFPLView = "fpl.view"
 )
+
+// Owns is what a navigator with crossfill owns, for its descriptor.
+var Owns = []bus.ObjectSchema{
+	{Name: ObjFPL, Min: FPLSchema1, Max: FPLSchema2},
+	{Name: ObjFPLView, Min: FPLSchema2, Max: FPLSchema2},
+}
+
+// WatchPlans calls set with each navigator's shown plan: its ObjFPLView,
+// or its ObjFPL when it is older and puts no view. set runs on the bus's
+// object goroutine.
+func WatchPlans(port bus.Port, set func(owner bus.Addr, sp nav.SharedPlan)) {
+	var mu sync.Mutex
+	hasView := map[bus.Addr]bool{}
+	port.Objects().Watch(ObjFPLView, FPLSchema2, func(o bus.Object) {
+		var sp nav.SharedPlan
+		if json.Unmarshal(o.Data, &sp) != nil {
+			return
+		}
+		mu.Lock()
+		hasView[o.Owner] = true
+		mu.Unlock()
+		set(o.Owner, sp)
+	})
+	port.Objects().Watch(ObjFPL, FPLSchema2, func(o bus.Object) {
+		mu.Lock()
+		skip := hasView[o.Owner]
+		mu.Unlock()
+		var sp nav.SharedPlan
+		if skip || json.Unmarshal(o.Data, &sp) != nil {
+			return
+		}
+		set(o.Owner, sp)
+	})
+}
 
 // Planner is a navigator unit (gtn/unit, gns/unit).
 type Planner interface {
@@ -56,6 +95,8 @@ type Crossfill struct {
 	mine     bus.Version // version of our last Put
 	applied  bus.Version // newest version loaded from a partner
 	disabled bool
+	view     nav.SharedPlan // last ObjFPLView put
+	viewPut  bool
 }
 
 // DowngradeFPL serves a v2 plan to v1 readers: without procedures.
@@ -124,6 +165,14 @@ func (c *Crossfill) Tick() {
 	sp := c.U.SharedPlan()
 	c.mu.Lock()
 	port := c.port
+	if port != nil && (!c.viewPut || !sp.Equal(c.view)) {
+		// what this navigator shows, for displays: from start-up
+		c.view, c.viewPut = sp, true
+		c.mu.Unlock()
+		b, _ := json.Marshal(sp)
+		port.Objects().Put(ObjFPLView, FPLSchema2, b)
+		c.mu.Lock()
+	}
 	if !c.have {
 		// the starting plan is a baseline, not an edit: a panel that joins
 		// adopts its partners' plan instead of wiping it
