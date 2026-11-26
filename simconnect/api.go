@@ -660,13 +660,6 @@ func (h *Handler) RequestFacilitiesList(facilityListType, requestID uint32) erro
 	return ErrNotImplemented
 }
 
-// SimConnect_SubscribeToFacilities: Used to request notifications when a facility of a certain type is added to the facilities cache.
-// https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/Facilities/SimConnect_SubscribeToFacilities.htm
-func (h *Handler) SubscribeToFacilities(facilityListType, requestID uint32) error {
-	// SimConnect_SubscribeToFacilities(
-	// 	HANDLE hSimConnect,
-	// 	SIMCONNECT_FACILITY_LIST_TYPE type,
-	// 	SIMCONNECT_DATA_REQUEST_ID RequestID)
 // RequestAllFacilities asks for every facility of a type in the world
 // (FACILITY_LIST_TYPE_AIRPORT ...), whatever its distance. MSFS 2024 only:
 // open the handler with the SunRise protocol. The answer comes as several
@@ -682,6 +675,13 @@ func (h *Handler) RequestAllFacilities(listType, requestID uint32) error {
 	return err
 }
 
+// SimConnect_SubscribeToFacilities: Used to request notifications when a facility of a certain type is added to the facilities cache.
+// https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/Facilities/SimConnect_SubscribeToFacilities.htm
+func (h *Handler) SubscribeToFacilities(facilityListType, requestID uint32) error {
+	// SimConnect_SubscribeToFacilities(
+	// 	HANDLE hSimConnect,
+	// 	SIMCONNECT_FACILITY_LIST_TYPE type,
+	// 	SIMCONNECT_DATA_REQUEST_ID RequestID)
 	return ErrNotImplemented
 }
 
@@ -826,8 +826,8 @@ func (s *Handler) write(b []byte) (n int, err error) {
 	if len(b) < txHeaderLen || msg.Size() != uint32(len(b)) {
 		return 0, ErrInvalidLen
 	}
-	return s.socket.Write(msg)
-}
 	if s.proto != 0 {
 		binary.LittleEndian.PutUint32(msg[4:8], s.proto)
 	}
+	return s.socket.Write(msg)
+}
