@@ -1396,6 +1396,32 @@ loads a procedure and shows terrain, all through the gateway host.
    per-source signal slots, the wanted set, splitting the mutex.
 3. Browser screens move to server-sent events.
 
+**Built (2026-11-26).** `BenchmarkInstance` (`bus/bench_test.go`), one
+instance, development PC:
+
+| Per call, 100 panels | Before | After |
+|---|---|---|
+| Publish | 57 ns | 34 ns |
+| Latest, any source | 52 ns | 76 ns |
+| Directory Get | 66 µs, 814 allocations | 88 ns, none |
+| Directory ByRole | 121 µs, 823 allocations | 3.4 µs, 6 |
+| Tick with a heartbeat | 126 µs, 1266 allocations | 103 µs, 566 |
+
+- The directory is now a snapshot, built again only after a change.
+  Sensors, the cockpit profile and crossfill look it up several times per
+  update, so this was the cost that grew with the cockpit.
+- The descriptor hash in each heartbeat is computed again only when the
+  unit changes.
+- Not done, because the benchmark shows no need: per-source signal slots,
+  a cached wanted set and a split lock. Publishing and reading values
+  stay well under a microsecond at 100 panels.
+- Browser screens stay on polling. A poll of an unchanged screen already
+  answers 204 with no image. The cost is drawing the screen to find out,
+  and server-sent events would not avoid that.
+- Found while testing: a panel that picked a new address after a clash
+  left the objects it owned under its old address, so readers lost them
+  until its next change. They now move with it.
+
 MSFS check: the R0 scenario again. No regressions; record the final
 numbers next to the baseline.
 

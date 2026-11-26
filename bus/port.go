@@ -126,15 +126,26 @@ func (d dir) List() []PanelInfo {
 	in := d.in
 	in.mu.Lock()
 	defer in.mu.Unlock()
-	return in.listLocked()
+	return append([]PanelInfo(nil), in.listLocked()...)
 }
 
+// listLocked returns the directory snapshot, building it after a change.
+// Callers must not change it. Panels look the directory up many times a
+// second (sensors, the cockpit profile, crossfill), so it is built once
+// per change, not per lookup.
 func (in *Instance) listLocked() []PanelInfo {
-	var out []PanelInfo
+	if in.dirSnap == nil {
+		in.dirSnap = in.buildListLocked()
+	}
+	return in.dirSnap
+}
+
+func (in *Instance) buildListLocked() []PanelInfo {
+	out := []PanelInfo{}
 	for _, lp := range in.local {
 		desc := lp.desc
 		out = append(out, PanelInfo{Addr: lp.addr, Instance: in.id, Host: in.cfg.Host, TypeCode: desc.TypeCode, Short: desc.Short,
-			Unit: lp.unit, Confirmed: !lp.pending, Local: true, Desc: &desc, DescHash: desc.Hash()})
+			Unit: lp.unit, Confirmed: !lp.pending, Local: true, Desc: &desc, DescHash: lp.descHash()})
 	}
 	for _, p := range in.peers {
 		for _, hp := range p.hb.Panels {
@@ -155,7 +166,9 @@ func (in *Instance) listLocked() []PanelInfo {
 }
 
 func (d dir) Get(a Addr) (PanelInfo, bool) {
-	for _, p := range d.List() {
+	d.in.mu.Lock()
+	defer d.in.mu.Unlock()
+	for _, p := range d.in.listLocked() {
 		if p.Addr == a && p.Confirmed {
 			return p, true
 		}
@@ -164,8 +177,10 @@ func (d dir) Get(a Addr) (PanelInfo, bool) {
 }
 
 func (d dir) ByRole(role string) []PanelInfo {
+	d.in.mu.Lock()
+	defer d.in.mu.Unlock()
 	var out []PanelInfo
-	for _, p := range d.List() {
+	for _, p := range d.in.listLocked() {
 		if p.Confirmed && p.HasRole(role) {
 			out = append(out, p)
 		}

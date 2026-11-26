@@ -59,6 +59,7 @@ type Instance struct {
 	dedupe      map[dedupeKey][]byte // nil value: in progress
 	dedupeRing  []dedupeKey
 	held        map[Addr]time.Time
+	dirSnap     []PanelInfo // directory snapshot; nil after a change (listLocked)
 	lastHB      time.Time
 	runCtxReady chan struct{}
 
@@ -122,6 +123,19 @@ type localPanel struct {
 	fail     map[labels.Label]Status
 	seq      map[labels.Label]uint16
 	port     *port
+
+	hash     uint64 // desc.Hash() for hashUnit (descHash)
+	hashUnit int
+	hashSet  bool
+}
+
+// descHash is the descriptor's hash, computed again only when the unit
+// (the one part that changes) does.
+func (lp *localPanel) descHash() uint64 {
+	if !lp.hashSet || lp.hashUnit != lp.desc.Unit {
+		lp.hash, lp.hashUnit, lp.hashSet = lp.desc.Hash(), lp.desc.Unit, true
+	}
+	return lp.hash
 }
 
 type pub struct {
@@ -365,6 +379,9 @@ func (in *Instance) usedAddrsLocked(except *localPanel) map[Addr]bool {
 }
 
 func (in *Instance) pickAddrLocked(lp *localPanel) {
+	in.dirSnap = nil
+	old := lp.addr
+	defer in.moveOwnedLocked(lp, old)
 	used := in.usedAddrsLocked(lp)
 	lp.pending, lp.since = true, time.Now()
 	if s, ok := in.cfg.Store.Get("addr/" + lp.key); ok {
@@ -387,7 +404,26 @@ func (in *Instance) pickAddrLocked(lp *localPanel) {
 	lp.addr = 0 // full
 }
 
+// moveOwnedLocked files a panel's own objects under its new address after
+// it picked another one (an address clash), and announces them again, so
+// readers find them by the address the panel now has.
+func (in *Instance) moveOwnedLocked(lp *localPanel, old Addr) {
+	if lp.addr == old {
+		return
+	}
+	for name, ow := range lp.owned {
+		delete(in.objCache, objKey{old, name})
+		if ow.obj.Data == nil && ow.obj.Version == (Version{}) {
+			continue // a downgrader set before any Put
+		}
+		ow.obj.Owner = lp.addr
+		in.objCache[objKey{lp.addr, name}] = ow.obj
+		ow.announce = true
+	}
+}
+
 func (in *Instance) pickUnitLocked(lp *localPanel) {
+	in.dirSnap = nil
 	used := map[int]bool{}
 	for _, p := range in.peers {
 		for _, hp := range p.hb.Panels {
@@ -619,7 +655,7 @@ func (in *Instance) heartbeatLocked() heartbeat {
 	}
 	subs := map[labels.Label]bool{}
 	for _, lp := range in.local {
-		hb.Panels = append(hb.Panels, hbPanel{Addr: lp.addr, Pending: lp.pending, TypeCode: lp.desc.TypeCode, Unit: uint8(lp.unit), DescHash: lp.desc.Hash(), Short: lp.desc.Short})
+		hb.Panels = append(hb.Panels, hbPanel{Addr: lp.addr, Pending: lp.pending, TypeCode: lp.desc.TypeCode, Unit: uint8(lp.unit), DescHash: lp.descHash(), Short: lp.desc.Short})
 		for l := range lp.subs {
 			subs[l] = true
 		}
@@ -859,6 +895,7 @@ func (in *Instance) Fresh(s Signal) bool {
 }
 
 func (in *Instance) notifyDirLocked() {
+	in.dirSnap = nil
 	fns := append([]func(){}, in.dirWatchers...)
 	go func() {
 		for _, fn := range fns {
