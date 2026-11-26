@@ -205,3 +205,25 @@ func TestNewPages(t *testing.T) {
 		t.Error("lean assist key did not turn it on")
 	}
 }
+
+// TestStandardRateBank: the indicators move with TAS, stop at 30° and are
+// removed slow or on the ground (PG 3-17).
+func TestStandardRateBank(t *testing.T) {
+	st := cruise()
+	for _, tc := range []struct {
+		tas, ias float64
+		want     float64
+		show     bool
+	}{
+		{140, 132, 21.0, true}, // TAS/10 + 7
+		{250, 200, 30, true},
+		{55, 55, 0, false},
+		{70, 30, 0, false}, // on the ground in a strong wind
+	} {
+		st.tasKt, st.air.IAS = tc.tas, float32(tc.ias)
+		b, ok := standardRateBank(st)
+		if ok != tc.show || (ok && math.Abs(b-tc.want) > 0.3) {
+			t.Errorf("TAS %v: %.1f %v, want %.1f %v", tc.tas, b, ok, tc.want, tc.show)
+		}
+	}
+}

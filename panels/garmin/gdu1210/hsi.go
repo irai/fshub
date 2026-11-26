@@ -11,6 +11,12 @@ import (
 	"github.com/irai/fshub/gns/gfx"
 )
 
+// turnBandDeg is the half width of the turn rate band, and turnBand its
+// colour.
+const turnBandDeg = 27.0
+
+var turnBand = color.RGBA{0x30, 0x34, 0x38, 0xff}
+
 // drawHSI draws the 360° HSI (PG 3-50 to 3-57): the heading-up compass
 // card, the current heading box, the heading bug, the ground track
 // diamond, the turn rate indicator, and the course pointer with its
@@ -55,13 +61,23 @@ func drawHSI(c *gfx.Canvas, st state) {
 			c.TextC(int(tx), int(ty)-gfx.LineH(mid)/2, s, white, mid)
 		}
 	}
-	// turn rate indicator above the card: ticks for half and full standard
-	// rate, and a magenta 6 s heading trend, with an arrowhead beyond 4°/s
-	// (PG 3-51)
+	// turn rate indicator above the card (PG 3-51, trainer): a dark arc
+	// band with white marks at half and full standard rate (the heading
+	// 6 s ahead at 1.5 and 3°/s: 9° and 18°), a magenta 6 s heading trend
+	// along it, with an arrowhead beyond 4°/s
+	for a := -turnBandDeg; a < turnBandDeg; a += 0.5 {
+		x0, y0 := polar(cx, cy, r+2, a)
+		x1, y1 := polar(cx, cy, r+15, a)
+		c.ThickLine(int(x0), int(y0), int(x1), int(y1), 3, turnBand)
+	}
 	for _, a := range []float64{-18, -9, 9, 18} {
-		x0, y0 := polar(cx, cy, r+3, a)
-		x1, y1 := polar(cx, cy, r+13, a)
-		c.ThickLine(int(x0), int(y0), int(x1), int(y1), 2, white)
+		l := 15.0
+		if math.Abs(a) == 9 {
+			l = 9 // half standard rate: shorter
+		}
+		x0, y0 := polar(cx, cy, r+2, a)
+		x1, y1 := polar(cx, cy, r+2+l, a)
+		c.ThickLine(int(x0), int(y0), int(x1), int(y1), 3, white)
 	}
 	if tr := st.hdgTrend; math.Abs(tr) >= 1 {
 		end := math.Max(-24, math.Min(24, tr))
@@ -289,9 +305,8 @@ func drawHSIControls(c *gfx.Canvas, st state) {
 	}
 	labelValue(c, vsCtl, "VS", vsV, cyan, st.knob == "VS")
 	// current heading
-	c.Fill(hdgBox, black)
-	c.Rect(hdgBox, white)
-	c.Rect(hdgBox.Inset(1), white)
+	c.FillRound(hdgBox, 4, black)
+	c.RoundRect(hdgBox, 4, 2, white)
 	h := "---°"
 	if st.attOK {
 		h = deg3(float64(st.att.HeadingMag))

@@ -418,7 +418,8 @@ func TestPhase5Screens(t *testing.T) {
 	st := cruise()
 	st.hsiMap = false
 	st.ap.FDActive, st.ap.FDPitch, st.ap.FDBank = true, 4, 15
-	st.att.Pitch, st.att.Roll = 1, 5
+	st.att.Pitch, st.att.Roll = 1, 15
+	st.hdgTrend, st.turnRate = 18, 3 // a standard rate turn: the trend reaches the mark
 	st.bearing[0] = bearingView{src: "NAV1", ok: true, brg: 120, ident: "SY", disNM: 8.2, disOK: true}
 	st.bearing[1] = bearingView{src: "GPS", ok: true, brg: 210, ident: "KXMP", disNM: 12.4, disOK: true}
 	st.bearing1, st.bearing2 = "NAV1", "GPS"

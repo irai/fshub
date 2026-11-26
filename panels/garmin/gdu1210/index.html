@@ -44,7 +44,8 @@ p{max-width:1100px;margin:22px auto 8px;padding:0 12px}
 const W = 1280, H = 800;
 const s = document.getElementById('s');
 let busy = false;
-const scale = () => Math.min(4, Math.max(1, Math.round(window.devicePixelRatio * s.clientWidth / W) || 1));
+// at least 2x: the browser's downscaling smooths the edges of lines and shapes
+const scale = () => Math.min(4, Math.max(2, Math.round(window.devicePixelRatio * s.clientWidth / W) || 2));
 const refresh = () => { if (busy) return; busy = true; fetchScreen(s, 'screen.png?s=' + scale(), () => { busy = false; }); };
 refresh(); setInterval(refresh, 200);
 const post = u => fetch(u, {method: 'POST'}).then(refresh);

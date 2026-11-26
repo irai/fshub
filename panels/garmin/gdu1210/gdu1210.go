@@ -209,7 +209,7 @@ const fullShift = (1027 - 514) / 2
 // In the full layout the PFD takes the PFD and MFD panes, centred, with
 // its attitude display across both (PG section 1: PFD/EIS).
 func render(c *gfx.Canvas, st state) {
-	c.Fill(c.Bounds(), bezelBg)
+	c.Fill(c.Bounds(), paneSep) // shows in the gaps between the panes
 	if st.full {
 		drawPFD(c.Sub(image.Rect(0, 0, mfdRect.Max.X, pfdRect.Max.Y)).Translate(image.Pt(fullShift, 0)), st)
 		drawKey(c, mfdKey, "MFD", white) // back to the split layout

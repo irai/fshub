@@ -56,16 +56,55 @@ var (
 )
 
 var (
-	tileTop = color.RGBA{0x30, 0x36, 0x3e, 0xff}
-	tileBot = color.RGBA{0x0c, 0x0e, 0x12, 0xff}
-	homeBg  = color.RGBA{0x2a, 0x2d, 0x32, 0xff}
+	tileTop = color.RGBA{0x16, 0x1c, 0x24, 0xff} // trainer: dark blue-grey to black
+	tileBot = color.RGBA{0x00, 0x00, 0x00, 0xff}
+	homeBg  = color.RGBA{0x38, 0x39, 0x3e, 0xff}
 )
 
-// drawKey draws an on-screen key with its label at the foot.
+// drawKey draws an on-screen key as on the trainer: dark blue shading to
+// black, a grey rim, a symbol of our own and the label at the foot. Keys
+// too short for a symbol (CDI) have the label in the middle.
 func drawKey(c *gfx.Canvas, r image.Rectangle, label string, col color.Color) {
-	c.FillRoundGrad(r, 5, color.RGBA{0x34, 0x38, 0x3e, 0xff}, color.RGBA{0x10, 0x12, 0x14, 0xff})
-	c.RoundRect(r, 5, 1, fieldRim)
+	c.FillRoundGrad(r, fieldRad, keyTop, keyBot)
+	c.RoundRect(r, fieldRad, 1, fieldRim)
+	if r.Dy() < 50 {
+		c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+(r.Dy()-gfx.LineH(body))/2, label, col, body)
+		return
+	}
+	keySymbol(c, label, float64(r.Min.X+r.Dx()/2), float64(r.Min.Y+22))
 	c.TextC(r.Min.X+r.Dx()/2, r.Max.Y-gfx.LineH(body)-4, label, col, body)
+}
+
+// keySymbol draws a key's symbol centred on (x, y).
+func keySymbol(c *gfx.Canvas, label string, x, y float64) {
+	sym := color.RGBA{0x9c, 0xd8, 0xf4, 0xff}
+	xi, yi := int(x), int(y)
+	switch label {
+	case "Menu":
+		for i := -1; i <= 1; i++ {
+			c.ThickLine(xi-13, yi+i*7, xi+13, yi+i*7, 3, sym)
+		}
+	case "Full", "MFD":
+		// a screen with arrows out (Full) or in (MFD)
+		c.RoundRect(image.Rect(xi-17, yi-11, xi+17, yi+11), 2, 2, sym)
+		d := 1.0
+		if label == "MFD" {
+			d = -1
+		}
+		for _, s := range []float64{-1, 1} {
+			tip := x + s*(9+3*d)
+			tri(c, tip, y, tip-s*7*d, y-5, tip-s*7*d, y+5, sym)
+		}
+		c.ThickLine(xi-8, yi, xi+8, yi, 2, sym)
+	case "Back":
+		c.ThickLine(xi-8, yi, xi+12, yi, 3, sym)
+		c.ThickLine(xi+12, yi, xi+12, yi+8, 3, sym)
+		tri(c, x-16, y, x-6, y-8, x-6, y+8, sym)
+	case "Home":
+		tri(c, x, y-13, x-15, y, x+15, y, sym)
+		c.Fill(image.Rect(xi-10, yi, xi+11, yi+11), sym)
+		c.Fill(image.Rect(xi-3, yi+3, xi+4, yi+11), keyTop)
+	}
 }
 
 // drawHomePage draws the Home page's keys, each with a simple symbol of our

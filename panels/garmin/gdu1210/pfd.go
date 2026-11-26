@@ -147,14 +147,18 @@ func drawAttitude(c *gfx.Canvas, st state) {
 		x2, y2 := scale(4.5, rollR+24)
 		tri(c, x0, y0, x1, y1, x2, y2, white)
 	}
-	// standard rate turn marks: the bank for a 3°/s turn at this TAS,
-	// shown from 60 kt, at most 30° (PG 3-17)
-	if st.tasKt >= 60 {
-		bank := math.Min(30, math.Atan(st.tasKt*0.514444*(3*math.Pi/180)/9.80665)*180/math.Pi)
+	// standard rate turn indicators: the bank for a 3°/s turn at this TAS,
+	// at most 30° (from 210 kt); removed below 60 kt TAS and on the ground
+	// (PG 3-17). They sit inside the roll scale's arc, as wedges pointing
+	// at it, so they stay distinct from the 10° and 20° ticks outside it,
+	// where a standard rate bank often falls.
+	if bank, ok := standardRateBank(st); ok {
 		for _, s := range []float64{-1, 1} {
-			x0, y0 := scale(s*bank, rollR+2)
-			x1, y1 := scale(s*bank, rollR+10)
-			c.ThickLine(int(x0), int(y0), int(x1), int(y1), 4, white)
+			tx, ty := scale(s*bank, rollR-1)
+			lx, ly := scale(s*bank-3, rollR-18)
+			rx, ry := scale(s*bank+3, rollR-18)
+			tri(c, tx, ty, lx, ly, rx, ry, white)
+			outline(c, [][2]float64{{tx, ty}, {lx, ly}, {rx, ry}}, 1, black)
 		}
 	}
 	// roll pointer, fixed, and the slip/skid bar under it (PG 3-18)
@@ -264,11 +268,7 @@ func drawSpeedTape(c *gfx.Canvas, st state) {
 		}
 	}
 	// selected airspeed box (PG 3-27)
-	c.Fill(selSpdBox, fieldBg)
-	c.Rect(selSpdBox, fieldRim)
-	if st.knob == "IAS" {
-		c.Rect(selSpdBox, cyan)
-	}
+	selField(c, selSpdBox, st.knob == "IAS")
 	txt := "- - -"
 	if st.selIAS > 0 {
 		txt = itoa(st.selIAS, 1) + "KT"
@@ -349,18 +349,14 @@ func drawAltTape(c *gfx.Canvas, st state) {
 	// selected altitude box above the tape (PG 3-36), with the alerting
 	// (PG 3-40): approaching, black on cyan; within 200 ft, flashing
 	// cyan; deviating after reaching it, flashing yellow
-	c.Fill(selAltBox, fieldBg)
-	c.Rect(selAltBox, fieldRim)
-	if st.knob == "ALT" {
-		c.Rect(selAltBox, cyan)
-	}
+	selField(c, selAltBox, st.knob == "ALT")
 	txt, fg := "- - - -", color.Color(cyan)
 	show := true
 	if haveSel {
 		txt = strconv.Itoa(int(sel))
 		switch st.altAlert {
 		case alert1000:
-			c.Fill(selAltBox.Inset(2), cyan)
+			c.FillRound(selAltBox.Inset(2), fieldRad-2, cyan)
 			fg = black
 		case alert200:
 			show = flashOn(st.now)
@@ -375,11 +371,7 @@ func drawAltTape(c *gfx.Canvas, st state) {
 
 	// barometric setting below the tape, in inches (PG 3-37); STD at
 	// 29.92
-	c.Fill(baroBox, fieldBg)
-	c.Rect(baroBox, fieldRim)
-	if st.knob == "BARO" {
-		c.Rect(baroBox, cyan)
-	}
+	selField(c, baroBox, st.knob == "BARO")
 	mb := st.baroMB
 	if mb <= 0 {
 		mb = float64(st.air.BaroMB)
@@ -550,7 +542,7 @@ func drawAFCS(c *gfx.Canvas, st state) {
 // temperature, the wind and the clock (PG 3-26, 3-77, 3-79).
 func drawAirFields(c *gfx.Canvas, st state) {
 	r := image.Rect(2, 352, 98, 396)
-	c.Shade(r, tapeBg)
+	field(c, r)
 	row := func(y int, label, v string) {
 		c.Text(r.Min.X+4, y, label, white, body)
 		c.TextR(r.Max.X-4, y, v, white, body)
@@ -632,14 +624,20 @@ func drawWind(c *gfx.Canvas, r image.Rectangle, st state) {
 // drawPFDKeys draws the on-screen keys at the bottom of the PFD (PG section 1):
 // Menu, CDI and Full.
 func drawPFDKeys(c *gfx.Canvas, st state) {
-	key := func(r image.Rectangle, s string) {
-		c.FillRoundGrad(r, 5, color.RGBA{0x34, 0x38, 0x3e, 0xff}, color.RGBA{0x10, 0x12, 0x14, 0xff})
-		c.RoundRect(r, 5, 1, fieldRim)
-		c.TextC(r.Min.X+r.Dx()/2, r.Max.Y-gfx.LineH(body)-4, s, white, body)
-	}
-	key(menuKey, "Menu")
-	key(cdiKey, "CDI")
+	drawKey(c, menuKey, "Menu", white)
+	drawKey(c, cdiKey, "CDI", white)
 	if !st.full { // the full layout has an MFD key at its right instead
-		key(fullKey, "Full")
+		drawKey(c, fullKey, "Full", white)
 	}
+}
+
+// standardRateBank is the bank angle of a standard rate (3°/s) turn at the
+// present TAS, at most 30°, and whether the indicators show: a valid TAS of
+// 60 kt or more and the aircraft airborne (PG 3-17).
+func standardRateBank(st state) (float64, bool) {
+	if !st.airOK || st.tasKt < 60 || st.air.IAS < 40 {
+		return 0, false
+	}
+	b := math.Atan(st.tasKt*0.514444*(3*math.Pi/180)/9.80665) * 180 / math.Pi
+	return math.Min(30, b), true
 }

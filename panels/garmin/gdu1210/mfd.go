@@ -413,7 +413,7 @@ func barLayout(full bool) (pfd, mfd []barKey) {
 // shows it.
 func drawBar(c *gfx.Canvas, st state) {
 	b := c.Bounds()
-	c.Fill(b, black)
+	c.Fill(b, barBg)
 	c.Text(b.Min.X+6, b.Min.Y+1, "Push Sync", white, small)
 	pfd, mfd := barLayout(st.full)
 	if st.full {

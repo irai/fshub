@@ -147,3 +147,27 @@ func (c *Canvas) Ring(cx, cy, r, w int, col color.Color) {
 		px, py = x, y
 	}
 }
+
+// ShadeRound blends col, with its alpha, over a rounded rectangle: a
+// translucent panel over a picture (FillRound writes col as it is).
+func (c *Canvas) ShadeRound(r image.Rectangle, rad int, col color.Color) {
+	pr := c.phys(r)
+	pc := pr.Intersect(c.pclip())
+	prad := rad * c.S
+	s := color.RGBAModel.Convert(col).(color.RGBA)
+	a := uint32(s.A)
+	if a == 0 {
+		return
+	}
+	for y := pc.Min.Y; y < pc.Max.Y; y++ {
+		for x := pc.Min.X; x < pc.Max.X; x++ {
+			if prad > 0 && !inRound(x, y, pr, prad) {
+				continue
+			}
+			d := c.Img.RGBAAt(x, y)
+			// s is premultiplied: out = s + d*(1-a)
+			m := func(sv, dv uint8) uint8 { return uint8(uint32(sv) + uint32(dv)*(255-a)/255) }
+			c.Img.SetRGBA(x, y, color.RGBA{m(s.R, d.R), m(s.G, d.G), m(s.B, d.B), m(s.A, d.A)})
+		}
+	}
+}
