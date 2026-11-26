@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/irai/fshub/fs"
-	"github.com/irai/fshub/msfs"
+	"github.com/irai/fshub/fs/facility"
 )
 
 // FakeSim is an fs.FlightSimulatorInterface with settable state and a
@@ -29,7 +29,7 @@ type FakeSim struct {
 	TrafficOK bool
 	// Airports answer AirportFacility (the simulator's navigation
 	// database); an ident not in the map is not found.
-	Airports map[string]*msfs.FacilityAirport
+	Airports map[string]*facility.Airport
 	// Stats is what LinkStats reports (fs.LinkStatsReporter).
 	Stats fs.LinkStats
 	// Demand is the last rate set for each data group (fs.DemandSetter).
@@ -106,12 +106,12 @@ func (f *FakeSim) Traffic() ([]fs.TrafficTarget, bool) {
 }
 
 // AirportFacility makes the fake a simnav.Source, as MSFS is.
-func (f *FakeSim) AirportFacility(ident string, _ time.Duration) (*msfs.FacilityAirport, error) {
+func (f *FakeSim) AirportFacility(ident string, _ time.Duration) (*facility.Airport, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	a := f.Airports[ident]
 	if a == nil {
-		return nil, fmt.Errorf("%w: %s", msfs.ErrFacilityNotFound, ident)
+		return nil, fmt.Errorf("%w: %s", facility.ErrNotFound, ident)
 	}
 	cp := *a
 	return &cp, nil
@@ -119,19 +119,19 @@ func (f *FakeSim) AirportFacility(ident string, _ time.Duration) (*msfs.Facility
 
 // AllAirports is the world airport list (MSFS 2024): the Airports idents,
 // in no particular order.
-func (f *FakeSim) AllAirports(time.Duration) ([]msfs.ListAirport, error) {
+func (f *FakeSim) AllAirports(time.Duration) ([]facility.ListAirport, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	var out []msfs.ListAirport
+	var out []facility.ListAirport
 	for id, a := range f.Airports {
-		out = append(out, msfs.ListAirport{Ident: id, Region: a.Region, Lat: a.Lat, Lon: a.Lon, ElevFt: a.ElevFt})
+		out = append(out, facility.ListAirport{Ident: id, Region: a.Region, Lat: a.Lat, Lon: a.Lon, ElevFt: a.ElevFt})
 	}
 	return out, nil
 }
 
 // NavaidFacility implements simnav.Source: the fake has no navaids.
-func (f *FakeSim) NavaidFacility(ident, _ string, _ time.Duration) (*msfs.FacilityNavaid, error) {
-	return nil, fmt.Errorf("%w: %s", msfs.ErrFacilityNotFound, ident)
+func (f *FakeSim) NavaidFacility(ident, _ string, _ time.Duration) (*facility.Navaid, error) {
+	return nil, fmt.Errorf("%w: %s", facility.ErrNotFound, ident)
 }
 
 func (f *FakeSim) GetNavigation() fs.Navigation {

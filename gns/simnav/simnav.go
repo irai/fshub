@@ -16,16 +16,13 @@ import (
 	"math"
 	"time"
 
+	"github.com/irai/fshub/fs/facility"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
-	"github.com/irai/fshub/msfs"
 )
 
-// Source is the simulator connection (msfs.FS2020).
-type Source interface {
-	AirportFacility(ident string, timeout time.Duration) (*msfs.FacilityAirport, error)
-	NavaidFacility(ident, region string, timeout time.Duration) (*msfs.FacilityNavaid, error)
-}
+// Source is the simulator connection: any facility.Source (MSFS today).
+type Source = facility.Source
 
 // Fetcher returns a navdb.ProcFetcher that requests each airport from the
 // simulator, and the frequency of each approach's localizer or VOR. Fixes
@@ -34,7 +31,7 @@ func Fetcher(src Source, db *navdb.DB, timeout time.Duration) navdb.ProcFetcher 
 	return func(ident string) (func() *navdb.AirportProcs, error) {
 		start := time.Now()
 		fa, err := src.AirportFacility(ident, timeout)
-		if errors.Is(err, msfs.ErrFacilityNotFound) {
+		if errors.Is(err, facility.ErrNotFound) {
 			return nil, nil
 		}
 		if err != nil {
@@ -64,7 +61,7 @@ func Fetcher(src Source, db *navdb.DB, timeout time.Duration) navdb.ProcFetcher 
 // approachNavaid is the localizer or VOR a non-GPS approach is flown on:
 // the recommended navaid of its FAF leg, else of the first final approach
 // leg that has one; "" for GPS/RNAV approaches.
-func approachNavaid(a *msfs.FacilityApproach) (ident, region string) {
+func approachNavaid(a *facility.Approach) (ident, region string) {
 	if t, ok := approachTypes[a.Type]; !ok || t.rt == 'R' || t.rt == 'P' {
 		return "", ""
 	}
@@ -91,7 +88,7 @@ func MagVarEast(v float64) float64 {
 // waypoint cache keeps it: ident, ICAO region, name, position, elevation,
 // magnetic variation, runways and frequencies. Runway width and surface are
 // not requested, so runways show as soft.
-func AirportWaypoint(fa *msfs.FacilityAirport) *navdb.Waypoint {
+func AirportWaypoint(fa *facility.Airport) *navdb.Waypoint {
 	w := &navdb.Waypoint{Ident: fa.Ident, Kind: navdb.Airport, Region: fa.Region, Name: fa.Name, FromSim: true,
 		Pos: geo.LatLon{Lat: fa.Lat, Lon: fa.Lon}, ElevFt: fa.ElevFt, MagVar: MagVarEast(fa.MagVar)}
 	for _, r := range fa.Runways {
@@ -122,13 +119,13 @@ func FreqType(t int) string {
 var freqTypes = [...]string{"", "ATIS", "MULTICOM", "UNIC", "CTAF", "GND", "TWR", "CLD", "APP", "DEP", "CTR", "FSS", "AWOS", "ASOS", "CPT", "GCO"}
 
 // Convert builds the airport's procedures. db may be nil.
-func Convert(fa *msfs.FacilityAirport, db *navdb.DB) *navdb.AirportProcs {
+func Convert(fa *facility.Airport, db *navdb.DB) *navdb.AirportProcs {
 	return ConvertWith(fa, db, nil)
 }
 
 // ConvertWith is Convert with the approach navaid frequencies (kHz by
 // ident) looked up from the simulator.
-func ConvertWith(fa *msfs.FacilityAirport, db *navdb.DB, freqs map[string]int) *navdb.AirportProcs {
+func ConvertWith(fa *facility.Airport, db *navdb.DB, freqs map[string]int) *navdb.AirportProcs {
 	magVar := MagVarEast(fa.MagVar)
 	pos := geo.LatLon{Lat: fa.Lat, Lon: fa.Lon}
 	apt := db.Match(fa.Ident, navdb.Airport, "", pos, magVar)
@@ -164,7 +161,7 @@ func ConvertWith(fa *msfs.FacilityAirport, db *navdb.DB, freqs map[string]int) *
 	}
 	for _, list := range []struct {
 		kind  navdb.ProcKind
-		procs []*msfs.FacilityProcedure
+		procs []*facility.Procedure
 	}{{navdb.Departure, fa.Departures}, {navdb.Arrival, fa.Arrivals}} {
 		for _, sp := range list.procs {
 			p := &navdb.Procedure{Kind: list.kind, Ident: sp.Name, Name: sp.Name}
@@ -188,7 +185,7 @@ const ftPerNM = 6076.12
 // fix in the airport's procedure legs (the published threshold, displaced
 // or not) where one exists, else the pavement end from the runway's centre,
 // heading and length (which includes displaced thresholds).
-func runwayThresholds(fa *msfs.FacilityAirport) map[string]geo.LatLon {
+func runwayThresholds(fa *facility.Airport) map[string]geo.LatLon {
 	out := map[string]geo.LatLon{}
 	for _, r := range fa.Runways {
 		c := geo.LatLon{Lat: r.Lat, Lon: r.Lon}
@@ -200,7 +197,7 @@ func runwayThresholds(fa *msfs.FacilityAirport) map[string]geo.LatLon {
 			out["RW"+r.Secondary] = geo.Destination(c, r.HeadingT, half)
 		}
 	}
-	runwayFix := func(legs []msfs.FacilityLeg) {
+	runwayFix := func(legs []facility.Leg) {
 		for _, l := range legs {
 			if l.FixType == 'R' && (l.FixLat != 0 || l.FixLon != 0) && len(l.FixIdent) > 2 {
 				out[l.FixIdent] = geo.LatLon{Lat: l.FixLat, Lon: l.FixLon}
@@ -213,9 +210,9 @@ func runwayThresholds(fa *msfs.FacilityAirport) map[string]geo.LatLon {
 			runwayFix(t.Legs)
 		}
 	}
-	for _, p := range append(append([]*msfs.FacilityProcedure(nil), fa.Departures...), fa.Arrivals...) {
+	for _, p := range append(append([]*facility.Procedure(nil), fa.Departures...), fa.Arrivals...) {
 		runwayFix(p.Common)
-		for _, t := range append(append([]*msfs.FacilityTransition(nil), p.Runways...), p.Enroute...) {
+		for _, t := range append(append([]*facility.Transition(nil), p.Runways...), p.Enroute...) {
 			runwayFix(t.Legs)
 		}
 	}
@@ -233,7 +230,7 @@ var approachTypes = map[int]struct {
 
 // approachNames returns the ARINC route type, the name listed on the unit
 // ("RNAV 16R Y", "ILS 22L", "VOR-A") and an ARINC-style ident ("R16RY").
-func approachNames(a *msfs.FacilityApproach) (rt byte, name, ident string) {
+func approachNames(a *facility.Approach) (rt byte, name, ident string) {
 	t, ok := approachTypes[a.Type]
 	if !ok {
 		t.rt, t.name = 'R', "APPR"
@@ -300,7 +297,7 @@ var fixlessLegs = map[string]bool{
 
 // legs converts a leg list; missed marks the first leg as the start of the
 // missed approach.
-func (c *conv) legs(in []msfs.FacilityLeg, missed bool) []navdb.Leg {
+func (c *conv) legs(in []facility.Leg, missed bool) []navdb.Leg {
 	var out []navdb.Leg
 	for i, sl := range in {
 		if sl.Type == "" {

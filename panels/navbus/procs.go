@@ -9,9 +9,9 @@ import (
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/fs/facility"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/simnav"
-	"github.com/irai/fshub/msfs"
 )
 
 // Facility objects served by the sim panel for PROC_FETCH.
@@ -19,7 +19,7 @@ const (
 	FacAirportPrefix = "fac/apt/"
 	FacNavaidPrefix  = "fac/nav/"
 	// FacAirportList is the simulator's world airport list (gzipped JSON
-	// of []msfs.ListAirport), for spelling idents.
+	// of []facility.ListAirport), for spelling idents.
 	FacAirportList = "fac/airports"
 	FacSchema      = 1 // JSON of the msfs facility structs
 	CapProcs       = "procs.sim"
@@ -49,7 +49,7 @@ func procsAddr(port bus.Port) bus.Addr {
 func AirportFetcher(port bus.Port, timeout time.Duration) navdb.WaypointFetcher {
 	return func(ident string) (*navdb.Waypoint, error) {
 		fa, err := ProcSource{port}.AirportFacility(ident, timeout)
-		if errors.Is(err, msfs.ErrFacilityNotFound) {
+		if errors.Is(err, facility.ErrNotFound) {
 			return nil, navdb.ErrNoWaypoint
 		}
 		if err != nil {
@@ -72,7 +72,7 @@ func (s ProcSource) fetch(query string, timeout time.Duration, v any) error {
 	}
 	if res.Status != labels.StatusOK {
 		if string(res.Rec) == NotFound {
-			return msfs.ErrFacilityNotFound
+			return facility.ErrNotFound
 		}
 		return errors.New("navbus: " + string(res.Rec))
 	}
@@ -84,8 +84,8 @@ func (s ProcSource) fetch(query string, timeout time.Duration, v any) error {
 }
 
 // AirportFacility implements simnav.Source.
-func (s ProcSource) AirportFacility(ident string, timeout time.Duration) (*msfs.FacilityAirport, error) {
-	var fa msfs.FacilityAirport
+func (s ProcSource) AirportFacility(ident string, timeout time.Duration) (*facility.Airport, error) {
+	var fa facility.Airport
 	if err := s.fetch(strings.ToUpper(ident), timeout, &fa); err != nil {
 		return nil, err
 	}
@@ -93,8 +93,8 @@ func (s ProcSource) AirportFacility(ident string, timeout time.Duration) (*msfs.
 }
 
 // NavaidFacility implements simnav.Source.
-func (s ProcSource) NavaidFacility(ident, region string, timeout time.Duration) (*msfs.FacilityNavaid, error) {
-	var fn msfs.FacilityNavaid
+func (s ProcSource) NavaidFacility(ident, region string, timeout time.Duration) (*facility.Navaid, error) {
+	var fn facility.Navaid
 	if err := s.fetch("NAV:"+ident+":"+region, timeout, &fn); err != nil {
 		return nil, err
 	}

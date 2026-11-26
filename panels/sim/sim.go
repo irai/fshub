@@ -255,10 +255,31 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	}
 	d.Accepts = []labels.Cmd{labels.CmdSimSet, labels.CmdSimInc, labels.CmdSimSetString}
 	d.Caps = []string{"sim." + p.Sim.Name()}
+	if _, ok := p.Sim.(fs.TrafficReporter); ok {
+		d.Caps = append(d.Caps, CapTraffic)
+	}
 	for _, e := range p.exts {
-		e.Describe(&d)
+		if sd, ok := e.(SimDescriber); ok {
+			sd.DescribeSim(p, &d)
+		} else {
+			e.Describe(&d)
+		}
 	}
 	return d
+}
+
+// Capabilities the sim panel advertises only when its simulator has the
+// service, so panels gate features on them, never on the simulator's name.
+const (
+	CapTraffic     = "sim.traffic"      // TRAFFIC from the simulator
+	CapCalc        = "sim.calc"         // SIM_CALC runs (MSFS with the bridge)
+	CapAirportList = "nav.airport_list" // the facility object with every airport
+)
+
+// SimDescriber is an Extension whose description depends on what the
+// simulator can do; the sim panel calls DescribeSim instead of Describe.
+type SimDescriber interface {
+	DescribeSim(p *Panel, d *bus.Descriptor)
 }
 
 // Connected implements bus.SimPanel.

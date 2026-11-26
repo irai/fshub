@@ -6,18 +6,13 @@ import (
 	"math"
 	"time"
 
+	"github.com/irai/fshub/fs/facility"
 	"github.com/irai/fshub/simconnect"
 )
 
 // ListAirport is one airport of the simulator's world list: ident, ICAO
 // region and position only (names and runways come from AirportFacility).
-type ListAirport struct {
-	Ident  string  `json:"i"`
-	Region string  `json:"r,omitempty"`
-	Lat    float64 `json:"a"`
-	Lon    float64 `json:"o"`
-	ElevFt float64 `json:"e"`
-}
+type ListAirport = facility.ListAirport
 
 // AllAirports returns every airport in the simulator's navigation database
 // (SimConnect_RequestAllFacilities), for spelling idents. That call needs

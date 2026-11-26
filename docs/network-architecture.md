@@ -1256,6 +1256,28 @@ start it again: the profile is still there.
    into memory and serve the same records. This step is tested with
    X-Plane, not MSFS, and can follow later.
 
+**Built (2026-11-26), except step 6.** Where it differs from the steps
+above:
+
+- Steps 1 and 2: the facility structs were already fshub's own (ARINC 424
+  legs in aviation units, filled by `msfs/facilities.go`), so they moved
+  as they are to `fs/facility` and became the neutral schema. The JSON on
+  the bus is unchanged, so `fac` stays at schema 1 and no downgrade is
+  needed. `msfs` keeps type aliases. The approach and frequency type
+  numbers are MSFS's; other connectors map theirs to them.
+- Step 3: the rule covers `msfs`, `xplane` and `simconnect`
+  (`fs/facility/imports_test.go`). `msfs/bridge` stays where it is: it is
+  the EFB bridge's protocol, and the EFB route types it holds belong to
+  MSFS's EFB.
+- Step 5: the sim panel advertises `procs.sim` only with a
+  `facility.Source`, `nav.airport_list` only with a `facility.Lister`,
+  `sim.calc` only when the simulator runs calculator code, and
+  `sim.traffic` only with a traffic source.
+- **Step 6 not done.** An X-Plane facility provider needs parsers for
+  X-Plane's CIFP and navigation data formats. With no X-Plane data on the
+  development machine, its approach legs could not be checked, so it waits
+  for a session with X-Plane and its data.
+
 MSFS check: load an approach at an airport the open data lacks, on a
 navigator that is not on the gateway. Fly it. The procedure matches what
 the as-built code showed in R0 (same legs, same altitudes).

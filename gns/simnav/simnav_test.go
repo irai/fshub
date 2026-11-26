@@ -4,31 +4,31 @@ import (
 	"math"
 	"testing"
 
+	"github.com/irai/fshub/fs/facility"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
-	"github.com/irai/fshub/msfs"
 )
 
 // a fictional airport, as msfs.AirportFacility would return it
-func testAirport() *msfs.FacilityAirport {
-	wp := func(typ, fix string, lat, lon float64) msfs.FacilityLeg {
-		return msfs.FacilityLeg{Type: typ, FixIdent: fix, FixType: 'W', FixLat: lat, FixLon: lon}
+func testAirport() *facility.Airport {
+	wp := func(typ, fix string, lat, lon float64) facility.Leg {
+		return facility.Leg{Type: typ, FixIdent: fix, FixType: 'W', FixLat: lat, FixLon: lon}
 	}
 	iaf := wp("IF", "ALPHA", -32.8, 151.1)
 	iaf.IAF = true
 	ifx := wp("IF", "BRAVO", -32.9, 151.05)
 	faf := wp("TF", "CHAR", -32.95, 151.02)
 	faf.FAF, faf.AltDesc, faf.Alt1Ft = true, '+', 2000
-	mapt := msfs.FacilityLeg{Type: "TF", FixIdent: "RW16R", FixType: 'R', FixLat: -32.99, FixLon: 151.0, MAP: true, FlyOver: true, VertAngle: 357}
-	return &msfs.FacilityAirport{
+	mapt := facility.Leg{Type: "TF", FixIdent: "RW16R", FixType: 'R', FixLat: -32.99, FixLon: 151.0, MAP: true, FlyOver: true, VertAngle: 357}
+	return &facility.Airport{
 		Ident: "YXMP", Name: "TEST FIELD", Lat: -33.0, Lon: 151.0, MagVar: 347,
-		Runways: []msfs.FacilityRunway{{Lat: -33.0, Lon: 151.0, HeadingT: 160, LengthFt: 6076.12, Primary: "16R", Secondary: "34L"}},
-		Approaches: []*msfs.FacilityApproach{
+		Runways: []facility.Runway{{Lat: -33.0, Lon: 151.0, HeadingT: 160, LengthFt: 6076.12, Primary: "16R", Secondary: "34L"}},
+		Approaches: []*facility.Approach{
 			{
 				Type: 10, Suffix: 'Y', Runway: "16R", HasLPV: true,
-				Transitions: []*msfs.FacilityTransition{{Name: "ALPHA", Legs: []msfs.FacilityLeg{iaf, wp("TF", "BRAVO", -32.9, 151.05)}}},
-				Final:       []msfs.FacilityLeg{ifx, faf, mapt},
-				Missed: []msfs.FacilityLeg{
+				Transitions: []*facility.Transition{{Name: "ALPHA", Legs: []facility.Leg{iaf, wp("TF", "BRAVO", -32.9, 151.05)}}},
+				Final:       []facility.Leg{ifx, faf, mapt},
+				Missed: []facility.Leg{
 					{Type: "CA", Course: 160, AltDesc: '+', Alt1Ft: 1000},
 					{Type: "TF", FixIdent: "GHOST"}, // no position: dropped
 					wp("DF", "ECHO", -32.7, 151.0),
@@ -36,11 +36,11 @@ func testAirport() *msfs.FacilityAirport {
 			},
 			{Type: 2, Suffix: 'A'}, // VOR-A circling
 		},
-		Departures: []*msfs.FacilityProcedure{{
+		Departures: []*facility.Procedure{{
 			Name:    "XMP1",
-			Runways: []*msfs.FacilityTransition{{Name: "RW34L", Runway: "34L", Legs: []msfs.FacilityLeg{{Type: "VA", Course: 340, AltDesc: '+', Alt1Ft: 500}}}},
-			Common:  []msfs.FacilityLeg{wp("DF", "ECHO", -32.7, 151.0)},
-			Enroute: []*msfs.FacilityTransition{{Name: "DELTA", Legs: []msfs.FacilityLeg{wp("TF", "DELTA", -32.5, 151.0)}}},
+			Runways: []*facility.Transition{{Name: "RW34L", Runway: "34L", Legs: []facility.Leg{{Type: "VA", Course: 340, AltDesc: '+', Alt1Ft: 500}}}},
+			Common:  []facility.Leg{wp("DF", "ECHO", -32.7, 151.0)},
+			Enroute: []*facility.Transition{{Name: "DELTA", Legs: []facility.Leg{wp("TF", "DELTA", -32.5, 151.0)}}},
 		}},
 	}
 }
@@ -116,9 +116,9 @@ func TestConvert(t *testing.T) {
 func TestConvertApproachData(t *testing.T) {
 	fa := testAirport()
 	// an ILS whose FAF leg names the localizer ISXM; LNAV/VNAV on the RNAV
-	faf := msfs.FacilityLeg{Type: "CF", FixIdent: "CHAR", FixType: 'W', FixLat: -32.95, FixLon: 151.02, FAF: true,
+	faf := facility.Leg{Type: "CF", FixIdent: "CHAR", FixType: 'W', FixLat: -32.95, FixLon: 151.02, FAF: true,
 		Origin: "ISXM", OriginType: 'V', OriginLat: -33.0, OriginLon: 151.0}
-	fa.Approaches = append(fa.Approaches, &msfs.FacilityApproach{Type: 4, Runway: "16R", Final: []msfs.FacilityLeg{faf}})
+	fa.Approaches = append(fa.Approaches, &facility.Approach{Type: 4, Runway: "16R", Final: []facility.Leg{faf}})
 	fa.Approaches[0].HasLNAVVNAV = true
 	ap := ConvertWith(fa, nil, map[string]int{"ISXM": 109900})
 	var ils, rnav *navdb.Procedure
@@ -146,8 +146,8 @@ func TestConvertApproachData(t *testing.T) {
 // frequencies, typed with the open data's codes the pages label (YSRI as
 // MSFS 2024 gives it).
 func TestAirportWaypointFreqs(t *testing.T) {
-	fa := &msfs.FacilityAirport{Ident: "YSRI", Name: "Richmond (Military)", Lat: -33.6006, Lon: 150.7808,
-		Freqs: []msfs.FacilityFrequency{
+	fa := &facility.Airport{Ident: "YSRI", Name: "Richmond (Military)", Lat: -33.6006, Lon: 150.7808,
+		Freqs: []facility.Frequency{
 			{Type: 8, MHz: 135.9, Name: "RICHMOND"}, {Type: 10, MHz: 124.55, Name: "SYDNEY"},
 			{Type: 6, MHz: 135.5, Name: "RICHMOND"}, {Type: 5, MHz: 121.65, Name: "RICHMOND"},
 			{Type: 1, MHz: 126.3, Name: "YSRI"}, {Type: 99, MHz: 130.0, Name: "NEW TYPE"},
