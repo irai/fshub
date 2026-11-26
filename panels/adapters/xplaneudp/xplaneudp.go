@@ -143,9 +143,9 @@ var Commands = map[string]SimAction{
 	"sim/autopilot/altitude_up":             {Inc: true, Var: "AP_ALTITUDE", Value: 1},
 	"sim/autopilot/altitude_down":           {Inc: true, Var: "AP_ALTITUDE", Value: -1},
 	"sim/autopilot/servos_on":               {Var: "AP_MASTER", Value: 1},
-	"sim/autopilot/servos_off":              {Var: "AP_MASTER", Value: 0},
+	"sim/autopilot/servos_toggle":           {Var: "AP_MASTER", Value: 1}, // X-Plane has no servos_off
 	"sim/autopilot/heading":                 {Var: "AP_HEADING_HOLD", Value: 1},
-	"sim/autopilot/nav":                     {Var: "AP_NAV_HOLD", Value: 1},
+	"sim/autopilot/NAV":                     {Var: "AP_NAV_HOLD", Value: 1},
 	"sim/autopilot/approach":                {Var: "AP_APPROACH_HOLD", Value: 1},
 	"sim/autopilot/altitude_hold":           {Var: "AP_ALTITUDE_HOLD", Value: 1},
 	"sim/lights/landing_lights_on":          {Var: "LANDING_LIGHTS", Value: 1},

@@ -19,7 +19,6 @@ type dataRef struct {
 
 var (
 	varNumEngines       = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/engine/acf_num_engines"}
-	varAircraftTitle    = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/view/acf_ui_name"}
 	varAircraftFlapsPos = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/controls/acf_flap_detents"}
 	// COM frequencies in kHz (the _833 datarefs keep 8.33 kHz channels)
 	varAircraftRadioCom1        = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/actuators/com1_frequency_hz_833"}
@@ -74,9 +73,8 @@ var (
 	varDestinationIndex         = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit/gps/destination_index"}
 	varTransponderCode          = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/radios/actuators/transponder_code"}
 	varTransponderMode          = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/radios/actuators/transponder_mode"}
-	varGPSVdefDots              = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/gps_vdef_dots_pilot"}
+	varGPSVdefDots              = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit/radios/gps_vdef_dot"} // gps_vdef_dots_pilot is not an X-Plane dataref
 	varNav1VdefDots             = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/nav1_vdef_dots_pilot"}
-	varGPSApproachPhase         = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/radios/indicators/gps_approach_phase_pilot"}
 	varNav1ToFrom               = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/nav1_flag_from_to_pilot"}
 	varNav2ToFrom               = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/nav2_flag_from_to_pilot"}
 	varNav2VdefDots             = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/indicators/nav2_vdef_dots_pilot"}
@@ -107,6 +105,27 @@ var varNavID = func() (v [2][navIDLen]dataRef) {
 	return v
 }()
 
+// titleLen is how many characters of the aircraft's UI name are read.
+const titleLen = 40
+
+// varTitle are the characters of sim/aircraft/view/acf_ui_name. RREF
+// returns one float per request, so a byte-array dataref is read one
+// element at a time; requested whole it gives only the first byte.
+var varTitle = func() (v [titleLen]dataRef) {
+	for i := range v {
+		v[i] = dataRef{id: newDataRefID(), freq: 1, name: fmt.Sprintf("sim/aircraft/view/acf_ui_name[%d]", i)}
+	}
+	return v
+}()
+
+// titleChar returns the character index of an aircraft title dataref id.
+func titleChar(id int32) (int, bool) {
+	if id < varTitle[0].id || id > varTitle[titleLen-1].id {
+		return 0, false
+	}
+	return int(id - varTitle[0].id), true
+}
+
 // navIDChar returns the radio (0/1) and character index of a nav ident
 // dataref id.
 func navIDChar(id int32) (radio, char int, ok bool) {
@@ -122,7 +141,6 @@ func navIDChar(id int32) (radio, char int, ok bool) {
 
 var aircraftDataRefs = []dataRef{
 	varNumEngines,
-	varAircraftTitle,
 	varAircraftFlapsPos,
 	varAircraftRadioCom1,
 	varAircraftRadioCom2,
@@ -178,7 +196,6 @@ var aircraftDataRefs = []dataRef{
 	varTransponderMode,
 	varGPSVdefDots,
 	varNav1VdefDots,
-	varGPSApproachPhase,
 	varNav1ToFrom,
 	varNav2ToFrom,
 	varNav2VdefDots,
@@ -198,4 +215,5 @@ func init() {
 	for r := range varNavID {
 		aircraftDataRefs = append(aircraftDataRefs, varNavID[r][:]...)
 	}
+	aircraftDataRefs = append(aircraftDataRefs, varTitle[:]...)
 }
