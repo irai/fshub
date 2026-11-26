@@ -87,6 +87,7 @@ func drawAttitude(c *gfx.Canvas, st state) {
 	bx, by := pt(far, 0)
 	c.FillPoly([][2]float64{{ax, ay}, {bx, by}, {bx + far*sin, by + far*cos}, {ax + far*sin, ay + far*cos}}, ground)
 	drawSVT(c, st, pitch, roll)
+	drawSVTRunways(c, st, pitch, roll)
 	c.ThickLine(int(ax), int(ay), int(bx), int(by), 2, white)
 
 	// pitch scale: a line every 2.5°, 5° lines labelled (PG 3-18)
@@ -162,6 +163,7 @@ func drawAttitude(c *gfx.Canvas, st state) {
 	c.FillPoly([][2]float64{{sx - 12, attCY - rollR + 23}, {sx + 12, attCY - rollR + 23}, {sx + 14, attCY - rollR + 29}, {sx - 14, attCY - rollR + 29}}, white)
 
 	drawFD(c, st)
+	drawFPM(c, st)
 	drawAircraftSymbol(c)
 }
 

@@ -98,6 +98,9 @@ var coreInstrumentsVars = []*simVar{
 	{Name: "GROUND VELOCITY", Unit: "knots", DataType: simconnect.FLOAT64, epsilon: 0.5},
 	{Name: "VELOCITY WORLD X", Unit: "feet per second", DataType: simconnect.FLOAT64, epsilon: 0.5}, // east
 	{Name: "VELOCITY WORLD Z", Unit: "feet per second", DataType: simconnect.FLOAT64, epsilon: 0.5}, // north
+	// true heading (offset 108) for ATTITUDE: synthetic vision and the flight
+	// path marker work in true bearings
+	{Name: "PLANE HEADING DEGREES TRUE", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.5},
 }
 
 // groundVelocity is ground speed and true track from the core instruments
@@ -121,7 +124,7 @@ func varsToGroundVelocity(b []byte, prev groundVelocity) (groundVelocity, bool) 
 }
 
 func (s *FS2020) varsToCoreInstruments(b []byte) fs.CoreInstruments {
-	return fs.CoreInstruments{
+	ci := fs.CoreInstruments{
 		IAS:               simconnect.ToFloat64(b[0 : 0+8]),
 		IndicatedAltitute: simconnect.ToFloat64(b[8 : 8+8]),
 		PitchDegrees:      simconnect.ToFloat64(b[16 : 16+8]),
@@ -134,6 +137,10 @@ func (s *FS2020) varsToCoreInstruments(b []byte) fs.CoreInstruments {
 		TurnRate:          simconnect.ToFloat64(b[72 : 72+8]),
 		BaroSettingMB:     simconnect.ToUint32(b[80 : 80+8]),
 	}
+	if len(b) >= 116 {
+		ci.HeadingIndicatorTrue = simconnect.ToFloat64(b[108:116])
+	}
+	return ci
 }
 
 var autopilotVars = []*simVar{

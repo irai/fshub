@@ -6,6 +6,7 @@ import (
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
@@ -56,11 +57,12 @@ type state struct {
 	traffic   []labels.TrafficRec
 	trafficOK bool
 	db        *navdb.DB                              // airports and navaids, or nil
+	airspace  *airspace.Set                          // the user's OpenAir airspace, or nil
 	terrain   func(geo.LatLon) (ft float64, ok bool) // terrain height, or nil
 
 	stallKt      float64 // stall speed now, from the angle of attack; 0 when unknown
 	tas          int     // traffic advisories (alerts.go)
-	terrainLevel int // terrainNone, terrainCaution, terrainWarning
+	terrainLevel int     // terrainNone, terrainCaution, terrainWarning
 }
 
 // navView is what the HSI shows for the selected CDI source.
@@ -210,6 +212,12 @@ func (p *Panel) snapshot() state {
 	if st.simOK {
 		st.profile = profileFor(st.sim.Aircraft)
 	}
+	// gateways before the MSFS true heading fix send 0: rebuild it from
+	// the magnetic heading and the variation (SVT and the flight path
+	// marker work in true bearings)
+	if st.attOK && st.simOK && st.att.HeadingTrue == 0 && st.att.HeadingMag != 0 {
+		st.att.HeadingTrue = float32(normDeg(float64(st.att.HeadingMag) + float64(st.sim.MagVar)))
+	}
 	if st.afrOK && st.airOK {
 		st.stallKt = stallSpeed(float64(st.air.IAS), st.afr)
 	}
@@ -236,7 +244,7 @@ func (p *Panel) snapshot() state {
 		st.traffic, st.trafficOK = trafficItems(s.Items()), true
 	}
 	if env != nil {
-		st.db = env.DB
+		st.db, st.airspace = env.DB, env.Airspace
 		if env.Terrain != nil {
 			st.terrain = env.Terrain.Elevation
 		}

@@ -76,6 +76,8 @@ func drawMapPage(c *gfx.Canvas, st state) {
 		m.TextOn(mb.Min.X+mb.Dx()/2-gfx.TextW(s, body)/2, mb.Min.Y+8, s, yellow, mapBg, body)
 	}
 	rangeRing(m, ac, v.pxPerNM*st.rangeNM/2, st.rangeNM/2)
+	v.airspace(st.airspace, st.rangeNM)
+	v.runways(st.db, st.rangeNM)
 	v.navaids(st.db, st.rangeNM)
 	v.plan(st)
 	v.altitudeArc(st)

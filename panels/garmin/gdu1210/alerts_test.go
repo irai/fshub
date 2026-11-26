@@ -81,6 +81,29 @@ func TestTerrainAlert(t *testing.T) {
 	}
 }
 
+// TestFPM: in a level turn-free cruise with no wind the flight path
+// marker sits on the horizon, straight ahead.
+func TestFPM(t *testing.T) {
+	st := cruise()
+	st.svt, st.terrain = true, nil
+	st.att.Pitch, st.att.Roll, st.air.VSFPM = 3, 0, 0
+	st.att.HeadingTrue, st.gps.TrackTrue = 100, 100
+	img := draw(st)
+	x, y := svtPoint(3, 0, 0, 0)
+	g := false
+	for dy := -10; dy <= 10; dy++ {
+		for dx := -10; dx <= 10; dx++ {
+			r, gg, b, _ := img.At(int(x)+dx, int(y)+dy).RGBA()
+			if gg>>8 > 0xc0 && r>>8 < 0x60 && b>>8 < 0x60 {
+				g = true
+			}
+		}
+	}
+	if !g {
+		t.Errorf("no green flight path marker near (%.0f, %.0f)", x, y)
+	}
+}
+
 func TestStallSpeed(t *testing.T) {
 	afr := labels.AirframeRec{StallAOADeg: 15, ZeroLiftAOADeg: -2}
 	for _, tc := range []struct {

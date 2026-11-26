@@ -7,6 +7,7 @@ import (
 
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/gns/navdb"
 )
 
 // Synthetic vision (PG 4-13): the ground on the attitude display is drawn
@@ -98,4 +99,82 @@ func svtRay(elev func(geo.LatLon) (float64, bool), here geo.LatLon, altFt, brg, 
 func lerpRGBA(a, b color.RGBA, f float64) color.RGBA {
 	l := func(x, y uint8) uint8 { return uint8(float64(x) + (float64(y)-float64(x))*f) }
 	return color.RGBA{l(a.R, b.R), l(a.G, b.G), l(a.B, b.B), 0xff}
+}
+
+// svtPoint is the screen point of a direction az degrees right of the
+// heading and el degrees above the horizon, with the attitude display's
+// pitch and roll (as drawAttitude's pitch scale).
+func svtPoint(pitch, roll, az, el float64) (float64, float64) {
+	sin, cos := math.Sincos(roll * math.Pi / 180)
+	u, o := az*pxPerDeg, (pitch-el)*pxPerDeg
+	return attCX + o*sin + u*cos, attCY + o*cos - u*sin
+}
+
+// svtRunwayNM is how far away SVT draws runways.
+const svtRunwayNM = 10.0
+
+var svtRunwayCol = color.RGBA{0xb4, 0xb4, 0xb8, 0xff}
+
+// drawSVTRunways draws nearby runways on the synthetic terrain (PG 4-13).
+// Like the map, a runway is drawn through the airport's reference point
+// along the heading its name gives (the database has no runway ends).
+func drawSVTRunways(c *gfx.Canvas, st state, pitch, roll float64) {
+	if !st.svt || st.terrain == nil || st.db == nil || !st.gpsOK || !st.airOK || !st.attOK {
+		return
+	}
+	here := geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}
+	alt, hdg := float64(st.air.AltIndFt), float64(st.att.HeadingTrue)
+	for _, w := range st.db.InBox(here, svtRunwayNM) {
+		if w.Kind != navdb.Airport || geo.Distance(here, w.Pos) > svtRunwayNM {
+			continue
+		}
+		mv := w.MagVar
+		if math.IsNaN(mv) {
+			mv = 0
+		}
+		for _, r := range w.Runways {
+			rh, ok := runwayHeading(r.Name)
+			if !ok || r.LengthFt <= 0 {
+				continue
+			}
+			rh += mv
+			half := float64(r.LengthFt) / 2 / 6076.12
+			wid := float64(max(r.WidthFt, 75)) / 2 / 6076.12
+			var poly [][2]float64
+			visible := true
+			for _, k := range [][2]float64{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}} {
+				p := geo.Destination(geo.Destination(w.Pos, rh, k[0]*half), rh+90, k[1]*wid)
+				d := geo.Distance(here, p)
+				az := normSigned(geo.Bearing(here, p) - hdg)
+				if d < 0.02 || math.Abs(az) > 80 {
+					visible = false
+					break
+				}
+				el := math.Atan((w.ElevFt-alt)/(d*6076.12)) * 180 / math.Pi
+				x, y := svtPoint(pitch, roll, az, el)
+				poly = append(poly, [2]float64{x, y})
+			}
+			if visible {
+				c.FillPoly(poly, svtRunwayCol)
+			}
+		}
+	}
+}
+
+// drawFPM draws the flight path marker with SVT (PG 4-13): a green circle
+// with wings where the aircraft is going, offset from the aircraft symbol
+// by the drift (track against heading) and by the flight path angle
+// against the pitch. It needs a ground speed to have a path.
+func drawFPM(c *gfx.Canvas, st state) {
+	if !st.svt || !st.gpsOK || !st.airOK || !st.attOK || st.gps.GSKt < 30 {
+		return
+	}
+	az := normSigned(float64(st.gps.TrackTrue) - float64(st.att.HeadingTrue))
+	el := math.Atan(float64(st.air.VSFPM)/(float64(st.gps.GSKt)*101.27)) * 180 / math.Pi
+	x, y := svtPoint(float64(st.att.Pitch), float64(st.att.Roll), az, el)
+	xi, yi := int(math.Round(x)), int(math.Round(y))
+	c.Ring(xi, yi, 9, 3, green)
+	c.ThickLine(xi-22, yi, xi-9, yi, 3, green)
+	c.ThickLine(xi+9, yi, xi+22, yi, 3, green)
+	c.ThickLine(xi, yi-9, xi, yi-17, 3, green)
 }
