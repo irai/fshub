@@ -1439,6 +1439,14 @@ Added for the GDU 1210 display (`panels/garmin/gdu1210`); corpus
   values (`fs.AirframeReporter`).
 - `AP_STATE` grows the selected airspeed and the flight director state
   and bars.
+- `AIRFRAME` also carries the angle of attack with the wing's stall and
+  zero-lift angles, for the low-speed awareness band.
+
+Also added, needing no version change: the GTN-family navigators publish
+`VERT_SOLUTION` (their VNAV profile), and every navigator owns a second
+object, `fpl.view`: the plan it shows, put from start-up. Displays read
+it (`navbus.WatchPlans`); partners never load it, so the start-up `fpl`
+stays a baseline that a joining navigator does not push onto the others.
 
 ### Testing with MSFS
 

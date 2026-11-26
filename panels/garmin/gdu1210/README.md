@@ -29,8 +29,9 @@ the display and drive it.
 |---|---|
 | `gdu1210.go` | Registration, bus plumbing, settings, layout. |
 | `state.go` | One snapshot of the bus per frame; TAS, trends, engine units, bearing pointers. |
-| `pfd.go`, `hsi.go`, `phase5.go`, `svt.go` | The PFD: attitude and SVT, tapes, VSI, HSI and HSI map, FD, bearing pointers, minimums, alerting. |
-| `mfd.go`, `mapview.go` | MFD pages and the map renderer shared with the HSI map. |
+| `pfd.go`, `hsi.go`, `phase5.go`, `svt.go` | The PFD: attitude, SVT with runways and the flight path marker, tapes, VSI, HSI and HSI map, FD, bearing pointers, minimums, alerting, VNAV. |
+| `alerts.go`, `annunc.go` | Traffic advisories, terrain alerting (FLTA), the TRAFFIC and TERRAIN annunciations and the aural alerts. |
+| `mfd.go`, `mapview.go`, `overlays.go`, `pages.go` | MFD pages, the map renderer shared with the HSI map, airspace and runway overlays, CHRT, SXM and lean assist. |
 | `eis.go`, `profiles.go` | The engine strip and the aircraft profiles. |
 | `input.go`, `menu.go` | Knobs, keys, touches and the PFD menu. |
 | `web.go`, `index.html` | The browser page with the bezel and knobs. |
@@ -46,12 +47,13 @@ names as bus KEY and KNOB commands.
 | Knob `PFD_OUTER` | Picks the PFD knob function: HDG, ALT, VS, IAS, CRS, BARO. |
 | Knob `PFD` | Turns the selected function. |
 | Key `PFD_PUSH` | Syncs it: heading, altitude, VS and airspeed to the present value, course to the VOR, STD BARO on and off (PG 3-39, 3-40, 3-49, 3-52). |
-| Knob `MFD_OUTER` | MFD page: MAP, TRFC, TERR, FPL, ENG. |
+| Knob `MFD_OUTER` | MFD page: MAP, TRFC, TERR, FPL, CHRT, SXM, ENG. |
 | Knob `RANGE` | Map or traffic range. |
 | Key `MFD_PUSH` | Heading up / north up. |
 | Knobs `HDG` `ALT` `VS` `IAS` `CRS` `BARO` `MINS`, `HSI_RANGE` | Select and turn one function (one knob per function on hardware). |
 | Keys `CDI`, `MENU`, `FULL`, `HSI_MAP`, `MAP_ORIENT`, `BARO_STD`, `MFD` | As their names say. |
-| Touch | The CDI, Menu and Full keys; the HDG, CRS and VS controls, selected airspeed and altitude boxes and baro box pick the knob function; the lower half of the altitude tape sets minimums (PG 3-41); the bottom bar picks the knob function and the MFD page; the PFD menu's keys. |
+| Touch | The CDI, Menu and Full keys; the HDG, CRS and VS controls, selected airspeed and altitude boxes and baro box pick the knob function; the lower half of the altitude tape sets minimums (PG 3-41); the bottom bar picks the knob function and the MFD page; the PFD menu's keys; Lean Assist on the ENG page. |
+| Sound | The page starts silent (browsers only play sound after a tap). Tap "Sound off" under the bezel to hear the aural alerts. |
 
 ## Build phases
 
@@ -91,21 +93,57 @@ demo aircraft, and recorded in `checks/`.
    instructor station, two GDUs on different hosts staying in step, and a
    basic synthetic vision terrain on the attitude display.
 
+### After the six phases
+
+7. **Alerts.** Traffic advisories by time to closest approach, a
+   TRAFFIC annunciation; forward-looking terrain alerting with TERRAIN
+   caution and warning; aural alerts on the browser page (altitude alert
+   tone, "Minimums, minimums", "Traffic", "Caution/Warning, Terrain,
+   Terrain").
+8. **Angle of attack.** AIRFRAME grew the angle of attack and the wing's
+   stall and zero-lift angles. The low-speed band follows the stall speed
+   at the present load factor, the readout turns red inside it, and a
+   green approach speed cue marks 1.3 times the stall speed.
+9. **Map and SVT detail.** Airspace from the user's OpenAir file and
+   runways on the map; runways and a flight path marker on SVT.
+10. **VNAV.** GTN-family navigators publish VERT_SOLUTION; the PFD shows
+    the deviation, the required vertical speed and the target altitude.
+11. **More pages.** CHRT (an airport page), SXM (no receiver), lean
+    assist on ENG, flashing exceedances.
+
 ## What differs from the real unit
 
 - **Fonts and artwork** are our own (Go fonts, simple shapes), as the
   clean-room rules require.
-- **SVT** is basic: shaded terrain from the terrain tiles, no obstacles,
-  runways, flight path marker or pathway boxes. It needs terrain tiles
-  (the app downloads them around the aircraft); without them the ground
-  is the plain brown of a non-SVT unit.
+- **SVT** is basic: shaded terrain from the terrain tiles, runways and the
+  flight path marker; no obstacles or pathway boxes. It needs terrain
+  tiles (the app downloads them around the aircraft); without them the
+  ground is the plain brown of a non-SVT unit.
+- **Runways** are drawn through the airport's reference point along the
+  heading their name gives: the database has no runway ends. Close for a
+  single runway, approximate for parallel and crossing ones.
 - **The full PFD** is the split PFD centred with a wider attitude display;
   the real unit lays its full-screen PFD out again with larger tapes.
-- **Traffic alerting** is a simple distance and height rule; the real
-  unit takes advisories from its traffic system.
-- **Not built:** CHRT and SXM pages, charts, weather, aural alerts, the Fast/Slow and AOA indications,
-  TCAS II RAs, VNAV target fields (no navigator publishes VERT_SOLUTION
-  yet), the BARO preset and metric units, and the HPM/DG heading modes.
+- **Traffic advisories** are worked out by the display (a TCAS I-style
+  rule: inside 0.55 NM and 800 ft, or about 30 s to closest approach); the
+  real unit takes them from its traffic system. No TCAS II resolution
+  advisories: the simulators have no TCAS II and a made-up RA could
+  mislead.
+- **Terrain alerting** projects the path for 60 s against the terrain
+  tiles. It is inhibited within 3 NM of an airport, where the real unit
+  reduces its clearances by flight phase instead, and has no excessive
+  descent rate or premature descent modes (TAWS-B).
+- **Aural alerts** use the browser's speech, not the unit's voice.
+- **CHRT** shows an airport page (a runway sketch, lengths and
+  frequencies), not charts: the chart databases may not be used.
+- **SXM** has no receiver: no datalink weather or audio.
+- **AOA in X-Plane** uses the stall warning angle as the stall angle and
+  assumes -2° zero lift: not checked against X-Plane.
+- **VNAV** comes from the GTN-family navigators; the GNS 530's VNAV has
+  no path to deviate from, so it publishes none. The VDI full scale is
+  ±500 ft.
+- **Not built:** weather, the Fast/Slow indicator (PC-12 only, PG 3-34),
+  the BARO preset, metric units, and the HPM/DG heading modes.
 - **Baro** steps 1 hPa per detent: the simulators report the setting in
   whole hectopascals.
 - **Altitude and VS sync** set the selection directly
