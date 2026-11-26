@@ -92,7 +92,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	d.Impl = "fshub gtn625"
 	d.Roles = []string{navbus.RoleNavigator, navbus.RoleNavSource, navbus.RoleCrossfill}
 	d.Subscribes = []labels.Label{labels.GPSPosition, labels.AirData, labels.Attitude, labels.SimInfo, labels.Xpdr, labels.CDISource, labels.SimGPSLeg}
-	d.Publishes = []bus.LabelRate{{Label: labels.NavSolution, MaxHz: 5}, {Label: labels.GPSSteering, MaxHz: 10}}
+	d.Publishes = []bus.LabelRate{{Label: labels.NavSolution, MaxHz: 5}, {Label: labels.GPSSteering, MaxHz: 10}, {Label: labels.VertSolution, MaxHz: 2}}
 	d.Owns = append([]bus.ObjectSchema(nil), navbus.Owns...)
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch, labels.CmdDrag, labels.CmdMessage, labels.CmdEFBRouteOffer, labels.CmdEFBRouteRequest}
 	d.Caps = []string{"screen.600x266"}
@@ -198,6 +198,7 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 		p.leg.Tick(port)
 		u.SetEFBConnected(navbus.EFBConnected(port))
 		navbus.Publish(port, u.LinkInput(navbus.HeadingMag(port)))
+		navbus.PublishVert(port, u)
 		u.SetLinkStatus(navbus.LinkStatus(port, port.Addr()))
 	}
 }

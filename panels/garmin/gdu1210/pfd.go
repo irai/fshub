@@ -50,6 +50,7 @@ func drawPFD(c *gfx.Canvas, st state) {
 		drawSpeedTape(c, st)
 		drawAltTape(c, st)
 		drawVSI(c, st)
+		drawVNAVTarget(c, st)
 	} else {
 		failX(c, image.Rect(spdTape.Min.X, selSpdBox.Min.Y, spdTape.Max.X, spdTape.Max.Y), "IAS")
 		failX(c, image.Rect(altTape.Min.X, selAltBox.Min.Y, vsiTape.Max.X, baroBox.Max.Y), "ALT")
@@ -431,6 +432,24 @@ func drawVSI(c *gfx.Canvas, st state) {
 	// 3-48).
 	py := vsiY(float64(st.air.VSFPM), rng)
 	tri(c, float64(x)+1, py, float64(x)+13, py-7, float64(x)+13, py+7, white)
+	// required vertical speed from the navigator's VNAV: a magenta chevron
+	// (PG 3-49)
+	if st.nav.vnavOK {
+		ry := vsiY(st.nav.vsrFPM, rng)
+		xf := float64(x)
+		outline(c, [][2]float64{{xf + 14, ry - 8}, {xf + 4, ry}, {xf + 14, ry + 8}}, 3, magenta)
+	}
+}
+
+// drawVNAVTarget draws the VNAV target altitude reference field in magenta
+// at the foot of the altimeter, above the baro setting (PG 3-24).
+func drawVNAVTarget(c *gfx.Canvas, st state) {
+	if !st.nav.vnavOK {
+		return
+	}
+	r := image.Rect(altTape.Min.X+4, baroBox.Min.Y-26, altTape.Max.X-4, baroBox.Min.Y-2)
+	c.Fill(r, black)
+	c.TextC((r.Min.X+r.Max.X)/2, r.Min.Y+2, strconv.Itoa(int(math.Round(st.nav.vnavTargetFt/10)*10))+"FT", magenta, body)
 }
 
 // drawGlideslope draws the vertical deviation indicator left of the

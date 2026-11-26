@@ -84,7 +84,14 @@ type navView struct {
 	srcAddr bus.Addr
 	brg     float64 // bearing to the VOR, for CRS sync
 	brgOK   bool
+	// VNAV from the navigator (VERT_SOLUTION)
+	vnavOK       bool
+	vsrFPM       float64 // vertical speed required
+	vnavTargetFt float64
 }
+
+// vnavFullScaleFt is the VDI full scale for navigator VNAV.
+const vnavFullScaleFt = 500
 
 // engine is one engine in display units. Values the sender does not have
 // are NaN and show as dashes.
@@ -349,9 +356,12 @@ func (p *Panel) navView() navView {
 	if rec, ok := p.fresh(labels.VertSolution, bus.Addr(src.Src)); ok {
 		vs := labels.DecodeVertSolution(rec)
 		if vs.Valid {
-			// VDI full scale is ±150 ft on an approach (LPV/LNAV+V);
-			// above the path the diamond is below centre
-			v.gsOK, v.gsDev = true, -float64(vs.VDIFt)/150
+			// VNAV from the navigator (PG 3-24): the VDI with the V source,
+			// full scale ±500 ft (en route and arrival VNAV; above the path
+			// the diamond is below centre), the required vertical speed and
+			// the target altitude
+			v.gsOK, v.gsDev = true, -float64(vs.VDIFt)/vnavFullScaleFt
+			v.vnavOK, v.vsrFPM, v.vnavTargetFt = true, float64(vs.VSReqFPM), float64(vs.TargetAltFt)
 		}
 	}
 	return v

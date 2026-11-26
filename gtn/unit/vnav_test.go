@@ -169,3 +169,21 @@ func TestProcedureConstraints(t *testing.T) {
 	u.top().(*fplPage).top = 2
 	shot(t, u, "174-fpl-approach-alts")
 }
+
+// VertSolution is the profile for other displays: none before the top of
+// descent, the deviation and required rate once descending.
+func TestVertSolution(t *testing.T) {
+	u := vnavUnit(t, 4000)
+	yscn := u.Nav.Plan().Waypoints[1]
+	u.altCons[yscn] = &altCons{kind: '@', ft: 1000, user: true}
+	if ok, _, _, _ := u.VertSolution(); ok {
+		t.Fatal("solution before the top of descent")
+	}
+	u = vnavUnit(t, 7000)
+	yscn = u.Nav.Plan().Waypoints[1]
+	u.altCons[yscn] = &altCons{kind: '@', ft: 1000, user: true}
+	ok, dev, target, vsr := u.VertSolution()
+	if !ok || dev < 500 || dev > 1000 || target != 1000 || vsr > -650 || vsr < -800 {
+		t.Fatalf("solution %v dev %.0f target %.0f vsr %.0f", ok, dev, target, vsr)
+	}
+}

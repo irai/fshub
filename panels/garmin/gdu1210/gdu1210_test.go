@@ -356,6 +356,10 @@ func TestPhase5Screens(t *testing.T) {
 	st.stallKt = 115 // in the low-speed band: red readout, approach cue at 150
 	savePNG(t, "gdu1210-fd-bearings-mins.png", draw(st))
 	st.tas, st.terrainLevel, st.stallKt = 0, terrainNone, 0
+	st.nav.gsOK, st.nav.gsDev = true, -0.4 // 200 ft above the VNAV path
+	st.nav.vnavOK, st.nav.vsrFPM, st.nav.vnavTargetFt = true, -800, 3000
+	savePNG(t, "gdu1210-vnav.png", draw(st))
+	st.nav.gsOK, st.nav.vnavOK = false, false
 	st.menu = true
 	savePNG(t, "gdu1210-menu.png", draw(st))
 	st = cruise()
