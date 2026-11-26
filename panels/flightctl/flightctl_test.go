@@ -129,11 +129,16 @@ func TestControlsSendSimCommands(t *testing.T) {
 	p.Knob("CRS", -10)
 	sets(t, r, "set NAV_OBS 1 355")
 
-	// UP twice, DN once: one AP_ALTITUDE detent each
+	// UP twice, DN once, quickly: the sim panel merges the steps (writes.go),
+	// so the simulator sees the net one detent up
 	p.Key("UP", false)
 	p.Key("UP", false)
 	p.Key("DN", false)
-	sets(t, r, "inc AP_ALTITUDE 0 1", "inc AP_ALTITUDE 0 1", "inc AP_ALTITUDE 0 -1")
+	sets(t, r, "inc AP_ALTITUDE 0 1")
+	time.Sleep(100 * time.Millisecond)
+	if n := strings.Count(strings.Join(r.fake.SetsCopy(), "\n"), "AP_ALTITUDE"); n != 1 {
+		t.Fatalf("%d AP_ALTITUDE writes for a net one detent", n)
+	}
 
 	// the slider: top is the maximum speed, a drag moves it
 	p.Touch(sliderSlot.Min.X+8, sliderSlot.Min.Y)

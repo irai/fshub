@@ -75,18 +75,29 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 	}
 }
 
-// Panels run without being added; turning one off stops it and is
-// remembered across a restart; opening it turns it back on.
-func TestPanelsOnByDefault(t *testing.T) {
+// Nothing runs until opened; an opened panel stays on across a restart;
+// turning one off stops it and is remembered; opening it turns it back on.
+func TestPanelsStartWhenOpened(t *testing.T) {
 	store := bus.NewMemStore()
 	a := newTestApp(t, store, false)
 	h := a.Handler()
-	if a.keyOfType("garmin.gtn625") == "" || a.keyOfType("fshub.radio") == "" {
-		t.Fatalf("panels not started by default: %v", a.Instance.LocalKeys())
+	if len(a.Instance.LocalKeys()) != 0 {
+		t.Fatalf("panels running before anything was opened: %v", a.Instance.LocalKeys())
 	}
 	page := get(t, h, "/").Body.String()
-	if !strings.Contains(page, `href="/open/garmin.gtn625"`) || !strings.Contains(page, "turn off") {
+	if !strings.Contains(page, `href="/open/garmin.gtn625"`) || !strings.Contains(page, "turn on") {
 		t.Fatalf("cockpit page lacks the GTN link or switch:\n%s", page)
+	}
+	for _, typ := range []string{"garmin.gtn625", "fshub.radio"} {
+		if rec := get(t, h, "/open/"+typ); rec.Code != http.StatusSeeOther {
+			t.Fatalf("open %s: %d", typ, rec.Code)
+		}
+	}
+	if a.keyOfType("garmin.gtn625") == "" || a.keyOfType("fshub.radio") == "" {
+		t.Fatalf("opened panels not running: %v", a.Instance.LocalKeys())
+	}
+	if page := get(t, h, "/").Body.String(); !strings.Contains(page, "turn off") {
+		t.Fatalf("cockpit page lacks the switch to turn a running panel off:\n%s", page)
 	}
 
 	post(t, h, "/enable?type=garmin.gtn625&on=0")
@@ -142,9 +153,9 @@ func TestServicesOnlyOnGateway(t *testing.T) {
 func TestScreenOnlyPage(t *testing.T) {
 	a := newTestApp(t, bus.NewMemStore(), false)
 	h := a.Handler()
-	key := a.keyOfType("garmin.gtn625")
-	if key == "" {
-		t.Fatal("no GTN")
+	key, err := a.OpenPanel("garmin.gtn625")
+	if err != nil {
+		t.Fatal(err)
 	}
 	if page := get(t, h, "/").Body.String(); !strings.Contains(page, `href="/screen/`+key+`/"`) {
 		t.Fatalf("cockpit page lacks the screen-only link:\n%s", page)

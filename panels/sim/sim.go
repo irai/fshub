@@ -173,6 +173,9 @@ type Panel struct {
 	prevT   time.Time
 	gs, trk float64
 
+	wqOnce sync.Once
+	wq     *writeQueue // write coalescing (writes.go)
+
 	// link rates (LinkRates), from the handler's counters once a second
 	lastStats fs.LinkStats
 	lastAt    time.Time
@@ -285,25 +288,96 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	for _, e := range p.exts {
 		go e.Run(ctx, p, port)
 	}
+	cc, counts := p.Sim.(fs.ChangeCounter)
 	tk := time.NewTicker(20 * time.Millisecond)
 	defer tk.Stop()
-	n := 0
+	var lastFast, lastSlow, lastSec time.Time
+	var seenFast, seenSlow uint64
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-p.done:
 			return nil
-		case <-tk.C:
+		case now := <-tk.C:
+			// With a handler that counts its updates, encode only when
+			// something arrived, or once a second for the labels' minimum
+			// rate. Without one (X-Plane, the demo), every tick.
+			var seq uint64
+			if counts {
+				seq = cc.Changes()
+			}
+			if !counts || seq != seenFast || now.Sub(lastFast) >= time.Second {
+				p.publishFast(port)
+				lastFast, seenFast = now, seq
+			}
+			if now.Sub(lastSlow) >= 100*time.Millisecond && (!counts || seq != seenSlow || now.Sub(lastSlow) >= time.Second) {
+				p.publishSlow(port)
+				lastSlow, seenSlow = now, seq
+			}
+			if now.Sub(lastSec) >= time.Second {
+				lastSec = now
+				p.updateRates(now)
+				p.updateDemand(port)
+			}
 		}
-		n++
-		p.publishFast(port)
-		if n%50 == 0 { // 1 Hz
-			p.updateRates(time.Now())
+	}
+}
+
+// groupLabels says which labels each simulator data group feeds. A group
+// is asked for at the highest maximum rate of its wanted labels, and at
+// least once a second (other state, such as the coupler's heading, comes
+// from it too). Traffic alone stops when nobody shows it.
+var groupLabels = []struct {
+	group  string
+	labels []labels.Label
+}{
+	{fs.GroupCore, []labels.Label{labels.Attitude, labels.AirData, labels.GPSPosition}},
+	{fs.GroupAircraft, nil},
+	{fs.GroupEngine, []labels.Label{labels.Engines}},
+	{fs.GroupRadio, []labels.Label{labels.ComNav, labels.Xpdr}},
+	{fs.GroupAutopilot, []labels.Label{labels.APState}},
+	{fs.GroupGear, []labels.Label{labels.LandingGear}},
+	{fs.GroupWeather, []labels.Label{labels.SimInfo}},
+	{fs.GroupNavigation, []labels.Label{labels.NavReceiver}},
+	{fs.GroupFlightPlan, []labels.Label{labels.SimFlightPlan}},
+	{fs.GroupGPSLeg, []labels.Label{labels.SimGPSLeg}},
+	{fs.GroupTraffic, []labels.Label{labels.Traffic}},
+}
+
+// Demand returns the rate each data group is wanted at, from which labels
+// any panel subscribes to.
+func Demand(wanted func(labels.Label) bool) map[string]float64 {
+	out := map[string]float64{}
+	for _, g := range groupLabels {
+		hz := 1.0
+		if g.group == fs.GroupTraffic {
+			hz = 0
 		}
-		if n%5 == 0 { // 10 Hz
-			p.publishSlow(port)
+		for _, l := range g.labels {
+			if wanted(l) {
+				if r := float64(labels.Info(l).MaxHz); r > hz {
+					hz = r
+				}
+			}
 		}
+		out[g.group] = hz
+	}
+	return out
+}
+
+// updateDemand tells the simulator handler how often to send each group.
+func (p *Panel) updateDemand(port bus.Port) {
+	ds, ok := p.Sim.(fs.DemandSetter)
+	if !ok {
+		return
+	}
+	dp, ok := port.(bus.DemandPort)
+	if !ok {
+		return
+	}
+	for g, hz := range Demand(dp.Wanted) {
+		ds.SetDemand(g, hz)
 	}
 }
 
@@ -413,12 +487,17 @@ func (p *Panel) simSet(c bus.Cmd) bus.Result {
 	if !ok {
 		return bus.Result{Status: labels.StatusUnsupported}
 	}
-	if err := p.Sim.FSSet(v, uint32(s.Index), s.Value); err != nil {
+	if math.IsNaN(float64(s.Value)) {
+		return bus.Result{Status: labels.StatusError}
+	}
+	if err := p.writes().set(v, uint32(s.Index), s.Value); err != nil {
 		return fail(err)
 	}
 	return bus.OK
 }
 
+// simInc serves SIM_INC. The value is a signed number of steps (a knob
+// that turned three detents sends 3); less than one step counts as one.
 func (p *Panel) simInc(c bus.Cmd) bus.Result {
 	s := labels.DecodeSimSet(c.Rec)
 	v, ok := variable(s.Var)
@@ -428,7 +507,7 @@ func (p *Panel) simInc(c bus.Cmd) bus.Result {
 	if math.IsNaN(float64(s.Value)) {
 		return bus.Result{Status: labels.StatusError}
 	}
-	if err := p.Sim.FSInc(v, uint32(s.Index), s.Value); err != nil {
+	if err := p.writes().inc(v, uint32(s.Index), steps(s.Value)); err != nil {
 		return fail(err)
 	}
 	return bus.OK

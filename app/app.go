@@ -47,7 +47,7 @@ type Options struct {
 	// <user cache dir>/fshub/terrain). Not used with Env.TerrainDir.
 	TerrainCache string
 	Store        bus.Store
-	Logger     *slog.Logger
+	Logger       *slog.Logger
 }
 
 // App is a running fshub instance.

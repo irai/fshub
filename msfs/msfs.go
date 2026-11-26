@@ -85,6 +85,8 @@ type FS2020 struct {
 	traffic trafficState // AI and multiplayer aircraft (traffic.go)
 
 	groupCount [numGroups]atomic.Uint64 // data updates per group (LinkStats)
+	changes    atomic.Uint64            // every data update (fs.ChangeCounter)
+	demand     demandState              // rate of each data group (demand.go)
 }
 
 type msfs2020Radio struct {
@@ -242,13 +244,6 @@ func (h *FS2020) FSInc(variable fs.Variable, index uint32, value float32) error 
 	return fs2020Actions[variable.ID].inc(h, index, value)
 }
 
-func (s *FS2020) requestVarsForUserAircraf(id uint32, period uint32, flags uint32, interval uint32) {
-	rid := s.simConnect.NewRequestID()
-	if err := s.simConnect.RequestDataOnSimObject(rid, id, simconnect.OBJECT_ID_USER, period, flags, 0, interval, 0); err != nil {
-		slog.Error("RequestDataOnSimObject error", "error", err)
-	}
-}
-
 func (s *FS2020) transmitClientEvent(event *simEvent, value uint32) error {
 	// slog.Debug("TransmitClientEvent called", "name", event.Name, "id", event.DefineID)
 	err := s.simConnect.TransmitClientEvent(uint32(simconnect.OBJECT_ID_USER), uint32(event.DefineID), value, simconnect.GROUP_PRIORITY_HIGHEST, simconnect.EVENT_FLAG_GROUPID_IS_PRIORITY)
@@ -285,16 +280,7 @@ func (s *FS2020) setClientData(id uint32, value uint32) error {
 
 func (s *FS2020) ListenAndServe() error {
 
-	s.requestVarsForUserAircraf(s.aircraftVarsID, simconnect.SIMOBJECT_PERIOD_SECOND, simconnect.DATA_REQUEST_FLAG_CHANGED, 0)
-	s.requestVarsForUserAircraf(s.coreInstrumentsVarsId, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 4)
-	s.requestVarsForUserAircraf(s.engineVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 4)
-	s.requestVarsForUserAircraf(s.radioVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
-	s.requestVarsForUserAircraf(s.autopilotVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
-	s.requestVarsForUserAircraf(s.landingGearVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
-	s.requestVarsForUserAircraf(s.weatherVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 8)
-	s.requestVarsForUserAircraf(s.navigationVarsID, simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, simconnect.DATA_REQUEST_FLAG_CHANGED, 4)
-	s.requestVarsForUserAircraf(s.flightPlanVarsID, simconnect.SIMOBJECT_PERIOD_SECOND, simconnect.DATA_REQUEST_FLAG_CHANGED, 0)
-	s.requestVarsForUserAircraf(s.gpsLegVarsID, simconnect.SIMOBJECT_PERIOD_SECOND, simconnect.DATA_REQUEST_FLAG_CHANGED, 0)
+	s.startDemand()
 
 	stopTraffic := make(chan struct{})
 	defer close(stopTraffic)
@@ -475,7 +461,8 @@ const (
 	numGroups
 )
 
-var groupNames = [numGroups]string{"core", "aircraft", "engine", "radio", "autopilot", "gear", "weather", "navigation", "flightplan", "gpsleg", "traffic"}
+var groupNames = [numGroups]string{fs.GroupCore, fs.GroupAircraft, fs.GroupEngine, fs.GroupRadio, fs.GroupAutopilot,
+	fs.GroupGear, fs.GroupWeather, fs.GroupNavigation, fs.GroupFlightPlan, fs.GroupGPSLeg, fs.GroupTraffic}
 
 // group returns the data group of a define id, or -1.
 func (s *FS2020) group(defineID uint32) int {
@@ -511,6 +498,7 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 	if g := s.group(obj.DefineID); g >= 0 {
 		s.groupCount[g].Add(1)
 	}
+	s.changes.Add(1)
 
 	switch obj.DefineID {
 	case s.traffic.defineID:

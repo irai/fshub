@@ -24,6 +24,38 @@ type LinkStatsReporter interface {
 	LinkStats() LinkStats
 }
 
+// Data groups: the sets of simulator data fshub asks for together. The sim
+// panel sets each group's rate from what panels use (DemandSetter).
+const (
+	GroupCore       = "core"       // position, attitude, air data
+	GroupAircraft   = "aircraft"   // title, engines count, capabilities
+	GroupEngine     = "engine"     // engine gauges
+	GroupRadio      = "radio"      // COM, NAV, transponder
+	GroupAutopilot  = "autopilot"  // autopilot modes and references
+	GroupGear       = "gear"       // landing gear
+	GroupWeather    = "weather"    // wind, temperature, time
+	GroupNavigation = "navigation" // HSI, CDI, sim GPS needles
+	GroupFlightPlan = "flightplan" // the simulator's own flight plan
+	GroupGPSLeg     = "gpsleg"     // the simulator GPS's active leg
+	GroupTraffic    = "traffic"    // other aircraft
+)
+
+// DemandSetter is a simulator handler that can change how often it asks
+// the simulator for a data group. hz is the rate wanted: 0 stops the group,
+// up to 1 means once a second, more means that many times a second, as
+// close as the simulator allows. Handlers start with their own defaults
+// until told otherwise, and ignore groups they do not have.
+type DemandSetter interface {
+	SetDemand(group string, hz float64)
+}
+
+// ChangeCounter is a simulator handler that counts the data updates it has
+// received. The sim panel publishes when the count moves, instead of
+// encoding unchanged data on a timer.
+type ChangeCounter interface {
+	Changes() uint64
+}
+
 type FlightSimulatorInterface interface {
 	Close() error
 	Name() string

@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/panels/adapters/efbout"
 	"github.com/irai/fshub/panels/adapters/fixgw"
-	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/panels/adapters/mobiflight"
 	"github.com/irai/fshub/panels/adapters/realsimgear"
 	"github.com/irai/fshub/panels/adapters/xplaneudp"
@@ -135,7 +135,16 @@ func TestMobiFlightBoard(t *testing.T) {
 		}
 	}()
 	waitFor(t, "AP master from the button", 4*time.Second, hasSet(r, "set AP_MASTER 0 1"))
-	waitFor(t, "heading bug from the encoder", 3*time.Second, hasSet(r, "inc HEADING_BUG 0 -10"))
+	// a fast turn left is 10 steps: ten events in the simulator
+	waitFor(t, "heading bug from the encoder", 3*time.Second, func() bool {
+		n := 0
+		for _, s := range r.sim.SetsCopy() {
+			if s == "inc HEADING_BUG 0 -1" {
+				n++
+			}
+		}
+		return n == 10
+	})
 	if d := b.Devices(); len(d) != 2 {
 		t.Fatalf("devices %+v", d)
 	}

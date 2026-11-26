@@ -130,6 +130,10 @@ type pub struct {
 	st    Status
 	dirty bool
 	last  time.Time
+	// what was last sent, for the deadband (labels.WithinDeadband)
+	sent      []byte
+	sentItems [][]byte
+	sentSt    Status
 }
 
 type ownedObj struct {
@@ -488,6 +492,7 @@ func (in *Instance) tick(now time.Time) {
 			}
 			batch = append(batch, fr...)
 			p.dirty, p.last = false, now
+			p.sent, p.sentItems, p.sentSt = p.rec, p.items, p.st
 			local = append(local, Signal{Label: l, Src: lp.addr, Status: st, Rec: p.rec, Body: frameBody(fr), At: now, Seq: seq})
 		}
 		for _, o := range lp.owned {

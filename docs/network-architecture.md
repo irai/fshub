@@ -547,7 +547,7 @@ are all that today's CSV panels can produce:
 | Command | Fields | Issued by | Replaces / today |
 |---|---|---|---|
 | `SIM_SET` | var, index, float value | switch panels (lights, battery, alternator, magnetos, fuel pump, pitot heat, flaps, gear, parking brake, carb heat), AP panel (`AP_MASTER`, `AP_HEADING_HOLD`, ... `AP_FLC_HOLD`), radios (`COM_RADIO_STANDBY_SWAP`, `NAV_RADIO_STANDBY_SWAP`, `COM_RADIO_ACTIVE_TOGGLE`), GTN XPDR page (`TRANSPONDER`, `TRANSPONDER_IDENT`), throttle quadrant (`THROTTLE`, `MIXTURE`, `PROPELLER_PITCH`) | CSV `set` / `set_n`; `FSSet` in `cmd/gtn/source.go` and `cmd/gns/source.go` |
-| `SIM_INC` | var, index, signed steps | knobs: `HEADING_BUG`, `AP_ALTITUDE`, `AP_VERTICAL_SPEED`, `BARO_SETTING_MB`, `NAV_OBS`, `ELEVATOR_TRIM`; GNS COM/VLOC knobs (`COM_RADIO_FREQ_WHOLE`/`_FRACT`, `NAV_RADIO_FREQ_WHOLE`/`_FRACT`); transponder digits | CSV `inc` / `inc_n`; `FSInc` in the GNS radio code |
+| `SIM_INC` | var, index, signed steps (a whole number; less than one counts as one; at most 50) | knobs: `HEADING_BUG`, `AP_ALTITUDE`, `AP_VERTICAL_SPEED`, `BARO_SETTING_MB`, `NAV_OBS`, `ELEVATOR_TRIM`; GNS COM/VLOC knobs (`COM_RADIO_FREQ_WHOLE`/`_FRACT`, `NAV_RADIO_FREQ_WHOLE`/`_FRACT`); transponder digits | CSV `inc` / `inc_n`; `FSInc` in the GNS radio code |
 | `SIM_SET_STRING` | var, index, string | GTN XPDR page (`TRANSPONDER_STATE`: STBY/ON/ALT) | CSV `set_s`; `FSSetString` in `cmd/gtn/source.go` |
 
 **To the gateway (calculator code).** Complex aircraft keep much of their
@@ -858,9 +858,12 @@ Release 1.0 is the compatibility baseline.
    - `/` has three parts: the panels on this instance, the services, and
      every panel on the bus (with a link to the instance that hosts each
      one);
-   - panels are not added. Every panel type with a screen or a page is on
-     by default and runs on each instance. Each one can be turned off or on
-     for that instance, and the choice is kept across restarts;
+   - panels are not added. Every panel type with a screen or a page is
+     listed on each instance and starts the first time it is opened (in a
+     browser, on the host's screen, or by a bezel that drives it). It then
+     stays on, across restarts, until turned off. (Revised 2026-11-26, R1:
+     it was on by default everywhere, which ran every navigator on every
+     instance, the gateway included.);
    - services with nothing to look at (EFB output, the X-Plane facade, the
      FIX Gateway feed) are off by default and are turned on the same way.
      They run only on the gateway, because they send the simulator's data
@@ -1114,6 +1117,23 @@ scenario.
    `syncPanels`, `app/web.go`. A panel that nobody shows stops after a
    grace time and keeps its address and unit. Navigators save and reload
    their active plan so a stop loses nothing.
+
+**Built (2026-11-26).** Where it differs from the steps above:
+
+- Step 2: X-Plane sends attitude, position and speeds in its DATA output,
+  at a rate set in X-Plane, so only its RREF groups (engine, autopilot,
+  radio, navigation) follow demand, and none stops below 1 Hz, because
+  silence is how fshub notices X-Plane has quit.
+- Step 4: steps are merged so opposite steps cancel, then sent one event
+  each, because simulators take one step per event. Turning a burst of
+  steps into one set needs to know each variable's step size, which comes
+  with aircraft profiles (R5). `SIM_INC` now means "this many steps": a
+  knob that sent 3 used to move MSFS one step.
+- Step 5: a panel is not stopped when nobody looks at it, because a
+  navigator would lose its active plan. It starts when first opened and
+  stays on until turned off. Turning the demo aircraft on starts the
+  flight test panel; a RealSimGear bezel starts its navigator when the
+  cockpit has none.
 
 MSFS check: parked with no panel open, SimConnect data messages drop to
 the once-a-second groups. Opening a GDU brings attitude up within a

@@ -32,8 +32,10 @@ type FakeSim struct {
 	Airports map[string]*msfs.FacilityAirport
 	// Stats is what LinkStats reports (fs.LinkStatsReporter).
 	Stats fs.LinkStats
-	stop  chan struct{}
-	once  sync.Once
+	// Demand is the last rate set for each data group (fs.DemandSetter).
+	Demand map[string]float64
+	stop   chan struct{}
+	once   sync.Once
 }
 
 // New returns a fake parked near Sydney.
@@ -69,6 +71,24 @@ func (f *FakeSim) LinkStats() fs.LinkStats {
 		st.Groups[k] = v
 	}
 	return st
+}
+
+// SetDemand implements fs.DemandSetter.
+func (f *FakeSim) SetDemand(group string, hz float64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Demand == nil {
+		f.Demand = map[string]float64{}
+	}
+	f.Demand[group] = hz
+}
+
+// DemandOf returns the rate last set for a group, and whether one was.
+func (f *FakeSim) DemandOf(group string) (float64, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	hz, ok := f.Demand[group]
+	return hz, ok
 }
 
 // GPSLeg implements fs.GPSLegReporter.

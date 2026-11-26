@@ -35,7 +35,10 @@ func (p *port) Publish(l labels.Label, st Status, rec []byte, items ...[]byte) {
 		pb = &pub{}
 		p.lp.pubs[l] = pb
 	}
-	if pb.st != st || !bytes.Equal(pb.rec, rec) || !sameItems(pb.items, items) || pb.rec == nil {
+	// a change is measured against what was last sent, so values creeping
+	// inside the deadband one publish at a time still go out once they
+	// add up
+	if pb.sent == nil || pb.sentSt != st || !sameItems(pb.sentItems, items) || !labels.WithinDeadband(l, pb.sent, rec) {
 		pb.dirty = true
 	}
 	pb.st = st
@@ -93,6 +96,13 @@ func (p *port) Latest(l labels.Label, src Addr) (Signal, bool) {
 	p.lp.subs[l] = true // asking for it is wanting it
 	p.in.mu.Unlock()
 	return p.in.Latest(l, src)
+}
+
+// Wanted implements DemandPort.
+func (p *port) Wanted(l labels.Label) bool {
+	p.in.mu.Lock()
+	defer p.in.mu.Unlock()
+	return p.in.wantedLocked(l, p.lp)
 }
 
 func (p *port) Command(ctx context.Context, to Selector, id labels.Cmd, rec []byte) (Result, error) {

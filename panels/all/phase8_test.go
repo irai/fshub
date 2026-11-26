@@ -83,13 +83,17 @@ func TestDisplaysControllersAndInstructor(t *testing.T) {
 	waitFor(t, "AP controller ready", 3*time.Second, func() bool { return apc.Port() != nil && apc.Port().Addr() != 0 })
 	apc.Key("NAV", false)
 	apc.Knob("HDG", 3)
+	// three detents are three steps (one event each in the simulator)
 	waitFor(t, "AP commands in the sim", 3*time.Second, func() bool {
-		var nav, hdg bool
+		var nav bool
+		hdg := 0
 		for _, s := range r.sim.SetsCopy() {
 			nav = nav || s == "set AP_NAV_HOLD 0 1"
-			hdg = hdg || s == "inc HEADING_BUG 0 3"
+			if s == "inc HEADING_BUG 0 1" {
+				hdg++
+			}
 		}
-		return nav && hdg
+		return nav && hdg == 3
 	})
 	// radio: COM swap
 	radio.Key("COMSWAP", false)

@@ -7,6 +7,7 @@ import (
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/panels/flightctl"
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/demo"
@@ -72,7 +73,7 @@ func (a *App) newDemo() fs.FlightSimulatorInterface {
 func (a *App) demoSection(w http.ResponseWriter) {
 	fmt.Fprint(w, "<h2>Demo aircraft</h2><p class=muted>A simulated aircraft for testing the navigators with no simulator. "+
 		"When it is on and no simulator runs on this host, this instance becomes the gateway and flies it. "+
-		"Fly it from the flight test panel. It ends when MSFS or X-Plane starts on any host in the cockpit.</p>")
+		"Turning it on starts the flight test panel here, to fly it. It ends when MSFS or X-Plane starts on any host in the cockpit.</p>")
 	state, button, to := "off", "turn on", "1"
 	if a.DemoOn() {
 		state, button, to = "on", "turn off", "0"
@@ -87,6 +88,13 @@ func (a *App) demoSwitch(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
 		return
 	}
-	a.SetDemo(r.FormValue("on") == "1")
+	on := r.FormValue("on") == "1"
+	a.SetDemo(on)
+	if on {
+		// the demo is flown from the flight test panel: start it here
+		if err := a.SetEnabled(flightctl.Type, true); err != nil {
+			a.Opts.Logger.Warn("fshub: starting the flight test panel", "error", err)
+		}
+	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }

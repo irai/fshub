@@ -50,6 +50,7 @@ type XPlane12 struct {
 	onGround         bool
 	shutdown         bool
 	traffic          xpTraffic // TCAS targets (traffic.go)
+	demand           xpDemand  // dataref rates per group (demand.go)
 }
 
 type xplaneRREFValues struct {
@@ -325,7 +326,7 @@ func (h *XPlane12) ListenAndServe() error {
 	go func() {
 		time.Sleep(time.Millisecond * 150) // wait for reader to start
 		for _, dataref := range aircraftDataRefs {
-			if err := h.sendRREF(dataref.freq, dataref.id, dataref.name); err != nil {
+			if err := h.sendRREF(h.freqOf(dataref), dataref.id, dataref.name); err != nil {
 				slog.Error("error sending RREF", "dataref", dataref, "err", err)
 			}
 		}
