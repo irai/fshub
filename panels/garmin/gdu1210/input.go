@@ -27,7 +27,10 @@ import (
 //	Key  MAP_ORIENT   heading up / north up
 //	Key  HSI_MAP      HSI map / standard HSI (PG 4-2)
 //	Key  MENU         open or close the PFD menu
-//	Key  FULL         full-screen PFD / split layout
+//	Key  FULL         full-screen PFD / split layout (the Full and MFD keys)
+//	Key  HOME, BACK   the MFD's Home page, the page before
+//
+// In the full layout there is no MFD: both knobs work the PFD functions.
 //	Key  BARO_STD     STD BARO on or off (PG 3-39)
 //	Knob PFD_OUTER    PFD knob function, ± steps
 //	Knob PFD          the selected function, ± detents
@@ -71,7 +74,19 @@ func (p *Panel) setPending(name string, v float64) {
 
 // Key implements bus.Input.
 func (p *Panel) Key(name string, hold bool) {
+	if p.isFull() {
+		switch name {
+		case "MFD_PUSH":
+			name = "PFD_PUSH" // the right knob works the PFD too
+		case "MFD":
+			return
+		}
+	}
 	switch name {
+	case "HOME":
+		p.setPage(pageHome)
+	case "BACK":
+		p.back()
 	case "CDI":
 		p.cycleCDI()
 	case "PFD_FUNC":
@@ -91,6 +106,13 @@ func (p *Panel) Key(name string, hold bool) {
 	case "BARO_STD":
 		p.sync("BARO")
 	}
+}
+
+// isFull reports whether the full layout is shown.
+func (p *Panel) isFull() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.set.full
 }
 
 func (p *Panel) toggle(fn func(*settings)) {
@@ -123,10 +145,21 @@ func (p *Panel) stepKnobFunc(n int) {
 }
 
 func (p *Panel) stepPage(n int) {
+	if n == 0 {
+		return
+	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	i := max(0, slices.Index(mfdPages, p.set.mfdPage))
-	p.set.mfdPage = mfdPages[((i+n)%len(mfdPages)+len(mfdPages))%len(mfdPages)]
+	i := slices.Index(mfdPages, p.set.mfdPage)
+	switch {
+	case i >= 0:
+		i = ((i+n)%len(mfdPages) + len(mfdPages)) % len(mfdPages)
+	case n > 0: // from Home: the first page, or the last
+		i = 0
+	default:
+		i = len(mfdPages) - 1
+	}
+	p.mu.Unlock()
+	p.setPage(mfdPages[i])
 }
 
 // sync is a push of the PFD knob on function f (PG 3-40, 3-49, 3-52):
@@ -187,6 +220,14 @@ func (p *Panel) sync(f string) {
 
 // Knob implements bus.Input.
 func (p *Panel) Knob(name string, n int) {
+	if p.isFull() {
+		switch name { // the right knob works the PFD too
+		case "MFD_OUTER":
+			name = "PFD_OUTER"
+		case "RANGE":
+			name = "PFD"
+		}
+	}
 	switch name {
 	case "PFD_OUTER":
 		p.stepKnobFunc(n)
@@ -272,10 +313,17 @@ func (p *Panel) Touch(x, y int) {
 	menu, full := p.set.menu, p.set.full
 	p.mu.Unlock()
 	if full {
+		if image.Pt(x, y).In(mfdKey) {
+			p.Key("FULL", false) // back to the split layout
+			return
+		}
 		// the PFD is drawn shifted right in the full layout
 		pt.X -= fullShift
 	}
 	if menu && p.touchMenu(pt) {
+		return
+	}
+	if !full && !(p.page() == pageEng && image.Pt(x, y).In(leanKey)) && p.touchMFD(image.Pt(x, y)) {
 		return
 	}
 	switch {
@@ -288,7 +336,7 @@ func (p *Panel) Touch(x, y int) {
 		p.Key("CDI", false)
 	case pt.In(menuKey):
 		p.Key("MENU", false)
-	case pt.In(fullKey):
+	case !full && pt.In(fullKey):
 		p.Key("FULL", false)
 	case pt.In(hdgCtl):
 		p.setKnob("HDG")
@@ -307,15 +355,19 @@ func (p *Panel) Touch(x, y int) {
 		p.setKnob("MINS")
 		p.toggle(func(s *settings) { s.minsOn = true })
 	case image.Pt(x, y).In(barRect):
-		pfd, mfd := barLayout()
+		pfd, mfd := barLayout(full)
 		for _, k := range pfd {
 			if image.Pt(x, y).In(k.r) {
 				p.setKnob(k.name)
 			}
 		}
 		for _, k := range mfd {
-			if image.Pt(x, y).In(k.r) && slices.Contains(mfdPages, k.name) {
-				p.toggle(func(s *settings) { s.mfdPage = k.name })
+			switch {
+			case !image.Pt(x, y).In(k.r):
+			case full:
+				p.setKnob(k.name)
+			case slices.Contains(mfdPages, k.name):
+				p.setPage(k.name)
 			}
 		}
 	}

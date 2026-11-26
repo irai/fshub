@@ -180,7 +180,7 @@ func (l *leanState) update(egt float64) {
 }
 
 // leanKey is the engine page's Lean Assist key (MFD pane coordinates).
-var leanKey = image.Rect(mfdRect.Min.X+20, mfdRect.Max.Y-64, mfdRect.Min.X+200, mfdRect.Max.Y-16)
+var leanKey = image.Rect(mfdRect.Max.X-180, 642, mfdRect.Max.X-10, 690)
 
 // drawLeanAssist draws the key and, when on, the peak and the difference.
 func drawLeanAssist(c *gfx.Canvas, st state) {
@@ -196,7 +196,7 @@ func drawLeanAssist(c *gfx.Canvas, st state) {
 	if !st.leanOn {
 		return
 	}
-	x := k.Max.X + 20
+	x := k.Min.X - 190 // left of the key
 	if st.lean.peak <= 0 {
 		c.Text(x, k.Min.Y+4, "Lean to find the peak EGT", white, body)
 		return

@@ -55,3 +55,22 @@ The README's "What differs from the real unit" covers these in full:
 - SXM has no receiver;
 - AOA in X-Plane has not been checked;
 - there is no Fast/Slow indicator.
+
+## Home page and layouts (trainer)
+
+Observed on the TXi trainer: the MFD opens on a Home page of keys (Map,
+Traffic, Terrain; Charts, Flight Plan, Weather; Waypoint Info, Music,
+System; Engine alone in the middle of the last row). A page has Back and
+Home keys at its foot, the map also a Menu key, and a title box at the top
+right. The map menu has Map View, Map Detail and Map Setup on the left and
+overlay keys with a green bar when on (TOPO, Terrain, Airways, Airspaces,
+Charts, Traffic, Radar, NEXRAD). The PFD's Full key spreads the PFD over
+the MFD; there its place is taken by an MFD key at the right, which brings
+back the split layout, and the bar lists the PFD knob functions under both
+knobs.
+
+| Behaviour | Source | Test |
+|---|---|---|
+| MFD opens on Home; its keys open the pages | trainer | TestHomePage |
+| Back and Home keys; map Menu with overlays | trainer | TestHomePage |
+| Full layout: MFD key back to split; both knobs work the PFD | trainer | TestMenu, TestHomePage |

@@ -31,6 +31,7 @@ the display and drive it.
 | `state.go` | One snapshot of the bus per frame; TAS, trends, engine units, bearing pointers. |
 | `pfd.go`, `hsi.go`, `phase5.go`, `svt.go` | The PFD: attitude, SVT with runways and the flight path marker, tapes, VSI, HSI and HSI map, FD, bearing pointers, minimums, alerting, VNAV. |
 | `alerts.go`, `annunc.go` | Traffic advisories, terrain alerting (FLTA), the TRAFFIC and TERRAIN annunciations and the aural alerts. |
+| `home.go` | The MFD's Home page, Back and Home keys, the map menu, the full layout's MFD key. |
 | `mfd.go`, `mapview.go`, `overlays.go`, `pages.go` | MFD pages, the map renderer shared with the HSI map, airspace and runway overlays, CHRT, SXM and lean assist. |
 | `eis.go`, `profiles.go` | The engine strip and the aircraft profiles. |
 | `input.go`, `menu.go` | Knobs, keys, touches and the PFD menu. |
@@ -47,12 +48,13 @@ names as bus KEY and KNOB commands.
 | Knob `PFD_OUTER` | Picks the PFD knob function: HDG, ALT, VS, IAS, CRS, BARO. |
 | Knob `PFD` | Turns the selected function. |
 | Key `PFD_PUSH` | Syncs it: heading, altitude, VS and airspeed to the present value, course to the VOR, STD BARO on and off (PG 3-39, 3-40, 3-49, 3-52). |
-| Knob `MFD_OUTER` | MFD page: MAP, TRFC, TERR, FPL, CHRT, SXM, ENG. |
-| Knob `RANGE` | Map or traffic range. |
+| Knob `MFD_OUTER` | MFD page: MAP, TRFC, TERR, FPL, CHRT, SXM, ENG (from Home: the first or last). In the full layout it picks the PFD knob function, as the left knob does. |
+| Knob `RANGE` | Map or traffic range; in the full layout it turns the PFD knob function. |
+| Keys `HOME`, `BACK` | The MFD's Home page; the page shown before. |
 | Key `MFD_PUSH` | Heading up / north up. |
 | Knobs `HDG` `ALT` `VS` `IAS` `CRS` `BARO` `MINS`, `HSI_RANGE` | Select and turn one function (one knob per function on hardware). |
 | Keys `CDI`, `MENU`, `FULL`, `HSI_MAP`, `MAP_ORIENT`, `BARO_STD`, `MFD` | As their names say. |
-| Touch | The CDI, Menu and Full keys; the HDG, CRS and VS controls, selected airspeed and altitude boxes and baro box pick the knob function; the lower half of the altitude tape sets minimums (PG 3-41); the bottom bar picks the knob function and the MFD page; the PFD menu's keys; Lean Assist on the ENG page. |
+| Touch | The CDI, Menu and Full keys; the HDG, CRS and VS controls, selected airspeed and altitude boxes and baro box pick the knob function; the lower half of the altitude tape sets minimums (PG 3-41); the bottom bar picks the knob function and the MFD page; the PFD menu's keys; Lean Assist on the ENG page. On the MFD: the Home page's keys open pages; Back, Home and the map's Menu at the foot of each page; the map menu's orientation and overlay keys. In the full layout the MFD key, where the Full key was, brings back the split layout. |
 | Sound | The page starts silent (browsers only play sound after a tap). Tap "Sound off" under the bezel to hear the aural alerts. |
 
 ## Build phases
@@ -142,6 +144,10 @@ demo aircraft, and recorded in `checks/`.
 - **VNAV** comes from the GTN-family navigators; the GNS 530's VNAV has
   no path to deviate from, so it publishes none. The VDI full scale is
   ±500 ft.
+- **Home page**: Waypoint Info, Music and System are greyed: not built.
+  Weather opens the SXM page. The keys' symbols are our own. The map
+  menu has orientation and the overlays fshub has data for; Map View,
+  Map Detail and Map Setup are not built.
 - **Not built:** weather, the Fast/Slow indicator (PC-12 only, PG 3-34),
   the BARO preset, metric units, and the HPM/DG heading modes.
 - **Baro** steps 1 hPa per detent: the simulators report the setting in

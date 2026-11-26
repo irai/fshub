@@ -230,7 +230,7 @@ func TestStepRange(t *testing.T) {
 // touching a knob function selects it.
 func TestTouchBar(t *testing.T) {
 	p := New()
-	pfd, mfd := barLayout()
+	pfd, mfd := barLayout(false)
 	for _, k := range mfd {
 		if k.name == pageFPL {
 			p.Touch(k.r.Min.X+k.r.Dx()/2, k.r.Min.Y+k.r.Dy()/2)
@@ -311,11 +311,84 @@ func TestMenu(t *testing.T) {
 	if !p.set.full {
 		t.Error("Full key did not switch the layout")
 	}
-	// in the full layout the PFD is shifted: its Full key is too
+	// in the full layout the Full key is gone: the MFD key at the right
+	// switches back
 	p.Touch(fullKey.Min.X+fullShift+5, fullKey.Min.Y+5)
-	if p.set.full {
-		t.Error("Full key in the full layout did not switch back")
+	if !p.set.full {
+		t.Error("touching where the Full key was switched the layout")
 	}
+	p.Touch(mfdKey.Min.X+5, mfdKey.Min.Y+5)
+	if p.set.full {
+		t.Error("MFD key in the full layout did not switch back")
+	}
+}
+
+// TestHomePage: the MFD opens on Home; its keys open pages; Back and Home
+// return; the map menu turns overlays on and off.
+func TestHomePage(t *testing.T) {
+	p := New()
+	if p.set.mfdPage != pageHome {
+		t.Fatalf("power-up page %s, want HOME", p.set.mfdPage)
+	}
+	tap := func(r image.Rectangle) { p.Touch(r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2) }
+	tile := func(page string) image.Rectangle {
+		for _, ti := range homeTiles {
+			if ti.page == page {
+				return ti.r
+			}
+		}
+		t.Fatalf("no Home key for %s", page)
+		return image.Rectangle{}
+	}
+	tap(tile(pageTrfc))
+	if p.set.mfdPage != pageTrfc {
+		t.Fatalf("Traffic key: %s", p.set.mfdPage)
+	}
+	tap(homeKey)
+	tap(tile(pageMap))
+	if p.set.mfdPage != pageMap {
+		t.Fatalf("Map key: %s", p.set.mfdPage)
+	}
+	tap(mapMenuKey)
+	if !p.set.mapMenu {
+		t.Fatal("map menu not open")
+	}
+	for _, o := range overlayKeys {
+		if o.label == "Airspaces" {
+			tap(o.r)
+		}
+	}
+	if p.set.mapAirspace {
+		t.Error("Airspaces still on")
+	}
+	tap(backKey) // closes the menu first
+	if p.set.mapMenu || p.set.mfdPage != pageMap {
+		t.Fatalf("Back with the menu open: menu %v page %s", p.set.mapMenu, p.set.mfdPage)
+	}
+	tap(backKey)
+	if p.set.mfdPage != pageHome {
+		t.Errorf("Back from Map: %s, want HOME", p.set.mfdPage)
+	}
+	// the MFD knob from Home: the first page
+	p.Knob("MFD_OUTER", 1)
+	if p.set.mfdPage != pageMap {
+		t.Errorf("MFD knob from Home: %s", p.set.mfdPage)
+	}
+	// in the full layout the right knob works the PFD
+	p.Key("FULL", false)
+	p.Knob("MFD_OUTER", 1)
+	if p.knob != "ALT" || p.set.mfdPage != pageMap {
+		t.Errorf("full layout, right knob: function %s page %s", p.knob, p.set.mfdPage)
+	}
+	st := cruise()
+	st.full = true
+	savePNG(t, "gdu1210-full.png", draw(st))
+	st.full = false
+	st.mfdPage = pageHome
+	savePNG(t, "gdu1210-home.png", draw(st))
+	st.mfdPage, st.mapMenu = pageMap, true
+	st.mapTopo, st.mapAirspace, st.mapRunways, st.mapTraffic = true, true, true, true
+	savePNG(t, "gdu1210-mapmenu.png", draw(st))
 }
 
 // TestWebPage serves the browser page and turns the PFD knob through it.

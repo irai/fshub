@@ -630,7 +630,7 @@ func drawWind(c *gfx.Canvas, r image.Rectangle, st state) {
 }
 
 // drawPFDKeys draws the on-screen keys at the bottom of the PFD (PG section 1):
-// Menu, CDI and Full. Only CDI does something yet.
+// Menu, CDI and Full.
 func drawPFDKeys(c *gfx.Canvas, st state) {
 	key := func(r image.Rectangle, s string) {
 		c.FillRoundGrad(r, 5, color.RGBA{0x34, 0x38, 0x3e, 0xff}, color.RGBA{0x10, 0x12, 0x14, 0xff})
@@ -639,5 +639,7 @@ func drawPFDKeys(c *gfx.Canvas, st state) {
 	}
 	key(menuKey, "Menu")
 	key(cdiKey, "CDI")
-	key(fullKey, "Full")
+	if !st.full { // the full layout has an MFD key at its right instead
+		key(fullKey, "Full")
+	}
 }

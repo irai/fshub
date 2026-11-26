@@ -96,12 +96,18 @@ type settings struct {
 	full               bool // full-screen PFD with the EIS strip (PG section 1)
 	svt                bool // synthetic vision terrain on the attitude display (PG 4-13)
 	leanOn             bool // lean assist on the engine page (PG section 9)
+
+	prevPage string // the MFD page Back returns to
+	mapMenu  bool   // the map's menu is open
+	// map overlays (map menu)
+	mapTopo, mapTerrain, mapAirspace, mapRunways, mapTraffic bool
 }
 
 // defaultSettings match the trainer at power-up: the map page and the HSI
 // map on, V-speed bugs on.
-var defaultSettings = settings{mfdPage: pageMap, rangeNM: 20, trfcRangeNM: 6, hsiRangeNM: 10, hsiMap: true,
-	vspeeds: true, minsFt: 500, svt: true}
+var defaultSettings = settings{mfdPage: pageHome, rangeNM: 20, trfcRangeNM: 6, hsiRangeNM: 10, hsiMap: true,
+	vspeeds: true, minsFt: 500, svt: true,
+	mapTopo: true, mapAirspace: true, mapRunways: true, mapTraffic: true}
 
 type simCmd struct {
 	id  labels.Cmd
@@ -206,6 +212,7 @@ func render(c *gfx.Canvas, st state) {
 	c.Fill(c.Bounds(), bezelBg)
 	if st.full {
 		drawPFD(c.Sub(image.Rect(0, 0, mfdRect.Max.X, pfdRect.Max.Y)).Translate(image.Pt(fullShift, 0)), st)
+		drawKey(c, mfdKey, "MFD", white) // back to the split layout
 	} else {
 		drawPFD(c.Sub(pfdRect), st)
 		drawMFD(c.Sub(mfdRect), st)
