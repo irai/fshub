@@ -638,8 +638,15 @@ func (h *Handler) FlightSave(fileName, title, description string, flags uint32) 
 func (h *Handler) FlightPlanLoad(fileName string) error {
 	// SimConnect_FlightPlanLoad(
 	// HANDLE hSimConnect,
-	// const char * szFileName)
-	return ErrNotImplemented
+	// const char * szFileName)  MAX_PATH (260) chars
+	if len(fileName) >= 260 {
+		return fmt.Errorf("simconnect: flight plan path longer than 259 bytes: %q", fileName)
+	}
+	msg := Message(make([]byte, 16+260))
+	msg.setTxHeader(0x3f, h.getNextPacketID())
+	copy(msg[16:16+260], fileName)
+	_, err := h.write(msg)
+	return err
 }
 
 // SimConnect_GetLastSentPacketID: Returns the ID of the last packet sent to the SimConnect server.
@@ -716,7 +723,7 @@ func (h *Handler) RequestFacilityData(defineID, requestID uint32, icao, region s
 	msg.setTxHeader(0x46, h.getNextPacketID())
 	binary.LittleEndian.PutUint32(msg[16:16+4], defineID)
 	binary.LittleEndian.PutUint32(msg[20:20+4], requestID)
-	copy(msg[24:24+15], icao) // char[16], zero terminated
+	copy(msg[24:24+15], icao)  // char[16], zero terminated
 	copy(msg[40:40+3], region) // char[4]
 	_, err := h.write(msg)
 	return err
