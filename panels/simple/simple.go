@@ -17,6 +17,7 @@ import (
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/panels/navbus"
+	"github.com/irai/fshub/panels/sensor"
 )
 
 // Colors.
@@ -94,7 +95,7 @@ func (p *Panel) Latest(l labels.Label) (bus.Signal, bool) {
 	if port == nil {
 		return bus.Signal{}, false
 	}
-	return port.Latest(l, 0)
+	return sensor.Latest(port, l)
 }
 
 // Sim sends a command to the sim panel (in the background).

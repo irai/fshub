@@ -40,7 +40,7 @@ const (
 // see "Protocol versioning and compatibility" in the architecture doc.
 const (
 	ProtoMajor = 1
-	ProtoMinor = 0
+	ProtoMinor = 1 // 1.1: sensor panels, sample times, link rates in SIM_INFO
 )
 
 // Flags in the frame header. Readers ignore unknown bits.

@@ -3,6 +3,7 @@ package msfs
 import (
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/irai/fshub/simconnect"
 )
@@ -143,3 +144,11 @@ func (s *FS2020) SetDemand(group string, hz float64) {
 
 // Changes implements fs.ChangeCounter.
 func (s *FS2020) Changes() uint64 { return s.changes.Load() }
+
+// CoreSampleTime implements fs.SampleTimer.
+func (s *FS2020) CoreSampleTime() time.Time {
+	if ms := s.coreAt.Load(); ms != 0 {
+		return time.UnixMilli(ms)
+	}
+	return time.Time{}
+}

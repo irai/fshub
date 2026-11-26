@@ -2,6 +2,7 @@ package fs
 
 import (
 	"errors"
+	"time"
 )
 
 var (
@@ -54,6 +55,13 @@ type DemandSetter interface {
 // encoding unchanged data on a timer.
 type ChangeCounter interface {
 	Changes() uint64
+}
+
+// SampleTimer is a simulator handler that knows when its core data
+// (position, attitude, air data) last arrived. Labels carry that time, so
+// displays can interpolate between samples.
+type SampleTimer interface {
+	CoreSampleTime() time.Time
 }
 
 type FlightSimulatorInterface interface {

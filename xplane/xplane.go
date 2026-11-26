@@ -7,6 +7,7 @@ import (
 	"math"
 	"net"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/irai/fshub/fs"
@@ -49,8 +50,9 @@ type XPlane12 struct {
 	rref             xplaneRREFValues
 	onGround         bool
 	shutdown         bool
-	traffic          xpTraffic // TCAS targets (traffic.go)
-	demand           xpDemand  // dataref rates per group (demand.go)
+	traffic          xpTraffic    // TCAS targets (traffic.go)
+	demand           xpDemand     // dataref rates per group (demand.go)
+	coreAt           atomic.Int64 // Unix ms of the last DATA packet (fs.SampleTimer)
 }
 
 type xplaneRREFValues struct {
@@ -363,7 +365,17 @@ func (h *XPlane12) ListenAndServe() error {
 	}
 }
 
+// CoreSampleTime implements fs.SampleTimer: when the last DATA packet
+// (attitude, speeds, position) arrived.
+func (h *XPlane12) CoreSampleTime() time.Time {
+	if ms := h.coreAt.Load(); ms != 0 {
+		return time.UnixMilli(ms)
+	}
+	return time.Time{}
+}
+
 func (h *XPlane12) processDATA(b []byte) {
+	h.coreAt.Store(time.Now().UnixMilli())
 	previous := h.coreInstruments
 	b = b[5:] // remove DATA0x00
 	n := len(b) / cmdDataPacketLen

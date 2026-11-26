@@ -19,6 +19,7 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/sensor"
 )
 
 // Type is the panel type name.
@@ -103,13 +104,13 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 		case <-tk.C:
 		}
 		n++
-		if s, ok := port.Latest(labels.Attitude, 0); ok && s.Status == bus.Normal && time.Since(s.At) < 3*time.Second {
+		if s, ok := sensor.Latest(port, labels.Attitude); ok && s.Status == bus.Normal && time.Since(s.At) < 3*time.Second {
 			c.WriteToUDP([]byte(XATT(p.name, labels.DecodeAttitude(s.Rec))), ua)
 		}
 		if n%5 != 0 {
 			continue
 		}
-		if s, ok := port.Latest(labels.GPSPosition, 0); ok && s.Status == bus.Normal && time.Since(s.At) < 3*time.Second {
+		if s, ok := sensor.Latest(port, labels.GPSPosition); ok && s.Status == bus.Normal && time.Since(s.At) < 3*time.Second {
 			pos := labels.DecodeGPSPosition(s.Rec)
 			if pos.Fix {
 				c.WriteToUDP([]byte(XGPS(p.name, pos)), ua)

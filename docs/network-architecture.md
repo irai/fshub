@@ -1158,6 +1158,21 @@ heading-bug spin on a hardware knob lands on the right value.
    instance with an older protocol minor subscribes (the writer rule
    above).
 
+**Built (2026-11-26).** Protocol minor 1.1, corpus `bus/testdata/1.1/`.
+Where it differs from the steps above:
+
+- The sensors are companions of the sim panel (`bus.SimCompanions`):
+  the election adds them as `sim/gps`, `sim/adc` and `sim/ahrs` and
+  removes them with the sim panel.
+- `SampleMs` is the gateway's clock when the simulator sent the sample
+  (MSFS and X-Plane: when the core data arrived), not the simulator's own
+  time. Only differences between samples of one producer mean anything.
+- The sim panel stops publishing the three labels instead of publishing
+  both. Older instances read them with "any source", so they get them
+  from the sensors unchanged.
+- Readers go through `panels/sensor` (`Latest`, `Source`). R3 sets its
+  binding from the cockpit profile; until then it is unit 1.
+
 MSFS check: GDU and navigators show the same values as before. Failing
 `AHRS#1` from the instructor page flags the PFD only. The PFD moves
 smoothly on a browser on another host.

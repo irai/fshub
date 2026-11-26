@@ -23,6 +23,7 @@ label 0x0600 SWITCH_STATE
 label 0x0610 ENCODER_STATE
 label 0x0620 PANEL_LIGHTS
 label 0x0450 SIM_GPS_LEG
+label 0x0460 TRAFFIC
 cmd 0x0001 SIM_SET
 cmd 0x0002 SIM_INC
 cmd 0x0003 SIM_SET_STRING
@@ -38,6 +39,9 @@ cmd 0x0032 TOUCH
 cmd 0x0033 DRAG
 cmd 0x0040 PANEL_SETUP
 cmd 0x0050 FAIL
+cmd 0x0004 SIM_CALC
+cmd 0x0005 SIM_CALC_WATCH
+cmd 0x0023 SIM_CALC_VALUES
 type 0x0001 fshub.sim SIM
 type 0x0101 garmin.gns530 GNS
 type 0x0102 garmin.gtn625 GTN
@@ -55,6 +59,8 @@ type 0x0404 adapter.fixgw FIX
 type 0x0302 fshub.navdata DATA
 type 0x0405 adapter.realsimgear RSG
 type 0x0303 fshub.flightctl FLT
+type 0x0104 garmin.gnc355 GNC
+type 0x0105 garmin.gtn635 GTN
 simvar 1 HEADING_BUG
 simvar 2 PRESSURE_ALTITUDE
 simvar 3 BARO_SETTING_MB
@@ -116,10 +122,4 @@ simvar 58 TRANSPONDER_STATE
 simvar 59 TRANSPONDER
 simvar 60 TRANSPONDER_IDENT
 simvar 61 AP_AIRSPEED
-cmd 0x0004 SIM_CALC
-cmd 0x0005 SIM_CALC_WATCH
-cmd 0x0023 SIM_CALC_VALUES
-type 0x0104 garmin.gnc355 GNC
-label 0x0460 TRAFFIC
 simvar 62 COM_RADIO_STANDBY_SET
-type 0x0105 garmin.gtn635 GTN

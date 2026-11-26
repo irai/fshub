@@ -247,7 +247,9 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	d := bus.NewDescriptor(Type, bus.KindSim)
 	d.Impl = "fshub sim (" + p.Sim.Name() + ")"
 	d.Roles = []string{"sim"}
-	for _, l := range []labels.Label{labels.GPSPosition, labels.Attitude, labels.AirData, labels.SimInfo, labels.ComNav,
+	// position, attitude and air data come from its sensor panels
+	// (Companions)
+	for _, l := range []labels.Label{labels.SimInfo, labels.ComNav,
 		labels.Xpdr, labels.NavReceiver, labels.APState, labels.Engines, labels.LandingGear, labels.SimFlightPlan, labels.SimGPSLeg, labels.Traffic} {
 		d.Publishes = append(d.Publishes, bus.LabelRate{Label: l, MaxHz: labels.Info(l).MaxHz})
 	}
@@ -288,41 +290,62 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	for _, e := range p.exts {
 		go e.Run(ctx, p, port)
 	}
-	cc, counts := p.Sim.(fs.ChangeCounter)
-	tk := time.NewTicker(20 * time.Millisecond)
+	ch := p.changes(100 * time.Millisecond)
+	defer ch.Stop()
+	tk := time.NewTicker(time.Second)
 	defer tk.Stop()
-	var lastFast, lastSlow, lastSec time.Time
-	var seenFast, seenSlow uint64
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-p.done:
 			return nil
-		case now := <-tk.C:
-			// With a handler that counts its updates, encode only when
-			// something arrived, or once a second for the labels' minimum
-			// rate. Without one (X-Plane, the demo), every tick.
-			var seq uint64
-			if counts {
-				seq = cc.Changes()
-			}
-			if !counts || seq != seenFast || now.Sub(lastFast) >= time.Second {
-				p.publishFast(port)
-				lastFast, seenFast = now, seq
-			}
-			if now.Sub(lastSlow) >= 100*time.Millisecond && (!counts || seq != seenSlow || now.Sub(lastSlow) >= time.Second) {
+		case <-ch.C():
+			if ch.Due() {
 				p.publishSlow(port)
-				lastSlow, seenSlow = now, seq
 			}
-			if now.Sub(lastSec) >= time.Second {
-				lastSec = now
-				p.updateRates(now)
-				p.updateDemand(port)
-			}
+		case now := <-tk.C:
+			p.updateRates(now)
+			p.updateDemand(port)
 		}
 	}
 }
+
+// changeGate paces a publisher: with a handler that counts its updates
+// (fs.ChangeCounter), Due is true only when something arrived since the
+// last publish, or a second has passed (the labels' minimum rate). Without
+// one (the demo aircraft), every tick.
+type changeGate struct {
+	tk     *time.Ticker
+	cc     fs.ChangeCounter
+	counts bool
+	seen   uint64
+	last   time.Time
+}
+
+func (p *Panel) changes(every time.Duration) *changeGate {
+	cc, ok := p.Sim.(fs.ChangeCounter)
+	return &changeGate{tk: time.NewTicker(every), cc: cc, counts: ok}
+}
+
+// C is the gate's ticker.
+func (g *changeGate) C() <-chan time.Time { return g.tk.C }
+
+// Due reports whether to publish now.
+func (g *changeGate) Due() bool {
+	now := time.Now()
+	if g.counts {
+		seq := g.cc.Changes()
+		if seq == g.seen && now.Sub(g.last) < time.Second {
+			return false
+		}
+		g.seen = seq
+	}
+	g.last = now
+	return true
+}
+
+func (g *changeGate) Stop() { g.tk.Stop() }
 
 // groupLabels says which labels each simulator data group feeds. A group
 // is asked for at the highest maximum rate of its wanted labels, and at
@@ -420,21 +443,6 @@ func (p *Panel) updateTrack(ci fs.CoreInstruments) bool {
 		p.prev, p.prevT = pos, now
 	}
 	return true
-}
-
-func (p *Panel) publishFast(port bus.Port) {
-	h := p.Sim
-	ci := h.GetCoreInstruments()
-	fix := p.updateTrack(ci)
-	gs, trk := p.Track()
-	st := bus.Normal
-	if !fix {
-		st = bus.NoComputedData
-	}
-	w := h.GetWeather()
-	port.Publish(labels.Attitude, st, fsconv.ToAttitude(ci).Append(nil))
-	port.Publish(labels.AirData, st, fsconv.ToAirData(ci, w).Append(nil))
-	port.Publish(labels.GPSPosition, st, fsconv.ToGPSPosition(ci, gs, trk, fix).Append(nil))
 }
 
 func (p *Panel) publishSlow(port bus.Port) {

@@ -86,6 +86,7 @@ type FS2020 struct {
 
 	groupCount [numGroups]atomic.Uint64 // data updates per group (LinkStats)
 	changes    atomic.Uint64            // every data update (fs.ChangeCounter)
+	coreAt     atomic.Int64             // Unix ms of the last core update (fs.SampleTimer)
 	demand     demandState              // rate of each data group (demand.go)
 }
 
@@ -508,6 +509,7 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 		s.gpsLeg.Store(varsToGPSLeg(data))
 
 	case s.coreInstrumentsVarsId:
+		s.coreAt.Store(time.Now().UnixMilli())
 		previous := s.coreInstruments
 		s.coreInstruments = s.varsToCoreInstruments(data)
 		prev, _ := s.groundVel.Load().(groundVelocity)

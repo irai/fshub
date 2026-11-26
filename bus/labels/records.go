@@ -19,6 +19,11 @@ type GPSPositionRec struct {
 	GSKt      float32
 	TrackTrue float32
 	Fix       bool
+	// SampleMs is when the simulator sent this sample, in milliseconds on
+	// the producer's clock (Unix time). 0: unknown, use the time received.
+	// Only differences between samples of one producer mean anything:
+	// hosts' clocks differ. Displays use it to interpolate smoothly.
+	SampleMs uint64
 }
 
 func (v GPSPositionRec) Append(b []byte) []byte {
@@ -29,6 +34,7 @@ func (v GPSPositionRec) Append(b []byte) []byte {
 	w.F32(v.GSKt)
 	w.F32(v.TrackTrue)
 	w.Bool(v.Fix)
+	w.U64(v.SampleMs)
 	return w.B
 }
 
@@ -37,6 +43,7 @@ func DecodeGPSPosition(b []byte) (v GPSPositionRec) {
 	v.Lat, v.Lon = r.F64(), r.F64()
 	v.AltFt, v.GSKt, v.TrackTrue = r.F32(), r.F32(), r.F32()
 	v.Fix = r.Bool()
+	v.SampleMs = r.U64()
 	return v
 }
 
@@ -47,6 +54,7 @@ type AttitudeRec struct {
 	HeadingTrue     float32
 	TurnRate        float32
 	TurnCoordinator float32
+	SampleMs        uint64 // as GPSPositionRec.SampleMs
 }
 
 func (v AttitudeRec) Append(b []byte) []byte {
@@ -57,6 +65,7 @@ func (v AttitudeRec) Append(b []byte) []byte {
 	w.F32(v.HeadingTrue)
 	w.F32(v.TurnRate)
 	w.F32(v.TurnCoordinator)
+	w.U64(v.SampleMs)
 	return w.B
 }
 
@@ -64,6 +73,7 @@ func DecodeAttitude(b []byte) (v AttitudeRec) {
 	r := codec.NewReader(b)
 	v.Pitch, v.Roll, v.HeadingMag, v.HeadingTrue = r.F32(), r.F32(), r.F32(), r.F32()
 	v.TurnRate, v.TurnCoordinator = r.F32(), r.F32()
+	v.SampleMs = r.U64()
 	return v
 }
 
@@ -74,6 +84,7 @@ type AirDataRec struct {
 	VSFPM    float32
 	BaroMB   uint32
 	OATC     float32
+	SampleMs uint64 // as GPSPositionRec.SampleMs
 }
 
 func (v AirDataRec) Append(b []byte) []byte {
@@ -84,6 +95,7 @@ func (v AirDataRec) Append(b []byte) []byte {
 	w.F32(v.VSFPM)
 	w.U32(v.BaroMB)
 	w.F32(v.OATC)
+	w.U64(v.SampleMs)
 	return w.B
 }
 
@@ -92,6 +104,7 @@ func DecodeAirData(b []byte) (v AirDataRec) {
 	v.IAS, v.TAS, v.AltIndFt, v.VSFPM = r.F32(), r.F32(), r.F32(), r.F32()
 	v.BaroMB = r.U32()
 	v.OATC = r.F32()
+	v.SampleMs = r.U64()
 	return v
 }
 
