@@ -61,8 +61,9 @@ type state struct {
 	terrain   func(geo.LatLon) (ft float64, ok bool) // terrain height, or nil
 
 	stallKt      float64 // stall speed now, from the angle of attack; 0 when unknown
-	tas          int     // traffic advisories (alerts.go)
-	terrainLevel int     // terrainNone, terrainCaution, terrainWarning
+	lean         leanState
+	tas          int // traffic advisories (alerts.go)
+	terrainLevel int // terrainNone, terrainCaution, terrainWarning
 }
 
 // navView is what the HSI shows for the selected CDI source.
@@ -245,6 +246,10 @@ func (p *Panel) snapshot() state {
 	}
 	st.knob = p.knob
 	st.settings = p.set
+	if p.set.leanOn && st.engOK {
+		p.lean.update(st.eng[0].egtF)
+	}
+	st.lean = p.lean
 	env := p.env
 	p.mu.Unlock()
 	if s, ok := p.latest(labels.Traffic, 0); ok {
@@ -261,6 +266,9 @@ func (p *Panel) snapshot() state {
 
 	// values the panel just sent, until the simulator reports them
 	st.selIAS = p.pendingOr("IAS", float64(st.ap.AirspeedTarget))
+	if st.selIAS < 20 {
+		st.selIAS = 0 // aircraft without an airspeed hold report small numbers: unset
+	}
 	st.baroMB = p.pendingOr("BARO", float64(st.air.BaroMB))
 	if st.nav.vloc {
 		st.nav.crs = p.pendingOr("CRS", st.nav.crs)

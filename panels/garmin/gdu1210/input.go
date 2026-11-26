@@ -279,6 +279,11 @@ func (p *Panel) Touch(x, y int) {
 		return
 	}
 	switch {
+	case !full && image.Pt(x, y).In(leanKey) && p.page() == pageEng:
+		p.toggle(func(s *settings) { s.leanOn = !s.leanOn })
+		p.mu.Lock()
+		p.lean = leanState{} // a new search for the peak
+		p.mu.Unlock()
 	case pt.In(cdiKey):
 		p.Key("CDI", false)
 	case pt.In(menuKey):
@@ -355,4 +360,11 @@ func (p *Panel) cycleCDI() {
 	}
 	o := opts[next]
 	p.send(bus.ToRole("sim"), labels.CmdNavSourceSelect, labels.NavSourceSelectCmd{HSI: 1, Src: uint8(o.addr), VLOC: o.vloc}.Append(nil))
+}
+
+// page is the MFD page shown.
+func (p *Panel) page() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.set.mfdPage
 }

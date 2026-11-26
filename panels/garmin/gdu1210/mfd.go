@@ -11,8 +11,8 @@ import (
 	"github.com/irai/fshub/gns/gfx"
 )
 
-// MFD pages, as the knob function bar names them (PG section 5). CHRT
-// and SXM are listed but not built.
+// MFD pages, as the knob function bar names them (PG section 5); CHRT and
+// SXM are in pages.go.
 const (
 	pageMap  = "MAP"
 	pageTrfc = "TRFC"
@@ -22,7 +22,7 @@ const (
 )
 
 // mfdPages are the pages the MFD key cycles through.
-var mfdPages = []string{pageMap, pageTrfc, pageTerr, pageFPL, pageEng}
+var mfdPages = []string{pageMap, pageTrfc, pageTerr, pageFPL, pageChrt, pageSxm, pageEng}
 
 // drawMFD draws the MFD pane's selected page.
 func drawMFD(c *gfx.Canvas, st state) {
@@ -35,6 +35,10 @@ func drawMFD(c *gfx.Canvas, st state) {
 		drawEngPage(c, st)
 	case pageTrfc:
 		drawTrafficPage(c, st)
+	case pageChrt:
+		drawChartPage(c, st)
+	case pageSxm:
+		drawSXMPage(c, st)
 	default:
 		drawMapPage(c, st)
 	}
@@ -274,7 +278,7 @@ func drawEngPage(c *gfx.Canvas, st state) {
 	}
 	y := b.Min.Y + 44
 	for _, r := range rows {
-		hbar(c, image.Rect(b.Min.X+20, y, b.Max.X-20, y+56), r.name, r.g, r.v, r.dp)
+		hbar(c, image.Rect(b.Min.X+20, y, b.Max.X-20, y+56), r.name, r.g, r.v, r.dp, flashOn(st.now))
 		y += 62
 	}
 	// fuel totals: endurance and range at the present fuel flow and
@@ -301,6 +305,7 @@ func drawEngPage(c *gfx.Canvas, st state) {
 		c.Text(b.Min.X+20, yy, kv[0], white, body)
 		c.TextR(b.Max.X-20, yy, kv[1], white, body)
 	}
+	drawLeanAssist(c, st)
 }
 
 // unknownEngine is an engine with every reading unknown.

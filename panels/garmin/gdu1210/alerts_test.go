@@ -160,3 +160,48 @@ func TestAuralSequence(t *testing.T) {
 		t.Errorf("%d messages after the last", n)
 	}
 }
+
+// TestLeanAssist leans through the peak: the peak is found once the EGT
+// has come down 5 °F from it.
+func TestLeanAssist(t *testing.T) {
+	var l leanState
+	for _, egt := range []float64{1300, 1350, 1400, 1420, 1418} {
+		l.update(egt)
+	}
+	if l.peak != 1420 || l.peaked {
+		t.Fatalf("before the drop: %+v", l)
+	}
+	l.update(1410)
+	if !l.peaked || l.peak != 1420 {
+		t.Fatalf("after the drop: %+v", l)
+	}
+	l.update(1425) // richer again, or a new peak: search again
+	if l.peaked || l.peak != 1425 {
+		t.Fatalf("new peak: %+v", l)
+	}
+}
+
+// TestNewPages draws the CHRT, SXM and lean assist pages and checks the
+// lean assist key.
+func TestNewPages(t *testing.T) {
+	st := cruise()
+	for _, pg := range []string{pageChrt, pageSxm} {
+		st.mfdPage = pg
+		savePNG(t, "gdu1210-page-"+pg+".png", draw(st))
+	}
+	if w := chartAirport(st); w == nil {
+		t.Error("no airport for the CHRT page")
+	}
+	st.mfdPage, st.leanOn = pageEng, true
+	st.lean = leanState{peak: 1420, peaked: true}
+	st.eng[0].egtF = 1395
+	st.eng[0].oilPSI = 200 // beyond the red line: flashes
+	savePNG(t, "gdu1210-page-ENG-lean.png", draw(st))
+
+	p := New()
+	p.set.mfdPage = pageEng
+	p.Touch(leanKey.Min.X+5, leanKey.Min.Y+5)
+	if !p.set.leanOn {
+		t.Error("lean assist key did not turn it on")
+	}
+}

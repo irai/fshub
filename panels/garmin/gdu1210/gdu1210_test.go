@@ -245,8 +245,8 @@ func TestTouchBar(t *testing.T) {
 		t.Errorf("page %s, knob %s; want FPL, CRS", p.set.mfdPage, p.knob)
 	}
 	p.Key("MFD", false)
-	if p.set.mfdPage != pageEng {
-		t.Errorf("MFD key from FPL: %s, want ENG", p.set.mfdPage)
+	if p.set.mfdPage != pageChrt {
+		t.Errorf("MFD key from FPL: %s, want CHRT", p.set.mfdPage)
 	}
 	p.Knob("RANGE", 1)
 	if p.set.rangeNM != 40 {

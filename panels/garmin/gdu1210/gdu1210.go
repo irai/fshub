@@ -75,6 +75,7 @@ type Panel struct {
 	prevBaro float64  // the pilot's setting before STD BARO, hPa
 	alert    altAlert // selected altitude alerting (phase5.go)
 	aural    auralState
+	lean     leanState // peak EGT while lean assist is on
 	webState
 }
 
@@ -94,6 +95,7 @@ type settings struct {
 	minsFt             float64
 	full               bool // full-screen PFD with the EIS strip (PG section 1)
 	svt                bool // synthetic vision terrain on the attitude display (PG 4-13)
+	leanOn             bool // lean assist on the engine page (PG section 9)
 }
 
 // defaultSettings match the trainer at power-up: the map page and the HSI
