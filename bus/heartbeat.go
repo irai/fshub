@@ -41,6 +41,9 @@ type heartbeat struct {
 	TCPPort    uint16
 	Relay      bool // asks the gateway for unicast relay
 	StandIn    bool // the gateway's simulator is a stand-in (demo aircraft)
+	// Session is random per process (0 from older senders): it tells two
+	// processes with one instance id apart (Instance.sameIDLocked).
+	Session    uint64
 	Host       string
 	App        string
 	Panels     []hbPanel
@@ -78,6 +81,7 @@ func (h *heartbeat) encode(epoch uint16) []byte {
 	w.U16(h.TCPPort)
 	w.Bool(h.Relay)
 	w.Bool(h.StandIn) // added in the fixed record's tail: older readers stop before it
+	w.U64(h.Session)  // likewise
 	bl.Add(hbTagFixed, w.B)
 	bl.Add(hbTagHost, []byte(h.Host))
 	bl.Add(hbTagApp, []byte(h.App))
@@ -123,6 +127,7 @@ func decodeHeartbeat(f *codec.Frame) (h heartbeat) {
 			h.TCPPort = r.U16()
 			h.Relay = r.Bool()
 			h.StandIn = r.Bool() // false when missing (older sender)
+			h.Session = r.U64()  // 0 when missing
 		case hbTagHost:
 			h.Host = string(v)
 		case hbTagApp:

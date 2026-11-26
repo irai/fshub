@@ -121,7 +121,7 @@ func (e *election) init(in *Instance) {
 	e.incompatible = map[uint64]time.Time{}
 	e.discSince = map[uint64]time.Time{}
 	e.relay = map[uint64]bool{}
-	e.rnd = rand.New(rand.NewSource(int64(in.id)))
+	e.rnd = rand.New(rand.NewSource(int64(in.ID())))
 	if in.cfg.Sim != nil {
 		e.sim = SimAvailable
 	}
@@ -143,7 +143,7 @@ func (in *Instance) GatewayID() uint64 {
 
 func (e *election) gatewayLocked() uint64 {
 	if e.role == RoleGateway {
-		return e.in.id
+		return e.in.ID()
 	}
 	if p := e.validGatewayLocked(time.Now()); p != nil {
 		return p.id
@@ -251,7 +251,7 @@ func (e *election) step(ctx context.Context, now time.Time) {
 		e.epoch = e.maxEpoch + 1
 		e.maxEpoch = e.epoch
 		e.claimAt = time.Now()
-		e.best = claim{e.epoch, in.id, in.cfg.ProtoMinor}
+		e.best = claim{e.epoch, in.ID(), in.cfg.ProtoMinor}
 		e.pending = sp
 		fr := e.claimFrameLocked()
 		in.log.Info("bus: simulator found, claiming the gateway", "epoch", e.epoch)
@@ -259,7 +259,7 @@ func (e *election) step(ctx context.Context, now time.Time) {
 		in.tr.Broadcast(fr)
 		return
 	case RoleCandidate:
-		if e.best.instance != in.id {
+		if e.best.instance != in.ID() {
 			sp := e.pending
 			e.pending = nil
 			e.role = RoleFollower
@@ -293,7 +293,7 @@ func (e *election) step(ctx context.Context, now time.Time) {
 	case RoleGateway:
 		// a higher-epoch gateway, or a better one in our epoch, wins
 		for _, p := range in.peers {
-			if p.hb.Role == RoleGateway && (p.hb.Epoch > e.epoch || (p.hb.Epoch == e.epoch && claimOf(p).better(claim{e.epoch, in.id, in.cfg.ProtoMinor}))) {
+			if p.hb.Role == RoleGateway && (p.hb.Epoch > e.epoch || (p.hb.Epoch == e.epoch && claimOf(p).better(claim{e.epoch, in.ID(), in.cfg.ProtoMinor}))) {
 				in.mu.Unlock()
 				e.stepDown("a gateway with a higher epoch exists")
 				return
@@ -354,7 +354,7 @@ func (e *election) claimFrameLocked() []byte {
 	bl := codec.Begin(nil, codec.Header{Label: uint16(labels.Claim), Src: codec.AddrInstance, Priority: 0, Epoch: uint16(e.epoch), ProtoMinor: in.cfg.ProtoMinor})
 	w := codec.Writer{}
 	w.U32(e.epoch)
-	w.U64(in.id)
+	w.U64(in.ID())
 	w.U16(in.cfg.ProtoMinor)
 	bl.Add(1, w.B)
 	return bl.Finish()
@@ -365,7 +365,7 @@ func (e *election) handleClaim(f *codec.Frame) {
 	r := codec.NewReader(v)
 	c := claim{r.U32(), r.U64(), r.U16()}
 	in := e.in
-	if c.instance == in.id {
+	if c.instance == in.ID() {
 		return
 	}
 	in.mu.Lock()
@@ -431,7 +431,7 @@ func (in *Instance) Status() string {
 	defer in.mu.Unlock()
 	e := &in.el
 	s := e.role.String() + " epoch " + strconv.Itoa(int(e.epoch))
-	if gw := e.gatewayLocked(); gw != 0 && gw != in.id {
+	if gw := e.gatewayLocked(); gw != 0 && gw != in.ID() {
 		if p := in.peers[gw]; p != nil {
 			s += ", gateway " + p.hb.Host
 		}

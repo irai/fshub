@@ -58,7 +58,7 @@ func (in *Instance) fallbackTickLocked(now time.Time) []byte {
 			udp, tcp := in.tr.Ports()
 			bl := codec.Begin(nil, codec.Header{Label: uint16(labels.Who), Src: codec.AddrInstance, Priority: 7, ProtoMinor: in.cfg.ProtoMinor})
 			w := codec.Writer{}
-			w.U64(in.id)
+			w.U64(in.ID())
 			w.U16(udp)
 			w.U16(tcp)
 			bl.Add(1, w.B)
@@ -67,7 +67,7 @@ func (in *Instance) fallbackTickLocked(now time.Time) []byte {
 	}
 	// relay: unicast our traffic to the gateway, which relays the rest to us
 	if in.el.wantRelayLocked() {
-		if gw := in.el.gatewayLocked(); gw != 0 && gw != in.id {
+		if gw := in.el.gatewayLocked(); gw != 0 && gw != in.ID() {
 			if p := in.peers[gw]; p != nil && p.uni != fb.gwPeer {
 				fb.gwPeer = p.uni
 				in.addUnicastPeer(p.uni)
@@ -101,7 +101,7 @@ func (e *election) handleWho(from string, f *codec.Frame) {
 	v, _ := f.Record(1)
 	r := codec.NewReader(v)
 	id, udp, tcp := r.U64(), r.U16(), r.U16()
-	if id == in.id || id == 0 {
+	if id == in.ID() || id == 0 {
 		return
 	}
 	uni, _ := in.tr.PeerAddr(from, udp, tcp)
