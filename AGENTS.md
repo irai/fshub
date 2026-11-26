@@ -126,8 +126,8 @@ simulator connects. The limits:
 
 - at most about 200 waypoints (airports included), the most recently used;
 - only what a waypoint needs: ident, kind, region, name, position,
-  elevation, magnetic variation, and an airport's runways. No procedures,
-  legs or other bulk data;
+  elevation, magnetic variation, and an airport's runways and radio
+  frequencies. No procedures, legs or other bulk data;
 - in the user's cache folder only, never in the repository, and never in an
   export. Each host keeps its own cache: the cache is never sent over the
   bus or to another host (a navigator off the gateway fills and refreshes

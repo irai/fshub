@@ -28,7 +28,7 @@ the trainer.
   YBTH entered as Bathurst, YM, 282°, 74.0 NM from YSBK; YORG as Orange,
   YM, 276°, 99.2 NM; YORG then appeared in the waypoint cache.
 - Reported by the user before this fix: YSHL showed in the match box with
-  no name.
+  no name; YSRI, entered from the simulator, had FREQ greyed out.
 
 ## What matches
 
@@ -37,6 +37,7 @@ the trainer.
 | The best match beside the entry shows ident and name for any airport the simulator has, also one known only from its world list (name shown once the simulator answers, usually within a redraw) | trainer | `TestKeypadPartialAirportName` |
 | Enter is available for an ident the database lacks, and takes the simulator's airport | trainer (Enter takes the entry) | `TestFlightPlanSimAirport` |
 | Direct-To shows the entered airport's name, region, BRG and DIS | trainer | live run |
+| Waypoint Info FREQ is available for an airport from the simulator: its radio frequencies (MSFS `FREQUENCY` records) with the open data's type codes, so the page labels them Tower, Ground, ATIS and so on. YSRI from MSFS 2024: APP 135.9, CTR 124.55, TWR 135.5, GND 121.65 and 128.25, ATIS 126.3 | trainer (FREQ key), SDK | `TestAirportWaypointFreqs`, `TestWaypointCacheKeepsFetchedAirports` |
 
 ## Not done / differs
 

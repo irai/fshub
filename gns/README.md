@@ -278,8 +278,9 @@ the demo aircraft have no list.
 An airport ident the waypoint data lacks (YBTH on the demo data, or an
 airport missing from OurAirports), or a partial airport, is fetched the
 same way when the pilot enters it (ENT on the GNS, Enter on the GTN keypad, a crossfilled plan),
-never while the ident is being spelled. Name, position, elevation and
-runways come from the simulator. The airport is then added to the
+never while the ident is being spelled. Name, position, elevation,
+runways and radio frequencies come from the simulator (frequency types
+map to the open data's codes: TWR, GND, CTAF, ATIS, APP, CTR ...). The airport is then added to the
 in-memory database, so the map, nearest lists and other panels in the
 instance find it. This is an fshub addition.
 
@@ -288,7 +289,7 @@ The fshub app also keeps these airports in a waypoint cache,
 `%LocalAppData%\fshub\simwaypoints.json`), so they are there before the
 simulator connects. It holds the 200 most recently used, with only what a
 waypoint needs (ident, region, name, position, elevation, magnetic
-variation, runways). Each time the simulator connects, every cached airport
+variation, runways, frequencies). Each time the simulator connects, every cached airport
 is fetched again, one a second, so an AIRAC update reaches the cache: a
 changed airport is replaced, and one the simulator no longer has is
 removed. One the open data now has is dropped from the cache. Each host

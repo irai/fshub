@@ -99,6 +99,13 @@ type FacilityRunway struct {
 	Secondary string
 }
 
+// FacilityFrequency is one airport radio frequency.
+type FacilityFrequency struct {
+	Type int     // simulator type: 1 ATIS, 2 MULTICOM, 3 UNICOM, 4 CTAF, 5 GROUND, 6 TOWER, 7 CLEARANCE, 8 APPROACH, 9 DEPARTURE, 10 CENTER, 11 FSS, 12 AWOS, 13 ASOS, 14 CPT, 15 GCO
+	MHz  float64 // e.g. 135.5
+	Name string  // channel name, e.g. "RICHMOND TOWER"
+}
+
 // FacilityAirport is an airport with its procedures.
 type FacilityAirport struct {
 	Ident      string
@@ -111,6 +118,7 @@ type FacilityAirport struct {
 	Approaches []*FacilityApproach
 	Departures []*FacilityProcedure
 	Arrivals   []*FacilityProcedure
+	Freqs      []FacilityFrequency
 }
 
 var ErrFacilityNotFound = errors.New("facility not found")
@@ -159,6 +167,7 @@ var (
 		{"TYPE", fI32}, {"SUFFIX", fI32}, {"RUNWAY_NUMBER", fI32}, {"RUNWAY_DESIGNATOR", fI32},
 		{"HAS_LPV", fI32}, {"HAS_LNAVVNAV", fI32}, {"HAS_LP", fI32},
 	}
+	facFreqFields     = []facField{{"TYPE", fI32}, {"FREQUENCY", fI32}, {"NAME", fS64}}
 	facNameFields     = []facField{{"NAME", fS8}}
 	facVORFields      = []facField{{"FREQUENCY", fI32}, {"NAME", fS64}, {"LOCALIZER", fF32}}
 	facRwyTransFields = []facField{{"RUNWAY_NUMBER", fI32}, {"RUNWAY_DESIGNATOR", fI32}}
@@ -289,6 +298,9 @@ func (h *FS2020) defineAirportFacility() error {
 	}
 	return def("AIRPORT", facAirportFields, func() error {
 		if err := def("RUNWAY", facRunwayFields, nil); err != nil {
+			return err
+		}
+		if err := def("FREQUENCY", facFreqFields, nil); err != nil {
 			return err
 		}
 		err := def("APPROACH", facApproachFields, func() error {
@@ -490,6 +502,15 @@ func (b *facBuild) add(m simconnect.RecvFacilityData) error {
 			Primary:   RunwayName(r.i("PRIMARY_NUMBER"), r.i("PRIMARY_DESIGNATOR")),
 			Secondary: RunwayName(r.i("SECONDARY_NUMBER"), r.i("SECONDARY_DESIGNATOR")),
 		})
+
+	case simconnect.FACILITY_DATA_FREQUENCY:
+		r, err := decodeFac(facFreqFields, m.Data)
+		if err != nil || b.apt == nil {
+			return err
+		}
+		if hz := r.f("FREQUENCY"); hz > 0 {
+			b.apt.Freqs = append(b.apt.Freqs, FacilityFrequency{Type: r.i("TYPE"), MHz: math.Round(hz/1000) / 1000, Name: r.s("NAME")})
+		}
 
 	case simconnect.FACILITY_DATA_APPROACH:
 		r, err := decodeFac(facApproachFields, m.Data)

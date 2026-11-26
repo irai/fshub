@@ -89,8 +89,8 @@ func MagVarEast(v float64) float64 {
 
 // AirportWaypoint is the airport waypoint of a facility answer, as the
 // waypoint cache keeps it: ident, ICAO region, name, position, elevation,
-// magnetic variation and runways. Runway width and surface are not
-// requested, so runways show as soft.
+// magnetic variation, runways and frequencies. Runway width and surface are
+// not requested, so runways show as soft.
 func AirportWaypoint(fa *msfs.FacilityAirport) *navdb.Waypoint {
 	w := &navdb.Waypoint{Ident: fa.Ident, Kind: navdb.Airport, Region: fa.Region, Name: fa.Name, FromSim: true,
 		Pos: geo.LatLon{Lat: fa.Lat, Lon: fa.Lon}, ElevFt: fa.ElevFt, MagVar: MagVarEast(fa.MagVar)}
@@ -101,8 +101,25 @@ func AirportWaypoint(fa *msfs.FacilityAirport) *navdb.Waypoint {
 		}
 		w.Runways = append(w.Runways, navdb.Runway{Name: name, LengthFt: int(math.Round(r.LengthFt))})
 	}
+	for _, f := range fa.Freqs {
+		w.Freqs = append(w.Freqs, navdb.Frequency{Type: FreqType(f.Type), Desc: f.Name, MHz: f.MHz})
+	}
 	return w
 }
+
+// FreqType is the open-data type code (as in OurAirports'
+// airport-frequencies.csv, which the pages label) of a simulator frequency
+// type; "" for none.
+func FreqType(t int) string {
+	if t > 0 && t < len(freqTypes) {
+		return freqTypes[t]
+	}
+	return ""
+}
+
+// freqTypes by SIMCONNECT frequency TYPE (SDK: AddToFacilityDefinition,
+// FREQUENCY).
+var freqTypes = [...]string{"", "ATIS", "MULTICOM", "UNIC", "CTAF", "GND", "TWR", "CLD", "APP", "DEP", "CTR", "FSS", "AWOS", "ASOS", "CPT", "GCO"}
 
 // Convert builds the airport's procedures. db may be nil.
 func Convert(fa *msfs.FacilityAirport, db *navdb.DB) *navdb.AirportProcs {
@@ -125,6 +142,9 @@ func ConvertWith(fa *msfs.FacilityAirport, db *navdb.DB, freqs map[string]int) *
 		}
 		if len(apt.Runways) == 0 {
 			apt.Runways = w.Runways
+		}
+		if len(apt.Freqs) == 0 {
+			apt.Freqs = w.Freqs
 		}
 	}
 	ap := navdb.NewAirportProcs(apt, magVar, runwayThresholds(fa))

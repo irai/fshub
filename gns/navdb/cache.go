@@ -33,7 +33,9 @@ const CacheSize = 200
 // the open data lacks, see FindOrFetch) in a small file in the user's cache
 // folder, so they are there before the simulator connects. The simulator's
 // data is licensed with it, so the cache holds only what a waypoint needs
-// (no procedures), at most CacheSize entries, the most recently used. It is
+// (ident, region, name, position, elevation, magnetic variation, runways
+// and frequencies; no procedures), at most CacheSize entries, the most
+// recently used. It is
 // never shared with other hosts, and Refresh brings it up to date with the
 // simulator after an AIRAC update. Its methods are safe for concurrent use.
 type WaypointCache struct {
@@ -52,15 +54,16 @@ type cacheEntry struct {
 
 // cachedWaypoint is one waypoint on disk. Records only grow at the end.
 type cachedWaypoint struct {
-	Ident   string   `json:"ident"`
-	Kind    string   `json:"kind"`
-	Region  string   `json:"region,omitempty"`
-	Name    string   `json:"name,omitempty"`
-	Lat     float64  `json:"lat"`
-	Lon     float64  `json:"lon"`
-	ElevFt  float64  `json:"elevFt"`
-	MagVar  *float64 `json:"magVar,omitempty"`
-	Runways []Runway `json:"runways,omitempty"`
+	Ident   string      `json:"ident"`
+	Kind    string      `json:"kind"`
+	Region  string      `json:"region,omitempty"`
+	Name    string      `json:"name,omitempty"`
+	Lat     float64     `json:"lat"`
+	Lon     float64     `json:"lon"`
+	ElevFt  float64     `json:"elevFt"`
+	MagVar  *float64    `json:"magVar,omitempty"`
+	Runways []Runway    `json:"runways,omitempty"`
+	Freqs   []Frequency `json:"freqs,omitempty"`
 }
 
 type cacheFile struct {
@@ -255,7 +258,8 @@ func (c *WaypointCache) saveLocked() {
 
 func recordOf(w *Waypoint) cachedWaypoint {
 	r := cachedWaypoint{Ident: w.Ident, Kind: w.Kind.String(), Region: w.Region, Name: w.Name,
-		Lat: w.Pos.Lat, Lon: w.Pos.Lon, ElevFt: w.ElevFt, Runways: append([]Runway(nil), w.Runways...)}
+		Lat: w.Pos.Lat, Lon: w.Pos.Lon, ElevFt: w.ElevFt, Runways: append([]Runway(nil), w.Runways...),
+		Freqs: append([]Frequency(nil), w.Freqs...)}
 	if w.HasMagVar() {
 		mv := w.MagVar
 		r.MagVar = &mv
@@ -266,7 +270,7 @@ func recordOf(w *Waypoint) cachedWaypoint {
 func (r cachedWaypoint) waypoint() *Waypoint {
 	w := &Waypoint{Ident: strings.ToUpper(r.Ident), Kind: kindOf(r.Kind), Region: r.Region, Name: r.Name,
 		Pos: geo.LatLon{Lat: r.Lat, Lon: r.Lon}, ElevFt: r.ElevFt, MagVar: math.NaN(), FromSim: true,
-		Runways: append([]Runway(nil), r.Runways...)}
+		Runways: append([]Runway(nil), r.Runways...), Freqs: append([]Frequency(nil), r.Freqs...)}
 	if r.MagVar != nil {
 		w.MagVar = *r.MagVar
 	}
@@ -297,8 +301,13 @@ func sameRecord(a, b cachedWaypoint) bool {
 		return false
 	}
 	if a.Name != b.Name || a.Region != b.Region || !near(a.Lat, b.Lat, 1e-4) || !near(a.Lon, b.Lon, 1e-4) ||
-		!near(a.ElevFt, b.ElevFt, 1) || len(a.Runways) != len(b.Runways) {
+		!near(a.ElevFt, b.ElevFt, 1) || len(a.Runways) != len(b.Runways) || len(a.Freqs) != len(b.Freqs) {
 		return false
+	}
+	for i := range a.Freqs {
+		if a.Freqs[i] != b.Freqs[i] {
+			return false
+		}
 	}
 	for i := range a.Runways {
 		ra, rb := a.Runways[i], b.Runways[i]

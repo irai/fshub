@@ -142,6 +142,36 @@ func TestConvertApproachData(t *testing.T) {
 	}
 }
 
+// TestAirportWaypointFreqs: an airport from the simulator carries its radio
+// frequencies, typed with the open data's codes the pages label (YSRI as
+// MSFS 2024 gives it).
+func TestAirportWaypointFreqs(t *testing.T) {
+	fa := &msfs.FacilityAirport{Ident: "YSRI", Name: "Richmond (Military)", Lat: -33.6006, Lon: 150.7808,
+		Freqs: []msfs.FacilityFrequency{
+			{Type: 8, MHz: 135.9, Name: "RICHMOND"}, {Type: 10, MHz: 124.55, Name: "SYDNEY"},
+			{Type: 6, MHz: 135.5, Name: "RICHMOND"}, {Type: 5, MHz: 121.65, Name: "RICHMOND"},
+			{Type: 1, MHz: 126.3, Name: "YSRI"}, {Type: 99, MHz: 130.0, Name: "NEW TYPE"},
+		}}
+	w := AirportWaypoint(fa)
+	want := []navdb.Frequency{
+		{Type: "APP", Desc: "RICHMOND", MHz: 135.9}, {Type: "CTR", Desc: "SYDNEY", MHz: 124.55},
+		{Type: "TWR", Desc: "RICHMOND", MHz: 135.5}, {Type: "GND", Desc: "RICHMOND", MHz: 121.65},
+		{Type: "ATIS", Desc: "YSRI", MHz: 126.3}, {Type: "", Desc: "NEW TYPE", MHz: 130.0},
+	}
+	if len(w.Freqs) != len(want) {
+		t.Fatalf("freqs %+v", w.Freqs)
+	}
+	for i := range want {
+		if w.Freqs[i] != want[i] {
+			t.Errorf("freq %d = %+v, want %+v", i, w.Freqs[i], want[i])
+		}
+	}
+	// an airport the database lacks gets them through Convert too
+	if ap := Convert(fa, navdb.Demo()); len(ap.Airport.Freqs) != len(want) {
+		t.Fatalf("converted airport freqs %+v", ap.Airport.Freqs)
+	}
+}
+
 func TestVertAngle(t *testing.T) {
 	for in, want := range map[float64]float64{0: 0, 357: -3, -3.1: -3.1, 3: -3} {
 		if got := vertAngle(in); math.Abs(got-want) > 1e-9 {

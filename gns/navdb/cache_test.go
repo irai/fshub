@@ -15,7 +15,7 @@ import (
 
 func simApt(ident string, lat, lon float64) *Waypoint {
 	return &Waypoint{Ident: ident, Kind: Airport, Name: ident + " SIM", Pos: geo.LatLon{Lat: lat, Lon: lon}, MagVar: 12,
-		Runways: []Runway{{Name: "17/35", LengthFt: 5600}}}
+		Runways: []Runway{{Name: "17/35", LengthFt: 5600}}, Freqs: []Frequency{{Type: "CTAF", Desc: ident, MHz: 127.35}}}
 }
 
 // fakeProcs is a procedure source that knows the airports in apts.
@@ -27,7 +27,7 @@ func fakeProcs(db *DB, apts map[string]*Waypoint) *ProcDB {
 		}
 		return func() *AirportProcs {
 			w := db.Match(ident, Airport, "", a.Pos, a.MagVar)
-			w.Name, w.Runways, w.FromSim = a.Name, a.Runways, true // as simnav marks it
+			w.Name, w.Runways, w.Freqs, w.FromSim = a.Name, a.Runways, a.Freqs, true // as simnav marks it
 			return NewAirportProcs(w, a.MagVar, nil)
 		}, nil
 	}, time.Second, nil)
@@ -68,7 +68,8 @@ func TestWaypointCacheKeepsFetchedAirports(t *testing.T) {
 	db2.SetWaypointCache(c2)
 	l := db2.Find("YBTH", ybth.Pos)
 	if len(l) != 1 || l[0].Kind != Airport || l[0].Name != "YBTH SIM" || l[0].MagVar != 12 ||
-		len(l[0].Runways) != 1 || l[0].Runways[0].LengthFt != 5600 {
+		len(l[0].Runways) != 1 || l[0].Runways[0].LengthFt != 5600 ||
+		len(l[0].Freqs) != 1 || l[0].Freqs[0] != (Frequency{Type: "CTAF", Desc: "YBTH", MHz: 127.35}) {
 		t.Fatalf("cached YBTH %+v", l)
 	}
 	if len(db2.Find("YX00", ybth.Pos)) != 0 {
