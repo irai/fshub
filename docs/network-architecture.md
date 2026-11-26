@@ -2,7 +2,8 @@
 
 Status: built (all nine phases of the build plan, 2026-11-24). The design
 below is kept as written; "Implementation status" lists where the code
-differs and what has not been tested on real hardware.
+differs and what has not been tested on real hardware. "Proposed revision
+(2026-11-26)" at the end lists changes that are proposed and not built.
 
 ## Implementation status
 
@@ -201,6 +202,11 @@ Followers keep checking the gateway they follow:
   or crashed) → run the election again. The old gateway keeps trying as well,
   and the first to reconnect wins as usual.
 - A gateway that loses the sim steps down by itself after 5 s.
+- A gateway flying the demo aircraft says so in its heartbeat (stand-in
+  flag, at the end of the fixed record). A follower that can connect to a
+  real simulator claims over it with a higher epoch, and the demo gateway
+  steps down. The demo never claims over a real simulator, so it never runs
+  while MSFS or X-Plane is connected anywhere in the cockpit.
 
 ### Split-brain protection (two gateways)
 
@@ -859,3 +865,446 @@ Release 1.0 is the compatibility baseline.
      FIX Gateway feed) are off by default and are turned on the same way.
      They run only on the gateway, because they send the simulator's data
      to other programs. Other instances link to the gateway's page.
+
+## Proposed revision (2026-11-26)
+
+Status: **proposed, not built.** This section comes from a read-only review
+of the design above and the code as built. The bus model stays: one `Port`
+per panel, signals, objects and commands, roles over types, append-only
+registries, a gateway that holds no state. The changes are in what sits on
+top of it.
+
+Run the untested items first (multicast on a real LAN, a Raspberry Pi, a
+live simulator session). The results may reorder this list.
+
+### Goals this revision serves
+
+- Work with both MSFS and X-Plane, with the same features where the
+  simulator allows.
+- Keep adding panels, to emulate different aircraft.
+- Many instances, each with its own screen, all seeing the same aircraft
+  data.
+- A gateway that costs the simulator as little as possible, however chatty
+  the panels are.
+- Several panels of the same function that either cooperate or stay
+  independent, by a clear rule.
+- Room for heavier panels (terrain, traffic, weather, charts).
+- Data from several sources: open data, the simulator, the user's files.
+- Fidelity close enough for flight training.
+
+### 1. A lean gateway
+
+What the code does today:
+
+| Finding | Where |
+|---|---|
+| Simulator subscriptions are fixed. MSFS data is requested every 4th or 8th visual frame whatever anyone needs. The subscription list in heartbeats gates network sends only, never the simulator. | `msfs/msfs.go` (`requestVarsForUserAircraf` calls) |
+| The sim panel polls the handler and encodes every label at 50 Hz, wanted or not. | `panels/sim/sim.go` `Run` |
+| There is no deadband. `Publish` marks a label dirty on any byte change, so float noise keeps fast labels at their maximum rate. Measure 2 of "Traffic budget" is not built. | `bus/port.go` `Publish` |
+| Every panel type with a screen runs on every instance by default, the gateway included. Each navigator computes at 5 Hz, publishes a solution and joins crossfill. Four instances means four of each navigator type, all listed as nav sources. | `app/panels.go` `Enabled` |
+| Writes go straight to the simulator. Knob coalescing exists only in the RealSimGear adapter. | `panels/sim/sim.go` `simSet`, `simInc` |
+
+Changes:
+
+- **Demand reaches the simulator.** The sim panel works out which data
+  groups and rates the subscribed labels need, and subscribes to the
+  simulator for those only. With no GDU in the cockpit, nothing asks the
+  simulator for attitude at frame rate.
+- **Publish on events.** The handler tells the sim panel when a group
+  changed; the sim panel stops polling at 50 Hz.
+- **Deadband per label.** Add it to the label table (attitude 0.05°,
+  position 1 m, altitude 1 ft, as "Traffic budget" already says) and apply
+  it in the scheduler, before the dirty flag.
+- **Coalesce writes in the sim panel.** Steps to the same variable within
+  30 ms merge into one write. Sets to the same variable keep only the
+  latest. This protects the simulator from any panel, not just the ones
+  that coalesce themselves.
+- **Start a panel only when it is used.** A panel runs when a screen or a
+  browser shows it, or when the cockpit profile (below) lists it. The
+  instance on the FS host then runs the sim panel and little else, with no
+  flag to set.
+
+### 2. Cockpit profile: the installation
+
+Two things are implicit today:
+
+- **Cooperation.** There is one crossfill group, `crossfill:garmin`, with
+  an on/off per panel (`panels/navbus/crossfill.go`). Nothing says which
+  navigator owns COM 1, or which feeds HSI 2.
+- **Sensor sources.** Panels call `Latest(label, 0)`, meaning "the newest
+  value from any panel", in about 30 places. That works only while one
+  panel publishes each label.
+
+A real aircraft settles both in its installation: the wiring and the
+configuration pages. fshub gets the same thing as a **cockpit profile**.
+
+- It is a bus object, versioned like the flight plan (Lamport counter,
+  instance id). Every instance keeps a copy on disk, so the gateway still
+  holds nothing.
+- It lists:
+  - the panels in this cockpit, with their unit numbers;
+  - bindings: which GPS, air data and attitude source each panel uses, and
+    which COM and NAV radio each navigator owns;
+  - crossfill groups, each with a mode (below);
+  - the nav source for each HSI.
+- With no profile, fshub generates one that matches today's behaviour:
+  every navigator in one group, `#1` as nav source. It stays zero-config.
+- It is edited from a panel's setup page or the instructor panel, through
+  `PANEL_SETUP`. No config file.
+
+**Crossfill modes**, per group:
+
+| Mode | Meaning |
+|---|---|
+| independent | Each unit keeps its own plan and is activated on its own. |
+| shared plan | The units share the active plan, user waypoints and the settings a real crossfill carries. This is today's behaviour. |
+| repeater | One unit shown on two screens. The second screen is a remote display and bezel, not a second unit. |
+
+For training, the default for a group of one family follows the real
+units. A mixed group (GTN with GNS) is allowed and marked as not realistic.
+
+**Sensor panels.** Split the sim panel's output into virtual sensor panels
+hosted on the gateway: `GPS#1`, `ADC#1`, `AHRS#1`, and `#2` units where the
+aircraft has them. They take the simulator's values and publish the same
+labels as today.
+
+- A panel binds to a source by role and unit, from the profile. `Latest`
+  with address 0 means "my bound source", not "anyone".
+- Failure training becomes real: fail `AHRS#1` and the PFD flags attitude
+  while the standby still works. Reversion is a change of binding.
+- The cost is small. The sensor panels run in the gateway's process and
+  use the in-process bus.
+
+**Sample time.** Append the simulator's time of the sample to
+`GPS_POSITION`, `ATTITUDE` and `AIR_DATA`. Today `Signal.At` is the time of
+receipt, so a display cannot interpolate and two panels can disagree
+slightly. This is an appended field; old readers ignore it.
+
+### 3. Simulator neutrality
+
+MSFS types reach above the sim panel today:
+
+- `panels/navbus` and `gns/simnav` import `msfs`.
+- `PROC_FETCH` answers with MSFS's raw facility data (JSON).
+- The world airport list and `SIM_CALC` exist for MSFS only.
+
+So a gateway on X-Plane has no procedures from the simulator and no way
+into a complex aircraft.
+
+Changes:
+
+- **A neutral facility schema.** Define fshub's own records for airports,
+  navaids and procedure legs, as an object schema on the bus. The gateway
+  converts to it, with one provider per simulator. Navigators stop
+  importing `msfs`. The X-Plane provider reads the user's own X-Plane
+  navigation data at run time and keeps it in memory, under the same
+  licensing rules as today.
+- **Aircraft profiles.** A data file, chosen by the aircraft title in
+  `SIM_INFO`, maps neutral system labels and commands (electrical, lights,
+  fuel, autopilot modes) to what that aircraft needs: an MSFS simulator
+  variable, event or local variable, or an X-Plane dataref or command.
+  - The gateway applies the mapping. Panels do not carry calculator code.
+  - `SIM_CALC` stays as an escape hatch.
+  - The frozen sim-variable table stops growing by one entry per aircraft
+    switch. New systems get labels; new aircraft get profile files.
+- **Capabilities.** The sim panel's descriptor already says which
+  simulator it has. Add a capability for each optional service (procedures,
+  airport list, traffic, calculator code), so panels gate features on those
+  and not on the simulator's name.
+
+### 4. Data services
+
+Each instance loads its own navigation database and terrain
+(`panels/navbus/env.go`). That will not stretch to terrain, charts and
+weather on a Pi 3 with 1 GB of memory.
+
+- Add data roles: `navdata`, `terrain`, `traffic`, and later `weather`. An
+  instance that has the data hosts a panel with the role.
+- They answer queries (by ident, nearest, by tile) through commands and
+  objects. The caller keeps a small local cache.
+- Sources are layered behind one interface: open data, the simulator, the
+  user's files. Each item records where it came from, so a panel can show
+  the source and a newer source can replace an older one.
+- The waypoint cache rules in `AGENTS.md` do not change. Simulator data
+  still stays in memory and is never copied between hosts in bulk.
+- A panel with its own full data set keeps working alone. The services are
+  for hosts that do not have it.
+
+### 5. Bus core scaling
+
+Not a problem at ten panels. Measure before changing anything: add a
+benchmark with 50 to 100 panels on one instance.
+
+| Finding | Where | Likely fix |
+|---|---|---|
+| One mutex guards signals, peers, objects, commands and the directory. | `bus/instance.go` | Split it: signals apart from the rest. |
+| `Latest(l, 0)` scans every stored signal. | `latestLocked` | One slot per label and source. |
+| `Directory.Get` builds and sorts the whole list on each call. | `bus/port.go` | A directory snapshot, replaced on change. |
+| The demand check scans every peer's subscriptions for each label on each tick. | `wantedLocked` | A wanted set, rebuilt when a heartbeat changes it. |
+| `Publish` copies its record on every call. | `bus/port.go` | Reuse the buffer. |
+
+The browser screen also differs from "One binary, any role": pages poll
+for `screen.png` and the server hashes the frame on each poll. Server-sent
+events, as designed, would remove the idle polls.
+
+### Build plan for this revision
+
+Each phase leaves something working and ends with a run against MSFS.
+Phases R1 to R7 each get their own commits; none depends on a later one.
+
+Rules for every phase:
+
+- `go build ./...`, `go vet ./...` and `go test ./...` pass with no
+  simulator. New behaviour is tested on the in-process bus with
+  `panels/sim/simtest`.
+- New labels, commands, fields and capabilities are appended. The registry
+  lock and the golden corpus (`bus/testdata/1.0/`) still pass, and a new
+  corpus directory records the new records.
+- No new flags or modes. fshub still runs with no arguments.
+- The MSFS run for the phase is recorded (see "Testing with MSFS").
+
+#### R0. Baseline with MSFS
+
+Nothing is rebuilt here. It gives the numbers every later phase is
+compared against, and it covers the "not yet tested" list at the top.
+
+1. Add counters to the MSFS handler: SimConnect messages received and
+   sent per second, per data group. Show them on the gateway's `/` page
+   and in `fshub bus dump`. (`msfs/msfs.go` `processData`, `app/web.go`,
+   `bus/dump.go`.)
+2. Add live tests under the `integration` build tag, next to
+   `simconnect/api_test.go`: connect, read each data group, set and read
+   back a harmless variable (COM standby, heading bug), fetch one airport
+   facility.
+3. Fly the scenario below on the as-built code. Record: simulator frame
+   rate with fshub off and on, SimConnect messages per second, bus frames
+   and bytes per second by label, fshub CPU on the FS host.
+4. Run two instances on separate hosts on the LAN, and one Pi if there is
+   one. Fix what breaks before going on.
+
+Done when: the baseline record exists and the as-built app flies the
+scenario.
+
+#### R1. Lean gateway (section 1)
+
+1. **Deadband.** Add a deadband to `labels.LabelInfo` as a per-label
+   compare function over the decoded record (TinyGo-safe, no reflection).
+   Apply it in `port.Publish` before the dirty flag. Tests: noise below
+   the deadband sends at the minimum rate only; a step sends at once.
+2. **Demand to the simulator.** Add an optional interface in `fs`:
+   `DemandSetter.SetDemand(group, hz)`. The sim panel maps wanted labels
+   to data groups and calls it when the wanted set changes.
+   - `bus`: give the panel a way to learn which of its labels are wanted
+     (a `Port` method, fed by the same data as `wantedLocked`).
+   - `msfs`: keep one request id per data group. Re-issue
+     `RequestDataOnSimObject` with a new period and interval, or
+     `SIMOBJECT_PERIOD_NEVER` when nobody wants the group.
+   - `xplane`: re-send `RREF` with the new frequency (0 stops it).
+   - Tests: a fake that records demand; subscribe and unsubscribe a GDU
+     and check the group's rate follows.
+3. **Publish on events.** The handler signals the sim panel when a group
+   arrives. The sim panel encodes that group's labels then, and keeps
+   only a slow tick for the minimum rate.
+4. **Write coalescing.** A small queue in the sim panel: steps to one
+   variable within 30 ms merge; sets to one variable keep the latest.
+   Tests: 20 steps in 30 ms reach the fake as one increment of 20.
+5. **Panels start when used.** A screen panel runs when this host's
+   screen shows it, a browser has its page open, or it is listed for this
+   instance (later, by the cockpit profile). `app/panels.go`
+   `syncPanels`, `app/web.go`. A panel that nobody shows stops after a
+   grace time and keeps its address and unit. Navigators save and reload
+   their active plan so a stop loses nothing.
+
+MSFS check: parked with no panel open, SimConnect data messages drop to
+the once-a-second groups. Opening a GDU brings attitude up within a
+second. Frame rate with fshub on is within noise of fshub off. A fast
+heading-bug spin on a hardware knob lands on the right value.
+
+#### R2. Sensor panels and sample time (section 2, first half)
+
+1. Append `SimTimeMs` to `GPS_POSITION`, `ATTITUDE` and `AIR_DATA`
+   (`bus/labels/records.go`, `bus/fsconv`). MSFS fills it from the
+   simulator's time; a missing field means "use receive time".
+2. Register panel types `fshub.gps`, `fshub.adc`, `fshub.ahrs` with roles
+   `gps`, `adc`, `ahrs`. They are sim panel extensions that publish under
+   their own addresses, so they start and stop with the gateway.
+3. Add `navbus.Source(port, role)`: the bound source's address, `#1` by
+   default. Replace each `Latest(label, 0)` for a sensor label with it
+   (about 30 call sites: navigators, GDU, simple panels, adapters).
+4. `FAIL` already works per panel, so the instructor panel lists the
+   sensor panels with no further change. Add a GDU test: fail `AHRS#1`,
+   attitude flags; air data still shows.
+5. The sim panel keeps publishing the old labels itself while any
+   instance with an older protocol minor subscribes (the writer rule
+   above).
+
+MSFS check: GDU and navigators show the same values as before. Failing
+`AHRS#1` from the instructor page flags the PFD only. The PFD moves
+smoothly on a browser on another host.
+
+#### R3. Cockpit profile (section 2, second half)
+
+1. Define the `cockpit` object: schema v1 with the panel list, bindings,
+   crossfill groups with a mode, and the nav source per HSI. Package
+   `panels/cockpit` holds the type, the default profile and the merge
+   rule (newest Lamport version wins, as for `fpl`).
+2. Every instance keeps the newest profile in its store and announces it.
+   An instance that joins adopts the newest.
+3. `navbus.Crossfill` reads its group and mode from the profile in place
+   of `RoleCrossfill` and the stored on/off. Modes independent and shared
+   plan first.
+4. The coupler takes the nav source per HSI from the profile.
+   `NAV_SOURCE_SELECT` edits the profile.
+5. Navigators take their COM and NAV index from the profile
+   (`navbus/com.go`).
+6. `navbus.Source` (R2) reads sensor bindings from the profile.
+7. A setup page on each instance's `/` edits the profile through
+   `PANEL_SETUP`. The instructor panel can too.
+8. Repeater mode: a second screen shows another host's panel. Add screen
+   fetch for a remote panel (`Screen` over the instance's HTTP port) and
+   send input with the existing `KEY`, `KNOB`, `TOUCH`, `DRAG` commands.
+9. Add a check record for the crossfill behaviour of each family against
+   the pilot's guides.
+
+Tests: two navigators as independent, then shared plan; a profile edit
+on one instance reaches the others and survives a restart; mixed minors
+(an old instance ignores the object and behaves as today).
+
+MSFS check: `GTN#1` and `GNS#2` on two hosts, switched between
+independent and shared plan while flying. Change the nav source for
+HSI 1 and watch the simulator's CDI follow. Kill the gateway instance and
+start it again: the profile is still there.
+
+#### R4. Neutral facility data (section 3, first half)
+
+1. Define the neutral records in `gns/navdb` (or a new `navdata`
+   package): airport, runway, frequency, navaid, procedure, leg. Version
+   it as object schema `fac` v2.
+2. Move the MSFS conversion (`gns/simnav`) behind the sim panel:
+   `panels/sim/procs.go` serves `fac` v2, and keeps serving v1 to readers
+   that ask for it.
+3. Navigators read v2. Remove the `msfs` import from `panels/navbus`,
+   `gns/simnav` callers and `simtest` (the fake returns neutral records).
+   Add an import test like `bus/codec/imports_test.go`: nothing under
+   `panels/` except `panels/sim`, and nothing under `gns/` or `gtn/`,
+   imports `msfs`, `xplane` or `simconnect`. The EFB route types move to
+   a neutral package the same way.
+4. Add a `Facilities` interface in `fs` (airport, navaid, airport list),
+   found by type assertion as today. MSFS implements it.
+5. Add capabilities `nav.procs`, `nav.airport_list`, `sim.calc`,
+   `sim.traffic` to the sim panel's descriptor, set from what the handler
+   implements. Panels gate on these.
+6. X-Plane provider: read the user's X-Plane navigation data at run time
+   into memory and serve the same records. This step is tested with
+   X-Plane, not MSFS, and can follow later.
+
+MSFS check: load an approach at an airport the open data lacks, on a
+navigator that is not on the gateway. Fly it. The procedure matches what
+the as-built code showed in R0 (same legs, same altitudes).
+
+#### R5. Aircraft profiles (section 3, second half)
+
+1. Define the profile file: a match on the aircraft title, then entries
+   that map a neutral name to a binding. Bindings: MSFS variable, MSFS
+   event, MSFS calculator code (read and write forms), X-Plane dataref,
+   X-Plane command. Built-in profiles ship in the binary; user profiles
+   live in the config folder.
+2. The first built-in profile is "generic": every entry of today's
+   frozen sim-variable table, bound exactly as `msfs/actions.go` and
+   `xplane/actions.go` bind them now. Behaviour does not change.
+3. Add system labels for what panels read back and cannot today:
+   electrical buses, lights and switch positions. Add `SYS_SET` and
+   `SYS_INC` commands that carry a neutral name id from an append-only
+   table.
+4. The sim panel resolves names through the active profile. It picks the
+   profile when `SIM_INFO` reports a new aircraft, and watches calculator
+   code through the existing `SIM_CALC_WATCH` path.
+5. `SIM_SET` and `SIM_INC` keep working and resolve through the same
+   profile, so CSV panels and old firmware are unaffected.
+6. Write one profile for a complex MSFS aircraft that keeps its switches
+   in local variables, as the proof.
+
+Tests: a profile fixture and the fake; an unknown name answers
+unsupported; a profile change re-binds watches.
+
+MSFS check: the generic profile on a default aircraft behaves as R0. The
+complex-aircraft profile drives and reads back three switches that
+`SIM_SET` could not reach.
+
+#### R6. Data services (section 4)
+
+1. Add roles `navdata`, `terrain` and `traffic`, with commands for
+   lookup by ident, nearest, and tile fetch. Results that do not fit a
+   datagram are objects, as `PROC_FETCH` does it.
+2. `navdb.DB` and `terrain.DB` get a remote layer: local data first, then
+   the service, with a bounded cache.
+3. Each item carries its source (open data, simulator, user file). The
+   navigator's data pages show it.
+4. An instance with no local data starts at once and fills from the
+   service. The bulk copy in `panels/navdata` stays for hosts that want a
+   full local set.
+5. Measure memory on a Pi before and after.
+
+MSFS check: a navigator on a host with no data files spells an airport,
+loads a procedure and shows terrain, all through the gateway host.
+
+#### R7. Bus core (section 5)
+
+1. Add `BenchmarkInstance` with 50 and 100 panels: publish, `Latest`,
+   directory lookups, one tick.
+2. Fix only what the benchmark shows, in this order: directory snapshot,
+   per-source signal slots, the wanted set, splitting the mutex.
+3. Browser screens move to server-sent events.
+
+MSFS check: the R0 scenario again. No regressions; record the final
+numbers next to the baseline.
+
+### Testing with MSFS
+
+**Automated, with MSFS running** (`go test -tags integration ./...`):
+
+| Test | Checks |
+|---|---|
+| connect | `msfs.NewFS2020` opens and reports FS2020 or FS2024. |
+| data groups | Every group arrives within 2 s of being demanded, and stops when demand is dropped (R1). |
+| write and read back | COM standby, heading bug, NAV OBS: set, read the new value, restore the old one. |
+| facility | One airport and one navaid fetch; the airport list on MSFS 2024. |
+| calculator code | With the bridge installed: evaluate, execute, watch. Skipped without it. |
+| gateway | A whole instance with the sim panel: a second in-process instance sees sensor labels and gets a `SIM_SET` through. |
+
+These tests restore what they change and never move the aircraft. They
+are skipped by the normal `go test ./...`, so CI stays simulator-free.
+
+**The flight scenario** (manual, about 20 minutes, the same every phase):
+
+1. MSFS 2024, a default piston single, parked at an airport with an RNAV
+   approach. fshub on the FS host; a second instance on another host with
+   a GTN; a GDU in a browser.
+2. Parked: check radios, transponder, lights and the avionics switch
+   from a panel, and that each reads back.
+3. Enter a flight plan on `GTN#1`. Take off. Engage the autopilot in NAV
+   and confirm the simulator follows the navigator.
+4. Direct-to a fix, then load and activate the approach. Fly it to
+   minimums on the autopilot.
+5. During cruise: spin the heading bug and altitude select quickly; tune
+   COM 1; restart the second instance; restart the gateway instance.
+6. Pause, change the time of day and move the aircraft with the
+   simulator's map. Panels must follow without stale data.
+
+**What to record each time**, in `docs/checks/YYYY-MM-DD-msfs-<phase>.md`
+(the check-record layout from `AGENTS.md`):
+
+- simulator frame rate with fshub off and on (MSFS developer mode FPS
+  display, same spot, same weather);
+- SimConnect messages per second in and out, parked and in cruise;
+- bus frames and bytes per second by label (`fshub bus dump`);
+- fshub CPU and memory on each host;
+- what matched, what differed, what was not tested.
+
+**Pass rule.** A phase is done when the unit tests, the integration
+tests and the flight scenario pass, and the frame rate and SimConnect
+load are no worse than the previous record.
+
+**Not covered by MSFS runs:** X-Plane parity (R1 demand, R4 step 6, R5
+bindings) needs the same scenario on X-Plane 12, under the `xplane` build
+tag. Do that at the end of R1, R4 and R5.
