@@ -2,8 +2,9 @@
 
 Status: built (all nine phases of the build plan, 2026-11-24). The design
 below is kept as written; "Implementation status" lists where the code
-differs and what has not been tested on real hardware. "Proposed revision
-(2026-11-26)" at the end lists changes that are proposed and not built.
+differs and what has not been tested on real hardware. "Revision
+(2026-11-26)" at the end lists later changes. Its phases R1 to R5 and R7
+are built, and R6 is partly built; each phase says where the code differs.
 
 ## Implementation status
 
@@ -339,8 +340,8 @@ behaves the same in one process, on another Pi, or on a Pico.
 
 **The gateway becomes a panel.** The sim panel publishes the sensor labels,
 serves `SIM_SET`, `SIM_INC`, `SIM_SET_STRING`, `SIM_CALC`,
-`SIM_CALC_WATCH`, `NAV_SOURCE_SELECT`, `PROC_FETCH` and the EFB commands,
-and owns the coupler. Winning the election
+`SIM_CALC_WATCH`, `NAV_SOURCE_SELECT`, `PROC_FETCH`, the EFB commands and
+the instructor's `SIM_POSITION` and `SIM_FAILURE`, and owns the coupler. Winning the election
 means "start the sim panel here"; losing it means "stop it". The election
 logic and the sim logic stay separate.
 
@@ -589,6 +590,8 @@ commands to give them an ack:
 | `KNOB` | knob (large/small), steps | a hardware bezel | Coalesced as above. |
 | `PANEL_SETUP` | unit number, crossfill on/off, nav source default | a panel's own setup page, or the instructor | Replaces config files. |
 | `FAIL` | target panel, label or "all", status (Failure Warning / No Computed Data / Normal) | instructor | Failure training. |
+| `SIM_POSITION` | latitude, longitude, altitude, true heading, airspeed (0 = keep) | instructor | Moves the user aircraft, in flight. The sim panel accepts it only when its simulator can (`fs.Positioner`, capability `sim.position`). |
+| `SIM_FAILURE` | failure number (`SimFailureNames`), engine number, failed or restored | instructor | Fails a system in the simulator itself, unlike `FAIL`, which flags a panel's labels. Capability `sim.failure.<name>` per failure the simulator supports (`fs.FailureSetter`); the sim panel then publishes `SIM_FAILURES`, the failures in effect. |
 
 **Not commands:**
 
@@ -869,10 +872,13 @@ Release 1.0 is the compatibility baseline.
      They run only on the gateway, because they send the simulator's data
      to other programs. Other instances link to the gateway's page.
 
-## Proposed revision (2026-11-26)
+## Revision (2026-11-26)
 
-Status: **proposed, not built.** This section comes from a read-only review
-of the design above and the code as built. The bus model stays: one `Port`
+Status: **built, except where a phase says otherwise** (see "Build plan
+for this revision": R6 is partly built, and R4 and R5 each leave one step
+open). Sections 1 to 5 below are the proposal as written. Each phase's
+"Built" note says where the code differs from it. This section comes from
+a read-only review of the design above and the code as built. The bus model stays: one `Port`
 per panel, signals, objects and commands, roles over types, append-only
 registries, a gateway that holds no state. The changes are in what sits on
 top of it.
@@ -1447,6 +1453,24 @@ Also added, needing no version change: the GTN-family navigators publish
 object, `fpl.view`: the plan it shows, put from start-up. Displays read
 it (`navbus.WatchPlans`); partners never load it, so the start-up `fpl`
 stays a baseline that a joining navigator does not push onto the others.
+
+#### Protocol minor 1.3 (instructor simulator controls)
+
+Added so the instructor station can move the aircraft and fail its
+systems in the simulator; corpus `bus/testdata/1.3/`:
+
+- Commands `SIM_POSITION` (0x0006) and `SIM_FAILURE` (0x0007), served by
+  the sim panel's `Instructor` extension.
+- Label `SIM_FAILURES` (0x0480): the failures in effect, sent on change
+  and once a second.
+- Registry `SimFailureNames`: `ENGINE` (per engine), `VACUUM`, `PITOT`,
+  `STATIC`, `ELECTRICAL`. Append only, like the others.
+- Handlers: the demo aircraft (all five, one engine); MSFS ("Initial
+  Position" datum, `TOGGLE_*_FAILURE` events, state kept by the handler
+  and cleared when a flight loads); X-Plane (`VEHX` and the velocity
+  datarefs, the `rel_*` failure datarefs, read back once a second).
+- Untested with a running simulator: the MSFS and X-Plane handlers are
+  covered only by encoding tests so far.
 
 ### Testing with MSFS
 

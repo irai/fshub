@@ -29,6 +29,9 @@ func registryLines() []string {
 	for _, s := range SysNames {
 		out = append(out, fmt.Sprintf("sys %d %s", s.Num, s.Name))
 	}
+	for _, s := range SimFailureNames {
+		out = append(out, fmt.Sprintf("failure %d %s", s.Num, s.Name))
+	}
 	return out
 }
 
@@ -89,5 +92,8 @@ func TestRegistryUnique(t *testing.T) {
 	}
 	for _, s := range SysNames {
 		check("sys", s.Num, s.Name)
+	}
+	for _, s := range SimFailureNames {
+		check("failure", s.Num, s.Name)
 	}
 }

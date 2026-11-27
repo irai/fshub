@@ -52,7 +52,7 @@ func TestDisplaysControllersAndInstructor(t *testing.T) {
 	d := gdu.New()
 	apc := simple.NewAP()
 	radio := simple.NewRadio()
-	ios := instructor.New()
+	ios := instructor.New(env)
 	r.ins[1].AddPanel("gtn", gtn)
 	r.ins[1].AddPanel("gdu", d)
 	r.ins[2].AddPanel("ap", apc)

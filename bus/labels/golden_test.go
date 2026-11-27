@@ -59,9 +59,17 @@ var golden = []struct {
 		return AirframeRec{LeftMainGal: 20.5, RightMainGal: 19.5, BusVolts: 28.2, AltAmps: 12, BatAmps: 1.5, GLoad: 1.02,
 			AOADeg: 4.5, StallAOADeg: 15, ZeroLiftAOADeg: -2}.Append(nil)
 	}, func(b []byte) any { return DecodeAirframe(b) }},
+	{"sim_position", func() []byte {
+		return SimPositionCmd{Lat: -33.9244, Lon: 150.9883, AltFt: 3500, HeadingTrue: 112, IASKt: 110}.Append(nil)
+	}, func(b []byte) any { return DecodeSimPosition(b) }},
+	{"sim_failure", func() []byte { return SimFailureCmd{Failure: 1, Index: 1, Failed: true}.Append(nil) },
+		func(b []byte) any { return DecodeSimFailure(b) }},
+	{"sim_failures", func() []byte {
+		return SimFailuresRec{Active: []SimFailureCmd{{Failure: 1, Index: 2, Failed: true}, {Failure: 2, Failed: true}}}.Append(nil)
+	}, func(b []byte) any { return DecodeSimFailures(b) }},
 }
 
-const corpusVersion = "1.2"
+const corpusVersion = "1.3"
 
 func TestGoldenCorpus(t *testing.T) {
 	dir := filepath.Join("..", "testdata", corpusVersion)

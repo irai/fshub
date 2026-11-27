@@ -88,6 +88,8 @@ type FS2020 struct {
 	calc    calcState    // calculator code through the fshub bridge (calc.go)
 	traffic trafficState // AI and multiplayer aircraft (traffic.go)
 
+	instructor instructorState // repositioning and failures (instructor.go)
+
 	groupCount [numGroups]atomic.Uint64 // data updates per group (LinkStats)
 	changes    atomic.Uint64            // every data update (fs.ChangeCounter)
 	coreAt     atomic.Int64             // Unix ms of the last core update (fs.SampleTimer)

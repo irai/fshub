@@ -25,6 +25,8 @@ label 0x0620 PANEL_LIGHTS
 label 0x0450 SIM_GPS_LEG
 label 0x0460 TRAFFIC
 label 0x0700 SYS_STATE
+label 0x0470 AIRFRAME
+label 0x0480 SIM_FAILURES
 cmd 0x0001 SIM_SET
 cmd 0x0002 SIM_INC
 cmd 0x0003 SIM_SET_STRING
@@ -46,6 +48,8 @@ cmd 0x0023 SIM_CALC_VALUES
 cmd 0x0041 COCKPIT_EDIT
 cmd 0x0060 SYS_SET
 cmd 0x0061 SYS_INC
+cmd 0x0006 SIM_POSITION
+cmd 0x0007 SIM_FAILURE
 type 0x0001 fshub.sim SIM
 type 0x0101 garmin.gns530 GNS
 type 0x0102 garmin.gtn625 GTN
@@ -69,6 +73,7 @@ type 0x0002 fshub.gps GPS
 type 0x0003 fshub.adc ADC
 type 0x0004 fshub.ahrs AHRS
 type 0x0304 fshub.cockpit CKPT
+type 0x0106 garmin.gdu1210 GDU
 simvar 1 HEADING_BUG
 simvar 2 PRESSURE_ALTITUDE
 simvar 3 BARO_SETTING_MB
@@ -146,5 +151,8 @@ sys 12 PARKING_BRAKE
 sys 13 BUS_VOLTS
 sys 14 FLAPS_HANDLE
 sys 15 GEAR_HANDLE
-type 0x0106 garmin.gdu1210 GDU
-label 0x0470 AIRFRAME
+failure 1 ENGINE
+failure 2 VACUUM
+failure 3 PITOT
+failure 4 STATIC
+failure 5 ELECTRICAL

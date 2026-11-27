@@ -725,6 +725,97 @@ func DecodeSimSetString(b []byte) (v SimSetStringCmd) {
 	return v
 }
 
+// SimPositionCmd is SIM_POSITION: put the user aircraft at a position, in
+// flight, flying a heading at an airspeed.
+type SimPositionCmd struct {
+	Lat, Lon    float64
+	AltFt       float32 // above mean sea level
+	HeadingTrue float32
+	IASKt       float32 // 0: keep the current airspeed
+}
+
+func (v SimPositionCmd) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.F64(v.Lat)
+	w.F64(v.Lon)
+	w.F32(v.AltFt)
+	w.F32(v.HeadingTrue)
+	w.F32(v.IASKt)
+	return w.B
+}
+
+func DecodeSimPosition(b []byte) (v SimPositionCmd) {
+	r := codec.NewReader(b)
+	v.Lat, v.Lon, v.AltFt, v.HeadingTrue, v.IASKt = r.F64(), r.F64(), r.F32(), r.F32(), r.F32()
+	return v
+}
+
+// SimFailureCmd is SIM_FAILURE: fail or restore one simulated system.
+type SimFailureCmd struct {
+	Failure uint16 // SimFailureNames number
+	Index   uint8  // ENGINE: engine number from 1; otherwise 0
+	Failed  bool   // false restores it
+}
+
+func (v SimFailureCmd) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.U16(v.Failure)
+	w.U8(v.Index)
+	w.Bool(v.Failed)
+	return w.B
+}
+
+func DecodeSimFailure(b []byte) (v SimFailureCmd) {
+	r := codec.NewReader(b)
+	v.Failure, v.Index, v.Failed = r.U16(), r.U8(), r.Bool()
+	return v
+}
+
+// SimFailuresRec is SIM_FAILURES: every failure active in the simulator.
+// Each entry is a SimFailureCmd with Failed set.
+type SimFailuresRec struct {
+	Active []SimFailureCmd
+}
+
+// maxSimFailures bounds a decoded SIM_FAILURES list.
+const maxSimFailures = 64
+
+func (v SimFailuresRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	n := len(v.Active)
+	if n > maxSimFailures {
+		n = maxSimFailures
+	}
+	w.U8(uint8(n))
+	for _, f := range v.Active[:n] {
+		w.U16(f.Failure)
+		w.U8(f.Index)
+	}
+	return w.B
+}
+
+func DecodeSimFailures(b []byte) (v SimFailuresRec) {
+	r := codec.NewReader(b)
+	n := int(r.U8())
+	if n > maxSimFailures {
+		n = maxSimFailures
+	}
+	for i := 0; i < n && r.More(); i++ {
+		v.Active = append(v.Active, SimFailureCmd{Failure: r.U16(), Index: r.U8(), Failed: true})
+	}
+	return v
+}
+
+// Has reports whether a failure is active.
+func (v SimFailuresRec) Has(failure uint16, index uint8) bool {
+	for _, f := range v.Active {
+		if f.Failure == failure && f.Index == index {
+			return true
+		}
+	}
+	return false
+}
+
 // NavSourceSelectCmd is NAV_SOURCE_SELECT.
 type NavSourceSelectCmd struct {
 	HSI  uint8
