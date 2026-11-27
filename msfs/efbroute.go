@@ -21,7 +21,7 @@ const (
 	bridgeAreaToClient    = 0x46530001
 	bridgeAreaToBridge    = 0x46530002
 	clientDataPeriodOnSet = 3  // SIMCONNECT_CLIENT_DATA_PERIOD_ON_SET
-	exceptionAlreadyMade  = 28 // SIMCONNECT_EXCEPTION_ALREADY_CREATED
+	exceptionAlreadyMade  = 32 // SIMCONNECT_EXCEPTION_ALREADY_CREATED
 )
 
 var ErrNoBridge = errors.New("msfs: fshub bridge not connected")

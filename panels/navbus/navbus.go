@@ -136,6 +136,24 @@ func Publish(port bus.Port, in link.Input) {
 	port.Publish(labels.GPSSteering, st, gs.Append(nil))
 }
 
+// Verticaler is a navigator with a VNAV profile (gtn/unit.Unit).
+type Verticaler interface {
+	VertSolution() (ok bool, devFt, targetFt, vsrFpm float64)
+}
+
+// PublishVert sends a navigator's VNAV profile as VERT_SOLUTION, flagged
+// no computed data when there is none (before the top of descent, no
+// constraint).
+func PublishVert(port bus.Port, v Verticaler) {
+	ok, dev, target, vsr := v.VertSolution()
+	st := bus.Normal
+	if !ok {
+		st = bus.NoComputedData
+	}
+	rec := labels.VertSolutionRec{Valid: ok, VDIFt: f32(dev), TargetAltFt: f32(target), VSReqFPM: f32(vsr)}
+	port.Publish(labels.VertSolution, st, rec.Append(nil))
+}
+
 // Input rebuilds a link.Input from a navigator's labels and the
 // simulator's heading (on the gateway).
 func Input(ns labels.NavSolutionRec, gs labels.GPSSteeringRec, headingMag float64) link.Input {

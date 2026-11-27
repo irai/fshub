@@ -493,6 +493,9 @@ type AirframeRec struct {
 	BusVolts                  float32
 	AltAmps, BatAmps          float32
 	GLoad                     float32
+	// Angle of attack, degrees, with the stall and zero-lift angles of the
+	// wing (1.2+; all 0 when the sender has none).
+	AOADeg, StallAOADeg, ZeroLiftAOADeg float32
 }
 
 func (v AirframeRec) Append(b []byte) []byte {
@@ -506,6 +509,9 @@ func (v AirframeRec) Append(b []byte) []byte {
 	w.F32(v.AltAmps)
 	w.F32(v.BatAmps)
 	w.F32(v.GLoad)
+	w.F32(v.AOADeg)
+	w.F32(v.StallAOADeg)
+	w.F32(v.ZeroLiftAOADeg)
 	return w.B
 }
 
@@ -513,6 +519,7 @@ func DecodeAirframe(b []byte) (v AirframeRec) {
 	r := codec.NewReader(b)
 	v.LeftMainGal, v.RightMainGal, v.LeftAuxGal, v.RightAuxGal = r.F32(), r.F32(), r.F32(), r.F32()
 	v.CenterGal, v.BusVolts, v.AltAmps, v.BatAmps, v.GLoad = r.F32(), r.F32(), r.F32(), r.F32(), r.F32()
+	v.AOADeg, v.StallAOADeg, v.ZeroLiftAOADeg = r.F32(), r.F32(), r.F32()
 	return v
 }
 

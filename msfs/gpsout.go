@@ -87,7 +87,7 @@ func (s *FS2020) SetGPSOutput(o fs.GPSOutput) error {
 	}
 	s.setupGPSOutput()
 	if !s.gpsOverride {
-		if err := s.transmitClientEvent(s.simEvents["GPS_DRIVES_NAV1"], 1); err != nil {
+		if err := s.setGPSDrivesNav1(true); err != nil {
 			return err
 		}
 		slog.Info("msfs: external GPS output on (GPS OVERRIDDEN)")

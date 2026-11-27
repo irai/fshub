@@ -1,0 +1,160 @@
+package gdu1210
+
+import (
+	"image"
+	"testing"
+	"time"
+
+	"github.com/irai/fshub/bus/labels"
+)
+
+// sets drains the panel's queued commands and returns the SIM_SET values
+// by variable name, the last one winning.
+func sets(p *Panel) map[string]float64 {
+	out := map[string]float64{}
+	for len(p.cmds) > 0 {
+		c := <-p.cmds
+		if c.id != labels.CmdSimSet {
+			continue
+		}
+		v := labels.DecodeSimSet(c.rec)
+		name, _ := labels.SimVarName(v.Var)
+		out[name] = float64(v.Value)
+	}
+	return out
+}
+
+// TestControlMenus drives the PFD controls as a pilot would on the
+// trainer (PG 3-12 to 3-14): touch a control, touch its value, type on the
+// keypad, Enter.
+func TestControlMenus(t *testing.T) {
+	p := New()
+	now := time.Unix(1000, 0)
+	p.now = func() time.Time { return now }
+	tap := func(r image.Rectangle) { p.Touch(r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2) }
+	digit := func(k string) {
+		for r := 0; r < 4; r++ {
+			for c := 0; c < 3; c++ {
+				x, y := kpDigit(r, c)
+				if kpKeyAt(kpSpecs[p.set.kp], image.Pt(x, y)) == k {
+					p.Touch(x, y)
+					return
+				}
+			}
+		}
+		t.Fatalf("no keypad key %q for %s", k, p.set.kp)
+	}
+	typeIn := func(keys ...string) {
+		for _, k := range keys {
+			digit(k)
+		}
+	}
+
+	// heading: the menu, the keypad, 270, Enter
+	tap(hdgCtl)
+	if p.set.ctl != "HDG" || p.knob != "HDG" {
+		t.Fatalf("HDG touch: menu %q, knob %q", p.set.ctl, p.knob)
+	}
+	tap(ctlMidKey)
+	if p.set.kp != "HDG" || !p.set.kpFresh {
+		t.Fatalf("HDG value key: keypad %q, fresh %v", p.set.kp, p.set.kpFresh)
+	}
+	typeIn("2", "7", "0")
+	if p.set.kpText != "270" {
+		t.Errorf("typed %q, want 270", p.set.kpText)
+	}
+	tap(kpEnterKey)
+	if p.set.kp != "" || p.set.ctl != "HDG" {
+		t.Errorf("after Enter: keypad %q, menu %q; want closed, HDG open", p.set.kp, p.set.ctl)
+	}
+	if got := sets(p)["HEADING_BUG"]; got != 270 {
+		t.Errorf("heading bug set to %v, want 270", got)
+	}
+	// a heading over 360 is refused: the keypad stays open
+	tap(ctlMidKey)
+	typeIn("4", "0", "0")
+	tap(kpEnterKey)
+	if p.set.kp != "HDG" {
+		t.Error("400° accepted")
+	}
+	tap(kpBackKey)
+	tap(menuKey) // Close
+	if p.set.kp != "" || p.set.ctl != "" {
+		t.Errorf("Back, Close: keypad %q, menu %q", p.set.kp, p.set.ctl)
+	}
+
+	// vertical speed: 500, 00 is not needed, +/- makes it a descent;
+	// pushing the knob is Enter
+	tap(vsCtl)
+	tap(ctlMidKey)
+	typeIn("5", "00", "+/-")
+	if p.set.kpText != "-500" {
+		t.Errorf("VS typed %q, want -500", p.set.kpText)
+	}
+	p.Key("PFD_PUSH", false)
+	if got := sets(p)["AP_VERTICAL_SPEED"]; got != -500 {
+		t.Errorf("VS set to %v, want -500", got)
+	}
+
+	// altitude and airspeed
+	tap(selAltBox)
+	tap(ctlMidKey)
+	typeIn("8", "5", "0", "0")
+	tap(kpEnterKey)
+	tap(selSpdBox)
+	tap(ctlMidKey)
+	typeIn("1", "1", "0")
+	tap(kpEnterKey)
+	got := sets(p)
+	if got["AP_ALTITUDE"] != 8500 || got["AP_AIRSPEED"] != 110 {
+		t.Errorf("ALT %v, IAS %v; want 8500, 110", got["AP_ALTITUDE"], got["AP_AIRSPEED"])
+	}
+
+	// baro: 2992 without the point is 29.92 in, 1013 hPa
+	tap(baroBox)
+	if p.set.ctl != "BARO" {
+		t.Fatalf("baro touch: menu %q", p.set.ctl)
+	}
+	tap(ctlMidKey)
+	typeIn("2", "9", "9", "2")
+	tap(kpEnterKey)
+	if got := sets(p)["BARO_SETTING_MB"]; got != 1013 {
+		t.Errorf("baro set to %v hPa, want 1013", got)
+	}
+
+	// 10 s without input: the knob goes back to heading, the menu closes
+	tap(selAltBox)
+	now = now.Add(11 * time.Second)
+	p.expireCtl()
+	if p.set.ctl != "" || p.knob != "HDG" {
+		t.Errorf("after 11 s: menu %q, knob %q; want closed, HDG", p.set.ctl, p.knob)
+	}
+
+	// the lower half of the altitude tape opens the MINS keypad (PG 3-41)
+	p.Touch(altTape.Min.X+20, attCY+60)
+	if p.set.kp != "MINS" {
+		t.Fatalf("altitude tape: keypad %q, want MINS", p.set.kp)
+	}
+	typeIn("6", "5", "0")
+	tap(kpEnterKey)
+	if !p.set.minsOn || p.set.minsFt != 650 {
+		t.Errorf("minimums %v %v, want on 650", p.set.minsOn, p.set.minsFt)
+	}
+}
+
+// TestControlScreens renders each control menu and a keypad, saving them
+// when GDU_SCREENSHOTS is set.
+func TestControlScreens(t *testing.T) {
+	for _, tc := range []struct{ name, ctl, kp, text string }{
+		{"ctl-hdg", "HDG", "", ""},
+		{"ctl-alt", "ALT", "", ""},
+		{"ctl-baro", "BARO", "", ""},
+		{"ctl-crs-gps", "CRS", "", ""},
+		{"kp-vs", "VS", "VS", "-500"},
+		{"kp-baro", "BARO", "BARO", "29.92"},
+	} {
+		st := cruise()
+		st.ctl, st.kp, st.kpText, st.kpFresh = tc.ctl, tc.kp, tc.text, tc.text == "29.92"
+		savePNG(t, "gdu1210-"+tc.name+".png", draw(st))
+	}
+}

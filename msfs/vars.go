@@ -98,6 +98,9 @@ var coreInstrumentsVars = []*simVar{
 	{Name: "GROUND VELOCITY", Unit: "knots", DataType: simconnect.FLOAT64, epsilon: 0.5},
 	{Name: "VELOCITY WORLD X", Unit: "feet per second", DataType: simconnect.FLOAT64, epsilon: 0.5}, // east
 	{Name: "VELOCITY WORLD Z", Unit: "feet per second", DataType: simconnect.FLOAT64, epsilon: 0.5}, // north
+	// true heading (offset 108) for ATTITUDE: synthetic vision and the flight
+	// path marker work in true bearings
+	{Name: "PLANE HEADING DEGREES TRUE", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.5},
 }
 
 // groundVelocity is ground speed and true track from the core instruments
@@ -121,7 +124,7 @@ func varsToGroundVelocity(b []byte, prev groundVelocity) (groundVelocity, bool) 
 }
 
 func (s *FS2020) varsToCoreInstruments(b []byte) fs.CoreInstruments {
-	return fs.CoreInstruments{
+	ci := fs.CoreInstruments{
 		IAS:               simconnect.ToFloat64(b[0 : 0+8]),
 		IndicatedAltitute: simconnect.ToFloat64(b[8 : 8+8]),
 		PitchDegrees:      simconnect.ToFloat64(b[16 : 16+8]),
@@ -134,6 +137,10 @@ func (s *FS2020) varsToCoreInstruments(b []byte) fs.CoreInstruments {
 		TurnRate:          simconnect.ToFloat64(b[72 : 72+8]),
 		BaroSettingMB:     simconnect.ToUint32(b[80 : 80+8]),
 	}
+	if len(b) >= 116 {
+		ci.HeadingIndicatorTrue = simconnect.ToFloat64(b[108:116])
+	}
+	return ci
 }
 
 var autopilotVars = []*simVar{
@@ -228,6 +235,14 @@ var engineVars = []*simVar{
 	{Name: "ELECTRICAL GENALT BUS AMPS:1", Unit: "amperes", DataType: simconnect.FLOAT64, epsilon: 0.5},
 	{Name: "ELECTRICAL BATTERY LOAD", Unit: "amperes", DataType: simconnect.FLOAT64, epsilon: 0.5},
 	{Name: "G FORCE", Unit: "GForce", DataType: simconnect.FLOAT64, epsilon: 0.05},
+	// Aircraft with modular electrics (MSFS 2024 Dakota) leave the main bus
+	// and battery load variables at 0; these two still read (varsToAirframe).
+	{Name: "ELECTRICAL BATTERY VOLTAGE", Unit: "volts", DataType: simconnect.FLOAT64, epsilon: 0.1},
+	{Name: "ELECTRICAL TOTAL LOAD AMPS", Unit: "amperes", DataType: simconnect.FLOAT64, epsilon: 0.5},
+	// angle of attack for the low-speed awareness band (offsets 216-232)
+	{Name: "INCIDENCE ALPHA", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.1},
+	{Name: "STALL ALPHA", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.1},
+	{Name: "ZERO LIFT ALPHA", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.1},
 }
 
 // rankineToF and celsiusToF convert temperatures for engine displays.
@@ -241,8 +256,31 @@ func varsToAirframe(b []byte) (fs.Airframe, bool) {
 		return fs.Airframe{}, false
 	}
 	v := func(off int) float64 { return simconnect.ToFloat64(b[off : off+8]) }
-	return fs.Airframe{LeftMainGal: v(128), RightMainGal: v(136), LeftAuxGal: v(144), RightAuxGal: v(152), CenterGal: v(160),
-		BusVolts: v(168), AltAmps: v(176), BatAmps: -v(184), GLoad: v(192)}, true
+	a := fs.Airframe{LeftMainGal: v(128), RightMainGal: v(136), LeftAuxGal: v(144), RightAuxGal: v(152), CenterGal: v(160),
+		BusVolts: v(168), AltAmps: v(176), BatAmps: -v(184), GLoad: v(192)}
+	if len(b) >= 216 {
+		a = modularElectrics(a, v(200), v(208))
+	}
+	if len(b) >= 240 {
+		a.AOADeg, a.StallAOADeg, a.ZeroLiftAOADeg = v(216), v(224), v(232)
+	}
+	return a, true
+}
+
+// modularElectrics fills in the bus volts and battery amps for aircraft
+// whose electrical system leaves ELECTRICAL MAIN BUS VOLTAGE and
+// ELECTRICAL BATTERY LOAD at 0 (seen on the MSFS 2024 Dakota: battery
+// 25.7 V, total load 52 A, both legacy variables 0). The bus is then at
+// least the battery's voltage, and the battery supplies whatever the
+// alternator does not (negative: discharging).
+func modularElectrics(a fs.Airframe, batVolts, totalAmps float64) fs.Airframe {
+	if a.BusVolts < 1 {
+		a.BusVolts = batVolts
+	}
+	if a.BatAmps == 0 && totalAmps > 0 {
+		a.BatAmps = a.AltAmps - totalAmps
+	}
+	return a
 }
 
 func msfsOilPressureGauge(psi float64) float64 {
@@ -553,60 +591,70 @@ func (fs *FS2020) setupVars() error {
 	fs.coreInstrumentsVarsId = fs.simConnect.NewDefineID()
 	for _, e := range coreInstrumentsVars {
 		fs.simConnect.AddToDataDefinition(fs.coreInstrumentsVarsId, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+		fs.sent("simvar " + e.Name)
 		slog.Info("added simvar", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.aircraftVarsID = fs.simConnect.NewDefineID()
 	for _, e := range aircraftVars {
 		fs.simConnect.AddToDataDefinition(fs.aircraftVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+		fs.sent("simvar " + e.Name)
 		slog.Info("added simvar", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.landingGearVarsID = fs.simConnect.NewDefineID()
 	for _, e := range landingGearVars {
 		fs.simConnect.AddToDataDefinition(fs.landingGearVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+		fs.sent("simvar " + e.Name)
 		slog.Info("added simvar", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.autopilotVarsID = fs.simConnect.NewDefineID()
 	for _, e := range autopilotVars {
 		fs.simConnect.AddToDataDefinition(fs.autopilotVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+		fs.sent("simvar " + e.Name)
 		slog.Info("added simvar", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.engineVarsID = fs.simConnect.NewDefineID()
 	for _, e := range engineVars {
 		fs.simConnect.AddToDataDefinition(fs.engineVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+		fs.sent("simvar " + e.Name)
 		slog.Info("added simvar", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.radioVarsID = fs.simConnect.NewDefineID()
 	for _, e := range radioVars {
 		fs.simConnect.AddToDataDefinition(fs.radioVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+		fs.sent("simvar " + e.Name)
 		slog.Info("added simvar", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.weatherVarsID = fs.simConnect.NewDefineID()
 	for _, e := range weatherVars {
 		fs.simConnect.AddToDataDefinition(fs.weatherVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+		fs.sent("simvar " + e.Name)
 		slog.Info("added simvar", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.navigationVarsID = fs.simConnect.NewDefineID()
 	for _, e := range navigationVars {
 		fs.simConnect.AddToDataDefinition(fs.navigationVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+		fs.sent("simvar " + e.Name)
 		slog.Info("added simvar", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.flightPlanVarsID = fs.simConnect.NewDefineID()
 	for _, e := range flightPlanVars {
 		fs.simConnect.AddToDataDefinition(fs.flightPlanVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+		fs.sent("simvar " + e.Name)
 		slog.Info("added simvar", "packetID", fs.simConnect.GetLastSentPacketID(), "name", e.Name, "unit", e.Unit, "dataType", e.DataType)
 	}
 
 	fs.gpsLegVarsID = fs.simConnect.NewDefineID()
 	for _, e := range gpsLegVars {
 		fs.simConnect.AddToDataDefinition(fs.gpsLegVarsID, e.Name, e.Unit, e.DataType, e.epsilon, simconnect.UNUSED)
+		fs.sent("simvar " + e.Name)
 	}
 
 	fs.setupTraffic()

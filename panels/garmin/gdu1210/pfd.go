@@ -50,12 +50,14 @@ func drawPFD(c *gfx.Canvas, st state) {
 		drawSpeedTape(c, st)
 		drawAltTape(c, st)
 		drawVSI(c, st)
+		drawVNAVTarget(c, st)
 	} else {
 		failX(c, image.Rect(spdTape.Min.X, selSpdBox.Min.Y, spdTape.Max.X, spdTape.Max.Y), "IAS")
 		failX(c, image.Rect(altTape.Min.X, selAltBox.Min.Y, vsiTape.Max.X, baroBox.Max.Y), "ALT")
 	}
 	drawAFCS(c, st)
 	drawGlideslope(c, st)
+	drawAnnunciations(c, st)
 	if st.hsiMap {
 		drawLDI(c, st)
 	}
@@ -64,6 +66,12 @@ func drawPFD(c *gfx.Canvas, st state) {
 	drawPFDKeys(c, st)
 	if st.menu {
 		drawMenu(c, st)
+	}
+	if st.ctl != "" {
+		drawCtlMenu(c, st)
+	}
+	if st.kp != "" {
+		drawKeypad(c, st)
 	}
 }
 
@@ -86,6 +94,7 @@ func drawAttitude(c *gfx.Canvas, st state) {
 	bx, by := pt(far, 0)
 	c.FillPoly([][2]float64{{ax, ay}, {bx, by}, {bx + far*sin, by + far*cos}, {ax + far*sin, ay + far*cos}}, ground)
 	drawSVT(c, st, pitch, roll)
+	drawSVTRunways(c, st, pitch, roll)
 	c.ThickLine(int(ax), int(ay), int(bx), int(by), 2, white)
 
 	// pitch scale: a line every 2.5°, 5° lines labelled (PG 3-18)
@@ -144,14 +153,18 @@ func drawAttitude(c *gfx.Canvas, st state) {
 		x2, y2 := scale(4.5, rollR+24)
 		tri(c, x0, y0, x1, y1, x2, y2, white)
 	}
-	// standard rate turn marks: the bank for a 3°/s turn at this TAS,
-	// shown from 60 kt, at most 30° (PG 3-17)
-	if st.tasKt >= 60 {
-		bank := math.Min(30, math.Atan(st.tasKt*0.514444*(3*math.Pi/180)/9.80665)*180/math.Pi)
+	// standard rate turn indicators: the bank for a 3°/s turn at this TAS,
+	// at most 30° (from 210 kt); removed below 60 kt TAS and on the ground
+	// (PG 3-17). They sit inside the roll scale's arc, as wedges pointing
+	// at it, so they stay distinct from the 10° and 20° ticks outside it,
+	// where a standard rate bank often falls.
+	if bank, ok := standardRateBank(st); ok {
 		for _, s := range []float64{-1, 1} {
-			x0, y0 := scale(s*bank, rollR+2)
-			x1, y1 := scale(s*bank, rollR+10)
-			c.ThickLine(int(x0), int(y0), int(x1), int(y1), 4, white)
+			tx, ty := scale(s*bank, rollR-1)
+			lx, ly := scale(s*bank-3, rollR-18)
+			rx, ry := scale(s*bank+3, rollR-18)
+			tri(c, tx, ty, lx, ly, rx, ry, white)
+			outline(c, [][2]float64{{tx, ty}, {lx, ly}, {rx, ry}}, 1, black)
 		}
 	}
 	// roll pointer, fixed, and the slip/skid bar under it (PG 3-18)
@@ -161,6 +174,7 @@ func drawAttitude(c *gfx.Canvas, st state) {
 	c.FillPoly([][2]float64{{sx - 12, attCY - rollR + 23}, {sx + 12, attCY - rollR + 23}, {sx + 14, attCY - rollR + 29}, {sx - 14, attCY - rollR + 29}}, white)
 
 	drawFD(c, st)
+	drawFPM(c, st)
 	drawAircraftSymbol(c)
 }
 
@@ -185,17 +199,23 @@ func drawSpeedTape(c *gfx.Canvas, st state) {
 	pr := st.profile
 	cy := float64(attCY)
 	y := func(kt float64) int { return int(math.Round(cy - (kt-ias)*ktPx)) }
-	c.Shade(spdTape, tapeBg)
+	c.ShadeRound(spdTape, fieldRad, tapeBg)
 	t := c.Sub(spdTape)
 	// speed range strip at the right edge: white flap range, green normal,
 	// yellow caution, red/white barber pole above VNE (PG 3-29)
 	strip := func(from, to float64, x0, x1 int, col color.Color) {
 		t.Fill(image.Rect(x0, y(to), x1, y(from)), col)
 	}
-	strip(20, pr.vso, 90, 98, red) // low speed awareness
+	// low-speed awareness: up to the stall speed from the angle of attack
+	// when the sender has one, else up to VSO (PG 3-29)
+	low := pr.vso
+	if st.stallKt > 0 {
+		low = st.stallKt
+	}
 	strip(pr.vso, pr.vfe, 94, 98, white)
 	strip(pr.vs1, pr.vno, 90, 94, green)
 	strip(pr.vno, pr.vne, 90, 98, yellow)
+	strip(20, low, 90, 98, red) // over the arcs: it moves with the angle of attack
 	for k := pr.vne; k < pr.vne+400; k += 10 {
 		strip(k, k+5, 90, 98, red)
 		strip(k+5, k+10, 90, 98, white)
@@ -218,14 +238,14 @@ func drawSpeedTape(c *gfx.Canvas, st state) {
 	// readout: black pointer box with a rolling units digit; the box turns
 	// red above VNE (PG 3-31)
 	bg := black
-	if ias > pr.vne {
+	if ias > pr.vne || (st.stallKt > 0 && ias < st.stallKt) { // and in the low-speed band (PG 3-31)
 		bg = color.RGBA{0xc0, 0x10, 0x10, 0xff}
 	}
 	box := [][2]float64{{4, cy - 24}, {74, cy - 24}, {74, cy - 34}, {94, cy - 34}, {94, cy - 8}, {101, cy}, {94, cy + 8}, {94, cy + 34}, {74, cy + 34}, {74, cy + 24}, {4, cy + 24}}
 	c.FillPoly(box, bg)
 	outline(c, box, 2, white)
 	col := white
-	if ias+st.iasTrend > pr.vne || (ias > 20 && ias+st.iasTrend < pr.vso) {
+	if ias+st.iasTrend > pr.vne || (ias > 20 && ias+st.iasTrend < low) {
 		col = yellow
 	}
 	if ias < 20 {
@@ -246,12 +266,15 @@ func drawSpeedTape(c *gfx.Canvas, st state) {
 		c.FillPoly([][2]float64{{x, by - 13}, {x - 9, by - 13}, {x - 9, by - 5}, {x - 3, by}, {x - 9, by + 5}, {x - 9, by + 13}, {x, by + 13}}, cyan)
 	}
 	drawVSpeedBugs(c, st, y)
-	// selected airspeed box (PG 3-27)
-	c.Fill(selSpdBox, fieldBg)
-	c.Rect(selSpdBox, fieldRim)
-	if st.knob == "IAS" {
-		c.Rect(selSpdBox, cyan)
+	// approach speed cue: a hollow green circle at about 1.3 times the stall
+	// speed, from the angle of attack (PG 3-27)
+	if st.stallKt > 0 {
+		if cy := y(1.3 * st.stallKt); cy > spdTape.Min.Y+8 && cy < spdTape.Max.Y-8 {
+			t.Ring(84, cy, 6, 2, green)
+		}
 	}
+	// selected airspeed box (PG 3-27)
+	selField(c, selSpdBox, st.knob == "IAS")
 	txt := "- - -"
 	if st.selIAS > 0 {
 		txt = itoa(st.selIAS, 1) + "KT"
@@ -279,7 +302,7 @@ func drawAltTape(c *gfx.Canvas, st state) {
 	alt := float64(st.air.AltIndFt)
 	cy := float64(attCY)
 	y := func(ft float64) int { return int(math.Round(cy - (ft-alt)*ftPx)) }
-	c.Shade(altTape, tapeBg)
+	c.ShadeRound(altTape, fieldRad, tapeBg)
 	t := c.Sub(altTape)
 	for k := math.Floor((alt-350)/20) * 20; k <= alt+350; k += 20 {
 		yy := y(k)
@@ -332,18 +355,14 @@ func drawAltTape(c *gfx.Canvas, st state) {
 	// selected altitude box above the tape (PG 3-36), with the alerting
 	// (PG 3-40): approaching, black on cyan; within 200 ft, flashing
 	// cyan; deviating after reaching it, flashing yellow
-	c.Fill(selAltBox, fieldBg)
-	c.Rect(selAltBox, fieldRim)
-	if st.knob == "ALT" {
-		c.Rect(selAltBox, cyan)
-	}
+	selField(c, selAltBox, st.knob == "ALT")
 	txt, fg := "- - - -", color.Color(cyan)
 	show := true
 	if haveSel {
 		txt = strconv.Itoa(int(sel))
 		switch st.altAlert {
 		case alert1000:
-			c.Fill(selAltBox.Inset(2), cyan)
+			c.FillRound(selAltBox.Inset(2), fieldRad-2, cyan)
 			fg = black
 		case alert200:
 			show = flashOn(st.now)
@@ -358,11 +377,7 @@ func drawAltTape(c *gfx.Canvas, st state) {
 
 	// barometric setting below the tape, in inches (PG 3-37); STD at
 	// 29.92
-	c.Fill(baroBox, fieldBg)
-	c.Rect(baroBox, fieldRim)
-	if st.knob == "BARO" {
-		c.Rect(baroBox, cyan)
-	}
+	selField(c, baroBox, st.knob == "BARO")
 	mb := st.baroMB
 	if mb <= 0 {
 		mb = float64(st.air.BaroMB)
@@ -394,7 +409,7 @@ func vsiY(fpm, rng float64) float64 {
 // altimeter, the pointer with the rate and the selected VS bug.
 func drawVSI(c *gfx.Canvas, st state) {
 	rng := st.profile.vsiRange
-	c.Shade(vsiTape, tapeBg)
+	c.ShadeRound(vsiTape, fieldRad, tapeBg)
 	x := vsiTape.Min.X
 	for v := -rng; v <= rng; v += 500 {
 		yy := int(vsiY(v, rng))
@@ -415,6 +430,24 @@ func drawVSI(c *gfx.Canvas, st state) {
 	// 3-48).
 	py := vsiY(float64(st.air.VSFPM), rng)
 	tri(c, float64(x)+1, py, float64(x)+13, py-7, float64(x)+13, py+7, white)
+	// required vertical speed from the navigator's VNAV: a magenta chevron
+	// (PG 3-49)
+	if st.nav.vnavOK {
+		ry := vsiY(st.nav.vsrFPM, rng)
+		xf := float64(x)
+		outline(c, [][2]float64{{xf + 14, ry - 8}, {xf + 4, ry}, {xf + 14, ry + 8}}, 3, magenta)
+	}
+}
+
+// drawVNAVTarget draws the VNAV target altitude reference field in magenta
+// at the foot of the altimeter, above the baro setting (PG 3-24).
+func drawVNAVTarget(c *gfx.Canvas, st state) {
+	if !st.nav.vnavOK {
+		return
+	}
+	r := image.Rect(altTape.Min.X+4, baroBox.Min.Y-26, altTape.Max.X-4, baroBox.Min.Y-2)
+	c.Fill(r, black)
+	c.TextC((r.Min.X+r.Max.X)/2, r.Min.Y+2, strconv.Itoa(int(math.Round(st.nav.vnavTargetFt/10)*10))+"FT", magenta, body)
 }
 
 // drawGlideslope draws the vertical deviation indicator left of the
@@ -515,7 +548,7 @@ func drawAFCS(c *gfx.Canvas, st state) {
 // temperature, the wind and the clock (PG 3-26, 3-77, 3-79).
 func drawAirFields(c *gfx.Canvas, st state) {
 	r := image.Rect(2, 352, 98, 396)
-	c.Shade(r, tapeBg)
+	field(c, r)
 	row := func(y int, label, v string) {
 		c.Text(r.Min.X+4, y, label, white, body)
 		c.TextR(r.Max.X-4, y, v, white, body)
@@ -530,29 +563,32 @@ func drawAirFields(c *gfx.Canvas, st state) {
 	row(r.Min.Y+2, "TAS", tas)
 	row(r.Min.Y+23, "GS", gs)
 
-	// G-meter readout over the static air temperature, as on the trainer
-	// (PG section 3: G-meter data)
-	sat := image.Rect(2, 398, 98, 440)
-	field(c, sat)
+	// G-meter readout over the static air temperature, each a pill, as on
+	// the trainer (PG section 3: G-meter data)
+	gm := image.Rect(2, 399, 98, 420)
+	pill(c, gm)
 	if st.afrOK {
 		g := float64(st.afr.GLoad)
 		col := color.Color(white)
 		if g > 3.8 || g < -1.52 { // normal category limits
 			col = yellow
 		}
-		c.TextC(sat.Min.X+sat.Dx()/2, sat.Min.Y+1, strconv.FormatFloat(g, 'f', 1, 64)+"G", col, body)
+		c.TextC(gm.Min.X+gm.Dx()/2, gm.Min.Y+1, strconv.FormatFloat(g, 'f', 1, 64)+"G", col, body)
 	}
-	c.Text(sat.Min.X+5, sat.Min.Y+21, "SAT", white, body)
+	sat := image.Rect(2, 423, 98, 444)
+	pill(c, sat)
+	c.Text(sat.Min.X+9, sat.Min.Y+1, "SAT", white, body)
 	t := "---"
 	if st.airOK {
 		t = strconv.Itoa(int(math.Round(float64(st.air.OATC)))) + "°C"
 	}
-	c.TextR(sat.Max.X-5, sat.Min.Y+21, t, white, body)
+	c.TextR(sat.Max.X-9, sat.Min.Y+1, t, white, body)
 
-	drawWind(c, image.Rect(2, 436, 98, 508), st)
+	drawWind(c, image.Rect(2, 447, 98, 511), st)
 
+	// the clock is drawn as a key on the trainer
 	clk := image.Rect(4, 642, 98, 692)
-	field(c, clk)
+	keyBox(c, clk)
 	c.TextC(clk.Min.X+clk.Dx()/2, clk.Min.Y+2, "Clock", white, body)
 	t = "--:--"
 	if st.simOK {
@@ -595,14 +631,28 @@ func drawWind(c *gfx.Canvas, r image.Rectangle, st state) {
 }
 
 // drawPFDKeys draws the on-screen keys at the bottom of the PFD (PG section 1):
-// Menu, CDI and Full. Only CDI does something yet.
+// Menu, CDI and Full.
+// While a control menu is open, Close takes the Menu key's place and the
+// Full key is hidden (trainer).
 func drawPFDKeys(c *gfx.Canvas, st state) {
-	key := func(r image.Rectangle, s string) {
-		c.FillRoundGrad(r, 5, color.RGBA{0x34, 0x38, 0x3e, 0xff}, color.RGBA{0x10, 0x12, 0x14, 0xff})
-		c.RoundRect(r, 5, 1, fieldRim)
-		c.TextC(r.Min.X+r.Dx()/2, r.Max.Y-gfx.LineH(body)-4, s, white, body)
+	drawKey(c, cdiKey, "CDI", white)
+	if st.ctl != "" {
+		drawKey(c, menuKey, "Close", white)
+		return
 	}
-	key(menuKey, "Menu")
-	key(cdiKey, "CDI")
-	key(fullKey, "Full")
+	drawKey(c, menuKey, "Menu", white)
+	if !st.full { // the full layout has an MFD key at its right instead
+		drawKey(c, fullKey, "Full", white)
+	}
+}
+
+// standardRateBank is the bank angle of a standard rate (3°/s) turn at the
+// present TAS, at most 30°, and whether the indicators show: a valid TAS of
+// 60 kt or more and the aircraft airborne (PG 3-17).
+func standardRateBank(st state) (float64, bool) {
+	if !st.airOK || st.tasKt < 60 || st.air.IAS < 40 {
+		return 0, false
+	}
+	b := math.Atan(st.tasKt*0.514444*(3*math.Pi/180)/9.80665) * 180 / math.Pi
+	return math.Min(30, b), true
 }

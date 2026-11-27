@@ -82,6 +82,38 @@ func TestCrossfillGTNandGNS(t *testing.T) {
 	}
 }
 
+// A display sees a navigator's plan from the start, before any edit: the
+// navigator puts its shown plan (fpl.view) at start-up, while its start-up
+// fpl stays a baseline that partners don't adopt.
+func TestPlanViewAtStartup(t *testing.T) {
+	r := newRig(t, 3)
+	env := &navbus.Env{DB: navdb.Demo()}
+	gtn := gtn625.New(env, "screen")
+	gtn.U.LoadSharedPlan(plan(env.DB, "YSBK", "YSCN")) // already loaded when it joins
+	gns := gns530.New(env, "screen")
+	r.ins[2].AddPanel("screen", gns)
+	waitFor(t, "GNS on the bus", 4*time.Second, func() bool { _, p, ok := r.ins[2].Panel("screen"); return ok && p != nil })
+	_, port, _ := r.ins[2].Panel("screen")
+	got := make(chan string, 16)
+	navbus.WatchPlans(port, func(owner bus.Addr, sp nav.SharedPlan) { got <- idents(sp) })
+	r.ins[1].AddPanel("screen", gtn)
+	deadline := time.After(4 * time.Second)
+	for {
+		select {
+		case s := <-got:
+			if s == "YSBK YSCN" {
+				time.Sleep(300 * time.Millisecond)
+				if g := idents(gns.U.SharedPlan()); g != "" {
+					t.Fatalf("the GNS adopted the GTN's start-up plan: %q", g)
+				}
+				return
+			}
+		case <-deadline:
+			t.Fatal("no plan view from the GTN")
+		}
+	}
+}
+
 func TestDowngradeFPL(t *testing.T) {
 	b := []byte(`{"waypoints":[{"ident":"YSBK","kind":"APT","lat":1,"lon":2}],"procs":[{"kind":2,"airport":"YSCN","ident":"R06"}]}`)
 	out, lossy, ok := navbus.DowngradeFPL(b, 2, 1)

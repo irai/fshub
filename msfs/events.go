@@ -43,7 +43,9 @@ func (fs *FS2020) setupEvents() error {
 	for _, e := range lightEvents {
 		fs.simEvents[e.Name] = e
 		fs.simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
+		fs.sent("event " + e.Name)
 		fs.simConnect.AddClientEventToNotificationGroup(fs.lightsGroupID, e.DefineID, false)
+		fs.sent("event group " + e.Name)
 	}
 	fs.simConnect.SetNotificationGroupPriority(fs.lightsGroupID, simconnect.GROUP_PRIORITY_HIGHEST)
 
@@ -73,6 +75,7 @@ func (fs *FS2020) setupEvents() error {
 	for _, e := range engineEvents {
 		fs.simEvents[e.Name] = e
 		fs.simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
+		fs.sent("event " + e.Name)
 		// fs.simConnect.AddClientEventToNotificationGroup(fs.engineGroupID, e.DefineID, false)
 	}
 	// fs.simConnect.SetNotificationGroupPriority(fs.engineGroupID, simconnect.GROUP_PRIORITY_HIGHEST)
@@ -89,13 +92,15 @@ func (fs *FS2020) setupEvents() error {
 		{Name: "GPS_OBS_SET", DefineID: fs.simConnect.NewEventID()},
 		{Name: "VOR1_SET", DefineID: fs.simConnect.NewEventID()},
 		{Name: "VOR2_SET", DefineID: fs.simConnect.NewEventID()},
-		{Name: "GPS_DRIVES_NAV1", DefineID: fs.simConnect.NewEventID()},
+		{Name: "TOGGLE_GPS_DRIVES_NAV1", DefineID: fs.simConnect.NewEventID()},
 	}
 	fs.miscGroupID = fs.simConnect.NewDefineID()
 	for _, e := range instrumentEvents {
 		fs.simEvents[e.Name] = e
 		fs.simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
+		fs.sent("event " + e.Name)
 		fs.simConnect.AddClientEventToNotificationGroup(fs.miscGroupID, e.DefineID, false)
+		fs.sent("event group " + e.Name)
 	}
 	fs.simConnect.SetNotificationGroupPriority(fs.miscGroupID, simconnect.GROUP_PRIORITY_HIGHEST)
 
@@ -115,7 +120,9 @@ func (fs *FS2020) setupEvents() error {
 	for _, e := range flightControlEvents {
 		fs.simEvents[e.Name] = e
 		fs.simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
+		fs.sent("event " + e.Name)
 		fs.simConnect.AddClientEventToNotificationGroup(fs.flightControlGroupID, e.DefineID, false)
+		fs.sent("event group " + e.Name)
 	}
 	fs.simConnect.SetNotificationGroupPriority(fs.flightControlGroupID, simconnect.GROUP_PRIORITY_HIGHEST)
 
@@ -141,7 +148,9 @@ func (fs *FS2020) setupEvents() error {
 	for _, e := range apEvents {
 		fs.simEvents[e.Name] = e
 		fs.simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
+		fs.sent("event " + e.Name)
 		fs.simConnect.AddClientEventToNotificationGroup(fs.autopilotGroupID, e.DefineID, false)
+		fs.sent("event group " + e.Name)
 	}
 	fs.simConnect.SetNotificationGroupPriority(fs.autopilotGroupID, simconnect.GROUP_PRIORITY_HIGHEST)
 
@@ -187,6 +196,7 @@ func (fs *FS2020) setupEvents() error {
 	for _, e := range radioEvents {
 		fs.simEvents[e.Name] = e
 		fs.simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
+		fs.sent("event " + e.Name)
 		// fs.simConnect.AddClientEventToNotificationGroup(fs.radioGroupID, e.DefineID, false)
 	}
 	// fs.simConnect.SetNotificationGroupPriority(fs.radioGroupID, simconnect.GROUP_PRIORITY_HIGHEST)
@@ -208,7 +218,9 @@ func (fs *FS2020) setupEvents() error {
 	for _, e := range fuelEvents {
 		fs.simEvents[e.Name] = e
 		fs.simConnect.MapClientEventToSimEvent(e.DefineID, e.Name)
+		fs.sent("event " + e.Name)
 		fs.simConnect.AddClientEventToNotificationGroup(fs.fuelGroupID, e.DefineID, false)
+		fs.sent("event group " + e.Name)
 	}
 	fs.simConnect.SetNotificationGroupPriority(fs.fuelGroupID, simconnect.GROUP_PRIORITY_HIGHEST)
 

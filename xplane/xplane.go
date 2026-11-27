@@ -106,7 +106,6 @@ type xplaneRREFValues struct {
 	transponderCode    float32
 	transponderMode    float32
 	gpsVdefDots        float32
-	gpsApproachPhase   float32
 
 	// NAV radios, [0] NAV1 and [1] NAV2
 	navToFrom     [2]float32 // 0 flag, 1 TO, 2 FROM
@@ -117,6 +116,7 @@ type xplaneRREFValues struct {
 	navHorizontal [2]float32 // lateral signal received
 	navVertical   [2]float32 // glideslope received
 	navID         [2][navIDLen]byte
+	title         [titleLen]byte // acf_ui_name, NUL terminated
 }
 
 type xplaneRadio struct {
@@ -204,6 +204,7 @@ func NewXplane12Client() (h *XPlane12, err error) {
 func (h *XPlane12) Close() error {
 	if !h.shutdown {
 		h.shutdown = true
+		h.unsubscribeAll()
 		h.conn.Close()
 		h.conn49707.Close()
 	}
@@ -465,8 +466,6 @@ func (h *XPlane12) processRREF(b []byte) {
 			h.aircraft.NumberofEngines = int(value)
 		case varAircraftFlapsPos.id:
 			h.aircraft.NumberFlapPositions = int(value)
-		case varAircraftTitle.id:
-			h.aircraft.Title = simconnect.ToString(b[i*8 : i*8+250])
 		case varAircraftRadioCom1.id:
 			v := xplaneComFreq(value)
 			if h.aircraftRadio.Com1ActiveFreq != v {
@@ -627,8 +626,6 @@ func (h *XPlane12) processRREF(b []byte) {
 			h.rref.gpsVdefDots = value
 		case varNav1VdefDots.id:
 			h.rref.navVdefDots[0] = value
-		case varGPSApproachPhase.id:
-			h.rref.gpsApproachPhase = value
 		case varNav1ToFrom.id:
 			h.rref.navToFrom[0] = value
 		case varNav2ToFrom.id:
@@ -661,6 +658,11 @@ func (h *XPlane12) processRREF(b []byte) {
 			}
 			if r, c, ok := navIDChar(id); ok {
 				h.rref.navID[r][c] = byte(value)
+				break
+			}
+			if c, ok := titleChar(id); ok {
+				h.rref.title[c] = byte(value)
+				h.aircraft.Title = xplaneTitle(h.rref.title)
 				break
 			}
 			slog.Debug("received unknown RREF packet", "id", id, "value", value)
@@ -789,12 +791,12 @@ func (h *XPlane12) rebuildNavigation() {
 		CdiValid:        true,
 		BearingMag:      float64(r.gpsBearing),
 		BearingValid:    r.gpsBearing > 0,
-		DistanceNM:      float64(r.gpsDistance) / 1852,
+		DistanceNM:      float64(r.gpsDistance), // gps_dme_dist_m is in NM despite its name (DataRefs.txt)
 		CrossTrackM:     float64(r.gpsXtk) * 1852,
 		GroundTrackMag:  xplaneTrueToMag(float64(r.groundTrack), h.coreInstruments.MagneticVariation),
 		GlideslopeDev:   xplaneDotsToNeedle(r.gpsVdefDots),
 		GlideslopeValid: math.Abs(float64(r.gpsVdefDots)) <= 2.5,
-		FlightPhase:     xplaneFlightPhase(int(r.gpsApproachPhase)),
+		// no FlightPhase: X-Plane has no dataref for the GPS approach phase
 	}
 	switch int(r.hsiSelector) {
 	case 2, 3:
@@ -855,6 +857,16 @@ func xplaneNavID(b [navIDLen]byte) string {
 		return string(b[:i])
 	}
 	return string(b[:])
+}
+
+// xplaneTitle is the aircraft name from its dataref bytes: up to the first
+// NUL, without trailing spaces.
+func xplaneTitle(b [titleLen]byte) string {
+	s := b[:]
+	if i := bytes.IndexByte(s, 0); i >= 0 {
+		s = s[:i]
+	}
+	return string(bytes.TrimRight(s, " "))
 }
 
 func xplaneToFrom(v int) string {

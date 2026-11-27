@@ -17,7 +17,6 @@ package gdu1210
 
 import (
 	"context"
-	"encoding/json"
 	"image"
 	"log/slog"
 	"sync"
@@ -75,6 +74,11 @@ type Panel struct {
 	pend     map[string]pending
 	prevBaro float64  // the pilot's setting before STD BARO, hPa
 	alert    altAlert // selected altitude alerting (phase5.go)
+	aural    auralState
+	lean     leanState // peak EGT while lean assist is on
+	// lastInput is when a control was last used; the knob goes back to
+	// heading ctlIdle later (ctlmenu.go)
+	lastInput time.Time
 	webState
 }
 
@@ -94,12 +98,25 @@ type settings struct {
 	minsFt             float64
 	full               bool // full-screen PFD with the EIS strip (PG section 1)
 	svt                bool // synthetic vision terrain on the attitude display (PG 4-13)
+	leanOn             bool // lean assist on the engine page (PG section 9)
+
+	prevPage string // the MFD page Back returns to
+	mapMenu  bool   // the map's menu is open
+
+	// control menus and the keypad (ctlmenu.go)
+	ctl     string // the open control menu: HDG, ALT, IAS, VS, BARO, CRS
+	kp      string // the function the keypad enters, or ""
+	kpText  string // what the keypad shows
+	kpFresh bool   // kpText is the old value: the first key replaces it
+	// map overlays (map menu)
+	mapTopo, mapTerrain, mapAirspace, mapRunways, mapTraffic bool
 }
 
 // defaultSettings match the trainer at power-up: the map page and the HSI
 // map on, V-speed bugs on.
-var defaultSettings = settings{mfdPage: pageMap, rangeNM: 20, trfcRangeNM: 6, hsiRangeNM: 10, hsiMap: true,
-	vspeeds: true, minsFt: 500, svt: true}
+var defaultSettings = settings{mfdPage: pageHome, rangeNM: 20, trfcRangeNM: 6, hsiRangeNM: 10, hsiMap: true,
+	vspeeds: true, minsFt: 500, svt: true,
+	mapTopo: true, mapAirspace: true, mapRunways: true, mapTraffic: true}
 
 type simCmd struct {
 	id  labels.Cmd
@@ -138,13 +155,10 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.mu.Unlock()
 	port.Subscribe(p.Descriptor().Subscribes...)
 	navbus.ServeInput(port, p)
-	port.Objects().Watch(navbus.ObjFPL, navbus.FPLSchema2, func(o bus.Object) {
-		var sp nav.SharedPlan
-		if json.Unmarshal(o.Data, &sp) == nil {
-			p.mu.Lock()
-			p.plans[o.Owner] = sp
-			p.mu.Unlock()
-		}
+	navbus.WatchPlans(port, func(owner bus.Addr, sp nav.SharedPlan) {
+		p.mu.Lock()
+		p.plans[owner] = sp
+		p.mu.Unlock()
 	})
 	var lastErr time.Time
 	for {
@@ -191,6 +205,7 @@ func (p *Panel) DrawScaled(s int) image.Image {
 		s = 1
 	}
 	c := gfx.NewScaled(W, H, s)
+	p.expireCtl()
 	st := p.snapshot()
 	render(c, st)
 	return c.Img
@@ -204,9 +219,12 @@ const fullShift = (1027 - 514) / 2
 // In the full layout the PFD takes the PFD and MFD panes, centred, with
 // its attitude display across both (PG section 1: PFD/EIS).
 func render(c *gfx.Canvas, st state) {
-	c.Fill(c.Bounds(), bezelBg)
+	c.Fill(c.Bounds(), paneSep) // shows in the gaps between the panes
 	if st.full {
 		drawPFD(c.Sub(image.Rect(0, 0, mfdRect.Max.X, pfdRect.Max.Y)).Translate(image.Pt(fullShift, 0)), st)
+		if st.ctl == "" && st.kp == "" { // a control menu hides it (trainer)
+			drawKey(c, mfdKey, "MFD", white) // back to the split layout
+		}
 	} else {
 		drawPFD(c.Sub(pfdRect), st)
 		drawMFD(c.Sub(mfdRect), st)

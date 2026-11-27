@@ -56,7 +56,8 @@ var golden = []struct {
 			Units: true, ManifoldInHg: 24.5, FuelFlowGPH: 10.2, EGTF: 1380, CHTF: 350, OilPSI: 62, OilF: 190, FuelPSI: 22}.Append(nil)
 	}, func(b []byte) any { return DecodeEngine(b) }},
 	{"airframe", func() []byte {
-		return AirframeRec{LeftMainGal: 20.5, RightMainGal: 19.5, BusVolts: 28.2, AltAmps: 12, BatAmps: 1.5, GLoad: 1.02}.Append(nil)
+		return AirframeRec{LeftMainGal: 20.5, RightMainGal: 19.5, BusVolts: 28.2, AltAmps: 12, BatAmps: 1.5, GLoad: 1.02,
+			AOADeg: 4.5, StallAOADeg: 15, ZeroLiftAOADeg: -2}.Append(nil)
 	}, func(b []byte) any { return DecodeAirframe(b) }},
 	{"sim_position", func() []byte {
 		return SimPositionCmd{Lat: -33.9244, Lon: 150.9883, AltFt: 3500, HeadingTrue: 112, IASKt: 110}.Append(nil)

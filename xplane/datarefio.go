@@ -36,6 +36,26 @@ func (h *XPlane12) WatchDataref(name string, hz int, fn func(float32)) (int32, e
 	return id, h.sendRREF(int32(hz), id, name)
 }
 
+// unsubscribeAll stops every RREF subscription of this connection, so
+// X-Plane stops sending them once fshub has gone.
+func (h *XPlane12) unsubscribeAll() {
+	if h.conn == nil {
+		return
+	}
+	for _, d := range aircraftDataRefs {
+		h.sendRREF(0, d.id, d.name)
+	}
+	h.watches.mu.Lock()
+	refs := make(map[int32]string, len(h.watches.ref))
+	for id, name := range h.watches.ref {
+		refs[id] = name
+	}
+	h.watches.mu.Unlock()
+	for id, name := range refs {
+		h.sendRREF(0, id, name)
+	}
+}
+
 // UnwatchDataref implements fs.DatarefIO: rate 0 stops it.
 func (h *XPlane12) UnwatchDataref(id int32) error {
 	h.watches.mu.Lock()

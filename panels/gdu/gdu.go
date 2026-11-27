@@ -10,7 +10,6 @@ package gdu
 
 import (
 	"context"
-	"encoding/json"
 	"image"
 	"image/color"
 	"math"
@@ -71,13 +70,10 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.mu.Unlock()
 	port.Subscribe(p.Descriptor().Subscribes...)
 	navbus.ServeInput(port, p)
-	port.Objects().Watch(navbus.ObjFPL, navbus.FPLSchema2, func(o bus.Object) {
-		var sp nav.SharedPlan
-		if json.Unmarshal(o.Data, &sp) == nil {
-			p.mu.Lock()
-			p.plans[o.Owner] = sp
-			p.mu.Unlock()
-		}
+	navbus.WatchPlans(port, func(owner bus.Addr, sp nav.SharedPlan) {
+		p.mu.Lock()
+		p.plans[owner] = sp
+		p.mu.Unlock()
 	})
 	<-ctx.Done()
 	return nil

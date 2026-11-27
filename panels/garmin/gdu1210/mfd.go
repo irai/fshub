@@ -11,8 +11,8 @@ import (
 	"github.com/irai/fshub/gns/gfx"
 )
 
-// MFD pages, as the knob function bar names them (PG section 5). CHRT
-// and SXM are listed but not built.
+// MFD pages, as the knob function bar names them (PG section 5); CHRT and
+// SXM are in pages.go.
 const (
 	pageMap  = "MAP"
 	pageTrfc = "TRFC"
@@ -22,7 +22,7 @@ const (
 )
 
 // mfdPages are the pages the MFD key cycles through.
-var mfdPages = []string{pageMap, pageTrfc, pageTerr, pageFPL, pageEng}
+var mfdPages = []string{pageMap, pageTrfc, pageTerr, pageFPL, pageChrt, pageSxm, pageEng}
 
 // drawMFD draws the MFD pane's selected page.
 func drawMFD(c *gfx.Canvas, st state) {
@@ -35,9 +35,24 @@ func drawMFD(c *gfx.Canvas, st state) {
 		drawEngPage(c, st)
 	case pageTrfc:
 		drawTrafficPage(c, st)
+	case pageChrt:
+		drawChartPage(c, st)
+	case pageSxm:
+		drawSXMPage(c, st)
+	case pageHome:
+		drawHomePage(c, st)
+		return
 	default:
 		drawMapPage(c, st)
 	}
+	switch st.mfdPage {
+	case pageMap, pageTerr, pageTrfc:
+		drawPageTitle(c, 50, pageTitles[st.mfdPage])
+	}
+	if st.mfdPage == pageMap && st.mapMenu {
+		drawMapMenu(c, st)
+	}
+	drawPageKeys(c, st)
 }
 
 // drawMapPage draws the moving map (PG section 5, Map): terrain shading,
@@ -64,8 +79,8 @@ func drawMapPage(c *gfx.Canvas, st state) {
 		pxPerNM: float64(ac.Y-mb.Min.Y-20) / st.rangeNM}
 	// the TERR page is the map with terrain shaded relative to the
 	// aircraft (PG section 8)
-	relative := st.mfdPage == pageTerr
-	if st.terrain != nil {
+	relative := st.mfdPage == pageTerr || st.mapTerrain
+	if st.terrain != nil && (relative || st.mapTopo) {
 		v.terrain(st, st.terrain, relative)
 	}
 	if relative {
@@ -76,6 +91,12 @@ func drawMapPage(c *gfx.Canvas, st state) {
 		m.TextOn(mb.Min.X+mb.Dx()/2-gfx.TextW(s, body)/2, mb.Min.Y+8, s, yellow, mapBg, body)
 	}
 	rangeRing(m, ac, v.pxPerNM*st.rangeNM/2, st.rangeNM/2)
+	if st.mapAirspace {
+		v.airspace(st.airspace, st.rangeNM)
+	}
+	if st.mapRunways {
+		v.runways(st.db, st.rangeNM)
+	}
 	v.navaids(st.db, st.rangeNM)
 	v.plan(st)
 	v.altitudeArc(st)
@@ -83,10 +104,14 @@ func drawMapPage(c *gfx.Canvas, st state) {
 	if st.airOK {
 		alt = float64(st.air.AltIndFt)
 	}
-	v.traffic(st, alt)
+	if st.mapTraffic {
+		v.traffic(st, alt)
+	}
 	ownshipAt(m, st, ac, up)
-	m.TextOn(mb.Max.X-8-gfx.TextW(orient, body), mb.Min.Y+8, orient, white, mapBg, body)
-	m.TextOn(mb.Min.X+8, mb.Min.Y+8, rangeText(st.rangeNM), white, mapBg, body)
+	// range and orientation at the top left; the title box is at the right
+	rs := rangeText(st.rangeNM)
+	m.TextOn(mb.Min.X+8, mb.Min.Y+8, rs, white, mapBg, body)
+	m.TextOn(mb.Min.X+8+gfx.TextW(rs, body)+16, mb.Min.Y+8, orient, white, mapBg, body)
 	drawDataBar(c, bar, st)
 }
 
@@ -272,7 +297,7 @@ func drawEngPage(c *gfx.Canvas, st state) {
 	}
 	y := b.Min.Y + 44
 	for _, r := range rows {
-		hbar(c, image.Rect(b.Min.X+20, y, b.Max.X-20, y+56), r.name, r.g, r.v, r.dp)
+		hbar(c, image.Rect(b.Min.X+20, y, b.Max.X-20, y+56), r.name, r.g, r.v, r.dp, flashOn(st.now))
 		y += 62
 	}
 	// fuel totals: endurance and range at the present fuel flow and
@@ -299,6 +324,7 @@ func drawEngPage(c *gfx.Canvas, st state) {
 		c.Text(b.Min.X+20, yy, kv[0], white, body)
 		c.TextR(b.Max.X-20, yy, kv[1], white, body)
 	}
+	drawLeanAssist(c, st)
 }
 
 // unknownEngine is an engine with every reading unknown.
@@ -351,14 +377,26 @@ type barKey struct {
 }
 
 // barLayout lays out the knob function bar: the PFD knob functions from
-// the left, the MFD pages from the MFD's right edge leftwards.
-func barLayout() (pfd, mfd []barKey) {
+// the left, the MFD pages from the MFD's right edge leftwards. In the full
+// layout both knobs work the PFD, so the right side lists the PFD functions
+// too, ending at the EIS's right edge (trainer).
+func barLayout(full bool) (pfd, mfd []barKey) {
 	y0, y1 := barRect.Min.Y, barRect.Max.Y
 	x := barRect.Min.X + 6 + gfx.TextW("Push Sync", small) + 12
 	for _, f := range []string{"HDG", "ALT", "VS", "IAS", "CRS", "BARO"} {
 		w := gfx.TextW(f, small)
 		pfd = append(pfd, barKey{f, image.Rect(x-3, y0, x+w+3, y1)})
 		x += w + 8
+	}
+	if full {
+		x = barRect.Max.X - 6 - gfx.TextW("Push Sync", small) - 12
+		for i := len(knobFuncs) - 1; i >= 0; i-- {
+			f := knobFuncs[i]
+			w := gfx.TextW(f, small)
+			mfd = append(mfd, barKey{f, image.Rect(x-w-3, y0, x+3, y1)})
+			x -= w + 8
+		}
+		return pfd, mfd
 	}
 	x = mfdRect.Max.X - 4
 	for _, f := range []string{"ENG", "SXM", "CHRT", "TERR", pageFPL, pageTrfc, pageMap} {
@@ -375,9 +413,20 @@ func barLayout() (pfd, mfd []barKey) {
 // shows it.
 func drawBar(c *gfx.Canvas, st state) {
 	b := c.Bounds()
-	c.Fill(b, black)
-	c.Text(b.Min.X+6, b.Min.Y+1, "Push Sync", white, small)
-	pfd, mfd := barLayout()
+	c.Fill(b, barBg)
+	// what a push of the knob does (trainer)
+	push := "Push Sync"
+	switch {
+	case st.kp != "":
+		push = "Push Enter"
+	case st.knob == "BARO":
+		push = "Push STD"
+	}
+	c.Text(b.Min.X+6, b.Min.Y+1, push, white, small)
+	pfd, mfd := barLayout(st.full)
+	if st.full {
+		c.TextR(b.Max.X-6, b.Min.Y+1, push, white, small)
+	}
 	for _, k := range pfd {
 		col := color.Color(grey)
 		if k.name == st.knob {
@@ -388,7 +437,7 @@ func drawBar(c *gfx.Canvas, st state) {
 	}
 	for _, k := range mfd {
 		col := color.Color(grey)
-		if k.name == st.mfdPage {
+		if k.name == st.mfdPage || (st.full && k.name == st.knob) {
 			col = cyan
 		}
 		c.Text(k.r.Min.X+3, b.Min.Y+1, k.name, col, small)

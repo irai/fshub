@@ -224,6 +224,9 @@ type Airframe struct {
 	AltAmps                   float64 // alternator (generator) 1 load
 	BatAmps                   float64 // battery load, negative when discharging
 	GLoad                     float64 // normal load factor, 1 in level flight
+	// Angle of attack and the wing's stall and zero-lift angles, degrees;
+	// all 0 when the simulator does not report them.
+	AOADeg, StallAOADeg, ZeroLiftAOADeg float64
 }
 
 // AirframeReporter is implemented by simulator handlers that read fuel

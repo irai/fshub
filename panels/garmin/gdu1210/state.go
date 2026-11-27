@@ -6,6 +6,7 @@ import (
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
@@ -56,7 +57,13 @@ type state struct {
 	traffic   []labels.TrafficRec
 	trafficOK bool
 	db        *navdb.DB                              // airports and navaids, or nil
+	airspace  *airspace.Set                          // the user's OpenAir airspace, or nil
 	terrain   func(geo.LatLon) (ft float64, ok bool) // terrain height, or nil
+
+	stallKt      float64 // stall speed now, from the angle of attack; 0 when unknown
+	lean         leanState
+	tas          int // traffic advisories (alerts.go)
+	terrainLevel int // terrainNone, terrainCaution, terrainWarning
 }
 
 // navView is what the HSI shows for the selected CDI source.
@@ -78,7 +85,14 @@ type navView struct {
 	srcAddr bus.Addr
 	brg     float64 // bearing to the VOR, for CRS sync
 	brgOK   bool
+	// VNAV from the navigator (VERT_SOLUTION)
+	vnavOK       bool
+	vsrFPM       float64 // vertical speed required
+	vnavTargetFt float64
 }
+
+// vnavFullScaleFt is the VDI full scale for navigator VNAV.
+const vnavFullScaleFt = 500
 
 // engine is one engine in display units. Values the sender does not have
 // are NaN and show as dashes.
@@ -206,6 +220,15 @@ func (p *Panel) snapshot() state {
 	if st.simOK {
 		st.profile = profileFor(st.sim.Aircraft)
 	}
+	// gateways before the MSFS true heading fix send 0: rebuild it from
+	// the magnetic heading and the variation (SVT and the flight path
+	// marker work in true bearings)
+	if st.attOK && st.simOK && st.att.HeadingTrue == 0 && st.att.HeadingMag != 0 {
+		st.att.HeadingTrue = float32(normDeg(float64(st.att.HeadingMag) + float64(st.sim.MagVar)))
+	}
+	if st.afrOK && st.airOK {
+		st.stallKt = stallSpeed(float64(st.air.IAS), st.afr)
+	}
 	if st.airOK {
 		st.tasKt = trueAirspeed(float64(st.air.IAS), float64(st.air.AltIndFt), float64(st.air.BaroMB), float64(st.air.OATC))
 		st.altTrend = float64(st.air.VSFPM) / 60 * trendSeconds
@@ -223,13 +246,17 @@ func (p *Panel) snapshot() state {
 	}
 	st.knob = p.knob
 	st.settings = p.set
+	if p.set.leanOn && st.engOK {
+		p.lean.update(st.eng[0].egtF)
+	}
+	st.lean = p.lean
 	env := p.env
 	p.mu.Unlock()
 	if s, ok := p.latest(labels.Traffic, 0); ok {
 		st.traffic, st.trafficOK = trafficItems(s.Items()), true
 	}
 	if env != nil {
-		st.db = env.DB
+		st.db, st.airspace = env.DB, env.Airspace
 		if env.Terrain != nil {
 			st.terrain = env.Terrain.Elevation
 		}
@@ -239,12 +266,20 @@ func (p *Panel) snapshot() state {
 
 	// values the panel just sent, until the simulator reports them
 	st.selIAS = p.pendingOr("IAS", float64(st.ap.AirspeedTarget))
+	if st.selIAS < 20 {
+		st.selIAS = 0 // aircraft without an airspeed hold report small numbers: unset
+	}
 	st.baroMB = p.pendingOr("BARO", float64(st.air.BaroMB))
 	if st.nav.vloc {
 		st.nav.crs = p.pendingOr("CRS", st.nav.crs)
 	}
 	st.bearing[0] = p.bearingView(st.bearing1, st.nav)
 	st.bearing[1] = p.bearingView(st.bearing2, st.nav)
+
+	st.tas, st.terrainLevel = taCount(st), terrainAlert(st)
+	p.mu.Lock()
+	p.aural.observe(st, st.tas, st.terrainLevel)
+	p.mu.Unlock()
 	return st
 }
 
@@ -329,9 +364,12 @@ func (p *Panel) navView() navView {
 	if rec, ok := p.fresh(labels.VertSolution, bus.Addr(src.Src)); ok {
 		vs := labels.DecodeVertSolution(rec)
 		if vs.Valid {
-			// VDI full scale is ±150 ft on an approach (LPV/LNAV+V);
-			// above the path the diamond is below centre
-			v.gsOK, v.gsDev = true, -float64(vs.VDIFt)/150
+			// VNAV from the navigator (PG 3-24): the VDI with the V source,
+			// full scale ±500 ft (en route and arrival VNAV; above the path
+			// the diamond is below centre), the required vertical speed and
+			// the target altitude
+			v.gsOK, v.gsDev = true, -float64(vs.VDIFt)/vnavFullScaleFt
+			v.vnavOK, v.vsrFPM, v.vnavTargetFt = true, float64(vs.VSReqFPM), float64(vs.TargetAltFt)
 		}
 	}
 	return v
@@ -386,4 +424,18 @@ func normSigned(d float64) float64 {
 		d -= 360
 	}
 	return d
+}
+
+// stallSpeed is the speed at which the wing would stall at the present
+// load factor, from the angle of attack (PG 3-29: the low-speed awareness
+// band "incorporates angle of attack information"). Lift goes with the
+// angle above zero lift times the speed squared, so the stall comes at
+// ias * sqrt((aoa - zero) / (stall - zero)). It is 0 when the sender has no
+// angle of attack, on the ground and at very low angles.
+func stallSpeed(ias float64, a labels.AirframeRec) float64 {
+	aoa, stall, zero := float64(a.AOADeg), float64(a.StallAOADeg), float64(a.ZeroLiftAOADeg)
+	if stall-zero < 2 || aoa-zero < 0.5 || ias < 40 {
+		return 0
+	}
+	return ias * math.Sqrt((aoa-zero)/(stall-zero))
 }

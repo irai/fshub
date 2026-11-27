@@ -33,8 +33,26 @@ const (
 	Value = 6 // large data field values
 )
 
+// Bold sizes for the 1280 x 800 display unit (panels/garmin/gdu1210),
+// drawn in Go Bold: the TXi's typeface is heavy, and a little larger than
+// the GTN's at the same use.
+const (
+	BoldLabel = 7  // small labels, units
+	BoldBody  = 8  // labels, field text
+	BoldIdent = 9  // values
+	BoldValue = 10 // the large readouts
+)
+
 // gtnSize reports the touchscreen sizes, which use their own face.
 func gtnSize(size int) bool { return size >= Label && size <= Value }
+
+// boldSize reports the display unit's bold sizes.
+func boldSize(size int) bool { return size >= BoldLabel && size <= BoldValue }
+
+// smoothSize reports the sizes drawn anti-aliased at every scale: the
+// touchscreen and display unit sizes. The GNS sizes keep hard pixels at
+// scale 1, for the unit's pure colours.
+func smoothSize(size int) bool { return gtnSize(size) || boldSize(size) }
 
 // Line metrics of the Normal size (used for row spacing throughout).
 const (
@@ -110,6 +128,10 @@ func loadFaces() {
 		sizePx[k] = px
 		faces[k] = mkFaceOf(ttfMedium, px)
 	}
+	for k, px := range map[int]float64{BoldLabel: 13, BoldBody: 16, BoldIdent: 22, BoldValue: 31} {
+		sizePx[k] = px
+		faces[k] = mkFaceOf(ttf, px)
+	}
 }
 
 // fontOf is the typeface of a (normalised) size.
@@ -122,7 +144,7 @@ func fontOf(size int) *opentype.Font {
 
 func norm(size int) int {
 	switch {
-	case gtnSize(size):
+	case gtnSize(size), boldSize(size):
 		return size
 	case size >= Large:
 		return Large
@@ -235,7 +257,7 @@ func (c *Canvas) Text(x, y int, s string, col color.Color, size int) {
 	faceMu.Unlock()
 
 	clip := c.pclip()
-	if S == 1 {
+	if S == 1 && !smoothSize(size) {
 		// native size: crisp, no anti-aliasing, so the screen keeps the
 		// trainer's pure colours; small sizes keep thinner strokes
 		threshold := uint8(110)
@@ -251,7 +273,7 @@ func (c *Canvas) Text(x, y int, s string, col color.Color, size int) {
 		}
 		return
 	}
-	// scaled: enough pixels for smooth, anti-aliased glyph edges
+	// scaled, or a smooth size: anti-aliased glyph edges
 	dst := image.Rect(px, py, px+w, py+h).Intersect(clip)
 	if dst.Empty() {
 		return

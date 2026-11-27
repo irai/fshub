@@ -230,7 +230,7 @@ func TestStepRange(t *testing.T) {
 // touching a knob function selects it.
 func TestTouchBar(t *testing.T) {
 	p := New()
-	pfd, mfd := barLayout()
+	pfd, mfd := barLayout(false)
 	for _, k := range mfd {
 		if k.name == pageFPL {
 			p.Touch(k.r.Min.X+k.r.Dx()/2, k.r.Min.Y+k.r.Dy()/2)
@@ -245,8 +245,8 @@ func TestTouchBar(t *testing.T) {
 		t.Errorf("page %s, knob %s; want FPL, CRS", p.set.mfdPage, p.knob)
 	}
 	p.Key("MFD", false)
-	if p.set.mfdPage != pageEng {
-		t.Errorf("MFD key from FPL: %s, want ENG", p.set.mfdPage)
+	if p.set.mfdPage != pageChrt {
+		t.Errorf("MFD key from FPL: %s, want CHRT", p.set.mfdPage)
 	}
 	p.Knob("RANGE", 1)
 	if p.set.rangeNM != 40 {
@@ -311,11 +311,84 @@ func TestMenu(t *testing.T) {
 	if !p.set.full {
 		t.Error("Full key did not switch the layout")
 	}
-	// in the full layout the PFD is shifted: its Full key is too
+	// in the full layout the Full key is gone: the MFD key at the right
+	// switches back
 	p.Touch(fullKey.Min.X+fullShift+5, fullKey.Min.Y+5)
-	if p.set.full {
-		t.Error("Full key in the full layout did not switch back")
+	if !p.set.full {
+		t.Error("touching where the Full key was switched the layout")
 	}
+	p.Touch(mfdKey.Min.X+5, mfdKey.Min.Y+5)
+	if p.set.full {
+		t.Error("MFD key in the full layout did not switch back")
+	}
+}
+
+// TestHomePage: the MFD opens on Home; its keys open pages; Back and Home
+// return; the map menu turns overlays on and off.
+func TestHomePage(t *testing.T) {
+	p := New()
+	if p.set.mfdPage != pageHome {
+		t.Fatalf("power-up page %s, want HOME", p.set.mfdPage)
+	}
+	tap := func(r image.Rectangle) { p.Touch(r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2) }
+	tile := func(page string) image.Rectangle {
+		for _, ti := range homeTiles {
+			if ti.page == page {
+				return ti.r
+			}
+		}
+		t.Fatalf("no Home key for %s", page)
+		return image.Rectangle{}
+	}
+	tap(tile(pageTrfc))
+	if p.set.mfdPage != pageTrfc {
+		t.Fatalf("Traffic key: %s", p.set.mfdPage)
+	}
+	tap(homeKey)
+	tap(tile(pageMap))
+	if p.set.mfdPage != pageMap {
+		t.Fatalf("Map key: %s", p.set.mfdPage)
+	}
+	tap(mapMenuKey)
+	if !p.set.mapMenu {
+		t.Fatal("map menu not open")
+	}
+	for _, o := range overlayKeys {
+		if o.label == "Airspaces" {
+			tap(o.r)
+		}
+	}
+	if p.set.mapAirspace {
+		t.Error("Airspaces still on")
+	}
+	tap(backKey) // closes the menu first
+	if p.set.mapMenu || p.set.mfdPage != pageMap {
+		t.Fatalf("Back with the menu open: menu %v page %s", p.set.mapMenu, p.set.mfdPage)
+	}
+	tap(backKey)
+	if p.set.mfdPage != pageHome {
+		t.Errorf("Back from Map: %s, want HOME", p.set.mfdPage)
+	}
+	// the MFD knob from Home: the first page
+	p.Knob("MFD_OUTER", 1)
+	if p.set.mfdPage != pageMap {
+		t.Errorf("MFD knob from Home: %s", p.set.mfdPage)
+	}
+	// in the full layout the right knob works the PFD
+	p.Key("FULL", false)
+	p.Knob("MFD_OUTER", 1)
+	if p.knob != "ALT" || p.set.mfdPage != pageMap {
+		t.Errorf("full layout, right knob: function %s page %s", p.knob, p.set.mfdPage)
+	}
+	st := cruise()
+	st.full = true
+	savePNG(t, "gdu1210-full.png", draw(st))
+	st.full = false
+	st.mfdPage = pageHome
+	savePNG(t, "gdu1210-home.png", draw(st))
+	st.mfdPage, st.mapMenu = pageMap, true
+	st.mapTopo, st.mapAirspace, st.mapRunways, st.mapTraffic = true, true, true, true
+	savePNG(t, "gdu1210-mapmenu.png", draw(st))
 }
 
 // TestWebPage serves the browser page and turns the PFD knob through it.
@@ -345,14 +418,22 @@ func TestPhase5Screens(t *testing.T) {
 	st := cruise()
 	st.hsiMap = false
 	st.ap.FDActive, st.ap.FDPitch, st.ap.FDBank = true, 4, 15
-	st.att.Pitch, st.att.Roll = 1, 5
+	st.att.Pitch, st.att.Roll = 1, 15
+	st.hdgTrend, st.turnRate = 18, 3 // a standard rate turn: the trend reaches the mark
 	st.bearing[0] = bearingView{src: "NAV1", ok: true, brg: 120, ident: "SY", disNM: 8.2, disOK: true}
 	st.bearing[1] = bearingView{src: "GPS", ok: true, brg: 210, ident: "KXMP", disNM: 12.4, disOK: true}
 	st.bearing1, st.bearing2 = "NAV1", "GPS"
 	st.minsOn, st.minsFt = true, 5200
 	st.selIAS = 140
 	st.altAlert = alert1000
+	st.tas, st.terrainLevel = 1, terrainWarning
+	st.stallKt = 115 // in the low-speed band: red readout, approach cue at 150
 	savePNG(t, "gdu1210-fd-bearings-mins.png", draw(st))
+	st.tas, st.terrainLevel, st.stallKt = 0, terrainNone, 0
+	st.nav.gsOK, st.nav.gsDev = true, -0.4 // 200 ft above the VNAV path
+	st.nav.vnavOK, st.nav.vsrFPM, st.nav.vnavTargetFt = true, -800, 3000
+	savePNG(t, "gdu1210-vnav.png", draw(st))
+	st.nav.gsOK, st.nav.vnavOK = false, false
 	st.menu = true
 	savePNG(t, "gdu1210-menu.png", draw(st))
 	st = cruise()
@@ -613,14 +694,14 @@ func TestOnTheBus(t *testing.T) {
 		return writes(r.fake.SetsCopy()) == want
 	})
 
-	// pushes of the PFD knob: ALT to the present altitude (3500 ft, from
-	// 6000: 25 detents down), IAS to the present airspeed, STD BARO
+	// pushes of the PFD knob: ALT to the present altitude (3500 ft, set
+	// directly), IAS to the present airspeed, STD BARO
 	p.Knob("ALT", 0)
 	p.Key("PFD_PUSH", false)
 	p.Knob("IAS", 0)
 	p.Key("PFD_PUSH", false)
 	p.Key("BARO_STD", false)
-	want = "AP_ALTITUDE -27; AP_VERTICAL_SPEED 1; HEADING_BUG 3; set AP_AIRSPEED 0 100; set BARO_SETTING_MB 0 1013.25"
+	want = "AP_ALTITUDE -2; AP_VERTICAL_SPEED 1; HEADING_BUG 3; set AP_ALTITUDE 0 3500; set AP_AIRSPEED 0 100; set BARO_SETTING_MB 0 1013.25"
 	deadline := time.Now().Add(5 * time.Second)
 	for writes(r.fake.SetsCopy()) != want && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)

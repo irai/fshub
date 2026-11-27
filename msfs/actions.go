@@ -87,6 +87,7 @@ func init() {
 	fs2020Actions[fs.TransponderDigit1.ID] = fs2020Action{id: fs.TransponderDigit1, inc: fs2020Inc("XPNDR_1_INC", "XPNDR_1_DEC")}
 	fs2020Actions[fs.TransponderDigit2.ID] = fs2020Action{id: fs.TransponderDigit2, inc: fs2020Inc("XPNDR_10_INC", "XPNDR_10_DEC")}
 	fs2020Actions[fs.TransponderDigit3.ID] = fs2020Action{id: fs.TransponderDigit3, inc: fs2020Inc("XPNDR_100_INC", "XPNDR_100_DEC")}
+	fs2020Actions[fs.TransponderDigit4.ID] = fs2020Action{id: fs.TransponderDigit4, inc: fs2020Inc("XPNDR_1000_INC", "XPNDR_1000_DEC")}
 	fs2020Actions[fs.Transponder.ID] = fs2020Action{id: fs.Transponder, set: fs2020SetTransponder}
 	fs2020Actions[fs.TransponderIdent.ID] = fs2020Action{id: fs.TransponderIdent, set: fs2020SetOnOff("XPNDR_IDENT_ON", "XPNDR_IDENT_OFF")}
 	fs2020Actions[fs.TransponderState.ID] = fs2020Action{id: fs.TransponderState, setString: fs2020SetTransponderState}
@@ -102,14 +103,6 @@ func init() {
 		if fs2020Actions[i].setString == nil {
 			fs2020Actions[i].setString = fs2020NoActionString
 		}
-	}
-}
-
-// fs2020SetSigned sends a value event whose value may be negative (a
-// vertical speed): the event data is the int32's bits.
-func fs2020SetSigned(event string) func(h *FS2020, index uint32, value float32) error {
-	return func(h *FS2020, index uint32, value float32) error {
-		return h.transmitClientEvent(h.simEvents[event], uint32(int32(math.Round(float64(value)))))
 	}
 }
 
@@ -138,6 +131,14 @@ func fs2020Inc(inc, dec string) func(h *FS2020, index uint32, value float32) err
 			return h.transmitClientEvent(h.simEvents[inc], 1)
 		}
 		return h.transmitClientEvent(h.simEvents[dec], 1)
+	}
+}
+
+// fs2020SetSigned sends a set event whose parameter is a signed whole
+// number (AP_VS_VAR_SET_ENGLISH takes negative rates as two's complement).
+func fs2020SetSigned(event string) func(h *FS2020, index uint32, value float32) error {
+	return func(h *FS2020, index uint32, value float32) error {
+		return h.transmitClientEvent(h.simEvents[event], uint32(int32(math.Round(float64(value)))))
 	}
 }
 
@@ -178,20 +179,26 @@ func fs2020SetNavObs(h *FS2020, index uint32, value float32) error {
 }
 
 // fs2020SetNavSource sets whether the GPS drives NAV1 (value > 0) or the
-// NAV1 radio does. GPS_DRIVES_NAV1 acts as a toggle on some aircraft, so it
-// is sent only when the state differs; aircraft with their own CDI logic
-// ignore it (the MSFS 2024 Dakota, 2026-11-26).
+// NAV1 radio does. Aircraft with their own CDI logic ignore it (the MSFS
+// 2024 Dakota, 2026-11-26).
 func fs2020SetNavSource(h *FS2020, index uint32, value float32) error {
 	_ = index
-	want := value > 0
-	if h.navigationRaw.gpsDrivesNav1 == want {
+	return h.setGPSDrivesNav1(value > 0)
+}
+
+// setGPSDrivesNav1 sets the GPS/NAV switch. MSFS has only a toggle event
+// (TOGGLE_GPS_DRIVES_NAV1; a live run on 2026-11-26 rejected GPS_DRIVES_NAV1
+// as an unknown event name), so it toggles when the GPS DRIVES NAV1
+// variable differs from on.
+func (h *FS2020) setGPSDrivesNav1(on bool) error {
+	if h.gpsDrivesNav1.Load() == on {
 		return nil
 	}
-	v := uint32(0)
-	if want {
-		v = 1
+	if err := h.transmitClientEvent(h.simEvents["TOGGLE_GPS_DRIVES_NAV1"], 0); err != nil {
+		return err
 	}
-	return h.transmitClientEvent(h.simEvents["GPS_DRIVES_NAV1"], v)
+	h.gpsDrivesNav1.Store(on) // until the next navigation update says otherwise
+	return nil
 }
 
 func fs2020SetFlaps(h *FS2020, index uint32, pos float32) error {

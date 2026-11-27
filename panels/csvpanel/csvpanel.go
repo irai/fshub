@@ -272,7 +272,7 @@ func Notification(name string, port bus.Port) ([]string, bool) {
 		if !ok {
 			return nil, false
 		}
-		return append(head, fsconv.Radio(labels.DecodeComNav(c.Rec), labels.DecodeXpdr(x.Rec)).ToMsg()...), true
+		return append(head, csvRadio(fsconv.Radio(labels.DecodeComNav(c.Rec), labels.DecodeXpdr(x.Rec))).ToMsg()...), true
 	case fs.NotificationWeather:
 		ad, ok := latest(port, labels.AirData)
 		si, ok2 := latest(port, labels.SimInfo)
@@ -305,4 +305,18 @@ func enginesMsg(es []fs.Engine) []string {
 			strconv.FormatFloat(e.FuelFlow, 'f', -1, 64), strconv.FormatFloat(e.EGT, 'f', -1, 64), strconv.FormatFloat(e.Vacuum, 'f', -1, 64))
 	}
 	return msg
+}
+
+// csvRadio writes the frequencies the way the old hub did from MSFS (BCD,
+// "123.45"): CSV panel firmware rejects longer strings ("frequency too
+// long"). An 8.33 kHz channel such as X-Plane's "134.805" loses its last
+// digit, which these 25 kHz radios cannot show anyway.
+func csvRadio(r fs.Radio) fs.Radio {
+	for _, f := range []*string{&r.Com1ActiveFreq, &r.Com1StandbyFreq, &r.Com2ActiveFreq, &r.Com2StandbyFreq,
+		&r.Nav1ActiveFreq, &r.Nav1StandbyFreq, &r.Nav2ActiveFreq, &r.Nav2StandbyFreq} {
+		if i := strings.IndexByte(*f, '.'); i >= 0 && len(*f) > i+3 {
+			*f = (*f)[:i+3]
+		}
+	}
+	return r
 }

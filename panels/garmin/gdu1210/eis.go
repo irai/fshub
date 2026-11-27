@@ -26,12 +26,13 @@ func drawEIS(c *gfx.Canvas, st state) {
 		e = engine{rpm: n, mapInHg: n, ffGPH: n, egtF: n, chtF: n, oilPSI: n, oilF: n, fuelPSI: n}
 	}
 	x0 := b.Min.X
+	fl := flashOn(st.now)
 	if pr.hasMAP {
-		dial(c, float64(x0+82), 74, 66, pr.mapRange, e.mapInHg, "MAP", "IN", 1, white)
-		dial(c, float64(x0+82), 238, 72, pr.rpmRange, e.rpm, "RPM", "", 0, green)
+		dial(c, float64(x0+82), 74, 66, pr.mapRange, e.mapInHg, "MAP", "IN", 1, white, fl)
+		dial(c, float64(x0+82), 238, 72, pr.rpmRange, e.rpm, "RPM", "", 0, green, fl)
 	} else {
 		// fixed-pitch propeller: the tachometer alone, larger
-		dial(c, float64(x0+82), 150, 78, pr.rpmRange, e.rpm, "RPM", "", 0, green)
+		dial(c, float64(x0+82), 150, 78, pr.rpmRange, e.rpm, "RPM", "", 0, green, fl)
 	}
 	ffTape(c, image.Rect(x0+168, 8, b.Max.X-4, 314), pr.ffRange, e.ffGPH)
 
@@ -46,7 +47,7 @@ func drawEIS(c *gfx.Canvas, st state) {
 		v    float64
 		dp   int
 	}{{"Oil PSI", pr.oilPSI, e.oilPSI, 0}, {"Oil °F", pr.oilF, e.oilF, 0}, {"Fuel PSI", pr.fuelPSI, e.fuelPSI, 1}} {
-		hbar(c, image.Rect(low.Min.X+8, y, low.Max.X-8, y+58), g.name, g.g, g.v, g.dp)
+		hbar(c, image.Rect(low.Min.X+8, y, low.Max.X-8, y+58), g.name, g.g, g.v, g.dp, fl)
 		y += 64
 	}
 	fuelQty(c, image.Rect(low.Min.X+8, y, low.Max.X-8, y+120), pr, st)
@@ -93,7 +94,7 @@ func bandColour(g gauge, v float64) color.Color {
 
 // dial draws a round gauge (MAP, RPM) on a 260° arc with its coloured
 // bands, a needle and the digital value below.
-func dial(c *gfx.Canvas, cx, cy, r float64, g gauge, v float64, name, unit string, dp int, numCol color.Color) {
+func dial(c *gfx.Canvas, cx, cy, r float64, g gauge, v float64, name, unit string, dp int, numCol color.Color, flash bool) {
 	const a0, sweep = -130.0, 260.0
 	ang := func(x float64) float64 {
 		f := (x - g.min) / (g.max - g.min)
@@ -131,7 +132,9 @@ func dial(c *gfx.Canvas, cx, cy, r float64, g gauge, v float64, name, unit strin
 		if bc := bandColour(g, v); bc == red || bc == yellow {
 			col = bc
 		}
-		c.TextC(int(cx), int(cy+r*0.38), valueText(v, dp), col, big)
+		s := valueText(v, dp)
+		col = exceed(c, int(cx)-gfx.TextW(s, big)/2, int(cy+r*0.38), s, big, col, flash)
+		c.TextC(int(cx), int(cy+r*0.38), s, col, big)
 	} else {
 		c.TextC(int(cx), int(cy+r*0.38), valueText(v, dp), white, big)
 	}
@@ -188,7 +191,7 @@ func pointer(c *gfx.Canvas, x, y float64) {
 
 // hbar draws a horizontal bar gauge with coloured bands, a pointer and the
 // value coloured by its band.
-func hbar(c *gfx.Canvas, r image.Rectangle, name string, g gauge, v float64, dp int) {
+func hbar(c *gfx.Canvas, r image.Rectangle, name string, g gauge, v float64, dp int, flash bool) {
 	c.HLine(r.Min.X, r.Max.X, r.Min.Y-3, darkGrey)
 	c.Text(r.Min.X, r.Min.Y, name, white, body)
 	y := r.Min.Y + 40
@@ -210,7 +213,20 @@ func hbar(c *gfx.Canvas, r image.Rectangle, name string, g gauge, v float64, dp 
 		pointer(c, float64(xf(v)), float64(y)-4)
 		col = bandColour(g, v)
 	}
-	c.TextR(r.Max.X, y-gfx.LineH(mid)+4, valueText(v, dp), col, mid)
+	s := valueText(v, dp)
+	col = exceed(c, r.Max.X-gfx.TextW(s, mid), y-gfx.LineH(mid)+4, s, mid, col, flash)
+	c.TextR(r.Max.X, y-gfx.LineH(mid)+4, s, col, mid)
+}
+
+// exceed marks a reading beyond a red line (PG section 9: exceedances
+// flash): while flash is on, a red box behind the value and the value in
+// white. It returns the colour to draw the value in.
+func exceed(c *gfx.Canvas, x, y int, s string, size int, col color.Color, flash bool) color.Color {
+	if col != red || !flash {
+		return col
+	}
+	c.Fill(image.Rect(x-4, y-1, x+gfx.TextW(s, size)+4, y+gfx.LineH(size)+1), red)
+	return white
 }
 
 // tankGal returns one tank's quantity from AIRFRAME.

@@ -330,12 +330,25 @@ func (s *Sim) Airframe() (fs.Airframe, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	g := 1 / math.Cos(s.roll*math.Pi/180)
-	a := fs.Airframe{LeftMainGal: s.fuel[0], RightMainGal: s.fuel[1], BusVolts: 28.1, AltAmps: 14, BatAmps: 1.5, GLoad: g}
+	a := fs.Airframe{LeftMainGal: s.fuel[0], RightMainGal: s.fuel[1], BusVolts: 28.1, AltAmps: 14, BatAmps: 1.5, GLoad: g,
+		StallAOADeg: demoStallAOA, ZeroLiftAOADeg: demoZeroLiftAOA}
+	// lift goes with the angle above zero lift times the speed squared:
+	// at the 1 g stall speed the wing is at its stall angle
+	if s.ias > 1 {
+		a.AOADeg = demoZeroLiftAOA + (demoStallAOA-demoZeroLiftAOA)*g*(demoStallKt/s.ias)*(demoStallKt/s.ias)
+	}
 	if s.fail.elec {
 		a.BusVolts, a.AltAmps, a.BatAmps = 0, 0, 0
 	}
 	return a, true
 }
+
+// The demo aircraft's wing: stall speed (clean, 1 g) and angles of attack.
+const (
+	demoStallKt     = 55.0
+	demoStallAOA    = 15.0
+	demoZeroLiftAOA = -2.0
+)
 
 // GetAutopilot implements fs.FlightSimulatorInterface.
 func (s *Sim) GetAutopilot() fs.Autopilot {
@@ -419,6 +432,8 @@ func (s *Sim) FSSet(v fs.Variable, index uint32, value float32) error {
 		s.obs = geo.Norm360(val)
 	case fs.NavSource:
 		s.navGPS = on
+	case fs.AutopilotAltitude:
+		s.altT = math.Max(0, math.Min(maxAltFt, val))
 	case fs.AutopilotMaster:
 		if !on {
 			s.hdgHold, s.navHold, s.altHold = false, false, false

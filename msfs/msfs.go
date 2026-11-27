@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -29,6 +30,8 @@ type FS2020 struct {
 	txErrorCount          int
 	shutdown              bool
 	simEvents             map[string]*simEvent
+	packets               packetLog     // what each recent packet was, for exceptions
+	gpsDrivesNav1         atomic.Bool   // GPS DRIVES NAV1, read by setGPSDrivesNav1
 	radioComSelected      msfs2020Radio // G1000 digital selection of com1 or com2
 	radioCom1             msfs2020Radio
 	radioCom2             msfs2020Radio
@@ -262,8 +265,44 @@ func (s *FS2020) transmitClientEvent(event *simEvent, value uint32) error {
 		err = errors.Join(ErrSimconnect, err)
 		s.txErrorCount++
 		slog.Error("TransmitClientEvent error", "error", err)
+		return err
 	}
-	return err
+	s.sent("transmit " + event.Name)
+	return nil
+}
+
+// packetLog remembers what the last packets sent to SimConnect were, so an
+// exception, which only carries the packet id, can name the event or
+// simulation variable it refers to.
+type packetLog struct {
+	mu   sync.Mutex
+	id   [512]uint32
+	what [512]string
+}
+
+// sent notes what the packet just sent was.
+func (s *FS2020) sent(what string) {
+	id := s.simConnect.GetLastSentPacketID()
+	s.packets.mu.Lock()
+	s.packets.id[id%512], s.packets.what[id%512] = id, what
+	s.packets.mu.Unlock()
+}
+
+// packetName returns what packet id was, if it is still remembered.
+func (s *FS2020) packetName(id uint32) string {
+	s.packets.mu.Lock()
+	defer s.packets.mu.Unlock()
+	if s.packets.id[id%512] == id {
+		return s.packets.what[id%512]
+	}
+	return ""
+}
+
+// exceptionNames names the SimConnect exceptions seen in practice
+// (SIMCONNECT_EXCEPTION in the SDK).
+var exceptionNames = map[uint32]string{
+	1: "error", 2: "size mismatch", 3: "unrecognized id", 7: "name unrecognized",
+	12: "too many requests", 20: "data error", 25: "illegal operation", 32: "already created",
 }
 
 func (s *FS2020) transmitClientEventEx1(event *simEvent, value1, value2, value3, value4, value5 uint32) error {
@@ -329,7 +368,8 @@ func (s *FS2020) ListenAndServe() error {
 		case simconnect.RECV_EXCEPTION:
 			excp := msg.ToRecvException()
 			if !s.facilityException(excp) && !s.bridgeException(excp) {
-				slog.Error("GetNextDispatch exception", "exception", excp)
+				slog.Error("msfs: simconnect exception", "exception", exceptionNames[excp.Exception], "code", excp.Exception,
+					"packet", s.packetName(excp.SendID), "parameter", excp.Index, "sendID", excp.SendID)
 			}
 
 		case simconnect.RECV_FACILITY_DATA:
@@ -591,6 +631,7 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 	case s.navigationVarsID:
 		previous := s.navigationRaw
 		s.navigationRaw = s.varsToNavigationRaw(data)
+		s.gpsDrivesNav1.Store(s.navigationRaw.gpsDrivesNav1)
 		s.navigation = s.buildNavigation(s.navigationRaw)
 		if previous != s.navigationRaw {
 			s.notification.Notify(fs.NotificationNavigation)

@@ -124,6 +124,20 @@ type vnavState struct {
 	invalid  string        // why the active constraint cannot be flown
 }
 
+// VertSolution is the VNAV profile for other displays (the bus label
+// VERT_SOLUTION): ok once the descent has begun, with the deviation from
+// the path (feet, positive above it), the constraint's path altitude and
+// the vertical speed required. Safe for concurrent use.
+func (u *Unit) VertSolution() (ok bool, devFt, targetFt, vsrFpm float64) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	st := u.vnavCompute()
+	if !st.valid || !st.descent {
+		return false, 0, 0, 0
+	}
+	return true, st.devFt, st.cons.pathFt(), st.vsrFpm
+}
+
 // vnavCompute finds the active constraint and the profile to it.
 func (u *Unit) vnavCompute() vnavState {
 	var st vnavState

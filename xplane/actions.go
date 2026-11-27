@@ -1,7 +1,9 @@
 package xplane
 
 import (
+	"fmt"
 	"log/slog"
+	"math"
 
 	"github.com/irai/fshub/fs"
 )
@@ -18,6 +20,7 @@ var xplaneActions [256]xplaneAction // 256 entry is enough for now
 func init() {
 	// instruments
 	xplaneActions[fs.InstrumentHeadingBug.ID] = xplaneAction{id: fs.InstrumentHeadingBug, set: xplaneSetHeadingBug, inc: incCMND("sim/autopilot/heading_up", "sim/autopilot/heading_down")}
+	xplaneActions[fs.PressureAltitude.ID] = xplaneAction{id: fs.PressureAltitude, inc: incCMND("sim/instruments/barometer_up", "sim/instruments/barometer_down")}
 	xplaneActions[fs.BaroSettingMB.ID] = xplaneAction{id: fs.BaroSettingMB, set: xplaneSetBaroMB}
 	xplaneActions[fs.NavObs.ID] = xplaneAction{id: fs.NavObs, set: xplaneSetNavObs}
 	xplaneActions[fs.NavSource.ID] = xplaneAction{id: fs.NavSource, set: xplaneSetNavSource}
@@ -33,28 +36,33 @@ func init() {
 	xplaneActions[fs.LightsBeaconLights.ID] = xplaneAction{id: fs.LightsBeaconLights, set: incCMND("sim/lights/beacon_lights_on", "sim/lights/beacon_lights_off")}
 	xplaneActions[fs.LightsNavLights.ID] = xplaneAction{id: fs.LightsNavLights, set: incCMND("sim/lights/nav_lights_on", "sim/lights/nav_lights_off")}
 
-	// autopilot
-	xplaneActions[fs.AutopilotMaster.ID] = xplaneAction{id: fs.AutopilotMaster, set: incCMND("sim/autopilot/servos_on", "sim/autopilot/servos_off")}
-	xplaneActions[fs.AutopilotHeadingHold.ID] = xplaneAction{id: fs.AutopilotHeadingHold, set: incCMND("sim/autopilot/heading", "sim/autopilot/heading_hold")}
-	xplaneActions[fs.AutopilotAltitudeHold.ID] = xplaneAction{id: fs.AutopilotAltitudeHold, set: incCMND("sim/autopilot/altitude_hold", "sim/autopilot/altitude_hold")}
-	xplaneActions[fs.AutopilotVerticalSpeedHold.ID] = xplaneAction{id: fs.AutopilotVerticalSpeedHold, set: incCMND("sim/autopilot/vertical_speed", "sim/autopilot/vertical_speed")}
-	xplaneActions[fs.AutopilotNavHold.ID] = xplaneAction{id: fs.AutopilotNavHold, set: incCMND("sim/autopilot/nav", "sim/autopilot/nav")}
-	xplaneActions[fs.AutopilotFlightDir.ID] = xplaneAction{id: fs.AutopilotFlightDir, set: incCMND("sim/autopilot/fdir_on", "sim/autopilot/fdir_off")}
-	xplaneActions[fs.AutopilotApproachHold.ID] = xplaneAction{id: fs.AutopilotApproachHold, set: incCMND("sim/autopilot/approach", "sim/autopilot/approach")}
-	xplaneActions[fs.AutopilotFLC.ID] = xplaneAction{id: fs.AutopilotFLC, set: incCMND("sim/autopilot/level_change", "sim/autopilot/level_change")}
-	xplaneActions[fs.AutopilotVerticalSpeed.ID] = xplaneAction{id: fs.AutopilotVerticalSpeed, inc: incCMND("sim/autopilot/vertical_speed_up", "sim/autopilot/vertical_speed_down")}
-	xplaneActions[fs.AutopilotAltitude.ID] = xplaneAction{id: fs.AutopilotAltitude, inc: incCMND("sim/autopilot/altitude_up", "sim/autopilot/altitude_down")}
-	xplaneActions[fs.AutopilotAirspeed.ID] = xplaneAction{id: fs.AutopilotAirspeed, set: setDREF("sim/cockpit2/autopilot/airspeed_dial_kts_mach")}
+	// autopilot. The mode buttons are presses, as the MSFS events are
+	// (AP_MASTER, AP_PANEL_HEADING_HOLD ... toggle): X-Plane's mode commands
+	// toggle too, so a set sends the same command whatever the value. There
+	// is no servos_off or fdir_off command in X-Plane (Commands.txt).
+	xplaneActions[fs.AutopilotMaster.ID] = xplaneAction{id: fs.AutopilotMaster, set: pressCMND("sim/autopilot/servos_toggle")}
+	xplaneActions[fs.AutopilotHeadingHold.ID] = xplaneAction{id: fs.AutopilotHeadingHold, set: pressCMND("sim/autopilot/heading")}
+	xplaneActions[fs.AutopilotAltitudeHold.ID] = xplaneAction{id: fs.AutopilotAltitudeHold, set: pressCMND("sim/autopilot/altitude_hold")}
+	xplaneActions[fs.AutopilotVerticalSpeedHold.ID] = xplaneAction{id: fs.AutopilotVerticalSpeedHold, set: pressCMND("sim/autopilot/vertical_speed")}
+	xplaneActions[fs.AutopilotNavHold.ID] = xplaneAction{id: fs.AutopilotNavHold, set: pressCMND("sim/autopilot/NAV")}
+	xplaneActions[fs.AutopilotFlightDir.ID] = xplaneAction{id: fs.AutopilotFlightDir, set: pressCMND("sim/autopilot/fdir_toggle")}
+	xplaneActions[fs.AutopilotApproachHold.ID] = xplaneAction{id: fs.AutopilotApproachHold, set: pressCMND("sim/autopilot/approach")}
+	xplaneActions[fs.AutopilotFLC.ID] = xplaneAction{id: fs.AutopilotFLC, set: pressCMND("sim/autopilot/level_change")}
+	xplaneActions[fs.AutopilotVerticalSpeed.ID] = xplaneAction{id: fs.AutopilotVerticalSpeed, set: setDREF("sim/cockpit2/autopilot/vvi_dial_fpm"), inc: incCMND("sim/autopilot/vertical_speed_up", "sim/autopilot/vertical_speed_down")}
+	xplaneActions[fs.AutopilotAltitude.ID] = xplaneAction{id: fs.AutopilotAltitude, set: setDREF("sim/cockpit2/autopilot/altitude_dial_ft"), inc: incCMND("sim/autopilot/altitude_up", "sim/autopilot/altitude_down")}
+	xplaneActions[fs.AutopilotAirspeed.ID] = xplaneAction{id: fs.AutopilotAirspeed, set: setDREF("sim/cockpit2/autopilot/airspeed_dial_kts_mach"), inc: incCMND("sim/autopilot/airspeed_up", "sim/autopilot/airspeed_down")}
 
 	// controls
 	xplaneActions[fs.ControlFlaps.ID] = xplaneAction{id: fs.ControlFlaps, set: xplaneSetFlaps}
+	xplaneActions[fs.ControlSpoilers.ID] = xplaneAction{id: fs.ControlSpoilers, set: setPercentDREF("sim/cockpit2/controls/speedbrake_ratio")}
 	xplaneActions[fs.ControlElevatorTrim.ID] = xplaneAction{id: fs.ControlElevatorTrim, inc: incCMND("sim/flight_controls/pitch_trim_up", "sim/flight_controls/pitch_trim_down")}
 	xplaneActions[fs.ControlPitotHeat.ID] = xplaneAction{id: fs.ControlPitotHeat, set: incCMND("sim/ice/pitot_heat0_on", "sim/ice/pitot_heat0_off")}
-	xplaneActions[fs.ControlParkingBrake.ID] = xplaneAction{id: fs.ControlParkingBrake, set: setDREF("sim/flightmodel/controls/parkbrake")}
+	xplaneActions[fs.ControlParkingBrake.ID] = xplaneAction{id: fs.ControlParkingBrake, set: setDREF("sim/cockpit2/controls/parking_brake_ratio")}
 	xplaneActions[fs.ControlLandingGearDown.ID] = xplaneAction{id: fs.ControlLandingGearDown, set: incCMND("sim/flight_controls/landing_gear_down", "sim/flight_controls/landing_gear_up")}
 
 	// fuel
 	xplaneActions[fs.FuelPump.ID] = xplaneAction{id: fs.FuelPump, set: xplaneSet(0, "sim/fuel/fuel_pumps_on", "sim/fuel/fuel_pumps_off")}
+	xplaneActions[fs.FuelShutoffValve.ID] = xplaneAction{id: fs.FuelShutoffValve, set: xplaneSetFirewallValve}
 	xplaneActions[fs.FuelTankSelector.ID] = xplaneAction{id: fs.FuelTankSelector, set: xplaneSetFuelTanks}
 
 	// engine
@@ -77,11 +85,11 @@ func init() {
 	xplaneActions[fs.Transponder.ID] = xplaneAction{id: fs.Transponder, set: xplaneSetTransponder}
 	xplaneActions[fs.TransponderIdent.ID] = xplaneAction{id: fs.TransponderIdent, set: xplaneSet(0, "sim/transponder/transponder_ident", "sim/transponder/transponder_ident")}
 	xplaneActions[fs.TransponderState.ID] = xplaneAction{id: fs.TransponderState, setString: xplaneSetTransponderState}
-	// xplaneActions[FuelPump.ID] = xplaneAction{id: FuelPump, set: xplaneSet(0, "sim/fuel/fuel_pumps_on", "sim/fuel/fuel_pumps_off")}
-	// fs2020Actions[TransponderDigit1.ID] = xplaneAction{id: TransponderDigit1, inc: xplaneInc("XPNDR_1_INC", "XPNDR_1_DEC")}
-	// fs2020Actions[TransponderDigit2.ID] = xplaneAction{id: TransponderDigit2, inc: xplaneInc("XPNDR_10_INC", "XPNDR_10_DEC")}
-	// fs2020Actions[TransponderDigit3.ID] = xplaneAction{id: TransponderDigit3, inc: xplaneInc("XPNDR_100_INC", "XPNDR_100_DEC")}
-	// fs2020Actions[TransponderDigit4.ID] = xplaneAction{id: TransponderDigit4, inc: xplaneInc("XPNDR_1000_INC", "XPNDR_1000_DEC")}
+	// digit 1 is the ones, as MSFS XPNDR_1_INC
+	xplaneActions[fs.TransponderDigit1.ID] = xplaneAction{id: fs.TransponderDigit1, inc: incCMND("sim/transponder/transponder_ones_up", "sim/transponder/transponder_ones_down")}
+	xplaneActions[fs.TransponderDigit2.ID] = xplaneAction{id: fs.TransponderDigit2, inc: incCMND("sim/transponder/transponder_tens_up", "sim/transponder/transponder_tens_down")}
+	xplaneActions[fs.TransponderDigit3.ID] = xplaneAction{id: fs.TransponderDigit3, inc: incCMND("sim/transponder/transponder_hundreds_up", "sim/transponder/transponder_hundreds_down")}
+	xplaneActions[fs.TransponderDigit4.ID] = xplaneAction{id: fs.TransponderDigit4, inc: incCMND("sim/transponder/transponder_thousands_up", "sim/transponder/transponder_thousands_down")}
 
 	for i := 0; i < len(xplaneActions); i++ {
 		if xplaneActions[i].set == nil {
@@ -124,30 +132,61 @@ func incCMND(inc, dec string) func(h *XPlane12, index uint32, value float32) err
 	}
 }
 
+// pressCMND sends one command whatever the value: a button press.
+func pressCMND(cmd string) func(h *XPlane12, index uint32, value float32) error {
+	return func(h *XPlane12, index uint32, value float32) error {
+		return h.sendCMND(cmd)
+	}
+}
+
 func setDREF(dref string) func(h *XPlane12, index uint32, value float32) error {
 	return func(h *XPlane12, index uint32, value float32) error {
-		dref := dref
-		slog.Info("setDREF", "dref", dref, "value", value)
 		return h.sendDREF(dref, value)
 	}
 }
 
-func xplaneSetFlaps(h *XPlane12, index uint32, pos float32) error {
-	switch pos {
-	case 0:
-		h.sendCMND("sim/flight_controls/flaps_up_full")
-		return nil
-	case 1:
-		h.sendCMND("sim/flight_controls/flaps_detent_1")
-		return nil
-	case 2:
-		h.sendCMND("sim/flight_controls/flaps_detent_2")
-		return nil
-	case 3:
-		h.sendCMND("sim/flight_controls/flaps_down_full")
-		return nil
+// setPercentDREF writes a percentage (0 to 100) to a ratio dataref.
+func setPercentDREF(dref string) func(h *XPlane12, index uint32, value float32) error {
+	return func(h *XPlane12, index uint32, value float32) error {
+		return h.sendDREF(dref, clampRatio(value/100))
 	}
-	return h.sendDATA(13, -999, -999, -999, pos/100, pos/100, -999, -999, -999)
+}
+
+func clampRatio(r float32) float32 {
+	return float32(math.Max(0, math.Min(1, float64(r))))
+}
+
+// engineDREF writes v to engine index's element of an array dataref (index
+// 1 to 4), or to the dataref's _all form for index 0 (every engine).
+func engineDREF(h *XPlane12, array string, index uint32, v float32) error {
+	if index >= 1 && index <= 16 {
+		return h.sendDREF(fmt.Sprintf("%s[%d]", array, index-1), v)
+	}
+	return h.sendDREF(array+"_all", v)
+}
+
+// xplaneSetFlaps sets the flap handle as MSFS does (fs2020SetFlaps): pos is
+// a detent number when it is within the aircraft's detents, else a
+// percentage. The handle ratio dataref takes the place of the detent
+// commands, which only reach the first two detents, and of DATA set 13.
+func xplaneSetFlaps(h *XPlane12, index uint32, pos float32) error {
+	n := h.aircraft.NumberFlapPositions
+	ratio := pos / 100
+	if n > 0 && int(pos) <= n && pos == float32(int(pos)) {
+		ratio = pos / float32(n)
+	}
+	return h.sendDREF("sim/cockpit2/controls/flap_handle_request_ratio", clampRatio(ratio))
+}
+
+// xplaneSetFirewallValve opens (value > 0) or closes both firewall fuel
+// valves.
+func xplaneSetFirewallValve(h *XPlane12, index uint32, value float32) error {
+	if value > 0 {
+		h.sendCMND("sim/fuel/fuel_firewall_valve_lft_open")
+		return h.sendCMND("sim/fuel/fuel_firewall_valve_rgt_open")
+	}
+	h.sendCMND("sim/fuel/fuel_firewall_valve_lft_closed")
+	return h.sendCMND("sim/fuel/fuel_firewall_valve_rgt_closed")
 }
 
 func xplaneSetFuelTanks(h *XPlane12, index uint32, value float32) error {
@@ -161,28 +200,9 @@ func xplaneSetFuelTanks(h *XPlane12, index uint32, value float32) error {
 	}
 }
 
+// xplaneSetThrotle sets a throttle handle (index 1 to 4, 0 all) in percent.
 func xplaneSetThrotle(h *XPlane12, index uint32, percentage float32) error {
-	var throttle1, throttle2, throttle3, throttle4 float32
-	throttle1 = -999
-	throttle2 = throttle1
-	throttle3 = throttle1
-	throttle4 = throttle1
-	switch index {
-	case 1:
-		throttle1 = percentage / 100
-	case 2:
-		throttle2 = percentage / 100
-	case 3:
-		throttle3 = percentage / 100
-	case 4:
-		throttle4 = percentage / 100
-	default:
-		throttle1 = percentage / 100
-		throttle2 = throttle1
-		throttle3 = throttle1
-		throttle4 = throttle1
-	}
-	return h.sendDATA(25, throttle1, throttle2, throttle3, throttle4, -999, -999, -999, -999)
+	return engineDREF(h, "sim/cockpit2/engine/actuators/throttle_ratio", index, clampRatio(percentage/100))
 }
 
 func xplaneSetHeadingBug(h *XPlane12, index uint32, value float32) error {
@@ -208,7 +228,7 @@ func xplaneSetNavObs(h *XPlane12, index uint32, value float32) error {
 // xplaneSetNavSource selects what drives the pilot HSI, as GPS_DRIVES_NAV1
 // does in MSFS: value > 0 the GPS, else the NAV radio index (1 or 2).
 func xplaneSetNavSource(h *XPlane12, index uint32, value float32) error {
-	return h.sendDREF("sim/cockpit/switches/HSI_selector", xplaneHSISelector(index, value))
+	return h.sendDREF("sim/cockpit2/radios/actuators/HSI_source_select_pilot", xplaneHSISelector(index, value))
 }
 
 // xplaneHSISelector is the HSI_selector value: 0 NAV1, 1 NAV2, 2 GPS.
@@ -223,62 +243,23 @@ func xplaneHSISelector(index uint32, value float32) float32 {
 	}
 }
 
-func xplaneSetReverseTrust(h *XPlane12, index uint32, value float32) error {
-	return nil
+// xplaneSetReverseTrust moves the throttle into reverse, as MSFS does with
+// a negative throttle (fs2020SetReverseTrust): 0 to 100 percent of reverse.
+// throttle_beta_rev_ratio runs -2 (full reverse) to -1 (reverse idle).
+func xplaneSetReverseTrust(h *XPlane12, index uint32, percentage float32) error {
+	return engineDREF(h, "sim/cockpit2/engine/actuators/throttle_beta_rev_ratio", index, -1-clampRatio(percentage/100))
 }
 
+// xplaneSetMixture sets a mixture handle (index 1 to 4, 0 all) in percent.
 func xplaneSetMixture(h *XPlane12, index uint32, percentage float32) error {
-	var mix1, mix2, mix3, mix4 float32
-	mix1 = -999
-	mix2 = mix1
-	mix3 = mix1
-	mix4 = mix1
-	switch index {
-	case 1:
-		mix1 = percentage / 100
-	case 2:
-		mix2 = percentage / 100
-	case 3:
-		mix3 = percentage / 100
-	case 4:
-		mix4 = percentage / 100
-	default:
-		mix1 = percentage / 100
-		mix2 = mix1
-		mix3 = mix1
-		mix4 = mix1
-	}
-	return h.sendDATA(29, mix1, mix2, mix3, mix4, -999, -999, -999, -999)
+	return engineDREF(h, "sim/cockpit2/engine/actuators/mixture_ratio", index, clampRatio(percentage/100))
 }
 
+// xplaneSetPropellerPitch sets a prop handle (index 1 to 4, 0 all) in
+// percent of its travel. The ratio dataref works for every aircraft; the
+// RPM values of DATA set 28 were the King Air's.
 func xplaneSetPropellerPitch(h *XPlane12, index uint32, percentage float32) error {
-	// propeller value in the kingair is
-	const minPro = 699
-	const maxPro = 2699
-
-	value := minPro + (maxPro-minPro)*percentage/100
-
-	var mix1, mix2, mix3, mix4 float32
-	mix1 = -999
-	mix2 = mix1
-	mix3 = mix1
-	mix4 = mix1
-	switch index {
-	case 1:
-		mix1 = value
-	case 2:
-		mix2 = value
-	case 3:
-		mix3 = value
-	case 4:
-		mix4 = value
-	default:
-		mix1 = value
-		mix2 = mix1
-		mix3 = mix1
-		mix4 = mix1
-	}
-	return h.sendDATA(28, mix1, mix2, mix3, mix4, -999, -999, -999, -999)
+	return engineDREF(h, "sim/cockpit2/engine/actuators/prop_ratio", index, clampRatio(percentage/100))
 }
 
 func xplaneSelectComRadio(h *XPlane12, index uint32) xplaneRadio {
@@ -393,11 +374,11 @@ func xplaneSetTransponderState(h *XPlane12, index uint32, value string) error {
 	case fs.TransponderStateStby:
 		return h.sendCMND("sim/transponder/transponder_standby")
 	case fs.TransponderStateTst:
-		return h.sendCMND("sim/transponder/transponder_ground")
+		return h.sendCMND("sim/transponder/transponder_test")
 	}
 	return h.sendCMND("sim/transponder/transponder_off")
 }
 
 func xplaneSetTransponder(h *XPlane12, index uint32, value float32) error {
-	return h.sendDREF("sim/cockpit/radios/transponder_code", value)
+	return h.sendDREF("sim/cockpit2/radios/actuators/transponder_code", value)
 }
