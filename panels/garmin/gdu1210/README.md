@@ -34,7 +34,7 @@ the display and drive it.
 | `home.go` | The MFD's Home page, Back and Home keys, the map menu, the full layout's MFD key. |
 | `mfd.go`, `mapview.go`, `overlays.go`, `pages.go` | MFD pages, the map renderer shared with the HSI map, airspace and runway overlays, CHRT, SXM and lean assist. |
 | `eis.go`, `profiles.go` | The engine strip and the aircraft profiles. |
-| `input.go`, `menu.go` | Knobs, keys, touches and the PFD menu. |
+| `input.go`, `menu.go`, `ctlmenu.go` | Knobs, keys, touches, the PFD menu, and the control menus with their keypad. |
 | `web.go`, `index.html` | The browser page with the bezel and knobs. |
 
 ## Inputs
@@ -54,7 +54,7 @@ names as bus KEY and KNOB commands.
 | Key `MFD_PUSH` | Heading up / north up. |
 | Knobs `HDG` `ALT` `VS` `IAS` `CRS` `BARO` `MINS`, `HSI_RANGE` | Select and turn one function (one knob per function on hardware). |
 | Keys `CDI`, `MENU`, `FULL`, `HSI_MAP`, `MAP_ORIENT`, `BARO_STD`, `MFD` | As their names say. |
-| Touch | The CDI, Menu and Full keys; the HDG, CRS and VS controls, selected airspeed and altitude boxes and baro box pick the knob function; the lower half of the altitude tape sets minimums (PG 3-41); the bottom bar picks the knob function and the MFD page; the PFD menu's keys; Lean Assist on the ENG page. On the MFD: the Home page's keys open pages; Back, Home and the map's Menu at the foot of each page; the map menu's orientation and overlay keys. In the full layout the MFD key, where the Full key was, brings back the split layout. |
+| Touch | The CDI, Menu and Full keys; the HDG, CRS and VS controls, selected airspeed and altitude boxes and baro box take the knob and open their menu at the foot of the PFD (SYNC or STD BARO on the left, the value in the middle; the value opens a keypad, Enter sets it; Close shuts the menu; the knob goes back to heading 10 s after the last input, PG 3-12 to 3-14); the lower half of the altitude tape opens the minimums keypad (PG 3-41); the bottom bar picks the knob function and the MFD page; the PFD menu's keys; Lean Assist on the ENG page. On the MFD: the Home page's keys open pages; Back, Home and the map's Menu at the foot of each page; the map menu's orientation and overlay keys. In the full layout the MFD key, where the Full key was, brings back the split layout. |
 | Sound | The page starts silent (browsers only play sound after a tap). Tap "Sound off" under the bezel to hear the aural alerts. |
 
 ## Build phases
@@ -150,6 +150,10 @@ demo aircraft, and recorded in `checks/`.
   Weather opens the SXM page. The keys' symbols are our own. The map
   menu has orientation and the overlays fshub has data for; Map View,
   Map Detail and Map Setup are not built.
+- **Control menus** have SYNC, STD BARO and the value. Not built: MINS
+  SYNC (shown greyed, as on the trainer with no minimums), the autopilot
+  keys some installations add (ALT CAP, VS AUTO/ENG, AP HDG REF), the VOR
+  course PRESET and the IAS/Mach switch.
 - **Not built:** weather, the Fast/Slow indicator (PC-12 only, PG 3-34),
   the BARO preset, metric units, and the HPM/DG heading modes.
 - **Baro** steps 1 hPa per detent: the simulators report the setting in

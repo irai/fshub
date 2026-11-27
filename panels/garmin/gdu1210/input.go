@@ -74,6 +74,17 @@ func (p *Panel) setPending(name string, v float64) {
 
 // Key implements bus.Input.
 func (p *Panel) Key(name string, hold bool) {
+	p.expireCtl()
+	p.noteInput()
+	if name == "PFD_PUSH" || (name == "MFD_PUSH" && p.isFull()) {
+		p.mu.Lock()
+		kp := p.set.kp
+		p.mu.Unlock()
+		if kp != "" { // "Push Enter" (trainer)
+			p.kpEnter()
+			return
+		}
+	}
 	if p.isFull() {
 		switch name {
 		case "MFD_PUSH":
@@ -220,6 +231,8 @@ func (p *Panel) sync(f string) {
 
 // Knob implements bus.Input.
 func (p *Panel) Knob(name string, n int) {
+	p.expireCtl()
+	p.noteInput()
 	if p.isFull() {
 		switch name { // the right knob works the PFD too
 		case "MFD_OUTER":
@@ -251,6 +264,9 @@ func (p *Panel) Knob(name string, n int) {
 		return
 	case "PFD":
 		name = p.knobFunc()
+		p.mu.Lock()
+		p.set.kp = "" // turning leaves the keypad
+		p.mu.Unlock()
 	default:
 		if slices.Contains(knobFuncs, name) || name == "MINS" {
 			p.setKnob(name)
@@ -304,21 +320,26 @@ func (p *Panel) turn(f string, n int) {
 	}
 }
 
-// Touch implements bus.Input: the PFD menu when it is open, the on-screen
-// keys, the controls (they pick the knob function, as tapping them on the
-// touchscreen opens their control), and the knob function bar.
+// Touch implements bus.Input: the keypad and control menu when open, the
+// PFD menu when it is open, the on-screen keys, the controls (touching one
+// gives it the knob and opens its menu, PG 3-13), and the knob function
+// bar.
 func (p *Panel) Touch(x, y int) {
+	p.expireCtl()
+	p.noteInput()
 	pt := image.Pt(x, y)
-	p.mu.Lock()
-	menu, full := p.set.menu, p.set.full
-	p.mu.Unlock()
+	st := p.snapshot()
+	menu, full := st.menu, st.full
 	if full {
-		if image.Pt(x, y).In(mfdKey) {
+		if image.Pt(x, y).In(mfdKey) && st.ctl == "" && st.kp == "" {
 			p.Key("FULL", false) // back to the split layout
 			return
 		}
 		// the PFD is drawn shifted right in the full layout
 		pt.X -= fullShift
+	}
+	if (st.ctl != "" || st.kp != "") && p.touchCtl(pt, st) {
+		return
 	}
 	if menu && p.touchMenu(pt) {
 		return
@@ -339,21 +360,23 @@ func (p *Panel) Touch(x, y int) {
 	case !full && pt.In(fullKey):
 		p.Key("FULL", false)
 	case pt.In(hdgCtl):
-		p.setKnob("HDG")
+		p.openCtl("HDG")
 	case pt.In(crsCtl):
-		p.setKnob("CRS")
+		p.openCtl("CRS")
 	case pt.In(vsCtl):
-		p.setKnob("VS")
+		p.openCtl("VS")
 	case pt.In(selAltBox):
-		p.setKnob("ALT")
-	case pt.In(selSpdBox) || pt.In(spdTape):
+		p.openCtl("ALT")
+	case pt.In(selSpdBox):
+		p.openCtl("IAS")
+	case pt.In(spdTape):
 		p.setKnob("IAS")
 	case pt.In(baroBox):
-		p.setKnob("BARO")
+		p.openCtl("BARO")
 	case pt.In(image.Rect(altTape.Min.X, attCY, altTape.Max.X, altTape.Max.Y)):
-		// the lower half of the altitude tape: minimums (PG 3-41)
+		// the lower half of the altitude tape: the MINS keypad (PG 3-41)
 		p.setKnob("MINS")
-		p.toggle(func(s *settings) { s.minsOn = true })
+		p.openKeypad("MINS")
 	case image.Pt(x, y).In(barRect):
 		pfd, mfd := barLayout(full)
 		for _, k := range pfd {

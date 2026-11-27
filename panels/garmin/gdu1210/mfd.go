@@ -414,10 +414,18 @@ func barLayout(full bool) (pfd, mfd []barKey) {
 func drawBar(c *gfx.Canvas, st state) {
 	b := c.Bounds()
 	c.Fill(b, barBg)
-	c.Text(b.Min.X+6, b.Min.Y+1, "Push Sync", white, small)
+	// what a push of the knob does (trainer)
+	push := "Push Sync"
+	switch {
+	case st.kp != "":
+		push = "Push Enter"
+	case st.knob == "BARO":
+		push = "Push STD"
+	}
+	c.Text(b.Min.X+6, b.Min.Y+1, push, white, small)
 	pfd, mfd := barLayout(st.full)
 	if st.full {
-		c.TextR(b.Max.X-6, b.Min.Y+1, "Push Sync", white, small)
+		c.TextR(b.Max.X-6, b.Min.Y+1, push, white, small)
 	}
 	for _, k := range pfd {
 		col := color.Color(grey)

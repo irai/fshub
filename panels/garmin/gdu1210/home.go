@@ -95,10 +95,14 @@ func keySymbol(c *gfx.Canvas, label string, x, y float64) {
 			tri(c, tip, y, tip-s*7*d, y-5, tip-s*7*d, y+5, sym)
 		}
 		c.ThickLine(xi-8, yi, xi+8, yi, 2, sym)
-	case "Back":
+	case "Back", "Close":
 		c.ThickLine(xi-8, yi, xi+12, yi, 3, sym)
 		c.ThickLine(xi+12, yi, xi+12, yi+8, 3, sym)
 		tri(c, x-16, y, x-6, y-8, x-6, y+8, sym)
+	case "Enter":
+		c.ThickLine(xi-10, yi+4, xi+14, yi+4, 3, sym)
+		c.ThickLine(xi+14, yi+4, xi+14, yi-8, 3, sym)
+		tri(c, x-18, y+4, x-8, y-4, x-8, y+12, sym)
 	case "Home":
 		tri(c, x, y-13, x-15, y, x+15, y, sym)
 		c.Fill(image.Rect(xi-10, yi, xi+11, yi+11), sym)

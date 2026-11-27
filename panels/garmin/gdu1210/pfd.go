@@ -67,6 +67,12 @@ func drawPFD(c *gfx.Canvas, st state) {
 	if st.menu {
 		drawMenu(c, st)
 	}
+	if st.ctl != "" {
+		drawCtlMenu(c, st)
+	}
+	if st.kp != "" {
+		drawKeypad(c, st)
+	}
 }
 
 // drawAttitude draws the sky and ground, the pitch scale, the roll scale
@@ -626,9 +632,15 @@ func drawWind(c *gfx.Canvas, r image.Rectangle, st state) {
 
 // drawPFDKeys draws the on-screen keys at the bottom of the PFD (PG section 1):
 // Menu, CDI and Full.
+// While a control menu is open, Close takes the Menu key's place and the
+// Full key is hidden (trainer).
 func drawPFDKeys(c *gfx.Canvas, st state) {
-	drawKey(c, menuKey, "Menu", white)
 	drawKey(c, cdiKey, "CDI", white)
+	if st.ctl != "" {
+		drawKey(c, menuKey, "Close", white)
+		return
+	}
+	drawKey(c, menuKey, "Menu", white)
 	if !st.full { // the full layout has an MFD key at its right instead
 		drawKey(c, fullKey, "Full", white)
 	}

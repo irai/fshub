@@ -76,6 +76,9 @@ type Panel struct {
 	alert    altAlert // selected altitude alerting (phase5.go)
 	aural    auralState
 	lean     leanState // peak EGT while lean assist is on
+	// lastInput is when a control was last used; the knob goes back to
+	// heading ctlIdle later (ctlmenu.go)
+	lastInput time.Time
 	webState
 }
 
@@ -99,6 +102,12 @@ type settings struct {
 
 	prevPage string // the MFD page Back returns to
 	mapMenu  bool   // the map's menu is open
+
+	// control menus and the keypad (ctlmenu.go)
+	ctl     string // the open control menu: HDG, ALT, IAS, VS, BARO, CRS
+	kp      string // the function the keypad enters, or ""
+	kpText  string // what the keypad shows
+	kpFresh bool   // kpText is the old value: the first key replaces it
 	// map overlays (map menu)
 	mapTopo, mapTerrain, mapAirspace, mapRunways, mapTraffic bool
 }
@@ -196,6 +205,7 @@ func (p *Panel) DrawScaled(s int) image.Image {
 		s = 1
 	}
 	c := gfx.NewScaled(W, H, s)
+	p.expireCtl()
 	st := p.snapshot()
 	render(c, st)
 	return c.Img
@@ -212,7 +222,9 @@ func render(c *gfx.Canvas, st state) {
 	c.Fill(c.Bounds(), paneSep) // shows in the gaps between the panes
 	if st.full {
 		drawPFD(c.Sub(image.Rect(0, 0, mfdRect.Max.X, pfdRect.Max.Y)).Translate(image.Pt(fullShift, 0)), st)
-		drawKey(c, mfdKey, "MFD", white) // back to the split layout
+		if st.ctl == "" && st.kp == "" { // a control menu hides it (trainer)
+			drawKey(c, mfdKey, "MFD", white) // back to the split layout
+		}
 	} else {
 		drawPFD(c.Sub(pfdRect), st)
 		drawMFD(c.Sub(mfdRect), st)
