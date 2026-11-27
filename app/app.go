@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/display"
 	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/csvpanel"
 	"github.com/irai/fshub/panels/navbus"
@@ -36,7 +37,8 @@ type Options struct {
 	// Web is the HTTP listen address ("" = :8600; "-" = none).
 	Web string
 	// Display: "auto" (the framebuffer on a Pi with a screen and no
-	// desktop), "fb", or "none" (browser only).
+	// desktop; panel windows on Windows), "fb", or "none" (browser only:
+	// no framebuffer and no windows).
 	Display string
 	FB      string // framebuffer device (default /dev/fb0)
 	Touch   string // evdev touch device ("" finds one, "-" none)
@@ -79,6 +81,10 @@ type App struct {
 	mirrorMu   sync.Mutex
 	mirror     *Mirror
 	mirrorStop context.CancelFunc
+
+	// panels in desktop windows, by panel type (window.go)
+	winMu sync.Mutex
+	wins  map[string]*display.Window
 }
 
 // ConfigDir is where fshub keeps its settings.
@@ -174,6 +180,7 @@ func (a *App) Run(ctx context.Context) error {
 		}
 	}
 	a.syncPanels()
+	a.startWindows()
 	go a.watchGateway(ctx)
 	if ln != nil {
 		printURLs(portOf(ln.Addr().String()))

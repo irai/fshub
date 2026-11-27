@@ -62,7 +62,7 @@ Don't say "node" or "server". Use the terms above.
 | `docs/` | Cross-cutting design docs. |
 | `bus/` | fsbus: the instance (discovery, election, signals, commands, objects), transports (`udpnet`, in-process `memnet`), `bus dump`. `bus/codec` and `bus/labels` are TinyGo-safe and shared with Pico firmware; `bus/labels/registry.lock` and `bus/testdata/` guard compatibility. |
 | `panels/` | One package per panel type, registered in `panels/all`: `sim` (the gateway's sim panel and coupler; `sim/demo` is the demo aircraft used when no simulator runs), `garmin/gtn625`, `garmin/gtn635` and `garmin/gnc355` (the GTN 635 and GNC 355 models of `gtn/unit`), `garmin/gns530`, `garmin/gdu1210` (a TXi GDU 1210 PFD/MFD/EIS display; see its README), `gdu`, `simple` (radio, AP, audio), `instructor`, `flightctl` (flight test panel for flying by hand), `csvpanel` (legacy CSV hardware), `native` (TinyGo Picos), `navdata`, `adapters/*`. `navbus` is the shared navigator glue (including COM 1 tuning, `com.go`); `simcalc` lets any panel run MSFS calculator code (L-vars, H-events) through the sim panel. |
-| `app/`, `display/` | The fshub app (panels, web server on :8600, Pi screen) and the framebuffer/touch backend. |
+| `app/`, `display/` | The fshub app (panels, web server on :8600, Pi screen, Windows panel windows) and the display devices: the Linux framebuffer with touch, and Win32 windows with the mouse as touch. |
 | `firmware/` | TinyGo Pico library (`fsbuspico`) and an example panel. |
 | `install/` | Windows install script, Pi systemd unit, cross-build script. |
 

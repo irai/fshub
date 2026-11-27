@@ -135,6 +135,9 @@ func (a *App) SetEnabled(typ string, on bool) error {
 		v = "1"
 	}
 	a.Opts.Store.Set(enabledKey(info.Type), v)
+	if !on {
+		a.CloseWindow(info.Type) // a window of a stopped panel would show a frozen screen
+	}
 	a.syncPanels()
 	return nil
 }

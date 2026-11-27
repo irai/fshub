@@ -1,7 +1,8 @@
 // Package display shows a panel's screen on a device the host drives
 // directly, without a browser: on a Raspberry Pi the Linux framebuffer
-// for output and evdev for touch. A panel's Draw is pure Go (gns/gfx), so
-// this needs nothing else installed.
+// for output and evdev for touch, and on Windows a desktop window with the
+// mouse as touch. A panel's Draw is pure Go (gns/gfx), so this needs
+// nothing else installed and no cgo.
 package display
 
 import (
@@ -23,12 +24,19 @@ type Touch struct {
 	Down bool // finger on the screen
 }
 
-// Device is a screen with optional touch.
+// Device is a screen with optional touch. Size may change between frames
+// (a desktop window being resized); Run follows it.
 type Device interface {
 	Size() (w, h int)
 	Show(img *image.RGBA) error
 	Touches() <-chan Touch // nil if no touch
 	Close() error
+}
+
+// Closer is a Device the user can close (a desktop window). Run returns
+// when Closed is closed.
+type Closer interface {
+	Closed() <-chan struct{}
 }
 
 // ErrUnsupported: no framebuffer display on this platform.
@@ -49,6 +57,10 @@ const MaxFPS = 15
 func Run(ctx context.Context, dev Device, get func() bus.Panel) error {
 	w, h := dev.Size()
 	frame := image.NewRGBA(image.Rect(0, 0, w, h))
+	var closed <-chan struct{}
+	if c, ok := dev.(Closer); ok {
+		closed = c.Closed()
+	}
 	var last uint64
 	var fit image.Rectangle // where the panel's image is drawn
 	var srcW, srcH int
@@ -67,6 +79,8 @@ func Run(ctx context.Context, dev Device, get func() bus.Panel) error {
 	for {
 		select {
 		case <-ctx.Done():
+			return nil
+		case <-closed:
 			return nil
 		case t := <-touches:
 			p := get()
@@ -90,6 +104,16 @@ func Run(ctx context.Context, dev Device, get func() bus.Panel) error {
 		case <-tk.C:
 			p := get()
 			if p == nil {
+				continue
+			}
+			if nw, nh := dev.Size(); nw != w || nh != h {
+				// resized: draw again at the new size even if the panel
+				// did not change
+				w, h = nw, nh
+				frame = image.NewRGBA(image.Rect(0, 0, w, h))
+				last = 0
+			}
+			if w <= 0 || h <= 0 {
 				continue
 			}
 			img, s := render(p, w, h, native)

@@ -786,6 +786,17 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
     change via server-sent events.
   - `fb`: Linux framebuffer or DRM for output and evdev for touch, so a Pi
     needs no Chromium. The renderer is already pure Go.
+  - `window` (built 2026-11-28, `display/window_windows.go`): on Windows,
+    a panel in its own desktop window, drawn with plain Win32 calls (no
+    cgo, no new module). The mouse is touch, F11 toggles full screen on
+    the window's monitor (for a monitor behind a bezel), and Esc leaves
+    it. A window is opened from the cockpit page ("open in a window").
+    Which windows are open, and where, is saved per panel type, so they
+    come back at the next start with no flag. A window saved on a monitor
+    that is gone opens where Windows puts it. Closing the window forgets
+    it; the panel keeps running. Keys and knobs are not mapped from the
+    keyboard or mouse wheel yet, and a window cannot show a panel that
+    runs on another host (the mirror is for the Pi's screen only).
 - **Pi**: `GOOS=linux GOARCH=arm GOARM=7`, one static binary, a systemd unit
   and a ready-made SD image. Render only on change, capped at 10–20 fps.
   Profile the map pages early on a Pi 3.

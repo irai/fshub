@@ -36,6 +36,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("/cockpit", a.cockpitEdit)
 	mux.HandleFunc("/addr/", a.addrScreen)
 	mux.HandleFunc("/mirror", a.mirrorSetting)
+	mux.HandleFunc("/window", a.windowSetting)
 	mux.HandleFunc("/stop", a.stopApp)
 	return mux
 }
@@ -286,8 +287,17 @@ func (a *App) enableRow(w http.ResponseWriter, i panels.Info, running bool) {
 			state = "on, not running" // a start error; see the log
 		}
 	}
-	fmt.Fprintf(w, `<tr><td>%s</td><td class=muted>%s</td><td><form method=post action="/enable?type=%s&amp;on=%s" style="display:inline"><button>%s</button></form></td></tr>`,
-		title, state, i.Type, to, button)
+	win := ""
+	if i.Screen && a.windowsOK() {
+		// a window on this computer's desktop, without the browser
+		wb, wto := "open in a window", "1"
+		if a.windowOpen(i.Type) {
+			wb, wto = "close window", "0"
+		}
+		win = fmt.Sprintf(` <form method=post action="/window?type=%s&amp;on=%s" style="display:inline"><button>%s</button></form>`, i.Type, wto, wb)
+	}
+	fmt.Fprintf(w, `<tr><td>%s</td><td class=muted>%s</td><td><form method=post action="/enable?type=%s&amp;on=%s" style="display:inline"><button>%s</button></form>%s</td></tr>`,
+		title, state, i.Type, to, button, win)
 }
 
 // realSimGearSection lists the RealSimGear units plugged into this host,

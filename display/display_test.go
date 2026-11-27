@@ -95,6 +95,59 @@ func TestRunScalesAndMapsTouch(t *testing.T) {
 	}
 }
 
+// winDev is a device the user can resize and close, like a desktop window.
+type winDev struct {
+	fakeDev
+	w, h   int
+	closed chan struct{}
+}
+
+func (d *winDev) Size() (int, int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.w, d.h
+}
+func (d *winDev) Closed() <-chan struct{} { return d.closed }
+
+func TestRunFollowsResizeAndClose(t *testing.T) {
+	dev := &winDev{fakeDev: fakeDev{touches: make(chan Touch, 4)}, w: 400, h: 200, closed: make(chan struct{})}
+	p := &fakePanel{}
+	done := make(chan error, 1)
+	go func() { done <- Run(context.Background(), dev, func() bus.Panel { return p }) }()
+	waitFor := func(w, h int) {
+		t.Helper()
+		for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			dev.mu.Lock()
+			img := dev.last
+			dev.mu.Unlock()
+			if img != nil && img.Rect.Dx() == w && img.Rect.Dy() == h {
+				return
+			}
+		}
+		t.Fatalf("no %dx%d frame", w, h)
+	}
+	waitFor(400, 200)
+	// minimised: nothing is drawn, and Run carries on
+	dev.mu.Lock()
+	dev.w, dev.h = 0, 0
+	dev.mu.Unlock()
+	time.Sleep(150 * time.Millisecond)
+	// resized: the unchanged panel is drawn again at the new size
+	dev.mu.Lock()
+	dev.w, dev.h = 600, 300
+	dev.mu.Unlock()
+	waitFor(600, 300)
+	close(dev.closed)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Run did not return when the device closed")
+	}
+}
+
 func TestPickerButtons(t *testing.T) {
 	img, rects := PickerImage(800, 480, []Choice{{"garmin.gtn625", "GTN 625"}, {"garmin.gns530", "GNS 530"}})
 	if img.Bounds().Dx() != 800 || len(rects) != 2 || rects[0].Overlaps(rects[1]) {

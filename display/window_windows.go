@@ -1,0 +1,611 @@
+//go:build windows
+
+package display
+
+import (
+	"errors"
+	"fmt"
+	"image"
+	"runtime"
+	"sync"
+	"syscall"
+	"unsafe"
+)
+
+// Window is a desktop window showing a panel, drawn with plain Win32 calls
+// through package syscall: no cgo and no extra module. The mouse acts as
+// touch. F11 toggles full screen on the window's monitor (for a monitor
+// behind a hardware bezel); Esc leaves it.
+//
+// Each window has its own OS thread with a message loop, so a busy window
+// never holds up another. Show may be called from any goroutine.
+type Window struct {
+	hwnd    uintptr
+	opts    WindowOptions
+	touches chan Touch
+	done    chan struct{}
+
+	mu   sync.Mutex
+	w, h int    // client area
+	pix  []byte // last frame, BGRA, top-down
+	pw   int    // pix size
+	ph   int
+	user bool // the user closed it
+	gone bool // destroyed
+
+	// window thread only
+	down   bool
+	full   bool
+	style  uintptr // style before full screen
+	normal rect    // outer rectangle before full screen
+}
+
+var (
+	user32   = syscall.NewLazyDLL("user32.dll")
+	gdi32    = syscall.NewLazyDLL("gdi32.dll")
+	kernel32 = syscall.NewLazyDLL("kernel32.dll")
+
+	pAdjustWindowRectEx            = user32.NewProc("AdjustWindowRectEx")
+	pAttachThreadInput             = user32.NewProc("AttachThreadInput")
+	pBringWindowToTop              = user32.NewProc("BringWindowToTop")
+	pGetForegroundWindow           = user32.NewProc("GetForegroundWindow")
+	pGetWindowThreadProcessId      = user32.NewProc("GetWindowThreadProcessId")
+	pIsIconic                      = user32.NewProc("IsIconic")
+	pSetForegroundWindow           = user32.NewProc("SetForegroundWindow")
+	pGetCurrentThreadId            = kernel32.NewProc("GetCurrentThreadId")
+	pBeginPaint                    = user32.NewProc("BeginPaint")
+	pCreateWindowExW               = user32.NewProc("CreateWindowExW")
+	pDefWindowProcW                = user32.NewProc("DefWindowProcW")
+	pDestroyWindow                 = user32.NewProc("DestroyWindow")
+	pDispatchMessageW              = user32.NewProc("DispatchMessageW")
+	pEndPaint                      = user32.NewProc("EndPaint")
+	pFillRect                      = user32.NewProc("FillRect")
+	pGetClientRect                 = user32.NewProc("GetClientRect")
+	pGetDpiForSystem               = user32.NewProc("GetDpiForSystem")
+	pGetMessageW                   = user32.NewProc("GetMessageW")
+	pGetMonitorInfoW               = user32.NewProc("GetMonitorInfoW")
+	pGetWindowLongPtrW             = user32.NewProc("GetWindowLongPtrW")
+	pGetWindowLongW                = user32.NewProc("GetWindowLongW")
+	pGetWindowRect                 = user32.NewProc("GetWindowRect")
+	pInvalidateRect                = user32.NewProc("InvalidateRect")
+	pLoadCursorW                   = user32.NewProc("LoadCursorW")
+	pLoadIconW                     = user32.NewProc("LoadIconW")
+	pMonitorFromRect               = user32.NewProc("MonitorFromRect")
+	pMonitorFromWindow             = user32.NewProc("MonitorFromWindow")
+	pPostMessageW                  = user32.NewProc("PostMessageW")
+	pPostQuitMessage               = user32.NewProc("PostQuitMessage")
+	pRegisterClassExW              = user32.NewProc("RegisterClassExW")
+	pReleaseCapture                = user32.NewProc("ReleaseCapture")
+	pSetCapture                    = user32.NewProc("SetCapture")
+	pSetProcessDPIAware            = user32.NewProc("SetProcessDPIAware")
+	pSetProcessDpiAwarenessContext = user32.NewProc("SetProcessDpiAwarenessContext")
+	pSetWindowLongPtrW             = user32.NewProc("SetWindowLongPtrW")
+	pSetWindowLongW                = user32.NewProc("SetWindowLongW")
+	pSetWindowPos                  = user32.NewProc("SetWindowPos")
+	pShowWindow                    = user32.NewProc("ShowWindow")
+	pTranslateMessage              = user32.NewProc("TranslateMessage")
+	pGetStockObject                = gdi32.NewProc("GetStockObject")
+	pStretchDIBits                 = gdi32.NewProc("StretchDIBits")
+	pGetModuleHandleW              = kernel32.NewProc("GetModuleHandleW")
+	pRtlMoveMemory                 = kernel32.NewProc("RtlMoveMemory")
+)
+
+const (
+	wmDestroy        = 0x0002
+	wmSize           = 0x0005
+	wmPaint          = 0x000F
+	wmClose          = 0x0010
+	wmEraseBkgnd     = 0x0014
+	wmKeyDown        = 0x0100
+	wmMouseMove      = 0x0200
+	wmLButtonDown    = 0x0201
+	wmLButtonUp      = 0x0202
+	wmCaptureChanged = 0x0215
+	wmExitSizeMove   = 0x0232
+	wmDPIChanged     = 0x02E0
+	wmAppClose       = 0x8000 + 1 // WM_APP+1: Close from another goroutine
+	wmAppRaise       = 0x8000 + 2 // WM_APP+2: Raise from another goroutine
+
+	wsOverlappedWindow = 0x00CF0000
+	cwUseDefault       = -0x80000000
+	csVRedraw          = 0x0001
+	csHRedraw          = 0x0002
+	swShowNormal       = 1
+	sizeMinimized      = 1
+	vkEscape           = 0x1B
+	vkF11              = 0x7A
+
+	swpNoSize        = 0x0001
+	swpNoMove        = 0x0002
+	swpShowWindow    = 0x0040
+	swRestore        = 9
+	swpNoZOrder      = 0x0004
+	swpNoActivate    = 0x0010
+	swpFrameChanged  = 0x0020
+	swpNoOwnerZOrder = 0x0200
+
+	monitorDefaultToNull    = 0
+	monitorDefaultToNearest = 2
+
+	blackBrush     = 4
+	idcArrow       = 32512
+	idiApplication = 32512
+	dibRGBColors   = 0
+	srcCopy        = 0x00CC0020
+)
+
+// gwlStyle is GWL_STYLE (-16) as the uintptr the call takes.
+var gwlStyle = ^uintptr(15)
+
+// HWND_TOPMOST (-1) and HWND_NOTOPMOST (-2) as the uintptr the call takes.
+var hwndTopmost, hwndNoTopmost = ^uintptr(0), ^uintptr(1)
+
+// dpiPerMonitorV2 is DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (-4): the
+// window gets real pixels on every monitor, so text stays sharp instead
+// of being stretched by Windows.
+var dpiPerMonitorV2 = ^uintptr(3)
+
+type rect struct{ left, top, right, bottom int32 }
+
+type point struct{ x, y int32 }
+
+type msg struct {
+	hwnd     uintptr
+	message  uint32
+	wParam   uintptr
+	lParam   uintptr
+	time     uint32
+	pt       point
+	lPrivate uint32
+}
+
+type wndClassEx struct {
+	size       uint32
+	style      uint32
+	wndProc    uintptr
+	clsExtra   int32
+	wndExtra   int32
+	instance   uintptr
+	icon       uintptr
+	cursor     uintptr
+	background uintptr
+	menuName   *uint16
+	className  *uint16
+	iconSm     uintptr
+}
+
+type paintStruct struct {
+	hdc        uintptr
+	erase      int32
+	rcPaint    rect
+	restore    int32
+	incUpdate  int32
+	rgbReserve [32]byte
+}
+
+type monitorInfo struct {
+	size    uint32
+	monitor rect
+	work    rect
+	flags   uint32
+}
+
+type bitmapInfoHeader struct {
+	size          uint32
+	width         int32
+	height        int32
+	planes        uint16
+	bitCount      uint16
+	compression   uint32
+	sizeImage     uint32
+	xPelsPerMeter int32
+	yPelsPerMeter int32
+	clrUsed       uint32
+	clrImportant  uint32
+}
+
+var (
+	setupOnce sync.Once
+	setupErr  error
+	className *uint16
+	instance  uintptr
+
+	windowsMu sync.Mutex
+	windows   = map[uintptr]*Window{} // by window handle, for wndProc
+)
+
+// errWindowGone is returned by Show after the window was closed.
+var errWindowGone = errors.New("display: window closed")
+
+// WindowsAvailable reports whether this host can open desktop windows.
+func WindowsAvailable() bool { return pCreateWindowExW.Find() == nil }
+
+// setup makes the process DPI aware and registers the window class, once.
+func setup() error {
+	setupOnce.Do(func() {
+		if err := pCreateWindowExW.Find(); err != nil {
+			setupErr = ErrNoWindows
+			return
+		}
+		if pSetProcessDpiAwarenessContext.Find() == nil {
+			pSetProcessDpiAwarenessContext.Call(dpiPerMonitorV2)
+		} else if pSetProcessDPIAware.Find() == nil {
+			pSetProcessDPIAware.Call()
+		}
+		className, _ = syscall.UTF16PtrFromString("fshubPanel")
+		instance, _, _ = pGetModuleHandleW.Call(0)
+		cursor, _, _ := pLoadCursorW.Call(0, idcArrow)
+		icon, _, _ := pLoadIconW.Call(0, idiApplication)
+		brush, _, _ := pGetStockObject.Call(blackBrush)
+		wc := wndClassEx{
+			style:      csHRedraw | csVRedraw,
+			wndProc:    syscall.NewCallback(wndProc),
+			instance:   instance,
+			icon:       icon,
+			cursor:     cursor,
+			background: brush,
+			className:  className,
+			iconSm:     icon,
+		}
+		wc.size = uint32(unsafe.Sizeof(wc))
+		if r, _, err := pRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc))); r == 0 {
+			setupErr = fmt.Errorf("display: register window class: %w", err)
+		}
+	})
+	return setupErr
+}
+
+// OpenWindow opens a window and returns once it is on the screen.
+func OpenWindow(o WindowOptions) (*Window, error) {
+	if err := setup(); err != nil {
+		return nil, err
+	}
+	win := &Window{opts: o, touches: make(chan Touch, 64), done: make(chan struct{})}
+	ready := make(chan error, 1)
+	go win.loop(ready)
+	if err := <-ready; err != nil {
+		return nil, err
+	}
+	return win, nil
+}
+
+// loop creates the window and runs its message loop on one locked OS
+// thread, as Win32 requires: a window's messages arrive on the thread
+// that created it.
+func (win *Window) loop(ready chan<- error) {
+	runtime.LockOSThread()
+	defer close(win.done)
+	o := win.opts
+	cw, ch := o.W, o.H
+	if cw <= 0 || ch <= 0 {
+		cw, ch = 800, 600
+	}
+	dpi := systemDPI()
+	r := rect{0, 0, int32(cw * dpi / 96), int32(ch * dpi / 96)}
+	pAdjustWindowRectEx.Call(uintptr(unsafe.Pointer(&r)), wsOverlappedWindow, 0, 0)
+	x, y, w, h := int32(cwUseDefault), int32(cwUseDefault), r.right-r.left, r.bottom-r.top
+	if at := o.At; at.W > 0 && at.H > 0 && onMonitor(at) {
+		x, y, w, h = int32(at.X), int32(at.Y), int32(at.W), int32(at.H)
+	}
+	title, _ := syscall.UTF16PtrFromString(o.Title)
+	hwnd, _, err := pCreateWindowExW.Call(0,
+		uintptr(unsafe.Pointer(className)), uintptr(unsafe.Pointer(title)),
+		wsOverlappedWindow, uintptr(x), uintptr(y), uintptr(w), uintptr(h),
+		0, 0, instance, 0)
+	if hwnd == 0 {
+		ready <- fmt.Errorf("display: create window: %w", err)
+		return
+	}
+	win.hwnd = hwnd
+	var cr rect
+	pGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&cr)))
+	win.w, win.h = int(cr.right-cr.left), int(cr.bottom-cr.top)
+	windowsMu.Lock()
+	windows[hwnd] = win
+	windowsMu.Unlock()
+	defer func() {
+		windowsMu.Lock()
+		delete(windows, hwnd)
+		windowsMu.Unlock()
+	}()
+	// Windows applies the start-up window style of the process (the
+	// installer's Startup shortcut starts fshub minimised) to the first
+	// ShowWindow call of the process, whatever it asks for. The second call
+	// is honoured, so a panel window always comes up shown.
+	pShowWindow.Call(hwnd, swShowNormal)
+	pShowWindow.Call(hwnd, swShowNormal)
+	if o.At.Full {
+		win.toggleFull()
+	}
+	ready <- nil
+
+	var m msg
+	for {
+		r, _, _ := pGetMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
+		if int32(r) <= 0 { // WM_QUIT, or an error
+			return
+		}
+		pTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
+		pDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
+	}
+}
+
+// wndProc is the one window procedure for every fshub window.
+func wndProc(hwnd, message, wp, lp uintptr) uintptr {
+	windowsMu.Lock()
+	win := windows[hwnd]
+	windowsMu.Unlock()
+	if win == nil { // messages sent while CreateWindowEx runs
+		r, _, _ := pDefWindowProcW.Call(hwnd, message, wp, lp)
+		return r
+	}
+	switch message {
+	case wmPaint:
+		win.paint()
+		return 0
+	case wmEraseBkgnd:
+		return 1 // paint covers the whole client area; erasing only flickers
+	case wmSize:
+		if wp != sizeMinimized { // keep the last size while minimised
+			win.mu.Lock()
+			win.w, win.h = int(lp&0xffff), int(lp>>16&0xffff)
+			win.mu.Unlock()
+		}
+		return 0
+	case wmLButtonDown:
+		pSetCapture.Call(hwnd) // keep getting the drag outside the window
+		win.down = true
+		win.touch(lp, true)
+		return 0
+	case wmMouseMove:
+		if win.down {
+			win.touch(lp, true)
+		}
+		return 0
+	case wmLButtonUp:
+		if win.down {
+			win.down = false
+			pReleaseCapture.Call()
+			win.touch(lp, false)
+		}
+		return 0
+	case wmCaptureChanged:
+		if win.down { // capture taken away (alt-tab): lift the finger
+			win.down = false
+			win.send(Touch{Down: false})
+		}
+		return 0
+	case wmKeyDown:
+		if wp == vkF11 || (wp == vkEscape && win.full) {
+			win.toggleFull()
+			win.placed()
+			return 0
+		}
+	case wmExitSizeMove:
+		win.placed()
+		return 0
+	case wmDPIChanged:
+		// moved to a monitor with other scaling: take the size Windows
+		// suggests, so the panel keeps its size on the desk
+		var r rect
+		pRtlMoveMemory.Call(uintptr(unsafe.Pointer(&r)), lp, unsafe.Sizeof(r))
+		pSetWindowPos.Call(hwnd, 0, uintptr(r.left), uintptr(r.top), uintptr(r.right-r.left), uintptr(r.bottom-r.top), swpNoZOrder|swpNoActivate)
+		return 0
+	case wmClose:
+		win.mu.Lock()
+		win.user = true
+		win.mu.Unlock()
+		pDestroyWindow.Call(hwnd)
+		return 0
+	case wmAppClose:
+		pDestroyWindow.Call(hwnd)
+		return 0
+	case wmAppRaise:
+		win.raise()
+		return 0
+	case wmDestroy:
+		win.mu.Lock()
+		win.gone = true
+		win.mu.Unlock()
+		pPostQuitMessage.Call(0)
+		return 0
+	}
+	r, _, _ := pDefWindowProcW.Call(hwnd, message, wp, lp)
+	return r
+}
+
+// touch sends a mouse position (signed: a captured drag can leave the
+// window) as a touch.
+func (win *Window) touch(lp uintptr, down bool) {
+	win.send(Touch{X: int(int16(lp & 0xffff)), Y: int(int16(lp >> 16 & 0xffff)), Down: down})
+}
+
+func (win *Window) send(t Touch) {
+	select {
+	case win.touches <- t:
+	default: // Run is behind; drop rather than block the window
+	}
+}
+
+func (win *Window) paint() {
+	var ps paintStruct
+	hdc, _, _ := pBeginPaint.Call(win.hwnd, uintptr(unsafe.Pointer(&ps)))
+	win.mu.Lock()
+	if len(win.pix) == 0 {
+		brush, _, _ := pGetStockObject.Call(blackBrush)
+		pFillRect.Call(hdc, uintptr(unsafe.Pointer(&ps.rcPaint)), brush)
+	} else {
+		bi := bitmapInfoHeader{width: int32(win.pw), height: -int32(win.ph), planes: 1, bitCount: 32}
+		bi.size = uint32(unsafe.Sizeof(bi))
+		// the frame normally matches the client area; while the user
+		// drags the border it is stretched until the next frame
+		pStretchDIBits.Call(hdc, 0, 0, uintptr(win.w), uintptr(win.h), 0, 0, uintptr(win.pw), uintptr(win.ph),
+			uintptr(unsafe.Pointer(&win.pix[0])), uintptr(unsafe.Pointer(&bi)), dibRGBColors, srcCopy)
+	}
+	win.mu.Unlock()
+	pEndPaint.Call(win.hwnd, uintptr(unsafe.Pointer(&ps)))
+}
+
+// toggleFull switches between a normal window and a borderless window
+// covering its monitor. Window thread only.
+func (win *Window) toggleFull() {
+	getLong, setLong := windowLongProcs()
+	if win.full {
+		win.full = false
+		setLong.Call(win.hwnd, gwlStyle, win.style)
+		r := win.normal
+		pSetWindowPos.Call(win.hwnd, 0, uintptr(r.left), uintptr(r.top), uintptr(r.right-r.left), uintptr(r.bottom-r.top),
+			swpNoZOrder|swpNoOwnerZOrder|swpFrameChanged)
+		return
+	}
+	mon, _, _ := pMonitorFromWindow.Call(win.hwnd, monitorDefaultToNearest)
+	mi := monitorInfo{}
+	mi.size = uint32(unsafe.Sizeof(mi))
+	if ok, _, _ := pGetMonitorInfoW.Call(mon, uintptr(unsafe.Pointer(&mi))); ok == 0 {
+		return
+	}
+	style, _, _ := getLong.Call(win.hwnd, gwlStyle)
+	pGetWindowRect.Call(win.hwnd, uintptr(unsafe.Pointer(&win.normal)))
+	win.style, win.full = style, true
+	setLong.Call(win.hwnd, gwlStyle, style&^wsOverlappedWindow)
+	m := mi.monitor
+	pSetWindowPos.Call(win.hwnd, 0, uintptr(m.left), uintptr(m.top), uintptr(m.right-m.left), uintptr(m.bottom-m.top),
+		swpNoOwnerZOrder|swpFrameChanged)
+}
+
+// raise brings the window to the front and gives it the keyboard.
+// Windows lets only the foreground program take the foreground, and fshub
+// is in the background (the click was in the browser). Attaching to the
+// foreground window's input for the call is the accepted way round it;
+// if Windows still refuses, the topmost toggle at least puts the window on
+// top of the others. Window thread only.
+func (win *Window) raise() {
+	if iconic, _, _ := pIsIconic.Call(win.hwnd); iconic != 0 {
+		pShowWindow.Call(win.hwnd, swRestore)
+	}
+	fg, _, _ := pGetForegroundWindow.Call()
+	me, _, _ := pGetCurrentThreadId.Call()
+	var other uintptr
+	if fg != 0 && fg != win.hwnd {
+		other, _, _ = pGetWindowThreadProcessId.Call(fg, 0)
+	}
+	if other != 0 && other != me {
+		pAttachThreadInput.Call(me, other, 1)
+		defer pAttachThreadInput.Call(me, other, 0)
+	}
+	const flags = swpNoMove | swpNoSize | swpShowWindow
+	pSetWindowPos.Call(win.hwnd, hwndTopmost, 0, 0, 0, 0, flags)
+	pSetWindowPos.Call(win.hwnd, hwndNoTopmost, 0, 0, 0, 0, flags)
+	pBringWindowToTop.Call(win.hwnd)
+	pSetForegroundWindow.Call(win.hwnd)
+}
+
+// Raise brings the window to the front, restoring it if minimised.
+func (win *Window) Raise() {
+	win.mu.Lock()
+	defer win.mu.Unlock()
+	if !win.gone {
+		pPostMessageW.Call(win.hwnd, wmAppRaise, 0, 0)
+	}
+}
+
+// placed reports the window's placement to OnPlace. Window thread only.
+func (win *Window) placed() {
+	if win.opts.OnPlace == nil {
+		return
+	}
+	r := win.normal
+	if !win.full {
+		pGetWindowRect.Call(win.hwnd, uintptr(unsafe.Pointer(&r)))
+	}
+	p := Placement{X: int(r.left), Y: int(r.top), W: int(r.right - r.left), H: int(r.bottom - r.top), Full: win.full}
+	go win.opts.OnPlace(p)
+}
+
+// windowLongProcs: the Ptr calls exist only in 64-bit user32.
+func windowLongProcs() (get, set *syscall.LazyProc) {
+	if unsafe.Sizeof(uintptr(0)) == 8 {
+		return pGetWindowLongPtrW, pSetWindowLongPtrW
+	}
+	return pGetWindowLongW, pSetWindowLongW
+}
+
+// onMonitor reports whether p is on a monitor that is connected now, so a
+// window saved on an unplugged second monitor is not opened off screen.
+func onMonitor(p Placement) bool {
+	r := rect{int32(p.X), int32(p.Y), int32(p.X + p.W), int32(p.Y + p.H)}
+	mon, _, _ := pMonitorFromRect.Call(uintptr(unsafe.Pointer(&r)), monitorDefaultToNull)
+	return mon != 0
+}
+
+// systemDPI is the desktop's scaling in dots per inch (96 = 100%).
+func systemDPI() int {
+	if pGetDpiForSystem.Find() != nil {
+		return 96
+	}
+	d, _, _ := pGetDpiForSystem.Call()
+	if d == 0 {
+		return 96
+	}
+	return int(d)
+}
+
+// Size implements Device: the client area in pixels.
+func (win *Window) Size() (int, int) {
+	win.mu.Lock()
+	defer win.mu.Unlock()
+	return win.w, win.h
+}
+
+// Show implements Device.
+func (win *Window) Show(img *image.RGBA) error {
+	b := img.Rect
+	w, h := b.Dx(), b.Dy()
+	win.mu.Lock()
+	defer win.mu.Unlock()
+	if win.gone {
+		return errWindowGone
+	}
+	n := w * h * 4
+	if cap(win.pix) < n {
+		win.pix = make([]byte, n)
+	}
+	win.pix = win.pix[:n]
+	for y := 0; y < h; y++ {
+		src := img.Pix[img.PixOffset(b.Min.X, b.Min.Y+y):]
+		dst := win.pix[y*w*4:]
+		for x := 0; x < w; x++ {
+			dst[4*x], dst[4*x+1], dst[4*x+2], dst[4*x+3] = src[4*x+2], src[4*x+1], src[4*x], 0xff
+		}
+	}
+	win.pw, win.ph = w, h
+	pInvalidateRect.Call(win.hwnd, 0, 0)
+	return nil
+}
+
+// Touches implements Device: the left mouse button as a finger.
+func (win *Window) Touches() <-chan Touch { return win.touches }
+
+// Close implements Device. It closes the window without counting as the
+// user closing it, and waits for its thread to end.
+func (win *Window) Close() error {
+	win.mu.Lock()
+	gone := win.gone
+	win.mu.Unlock()
+	if !gone {
+		pPostMessageW.Call(win.hwnd, wmAppClose, 0, 0)
+	}
+	<-win.done
+	return nil
+}
+
+// Closed implements Closer: closed when the window is gone.
+func (win *Window) Closed() <-chan struct{} { return win.done }
+
+// UserClosed reports whether the user closed the window (its close
+// button or Alt+F4), as opposed to Close.
+func (win *Window) UserClosed() bool {
+	win.mu.Lock()
+	defer win.mu.Unlock()
+	return win.user
+}
