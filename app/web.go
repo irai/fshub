@@ -38,6 +38,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("/mirror", a.mirrorSetting)
 	mux.HandleFunc("/window", a.windowSetting)
 	mux.HandleFunc("/stop", a.stopApp)
+	mux.HandleFunc("/aircraft", a.aircraftPage)
 	return mux
 }
 
@@ -116,6 +117,7 @@ func (a *App) cockpitPage(w http.ResponseWriter, r *http.Request) {
 	a.cockpitSection(w)
 	a.mirrorSection(w)
 	a.simLinkSection(w)
+	a.aircraftSection(w)
 	a.dataSection(w)
 	fmt.Fprint(w, "<h2>Services</h2>")
 	if a.IsGateway() {

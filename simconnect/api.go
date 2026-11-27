@@ -685,6 +685,34 @@ func (h *Handler) RequestAllFacilities(listType, requestID uint32) error {
 	return err
 }
 
+// Input events
+
+// EnumerateInputEvents asks for the user aircraft's input events (the B:
+// events of its MSFS 2024 behaviours). They come as one or more
+// RECV_ENUMERATE_INPUT_EVENTS messages; see ToRecvInputEvents. The packet
+// type (0x4f) is the call's place in the SDK's SimConnect.h minus 4, as for
+// the calls above from RequestSystemState on; checked live in MSFS 2024.
+// https://docs.flightsimulator.com/msfs2024/html/6_Programming_APIs/SimConnect/API_Reference/InputEvents/SimConnect_EnumerateInputEvents.htm
+func (h *Handler) EnumerateInputEvents(requestID uint32) error {
+	msg := Message(make([]byte, txHeaderLen+4))
+	msg.setTxHeader(0x4f, h.getNextPacketID())
+	binary.LittleEndian.PutUint32(msg[16:16+4], requestID)
+	_, err := h.write(msg)
+	return err
+}
+
+// EnumerateInputEventParams asks for the parameters of the input event with
+// hash (from ToRecvInputEvents). The answer is a
+// RECV_ENUMERATE_INPUT_EVENT_PARAMS message; see ToRecvInputEventParams.
+// Packet type 0x54, found as for EnumerateInputEvents.
+func (h *Handler) EnumerateInputEventParams(hash uint64) error {
+	msg := Message(make([]byte, txHeaderLen+8))
+	msg.setTxHeader(0x54, h.getNextPacketID())
+	binary.LittleEndian.PutUint64(msg[16:16+8], hash)
+	_, err := h.write(msg)
+	return err
+}
+
 // SimConnect_SubscribeToFacilities: Used to request notifications when a facility of a certain type is added to the facilities cache.
 // https://docs.flightsimulator.com/html/Programming_Tools/SimConnect/API_Reference/Facilities/SimConnect_SubscribeToFacilities.htm
 func (h *Handler) SubscribeToFacilities(facilityListType, requestID uint32) error {

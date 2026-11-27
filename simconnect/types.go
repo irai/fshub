@@ -215,6 +215,60 @@ func (m Message) ToRecvAirportList() (RecvAirportList, error) {
 	return l, nil
 }
 
+// InputEvent is one SIMCONNECT_INPUT_EVENT_DESCRIPTOR: an input event of
+// the user aircraft. Type is SIMCONNECT_INPUT_EVENT_TYPE: 0 a number, 1 a
+// string.
+type InputEvent struct {
+	Name string
+	Hash uint64
+	Type uint32
+}
+
+// RecvInputEvents is SIMCONNECT_RECV_ENUMERATE_INPUT_EVENTS: one packet of
+// a list split over OutOf packets (EntryNumber counts from 0).
+type RecvInputEvents struct {
+	RequestID   uint32
+	EntryNumber uint32
+	OutOf       uint32
+	Events      []InputEvent
+}
+
+// ToRecvInputEvents decodes a RECV_ENUMERATE_INPUT_EVENTS message. Each
+// entry is 76 bytes, packed: the name (64), the hash (8) and the type (4).
+func (m Message) ToRecvInputEvents() (RecvInputEvents, error) {
+	const hdr, size = 28, 76
+	if len(m) < hdr {
+		return RecvInputEvents{}, ErrInvalidMessage
+	}
+	l := RecvInputEvents{
+		RequestID:   binary.LittleEndian.Uint32(m[12:16]),
+		EntryNumber: binary.LittleEndian.Uint32(m[20:24]),
+		OutOf:       binary.LittleEndian.Uint32(m[24:28]),
+	}
+	n := int(binary.LittleEndian.Uint32(m[16:20]))
+	if len(m)-hdr < n*size {
+		return l, fmt.Errorf("simconnect: input event list of %d entries in %d bytes: %w", n, len(m)-hdr, ErrInvalidMessage)
+	}
+	for i := 0; i < n; i++ {
+		e := m[hdr+i*size : hdr+(i+1)*size]
+		l.Events = append(l.Events, InputEvent{
+			Name: ToString(e[:64]),
+			Hash: binary.LittleEndian.Uint64(e[64:72]),
+			Type: binary.LittleEndian.Uint32(e[72:76]),
+		})
+	}
+	return l, nil
+}
+
+// ToRecvInputEventParams decodes a RECV_ENUMERATE_INPUT_EVENT_PARAMS
+// message: the event's hash and its parameters as one string.
+func (m Message) ToRecvInputEventParams() (hash uint64, params string, err error) {
+	if len(m) < 20 {
+		return 0, "", ErrInvalidMessage
+	}
+	return binary.LittleEndian.Uint64(m[12:20]), ToString(m[20:]), nil
+}
+
 // FacilityDataType is SIMCONNECT_FACILITY_DATA_TYPE: the struct carried by a
 // RECV_FACILITY_DATA message.
 type FacilityDataType uint32

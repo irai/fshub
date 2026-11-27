@@ -8,7 +8,10 @@
 //
 // Profiles are JSON files in the user's config folder (<config>/aircraft/).
 // The built-in Generic profile covers default aircraft; a file's entries
-// replace Generic's for the aircraft its Match names.
+// replace Generic's for the aircraft its Match names. In MSFS 2024, many
+// aircraft drive their switches through input events (B: events) named
+// their own way; the gateway's /aircraft page lists the loaded aircraft's
+// input events for writing its profile. Panels never see those names.
 package aircraft
 
 import (
