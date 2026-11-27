@@ -52,11 +52,41 @@
 | GPS course: AUTO, no keys | PG 3-62, trainer | TestControlScreens |
 | Lower altitude tape opens the MINS keypad | PG 3-41 | TestControlMenus |
 
+## Added 2026-11-28: MINS SYNC and the VOR1 course preset
+
+Sources:
+
+- PG 3-14: the Altitude menu has MINS SYNC; the Course menu has VOR(1/2)
+  PRESET on GPS.
+- PG 3-40: MINS SYNC "synchronizes altimeter bug to the MDA/DH
+  setting". It needs barometric minimums and a valid minimums altitude.
+- PG 3-62: on GPS the course is automatic, with no touch key. VOR1 PRESET
+  sets the VOR course ahead of switching to VLOC, from its key and
+  keypad or the inner knob.
+
+Evidence: TestMinsSyncAndPreset checks that MINS SYNC does nothing
+without minimums and sets AP_ALTITUDE to them with. It checks that the
+preset key opens the keypad at NAV 1's OBS and that Enter sets NAV_OBS.
+TestControlScreens saves the Altitude menu with minimums set, the GPS
+Course menu and the preset keypad.
+
+| Behaviour | Source | Test |
+|---|---|---|
+| MINS SYNC sets the altitude bug to the minimums | PG 3-40 | TestMinsSyncAndPreset |
+| MINS SYNC grey and inactive without minimums | PG 3-40, trainer | TestMinsSyncAndPreset |
+| GPS course AUTO with no key; VOR1 PRESET key beside it | PG 3-62 | TestControlScreens |
+| PRESET keypad sets NAV 1's OBS | PG 3-62 | TestMinsSyncAndPreset |
+| Inner knob on GPS turns the preset | PG 3-62 | not tested (needs the bus) |
+
+The trainer's Course menu on GPS showed no PRESET key, perhaps because of
+its configuration. fshub follows the guide.
+
 ## Differs or not done yet
 
-- MINS SYNC is drawn greyed and does nothing.
-- ALT CAP, VS AUTO/ENG, AP HDG REF (autopilot-specific), the VOR course
-  PRESET and the IAS/Mach switch are not built.
+- ALT CAP, VS AUTO/ENG, AP HDG REF (autopilot-specific), the baro PRESET
+  and the IAS/Mach switch are not built.
+- fshub's minimums are always barometric, so MINS SYNC needs only a
+  minimums altitude.
 - Values out of range are refused silently; the trainer's message for
   them was not observed.
 - The keypad for ALT and IAS has no 00 key; only the VS and BARO keypads

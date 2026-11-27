@@ -85,6 +85,10 @@ type navView struct {
 	srcAddr bus.Addr
 	brg     float64 // bearing to the VOR, for CRS sync
 	brgOK   bool
+	// the VOR1 course preset while GPS is the source (PG 3-62): NAV 1's
+	// OBS, ready for when the pilot switches to VLOC
+	preset   float64
+	presetOK bool
 	// VNAV from the navigator (VERT_SOLUTION)
 	vnavOK       bool
 	vsrFPM       float64 // vertical speed required
@@ -272,6 +276,11 @@ func (p *Panel) snapshot() state {
 	st.baroMB = p.pendingOr("BARO", float64(st.air.BaroMB))
 	if st.nav.vloc {
 		st.nav.crs = p.pendingOr("CRS", st.nav.crs)
+	} else if st.nav.ok {
+		// "CRS" pending is NAV 1's OBS: on GPS that is the preset
+		if v := p.pendingOr("CRS", math.NaN()); !math.IsNaN(v) {
+			st.nav.preset, st.nav.presetOK = v, true
+		}
 	}
 	st.bearing[0] = p.bearingView(st.bearing1, st.nav)
 	st.bearing[1] = p.bearingView(st.bearing2, st.nav)
@@ -350,6 +359,9 @@ func (p *Panel) navView() navView {
 		return v
 	}
 	v.name = "GPS1"
+	if rec, ok := p.fresh(labels.NavReceiver, 0); ok {
+		v.preset, v.presetOK = float64(labels.DecodeNavReceiver(rec).ObsCourseMag), true
+	}
 	if rec, ok := p.fresh(labels.NavSolution, bus.Addr(src.Src)); ok {
 		n := labels.DecodeNavSolution(rec)
 		v.valid = n.Valid && n.Active

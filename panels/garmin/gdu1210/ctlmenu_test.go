@@ -142,6 +142,48 @@ func TestControlMenus(t *testing.T) {
 	}
 }
 
+// TestMinsSyncAndPreset checks MINS SYNC (PG 3-40) and the VOR1 course
+// preset on GPS (PG 3-62).
+func TestMinsSyncAndPreset(t *testing.T) {
+	p := New()
+	mid := func(r image.Rectangle) image.Point { return image.Pt(r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2) }
+
+	// MINS SYNC does nothing without minimums, and sets the altitude bug
+	// to them with
+	st := cruise()
+	st.ctl = "ALT"
+	p.touchCtl(mid(ctlLeftKey), st)
+	if got := sets(p); len(got) != 0 {
+		t.Errorf("MINS SYNC without minimums sent %v", got)
+	}
+	st.minsOn, st.minsFt = true, 1240
+	p.touchCtl(mid(ctlLeftKey), st)
+	if got := sets(p)["AP_ALTITUDE"]; got != 1240 {
+		t.Errorf("MINS SYNC set the altitude to %v, want 1240", got)
+	}
+
+	// on GPS the middle key is VOR1 PRESET: it opens the keypad at NAV 1's
+	// OBS, and Enter sets NAV 1's OBS
+	st = cruise()
+	st.ctl = "CRS"
+	p.touchCtl(mid(ctlMidKey), st)
+	if p.set.kp != "" {
+		t.Errorf("preset key with no NAV 1 opened keypad %q", p.set.kp)
+	}
+	st.nav.preset, st.nav.presetOK = 95, true
+	p.touchCtl(mid(ctlMidKey), st)
+	if p.set.kp != "PRESET" || p.set.kpText != "095" {
+		t.Fatalf("preset key: keypad %q at %q, want PRESET at 095", p.set.kp, p.set.kpText)
+	}
+	for _, k := range []string{"2", "7", "5"} {
+		p.kpPress(k)
+	}
+	p.kpEnter()
+	if got := sets(p)["NAV_OBS"]; got != 275 || p.set.kp != "" {
+		t.Errorf("preset: NAV_OBS %v, keypad %q; want 275, closed", got, p.set.kp)
+	}
+}
+
 // TestControlScreens renders each control menu and a keypad, saving them
 // when GDU_SCREENSHOTS is set.
 func TestControlScreens(t *testing.T) {
@@ -152,8 +194,14 @@ func TestControlScreens(t *testing.T) {
 		{"ctl-crs-gps", "CRS", "", ""},
 		{"kp-vs", "VS", "VS", "-500"},
 		{"kp-baro", "BARO", "BARO", "29.92"},
+		{"ctl-alt-mins", "ALT", "", ""},
+		{"kp-preset", "CRS", "PRESET", "095"},
 	} {
 		st := cruise()
+		st.nav.preset, st.nav.presetOK = 95, true
+		if tc.name == "ctl-alt-mins" {
+			st.minsOn, st.minsFt = true, 1240
+		}
 		st.ctl, st.kp, st.kpText, st.kpFresh = tc.ctl, tc.kp, tc.text, tc.text == "29.92"
 		savePNG(t, "gdu1210-"+tc.name+".png", draw(st))
 	}

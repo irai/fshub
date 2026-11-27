@@ -54,13 +54,14 @@ type kpSpec struct {
 }
 
 var kpSpecs = map[string]kpSpec{
-	"HDG":  {"HDG", "°", 3, "", ""},
-	"CRS":  {"CRS", "°", 3, "", ""},
-	"ALT":  {"ALT", "FT", 5, "", ""},
-	"IAS":  {"IAS", "KT", 3, "", ""},
-	"VS":   {"VS", "FPM", 4, "+/-", "00"}, // trainer
-	"BARO": {"BARO", "IN", 5, "", "."},   // trainer
-	"MINS": {"MINS", "FT", 5, "", ""},
+	"HDG":    {"HDG", "°", 3, "", ""},
+	"CRS":    {"CRS", "°", 3, "", ""},
+	"PRESET": {"PRESET", "°", 3, "", ""}, // the VOR1 course preset on GPS
+	"ALT":    {"ALT", "FT", 5, "", ""},
+	"IAS":    {"IAS", "KT", 3, "", ""},
+	"VS":     {"VS", "FPM", 4, "+/-", "00"}, // trainer
+	"BARO":   {"BARO", "IN", 5, "", "."},    // trainer
+	"MINS":   {"MINS", "FT", 5, "", ""},
 }
 
 // kpDigit returns the centre of the keypad key in row r (0..3), column k
@@ -108,6 +109,8 @@ func ctlValue(st state, f string) (float64, bool) {
 		return mb * 0.0295300, st.airOK
 	case "CRS":
 		return st.nav.crs, st.nav.ok
+	case "PRESET":
+		return st.nav.preset, st.nav.presetOK
 	case "MINS":
 		return st.minsFt, true
 	}
@@ -117,7 +120,7 @@ func ctlValue(st state, f string) (float64, bool) {
 // kpText formats a value as the keypad starts with it.
 func kpText(f string, v float64) string {
 	switch f {
-	case "HDG", "CRS":
+	case "HDG", "CRS", "PRESET":
 		return strings.TrimSuffix(deg3(v), "°")
 	case "BARO":
 		return strconv.FormatFloat(v, 'f', 2, 64)
@@ -133,9 +136,8 @@ func (p *Panel) openCtl(f string) {
 	p.mu.Unlock()
 }
 
-// openKeypad opens the keypad for f, starting from the present value.
-func (p *Panel) openKeypad(f string) {
-	st := p.snapshot()
+// openKeypad opens the keypad for f, starting from its value in st.
+func (p *Panel) openKeypad(f string, st state) {
 	v, _ := ctlValue(st, f)
 	p.mu.Lock()
 	p.set.kp, p.set.kpText, p.set.kpFresh = f, kpText(f, v), true
@@ -220,7 +222,7 @@ func (p *Panel) kpEnter() {
 		return
 	}
 	switch f {
-	case "HDG", "CRS":
+	case "HDG", "CRS", "PRESET":
 		if v < 0 || v > 360 {
 			return
 		}
@@ -229,7 +231,7 @@ func (p *Panel) kpEnter() {
 		}
 		if f == "HDG" {
 			p.simSet("HEADING_BUG", 0, v)
-		} else {
+		} else { // the course on VLOC, the preset on GPS: NAV 1's OBS either way
 			p.setPending("CRS", v)
 			p.simSet("NAV_OBS", 1, v)
 		}
@@ -303,13 +305,20 @@ func (p *Panel) touchCtl(pt image.Point, st state) bool {
 			if st.nav.vloc {
 				p.sync("CRS") // Direct CRS
 			}
-		case "ALT": // MINS SYNC: not built
+		case "ALT":
+			if minsSyncOK(st) {
+				// MINS SYNC: the altitude bug to the minimums (PG 3-40)
+				p.simSet("AP_ALTITUDE", 0, math.Round(st.minsFt))
+			}
 		default:
 			p.sync(st.ctl)
 		}
 	case pt.In(ctlMidKey):
-		if st.ctl != "CRS" || st.nav.vloc { // GPS course is automatic (PG 3-62)
-			p.openKeypad(st.ctl)
+		switch {
+		case st.ctl != "CRS" || st.nav.vloc:
+			p.openKeypad(st.ctl, st)
+		case st.nav.presetOK: // GPS course is automatic: the key is VOR1 PRESET (PG 3-62)
+			p.openKeypad("PRESET", st)
 		}
 	case pt.In(ctlPanel):
 	default:
@@ -338,18 +347,29 @@ func drawCtlMenu(c *gfx.Canvas, st state) {
 		}
 	}
 	if f == "CRS" && !st.nav.vloc {
-		// GPS course: automatic, no keys (PG 3-62)
-		y := r.Min.Y + 4 + gfx.LineH(body)
-		c.TextC(r.Min.X+r.Dx()/2, y, st.nav.name, white, small)
-		c.TextC(r.Min.X+r.Dx()/2, y+gfx.LineH(small), "AUTO", white, small)
-		c.TextC(r.Min.X+r.Dx()/2, y+2*gfx.LineH(small), val, magenta, mid)
+		// GPS course: automatic, with no key, where the left key would be;
+		// the middle key is VOR1 PRESET (PG 3-62)
+		x := ctlLeftKey.Min.X + ctlLeftKey.Dx()/2
+		y := ctlLeftKey.Min.Y + 4
+		c.TextC(x, y, st.nav.name, white, small)
+		c.TextC(x, y+gfx.LineH(small), "AUTO", white, small)
+		c.TextC(x, y+2*gfx.LineH(small), val, magenta, mid)
+		keyBox(c, ctlMidKey)
+		cx := ctlMidKey.Min.X + ctlMidKey.Dx()/2
+		c.TextC(cx, ctlMidKey.Min.Y+4, "VOR1", white, small)
+		c.TextC(cx, ctlMidKey.Min.Y+4+gfx.LineH(small), "PRESET", white, small)
+		pv := "- - -"
+		if v, ok := ctlValue(st, "PRESET"); ok {
+			pv = deg3(v)
+		}
+		c.TextC(cx, ctlMidKey.Max.Y-gfx.LineH(mid)-8, pv, green, mid)
 		return
 	}
 	left := [2]string{f, "SYNC"}
 	leftOn := true
 	switch f {
 	case "ALT":
-		left, leftOn = [2]string{"MINS", "SYNC"}, false
+		left, leftOn = [2]string{"MINS", "SYNC"}, minsSyncOK(st)
 	case "BARO":
 		left = [2]string{"STD", "BARO"}
 	case "CRS":
@@ -373,6 +393,10 @@ func drawCtlMenu(c *gfx.Canvas, st state) {
 	}
 	c.TextC(cx, ctlMidKey.Max.Y-gfx.LineH(mid)-8, val, vc, mid)
 }
+
+// minsSyncOK reports whether MINS SYNC is available: it needs a minimums
+// altitude (PG 3-40). fshub's minimums are always barometric.
+func minsSyncOK(st state) bool { return st.minsOn && st.minsFt > 0 }
 
 // ctlKey draws a key with two lines of text, grey when not available.
 func ctlKey(c *gfx.Canvas, r image.Rectangle, l1, l2 string, on bool) {

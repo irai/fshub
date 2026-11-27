@@ -150,10 +150,14 @@ demo aircraft, and recorded in `checks/`.
   Weather opens the SXM page. The keys' symbols are our own. The map
   menu has orientation and the overlays fshub has data for; Map View,
   Map Detail and Map Setup are not built.
-- **Control menus** have SYNC, STD BARO and the value. Not built: MINS
-  SYNC (shown greyed, as on the trainer with no minimums), the autopilot
-  keys some installations add (ALT CAP, VS AUTO/ENG, AP HDG REF), the VOR
-  course PRESET and the IAS/Mach switch.
+- **Control menus** have SYNC, STD BARO, MINS SYNC (the altitude bug to
+  the minimums; grey with no minimums set) and the value. On GPS the
+  Course menu shows the automatic course and a VOR1 PRESET key, and the
+  knob turns the preset (PG 3-62). The preset is NAV 1's OBS, so it is the
+  course the HSI shows on switching to VLOC. The trainer showed no PRESET
+  key on GPS; fshub follows the guide. Not built: the autopilot keys some
+  installations add (ALT CAP, VS AUTO/ENG, AP HDG REF), the baro PRESET
+  and the IAS/Mach switch.
 - **Not built:** weather, the Fast/Slow indicator (PC-12 only, PG 3-34),
   the BARO preset, metric units, and the HPM/DG heading modes.
 - **Baro** steps 1 hPa per detent: the simulators report the setting in

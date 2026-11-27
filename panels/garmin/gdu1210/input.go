@@ -306,9 +306,15 @@ func (p *Panel) turn(f string, n int) {
 		p.setPending("BARO", v)
 		p.simSet("BARO_SETTING_MB", 0, v)
 	case "CRS":
+		// on VLOC the selected course; on GPS, whose course is automatic,
+		// the VOR1 preset (PG 3-62)
 		st := p.snapshot()
-		if st.nav.ok {
-			v := normDeg(math.Round(p.pendingOr("CRS", st.nav.crs)) + float64(n))
+		cur, ok := st.nav.crs, st.nav.ok
+		if !st.nav.vloc {
+			cur, ok = st.nav.preset, st.nav.presetOK
+		}
+		if ok {
+			v := normDeg(math.Round(cur) + float64(n))
 			p.setPending("CRS", v)
 			p.simSet("NAV_OBS", 1, v)
 		}
@@ -376,7 +382,7 @@ func (p *Panel) Touch(x, y int) {
 	case pt.In(image.Rect(altTape.Min.X, attCY, altTape.Max.X, altTape.Max.Y)):
 		// the lower half of the altitude tape: the MINS keypad (PG 3-41)
 		p.setKnob("MINS")
-		p.openKeypad("MINS")
+		p.openKeypad("MINS", st)
 	case image.Pt(x, y).In(barRect):
 		pfd, mfd := barLayout(full)
 		for _, k := range pfd {
