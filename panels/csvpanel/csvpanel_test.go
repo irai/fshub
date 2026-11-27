@@ -114,7 +114,7 @@ func TestCSVPanelOnAnyHost(t *testing.T) {
 	}
 	conn.in <- []string{"set", "MASTER_BATTERY", "1"}
 	conn.in <- []string{"notification", "RADIO"}
-	want := append([]string{"notification", "radio"}, fake.GetRadio().ToMsg()...)
+	want := append([]string{"notification", "radio"}, csvRadio(fake.GetRadio()).ToMsg()...)
 	gotLine := false
 	for !gotLine {
 		select {
@@ -137,7 +137,7 @@ func TestCSVPanelOnAnyHost(t *testing.T) {
 	for {
 		select {
 		case m := <-conn.out:
-			if len(m) > 2 && m[2] == "124.700" {
+			if len(m) > 2 && m[2] == "124.70" {
 				// unplugging removes the panel from the bus
 				conn.Close()
 				listed := func() bool {
@@ -173,3 +173,10 @@ func contains(list []string, s string) bool {
 }
 
 var _ = fs.NotificationRadio
+
+func TestCSVRadio(t *testing.T) {
+	r := csvRadio(fs.Radio{Com1ActiveFreq: "123.60", Com2StandbyFreq: "134.805", Nav1ActiveFreq: "112.85", Com2ActiveFreq: ""})
+	if r.Com1ActiveFreq != "123.60" || r.Com2StandbyFreq != "134.80" || r.Nav1ActiveFreq != "112.85" || r.Com2ActiveFreq != "" {
+		t.Errorf("%+v", r)
+	}
+}

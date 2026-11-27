@@ -87,6 +87,7 @@ func init() {
 	fs2020Actions[fs.TransponderDigit1.ID] = fs2020Action{id: fs.TransponderDigit1, inc: fs2020Inc("XPNDR_1_INC", "XPNDR_1_DEC")}
 	fs2020Actions[fs.TransponderDigit2.ID] = fs2020Action{id: fs.TransponderDigit2, inc: fs2020Inc("XPNDR_10_INC", "XPNDR_10_DEC")}
 	fs2020Actions[fs.TransponderDigit3.ID] = fs2020Action{id: fs.TransponderDigit3, inc: fs2020Inc("XPNDR_100_INC", "XPNDR_100_DEC")}
+	fs2020Actions[fs.TransponderDigit4.ID] = fs2020Action{id: fs.TransponderDigit4, inc: fs2020Inc("XPNDR_1000_INC", "XPNDR_1000_DEC")}
 	fs2020Actions[fs.Transponder.ID] = fs2020Action{id: fs.Transponder, set: fs2020SetTransponder}
 	fs2020Actions[fs.TransponderIdent.ID] = fs2020Action{id: fs.TransponderIdent, set: fs2020SetOnOff("XPNDR_IDENT_ON", "XPNDR_IDENT_OFF")}
 	fs2020Actions[fs.TransponderState.ID] = fs2020Action{id: fs.TransponderState, setString: fs2020SetTransponderState}

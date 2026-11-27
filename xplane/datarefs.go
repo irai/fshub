@@ -2,10 +2,16 @@ package xplane
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"sync/atomic"
 )
 
-var nextDataRef int32
+// nextDataRef starts each run at its own RREF id range. X-Plane keeps
+// sending a subscription until it is stopped, and a run that exits without
+// stopping them (a crash, a killed process) leaves them running to the same
+// port. With ids shared between runs, the new run read those values as its
+// own (found 2026-11-27: a light's 1 landed in the aircraft title).
+var nextDataRef = (1 + rand.Int32N(1000)) << 20
 
 func newDataRefID() int32 {
 	return atomic.AddInt32(&nextDataRef, 1)
