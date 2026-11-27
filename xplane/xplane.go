@@ -203,6 +203,7 @@ func NewXplane12Client() (h *XPlane12, err error) {
 func (h *XPlane12) Close() error {
 	if !h.shutdown {
 		h.shutdown = true
+		h.unsubscribeAll()
 		h.conn.Close()
 		h.conn49707.Close()
 	}
