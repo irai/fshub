@@ -83,7 +83,7 @@ Visual Studio "MSFS 2024 WASM Module" project.
 ## Verified in the sim
 
 Built with SDK 1.8.2 and run in MSFS 2024 (1.9.24) on 2026-11-28, in the
-Piper PA28-236 Dakota:
+Piper PA28-236 Dakota (calculator code the same day):
 
 - The header is `MSFS/MSFS_PlannedRoute.h`, as assumed.
 - MSFS loads the module from the Community folder. fshub logs
@@ -92,7 +92,19 @@ Piper PA28-236 Dakota:
   From Avionics". "Send Route To Avionics" then loaded it into the Dakota's
   own GNS, and the autopilot's NAV mode flew it.
 
-Not yet checked: calculator code (`CALC_EXEC`, `WATCH_SET`) and whether
+- Calculator code, from a panel on a second instance on the bus through
+  `panels/simcalc` and the gateway's sim panel:
+
+  | Code | Result |
+  |---|---|
+  | `(A:INDICATED ALTITUDE, feet)`, number | 3014 |
+  | `(A:TITLE, string)`, string | `Piper PA28-236 Dakota - Fairings` |
+  | `7 (>L:FSHUB_CALCTEST)`, then `42 ...`; read back | 7, then 42 |
+  | watch `(L:FSHUB_CALCTEST)` | values 0, 7, 42 |
+  | `(>K:TOGGLE_TAXI_LIGHTS)` twice; `(A:LIGHT TAXI, bool)` | 0, 1, 0 |
+  | empty code | refused by fshub with an error, nothing sent |
+
+Not yet checked: an H: or B: event with a visible effect, and whether
 SimConnect coalesces two `SetClientData` calls in one frame (the
 stop-and-wait resend recovers after 500 ms if it does).
 
