@@ -2,8 +2,9 @@
 
 Status: built (all nine phases of the build plan, 2026-11-24). The design
 below is kept as written; "Implementation status" lists where the code
-differs and what has not been tested on real hardware. "Proposed revision
-(2026-11-26)" at the end lists changes that are proposed and not built.
+differs and what has not been tested on real hardware. "Revision
+(2026-11-26)" at the end lists later changes. Its phases R1 to R5 and R7
+are built, and R6 is partly built; each phase says where the code differs.
 
 ## Implementation status
 
@@ -869,10 +870,13 @@ Release 1.0 is the compatibility baseline.
      They run only on the gateway, because they send the simulator's data
      to other programs. Other instances link to the gateway's page.
 
-## Proposed revision (2026-11-26)
+## Revision (2026-11-26)
 
-Status: **proposed, not built.** This section comes from a read-only review
-of the design above and the code as built. The bus model stays: one `Port`
+Status: **built, except where a phase says otherwise** (see "Build plan
+for this revision": R6 is partly built, and R4 and R5 each leave one step
+open). Sections 1 to 5 below are the proposal as written. Each phase's
+"Built" note says where the code differs from it. This section comes from
+a read-only review of the design above and the code as built. The bus model stays: one `Port`
 per panel, signals, objects and commands, roles over types, append-only
 registries, a gateway that holds no state. The changes are in what sits on
 top of it.
