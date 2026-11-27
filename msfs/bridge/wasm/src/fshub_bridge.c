@@ -290,7 +290,9 @@ static void CALLBACK dispatch(SIMCONNECT_RECV *data, DWORD size, void *ctx) {
 	case SIMCONNECT_RECV_ID_CLIENT_DATA: {
 		SIMCONNECT_RECV_CLIENT_DATA *cd = (SIMCONNECT_RECV_CLIENT_DATA *)data;
 		if (cd->dwRequestID == REQ_TO_BRIDGE && g_link_ready) {
-			size_t off = offsetof(SIMCONNECT_RECV_CLIENT_DATA, dwData);
+			/* the struct derives from SIMCONNECT_RECV in C++, so offsetof
+			 * warns; the pointer difference is the same */
+			size_t off = (size_t)((const uint8_t *)&cd->dwData - (const uint8_t *)cd);
 			if (size > off) {
 				fshb_link_receive(&g_link, (const uint8_t *)&cd->dwData, size - off);
 			}

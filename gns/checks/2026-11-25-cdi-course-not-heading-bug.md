@@ -50,7 +50,8 @@ and the gateway's sim panel coupler in the `fshub` app.
   that still sends 2 gets the course and no heading bug. The value is not
   reused for anything else.
 - **AP NAV mode in the Dakota: not possible over SimConnect.** See the live
-  tests below. This change does not make NAV work in that aircraft.
+  tests below. This change does not make NAV work in that aircraft; the
+  EFB bridge does (live test of 2026-11-28 below).
 - On an aircraft that takes the sim GPS (`Sim GPS accepted`), override plus
   the AP's NAV mode was not flown live.
 
@@ -97,3 +98,25 @@ source from fshub. What is left:
   a Direct-To), also needing the bridge;
 - flying the sim GNS's own plan, which fshub already mirrors ("Simulator GPS
   leg" in gns/README.md).
+
+## Live test of the EFB bridge, MSFS 2024, PA28-236 Dakota (2026-11-28)
+
+The fshub-bridge WASM module built with SDK 1.8.2
+(msfs/bridge/wasm/README.md) and installed in the Community folder. fshub
+(`-l info`) logged `msfs: fshub bridge connected` with the capabilities
+route.efb.get, route.efb.broadcast, route.efb.request, calc.exec and
+calc.watch.
+
+| Step (pilot) | Result |
+|---|---|
+| Flight plan built on fshub's GNS 530 | active plan on our GNS |
+| EFB: "Sync Route From Avionics" | our GNS showed EFB REQUEST; ENT sent the plan |
+| EFB route page | showed our plan |
+| EFB: "Send Route To Avionics" | the Dakota's own GNS loaded the plan |
+| Autopilot NAV pressed | NAV engaged and flew the plan |
+
+So with the bridge, the autopilot's NAV mode flies a plan made on an fshub
+navigator. The pilot presses the two EFB buttons; the Planned Route API has
+no push to the avionics without them. A later change on our panel (a new
+Direct-To, for example) reaches the aircraft only after the two buttons are
+pressed again.

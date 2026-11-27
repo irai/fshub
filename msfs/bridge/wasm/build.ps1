@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
 Builds the fshub bridge WASM module and its Community package.
 
@@ -31,11 +31,19 @@ $wasm = Join-Path $Sdk 'WASM'
 $sysroot = Join-Path $wasm 'wasi-sysroot'
 $include = Join-Path $wasm 'include'
 
+# The 2024 SDK ships only clang-cl.exe; in gcc driver mode it takes the same
+# arguments as clang.exe.
+$driver = @()
 $clang = Join-Path $wasm 'llvm\bin\clang.exe'
+if (-not (Test-Path $clang)) {
+    $clang = Join-Path $wasm 'llvm\bin\clang-cl.exe'
+    $driver = @('--driver-mode=gcc')
+}
 if (-not (Test-Path $clang)) {
     $c = Get-Command clang -ErrorAction SilentlyContinue
     if (-not $c) { throw "clang not found in $wasm\llvm\bin or on PATH" }
     $clang = $c.Source
+    $driver = @()
 }
 $versions = Get-ChildItem -Path $wasm -Recurse -Filter 'MSFS_WasmVersions.a' -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $versions) {
@@ -48,15 +56,19 @@ New-Item -ItemType Directory -Force $obj, (Join-Path $pkg 'modules') | Out-Null
 
 $cflags = @(
     '--target=wasm32-unknown-wasi', "--sysroot=$sysroot", "-I$include", "-I$(Join-Path $include 'MSFS')",
+    "-I$(Join-Path $Sdk 'SimConnect SDK\include')",
+    '-Wno-ignored-attributes', '-Wno-deprecated-declarations', # warnings from the SDK's gauges.h
     '-D_MSFS_WASM=1', '-D__wasi__', '-D_LIBCPP_HAS_NO_THREADS', '-mthread-model', 'single',
     '-fno-exceptions', '-fms-extensions', '-fvisibility=hidden', '-ffunction-sections', '-fdata-sections',
     '-O2', '-Wall', '-x', 'c++', '-std=c++17'
+    # after -Wall, which turns it back on
+    '-Wno-unused-function'
 )
 
 $objects = @()
 foreach ($src in Get-ChildItem (Join-Path $here 'src') -Filter '*.c') {
     $o = Join-Path $obj ($src.BaseName + '.o')
-    & $clang @cflags -c $src.FullName -o $o
+    & $clang @driver @cflags -c $src.FullName -o $o
     if ($LASTEXITCODE -ne 0) { throw "compile failed: $($src.Name)" }
     $objects += $o
 }
@@ -66,9 +78,17 @@ $ldflags = @(
     '--target=wasm32-unknown-wasi', "--sysroot=$sysroot",
     '-Wl,--no-entry', '-Wl,--allow-undefined', '-Wl,--export-dynamic',
     '-Wl,--export=malloc', '-Wl,--export=free', '-Wl,--export=__wasm_call_ctors',
-    '-Wl,--export-table', '-Wl,--gc-sections', '-Wl,--strip-debug', '-lc++', '-lc++abi'
+    '-Wl,--export-table', '-Wl,--gc-sections', '-Wl,--strip-debug',
+    # the SDK keeps the compiler runtime in the sysroot, not where the
+    # driver looks for it, so the default libraries are named here
+    '-nodefaultlibs', '-lc++', '-lc++abi', '-lc',
+    # no crt1.o: it is for WASI commands and imports a main() the module
+    # does not have, which the sim cannot resolve; MSFS calls
+    # __wasm_call_ctors and module_init itself
+    '-nostartfiles',
+    (Join-Path $sysroot 'lib\wasm32-wasi\libclang_rt.builtins-wasm32.a')
 )
-& $clang @ldflags @objects $versions.FullName -o $out
+& $clang @driver @ldflags @objects $versions.FullName -o $out
 if ($LASTEXITCODE -ne 0) { throw "link failed" }
 
 Copy-Item (Join-Path $here 'package\manifest.json') (Join-Path $pkg 'manifest.json') -Force

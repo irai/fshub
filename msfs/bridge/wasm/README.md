@@ -29,7 +29,7 @@ and `msfs/calc.go` (`ExecCalc`, `EvalCalc`, `WatchCalc`, `UnwatchCalc`).
 | `src/fshub_bridge.c` | module entry points, SimConnect, Planned Route API and `execute_calculator_code` calls |
 | `test/` | native harness and a stub of `MSFS_PlannedRoute.h` (from the SDK docs) used by `go test ./msfs/bridge` with gcc |
 | `package/manifest.json` | Community package manifest |
-| `build.ps1` | builds `build/fshub-bridge/` with the SDK's clang |
+| `build.ps1` | builds `build/fshub-bridge/` with the SDK's clang (`clang-cl` in gcc mode) |
 
 ## Install
 
@@ -64,30 +64,41 @@ Needs the MSFS 2024 SDK (WASM component).
 The script also copies the package to `release/fshub-bridge`. Commit that
 folder so fshub builds carry it.
 
+The SDK is installed from inside MSFS 2024: Developer Mode, Help, SDK
+Installer. Its installer needs the .NET 8 Desktop Runtime
+(`winget install Microsoft.DotNet.DesktopRuntime.8`). Visual Studio is not
+needed.
+
 The script compiles `src/*.c` as C++ (the SDK headers are C++-friendly) with
-`WASM\llvm\bin\clang.exe`. It links `MSFS_WasmVersions.a`, which MSFS 2024
-needs to treat the module as a 2024 module, and writes `manifest.json`,
-`layout.json` and `modules/fshub_bridge.wasm`. You can also build the three
-sources with a Visual Studio "MSFS 2024 WASM Module" project.
+the SDK's clang. SDK 1.8.2 ships only `WASM\llvm\bin\clang-cl.exe`, which the
+script runs in gcc driver mode. `SimConnect.h` comes from the SDK's
+`SimConnect SDK\include`. The script links the compiler runtime from the
+sysroot by name, and links without startup files: the WASI `crt1.o` imports
+a `main()` the sim can't resolve, and MSFS then does not load the module. It
+links `MSFS_WasmVersions.a`, which MSFS 2024 needs to treat the module as a
+2024 module, and writes `manifest.json`, `layout.json` and
+`modules/fshub_bridge.wasm`. You can also build the three sources with a
+Visual Studio "MSFS 2024 WASM Module" project.
 
-## Not yet verified against the real SDK or sim
+## Verified in the sim
 
-The code was written from the SDK documentation pages and checked natively
-against a stub header. Before relying on it, confirm:
+Built with SDK 1.8.2 and run in MSFS 2024 (1.9.24) on 2026-11-28, in the
+Piper PA28-236 Dakota:
 
-- **Header name**: `#include <MSFS/MSFS_PlannedRoute.h>`. The name comes from
-  MSFS dev-support threads; adjust if the SDK names it differently.
-- **SimConnect in WASM**: `SimConnect_CallDispatch` is called once in
-  `module_init`, the usual pattern for WASM modules.
-- **Frames per frame**: SimConnect is assumed to deliver every
-  `SetClientData` (ON_SET), including two in the same sim frame (a data
-  frame and an ACK). If it coalesces them, the stop-and-wait resend recovers
-  after 500 ms.
-- **Respond ownership**: `fsPlannedRouteRespondToRequest` is assumed to copy
-  the route during the call (the bridge frees it right after).
+- The header is `MSFS/MSFS_PlannedRoute.h`, as assumed.
+- MSFS loads the module from the Community folder. fshub logs
+  `msfs: fshub bridge connected` with all five capabilities.
+- A flight plan built on fshub's GNS 530 went to the EFB with "Sync Route
+  From Avionics". "Send Route To Avionics" then loaded it into the Dakota's
+  own GNS, and the autopilot's NAV mode flew it.
+
+Not yet checked: calculator code (`CALC_EXEC`, `WATCH_SET`) and whether
+SimConnect coalesces two `SetClientData` calls in one frame (the
+stop-and-wait resend recovers after 500 ms if it does).
 
 Watch the bridge's log lines (`[fshub-bridge] ...`) in the MSFS developer
-mode console, and fshub's `msfs: fshub bridge connected` log line.
+mode console, and fshub's `msfs: fshub bridge connected` log line (`fshub -l
+info`).
 
 ## Known simulator behaviour
 
