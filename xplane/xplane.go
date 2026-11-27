@@ -57,6 +57,7 @@ type XPlane12 struct {
 	demand           xpDemand     // dataref rates per group (demand.go)
 	coreAt           atomic.Int64 // Unix ms of the last DATA packet (fs.SampleTimer)
 	watches          xpWatches    // aircraft profile datarefs (datarefio.go)
+	failures         xpFailures   // instructor failures (instructor.go)
 }
 
 type xplaneRREFValues struct {
@@ -452,7 +453,7 @@ func (h *XPlane12) processRREF(b []byte) {
 	for i := 0; i < n; i++ {
 		id := int32(simconnect.ToUint32(b[i*8:]))
 		value := math.Float32frombits(simconnect.ToUint32(b[i*8+4:]))
-		if h.engineValue(id, value) || h.apValue(id, value) {
+		if h.engineValue(id, value) || h.apValue(id, value) || h.failureValue(id, value) {
 			continue
 		}
 		if h.watched(id, value) {

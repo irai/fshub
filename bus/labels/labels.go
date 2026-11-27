@@ -49,6 +49,7 @@ const (
 	EncoderState  Label = 0x0610 // hardware panel encoder counters
 	PanelLights   Label = 0x0620 // annunciator / backlight state for hardware panels
 	SysState      Label = 0x0700 // aircraft systems by neutral name (SysNames), from the aircraft profile
+	SimFailures   Label = 0x0480 // the simulator failures that are active (SimFailureNames)
 )
 
 // LabelInfo describes a label's send rules.
@@ -90,6 +91,7 @@ var Table = []LabelInfo{
 	{Traffic, "TRAFFIC", 5, 2, 0.5},
 	{SysState, "SYS_STATE", 4, 10, 1},
 	{Airframe, "AIRFRAME", 4, 5, 1},
+	{SimFailures, "SIM_FAILURES", 4, 2, 1},
 }
 
 // Info returns the send rules for l. Unknown labels (from newer hosts) get
@@ -113,6 +115,8 @@ const (
 	CmdSimSetString     Cmd = 0x0003
 	CmdSimCalc          Cmd = 0x0004 // run or evaluate gauge calculator code
 	CmdSimCalcWatch     Cmd = 0x0005 // the sender's whole set of calculator watches (a lease)
+	CmdSimPosition      Cmd = 0x0006 // move the user aircraft (instructor)
+	CmdSimFailure       Cmd = 0x0007 // fail or restore a simulated aircraft system (instructor)
 	CmdNavSourceSelect  Cmd = 0x0010
 	CmdProcFetch        Cmd = 0x0011
 	CmdEFBRouteResponse Cmd = 0x0012
@@ -160,6 +164,40 @@ var Commands = []CmdInfo{
 	{CmdCockpitEdit, "COCKPIT_EDIT"},
 	{CmdSysSet, "SYS_SET"},
 	{CmdSysInc, "SYS_INC"},
+	{CmdSimPosition, "SIM_POSITION"},
+	{CmdSimFailure, "SIM_FAILURE"},
+}
+
+// SimFailureNames lists the failures the simulator can be told to inject
+// (SIM_FAILURE). Like SysNames they are independent of simulator and
+// aircraft: the sim panel maps each to what its simulator uses. Append
+// only.
+var SimFailureNames = []SysName{
+	{1, "ENGINE"}, // index: engine number, from 1
+	{2, "VACUUM"},
+	{3, "PITOT"}, // pitot tube blocked
+	{4, "STATIC"}, // static port blocked
+	{5, "ELECTRICAL"},
+}
+
+// SimFailureByName returns a failure's number.
+func SimFailureByName(name string) (uint16, bool) {
+	for _, s := range SimFailureNames {
+		if s.Name == name {
+			return s.Num, true
+		}
+	}
+	return 0, false
+}
+
+// SimFailureNameOf returns a failure's name.
+func SimFailureNameOf(num uint16) (string, bool) {
+	for _, s := range SimFailureNames {
+		if s.Num == num {
+			return s.Name, true
+		}
+	}
+	return "", false
 }
 
 // SysName is a frozen number for an aircraft system, independent of

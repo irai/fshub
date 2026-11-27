@@ -339,8 +339,8 @@ behaves the same in one process, on another Pi, or on a Pico.
 
 **The gateway becomes a panel.** The sim panel publishes the sensor labels,
 serves `SIM_SET`, `SIM_INC`, `SIM_SET_STRING`, `SIM_CALC`,
-`SIM_CALC_WATCH`, `NAV_SOURCE_SELECT`, `PROC_FETCH` and the EFB commands,
-and owns the coupler. Winning the election
+`SIM_CALC_WATCH`, `NAV_SOURCE_SELECT`, `PROC_FETCH`, the EFB commands and
+the instructor's `SIM_POSITION` and `SIM_FAILURE`, and owns the coupler. Winning the election
 means "start the sim panel here"; losing it means "stop it". The election
 logic and the sim logic stay separate.
 
@@ -589,6 +589,8 @@ commands to give them an ack:
 | `KNOB` | knob (large/small), steps | a hardware bezel | Coalesced as above. |
 | `PANEL_SETUP` | unit number, crossfill on/off, nav source default | a panel's own setup page, or the instructor | Replaces config files. |
 | `FAIL` | target panel, label or "all", status (Failure Warning / No Computed Data / Normal) | instructor | Failure training. |
+| `SIM_POSITION` | latitude, longitude, altitude, true heading, airspeed (0 = keep) | instructor | Moves the user aircraft, in flight. The sim panel accepts it only when its simulator can (`fs.Positioner`, capability `sim.position`). |
+| `SIM_FAILURE` | failure number (`SimFailureNames`), engine number, failed or restored | instructor | Fails a system in the simulator itself, unlike `FAIL`, which flags a panel's labels. Capability `sim.failure.<name>` per failure the simulator supports (`fs.FailureSetter`); the sim panel then publishes `SIM_FAILURES`, the failures in effect. |
 
 **Not commands:**
 
@@ -1439,6 +1441,24 @@ Added for the GDU 1210 display (`panels/garmin/gdu1210`); corpus
   values (`fs.AirframeReporter`).
 - `AP_STATE` grows the selected airspeed and the flight director state
   and bars.
+
+#### Protocol minor 1.3 (instructor simulator controls)
+
+Added so the instructor station can move the aircraft and fail its
+systems in the simulator; corpus `bus/testdata/1.3/`:
+
+- Commands `SIM_POSITION` (0x0006) and `SIM_FAILURE` (0x0007), served by
+  the sim panel's `Instructor` extension.
+- Label `SIM_FAILURES` (0x0480): the failures in effect, sent on change
+  and once a second.
+- Registry `SimFailureNames`: `ENGINE` (per engine), `VACUUM`, `PITOT`,
+  `STATIC`, `ELECTRICAL`. Append only, like the others.
+- Handlers: the demo aircraft (all five, one engine); MSFS ("Initial
+  Position" datum, `TOGGLE_*_FAILURE` events, state kept by the handler
+  and cleared when a flight loads); X-Plane (`VEHX` and the velocity
+  datarefs, the `rel_*` failure datarefs, read back once a second).
+- Untested with a running simulator: the MSFS and X-Plane handlers are
+  covered only by encoding tests so far.
 
 ### Testing with MSFS
 

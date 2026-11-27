@@ -1,0 +1,136 @@
+package sim
+
+import (
+	"context"
+	"math"
+	"strings"
+	"time"
+
+	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/panels/navbus"
+)
+
+// Instructor serves the instructor's simulator controls: SIM_POSITION moves
+// the user aircraft and SIM_FAILURE fails or restores a system, with
+// SIM_FAILURES publishing what is failed. Each is offered only when the
+// simulator handler can do it (fs.Positioner, fs.FailureSetter), and
+// advertised as a capability, so the instructor station shows only the
+// controls that work.
+type Instructor struct{}
+
+// Capabilities of the instructor service.
+const (
+	CapPosition      = navbus.CapSimPosition
+	CapFailurePrefix = navbus.CapSimFailurePrefix
+)
+
+// failuresEvery is how often SIM_FAILURES is sent with no change.
+var failuresEvery = time.Second
+
+// Describe implements Extension.
+func (Instructor) Describe(d *bus.Descriptor) {}
+
+// DescribeSim implements SimDescriber.
+func (Instructor) DescribeSim(p *Panel, d *bus.Descriptor) {
+	if _, ok := p.Sim.(fs.Positioner); ok {
+		d.Accepts = append(d.Accepts, labels.CmdSimPosition)
+		d.Caps = append(d.Caps, CapPosition)
+	}
+	if f, ok := p.Sim.(fs.FailureSetter); ok {
+		d.Accepts = append(d.Accepts, labels.CmdSimFailure)
+		d.Publishes = append(d.Publishes, bus.LabelRate{Label: labels.SimFailures, MaxHz: labels.Info(labels.SimFailures).MaxHz})
+		for _, name := range f.Failures() {
+			if _, ok := labels.SimFailureByName(name); ok {
+				d.Caps = append(d.Caps, CapFailurePrefix+strings.ToLower(name))
+			}
+		}
+	}
+}
+
+// Run implements Extension.
+func (Instructor) Run(ctx context.Context, p *Panel, port bus.Port) {
+	if pos, ok := p.Sim.(fs.Positioner); ok {
+		port.Serve(labels.CmdSimPosition, func(c bus.Cmd) bus.Result { return simPosition(pos, c) })
+	}
+	f, ok := p.Sim.(fs.FailureSetter)
+	if !ok {
+		return
+	}
+	changed := make(chan struct{}, 1)
+	port.Serve(labels.CmdSimFailure, func(c bus.Cmd) bus.Result {
+		r := simFailure(f, c)
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+		return r
+	})
+	tk := time.NewTicker(failuresEvery)
+	defer tk.Stop()
+	for {
+		publishFailures(f, port)
+		select {
+		case <-ctx.Done():
+			return
+		case <-p.done:
+			return
+		case <-tk.C:
+		case <-changed:
+		}
+	}
+}
+
+func simPosition(pos fs.Positioner, c bus.Cmd) bus.Result {
+	m := labels.DecodeSimPosition(c.Rec)
+	if math.IsNaN(m.Lat) || math.IsNaN(m.Lon) || math.Abs(m.Lat) > 90 || math.Abs(m.Lon) > 180 ||
+		math.IsNaN(float64(m.AltFt)) || m.AltFt < -1500 || m.AltFt > 60000 ||
+		math.IsNaN(float64(m.HeadingTrue)) || math.IsNaN(float64(m.IASKt)) || m.IASKt < 0 || m.IASKt > 600 {
+		return bus.Result{Status: labels.StatusError, Rec: []byte("position out of range")}
+	}
+	err := pos.SetPosition(fs.Position{Lat: m.Lat, Lon: m.Lon, AltFt: float64(m.AltFt),
+		HeadingTrue: math.Mod(float64(m.HeadingTrue)+360, 360), IASKt: float64(m.IASKt)})
+	if err != nil {
+		return fail(err)
+	}
+	return bus.OK
+}
+
+func simFailure(f fs.FailureSetter, c bus.Cmd) bus.Result {
+	m := labels.DecodeSimFailure(c.Rec)
+	name, ok := labels.SimFailureNameOf(m.Failure)
+	if !ok || !supports(f, name) {
+		return bus.Result{Status: labels.StatusUnsupported}
+	}
+	k := fs.FailureKey{Name: name}
+	if name == fs.FailEngine {
+		if m.Index < 1 {
+			return bus.Result{Status: labels.StatusError, Rec: []byte("engine number from 1")}
+		}
+		k.Index = int(m.Index)
+	}
+	if err := f.SetFailure(k, m.Failed); err != nil {
+		return fail(err)
+	}
+	return bus.OK
+}
+
+func supports(f fs.FailureSetter, name string) bool {
+	for _, n := range f.Failures() {
+		if n == name {
+			return true
+		}
+	}
+	return false
+}
+
+func publishFailures(f fs.FailureSetter, port bus.Port) {
+	var rec labels.SimFailuresRec
+	for _, k := range f.ActiveFailures() {
+		if num, ok := labels.SimFailureByName(k.Name); ok {
+			rec.Active = append(rec.Active, labels.SimFailureCmd{Failure: num, Index: uint8(k.Index), Failed: true})
+		}
+	}
+	port.Publish(labels.SimFailures, bus.Normal, rec.Append(nil))
+}

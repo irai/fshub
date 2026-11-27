@@ -84,6 +84,7 @@ type Sim struct {
 	ai        []*aiPlane // demo traffic (traffic.go)
 	fuel      [2]float64 // main tanks, gallons
 	baro      float64    // altimeter setting, hPa
+	fail      failures   // instructor failures (instructor.go)
 	last      time.Time
 
 	stop chan struct{}
@@ -174,7 +175,14 @@ func (s *Sim) Step(dt time.Duration) {
 
 	// vertical
 	s.vs = 0
-	if s.altHold {
+	if s.fail.engine {
+		// no power: glide, whatever the autopilot selects
+		s.vs = glideFPM
+		s.alt = math.Max(0, s.alt+glideFPM/60*sec)
+		if s.alt == 0 {
+			s.vs = 0
+		}
+	} else if s.altHold {
 		d := s.altT - s.alt
 		step := climbFPM / 60 * sec
 		switch {
@@ -190,15 +198,22 @@ func (s *Sim) Step(dt time.Duration) {
 	}
 
 	// speed
-	if d, step := s.iasT-s.ias, accelKtS*sec; math.Abs(d) > step {
+	iasT := s.iasT
+	if s.fail.engine {
+		iasT = glideIAS
+	}
+	if d, step := iasT-s.ias, accelKtS*sec; math.Abs(d) > step {
 		s.ias += math.Copysign(step, d)
 	} else {
-		s.ias = s.iasT
+		s.ias = iasT
 	}
 
 	s.trk, s.gs = s.velocity()
 	s.pos = geo.Destination(s.pos, s.trk, s.gs*sec/3600)
-	burn := fuelFlow(s.ias, s.vs) * sec / 3600 / 2 // from both tanks
+	burn := 0.0
+	if !s.fail.engine {
+		burn = fuelFlow(s.ias, s.vs) * sec / 3600 / 2 // from both tanks
+	}
 	for i := range s.fuel {
 		s.fuel[i] = math.Max(0, s.fuel[i]-burn)
 	}
@@ -230,9 +245,16 @@ func (s *Sim) GetCoreInstruments() fs.CoreInstruments {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	pitch := s.vs / 200
-	return fs.CoreInstruments{IAS: s.ias, IndicatedAltitute: s.alt, PitchDegrees: pitch,
+	ias, alt, vsi := s.ias, s.alt, s.vs
+	if s.fail.pitot {
+		ias = s.fail.pitotIAS
+	}
+	if s.fail.static {
+		alt, vsi = s.fail.staticAlt, 0
+	}
+	return fs.CoreInstruments{IAS: ias, IndicatedAltitute: alt, PitchDegrees: pitch,
 		HeadingIndicator: geo.Norm360(s.hdg - s.magVar), HeadingIndicatorTrue: s.hdg, MagneticVariation: s.magVar,
-		VSI: s.vs, RollDegrees: s.roll, Latitude: s.pos.Lat, Longitude: s.pos.Lon, TurnCoordinator: s.roll / 20,
+		VSI: vsi, RollDegrees: s.roll, Latitude: s.pos.Lat, Longitude: s.pos.Lon, TurnCoordinator: s.roll / 20,
 		TurnRate: s.roll / 20 * turnRate, BaroSettingMB: uint32(math.Round(s.baro))}
 }
 
@@ -274,8 +296,18 @@ func fuelFlow(ias, vs float64) float64 { return math.Max(6, math.Min(18, 4+ias*0
 // are set.
 func (s *Sim) GetEngines() []fs.Engine {
 	s.mu.Lock()
-	ias, vs := s.ias, s.vs
+	ias, vs, f := s.ias, s.vs, s.fail
 	s.mu.Unlock()
+	vacuum := 5.0 / 8
+	if f.vacuum {
+		vacuum = 0
+	}
+	if f.engine {
+		// windmilling, no power: the gauges show a dead engine
+		return []fs.Engine{{FuelPump: true, FuelValve: true, RPM: uint32(math.Round(ias * 8)),
+			OilPressure: 5.0 / 120, OilTemperature: (70.0 - 40) / 80, EGT: (600 + 459.67) / 2000, Vacuum: vacuum,
+			Units: true, ManifoldInHg: 0, FuelFlowGPH: 0, EGTF: 600, CHTF: 250, OilPSI: 5, OilF: 70.0*9/5 + 32, FuelPSI: 24}}
+	}
 	rpm := math.Max(1800, math.Min(2700, 1500+ias*7+vs*0.3))
 	ff := fuelFlow(ias, vs)
 	mp := math.Max(15, math.Min(29, 12+ias*0.1+vs*0.002))
@@ -286,7 +318,7 @@ func (s *Sim) GetEngines() []fs.Engine {
 		OilTemperature: (88.0 - 40) / 80,      // °C, of the 40..120 °C gauge
 		FuelFlow:       ff / 20,               // of the 0..20 GPH gauge
 		EGT:            (egt + 459.67) / 2000, // °F as °R, of the 0..2000 °R gauge
-		Vacuum:         5.0 / 8,
+		Vacuum:         vacuum,
 		Units:          true, ManifoldInHg: mp, FuelFlowGPH: ff, EGTF: egt, CHTF: cht,
 		OilPSI: 62, OilF: 88.0*9/5 + 32, FuelPSI: 24}}
 }
@@ -298,7 +330,11 @@ func (s *Sim) Airframe() (fs.Airframe, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	g := 1 / math.Cos(s.roll*math.Pi/180)
-	return fs.Airframe{LeftMainGal: s.fuel[0], RightMainGal: s.fuel[1], BusVolts: 28.1, AltAmps: 14, BatAmps: 1.5, GLoad: g}, true
+	a := fs.Airframe{LeftMainGal: s.fuel[0], RightMainGal: s.fuel[1], BusVolts: 28.1, AltAmps: 14, BatAmps: 1.5, GLoad: g}
+	if s.fail.elec {
+		a.BusVolts, a.AltAmps, a.BatAmps = 0, 0, 0
+	}
+	return a, true
 }
 
 // GetAutopilot implements fs.FlightSimulatorInterface.
