@@ -103,8 +103,9 @@ Piper PA28-236 Dakota (calculator code the same day):
   | watch `(L:FSHUB_CALCTEST)` | values 0, 7, 42 |
   | `(>K:TOGGLE_TAXI_LIGHTS)` twice; `(A:LIGHT TAXI, bool)` | 0, 1, 0 |
   | empty code | refused by fshub with an error, nothing sent |
+  | `(>H:AS530_CDI_Push)` twice; `(A:GPS DRIVES NAV1, bool)` | 1, 0, 1: the Dakota's GNS 530 CDI went to VLOC and back |
 
-Not yet checked: an H: or B: event with a visible effect, and whether
+Not yet checked: a B: (input) event, and whether
 SimConnect coalesces two `SetClientData` calls in one frame (the
 stop-and-wait resend recovers after 500 ms if it does).
 
