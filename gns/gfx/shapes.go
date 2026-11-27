@@ -36,6 +36,8 @@ func (c *Canvas) FillRound(r image.Rectangle, rad int, col color.Color) {
 }
 
 // FillRoundGrad paints a rounded rectangle shaded from top to bottom.
+// Translucent colours blend over what is there (a glass panel over a
+// picture); opaque ones replace it.
 func (c *Canvas) FillRoundGrad(r image.Rectangle, rad int, top, bottom color.Color) {
 	pr := c.phys(r)
 	pc := pr.Intersect(c.pclip())
@@ -50,10 +52,27 @@ func (c *Canvas) FillRoundGrad(r image.Rectangle, rad int, top, bottom color.Col
 		col := lerp(t, b, f)
 		for x := pc.Min.X; x < pc.Max.X; x++ {
 			if prad == 0 || inRound(x, y, pr, prad) {
-				c.Img.SetRGBA(x, y, col)
+				c.blend(x, y, col)
 			}
 		}
 	}
+}
+
+// blend paints physical pixel (x,y) with premultiplied col: replacing it
+// when col is opaque, blending over it otherwise.
+func (c *Canvas) blend(x, y int, s color.RGBA) {
+	if s.A == 0xff {
+		c.Img.SetRGBA(x, y, s)
+		return
+	}
+	if s.A == 0 {
+		return
+	}
+	a := uint32(s.A)
+	d := c.Img.RGBAAt(x, y)
+	// s is premultiplied: out = s + d*(1-a)
+	m := func(sv, dv uint8) uint8 { return uint8(uint32(sv) + uint32(dv)*(255-a)/255) }
+	c.Img.SetRGBA(x, y, color.RGBA{m(s.R, d.R), m(s.G, d.G), m(s.B, d.B), m(s.A, d.A)})
 }
 
 // RoundRect draws a rounded rectangle outline w logical pixels wide.
@@ -76,7 +95,7 @@ func (c *Canvas) RoundRect(r image.Rectangle, rad, w int, col color.Color) {
 			if image.Pt(x, y).In(in) && inRound(x, y, in, irad) {
 				continue
 			}
-			c.Img.SetRGBA(x, y, rgba)
+			c.blend(x, y, rgba)
 		}
 	}
 }
@@ -88,11 +107,12 @@ func (c *Canvas) FillGrad(r image.Rectangle, top, bottom color.Color) {
 
 func lerp(a, b color.RGBA, f float64) color.RGBA {
 	m := func(x, y uint8) uint8 { return uint8(math.Round(float64(x) + (float64(y)-float64(x))*f)) }
-	return color.RGBA{m(a.R, b.R), m(a.G, b.G), m(a.B, b.B), 255}
+	return color.RGBA{m(a.R, b.R), m(a.G, b.G), m(a.B, b.B), m(a.A, b.A)}
 }
 
 // FillPoly fills a polygon given in logical coordinates (float, so rotated
-// symbols keep their shape at any scale). Even-odd rule.
+// symbols keep their shape at any scale). Even-odd rule. A translucent
+// colour blends over what is there.
 func (c *Canvas) FillPoly(pts [][2]float64, col color.Color) {
 	if len(pts) < 3 {
 		return
@@ -127,7 +147,7 @@ func (c *Canvas) FillPoly(pts [][2]float64, col color.Color) {
 			xa := int(math.Max(math.Round(xs[i]), float64(clip.Min.X)))
 			xb := int(math.Min(math.Round(xs[i+1]), float64(clip.Max.X)))
 			for x := xa; x < xb; x++ {
-				c.Img.SetRGBA(x, y, rgba)
+				c.blend(x, y, rgba)
 			}
 		}
 	}
@@ -150,24 +170,7 @@ func (c *Canvas) Ring(cx, cy, r, w int, col color.Color) {
 
 // ShadeRound blends col, with its alpha, over a rounded rectangle: a
 // translucent panel over a picture (FillRound writes col as it is).
+// It is FillRound, kept for its name at call sites that shade.
 func (c *Canvas) ShadeRound(r image.Rectangle, rad int, col color.Color) {
-	pr := c.phys(r)
-	pc := pr.Intersect(c.pclip())
-	prad := rad * c.S
-	s := color.RGBAModel.Convert(col).(color.RGBA)
-	a := uint32(s.A)
-	if a == 0 {
-		return
-	}
-	for y := pc.Min.Y; y < pc.Max.Y; y++ {
-		for x := pc.Min.X; x < pc.Max.X; x++ {
-			if prad > 0 && !inRound(x, y, pr, prad) {
-				continue
-			}
-			d := c.Img.RGBAAt(x, y)
-			// s is premultiplied: out = s + d*(1-a)
-			m := func(sv, dv uint8) uint8 { return uint8(uint32(sv) + uint32(dv)*(255-a)/255) }
-			c.Img.SetRGBA(x, y, color.RGBA{m(s.R, d.R), m(s.G, d.G), m(s.B, d.B), m(s.A, d.A)})
-		}
-	}
+	c.FillRoundGrad(r, rad, col, col)
 }

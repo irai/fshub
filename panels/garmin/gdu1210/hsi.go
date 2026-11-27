@@ -15,7 +15,7 @@ import (
 // colour.
 const turnBandDeg = 27.0
 
-var turnBand = color.RGBA{0x30, 0x34, 0x38, 0xff}
+var turnBand = tapeBg // 60% black over the attitude display (trainer)
 
 // drawHSI draws the 360° HSI (PG 3-50 to 3-57): the heading-up compass
 // card, the current heading box, the heading bug, the ground track
@@ -65,11 +65,16 @@ func drawHSI(c *gfx.Canvas, st state) {
 	// band with white marks at half and full standard rate (the heading
 	// 6 s ahead at 1.5 and 3°/s: 9° and 18°), a magenta 6 s heading trend
 	// along it, with an arrowhead beyond 4°/s
-	for a := -turnBandDeg; a < turnBandDeg; a += 0.5 {
-		x0, y0 := polar(cx, cy, r+2, a)
-		x1, y1 := polar(cx, cy, r+15, a)
-		c.ThickLine(int(x0), int(y0), int(x1), int(y1), 3, turnBand)
+	var band [][2]float64
+	for a := -turnBandDeg; a <= turnBandDeg; a += 1 {
+		x, y := polar(cx, cy, r+16, a)
+		band = append(band, [2]float64{x, y})
 	}
+	for a := turnBandDeg; a >= -turnBandDeg; a -= 1 {
+		x, y := polar(cx, cy, r+1, a)
+		band = append(band, [2]float64{x, y})
+	}
+	c.FillPoly(band, turnBand)
 	for _, a := range []float64{-18, -9, 9, 18} {
 		l := 15.0
 		if math.Abs(a) == 9 {
@@ -173,7 +178,7 @@ var ldiRect = image.Rect(104, 356, 392, 386)
 // deviation bar and the GPS phase on the right.
 func drawLDI(c *gfx.Canvas, st state) {
 	r := ldiRect
-	c.Shade(r, color.RGBA{0, 0, 0, 0xa0})
+	c.ShadeRound(r, fieldRad, color.RGBA{0, 0, 0, 0xa0})
 	n := st.nav
 	if !n.ok {
 		c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+6, "NO CDI SOURCE", grey, body)

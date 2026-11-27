@@ -115,8 +115,10 @@ demo aircraft, and recorded in `checks/`.
 
 ## What differs from the real unit
 
-- **Fonts and artwork** are our own (Go fonts, simple shapes), as the
-  clean-room rules require.
+- **Fonts and artwork** are our own (Go Bold, anti-aliased at every
+  scale, and simple shapes), as the clean-room rules require. The colours,
+  translucency and rounding of the fields and keys were matched to the
+  trainer's screen by eye and by sampling pixels.
 - **SVT** is basic: shaded terrain from the terrain tiles, runways and the
   flight path marker; no obstacles or pathway boxes. It needs terrain
   tiles (the app downloads them around the aircraft); without them the

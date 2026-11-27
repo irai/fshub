@@ -61,12 +61,11 @@ var (
 	homeBg  = color.RGBA{0x38, 0x39, 0x3e, 0xff}
 )
 
-// drawKey draws an on-screen key as on the trainer: dark blue shading to
-// black, a grey rim, a symbol of our own and the label at the foot. Keys
+// drawKey draws an on-screen key as on the trainer: slate shading to
+// black inside a slate rim (keyBox), a symbol of our own and the label at the foot. Keys
 // too short for a symbol (CDI) have the label in the middle.
 func drawKey(c *gfx.Canvas, r image.Rectangle, label string, col color.Color) {
-	c.FillRoundGrad(r, fieldRad, keyTop, keyBot)
-	c.RoundRect(r, fieldRad, 1, fieldRim)
+	keyBox(c, r)
 	if r.Dy() < 50 {
 		c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+(r.Dy()-gfx.LineH(body))/2, label, col, body)
 		return
@@ -103,7 +102,7 @@ func keySymbol(c *gfx.Canvas, label string, x, y float64) {
 	case "Home":
 		tri(c, x, y-13, x-15, y, x+15, y, sym)
 		c.Fill(image.Rect(xi-10, yi, xi+11, yi+11), sym)
-		c.Fill(image.Rect(xi-3, yi+3, xi+4, yi+11), keyTop)
+		c.Fill(image.Rect(xi-3, yi+3, xi+4, yi+11), keyMid)
 	}
 }
 

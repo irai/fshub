@@ -193,7 +193,7 @@ func drawSpeedTape(c *gfx.Canvas, st state) {
 	pr := st.profile
 	cy := float64(attCY)
 	y := func(kt float64) int { return int(math.Round(cy - (kt-ias)*ktPx)) }
-	c.Shade(spdTape, tapeBg)
+	c.ShadeRound(spdTape, fieldRad, tapeBg)
 	t := c.Sub(spdTape)
 	// speed range strip at the right edge: white flap range, green normal,
 	// yellow caution, red/white barber pole above VNE (PG 3-29)
@@ -296,7 +296,7 @@ func drawAltTape(c *gfx.Canvas, st state) {
 	alt := float64(st.air.AltIndFt)
 	cy := float64(attCY)
 	y := func(ft float64) int { return int(math.Round(cy - (ft-alt)*ftPx)) }
-	c.Shade(altTape, tapeBg)
+	c.ShadeRound(altTape, fieldRad, tapeBg)
 	t := c.Sub(altTape)
 	for k := math.Floor((alt-350)/20) * 20; k <= alt+350; k += 20 {
 		yy := y(k)
@@ -403,7 +403,7 @@ func vsiY(fpm, rng float64) float64 {
 // altimeter, the pointer with the rate and the selected VS bug.
 func drawVSI(c *gfx.Canvas, st state) {
 	rng := st.profile.vsiRange
-	c.Shade(vsiTape, tapeBg)
+	c.ShadeRound(vsiTape, fieldRad, tapeBg)
 	x := vsiTape.Min.X
 	for v := -rng; v <= rng; v += 500 {
 		yy := int(vsiY(v, rng))
@@ -557,29 +557,32 @@ func drawAirFields(c *gfx.Canvas, st state) {
 	row(r.Min.Y+2, "TAS", tas)
 	row(r.Min.Y+23, "GS", gs)
 
-	// G-meter readout over the static air temperature, as on the trainer
-	// (PG section 3: G-meter data)
-	sat := image.Rect(2, 398, 98, 440)
-	field(c, sat)
+	// G-meter readout over the static air temperature, each a pill, as on
+	// the trainer (PG section 3: G-meter data)
+	gm := image.Rect(2, 399, 98, 420)
+	pill(c, gm)
 	if st.afrOK {
 		g := float64(st.afr.GLoad)
 		col := color.Color(white)
 		if g > 3.8 || g < -1.52 { // normal category limits
 			col = yellow
 		}
-		c.TextC(sat.Min.X+sat.Dx()/2, sat.Min.Y+1, strconv.FormatFloat(g, 'f', 1, 64)+"G", col, body)
+		c.TextC(gm.Min.X+gm.Dx()/2, gm.Min.Y+1, strconv.FormatFloat(g, 'f', 1, 64)+"G", col, body)
 	}
-	c.Text(sat.Min.X+5, sat.Min.Y+21, "SAT", white, body)
+	sat := image.Rect(2, 423, 98, 444)
+	pill(c, sat)
+	c.Text(sat.Min.X+9, sat.Min.Y+1, "SAT", white, body)
 	t := "---"
 	if st.airOK {
 		t = strconv.Itoa(int(math.Round(float64(st.air.OATC)))) + "°C"
 	}
-	c.TextR(sat.Max.X-5, sat.Min.Y+21, t, white, body)
+	c.TextR(sat.Max.X-9, sat.Min.Y+1, t, white, body)
 
-	drawWind(c, image.Rect(2, 436, 98, 508), st)
+	drawWind(c, image.Rect(2, 447, 98, 511), st)
 
+	// the clock is drawn as a key on the trainer
 	clk := image.Rect(4, 642, 98, 692)
-	field(c, clk)
+	keyBox(c, clk)
 	c.TextC(clk.Min.X+clk.Dx()/2, clk.Min.Y+2, "Clock", white, body)
 	t = "--:--"
 	if st.simOK {

@@ -15,7 +15,7 @@ import (
 // red for warnings and failures.
 var (
 	bezelBg  = color.RGBA{0x0a, 0x0a, 0x0c, 0xff}
-	sky      = color.RGBA{0x46, 0x7a, 0xff, 0xff} // near the horizon
+	sky      = color.RGBA{0x3a, 0x66, 0xff, 0xff} // near the horizon
 	skyHigh  = color.RGBA{0x00, 0x33, 0xff, 0xff}
 	ground   = color.RGBA{0x7a, 0x52, 0x28, 0xff}
 	white    = color.RGBA{0xff, 0xff, 0xff, 0xff}
@@ -31,39 +31,71 @@ var (
 	tapeBg   = color.RGBA{0x00, 0x00, 0x00, 0x99} // translucent: 60% black, as the trainer's tapes
 	fieldBg  = color.RGBA{0x00, 0x00, 0x00, 0x99} // data fields: the same, rounded
 	fieldRim = color.RGBA{0x6c, 0x72, 0x7a, 0xff}
+	// control fields (HDG, CRS, VS, selected speed and altitude, baro): a
+	// translucent black gradient, light at the top, with a light rim
+	// (trainer: about 30% black at the top to 73% at the foot)
+	ctlTop   = color.RGBA{0x00, 0x00, 0x00, 0x4c}
+	ctlBot   = color.RGBA{0x00, 0x00, 0x00, 0xba}
+	ctlRim   = color.RGBA{0x66, 0x66, 0x66, 0x66} // white at 40%, premultiplied
+	ctlEdge  = color.RGBA{0x00, 0x00, 0x00, 0x60}
 	eisBg    = color.RGBA{0x3b, 0x3c, 0x42, 0xff}
 	barBg    = color.RGBA{0x28, 0x28, 0x28, 0xff} // the knob function bar
 	paneSep  = color.RGBA{0x73, 0x79, 0x80, 0xff} // the lines between the panes
-	keyTop   = color.RGBA{0x00, 0x39, 0x6b, 0xff} // on-screen keys: blue to black
+	keyTop   = color.RGBA{0x34, 0x44, 0x56, 0xff} // on-screen keys: slate to black
+	keyMid   = color.RGBA{0x0d, 0x11, 0x15, 0xff}
 	keyBot   = color.RGBA{0x00, 0x00, 0x00, 0xff}
+	keyRim   = color.RGBA{0x62, 0x6f, 0x7b, 0xff}
 	eisPanel = color.RGBA{0x06, 0x06, 0x08, 0xff}
 	mapBg    = color.RGBA{0x06, 0x0a, 0x10, 0xff}
 )
 
-// Text sizes, from the gfx touchscreen faces.
+// Text sizes, from the gfx bold faces: the TXi's type is heavy (trainer).
 const (
-	small = gfx.Label // 13 px: units, small labels
-	body  = gfx.Body  // 16 px: labels
-	mid   = gfx.Ident // 21 px: values
-	big   = gfx.Value // 29 px: the airspeed, altitude and heading readouts
+	small = gfx.BoldLabel // 13 px: units, small labels
+	body  = gfx.BoldBody  // 16 px: labels
+	mid   = gfx.BoldIdent // 22 px: values
+	big   = gfx.BoldValue // 31 px: the airspeed, altitude and heading readouts
 )
 
 // fieldRad is the corner radius of data fields and keys.
 const fieldRad = 6
 
-// field draws a data field: a rounded translucent dark box with a grey
-// rim, over whatever is behind it (trainer).
+// field draws a data field (TAS/GS, SAT, wind): a rounded box of 60% black
+// over whatever is behind it, without a rim (trainer).
 func field(c *gfx.Canvas, r image.Rectangle) {
 	c.ShadeRound(r, fieldRad, fieldBg)
-	c.RoundRect(r, fieldRad, 1, fieldRim)
 }
 
-// selField is a field the PFD knob can select: a cyan rim when selected.
+// pill is a one-line data field with fully rounded ends (the G-meter and
+// SAT on the trainer).
+func pill(c *gfx.Canvas, r image.Rectangle) {
+	c.ShadeRound(r, r.Dy()/2, fieldBg)
+}
+
+// selField is a control field the PFD knob can select: a translucent
+// gradient with a thin dark edge and a light rim, and a cyan rim when
+// selected (trainer).
 func selField(c *gfx.Canvas, r image.Rectangle, selected bool) {
-	field(c, r)
+	c.FillRoundGrad(r, fieldRad, ctlTop, ctlBot)
+	c.RoundRect(r, fieldRad, 1, ctlEdge)
+	in := r.Inset(1)
 	if selected {
-		c.RoundRect(r, fieldRad, 2, cyan)
+		c.RoundRect(in, fieldRad-1, 2, cyan)
+		return
 	}
+	c.RoundRect(in, fieldRad-1, 1, ctlRim)
+}
+
+// keyBox draws the body of an on-screen key (trainer): a slate rim, a
+// black line inside it, and slate shading to black over the top part.
+func keyBox(c *gfx.Canvas, r image.Rectangle) {
+	c.FillRound(r, fieldRad, keyRim)
+	in := r.Inset(1)
+	c.FillRound(in, fieldRad-1, black)
+	// the shading's foot is near black, so its rounded lower corners don't show
+	top := in.Inset(1)
+	top.Max.Y = top.Min.Y + max(10, top.Dy()/2)
+	c.FillRoundGrad(top, fieldRad-2, keyTop, keyMid)
 }
 
 // labelValue draws a control field as above the HSI: a small white label

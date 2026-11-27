@@ -26,10 +26,10 @@ const (
 )
 
 var (
-	svtLow   = color.RGBA{0x3a, 0x7a, 0x34, 0xff} // low ground
-	svtHigh  = color.RGBA{0x9a, 0x86, 0x52, 0xff} // high ground
-	svtWater = color.RGBA{0x20, 0x40, 0x9a, 0xff}
-	svtHaze  = color.RGBA{0x7c, 0x9a, 0xb8, 0xff} // distance fade
+	svtLow   = color.RGBA{0x3d, 0x6d, 0x41, 0xff} // low ground: the trainer's green
+	svtHigh  = color.RGBA{0x7a, 0x70, 0x48, 0xff} // high ground
+	svtWater = color.RGBA{0x10, 0x28, 0x9a, 0xff}
+	svtHaze  = color.RGBA{0x5a, 0x7e, 0x6a, 0xff} // distance fade, slight as on the trainer
 )
 
 // svtStepFactor is the ratio between successive sample distances.
@@ -88,7 +88,7 @@ func svtRay(elev func(geo.LatLon) (float64, bool), here geo.LatLon, altFt, brg, 
 		} else {
 			col = lerpRGBA(svtLow, svtHigh, math.Min(1, h/6000))
 		}
-		return lerpRGBA(col, svtHaze, math.Min(0.85, d/svtFarNM)), true
+		return lerpRGBA(col, svtHaze, math.Min(0.4, d/svtFarNM)), true
 	}
 	if !known {
 		return nil, false
