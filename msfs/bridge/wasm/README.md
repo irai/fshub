@@ -105,7 +105,16 @@ Piper PA28-236 Dakota (calculator code the same day):
   | empty code | refused by fshub with an error, nothing sent |
   | `(>H:AS530_CDI_Push)` twice; `(A:GPS DRIVES NAV1, bool)` | 1, 0, 1: the Dakota's GNS 530 CDI went to VLOC and back |
 
-Not yet checked: a B: (input) event, and whether
+  | `(>B:LIGHTING_LANDING_LIGHTS_Toggle)` twice; `(A:LIGHT LANDING, bool)` and `(B:LIGHTING_LANDING_LIGHTS)` | 0, 1, 0 for both |
+  | `1 (>B:LIGHTING_LANDING_LIGHTS_Set)`, then `0 ...` | 1, then 0 |
+
+  B: names belong to each aircraft and often differ from the Asobo
+  templates: the Dakota has no `LIGHTING_TAXI_1` or `LIGHTING_LANDING_1`,
+  and an unknown name does nothing and reports no error. The sim lists an
+  aircraft's names with `SimConnect_EnumerateInputEvents` (205 for the
+  Dakota).
+
+Not yet checked: whether
 SimConnect coalesces two `SetClientData` calls in one frame (the
 stop-and-wait resend recovers after 500 ms if it does).
 
