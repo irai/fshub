@@ -139,9 +139,9 @@ func (fs *FS2020) setupEvents() error {
 		{Name: "AP_APR_HOLD", DefineID: fs.simConnect.NewEventID()},  // toggle
 		{Name: "AP_ALT_VAR_DEC", DefineID: fs.simConnect.NewEventID()},
 		{Name: "AP_ALT_VAR_INC", DefineID: fs.simConnect.NewEventID()},
-		{Name: "AP_SPD_VAR_SET", DefineID: fs.simConnect.NewEventID()},
 		{Name: "AP_ALT_VAR_SET_ENGLISH", DefineID: fs.simConnect.NewEventID()}, // feet
-		{Name: "AP_VS_VAR_SET_ENGLISH", DefineID: fs.simConnect.NewEventID()},  // feet per minute, signed
+		{Name: "AP_VS_VAR_SET_ENGLISH", DefineID: fs.simConnect.NewEventID()},  // feet per minute
+		{Name: "AP_SPD_VAR_SET", DefineID: fs.simConnect.NewEventID()},
 		{Name: "FLIGHT_LEVEL_CHANGE", DefineID: fs.simConnect.NewEventID()}, // toggle
 	}
 	fs.autopilotGroupID = fs.simConnect.NewDefineID()

@@ -11,6 +11,7 @@ package msfs
 import (
 	"context"
 	"errors"
+	"math"
 	"strconv"
 	"testing"
 	"time"
@@ -113,6 +114,37 @@ func TestLiveWriteReadBack(t *testing.T) {
 			t.Fatal(err)
 		}
 		waitFor(t, 3*time.Second, "COM1 standby restored", func() bool { return khz(h.GetRadio().Com1StandbyFreq) == old })
+	})
+
+	t.Run("NAV1 course", func(t *testing.T) {
+		// NAV OBS:1 as read, whatever drives the HSI (racy read: test only)
+		obs := func() float64 { return math.Round(h.navigationRaw.navObs1) }
+		old := obs()
+		want := float32(math.Mod(old+15, 360))
+		if err := h.FSSet(fs.NavObs, 1, want); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, 3*time.Second, "NAV1 OBS", func() bool { return obs() == float64(want) })
+		h.FSSet(fs.NavObs, 1, float32(math.Round(old)))
+	})
+
+	t.Run("AP altitude and vertical speed", func(t *testing.T) {
+		old := h.GetAutopilot().AltitudeLock
+		want := uint32(4500)
+		if old == want {
+			want = 5500
+		}
+		if err := h.FSSet(fs.AutopilotAltitude, 0, float32(want)); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, 3*time.Second, "AP altitude "+strconv.Itoa(int(want)), func() bool { return h.GetAutopilot().AltitudeLock == want })
+		h.FSSet(fs.AutopilotAltitude, 0, float32(old))
+		oldVS := h.GetAutopilot().VerticalHoldLock
+		if err := h.FSSet(fs.AutopilotVerticalSpeed, 0, -700); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, 3*time.Second, "AP vertical speed -700", func() bool { return h.GetAutopilot().VerticalHoldLock == -700 })
+		h.FSSet(fs.AutopilotVerticalSpeed, 0, float32(oldVS))
 	})
 
 	t.Run("heading bug", func(t *testing.T) {

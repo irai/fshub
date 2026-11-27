@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"math"
 	"net"
-	"os"
 	"strconv"
 	"time"
 
@@ -75,25 +74,6 @@ func (c dataPacket) Float32_7() float32 {
 }
 func (c dataPacket) Float32_8() float32 {
 	return math.Float32frombits(simconnect.ToUint32(c[32 : 32+4]))
-}
-
-func lookupHostIPAddress() (net.IP, error) {
-	host, err := os.Hostname()
-	if err != nil {
-		return nil, err
-	}
-
-	addresses, err := net.LookupIP(host)
-	if err != nil {
-		return nil, err
-	}
-
-	for _, addr := range addresses {
-		if addr.To4() != nil {
-			return addr, nil
-		}
-	}
-	return nil, fmt.Errorf("no IP addresses found for host %s", host)
 }
 
 func XplaneIsRunning() bool {

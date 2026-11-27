@@ -48,8 +48,10 @@ func init() {
 	fs2020Actions[fs.AutopilotFlightDir.ID] = fs2020Action{id: fs.AutopilotFlightDir, set: fs2020SetOnOff("TOGGLE_FLIGHT_DIRECTOR", "TOGGLE_FLIGHT_DIRECTOR")}
 	fs2020Actions[fs.AutopilotApproachHold.ID] = fs2020Action{id: fs.AutopilotApproachHold, set: fs2020SetOnOff("AP_APR_HOLD", "AP_APR_HOLD")}
 	fs2020Actions[fs.AutopilotFLC.ID] = fs2020Action{id: fs.AutopilotFLC, set: fs2020SetOnOff("FLIGHT_LEVEL_CHANGE", "FLIGHT_LEVEL_CHANGE")}
-	fs2020Actions[fs.AutopilotVerticalSpeed.ID] = fs2020Action{id: fs.AutopilotVerticalSpeed, inc: fs2020Inc("AP_VS_VAR_INC", "AP_VS_VAR_DEC"), set: fs2020SetSigned("AP_VS_VAR_SET_ENGLISH")}
-	fs2020Actions[fs.AutopilotAltitude.ID] = fs2020Action{id: fs.AutopilotAltitude, inc: fs2020Inc("AP_ALT_VAR_INC", "AP_ALT_VAR_DEC"), set: fs2020SetSigned("AP_ALT_VAR_SET_ENGLISH")}
+	// SIM_SET of the references used to be ignored (inc only): a live run on
+	// 2026-11-26 set AP_ALTITUDE 2500 and the reference stayed at 0
+	fs2020Actions[fs.AutopilotVerticalSpeed.ID] = fs2020Action{id: fs.AutopilotVerticalSpeed, set: fs2020SetSigned("AP_VS_VAR_SET_ENGLISH"), inc: fs2020Inc("AP_VS_VAR_INC", "AP_VS_VAR_DEC")}
+	fs2020Actions[fs.AutopilotAltitude.ID] = fs2020Action{id: fs.AutopilotAltitude, set: fs2020SetSigned("AP_ALT_VAR_SET_ENGLISH"), inc: fs2020Inc("AP_ALT_VAR_INC", "AP_ALT_VAR_DEC")}
 	fs2020Actions[fs.AutopilotAirspeed.ID] = fs2020Action{id: fs.AutopilotAirspeed, set: fs2020SetAirspeed}
 
 	// controls
@@ -161,6 +163,9 @@ func fs2020SetBaroMB(h *FS2020, index uint32, value float32) error {
 	return h.transmitClientEvent(h.simEvents["KOHLSMAN_SET"], uint32(value*16))
 }
 
+// fs2020SetNavObs sets a course: VOR1_SET / VOR2_SET for NAV1 and NAV2
+// (MSFS 2024 ignores VOR1_OBS_SET, found in a live run on 2026-11-26),
+// GPS_OBS_SET for index 0.
 func fs2020SetNavObs(h *FS2020, index uint32, value float32) error {
 	switch index {
 	case 2:
@@ -172,14 +177,18 @@ func fs2020SetNavObs(h *FS2020, index uint32, value float32) error {
 	}
 }
 
+// fs2020SetNavSource sets whether the GPS drives NAV1 (value > 0) or the
+// NAV1 radio does. Aircraft with their own CDI logic ignore it (the MSFS
+// 2024 Dakota, 2026-11-26).
 func fs2020SetNavSource(h *FS2020, index uint32, value float32) error {
 	_ = index
 	return h.setGPSDrivesNav1(value > 0)
 }
 
 // setGPSDrivesNav1 sets the GPS/NAV switch. MSFS has only a toggle event
-// (TOGGLE_GPS_DRIVES_NAV1; there is no GPS_DRIVES_NAV1 event), so it
-// toggles when the GPS DRIVES NAV1 variable differs from on.
+// (TOGGLE_GPS_DRIVES_NAV1; a live run on 2026-11-26 rejected GPS_DRIVES_NAV1
+// as an unknown event name), so it toggles when the GPS DRIVES NAV1
+// variable differs from on.
 func (h *FS2020) setGPSDrivesNav1(on bool) error {
 	if h.gpsDrivesNav1.Load() == on {
 		return nil

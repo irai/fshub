@@ -26,7 +26,7 @@ func (o objects) Put(name string, schema uint16, data []byte) {
 	in, lp := o.p.in, o.p.lp
 	in.mu.Lock()
 	in.lamport++
-	obj := Object{Owner: lp.addr, Name: name, Version: Version{in.lamport, in.id}, Schema: schema, Data: append([]byte(nil), data...)}
+	obj := Object{Owner: lp.addr, Name: name, Version: Version{in.lamport, in.ID()}, Schema: schema, Data: append([]byte(nil), data...)}
 	ow := lp.owned[name]
 	if ow == nil {
 		ow = &ownedObj{}
@@ -120,7 +120,7 @@ func (in *Instance) handleAnnounce(f *codec.Frame) {
 	if ver.Lamport > in.lamport {
 		in.lamport = ver.Lamport
 	}
-	if ver.Instance == in.id { // our own (relayed or stale): ignore
+	if ver.Instance == in.ID() { // our own (relayed or stale): ignore
 		in.mu.Unlock()
 		return
 	}

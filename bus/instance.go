@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/irai/fshub/bus/codec"
@@ -39,8 +40,11 @@ type Instance struct {
 	t   Timing
 	log *slog.Logger
 	tr  Transport
-	id  uint64
-	ctx context.Context
+	idv atomic.Uint64 // the instance id (ID); changes if another process has it
+	// session is random per process. Two processes with one instance id
+	// (two instances sharing a settings folder) tell each other apart by it.
+	session uint64
+	ctx     context.Context
 
 	mu          sync.Mutex
 	peers       map[uint64]*peer
@@ -191,19 +195,46 @@ func New(cfg Config) (*Instance, error) {
 		cfg.Store.Set("instance", strconv.FormatUint(id, 16))
 	}
 	in := &Instance{
-		cfg: cfg, t: cfg.Timing, log: cfg.Logger, tr: cfg.Transport, id: id,
+		cfg: cfg, t: cfg.Timing, log: cfg.Logger, tr: cfg.Transport, session: randomID(),
 		peers: map[uint64]*peer{}, descCache: map[uint64]*Descriptor{}, descFetch: map[uint64]bool{},
 		latest: map[sigKey]Signal{}, objCache: map[objKey]Object{}, objFetching: map[objKey]bool{},
 		pending: map[uint32]chan Result{}, dedupe: map[dedupeKey][]byte{}, held: map[Addr]time.Time{},
 		runCtxReady: make(chan struct{}),
 	}
+	in.idv.Store(id)
 	in.reqID = uint32(id)
 	in.el.init(in)
 	return in, nil
 }
 
+// randomID is a random non-zero id.
+func randomID() uint64 {
+	var b [8]byte
+	rand.Read(b[:])
+	return binary.LittleEndian.Uint64(b[:]) | 1
+}
+
+// sameIDLocked handles a heartbeat with this instance's own id from another
+// process: two instances started with one settings folder (the instance id
+// is saved there). Unchecked, they ignore each other as their own echo, so
+// both can become gateway and their panels mix. One of them takes a new id
+// for this run: the one with the higher session, or this one when the
+// other is too old to send a session. The new id is not saved, because the
+// settings are the other instance's too.
+func (in *Instance) sameIDLocked(otherSession uint64) {
+	if otherSession != 0 && in.session < otherSession {
+		return // the other one changes
+	}
+	old := in.ID()
+	id := randomID()
+	in.idv.Store(id)
+	in.lastHB = time.Time{} // announce the new id at once
+	in.log.Warn("bus: another fshub uses this instance id (two instances sharing one settings folder); this one takes a new id for this run",
+		"old", strconv.FormatUint(old, 16), "new", strconv.FormatUint(id, 16))
+}
+
 // ID is the instance id.
-func (in *Instance) ID() uint64 { return in.id }
+func (in *Instance) ID() uint64 { return in.idv.Load() }
 
 // Timing returns the instance's timers.
 func (in *Instance) Timing() Timing { return in.t }
@@ -458,7 +489,7 @@ func (in *Instance) pickUnitLocked(lp *localPanel) {
 // also claims.
 func (in *Instance) resolveConflictsLocked() {
 	for _, p := range in.peers {
-		if p.id > in.id {
+		if p.id > in.ID() {
 			continue
 		}
 		for _, hp := range p.hb.Panels {
@@ -648,7 +679,7 @@ func (in *Instance) wantedLocked(l labels.Label, producer *localPanel) bool {
 func (in *Instance) heartbeatLocked() heartbeat {
 	udp, tcp := in.tr.Ports()
 	hb := heartbeat{
-		Instance: in.id, ProtoMajor: codec.ProtoMajor, ProtoMinor: in.cfg.ProtoMinor,
+		Instance: in.ID(), Session: in.session, ProtoMajor: codec.ProtoMajor, ProtoMinor: in.cfg.ProtoMinor,
 		Role: in.el.role, Epoch: in.el.epoch, Sim: in.el.sim, UDPPort: udp, TCPPort: tcp,
 		Relay: in.el.wantRelayLocked(), Host: in.cfg.Host, App: in.cfg.App,
 		StandIn: in.el.role == RoleGateway && in.el.active != nil && isStandIn(in.el.active),
@@ -732,7 +763,13 @@ func (in *Instance) handleFrame(from string, f *codec.Frame) {
 
 func (in *Instance) handleHeartbeat(from string, f *codec.Frame) {
 	hb := decodeHeartbeat(f)
-	if hb.Instance == in.id || hb.Instance == 0 {
+	if hb.Instance == in.ID() && hb.Session != in.session {
+		in.mu.Lock()
+		in.sameIDLocked(hb.Session)
+		in.mu.Unlock()
+		return // the next heartbeat from it counts as a peer's
+	}
+	if hb.Instance == in.ID() || hb.Instance == 0 {
 		return
 	}
 	if hb.ProtoMajor != codec.ProtoMajor && hb.AlsoMajor != codec.ProtoMajor {

@@ -105,7 +105,6 @@ type xplaneRREFValues struct {
 	transponderCode    float32
 	transponderMode    float32
 	gpsVdefDots        float32
-	gpsApproachPhase   float32
 
 	// NAV radios, [0] NAV1 and [1] NAV2
 	navToFrom     [2]float32 // 0 flag, 1 TO, 2 FROM
@@ -116,6 +115,7 @@ type xplaneRREFValues struct {
 	navHorizontal [2]float32 // lateral signal received
 	navVertical   [2]float32 // glideslope received
 	navID         [2][navIDLen]byte
+	title         [titleLen]byte // acf_ui_name, NUL terminated
 }
 
 type xplaneRadio struct {
@@ -136,12 +136,15 @@ func NewXplane12Handler() (h *XPlane12, err error) {
 
 func NewXplane12Client() (h *XPlane12, err error) {
 	h = &XPlane12{}
-	if h.hostAddr.IP, err = lookupHostIPAddress(); err != nil {
-		return nil, err
-	}
-	h.hostAddr.Port = localUDPPort
+	// X-Plane runs on this host (fshub connects only to a local simulator),
+	// so X-Plane sends its data to the loopback address, and fshub listens
+	// on every interface. The host name's first address is not a safe
+	// choice: on a PC with a VPN or a virtual switch it can be a link-local
+	// address X-Plane's replies never reach (found 2026-11-26: Tailscale's
+	// 169.254.x.x).
+	h.hostAddr = net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: localUDPPort}
 
-	h.conn, err = net.ListenUDP("udp", &h.hostAddr)
+	h.conn, err = net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4zero, Port: localUDPPort})
 	if err != nil {
 		return nil, err
 	}
@@ -398,7 +401,11 @@ func (h *XPlane12) processDATA(b []byte) {
 			h.coreInstruments.RollDegrees = float64(packet.Float32_2())
 			h.coreInstruments.HeadingIndicatorTrue = float64(packet.Float32_3()) // heading true
 			h.coreInstruments.HeadingIndicator = float64(packet.Float32_5())     // heading magnetic
-			h.coreInstruments.MagneticVariation = float64(packet.Float32_6())    // magnetic variation
+			// magnetic variation, east positive as fshub uses it: from X-Plane's
+			// own true and magnetic headings. The packet's variation field is
+			// west positive (it read -12.8 at Sydney, 12.8°E), and taken as it
+			// was it put every magnetic course 25° out (live run, 2026-11-26).
+			h.coreInstruments.MagneticVariation = xplaneMagVar(h.coreInstruments.HeadingIndicatorTrue, h.coreInstruments.HeadingIndicator)
 			// h.coreInstruments.MagneticCompass = float64(packet.Float32_6()) // magnetic compass
 		case 20:
 			h.coreInstruments.Latitude = float64(packet.Float32_1())
@@ -457,8 +464,6 @@ func (h *XPlane12) processRREF(b []byte) {
 			h.aircraft.NumberofEngines = int(value)
 		case varAircraftFlapsPos.id:
 			h.aircraft.NumberFlapPositions = int(value)
-		case varAircraftTitle.id:
-			h.aircraft.Title = simconnect.ToString(b[i*8 : i*8+250])
 		case varAircraftRadioCom1.id:
 			v := xplaneComFreq(value)
 			if h.aircraftRadio.Com1ActiveFreq != v {
@@ -619,8 +624,6 @@ func (h *XPlane12) processRREF(b []byte) {
 			h.rref.gpsVdefDots = value
 		case varNav1VdefDots.id:
 			h.rref.navVdefDots[0] = value
-		case varGPSApproachPhase.id:
-			h.rref.gpsApproachPhase = value
 		case varNav1ToFrom.id:
 			h.rref.navToFrom[0] = value
 		case varNav2ToFrom.id:
@@ -653,6 +656,11 @@ func (h *XPlane12) processRREF(b []byte) {
 			}
 			if r, c, ok := navIDChar(id); ok {
 				h.rref.navID[r][c] = byte(value)
+				break
+			}
+			if c, ok := titleChar(id); ok {
+				h.rref.title[c] = byte(value)
+				h.aircraft.Title = xplaneTitle(h.rref.title)
 				break
 			}
 			slog.Debug("received unknown RREF packet", "id", id, "value", value)
@@ -747,6 +755,12 @@ func xplaneDotsToNeedle(dots float32) int32 {
 	return int32(dots / fullScaleDots * 127)
 }
 
+// xplaneMagVar is the magnetic variation, east positive, from a true and a
+// magnetic heading.
+func xplaneMagVar(headingTrue, headingMag float64) float64 {
+	return math.Mod(headingTrue-headingMag+540, 360) - 180
+}
+
 func xplaneTrueToMag(track, magVar float64) float64 {
 	deg := track - magVar
 	for deg < 0 {
@@ -775,12 +789,12 @@ func (h *XPlane12) rebuildNavigation() {
 		CdiValid:        true,
 		BearingMag:      float64(r.gpsBearing),
 		BearingValid:    r.gpsBearing > 0,
-		DistanceNM:      float64(r.gpsDistance) / 1852,
+		DistanceNM:      float64(r.gpsDistance), // gps_dme_dist_m is in NM despite its name (DataRefs.txt)
 		CrossTrackM:     float64(r.gpsXtk) * 1852,
 		GroundTrackMag:  xplaneTrueToMag(float64(r.groundTrack), h.coreInstruments.MagneticVariation),
 		GlideslopeDev:   xplaneDotsToNeedle(r.gpsVdefDots),
 		GlideslopeValid: math.Abs(float64(r.gpsVdefDots)) <= 2.5,
-		FlightPhase:     xplaneFlightPhase(int(r.gpsApproachPhase)),
+		// no FlightPhase: X-Plane has no dataref for the GPS approach phase
 	}
 	switch int(r.hsiSelector) {
 	case 2, 3:
@@ -841,6 +855,16 @@ func xplaneNavID(b [navIDLen]byte) string {
 		return string(b[:i])
 	}
 	return string(b[:])
+}
+
+// xplaneTitle is the aircraft name from its dataref bytes: up to the first
+// NUL, without trailing spaces.
+func xplaneTitle(b [titleLen]byte) string {
+	s := b[:]
+	if i := bytes.IndexByte(s, 0); i >= 0 {
+		s = s[:i]
+	}
+	return string(bytes.TrimRight(s, " "))
 }
 
 func xplaneToFrom(v int) string {

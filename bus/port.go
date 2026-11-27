@@ -144,7 +144,7 @@ func (in *Instance) buildListLocked() []PanelInfo {
 	out := []PanelInfo{}
 	for _, lp := range in.local {
 		desc := lp.desc
-		out = append(out, PanelInfo{Addr: lp.addr, Instance: in.id, Host: in.cfg.Host, TypeCode: desc.TypeCode, Short: desc.Short,
+		out = append(out, PanelInfo{Addr: lp.addr, Instance: in.ID(), Host: in.cfg.Host, TypeCode: desc.TypeCode, Short: desc.Short,
 			Unit: lp.unit, Confirmed: !lp.pending, Local: true, Desc: &desc, DescHash: lp.descHash()})
 	}
 	for _, p := range in.peers {

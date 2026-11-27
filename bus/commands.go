@@ -119,7 +119,7 @@ func (in *Instance) commandFrame(from, to Addr, id labels.Cmd, reqID uint32, rec
 	w := codec.Writer{}
 	w.U32(reqID)
 	w.U8(uint8(to))
-	w.U64(in.id)
+	w.U64(in.ID())
 	bl.Add(1, w.B)
 	bl.Add(2, rec)
 	return bl.Finish()
@@ -166,7 +166,7 @@ func (in *Instance) handleAck(f *codec.Frame) {
 	v, _ := f.Record(1)
 	r := codec.NewReader(v)
 	reqID, status, inst := r.U32(), r.U8(), r.U64()
-	if inst != in.id {
+	if inst != in.ID() {
 		return
 	}
 	rec, _ := f.Record(2)
