@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -64,22 +65,26 @@ func TestProfileApply(t *testing.T) {
 
 // An edit on one instance reaches the others; a restarted instance comes
 // back with the newest profile from its store and from the bus.
-func TestProfileReplicates(t *testing.T) {
+func TestProfileReplicates(t *testing.T) { synctest.Test(t, testProfileReplicates) }
+
+func testProfileReplicates(t *testing.T) {
 	net := bus.NewMemNet()
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	stores := []bus.Store{bus.NewMemStore(), bus.NewMemStore(), bus.NewMemStore()}
 	var cps []*Panel
 	var cancels []context.CancelFunc
+	var stopped []chan struct{}
 	start := func(i int) {
 		in, _ := bus.New(bus.Config{InstanceID: uint64(i + 1), Transport: net.Endpoint(fmt.Sprint(i)), Store: stores[i], Timing: bus.FastTiming(), Logger: quiet})
 		ctx, cancel := context.WithCancel(context.Background())
 		t.Cleanup(cancel)
-		go in.Run(ctx)
+		done := make(chan struct{})
+		go func() { in.Run(ctx); close(done) }()
 		cp := New(stores[i])
 		in.AddPanel("cockpit", cp)
-		cps[i], cancels[i] = cp, cancel
+		cps[i], cancels[i], stopped[i] = cp, cancel, done
 	}
-	cps, cancels = make([]*Panel, 3), make([]context.CancelFunc, 3)
+	cps, cancels, stopped = make([]*Panel, 3), make([]context.CancelFunc, 3), make([]chan struct{}, 3)
 	for i := 0; i < 3; i++ {
 		start(i)
 	}
@@ -100,6 +105,7 @@ func TestProfileReplicates(t *testing.T) {
 	}
 	// instance 2 goes away; an edit is made meanwhile; it comes back
 	cancels[2]()
+	<-stopped[2] // a restart is a new process: the old one has let go of its transport
 	if err := cps[1].Edit(Edit{Op: "navsource", HSI: 1, Panel: "GTN#1"}); err != nil {
 		t.Fatal(err)
 	}
