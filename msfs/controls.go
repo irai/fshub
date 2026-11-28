@@ -114,15 +114,17 @@ var msfsAxes = [numAxes]struct {
 	event string
 	sign  float64
 }{
-	// joystick X: right is positive. Check live.
-	axisAileron: {"AXIS_AILERONS_SET", 1},
-	// stick forward (nose down) is positive in the AXIS_ elevator event, so
-	// nose up is negative. Check live: joystick Y reasoning suggests the
-	// opposite.
+	// Checked live on MSFS 2024, 2026-11-28 (TestLiveControlsPulse and
+	// TestLiveControlsPitch):
+	//
+	// a positive AXIS_AILERONS_SET rolls left
+	axisAileron: {"AXIS_AILERONS_SET", -1},
+	// a negative AXIS_ELEVATOR_SET pitches up (the vertical speed rose)
 	axisElevator: {"AXIS_ELEVATOR_SET", -1},
-	// right pedal is positive. Check live.
-	axisRudder: {"AXIS_RUDDER_SET", 1},
-	// positive trim is nose up, as ELEV_TRIM_UP. Check live.
+	// a positive AXIS_RUDDER_SET yaws left
+	axisRudder: {"AXIS_RUDDER_SET", -1},
+	// a positive ELEVATOR_TRIM_SET trims nose up, and strongly: 0.2 of
+	// trim pitched a light single 20° up
 	axisTrim: {"ELEVATOR_TRIM_SET", 1},
 }
 

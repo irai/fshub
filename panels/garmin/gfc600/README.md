@@ -78,6 +78,10 @@ take the new references.
 - GA, overspeed and underspeed protection, ESP, EDM, Low Bank, Smart
   Glide, reversionary GPS track and the preflight test.
 - The aural alerts (disconnect tone, "AIRSPEED").
+- The level-off is slow: in MSFS the last 50 ft before the selected
+  altitude take about 20 s, because the VS loop lags near the level-off.
+  The roll loop overshoots the FD bank by about 3° in a turn.
+- Not flown in X-Plane.
 - Per-aircraft gains and limits. Today every aircraft uses
   `DefaultConfig` and `DefaultServoGains`, which suit the demo aircraft
   and light singles. The aircraft profile is the place for them.
@@ -94,7 +98,7 @@ in `Config`:
 | VS range | ±2000 fpm |
 | IAS range | 60–200 kt |
 | FD roll and pitch rates | 5°/s, 2°/s |
-| ALTS capture start | where the VS reaches 2.5 fpm per foot to go |
+| ALTS capture start | where the VS reaches 4 fpm per foot to go |
 | Mistrim message | elevator load over 0.15 |
 
 ## Testing
@@ -107,5 +111,16 @@ in `Config`:
 - `panels/all/gfc600_test.go`: the whole chain over the bus, about a minute
   long. The GFC on one instance and the demo aircraft on the gateway: HDG,
   then VS to ALTS to ALT, then NAV onto a GTN direct-to.
+- `panels/all/gfc600_live_test.go` (tag `integration`): flies the aircraft
+  loaded in MSFS through a private in-process cockpit, so a running fshub
+  is left alone. The sequence is LVL, ALT, a 30° HDG turn, then VS to
+  ALTS to ALT. It moves the aircraft, so it runs only with
+  `FSHUB_LIVE_FLY=1`, and a watchdog hands back to the simulator's
+  autopilot past 35° of bank, 15° of pitch or under 70 kt.
+  `msfs/controls_live_test.go` checks the axis signs.
+
+```powershell
+$env:FSHUB_LIVE_FLY=1; install\test.ps1 -Only panels/all -Tags integration -Run LiveGFC
+```
 
 Check records are in [checks/](checks/).

@@ -158,8 +158,8 @@ func TestAltitudeCapture(t *testing.T) {
 	r.in.Alt = 5500
 	r.step()
 	r.modes(ROL, VS)
-	// 700 fpm / 2.5 = 280 ft out: ALTS, with ALT armed
-	r.in.Alt = 5730
+	// 700 fpm / 4 = 175 ft out: ALTS, with ALT armed
+	r.in.Alt = 5830
 	r.step()
 	r.modes(ROL, ALTS)
 	if st := r.out.State; st.VertArm1 != ALT || !st.VertFlash || st.SelAltFt != 6000 {
@@ -177,7 +177,7 @@ func TestAltitudeCapture(t *testing.T) {
 // armed for the new one.
 func TestAltitudeChangeDuringCapture(t *testing.T) {
 	r := newRig(t)
-	r.in.SelAlt, r.in.VS, r.in.Alt = 6000, 700, 5800
+	r.in.SelAlt, r.in.VS, r.in.Alt = 6000, 700, 5850
 	r.press("AP", "VS")
 	r.step()
 	r.modes(ROL, ALTS)

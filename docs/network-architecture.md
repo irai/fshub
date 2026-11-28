@@ -1523,7 +1523,10 @@ autopilot. Corpus: `bus/testdata/1.4/`.
   - MSFS: axis and trim events;
   - X-Plane: joystick override datarefs.
 
-  MSFS and X-Plane are not yet checked live.
+  MSFS 2024 was checked live on 2026-11-28: the axis signs and a
+  GFC 600 flight. That check found the MSFS core pitch had always had the
+  wrong sign in `ATTITUDE`, and it is now fixed. X-Plane is not yet
+  checked live.
 
 ### Testing with MSFS
 

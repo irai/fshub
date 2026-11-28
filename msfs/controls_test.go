@@ -48,8 +48,8 @@ func TestAxisEventValue(t *testing.T) {
 	}{
 		{axisElevator, 1, -16383}, // nose up is stick back
 		{axisElevator, -0.5, 8192},
-		{axisAileron, 1, 16383},
-		{axisRudder, -2, -16383}, // clamped
+		{axisAileron, 1, -16383}, // checked live: positive rolls left
+		{axisRudder, -2, 16383},  // clamped; positive yaws left
 		{axisTrim, 0, 0},
 	}
 	for _, tt := range tests {

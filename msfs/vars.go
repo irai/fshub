@@ -127,7 +127,7 @@ func (s *FS2020) varsToCoreInstruments(b []byte) fs.CoreInstruments {
 	ci := fs.CoreInstruments{
 		IAS:               simconnect.ToFloat64(b[0 : 0+8]),
 		IndicatedAltitute: simconnect.ToFloat64(b[8 : 8+8]),
-		PitchDegrees:      simconnect.ToFloat64(b[16 : 16+8]),
+		PitchDegrees:      -simconnect.ToFloat64(b[16 : 16+8]), // positive nose down in MSFS: checked live 2026-11-28, a 3000 fpm climb read -22°
 		HeadingIndicator:  simconnect.ToFloat64(b[24 : 24+8]),
 		VSI:               simconnect.ToFloat64(b[32 : 32+8]),
 		RollDegrees:       -simconnect.ToFloat64(b[40 : 40+8]), // MSFS sign is opposite X-Plane / panel convention

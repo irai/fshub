@@ -30,7 +30,22 @@
 - Screens were rendered and looked at: the controller in the off,
   HDG/VS and abnormal-disconnect states, and the GDU 1210 PFD with the
   GFC's modes and flight director.
-- Not yet flown in MSFS or X-Plane.
+- Flown live in MSFS 2024 twice (`TestLiveGFCFliesMSFS`), in a light
+  single at about 5,500 ft:
+  - LVL, engaged at 84 kt in a climb: wings level within 0.2°, VS brought
+    to about 50 fpm;
+  - ALT: held within ±5 ft for 20 s;
+  - HDG, bug 30° right: peak bank 21.6° (FD 18.7°), on the bug within
+    0.5°, altitude within 10 ft;
+  - VS +500 fpm: 430–760 fpm, then ALTS and ALT at the selected
+    altitude, though slowly (see below);
+  - autotrim kept the elevator load under 0.03 throughout.
+
+  Before flying, `msfs/controls_live_test.go` pulsed each axis to find
+  its sign. The aileron and rudder events were reversed. The core pitch
+  (`ATTITUDE INDICATOR PITCH DEGREES`) was also reversed in every fshub
+  build: it read −22° in a 3,000 fpm climb. All three are fixed.
+- Not flown in X-Plane.
 
 ## What matches
 
@@ -60,7 +75,9 @@
   overspeed and underspeed protection, ESP, EDM, Low Bank, Smart Glide,
   reversionary track, PFT and the aural alerts are not built.
 - The guide gives no capture point for ALTS. fshub starts the capture
-  where 2.5 fpm per foot to go equals the vertical speed.
+  where 4 fpm per foot to go equals the vertical speed. In MSFS the last
+  50 ft before the selected altitude still take about 20 s, because the
+  VS loop lags near the level-off. This needs tuning.
 - The guide gives no load threshold for the mistrim messages. fshub uses
   an elevator load of 0.15.
 - CWS is a toggle on the screen, not a held button.

@@ -604,8 +604,8 @@ func (a *AFCS) transitions(in Inputs) {
 
 // Vertical law gains.
 const (
-	altsGain     = 2.5   // ALTS: fpm per foot to go; capture starts where this equals the VS
-	altGain      = 2.0   // ALT: fpm per foot off
+	altsGain     = 4.0   // ALTS: fpm per foot to go; capture starts where this equals the VS (2.5 crept for 40 s in MSFS)
+	altGain      = 3.0   // ALT: fpm per foot off
 	altMaxVS     = 700.0 // ALT: largest correction, fpm
 	vsP          = 0.003 // deg of pitch per fpm of VS error
 	vsI          = 0.0015
