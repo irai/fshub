@@ -584,7 +584,7 @@ func (a *AFCS) transitions(in Inputs) {
 	case a.altsArm && (a.vert == PIT || a.vert == VS || a.vert == IAS):
 		err := in.SelAlt - in.Alt
 		toward := err*in.VS > 0
-		if toward && math.Abs(err) <= math.Max(50, math.Abs(in.VS)/altsGain) {
+		if toward && math.Abs(err) <= captureDistance(in.VS) {
 			a.setVert(ALTS, in.Now, true)
 			a.altsTarget, a.altsVS = in.SelAlt, math.Max(math.Abs(in.VS), 200)
 		}
@@ -604,11 +604,24 @@ func (a *AFCS) transitions(in Inputs) {
 
 // Vertical law gains.
 const (
-	altsGain     = 4.0   // ALTS: fpm per foot to go; capture starts where this equals the VS (2.5 crept for 40 s in MSFS)
-	altGain      = 3.0   // ALT: fpm per foot off
-	altMaxVS     = 700.0 // ALT: largest correction, fpm
-	vsP          = 0.003 // deg of pitch per fpm of VS error
-	vsI          = 0.0015
+	// Altitude capture and hold (ALTS, ALT): the commanded vertical speed
+	// falls at a steady rate as the altitude nears, VS = √(2·decel·h), the
+	// way a pilot levels off, and in the last few feet in proportion to
+	// the feet to go. A plain proportional law (VS = k·h) leaves an
+	// exponential tail: in MSFS the last 50 ft took 20 s.
+	levelDecel = 60.0  // fpm per second (about 0.03 g)
+	levelLin   = 15.0  // fpm per foot in the last feet (a 4 s time constant)
+	altMaxVS   = 700.0 // ALT: largest correction, fpm
+	// captureLead adds to the distance the profile needs, for the time the
+	// aircraft takes to start following it.
+	captureLead = 1.25
+
+	// VS: the pitch change that gives a VS change at this speed
+	// (1° of flight path is TAS·1.77 fpm), and an integrator for the trim
+	// pitch.
+	vsP  = 0.8 // of the flight path change
+	vsTi = 4.0 // integrator time constant, s
+
 	iasP         = 0.4 // deg of pitch per kt of IAS error
 	iasI         = 0.04
 	iasD         = 2.0 // deg of pitch per kt/s of speed change
@@ -621,9 +634,14 @@ const (
 func (a *AFCS) vertical(in Inputs, dt float64) float64 {
 	up, down := a.cfg.MaxPitchUp, -a.cfg.MaxPitchDown
 	lim := func(v float64) float64 { return math.Max(down, math.Min(up, v)) }
+	tas := in.TAS
+	if tas < 40 {
+		tas = math.Max(in.IAS, 60)
+	}
+	degPerFPM := 1 / (tas * 1.77) // pitch for a VS change, at this speed
 	vsLaw := func(ref float64) float64 {
-		err := ref - in.VS
-		a.pitBase = lim(a.pitBase + vsI*err*dt)
+		err := (ref - in.VS) * degPerFPM
+		a.pitBase = lim(a.pitBase + err/vsTi*dt)
 		return lim(a.pitBase + vsP*err)
 	}
 	switch a.vert {
@@ -634,9 +652,9 @@ func (a *AFCS) vertical(in Inputs, dt float64) float64 {
 	case VS:
 		return vsLaw(a.vsRef)
 	case ALT:
-		return vsLaw(clamp(altGain*(a.altRef-in.Alt), altMaxVS))
+		return vsLaw(levelVS(a.altRef-in.Alt, altMaxVS))
 	case ALTS:
-		return vsLaw(clamp(altsGain*(a.altsTarget-in.Alt), a.altsVS))
+		return vsLaw(levelVS(a.altsTarget-in.Alt, a.altsVS))
 	case IAS:
 		err := a.iasRef - in.IAS // too slow: pitch down
 		a.pitBase = lim(a.pitBase - iasI*err*dt)
@@ -677,6 +695,23 @@ func (a *AFCS) lateral(in Inputs, dt float64) float64 {
 		return clamp(hdgGain*norm180(want-track), maxBank)
 	}
 	return 0
+}
+
+// levelVS is the vertical speed toward an altitude togo feet away: a
+// steady deceleration (√(120·decel·h) in fpm), in proportion to the feet
+// to go near it, at most max.
+func levelVS(togo, max float64) float64 {
+	h := math.Abs(togo)
+	v := math.Min(math.Min(math.Sqrt(120*levelDecel*h), levelLin*h), max)
+	return math.Copysign(v, togo)
+}
+
+// captureDistance is how far from the selected altitude ALTS starts at a
+// vertical speed: where the level-off profile asks for that speed, with a
+// lead for the aircraft to follow (PG 2.3 gives no number).
+func captureDistance(vs float64) float64 {
+	v := math.Abs(vs)
+	return math.Max(50, captureLead*v*v/(120*levelDecel))
 }
 
 // headingError is how far to turn to the bug. With a Garmin PFD the turn

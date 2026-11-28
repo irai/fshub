@@ -38,7 +38,9 @@
   - HDG, bug 30° right: peak bank 21.6° (FD 18.7°), on the bug within
     0.5°, altitude within 10 ft;
   - VS +500 fpm: 430–760 fpm, then ALTS and ALT at the selected
-    altitude, though slowly (see below);
+    altitude. The first flights crept for 20–40 s near the end; after
+    the level-off was retuned (below), a third flight was level within
+    10 ft 9.5 s after ALTS captured at 458 fpm, with a 3 ft overshoot;
   - autotrim kept the elevator load under 0.03 throughout.
 
   Before flying, `msfs/controls_live_test.go` pulsed each axis to find
@@ -74,10 +76,11 @@
 - APR, BC and VNV show `DISABLD KEY`. GS, GP, VAPP, VPTH, GA,
   overspeed and underspeed protection, ESP, EDM, Low Bank, Smart Glide,
   reversionary track, PFT and the aural alerts are not built.
-- The guide gives no capture point for ALTS. fshub starts the capture
-  where 4 fpm per foot to go equals the vertical speed. In MSFS the last
-  50 ft before the selected altitude still take about 20 s, because the
-  VS loop lags near the level-off. This needs tuning.
+- The guide gives no capture point or level-off law for ALTS. fshub
+  reduces the VS at a steady 60 fpm per second toward the altitude, then
+  in proportion over the last feet. ALTS starts where that needs to
+  begin, with a 25% lead. A proportional law (VS = k·h) had left an
+  exponential tail of 20–40 s in MSFS.
 - The guide gives no load threshold for the mistrim messages. fshub uses
   an elevator load of 0.15.
 - CWS is a toggle on the screen, not a held button.

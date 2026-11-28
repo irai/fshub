@@ -158,8 +158,12 @@ func TestAltitudeCapture(t *testing.T) {
 	r.in.Alt = 5500
 	r.step()
 	r.modes(ROL, VS)
-	// 700 fpm / 4 = 175 ft out: ALTS, with ALT armed
-	r.in.Alt = 5830
+	// 700 fpm levels off over 68 ft at 60 fpm/s, 85 ft with the lead:
+	// still VS at 100 ft out, ALTS at 80, with ALT armed
+	r.in.Alt = 5900
+	r.step()
+	r.modes(ROL, VS)
+	r.in.Alt = 5920
 	r.step()
 	r.modes(ROL, ALTS)
 	if st := r.out.State; st.VertArm1 != ALT || !st.VertFlash || st.SelAltFt != 6000 {
@@ -177,7 +181,7 @@ func TestAltitudeCapture(t *testing.T) {
 // armed for the new one.
 func TestAltitudeChangeDuringCapture(t *testing.T) {
 	r := newRig(t)
-	r.in.SelAlt, r.in.VS, r.in.Alt = 6000, 700, 5850
+	r.in.SelAlt, r.in.VS, r.in.Alt = 6000, 700, 5920
 	r.press("AP", "VS")
 	r.step()
 	r.modes(ROL, ALTS)
@@ -323,6 +327,27 @@ func TestCWS(t *testing.T) {
 	r.in.Servo.Engaged = labels.AxisRoll | labels.AxisPitch | labels.AxisYaw | labels.AxisTrim
 	if r.a.pitRef != 7 || r.a.rolRef != 15 {
 		t.Fatalf("refs %v %v after CWS, want 7 15", r.a.pitRef, r.a.rolRef)
+	}
+}
+
+// The level-off asks for a vertical speed that falls at a steady rate as
+// the altitude nears, and in proportion in the last feet, so it never
+// creeps: flying the profile exactly, 700 fpm reaches 5 ft to go in about
+// 14 s.
+func TestLevelOffProfile(t *testing.T) {
+	for _, c := range []struct{ togo, want float64 }{
+		{-200, -700}, {50, 600}, {20, 300}, {-5, -75}, {0, 0},
+	} {
+		if got := levelVS(c.togo, 700); math.Abs(got-c.want) > 1 {
+			t.Errorf("levelVS(%v) = %.0f, want %.0f", c.togo, got, c.want)
+		}
+	}
+	h, sec := captureDistance(700), 0.0
+	for ; h > 5 && sec < 60; sec += 0.1 {
+		h -= levelVS(h, 700) / 60 * 0.1
+	}
+	if sec > 16 {
+		t.Errorf("%.0f s from the capture to 5 ft to go", sec)
 	}
 }
 

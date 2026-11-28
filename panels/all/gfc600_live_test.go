@@ -183,13 +183,36 @@ func TestLiveGFCFliesMSFS(t *testing.T) {
 	time.Sleep(500 * time.Millisecond)
 	gfc.Key("VS", false)
 	gfc.Knob("WHEEL", 5)
-	for end := time.Now().Add(90 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
+	// the level-off: from ALTS to within 10 ft and under 100 fpm, and the
+	// largest overshoot
+	sel := alt0 + 300
+	var capAt time.Time
+	over := 0.0
+	for end := time.Now().Add(90 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
 		check()
-		if s := gfc.State(); s.VertActive == "ALT" && math.Abs(gfc.A.LastInputs().Alt-(alt0+300)) < 60 {
-			t.Log("captured")
-			fly(10 * time.Second)
+		s, in := gfc.State(), gfc.A.LastInputs()
+		if capAt.IsZero() && s.VertActive == "ALTS" {
+			capAt = time.Now()
+			t.Logf("ALTS at %.0f ft, %.0f fpm", in.Alt, in.VS)
+		}
+		if !capAt.IsZero() {
+			over = math.Max(over, in.Alt-sel)
+		}
+		if !capAt.IsZero() && math.Abs(in.Alt-sel) < 10 && math.Abs(in.VS) < 100 {
+			took := time.Since(capAt)
+			t.Logf("level at %.0f ft %.1f s after ALTS (mode %s)", in.Alt, took.Seconds(), s.VertActive)
+			fly(15 * time.Second)
+			in = gfc.A.LastInputs()
+			over = math.Max(over, in.Alt-sel)
+			t.Logf("15 s later: %.0f ft, %.0f fpm, mode %s; largest overshoot %.0f ft", in.Alt, in.VS, gfc.State().VertActive, over)
+			if took > 25*time.Second {
+				t.Errorf("the level-off took %.0f s", took.Seconds())
+			}
+			if over > 30 {
+				t.Errorf("overshot the selected altitude by %.0f ft", over)
+			}
 			return
 		}
 	}
-	t.Fatal("no altitude capture in 90 s")
+	t.Fatal("not level at the selected altitude in 90 s")
 }
