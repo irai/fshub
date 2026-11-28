@@ -67,7 +67,31 @@ func TestScreens(t *testing.T) {
 			t.Errorf("touch at the middle of %s finds %q", k.name, got)
 		}
 	}
-	if keyAt(wheelBox.Min.X+20, wheelBox.Min.Y+20) != "UP" || keyAt(wheelBox.Min.X+20, wheelBox.Max.Y-20) != "DN" {
+	for i, a := range keys {
+		for _, b := range keys[i+1:] {
+			if a.r.Overlaps(b.r) {
+				t.Errorf("keys %s and %s overlap", a.name, b.name)
+			}
+		}
+		if !a.r.In(image.Rect(0, 0, W, H)) || a.r.Overlaps(wheelBox) || a.r.Overlaps(lcd) {
+			t.Errorf("key %s is off the screen, on the wheel or on the LCD", a.name)
+		}
+	}
+	// DN is printed at the top of the wheel, UP at the bottom (PG 1.2)
+	if keyAt(wheelBox.Min.X+20, wheelBox.Min.Y+20) != "DN" || keyAt(wheelBox.Min.X+20, wheelBox.Max.Y-20) != "UP" {
 		t.Error("wheel halves")
+	}
+	// rolling the wheel down is nose up
+	if p.State().VertActive != VS {
+		press("VS")
+	}
+	if p.State().VertActive != VS {
+		t.Fatalf("VS not active: %+v", p.State())
+	}
+	before := p.State().VSRefFPM
+	p.Drag(wheelBox.Min.X+20, wheelBox.Min.Y+40, 0, 16)
+	step()
+	if got := p.State().VSRefFPM; got <= before {
+		t.Errorf("wheel rolled down: VS reference %v -> %v, want nose up", before, got)
 	}
 }

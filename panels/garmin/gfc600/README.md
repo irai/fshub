@@ -77,6 +77,15 @@ wheel: `UP` and `DN` keys, the `WHEEL` knob, or a drag on the screen's
 wheel. CWS is a toggle on the screen: press to hand-fly, press again to
 take the new references.
 
+The screen is laid out as the GMC 605 in the guide's equipment figure
+(PG 1.2): AP, FD and YD stacked on the left with their LEDs; the LCD
+across the top; HDG, NAV, APR, BC, the photocell, VNV, IAS and VS in a row
+under it; LVL (blue) above ALT right of the LCD; and the wheel on the far
+right, with DN printed at its top and UP at its bottom. As on a trim
+wheel, rolling it down (a drag down, or a touch on its lower half) is nose
+up. AP DISC and CWS are not on the GMC 605 (PG 1.4); they are in a strip
+labelled YOKE under the unit.
+
 ## Done in this version
 
 | Mode | Behaviour | PG |
