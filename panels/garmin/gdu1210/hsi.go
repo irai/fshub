@@ -138,12 +138,19 @@ func drawHSIMap(c *gfx.Canvas, st state) {
 	in := float64(hsiR - 22) // inside the tick marks
 	v := mapView{c: c, here: geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}, ac: image.Pt(hsiCX, hsiCY),
 		up: float64(st.att.HeadingTrue), pxPerNM: in / st.hsiRangeNM, clipR: in, clipC: image.Pt(hsiCX, hsiCY)}
+	// overlays (HSI Setup > Overlays): TOPO, or terrain relative to the
+	// aircraft
+	if st.terrain != nil && (st.hsiTopo || st.hsiTerrain) {
+		v.terrain(st, st.terrain, st.hsiTerrain)
+	}
 	v.plan(st)
 	alt := 0.0
 	if st.airOK {
 		alt = float64(st.air.AltIndFt)
 	}
-	v.traffic(st, alt)
+	if st.hsiTraffic {
+		v.traffic(st, alt)
+	}
 	// range at the card's lower left, as on the trainer
 	s := rangeText(st.hsiRangeNM)
 	x, y := hsiCX-hsiR-2, hsiCY-gfx.LineH(body)

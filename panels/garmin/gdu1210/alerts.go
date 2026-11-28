@@ -132,9 +132,10 @@ const (
 )
 
 // terrainAlert projects the flight path and compares it with the terrain.
+// TAWS Inhibit (TAWS-B / SVT menu) stops it.
 func terrainAlert(st state) int {
 	o, ok := ownshipOf(st)
-	if !ok || st.terrain == nil || !o.airborne || o.gsKt < fltaMinGroundKt {
+	if st.tawsInh || !ok || st.terrain == nil || !o.airborne || o.gsKt < fltaMinGroundKt {
 		return terrainNone
 	}
 	if st.db != nil && len(st.db.Nearest(o.pos, navdb.Airport, 1, fltaInhibitNM, nil)) > 0 {

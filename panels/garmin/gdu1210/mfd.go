@@ -46,13 +46,22 @@ func drawMFD(c *gfx.Canvas, st state) {
 		drawMapPage(c, st)
 	}
 	switch st.mfdPage {
-	case pageMap, pageTerr, pageTrfc:
+	case pageMap:
+		drawPageTitle(c, 50, mapViewNames[st.mapView]) // the map view (trainer: "Map 1")
+	case pageTerr, pageTrfc:
 		drawPageTitle(c, 50, pageTitles[st.mfdPage])
 	}
-	if st.mfdPage == pageMap && st.mapMenu {
-		drawMapMenu(c, st)
-	}
 	drawPageKeys(c, st)
+	drawMFDMenus(c, st)
+}
+
+// mapNorth reports whether the map is north up: chosen, or above the
+// North Up Above range (Map Setup, PG 5-20).
+func mapNorth(st state) bool {
+	if st.mfdPage == pageTerr {
+		return st.northUp
+	}
+	return st.northUp || (st.setupOn[siNorthUpAbove] && st.rangeNM >= st.setupRange(siNorthUpAbove))
 }
 
 // drawMapPage draws the moving map (PG section 5, Map): terrain shading,
@@ -72,7 +81,9 @@ func drawMapPage(c *gfx.Canvas, st state) {
 	// middle
 	ac := image.Pt(mb.Min.X+mb.Dx()/2, mb.Max.Y-170)
 	up, orient := mapUp(st)
-	if st.northUp {
+	// north up, and the terrain page's 360° view: the aircraft in the
+	// middle
+	if mapNorth(st) || (st.mfdPage == pageTerr && !st.terrArc) {
 		ac.Y = mb.Min.Y + mb.Dy()/2
 	}
 	v := mapView{c: m, here: geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}, ac: ac, up: up,
@@ -91,21 +102,39 @@ func drawMapPage(c *gfx.Canvas, st state) {
 		m.TextOn(mb.Min.X+mb.Dx()/2-gfx.TextW(s, body)/2, mb.Min.Y+8, s, yellow, mapBg, body)
 	}
 	rangeRing(m, ac, v.pxPerNM*st.rangeNM/2, st.rangeNM/2)
-	if st.mapAirspace {
-		v.airspace(st.airspace, st.rangeNM)
+	terr := st.mfdPage == pageTerr
+	if !terr {
+		// overlays and Map Setup items (Aviation tab)
+		if st.mapAirspace && st.setupOn[siAirspaces] {
+			v.airspace(st.airspace, st.rangeNM)
+		}
+		if st.mapRunways && st.setupOn[siAirports] {
+			v.runways(st.db, st.rangeNM)
+		}
+		v.navaids(st.db, st.rangeNM, navFilter{
+			airports: st.setupOn[siAirports], vors: st.setupOn[siVORs],
+			ndbs: st.setupOn[siNDBs], ndbNM: st.setupRange(siNDBs),
+			ints: st.setupOn[siIntersection], intNM: st.setupRange(siIntersection),
+		})
 	}
-	if st.mapRunways {
-		v.runways(st.db, st.rangeNM)
+	if !terr || st.terrPlan {
+		v.plan(st)
 	}
-	v.navaids(st.db, st.rangeNM)
-	v.plan(st)
-	v.altitudeArc(st)
+	if !terr && st.setupOn[siAltArc] {
+		v.altitudeArc(st)
+	}
 	alt := 0.0
 	if st.airOK {
 		alt = float64(st.air.AltIndFt)
 	}
-	if st.mapTraffic {
+	if !terr && st.mapTraffic && st.setupOn[siTraffic] && st.rangeNM <= st.setupRange(siTraffic) {
 		v.traffic(st, alt)
+	}
+	if !terr && st.setupOn[siTrackVector] {
+		v.trackVector(st, 60)
+	}
+	if terr && st.terrLegend {
+		drawTerrainLegend(m)
 	}
 	ownshipAt(m, st, ac, up)
 	// range and orientation at the top left; the title box is at the right
@@ -115,12 +144,14 @@ func drawMapPage(c *gfx.Canvas, st state) {
 	drawDataBar(c, bar, st)
 }
 
-// mapUp is the true bearing at the top of the map and its label: heading
-// up when the attitude is valid, track up without it, or north up.
+// mapUp is the true bearing at the top of the map and its label: north up,
+// track up (chosen, or without a heading), or heading up.
 func mapUp(st state) (float64, string) {
 	switch {
-	case st.northUp:
+	case mapNorth(st):
 		return 0, "NORTH UP"
+	case st.trackUp && st.gpsOK:
+		return float64(st.gps.TrackTrue), "TRK UP"
 	case st.attOK:
 		return float64(st.att.HeadingTrue), "HDG UP"
 	case st.gpsOK:
@@ -132,7 +163,7 @@ func mapUp(st state) (float64, string) {
 // ownshipAt draws the aircraft symbol, turned to the heading on a north up
 // map.
 func ownshipAt(c *gfx.Canvas, st state, ac image.Point, up float64) {
-	if !st.northUp {
+	if !mapNorth(st) && !st.trackUp {
 		ownship(c, float64(ac.X), float64(ac.Y))
 		return
 	}

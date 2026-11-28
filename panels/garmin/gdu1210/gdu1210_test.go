@@ -327,22 +327,15 @@ func TestAltAlert(t *testing.T) {
 	}
 }
 
-// TestMenu opens the PFD menu, turns bearing pointer 1 to NAV1 and closes
-// it.
+// TestMenu opens the PFD menu, closes it, and switches the layout.
 func TestMenu(t *testing.T) {
 	p := New()
 	p.Key("MENU", false)
-	if !p.set.menu {
+	if p.set.pm.menu != "pfd" {
 		t.Fatal("menu not open")
 	}
-	r := menuKeyRect(1) // Bearing 1
-	p.Touch(r.Min.X+5, r.Min.Y+5)
-	if p.set.bearing1 != "NAV1" {
-		t.Errorf("bearing 1 %q, want NAV1", p.set.bearing1)
-	}
-	r = menuKeyRect(len(menuItems) - 1) // Close
-	p.Touch(r.Min.X+5, r.Min.Y+5)
-	if p.set.menu {
+	p.Touch(menuKey.Min.X+5, menuKey.Min.Y+5) // Close
+	if p.set.pm.menu != "" {
 		t.Error("menu still open")
 	}
 	p.Touch(fullKey.Min.X+5, fullKey.Min.Y+5)
@@ -388,20 +381,16 @@ func TestHomePage(t *testing.T) {
 		t.Fatalf("Map key: %s", p.set.mfdPage)
 	}
 	tap(mapMenuKey)
-	if !p.set.mapMenu {
+	if p.set.mm.menu != pageMap {
 		t.Fatal("map menu not open")
 	}
-	for _, o := range overlayKeys {
-		if o.label == "Airspaces" {
-			tap(o.r)
-		}
-	}
+	tap(menuKeyNamed(t, mfdMenus[pageMap], "Airspaces"))
 	if p.set.mapAirspace {
 		t.Error("Airspaces still on")
 	}
 	tap(backKey) // closes the menu first
-	if p.set.mapMenu || p.set.mfdPage != pageMap {
-		t.Fatalf("Back with the menu open: menu %v page %s", p.set.mapMenu, p.set.mfdPage)
+	if p.set.mm.menu != "" || p.set.mfdPage != pageMap {
+		t.Fatalf("Back with the menu open: menu %q page %s", p.set.mm.menu, p.set.mfdPage)
 	}
 	tap(backKey)
 	if p.set.mfdPage != pageHome {
@@ -424,8 +413,7 @@ func TestHomePage(t *testing.T) {
 	st.full = false
 	st.mfdPage = pageHome
 	savePNG(t, "gdu1210-home.png", draw(st))
-	st.mfdPage, st.mapMenu = pageMap, true
-	st.mapTopo, st.mapAirspace, st.mapRunways, st.mapTraffic = true, true, true, true
+	st.mfdPage, st.mm = pageMap, menuNav{menu: pageMap}
 	savePNG(t, "gdu1210-mapmenu.png", draw(st))
 }
 
@@ -459,8 +447,9 @@ func TestPhase5Screens(t *testing.T) {
 	st.att.Pitch, st.att.Roll = 1, 15
 	st.hdgTrend, st.turnRate = 18, 3 // a standard rate turn: the trend reaches the mark
 	st.bearing[0] = bearingView{src: "NAV1", ok: true, brg: 120, ident: "SY", disNM: 8.2, disOK: true}
-	st.bearing[1] = bearingView{src: "GPS", ok: true, brg: 210, ident: "KXMP", disNM: 12.4, disOK: true}
-	st.bearing1, st.bearing2 = "NAV1", "GPS"
+	st.bearing[1] = bearingView{src: "GPS1", ok: true, brg: 210, ident: "KXMP", disNM: 12.4, disOK: true}
+	st.bearing1, st.bearing2, st.brgOn = "NAV1", "GPS1", [2]bool{true, true}
+	st.vsOn = [4]bool{true, true, true, true}
 	st.minsOn, st.minsFt = true, 5200
 	st.selIAS = 140
 	st.altAlert = alert1000
@@ -472,7 +461,7 @@ func TestPhase5Screens(t *testing.T) {
 	st.nav.vnavOK, st.nav.vsrFPM, st.nav.vnavTargetFt = true, -800, 3000
 	savePNG(t, "gdu1210-vnav.png", draw(st))
 	st.nav.gsOK, st.nav.vnavOK = false, false
-	st.menu = true
+	st.pm = menuNav{menu: "pfd"}
 	savePNG(t, "gdu1210-menu.png", draw(st))
 	st = cruise()
 	st.full = true

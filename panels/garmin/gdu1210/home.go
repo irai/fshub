@@ -103,6 +103,13 @@ func keySymbol(c *gfx.Canvas, label string, x, y float64) {
 		c.ThickLine(xi-10, yi+4, xi+14, yi+4, 3, sym)
 		c.ThickLine(xi+14, yi+4, xi+14, yi-8, 3, sym)
 		tri(c, x-18, y+4, x-8, y-4, x-8, y+12, sym)
+	case "Up", "Down":
+		d := 1.0
+		if label == "Down" {
+			d = -1
+		}
+		tri(c, x, y-12*d, x-13, y+10*d, x+13, y+10*d, sym)
+		tri(c, x, y+3*d, x-13, y+10*d, x+13, y+10*d, keyMid) // the arrowhead's notch
 	case "Home":
 		tri(c, x, y-13, x-15, y, x+15, y, sym)
 		c.Fill(image.Rect(xi-10, yi, xi+11, yi+11), sym)
@@ -183,19 +190,35 @@ func tileSymbol(c *gfx.Canvas, t homeTile, x, y float64) {
 	}
 }
 
-// drawPageKeys draws Back and Home, and the map's Menu key, at the foot of
-// every MFD page but Home, with the page's title box at the top right of
-// the map pages.
+// drawPageKeys draws Back and Home at the foot of every MFD page but
+// Home, and the page's Menu key. While a menu is open the Menu key goes,
+// and a list that scrolls has Up and Down at the right (trainer).
 func drawPageKeys(c *gfx.Canvas, st state) {
 	c.Fill(keyStrip, color.RGBA{0x10, 0x12, 0x16, 0xff})
 	drawKey(c, backKey, "Back", white)
 	drawKey(c, homeKey, "Home", white)
-	if st.mfdPage == pageMap {
-		col := color.Color(white)
-		if st.mapMenu {
-			col = cyan
+	if st.mm.menu == "" {
+		if shown, ok := pageHasMenu(st.mfdPage); shown {
+			col := color.Color(white)
+			if !ok {
+				col = grey
+			}
+			drawKey(c, mapMenuKey, "Menu", col)
 		}
-		drawKey(c, mapMenuKey, "Menu", col)
+		return
+	}
+	if st.mm.menu == "mapsetup" || (mfdLists[st.mm.list] != nil && len(mfdLists[st.mm.list].opts(st)) > listRows(mfdLists[st.mm.list].box)) {
+		for _, k := range []struct {
+			r     image.Rectangle
+			label string
+			n     int
+		}{{upKey, "Up", -1}, {downKey, "Down", 1}} {
+			col := color.Color(white)
+			if !canScroll(st, k.n) {
+				col = grey
+			}
+			drawKey(c, k.r, k.label, col)
+		}
 	}
 }
 
@@ -208,73 +231,13 @@ func drawPageTitle(c *gfx.Canvas, top int, title string) {
 	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+4, title, white, mid)
 }
 
-// Map menu (trainer): the map's orientation and its overlays, each key
-// with a green bar when on. Airways, Radar and NEXRAD need data fshub does
-// not have: greyed.
-type overlayKey struct {
-	label string
-	get   func(*settings) *bool // nil: not available
-	r     image.Rectangle
-}
-
-var mapMenuRect = image.Rect(mfdRect.Min.X+2, 452, mfdRect.Max.X-2, 700)
-
-var mapMenuOrient = image.Rect(mapMenuRect.Min.X+10, mapMenuRect.Min.Y+44, mapMenuRect.Min.X+148, mapMenuRect.Min.Y+114)
-
-var overlayKeys = func() []overlayKey {
-	x0, y0 := mapMenuRect.Min.X+164, mapMenuRect.Min.Y+44
-	const w, h, gx, gy = 160, 44, 10, 8
-	at := func(col, row int) image.Rectangle {
-		x, y := x0+col*(w+gx), y0+row*(h+gy)
-		return image.Rect(x, y, x+w, y+h)
-	}
-	return []overlayKey{
-		{"TOPO", func(s *settings) *bool { return &s.mapTopo }, at(0, 0)},
-		{"Terrain", func(s *settings) *bool { return &s.mapTerrain }, at(1, 0)},
-		{"Airways", nil, at(0, 1)},
-		{"Airspaces", func(s *settings) *bool { return &s.mapAirspace }, at(1, 1)},
-		{"Runways", func(s *settings) *bool { return &s.mapRunways }, at(0, 2)},
-		{"Traffic", func(s *settings) *bool { return &s.mapTraffic }, at(1, 2)},
-		{"Radar", nil, at(0, 3)},
-		{"NEXRAD", nil, at(1, 3)},
-	}
-}()
-
-func drawMapMenu(c *gfx.Canvas, st state) {
-	r := mapMenuRect
-	c.FillRound(r, 8, color.RGBA{0x18, 0x1a, 0x1e, 0xf0})
-	c.RoundRect(r, 8, 2, fieldRim)
-	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+8, "Map Menu", white, mid)
-	c.Text(overlayKeys[0].r.Min.X, r.Min.Y+30, "Overlays", white, small)
-	k := mapMenuOrient
-	c.FillRoundGrad(k, 5, tileTop, tileBot)
-	c.TextC(k.Min.X+k.Dx()/2, k.Min.Y+6, "Orientation", white, body)
-	_, orient := mapUp(st)
-	c.TextC(k.Min.X+k.Dx()/2, k.Min.Y+34, orient, cyan, body)
-	s := st.settings
-	for _, o := range overlayKeys {
-		c.FillRoundGrad(o.r, 5, tileTop, tileBot)
-		col := color.Color(white)
-		bar := color.Color(darkGrey)
-		if o.get == nil {
-			col = grey
-		} else if *o.get(&s) {
-			bar = green
-		}
-		c.TextC(o.r.Min.X+o.r.Dx()/2, o.r.Min.Y+6, o.label, col, body)
-		c.Fill(image.Rect(o.r.Min.X+30, o.r.Max.Y-9, o.r.Max.X-30, o.r.Max.Y-5), bar)
-	}
-}
-
 // touchMFD handles touches on the MFD pane in the split layout. It reports
 // whether the touch was used.
-func (p *Panel) touchMFD(pt image.Point) bool {
-	p.mu.Lock()
-	page, menu := p.set.mfdPage, p.set.mapMenu
-	p.mu.Unlock()
+func (p *Panel) touchMFD(pt image.Point, st state) bool {
 	if !pt.In(mfdRect) {
 		return false
 	}
+	page := st.mfdPage
 	if page == pageHome {
 		for _, t := range homeTiles {
 			if pt.In(t.r) && t.page != "" {
@@ -290,42 +253,48 @@ func (p *Panel) touchMFD(pt image.Point) bool {
 	case pt.In(homeKey):
 		p.setPage(pageHome)
 		return true
-	case page == pageMap && pt.In(mapMenuKey):
-		p.toggle(func(s *settings) { s.mapMenu = !s.mapMenu })
+	case st.mm.menu == "" && pt.In(mapMenuKey):
+		if shown, ok := pageHasMenu(page); shown && ok {
+			p.openMenu(true, page)
+		}
+		return true
+	case st.mm.menu != "" && pt.In(upKey):
+		p.mfdScroll(-1, st)
+		return true
+	case st.mm.menu != "" && pt.In(downKey):
+		p.mfdScroll(1, st)
 		return true
 	}
-	if page == pageMap && menu && pt.In(mapMenuRect) {
-		if pt.In(mapMenuOrient) {
-			p.toggle(func(s *settings) { s.northUp = !s.northUp })
-		}
-		for _, o := range overlayKeys {
-			if pt.In(o.r) && o.get != nil {
-				p.toggle(func(s *settings) { b := o.get(s); *b = !*b })
-			}
-		}
+	if st.mm.menu != "" {
+		p.touchMenuKeys(mfdMenus, st.mm, pt, st, true)
 		return true
 	}
 	return false
 }
 
-// setPage shows an MFD page, remembering the one it replaces for Back.
+// setPage shows an MFD page, remembering the one it replaces for Back. It
+// closes the page's menus.
 func (p *Panel) setPage(page string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.set.mfdPage != page {
 		p.set.prevPage, p.set.mfdPage = p.set.mfdPage, page
 	}
-	p.set.mapMenu = false
+	p.set.mm = menuNav{}
 }
 
-// back returns to the page shown before, or Home.
+// back closes an MFD pick list or goes up a menu, else returns to the page
+// shown before, or Home.
 func (p *Panel) back() {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.set.mapMenu {
-		p.set.mapMenu = false
+	open := p.set.mm.menu != "" || p.set.mm.list != ""
+	p.mu.Unlock()
+	if open {
+		p.menuBack(true)
 		return
 	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	prev := p.set.prevPage
 	if prev == "" || prev == p.set.mfdPage {
 		prev = pageHome

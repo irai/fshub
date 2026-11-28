@@ -13,19 +13,16 @@ import (
 // Approach and autopilot detail: reference speed bugs, flight director
 // command bars, bearing pointers, minimums and selected altitude alerting.
 
-// drawVSpeedBugs draws the reference speeds (Glide, Vy, Vx, Vr) as labels
-// on the right of the airspeed tape when they are on (PG 3-32). y maps a
-// speed to the screen.
+// drawVSpeedBugs draws the reference speeds (Glide, Vr, Vx, Vy) that are
+// on in the Airspeeds menu as labels on the right of the airspeed tape
+// (PG 3-32). y maps a speed to the screen.
 func drawVSpeedBugs(c *gfx.Canvas, st state, y func(kt float64) int) {
-	if !st.vspeeds {
-		return
-	}
-	pr := st.profile
-	for _, b := range []struct {
-		s  string
-		kt float64
-	}{{"G", pr.glide}, {"Y", pr.vy}, {"X", pr.vx}, {"R", pr.vr}} {
-		if b.kt <= 0 {
+	for i, s := range []string{"G", "R", "X", "Y"} {
+		b := struct {
+			s  string
+			kt float64
+		}{s, vsSpeed(st, i)}
+		if !st.vsOn[i] || b.kt <= 0 {
 			continue
 		}
 		yy := y(b.kt)

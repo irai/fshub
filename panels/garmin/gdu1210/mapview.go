@@ -177,10 +177,18 @@ func (v mapView) wpt(x, y float64, ident string, col color.Color) {
 	}
 }
 
-// navaids draws airports, VORs and NDBs from the navigation data, with
-// idents, at ranges up to 40 NM (decluttered beyond, as the map's
-// default declutter does; PG section 5).
-func (v mapView) navaids(db *navdb.DB, rangeNM float64) {
+// navFilter is what the Map Setup Aviation tab lets the map show: each
+// kind on or off, and the largest map range NDBs and intersections show
+// at (PG 5-21).
+type navFilter struct {
+	airports, vors, ndbs, ints bool
+	ndbNM, intNM               float64
+}
+
+// navaids draws airports, VORs, NDBs and intersections from the navigation
+// data, with idents, at ranges up to 40 NM (decluttered beyond, as the
+// map's default declutter does; PG section 5), as f allows.
+func (v mapView) navaids(db *navdb.DB, rangeNM float64, f navFilter) {
 	if db == nil || rangeNM > 40 {
 		return
 	}
@@ -190,8 +198,15 @@ func (v mapView) navaids(db *navdb.DB, rangeNM float64) {
 			continue
 		}
 		switch w.Kind {
+		case navdb.Intersection:
+			if !f.ints || rangeNM > f.intNM {
+				continue
+			}
+			c := color.RGBA{0x30, 0xa8, 0xa0, 0xff}
+			tri(v.c, x, y-5, x-5, y+4, x+5, y+4, c)
+			v.c.Text(int(x)+7, int(y)-gfx.LineH(small)/2, w.Ident, grey, small)
 		case navdb.Airport:
-			if w.Partial {
+			if w.Partial || !f.airports {
 				continue
 			}
 			c := color.RGBA{0x40, 0xc0, 0xff, 0xff}
@@ -199,12 +214,15 @@ func (v mapView) navaids(db *navdb.DB, rangeNM float64) {
 			v.c.ThickLine(int(x)-8, int(y), int(x)+8, int(y), 2, c)
 			v.c.Text(int(x)+9, int(y)-gfx.LineH(small)/2, w.Ident, white, small)
 		case navdb.VOR:
+			if !f.vors {
+				continue
+			}
 			c := color.RGBA{0x40, 0xa0, 0xff, 0xff}
 			outline(v.c, hexagon(x, y, 7), 2, c)
 			v.c.Disc(int(x), int(y), 2, c)
 			v.c.Text(int(x)+10, int(y)-gfx.LineH(small)/2, w.Ident, white, small)
 		case navdb.NDB:
-			if rangeNM > 20 {
+			if !f.ndbs || rangeNM > f.ndbNM {
 				continue
 			}
 			c := color.RGBA{0xc0, 0x80, 0x40, 0xff}
@@ -290,6 +308,9 @@ func (v mapView) terrain(st state, elev func(geo.LatLon) (float64, bool), relati
 	for y := b.Min.Y; y < b.Max.Y; y += cell {
 		for x := b.Min.X; x < b.Max.X; x += cell {
 			cx, cy := float64(x+cell/2), float64(y+cell/2)
+			if v.clipR > 0 && math.Hypot(cx-float64(v.clipC.X), cy-float64(v.clipC.Y)) > v.clipR {
+				continue // outside a round map (the HSI map)
+			}
 			dx, dy := cx-float64(v.ac.X), cy-float64(v.ac.Y)
 			d := math.Hypot(dx, dy) / v.pxPerNM
 			brg := math.Atan2(dx, -dy)*180/math.Pi + v.up
@@ -356,6 +377,40 @@ func (v mapView) altitudeArc(st state) {
 		if v.inside(x0, y0, 0) && v.inside(x1, y1, 0) {
 			v.c.ThickLine(int(x0), int(y0), int(x1), int(y1), 3, cyan)
 		}
+	}
+}
+
+// trackVector draws the track vector (Map Setup, PG 5-20): a line from
+// the aircraft along the ground track as far as it flies in sec seconds at
+// the present ground speed.
+func (v mapView) trackVector(st state, sec float64) {
+	if !st.gpsOK || st.gps.GSKt < 30 {
+		return
+	}
+	d := float64(st.gps.GSKt) * sec / 3600 * v.pxPerNM
+	x, y := polar(float64(v.ac.X), float64(v.ac.Y), d, float64(st.gps.TrackTrue)-v.up)
+	v.line(float64(v.ac.X), float64(v.ac.Y), x, y, 2, cyan)
+}
+
+// drawTerrainLegend draws the terrain page's legend (Terrain Menu >
+// Legend): the colours of terrain relative to the aircraft.
+func drawTerrainLegend(c *gfx.Canvas) {
+	b := c.Bounds()
+	r := image.Rect(b.Max.X-150, b.Max.Y-110, b.Max.X-8, b.Max.Y-14)
+	c.FillRound(r, 4, color.RGBA{0x00, 0x00, 0x00, 0xd0})
+	c.RoundRect(r, 4, 1, fieldRim)
+	for i, row := range []struct {
+		col   color.Color
+		label string
+	}{
+		{color.RGBA{0xa0, 0x18, 0x18, 0xff}, "Above -100FT"},
+		{color.RGBA{0x90, 0x80, 0x10, 0xff}, "-100 to -1000"},
+		{color.RGBA{0x10, 0x14, 0x10, 0xff}, "Below -1000FT"},
+	} {
+		y := r.Min.Y + 8 + i*30
+		c.Fill(image.Rect(r.Min.X+8, y, r.Min.X+28, y+20), row.col)
+		c.Rect(image.Rect(r.Min.X+8, y, r.Min.X+28, y+20), grey)
+		c.Text(r.Min.X+34, y+2, row.label, white, small)
 	}
 }
 

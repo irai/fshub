@@ -7,6 +7,7 @@ import (
 	"math"
 	"strconv"
 
+	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 )
 
@@ -64,14 +65,21 @@ func drawPFD(c *gfx.Canvas, st state) {
 	drawHSI(c, st)
 	drawAirFields(c, st) // over the HSI card's edge, as on the trainer
 	drawPFDKeys(c, st)
-	if st.menu {
-		drawMenu(c, st)
-	}
+	drawPFDMenus(c, st)
 	if st.ctl != "" {
 		drawCtlMenu(c, st)
 	}
 	if st.kp != "" {
 		drawKeypad(c, st)
+	}
+	if l := pfdLists[st.pm.list]; l != nil {
+		// the menu or keypad behind the list is dimmed (trainer)
+		under := pfdMenuPanel
+		if st.kp != "" {
+			under = kpRect
+		}
+		c.FillRound(under, 8, dimCol)
+		drawList(c, l, st.pm.scroll, st)
 	}
 }
 
@@ -383,6 +391,9 @@ func drawAltTape(c *gfx.Canvas, st state) {
 		mb = float64(st.air.BaroMB)
 	}
 	inHg := mb * 0.0295300
+	if baroAlerting(st) && !flashOn(st.now) {
+		return // the setting flashes (PG 3-45)
+	}
 	if math.Abs(mb-1013.25) < 0.6 {
 		c.TextC(baroBox.Min.X+baroBox.Dx()/2, baroBox.Min.Y+4, "STD BARO", cyan, body)
 	} else {
@@ -567,42 +578,132 @@ func drawAirFields(c *gfx.Canvas, st state) {
 	row(r.Min.Y+2, "TAS", tas)
 	row(r.Min.Y+23, "GS", gs)
 
-	// G-meter readout over the static air temperature, each a pill, as on
-	// the trainer (PG section 3: G-meter data)
+	// G-meter readout over the temperature field, each a pill, as on the
+	// trainer (PG 3-92: in the split layout the digital readout below the
+	// airspeed tape); PFD Setup > G-Meter turns it off
 	gm := image.Rect(2, 399, 98, 420)
-	pill(c, gm)
-	if st.afrOK {
-		g := float64(st.afr.GLoad)
-		col := color.Color(white)
-		if g > 3.8 || g < -1.52 { // normal category limits
-			col = yellow
+	if st.gmeterOn {
+		pill(c, gm)
+		if st.afrOK {
+			g := float64(st.afr.GLoad)
+			col := color.Color(white)
+			if g > 3.8 || g < -1.52 { // normal category limits
+				col = yellow
+			}
+			c.TextC(gm.Min.X+gm.Dx()/2, gm.Min.Y+1, strconv.FormatFloat(g, 'f', 1, 64)+"G", col, body)
 		}
-		c.TextC(gm.Min.X+gm.Dx()/2, gm.Min.Y+1, strconv.FormatFloat(g, 'f', 1, 64)+"G", col, body)
 	}
 	sat := image.Rect(2, 423, 98, 444)
 	pill(c, sat)
-	c.Text(sat.Min.X+9, sat.Min.Y+1, "SAT", white, body)
-	t := "---"
-	if st.airOK {
-		t = strconv.Itoa(int(math.Round(float64(st.air.OATC)))) + "°C"
-	}
+	label, t := tempField(st)
+	c.Text(sat.Min.X+9, sat.Min.Y+1, label, white, body)
 	c.TextR(sat.Max.X-9, sat.Min.Y+1, t, white, body)
 
-	drawWind(c, image.Rect(2, 447, 98, 511), st)
+	if st.windOn {
+		drawWind(c, image.Rect(2, 447, 98, 511), st)
+	}
+	if st.aglOn {
+		drawAGL(c, st)
+	}
 
-	// the clock is drawn as a key on the trainer
+	// the clock is drawn as a key on the trainer (PFD Setup > Clock/Timer)
+	if !st.clockOn {
+		return
+	}
 	clk := image.Rect(4, 642, 98, 692)
 	keyBox(c, clk)
 	c.TextC(clk.Min.X+clk.Dx()/2, clk.Min.Y+2, "Clock", white, body)
-	t = "--:--"
-	if st.simOK {
-		z := int(st.sim.ZuluSec)
-		t = fmt.Sprintf("%02d:%02d", (z/3600)%24, (z/60)%60)
-	}
-	w := gfx.TextW(t, mid) + 3 + gfx.TextW("UTC", small)
+	t, suffix := clockText(st, false)
+	w := gfx.TextW(t, mid) + 3 + gfx.TextW(suffix, small)
 	x := clk.Min.X + (clk.Dx()-w)/2
 	c.Text(x, clk.Min.Y+22, t, white, mid)
-	c.Text(x+gfx.TextW(t, mid)+3, clk.Min.Y+29, "UTC", white, small)
+	c.Text(x+gfx.TextW(t, mid)+3, clk.Min.Y+29, suffix, white, small)
+}
+
+// tempField is the temperature field's label and value (PG 3-79): the
+// outside air temperature as SAT, TAT or the difference from ISA, in °C
+// or °F, or the density altitude.
+func tempField(st state) (string, string) {
+	if !st.airOK {
+		if st.dalt {
+			return "DALT", "---"
+		}
+		return tempRefNames[st.tempRef], "---"
+	}
+	oat := float64(st.air.OATC)
+	alt := float64(st.air.AltIndFt)
+	isa := 15 - 1.98*alt/1000
+	if st.dalt {
+		// pressure altitude corrected for the temperature, in tens of feet
+		pa := alt + (1013.25-float64(st.air.BaroMB))*27
+		da := pa + 118.8*(oat-(15-1.98*pa/1000))
+		return "DALT", strconv.Itoa(int(math.Round(da/10)*10)) + "FT"
+	}
+	t := oat
+	switch st.tempRef {
+	case tempTAT: // the ram rise at the true airspeed
+		t = oat + st.tasKt*st.tasKt/7592
+	case tempISA:
+		t = oat - isa
+	}
+	if st.tempF {
+		if st.tempRef == tempISA {
+			t *= 1.8
+		} else {
+			t = t*1.8 + 32
+		}
+		return tempRefNames[st.tempRef], signed(st.tempRef == tempISA, t) + "°F"
+	}
+	return tempRefNames[st.tempRef], signed(st.tempRef == tempISA, t) + "°C"
+}
+
+// signed formats a whole number, with a + sign when plus is set and it is
+// positive.
+func signed(plus bool, v float64) string {
+	n := int(math.Round(v))
+	if plus && n > 0 {
+		return "+" + strconv.Itoa(n)
+	}
+	return strconv.Itoa(n)
+}
+
+// aglRect is the AGL field left of the altitude tape's foot (trainer).
+var aglRect = image.Rect(306, 306, 390, 332)
+
+// drawAGL draws the GPS height above terrain (PG 3-90): absent above
+// 2500 ft, AGL FAIL without GPS or terrain data.
+func drawAGL(c *gfx.Canvas, st state) {
+	r := aglRect
+	c.ShadeRound(r, 4, fieldBg)
+	c.Text(r.Min.X+4, r.Min.Y+(r.Dy()-gfx.LineH(small))/2, "AGL", white, small)
+	var h float64
+	ok := st.gpsOK && st.terrain != nil
+	if ok {
+		var tok bool
+		h, tok = st.terrain(geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon})
+		ok = tok
+	}
+	if !ok {
+		c.TextR(r.Max.X-4, r.Min.Y+(r.Dy()-gfx.LineH(small))/2, "FAIL", yellow, small)
+		return
+	}
+	agl := float64(st.gps.AltFt) - h
+	if agl > 2500 {
+		return
+	}
+	c.TextR(r.Max.X-4, r.Min.Y+(r.Dy()-gfx.LineH(body))/2, strconv.Itoa(int(math.Max(0, math.Round(agl)))), magenta, body)
+}
+
+// baroAlerting reports whether the BARO alert prompts a change of the
+// altimeter setting (PG 3-46): 280 ft or more above the transition
+// altitude without STD BARO, or 280 ft or more below it with STD BARO.
+func baroAlerting(st state) bool {
+	if !st.baroAlert || !st.airOK || st.transAlt <= 0 {
+		return false
+	}
+	alt := float64(st.air.AltIndFt)
+	std := math.Abs(st.baroMB-1013.25) < 0.6
+	return (alt >= st.transAlt+280 && !std) || (alt <= st.transAlt-280 && std)
 }
 
 // drawWind draws the relative wind field (PG 3-77): "No Wind Data" below

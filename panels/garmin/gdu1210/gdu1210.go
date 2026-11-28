@@ -79,6 +79,9 @@ type Panel struct {
 	// lastInput is when a control was last used; the knob goes back to
 	// heading ctlIdle later (ctlmenu.go)
 	lastInput time.Time
+	// the G-meter's attained extremes since power-up or Reset Min/Max
+	gMin, gMax float64
+	gSeen      bool
 	webState
 }
 
@@ -91,17 +94,59 @@ type settings struct {
 	northUp     bool
 	hsiMap      bool // the HSI shows the map, with the deviation strip (PG 4-2)
 
-	menu               bool   // the PFD menu is open (PG 1-12)
-	bearing1, bearing2 string // bearing pointer sources: "", "NAV1", "GPS" (PG 3-71)
-	vspeeds            bool   // reference speed bugs on the tape (PG 3-32)
-	minsOn             bool   // barometric minimums set (PG 3-41)
-	minsFt             float64
-	full               bool // full-screen PFD with the EIS strip (PG section 1)
-	svt                bool // synthetic vision terrain on the attitude display (PG 4-13)
-	leanOn             bool // lean assist on the engine page (PG section 9)
+	// the PFD menus (pfdmenu.go) and the MFD page menus (mfdmenu.go)
+	pm, mm menuNav
+
+	// bearing pointers (HSI Setup > Bearing Pointers, PG 3-71): on, and
+	// their sources "GPS1", "GPS2", "NAV1"
+	brgOn              [2]bool
+	bearing1, bearing2 string
+	// reference speed bugs (Airspeeds, PG 3-32): Glide, Vr, Vx, Vy on, and
+	// speeds set by the pilot (0: the profile's)
+	vsOn    [4]bool
+	vsKt    [4]float64
+	minsOn  bool // minimums set and shown (PG 3-41)
+	minsFt  float64
+	minsSrc int  // minimums source: minsOff, minsBaro, minsTempComp
+	full    bool // full-screen PFD with the EIS strip (PG section 1)
+	svt     bool // synthetic vision terrain on the attitude display (PG 4-13)
+	leanOn  bool // lean assist on the engine page (PG section 9)
+
+	// HSI map overlays (HSI Setup > Overlays) and the datalink weather
+	// source
+	hsiTopo, hsiTerrain, hsiTraffic, hsiObst bool
+	wxSrc                                    int
+	// TAWS-B / SVT
+	svtHorizon, svtSigns, tawsInh bool
+	// PFD Setup (PG 3-6)
+	clockOn         bool
+	timeFmt         int     // timeUTC, time12, time24
+	localOff        float64 // hours from UTC
+	dalt            bool    // the temperature field shows density altitude
+	tempRef         int     // tempSAT, tempTAT, tempISA
+	tempF           bool    // °F
+	menuTimeout     int     // seconds
+	baroSync        bool
+	windOn          bool
+	cdiPreview      bool
+	aglOn           bool
+	rollInd         bool
+	baroAlert       bool
+	transAlt        float64 // feet
+	gmeterOn        bool
+	gGauge          bool // G-meter style Gauge (else Digital)
 
 	prevPage string // the MFD page Back returns to
-	mapMenu  bool   // the map's menu is open
+
+	// MFD map: view, detail, airways and the Map Setup lists (mfdmenu.go)
+	mapView, mapDetail, airways int
+	trackUp                     bool
+	setupTab, setupScroll       int
+	setupList                   int // the item an open Select Range list sets
+	setupOn                     [nSetup]bool
+	setupVal                    [nSetup]int
+	// terrain page (Terrain Menu)
+	terrArc, terrPlan, terrLegend bool
 
 	// control menus and the keypad (ctlmenu.go)
 	ctl     string // the open control menu: HDG, ALT, IAS, VS, BARO, CRS
@@ -112,11 +157,24 @@ type settings struct {
 	mapTopo, mapTerrain, mapAirspace, mapRunways, mapTraffic bool
 }
 
-// defaultSettings match the trainer at power-up: the map page and the HSI
-// map on, V-speed bugs on.
-var defaultSettings = settings{mfdPage: pageHome, rangeNM: 20, trfcRangeNM: 6, hsiRangeNM: 10, hsiMap: true,
-	vspeeds: true, minsFt: 500, svt: true,
-	mapTopo: true, mapAirspace: true, mapRunways: true, mapTraffic: true}
+// defaultSettings match the trainer at power-up: the Home page, the HSI
+// map with TOPO and traffic, SVT, the V-speed bugs off, BARO minimums
+// with no altitude set, and the PFD Setup and Map Setup choices it showed.
+var defaultSettings = func() settings {
+	s := settings{mfdPage: pageHome, rangeNM: 20, trfcRangeNM: 6, hsiRangeNM: 10, hsiMap: true,
+		minsFt: 500, minsSrc: minsBaro, svt: true,
+		bearing1: "GPS1", bearing2: "GPS2",
+		hsiTopo: true, hsiTraffic: true, hsiObst: true,
+		svtSigns: true,
+		clockOn: true, timeFmt: timeUTC, menuTimeout: 30, windOn: true, cdiPreview: true, aglOn: true,
+		baroAlert: true, transAlt: 18000, gmeterOn: true,
+		mapTopo: true, mapAirspace: true, mapRunways: true, mapTraffic: true,
+		terrPlan: false}
+	for i, it := range setupItems {
+		s.setupOn[i], s.setupVal[i] = it.def, it.vdef
+	}
+	return s
+}()
 
 type simCmd struct {
 	id  labels.Cmd

@@ -111,7 +111,13 @@ func (p *Panel) Key(name string, hold bool) {
 	case "HSI_MAP":
 		p.toggle(func(s *settings) { s.hsiMap = !s.hsiMap })
 	case "MENU":
-		p.toggle(func(s *settings) { s.menu = !s.menu })
+		p.toggle(func(s *settings) {
+			if s.pm.menu != "" {
+				s.pm = menuNav{}
+				return
+			}
+			s.pm, s.ctl, s.kp = menuNav{menu: "pfd"}, "", ""
+		})
 	case "FULL":
 		p.toggle(func(s *settings) { s.full = !s.full })
 	case "BARO_STD":
@@ -335,22 +341,30 @@ func (p *Panel) Touch(x, y int) {
 	p.noteInput()
 	pt := image.Pt(x, y)
 	st := p.snapshot()
-	menu, full := st.menu, st.full
+	full := st.full
+	if !full && st.mm.list != "" && image.Pt(x, y).In(mfdRect) {
+		p.touchList(true, image.Pt(x, y), st)
+		return
+	}
 	if full {
-		if image.Pt(x, y).In(mfdKey) && st.ctl == "" && st.kp == "" {
+		if image.Pt(x, y).In(mfdKey) && st.ctl == "" && st.kp == "" && st.pm.menu == "" {
 			p.Key("FULL", false) // back to the split layout
 			return
 		}
 		// the PFD is drawn shifted right in the full layout
 		pt.X -= fullShift
 	}
+	if st.pm.list != "" && (full || pt.In(pfdRect)) {
+		p.touchList(false, pt, st)
+		return
+	}
 	if (st.ctl != "" || st.kp != "") && p.touchCtl(pt, st) {
 		return
 	}
-	if menu && p.touchMenu(pt) {
+	if st.pm.menu != "" && p.touchPFDMenu(pt, st) {
 		return
 	}
-	if !full && !(p.page() == pageEng && image.Pt(x, y).In(leanKey)) && p.touchMFD(image.Pt(x, y)) {
+	if !full && !(p.page() == pageEng && image.Pt(x, y).In(leanKey)) && p.touchMFD(image.Pt(x, y), st) {
 		return
 	}
 	switch {
@@ -405,8 +419,35 @@ func (p *Panel) Touch(x, y int) {
 // trafficRanges are the traffic page's outer ring radii (PG section 7).
 var trafficRanges = []float64{2, 6, 12, 24}
 
-// Drag implements bus.Input.
-func (p *Panel) Drag(x, y, dx, dy int) {}
+// Drag implements bus.Input. A sideways swipe turns a PFD menu's page
+// (PFD Setup, trainer); an up or down swipe scrolls an MFD list.
+func (p *Panel) Drag(x, y, dx, dy int) {
+	p.noteInput()
+	st := p.snapshot()
+	horiz := abs(dx) > 40 && abs(dx) > abs(dy)
+	vert := abs(dy) > 30 && abs(dy) > abs(dx)
+	switch {
+	case horiz && st.pm.menu != "" && st.pm.list == "":
+		n := 1
+		if dx > 0 {
+			n = -1
+		}
+		p.turnPage(false, n)
+	case vert && !st.full && image.Pt(x, y).In(mfdRect):
+		n := 1
+		if dy > 0 {
+			n = -1
+		}
+		p.mfdScroll(n, st)
+	}
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
+}
 
 // cycleCDI selects the next nav source for HSI 1: each navigator's GPS,
 // then the first navigator's VLOC.

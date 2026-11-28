@@ -61,8 +61,21 @@ var kpSpecs = map[string]kpSpec{
 	"IAS":    {"IAS", "KT", 3, "", ""},
 	"VS":     {"VS", "FPM", 4, "+/-", "00"}, // trainer
 	"BARO":   {"BARO", "IN", 5, "", "."},    // trainer
-	"MINS":   {"MINS", "FT", 5, "", ""},
+	"MINS":   {"MINS", "FT", 5, "+/-", ""}, // trainer
+	// PFD menu values (pfdmenu.go)
+	"GLIDE":   {"Glide", "KT", 3, "", ""}, // trainer
+	"VR":      {"VR", "KT", 3, "", ""},
+	"VX":      {"VX", "KT", 3, "", ""},
+	"VY":      {"VY", "KT", 3, "", ""},
+	"TIMEOUT": {"Menu Timeout", "SEC", 3, "", ""}, // trainer
+	"TRANS":   {"Transition ALT", "FT", 5, "", ""},
+	"LOCAL":   {"Local Offset", "", 4, "+/-", ""}, // hours and minutes: 1100 is +11:00
 }
+
+// menuKeypads are the keypads opened from the PFD menus: Back returns to
+// the menu, and they close with the menus (Menu Timeout), not after the
+// control timeout.
+var menuKeypads = map[string]bool{"GLIDE": true, "VR": true, "VX": true, "VY": true, "TIMEOUT": true, "TRANS": true, "LOCAL": true}
 
 // kpDigit returns the centre of the keypad key in row r (0..3), column k
 // (0..2): 1 to 9 in rows 0 to 2, then the bottom row.
@@ -113,6 +126,18 @@ func ctlValue(st state, f string) (float64, bool) {
 		return st.nav.preset, st.nav.presetOK
 	case "MINS":
 		return st.minsFt, true
+	case "GLIDE", "VR", "VX", "VY":
+		for i, f2 := range vsKeypads {
+			if f2 == f {
+				return vsSpeed(st, i), true
+			}
+		}
+	case "TIMEOUT":
+		return float64(st.menuTimeout), true
+	case "TRANS":
+		return st.transAlt, true
+	case "LOCAL":
+		return st.localOff, true
 	}
 	return 0, false
 }
@@ -124,23 +149,36 @@ func kpText(f string, v float64) string {
 		return strings.TrimSuffix(deg3(v), "°")
 	case "BARO":
 		return strconv.FormatFloat(v, 'f', 2, 64)
+	case "LOCAL":
+		m := int(math.Round(math.Abs(v) * 60))
+		t := strconv.Itoa(m/60*100 + m%60)
+		if v < 0 {
+			t = "-" + t
+		}
+		return t
 	}
 	return strconv.Itoa(int(math.Round(v)))
 }
 
-// openCtl opens function f's menu and gives it the knob.
+// openCtl opens function f's menu and gives it the knob. It closes the
+// PFD menu.
 func (p *Panel) openCtl(f string) {
 	p.mu.Lock()
 	p.knob = f
-	p.set.ctl, p.set.kp, p.set.menu = f, "", false
+	p.set.ctl, p.set.kp, p.set.pm = f, "", menuNav{}
 	p.mu.Unlock()
 }
 
-// openKeypad opens the keypad for f, starting from its value in st.
+// openKeypad opens the keypad for f, starting from its value in st. The
+// minimums keypad starts empty while no minimums are set (trainer).
 func (p *Panel) openKeypad(f string, st state) {
 	v, _ := ctlValue(st, f)
+	t := kpText(f, v)
+	if f == "MINS" && !st.minsOn {
+		t = ""
+	}
 	p.mu.Lock()
-	p.set.kp, p.set.kpText, p.set.kpFresh = f, kpText(f, v), true
+	p.set.kp, p.set.kpText, p.set.kpFresh = f, t, true
 	p.mu.Unlock()
 }
 
@@ -167,6 +205,17 @@ func (p *Panel) noteInput() {
 func (p *Panel) expireCtl() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.set.pm.menu != "" || p.set.pm.list != "" {
+		// the PFD menus and their keypads close after the Menu Timeout
+		// (PFD Setup)
+		if p.menuTimedOut(p.now()) {
+			p.set.pm = menuNav{}
+			if p.set.ctl == "" {
+				p.set.kp = ""
+			}
+		}
+		return
+	}
 	if p.lastInput.IsZero() || p.now().Sub(p.lastInput) < ctlIdle {
 		return
 	}
@@ -259,7 +308,41 @@ func (p *Panel) kpEnter() {
 		p.setPending("BARO", mb)
 		p.simSet("BARO_SETTING_MB", 0, mb)
 	case "MINS":
-		p.toggle(func(s *settings) { s.minsOn, s.minsFt = true, math.Min(20000, v) })
+		p.toggle(func(s *settings) {
+			if s.minsSrc == minsOff {
+				s.minsSrc = minsBaro
+			}
+			s.minsOn, s.minsFt = true, math.Max(-1000, math.Min(20000, v))
+		})
+	case "GLIDE", "VR", "VX", "VY":
+		if v < 20 || v > 999 {
+			return
+		}
+		for i, f2 := range vsKeypads {
+			if f2 == f {
+				p.toggle(func(s *settings) { s.vsKt[i] = v })
+			}
+		}
+	case "TIMEOUT":
+		if v < 5 || v > 999 {
+			return
+		}
+		p.toggle(func(s *settings) { s.menuTimeout = int(v) })
+	case "TRANS":
+		if v < 1000 || v > 60000 {
+			return
+		}
+		p.toggle(func(s *settings) { s.transAlt = math.Round(v) })
+	case "LOCAL":
+		n := int(math.Abs(v))
+		h := float64(n/100) + float64(n%100)/60
+		if n%100 >= 60 || h > 14 {
+			return
+		}
+		if v < 0 {
+			h = -h
+		}
+		p.toggle(func(s *settings) { s.localOff = h })
 	}
 	p.mu.Lock()
 	p.set.kp = ""
@@ -275,6 +358,8 @@ func (p *Panel) kpEnter() {
 func (p *Panel) touchCtl(pt image.Point, st state) bool {
 	if st.kp != "" {
 		switch {
+		case st.kp == "MINS" && pt.In(minsSrcKey):
+			p.openList(false, "minsrc", st)
 		case pt.In(kpBackKey):
 			p.closeCtl()
 		case pt.In(kpEnterKey):
@@ -427,7 +512,13 @@ func drawKeypad(c *gfx.Canvas, st state) {
 	tw := gfx.TextW(st.kpText, mid)
 	tx := vb.Max.X - 6 - uw - 2 - tw
 	ty := vb.Min.Y + (vb.Dy()-gfx.LineH(mid))/2
-	if st.kpFresh && st.kpText != "" {
+	if st.kpText == "" && st.kpFresh {
+		// nothing set yet: underscores on the highlight (trainer: MINS)
+		c.Fill(image.Rect(vb.Min.X+4, vb.Min.Y+3, vb.Max.X-4, vb.Max.Y-3), cyan)
+		ph := "_____"
+		c.Text(vb.Max.X-6-uw-2-gfx.TextW(ph, mid), ty, ph, black, mid)
+		c.Text(vb.Max.X-6-uw, ty+gfx.LineH(mid)-gfx.LineH(small)-2, spec.unit, black, small)
+	} else if st.kpFresh && st.kpText != "" {
 		c.Fill(image.Rect(tx-3, vb.Min.Y+3, vb.Max.X-4, vb.Max.Y-3), cyan)
 		c.Text(tx, ty, st.kpText, black, mid)
 		c.Text(vb.Max.X-6-uw, ty+gfx.LineH(mid)-gfx.LineH(small)-2, spec.unit, black, small)
@@ -464,6 +555,9 @@ func drawKeypad(c *gfx.Canvas, st state) {
 			}
 			c.TextC(x, y-gfx.LineH(size)/2, label, white, size)
 		}
+	}
+	if st.kp == "MINS" { // the minimums source (trainer)
+		drawMKey(c, mkey{label: "Minimums", r: minsSrcKey, val: func(st state) string { return minsSrcNames[st.minsSrc] }}, st)
 	}
 	drawKey(c, kpBackKey, "Back", white)
 	drawKey(c, kpEnterKey, "Enter", white)
