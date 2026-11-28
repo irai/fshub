@@ -26,4 +26,17 @@ type WindowOptions struct {
 	// OnPlace is called, on its own goroutine, after the user moves,
 	// resizes or toggles full screen.
 	OnPlace func(Placement)
+	// Items are ticks added to the window's menu (the title bar icon, and
+	// a right-click anywhere in the window), after a "Full screen" tick
+	// that every window has. Clicking one flips its tick and calls OnItem,
+	// on its own goroutine, with the new state.
+	Items  []MenuItem
+	OnItem func(id int, on bool)
+}
+
+// MenuItem is a tick in a window's menu. ID is from 1 up.
+type MenuItem struct {
+	ID      int
+	Text    string
+	Checked bool
 }

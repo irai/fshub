@@ -13,6 +13,7 @@ import (
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/face"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/webscreen"
 )
@@ -37,6 +38,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("/addr/", a.addrScreen)
 	mux.HandleFunc("/mirror", a.mirrorSetting)
 	mux.HandleFunc("/window", a.windowSetting)
+	mux.HandleFunc("/controls", a.controlsSetting)
 	mux.HandleFunc("/stop", a.stopApp)
 	mux.HandleFunc("/aircraft", a.aircraftPage)
 	return mux
@@ -104,9 +106,10 @@ func (a *App) cockpitPage(w http.ResponseWriter, r *http.Request) {
 	sort.Slice(list, func(i, j int) bool { return list[i].Title < list[j].Title })
 	fmt.Fprintf(w, "<h2>Panels on %s</h2>", html.EscapeString(a.host()))
 	fmt.Fprint(w, "<p class=muted>A panel starts here when you open it, and then stays on, across restarts, until you turn it off.</p><table>")
+	wins := a.windowsFor(r)
 	for _, i := range list {
 		if i.User && i.Viewable() {
-			a.enableRow(w, i, a.keyOfType(i.Type) != "")
+			a.enableRow(w, i, a.keyOfType(i.Type) != "", wins)
 		}
 	}
 	fmt.Fprint(w, "</table>")
@@ -124,7 +127,7 @@ func (a *App) cockpitPage(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "<p class=muted>Services send the simulator's data to other programs. They run on this instance because it is the gateway, connected to the simulator.</p><table>")
 		for _, i := range list {
 			if i.User && !i.Viewable() {
-				a.enableRow(w, i, a.keyOfType(i.Type) != "")
+				a.enableRow(w, i, a.keyOfType(i.Type) != "", false)
 			}
 		}
 		fmt.Fprint(w, "</table>")
@@ -156,6 +159,9 @@ func (a *App) cockpitPage(w http.ResponseWriter, r *http.Request) {
 		if k, ok := local[p.Addr]; ok && p.Local {
 			if info, ok := panels.Lookup(typ); ok && info.Viewable() {
 				link = fmt.Sprintf(`<a href="/panel/%s/">open</a>`, k)
+				if info.Screen && wins {
+					link = fmt.Sprintf(`<a href="/open/%s">open</a> &middot; <a href="/panel/%s/">in browser</a>`, info.Type, k)
+				}
 				if info.Screen {
 					link += fmt.Sprintf(` &middot; <a href="/screen/%s/" title="the screen alone, for a display behind a hardware bezel">screen only</a>`, k)
 				}
@@ -260,10 +266,22 @@ func (a *App) panelPage(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// openPanel serves /open/<type>: the panel's page, starting the panel if
-// none of that type runs here yet.
+// openPanel serves /open/<type>: the panel in a window on this computer
+// when the request comes from it and the panel has a screen (back to the
+// cockpit page, with the window in front), else the panel's page; ?in=
+// browser asks for the page. It starts the panel if none of that type
+// runs here yet.
 func (a *App) openPanel(w http.ResponseWriter, r *http.Request) {
-	key, err := a.OpenPanel(strings.TrimPrefix(r.URL.Path, "/open/"))
+	typ := strings.TrimPrefix(r.URL.Path, "/open/")
+	if info, ok := panels.Lookup(typ); ok && info.Screen && r.URL.Query().Get("in") != "browser" && a.windowsFor(r) {
+		err := a.OpenWindow(typ)
+		if err == nil {
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+			return
+		}
+		a.Opts.Logger.Warn("fshub: panel window; opening it in the browser", "type", typ, "error", err)
+	}
+	key, err := a.OpenPanel(typ)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
@@ -272,12 +290,19 @@ func (a *App) openPanel(w http.ResponseWriter, r *http.Request) {
 }
 
 // enableRow writes one row of the panel or service table: its title (a
-// link to its page when it runs and has one), on/off, and the switch.
-func (a *App) enableRow(w http.ResponseWriter, i panels.Info, running bool) {
+// link that opens it), on/off, and the switch. With wins (this computer,
+// with windows) the title opens the panel in a window, "in browser" opens
+// its page, and a "controls" tick says whether the window shows the
+// bezel's keys and knobs.
+func (a *App) enableRow(w http.ResponseWriter, i panels.Info, running, wins bool) {
 	title := html.EscapeString(i.Title)
+	wins = wins && i.Screen
 	if i.Viewable() {
 		// opening a panel starts it if it is off
 		title = fmt.Sprintf(`<a href="/open/%s">%s</a>`, i.Type, title)
+		if wins {
+			title += fmt.Sprintf(` <a class=muted href="/open/%s?in=browser">in browser</a>`, i.Type)
+		}
 		if k := a.keyOfType(i.Type); running && i.Screen && k != "" {
 			title += fmt.Sprintf(` <a class=muted href="/screen/%s/" title="the screen alone, for a display behind a hardware bezel">screen only</a>`, k)
 		}
@@ -290,13 +315,15 @@ func (a *App) enableRow(w http.ResponseWriter, i panels.Info, running bool) {
 		}
 	}
 	win := ""
-	if i.Screen && a.windowsOK() {
-		// a window on this computer's desktop, without the browser
-		wb, wto := "open in a window", "1"
-		if a.windowOpen(i.Type) {
-			wb, wto = "close window", "0"
+	if wins && face.Has(i.Type) {
+		checked := ""
+		if a.Controls(i.Type) {
+			checked = " checked"
 		}
-		win = fmt.Sprintf(` <form method=post action="/window?type=%s&amp;on=%s" style="display:inline"><button>%s</button></form>`, i.Type, wto, wb)
+		win += fmt.Sprintf(` <form method=post action="/controls?type=%s" style="display:inline"><label title="show the bezel's keys and knobs in the window"><input type=checkbox name=on value=1 onchange="this.form.submit()"%s> controls</label></form>`, i.Type, checked)
+	}
+	if wins && a.windowOpen(i.Type) {
+		win += fmt.Sprintf(` <form method=post action="/window?type=%s&amp;on=0" style="display:inline"><button>close window</button></form>`, i.Type)
 	}
 	fmt.Fprintf(w, `<tr><td>%s</td><td class=muted>%s</td><td><form method=post action="/enable?type=%s&amp;on=%s" style="display:inline"><button>%s</button></form>%s</td></tr>`,
 		title, state, i.Type, to, button, win)

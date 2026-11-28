@@ -7,9 +7,67 @@ import (
 	"image"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/irai/fshub/bus"
 )
+
+// TestWindowInput: keyboard keys, wheel notches and the menu ticks reach
+// the program.
+func TestWindowInput(t *testing.T) {
+	if !WindowsAvailable() {
+		t.Skip("no desktop")
+	}
+	items := make(chan [2]int, 2)
+	win, err := OpenWindow(WindowOptions{Title: "fshub input test", W: 200, H: 100,
+		Items: []MenuItem{{ID: 1, Text: "Show controls", Checked: true}},
+		OnItem: func(id int, on bool) {
+			v := 0
+			if on {
+				v = 1
+			}
+			items <- [2]int{id, v}
+		}})
+	if err != nil {
+		t.Skip("cannot open a window here:", err)
+	}
+	defer win.Close()
+	pPostMessageW.Call(win.hwnd, wmKeyDown, 'H', 0)
+	pPostMessageW.Call(win.hwnd, wmKeyDown, 0x25, 0) // left arrow
+	for _, want := range []string{"H", "Left"} {
+		select {
+		case k := <-win.Keys():
+			if k != want {
+				t.Errorf("key %q, want %q", k, want)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("no key %s", want)
+		}
+	}
+	// one notch away from you, with Shift, at the window's top-left corner
+	var p point
+	pClientToScreen.Call(win.hwnd, uintptr(unsafe.Pointer(&p)))
+	lp := uintptr(uint16(p.x)) | uintptr(uint16(p.y))<<16
+	pPostMessageW.Call(win.hwnd, wmMouseWheel, uintptr(wheelDelta)<<16|mkShift, lp)
+	select {
+	case tc := <-win.Touches():
+		if tc.Wheel != 1 || !tc.Shift || tc.X != 0 || tc.Y != 0 {
+			t.Errorf("wheel %+v, want one notch with Shift at 0,0", tc)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no wheel")
+	}
+	// the menu tick flips and is reported
+	pPostMessageW.Call(win.hwnd, wmSysCommand, cmdOf(1), 0)
+	select {
+	case it := <-items:
+		if it != [2]int{1, 0} {
+			t.Errorf("item %v, want 1 off", it)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no menu item")
+	}
+}
 
 // TestWindow opens a real window for a moment: it shows a panel, follows
 // a resize, and tells a close by the user from a Close by fshub.
@@ -87,8 +145,8 @@ func TestWindow(t *testing.T) {
 	if !win.UserClosed() {
 		t.Fatal("closed by the user, but UserClosed is false")
 	}
-	if err := win.Show(image.NewRGBA(image.Rect(0, 0, 1, 1))); err == nil {
-		t.Fatal("Show on a closed window, want an error")
+	if err := win.Show(image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal("Show on a closed window:", err) // nothing to do, not an error
 	}
 	win.Close() // harmless after the user closed it
 

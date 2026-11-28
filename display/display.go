@@ -18,11 +18,34 @@ import (
 	xdraw "golang.org/x/image/draw"
 )
 
-// Touch is a touch-screen event in device pixels.
+// Touch is a touch-screen event in device pixels. A desktop window also
+// sends mouse wheel turns as a Touch with Wheel set (the pointer at X, Y;
+// Down is not changed by it).
 type Touch struct {
-	X, Y int
-	Down bool // finger on the screen
+	X, Y  int
+	Down  bool // finger on the screen
+	Wheel int  // wheel notches, positive away from you; 0 for a touch
+	Shift bool // Shift held during the wheel turn
 }
+
+// Keyboard is a Device with a keyboard (a desktop window). Keys sends key
+// names: "Left", "Right", "Up", "Down", "Enter", "Escape", "PageUp",
+// "PageDown", "Plus", "Minus", and "A" to "Z" and "0" to "9".
+type Keyboard interface {
+	Keys() <-chan string
+}
+
+// Panels shown by Run may take more than bus.Input offers. Run calls these
+// when the panel has them (panels/face does).
+type (
+	// Releaser is told when the finger or button comes up, for keys with
+	// a long-press action.
+	Releaser interface{ Release(x, y int) }
+	// Wheeler takes mouse wheel turns at a point.
+	Wheeler interface{ Wheel(x, y, n int, shift bool) }
+	// KeyPresser takes keyboard keys and reports whether one did anything.
+	KeyPresser interface{ KeyPress(name string) bool }
+)
 
 // Device is a screen with optional touch. Size may change between frames
 // (a desktop window being resized); Run follows it.
@@ -61,6 +84,10 @@ func Run(ctx context.Context, dev Device, get func() bus.Panel) error {
 	if c, ok := dev.(Closer); ok {
 		closed = c.Closed()
 	}
+	var keys <-chan string
+	if k, ok := dev.(Keyboard); ok {
+		keys = k.Keys()
+	}
 	var last uint64
 	var fit image.Rectangle // where the panel's image is drawn
 	var srcW, srcH int
@@ -82,13 +109,23 @@ func Run(ctx context.Context, dev Device, get func() bus.Panel) error {
 			return nil
 		case <-closed:
 			return nil
+		case k := <-keys:
+			if kp, ok := get().(KeyPresser); ok {
+				kp.KeyPress(k)
+			}
 		case t := <-touches:
 			p := get()
+			x, y, inside := toPanel(t)
+			if t.Wheel != 0 {
+				if wh, ok := p.(Wheeler); ok && inside {
+					wh.Wheel(x, y, t.Wheel, t.Shift)
+				}
+				continue
+			}
 			in, ok := p.(bus.Input)
 			if !ok {
 				continue
 			}
-			x, y, inside := toPanel(t)
 			switch {
 			case t.Down && !down && inside:
 				in.Touch(x, y)
@@ -98,8 +135,11 @@ func Run(ctx context.Context, dev Device, get func() bus.Panel) error {
 					in.Drag(x, y, x-lx, y-ly)
 					lx, ly = x, y
 				}
-			case !t.Down:
+			case !t.Down && down:
 				down = false
+				if r, ok := p.(Releaser); ok {
+					r.Release(lx, ly)
+				}
 			}
 		case <-tk.C:
 			p := get()

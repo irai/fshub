@@ -788,15 +788,52 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
     needs no Chromium. The renderer is already pure Go.
   - `window` (built 2026-11-28, `display/window_windows.go`): on Windows,
     a panel in its own desktop window, drawn with plain Win32 calls (no
-    cgo, no new module). The mouse is touch, F11 toggles full screen on
-    the window's monitor (for a monitor behind a bezel), and Esc leaves
-    it. A window is opened from the cockpit page ("open in a window").
-    Which windows are open, and where, is saved per panel type, so they
-    come back at the next start with no flag. A window saved on a monitor
-    that is gone opens where Windows puts it. Closing the window forgets
-    it; the panel keeps running. Keys and knobs are not mapped from the
-    keyboard or mouse wheel yet, and a window cannot show a panel that
-    runs on another host (the mirror is for the Pi's screen only).
+    cgo, no new module).
+    - Clicking a panel on the cockpit page from this computer opens its
+      window and brings it to the front; "in browser" opens its page
+      instead. From another device the browser stays the default, because
+      a window would open on this host, not where the person is.
+    - The window shows the panel's bezel with its keys and knobs
+      (`panels/face`, below) when "Show controls" is ticked: in the
+      window's menu (its title bar icon, or a right-click anywhere in it)
+      and on the cockpit page. It is on by default and saved per panel
+      type; turning it off leaves the bare screen, for a monitor behind a
+      hardware bezel.
+    - The screen keeps the unit's own pixel size (GTN 600 x 266, GNC 355
+      600 x 195, GNS 530 320 x 234, GDU 1210 1280 x 800) with or without
+      controls. The bezel is outside it, so a window opens at the screen
+      plus its bezel (GTN 870 x 348, GNS 440 x 300) at 100% desktop
+      scaling, and turning controls on or off grows or shrinks the window
+      by the bezel only. A window the user has resized keeps its size,
+      and the panel is drawn to fit it.
+    - The mouse is touch. The wheel turns the knob under the pointer (the
+      ring under it; Shift turns the other ring). Keyboard keys follow
+      each panel's browser page (arrows turn the knobs, Enter pushes).
+      F11, also in the window's menu, toggles full screen on the window's
+      monitor, and Esc leaves it.
+    - Which windows are open, and where, is saved per panel type, so they
+      come back at the next start with no flag. A window saved on a
+      monitor that is gone opens where Windows puts it, and a large panel
+      starts within the desktop. Closing the window forgets it; the panel
+      keeps running.
+    - Not done: a window cannot show a panel that runs on another host
+      (the mirror is for the Pi's screen only), and the GDU 1210's alert
+      sounds play only in its browser page.
+  - `panels/face` (built 2026-11-28): a panel's bezel described in Go
+    (keys, knobs, lettering, the screen's place) and drawn live with
+    `gns/gfx` at the size it is shown, so it stays sharp and a pressed key
+    shows. A face is scaled so its screen area is exactly the panel's own
+    screen (`Face.PixelSize`): the screen is drawn without resampling and
+    a touch lands on the same screen pixel as without the bezel. Clicks, the wheel and keyboard keys on it become the panel's
+    own `Key` and `Knob` calls, with the browser page's names and long
+    presses. Each panel type with a bezel registers its face from its own
+    package (GTN 625, GTN 635, GNC 355, GNS 530, GDU 1210); the layouts
+    follow the browser bezels, and the GNS 530's is read from the same
+    `layout.json` its page uses. Panels that draw their whole front (the
+    radios, the GDU, the flight test panel) have none. The browser pages
+    keep their own SVG bezels for now, so each layout other than the
+    GNS's is written twice; generating the browser SVG from the Go
+    description would make it one.
 - **Pi**: `GOOS=linux GOARCH=arm GOARM=7`, one static binary, a systemd unit
   and a ready-made SD image. Render only on change, capped at 10–20 fps.
   Profile the map pages early on a Pi 3.
