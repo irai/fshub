@@ -88,11 +88,22 @@ func (s *Sim) enterLon() {
 // axes it flew; the scripted model flies the others.
 func (s *Sim) stepControls(sec float64) (lat, lon bool) {
 	lat, lon = s.controlled()
+	// a speed of 0 stops the aircraft (velocity): the scripted model slows
+	// it down and holds it, whatever the servos do
+	if s.iasT <= 0 {
+		lon = false
+	}
+	if s.ias <= 0 {
+		lat = false
+	}
 	if lat && !s.dynLat {
 		s.enterLat()
 	}
 	if lon && !s.dynLon {
 		s.enterLon()
+	}
+	if !lat && s.dynLat {
+		s.p, s.beta, s.yawRate = 0, 0, 0
 	}
 	s.dynLat, s.dynLon = lat, lon
 	if !lat && !lon {

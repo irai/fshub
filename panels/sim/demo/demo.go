@@ -201,8 +201,11 @@ func (s *Sim) Step(dt time.Duration) {
 		delta := geo.Norm180(want - s.hdg)
 		max := turnRate * sec
 		s.hdg = geo.Norm360(s.hdg + math.Max(-max, math.Min(max, delta)))
-		// bank: about 20° in a standard-rate turn, less as the turn ends
-		s.roll = math.Max(-20, math.Min(20, delta*2))
+		// bank: about 20° in a standard-rate turn, less as the turn ends;
+		// a stopped aircraft turns on the spot, wings level
+		if s.ias > 0 {
+			s.roll = math.Max(-20, math.Min(20, delta*2))
+		}
 	}
 
 	// vertical (the dynamic model flew the altitude and the speed)
@@ -211,6 +214,9 @@ func (s *Sim) Step(dt time.Duration) {
 	}
 	switch {
 	case dynLon:
+	case s.ias <= 0:
+		// stopped: it holds its altitude
+		s.vs = 0
 	case s.fail.engine:
 		// no power: glide, whatever the autopilot selects
 		s.vs = glideFPM
@@ -261,8 +267,13 @@ func (s *Sim) Step(dt time.Duration) {
 }
 
 // velocity returns the true track and ground speed from heading, true
-// airspeed and the wind.
+// airspeed and the wind. A stopped aircraft (no airspeed, selected with a
+// speed of 0) stays where it is: the demo has no ground, so it would
+// otherwise drift with the wind.
 func (s *Sim) velocity() (trk, gs float64) {
+	if s.ias <= 0 {
+		return s.hdg, 0
+	}
 	tas := s.ias * (1 + 0.02*s.alt/1000) // about 2% per 1000 ft
 	r := s.hdg * math.Pi / 180
 	ax, ay := tas*math.Sin(r), tas*math.Cos(r)
@@ -519,7 +530,10 @@ func (s *Sim) FSSet(v fs.Variable, index uint32, value float32) error {
 			s.altT = math.Round(s.alt/altStepFt) * altStepFt // hold here when it comes back on
 		}
 	case fs.AutopilotAirspeed:
-		s.iasT = math.Max(minIAS, math.Min(maxIAS, val))
+		s.iasT = 0 // stop
+		if val > 0 {
+			s.iasT = math.Max(minIAS, math.Min(maxIAS, val))
+		}
 	case fs.AutopilotVerticalSpeed:
 		s.vsSel = math.Max(-maxVSSel, math.Min(maxVSSel, val))
 	case fs.BaroSettingMB:
@@ -554,7 +568,16 @@ func (s *Sim) FSInc(v fs.Variable, index uint32, value float32) error {
 	case fs.AutopilotAltitude:
 		s.altT = math.Max(0, math.Min(maxAltFt, s.altT+val*altStepFt))
 	case fs.AutopilotAirspeed:
-		s.iasT = math.Max(minIAS, math.Min(maxIAS, s.iasT+val))
+		// below the slowest speed it flies, a step down stops the
+		// aircraft and a step up from stopped starts it at that speed
+		switch n := s.iasT + val; {
+		case n >= minIAS:
+			s.iasT = math.Min(maxIAS, n)
+		case val < 0:
+			s.iasT = 0
+		default:
+			s.iasT = minIAS
+		}
 	case fs.AutopilotVerticalSpeed:
 		// kept and shown; the test pilot climbs and descends at a fixed
 		// rate

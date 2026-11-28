@@ -147,6 +147,16 @@ func TestControlsSendSimCommands(t *testing.T) {
 	if s := p.Speed(); s != 150 {
 		t.Fatalf("slider shows %.0f", s)
 	}
+	// the bottom of the slider is 0 (stop); the SPD knob steps from 0 to
+	// the slowest flying speed and back
+	p.Drag(sliderSlot.Min.X+8, sliderSlot.Max.Y, 0, 0)
+	sets(t, r, "set AP_AIRSPEED 0 0")
+	p.Knob("SPD", 1)
+	sets(t, r, fmt.Sprintf("set AP_AIRSPEED 0 %d", MinFlight))
+	p.Knob("SPD", -1)
+	sets(t, r, "set AP_AIRSPEED 0 0")
+	p.SetSpeed(150)
+	sets(t, r, "set AP_AIRSPEED 0 150")
 
 	// a mode that is on goes off; the readout follows the sim
 	r.fake.Update(func(f *simtest.FakeSim) {

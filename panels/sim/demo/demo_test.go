@@ -188,6 +188,36 @@ func TestMovesWithTheWind(t *testing.T) {
 	}
 }
 
+// A speed of 0 (the flight test panel's slider at the bottom) slows the
+// aircraft down and stops it where it is, wind or not; a speed step up
+// starts it again at the slowest flying speed.
+func TestStop(t *testing.T) {
+	s := newSim()
+	s.FSSet(fs.AutopilotAirspeed, 0, 0)
+	fly(s, 30*time.Second) // 120 kt at 5 kt/s
+	if ias := s.GetCoreInstruments().IAS; ias != 0 {
+		t.Fatalf("IAS %.0f after slowing, want 0", ias)
+	}
+	start := s.GetCoreInstruments()
+	s.FSInc(fs.AutopilotAltitude, 0, 10) // a climb selected while stopped
+	fly(s, 60*time.Second)
+	end := s.GetCoreInstruments()
+	if d := geo.Distance(geo.LatLon{Lat: start.Latitude, Lon: start.Longitude}, geo.LatLon{Lat: end.Latitude, Lon: end.Longitude}); d > 1e-6 {
+		t.Fatalf("stopped aircraft moved %.3f NM", d)
+	}
+	if gs, _, _ := s.GroundVelocity(); gs != 0 || end.IndicatedAltitute != start.IndicatedAltitute || end.VSI != 0 {
+		t.Fatalf("stopped: GS %.1f, altitude %.0f -> %.0f, VS %.0f", gs, start.IndicatedAltitute, end.IndicatedAltitute, end.VSI)
+	}
+	s.FSInc(fs.AutopilotAirspeed, 0, 1)
+	if a := s.GetAutopilot(); a.AirspeedTarget != minIAS {
+		t.Fatalf("speed step up from stopped: %.0f, want %v", a.AirspeedTarget, minIAS)
+	}
+	s.FSInc(fs.AutopilotAirspeed, 0, -1)
+	if a := s.GetAutopilot(); a.AirspeedTarget != 0 {
+		t.Fatalf("speed step down from %v: %.0f, want 0", minIAS, a.AirspeedTarget)
+	}
+}
+
 func TestTransponder(t *testing.T) {
 	s := newSim()
 	s.FSSet(fs.Transponder, 1, 452)

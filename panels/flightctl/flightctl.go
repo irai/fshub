@@ -42,10 +42,13 @@ const (
 	H = 300
 )
 
-// Speed slider range, knots.
+// Speed slider range, knots. The bottom of the slider is 0, which stops
+// the demo aircraft; flying speeds start at MinFlight. A speed between
+// them goes to the nearer one.
 const (
-	MinSpeed = 40
-	MaxSpeed = 250
+	MinSpeed  = 0
+	MinFlight = 40
+	MaxSpeed  = 250
 )
 
 func init() {
@@ -231,9 +234,18 @@ func (p *Panel) Speed() float64 {
 }
 
 // SetSpeed moves the slider: the selected airspeed (AP_AIRSPEED), which
-// the demo aircraft flies at and a real simulator's autopilot holds.
+// the demo aircraft flies at and a real simulator's autopilot holds. 0
+// stops the demo aircraft where it is; below MinFlight the speed goes to
+// 0 or MinFlight, whichever is nearer.
 func (p *Panel) SetSpeed(kt float64) {
 	kt = math.Round(math.Max(MinSpeed, math.Min(MaxSpeed, kt)))
+	if kt < MinFlight {
+		if kt >= MinFlight/2 {
+			kt = MinFlight
+		} else {
+			kt = MinSpeed
+		}
+	}
 	p.mu.Lock()
 	same := !p.speed.at.IsZero() && p.speed.v == kt
 	p.mu.Unlock()
@@ -342,7 +354,15 @@ func (p *Panel) Knob(name string, n int) {
 	case "HDG":
 		p.TurnHeading(n)
 	case "SPD":
-		p.SetSpeed(math.Round(p.Speed()) + float64(n))
+		// below MinFlight a click down stops and a click up starts
+		kt := math.Round(p.Speed()) + float64(n)
+		if kt < MinFlight {
+			kt = MinSpeed
+			if n > 0 {
+				kt = MinFlight
+			}
+		}
+		p.SetSpeed(kt)
 	case "ALT":
 		p.Altitude(n)
 	}

@@ -31,7 +31,7 @@ var (
 	speedBox   = image.Rect(330, 120, 472, 292)
 	sliderSlot = image.Rect(352, 146, 368, 276)
 	sliderHit  = image.Rect(336, 140, 384, 282)
-	speedShow  = image.Rect(390, 246, 464, 276)
+	speedShow  = image.Rect(404, 246, 466, 276) // right of the scale's labels
 
 	altBox  = image.Rect(480, 120, 632, 292)
 	altShow = image.Rect(494, 146, 618, 176)
@@ -150,7 +150,7 @@ func (p *Panel) drawSpeed(c *gfx.Canvas) {
 	c.FillRound(speedBox, 6, boxBg)
 	c.Text(speedBox.Min.X+44, speedBox.Min.Y+6, "SPEED", grey, gfx.Label)
 	c.FillRound(sliderSlot, 4, black)
-	for kt := 50; kt <= MaxSpeed; kt += 50 {
+	for kt := MinSpeed; kt <= MaxSpeed; kt += 50 {
 		y := sliderY(float64(kt))
 		c.HLine(sliderSlot.Max.X+2, sliderSlot.Max.X+8, y, grey)
 		c.Text(sliderSlot.Max.X+11, y-gfx.LineH(gfx.Small)/2, strconv.Itoa(kt), grey, gfx.Small)
