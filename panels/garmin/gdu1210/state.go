@@ -64,6 +64,9 @@ type state struct {
 	airspace  *airspace.Set                          // the user's OpenAir airspace, or nil
 	terrain   func(geo.LatLon) (ft float64, ok bool) // terrain height, or nil
 
+	navSources   int     // navigators on the bus (bearing pointer GPS2 needs two)
+	gMin, gMax   float64 // the G-meter's attained extremes
+	gSeen        bool
 	stallKt      float64 // stall speed now, from the angle of attack; 0 when unknown
 	lean         leanState
 	tas          int // traffic advisories (alerts.go)
@@ -259,6 +262,15 @@ func (p *Panel) snapshot() state {
 	}
 	st.knob = p.knob
 	st.settings = p.set
+	if st.afrOK {
+		g := float64(st.afr.GLoad)
+		if !p.gSeen {
+			p.gMin, p.gMax, p.gSeen = g, g, true
+		}
+		p.gMin, p.gMax = math.Min(p.gMin, g), math.Max(p.gMax, g)
+	}
+	st.gMin, st.gMax, st.gSeen = p.gMin, p.gMax, p.gSeen
+	port := p.port
 	if p.set.leanOn && st.engOK {
 		p.lean.update(st.eng[0].egtF)
 	}
@@ -273,6 +285,9 @@ func (p *Panel) snapshot() state {
 		if env.Terrain != nil {
 			st.terrain = env.Terrain.Elevation
 		}
+	}
+	if port != nil {
+		st.navSources = len(navbus.NavSources(port.Directory()))
 	}
 	st.nav = p.navView()
 	st.plan, st.hasPlan = p.activePlan(st.nav)
@@ -291,8 +306,8 @@ func (p *Panel) snapshot() state {
 			st.nav.preset, st.nav.presetOK = v, true
 		}
 	}
-	st.bearing[0] = p.bearingView(st.bearing1, st.nav)
-	st.bearing[1] = p.bearingView(st.bearing2, st.nav)
+	st.bearing[0] = p.bearingView(st.activeBearing(0), st.nav)
+	st.bearing[1] = p.bearingView(st.activeBearing(1), st.nav)
 
 	st.tas, st.terrainLevel = taCount(st), terrainAlert(st)
 	p.mu.Lock()
@@ -312,18 +327,35 @@ type bearingView struct {
 }
 
 // bearingView reads a bearing pointer's source: NAV1 from the simulator's
-// NAV_RECEIVER (absent on a localizer, PG 3-74), GPS from the coupled
-// navigator, else the first one.
+// NAV_RECEIVER (absent on a localizer, PG 3-74), GPS1 from the coupled
+// navigator, else the first one, GPS2 from the second navigator.
 func (p *Panel) bearingView(src string, cdi navView) bearingView {
 	b := bearingView{src: src}
 	switch src {
+	case "GPS2":
+		p.mu.Lock()
+		port := p.port
+		p.mu.Unlock()
+		if port == nil {
+			break
+		}
+		srcs := navbus.NavSources(port.Directory())
+		if len(srcs) < 2 {
+			break
+		}
+		if rec, ok := p.fresh(labels.NavSolution, srcs[1].Addr); ok {
+			n := labels.DecodeNavSolution(rec)
+			b.ok = n.Valid && n.Active
+			b.brg, b.ident, b.disNM, b.disOK = float64(n.BRGMag), n.ToIdent, float64(n.DISNM), true
+		}
+		return b
 	case "NAV1":
 		if rec, ok := p.fresh(labels.NavReceiver, 0); ok {
 			n := labels.DecodeNavReceiver(rec)
 			b.ok = n.BearingValid && !n.GlideslopeValid && n.Source != "GPS"
 			b.brg, b.ident, b.disNM, b.disOK = float64(n.BearingMag), n.StationIdent, float64(n.DistanceNM), n.DistanceNM > 0
 		}
-	case "GPS":
+	case "GPS", "GPS1":
 		addr := cdi.srcAddr
 		if !cdi.ok || cdi.vloc || addr == 0 {
 			p.mu.Lock()

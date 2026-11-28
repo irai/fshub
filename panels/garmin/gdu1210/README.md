@@ -34,7 +34,8 @@ the display and drive it.
 | `home.go` | The MFD's Home page, Back and Home keys, the map menu, the full layout's MFD key. |
 | `mfd.go`, `mapview.go`, `overlays.go`, `pages.go` | MFD pages, the map renderer shared with the HSI map, airspace and runway overlays, CHRT, SXM and lean assist. |
 | `eis.go`, `profiles.go` | The engine strip and the aircraft profiles. |
-| `input.go`, `menu.go`, `ctlmenu.go` | Knobs, keys, touches, the PFD menu, and the control menus with their keypad. |
+| `input.go`, `ctlmenu.go` | Knobs, keys, touches, and the control menus with their keypad. |
+| `menus.go`, `pfdmenu.go`, `mfdmenu.go` | The menu system (keys with on/off bars and values, frames, pick lists, pages), the PFD menu tree and the MFD page menus with Map Setup. |
 | `web.go`, `index.html` | The browser page with the bezel and knobs. |
 
 ## Inputs
@@ -54,6 +55,7 @@ names as bus KEY and KNOB commands.
 | Key `MFD_PUSH` | Heading up / north up. |
 | Knobs `HDG` `ALT` `VS` `IAS` `CRS` `BARO` `MINS`, `HSI_RANGE` | Select and turn one function (one knob per function on hardware). |
 | Keys `CDI`, `MENU`, `FULL`, `HSI_MAP`, `MAP_ORIENT`, `BARO_STD`, `MFD` | As their names say. |
+| Drag | A sideways swipe turns a PFD menu page (PFD Setup 1 of 2); an up or down swipe scrolls an MFD list. Touching the page dots turns the page too. |
 | Touch | The CDI, Menu and Full keys; the HDG, CRS and VS controls, selected airspeed and altitude boxes and baro box take the knob and open their menu at the foot of the PFD (SYNC or STD BARO on the left, the value in the middle; the value opens a keypad, Enter sets it; Close shuts the menu; the knob goes back to heading 10 s after the last input, PG 3-12 to 3-14); the lower half of the altitude tape opens the minimums keypad (PG 3-41); the bottom bar picks the knob function and the MFD page; the PFD menu's keys; Lean Assist on the ENG page. On the MFD: the Home page's keys open pages; Back, Home and the map's Menu at the foot of each page; the map menu's orientation and overlay keys. In the full layout the MFD key, where the Full key was, brings back the split layout. |
 | Sound | The page starts silent (browsers only play sound after a tap). Tap "Sound off" under the bezel to hear the aural alerts. |
 
@@ -112,6 +114,17 @@ demo aircraft, and recorded in `checks/`.
     the deviation, the required vertical speed and the target altitude.
 11. **More pages.** CHRT (an airport page), SXM (no receiver), lean
     assist on ENG, flashing exceedances.
+12. **Menus as on the trainer.** The PFD menu (Airspeeds, Minimums, HSI
+    Setup, TAWS-B SVT, PFD Setup) and every inner menu, and the MFD page
+    menus (Map Menu with Map View, Map Detail and Map Setup's five tabs;
+    Terrain Menu; Engine Menu), laid out from the trainer's screen. The
+    choices change the display: V-speed bugs one by one, minimums source,
+    bearing pointers, HSI map TOPO/terrain/traffic, TAWS inhibit, clock
+    format and offset, SAT/TAT/ISA/DALT in °C or °F, wind, AGL and
+    G-meter fields, BARO alerting at the transition altitude (PG 3-46),
+    menu timeout, map orientation (north, track, heading up, North Up
+    Above), track vector, range-to-altitude arc, and which airports,
+    VORs, NDBs, intersections and traffic the map shows.
 
 ## What differs from the real unit
 
@@ -147,9 +160,23 @@ demo aircraft, and recorded in `checks/`.
   no path to deviate from, so it publishes none. The VDI full scale is
   ±500 ft.
 - **Home page**: Waypoint Info, Music and System are greyed: not built.
-  Weather opens the SXM page. The keys' symbols are our own. The map
-  menu has orientation and the overlays fshub has data for; Map View,
-  Map Detail and Map Setup are not built.
+  Weather opens the SXM page. The keys' symbols are our own.
+- **Menus**: keys for things fshub has no data or drawing for are grey
+  but keep their setting: Airways, Charts, Radar and NEXRAD overlays,
+  NEXRAD/Stormscope/Obstacles on the HSI map, Test TAWS, most Land and
+  Weather items of Map Setup, its Settings keys, and the Engine Menu's
+  keys. Map views 1 to 3 share one set of settings; Customize is grey.
+  Map Detail and Wx Datalink are kept but change nothing. The menus have
+  no icons. TEMP COMP minimums work as BARO. The G-meter Gauge style is
+  kept but the digital readout is drawn (the split layout's style).
+- **Bearing pointers** offer GPS1, GPS2 (with a second navigator) and
+  NAV1 on both pointers: fshub reads one NAV receiver. The trainer's
+  configuration showed GPS1 on pointer 1 and GPS2, NAV2 on pointer 2.
+- **Not observed on the trainer** (a Windows prompt blocked it): the
+  Time Format, Air TEMP REF, TEMP Units and G-meter Style lists (their
+  choices are from PG 3-79, 3-93 and 3-94), Map Setup ranges beyond
+  10 NM, and the Track Vector Length and Reserve Time choices (those keys
+  are grey; the track vector is 60 s).
 - **Control menus** have SYNC, STD BARO, MINS SYNC (the altitude bug to
   the minimums; grey with no minimums set) and the value. On GPS the
   Course menu shows the automatic course and a VOR1 PRESET key, and the
