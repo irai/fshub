@@ -3,7 +3,6 @@
 package display
 
 import (
-	"errors"
 	"fmt"
 	"image"
 	"runtime"
@@ -23,22 +22,33 @@ type Window struct {
 	hwnd    uintptr
 	opts    WindowOptions
 	touches chan Touch
+	keys    chan string
 	done    chan struct{}
 
-	mu   sync.Mutex
-	w, h int    // client area
-	pix  []byte // last frame, BGRA, top-down
-	pw   int    // pix size
-	ph   int
-	user bool // the user closed it
-	gone bool // destroyed
+	mu    sync.Mutex
+	w, h  int    // client area
+	pix   []byte // last frame, BGRA, top-down
+	pw    int    // pix size
+	ph    int
+	user  bool // the user closed it
+	gone  bool // destroyed
+	items []MenuItem
+	sys   uintptr // the window's system menu
+	popup uintptr // the right-click menu
 
 	// window thread only
 	down   bool
 	full   bool
 	style  uintptr // style before full screen
 	normal rect    // outer rectangle before full screen
+	wheel  int     // wheel delta not yet a whole notch (touchpads)
 }
+
+// Menu commands: multiples of 16 below 0xF000, as WM_SYSCOMMAND keeps the
+// low four bits for itself.
+const cmdFull = 0x1000
+
+func cmdOf(id int) uintptr { return cmdFull + uintptr(id)*16 }
 
 var (
 	user32   = syscall.NewLazyDLL("user32.dll")
@@ -46,6 +56,15 @@ var (
 	kernel32 = syscall.NewLazyDLL("kernel32.dll")
 
 	pAdjustWindowRectEx            = user32.NewProc("AdjustWindowRectEx")
+	pAppendMenuW                   = user32.NewProc("AppendMenuW")
+	pCheckMenuItem                 = user32.NewProc("CheckMenuItem")
+	pClientToScreen                = user32.NewProc("ClientToScreen")
+	pCreatePopupMenu               = user32.NewProc("CreatePopupMenu")
+	pDestroyMenu                   = user32.NewProc("DestroyMenu")
+	pGetSystemMenu                 = user32.NewProc("GetSystemMenu")
+	pScreenToClient                = user32.NewProc("ScreenToClient")
+	pSystemParametersInfoW         = user32.NewProc("SystemParametersInfoW")
+	pTrackPopupMenu                = user32.NewProc("TrackPopupMenu")
 	pAttachThreadInput             = user32.NewProc("AttachThreadInput")
 	pBringWindowToTop              = user32.NewProc("BringWindowToTop")
 	pGetForegroundWindow           = user32.NewProc("GetForegroundWindow")
@@ -105,6 +124,19 @@ const (
 	wmDPIChanged     = 0x02E0
 	wmAppClose       = 0x8000 + 1 // WM_APP+1: Close from another goroutine
 	wmAppRaise       = 0x8000 + 2 // WM_APP+2: Raise from another goroutine
+	wmAppSize        = 0x8000 + 3 // WM_APP+3: SetClientSize from another goroutine
+	wmSysCommand     = 0x0112
+	wmRButtonUp      = 0x0205
+	wmMouseWheel     = 0x020A
+	wheelDelta       = 120
+	mkShift          = 0x0004
+
+	mfString      = 0x0000
+	mfChecked     = 0x0008
+	mfSeparator   = 0x0800
+	tpmRightBtn   = 0x0002
+	tpmReturnCmd  = 0x0100
+	spiGetWorkArg = 0x0030
 
 	wsOverlappedWindow = 0x00CF0000
 	cwUseDefault       = -0x80000000
@@ -214,9 +246,6 @@ var (
 	windows   = map[uintptr]*Window{} // by window handle, for wndProc
 )
 
-// errWindowGone is returned by Show after the window was closed.
-var errWindowGone = errors.New("display: window closed")
-
 // WindowsAvailable reports whether this host can open desktop windows.
 func WindowsAvailable() bool { return pCreateWindowExW.Find() == nil }
 
@@ -260,7 +289,8 @@ func OpenWindow(o WindowOptions) (*Window, error) {
 	if err := setup(); err != nil {
 		return nil, err
 	}
-	win := &Window{opts: o, touches: make(chan Touch, 64), done: make(chan struct{})}
+	win := &Window{opts: o, touches: make(chan Touch, 64), keys: make(chan string, 16), done: make(chan struct{}),
+		items: append([]MenuItem(nil), o.Items...)}
 	ready := make(chan error, 1)
 	go win.loop(ready)
 	if err := <-ready; err != nil {
@@ -281,7 +311,17 @@ func (win *Window) loop(ready chan<- error) {
 		cw, ch = 800, 600
 	}
 	dpi := systemDPI()
-	r := rect{0, 0, int32(cw * dpi / 96), int32(ch * dpi / 96)}
+	cw, ch = cw*dpi/96, ch*dpi/96
+	// a large panel (a GDU 1210 with its bezel) starts within the desktop
+	var wa rect
+	if ok, _, _ := pSystemParametersInfoW.Call(spiGetWorkArg, 0, uintptr(unsafe.Pointer(&wa)), 0); ok != 0 {
+		mw, mh := int(wa.right-wa.left)*9/10, int(wa.bottom-wa.top)*9/10
+		if cw > mw || ch > mh {
+			k := min(float64(mw)/float64(cw), float64(mh)/float64(ch))
+			cw, ch = int(float64(cw)*k), int(float64(ch)*k)
+		}
+	}
+	r := rect{0, 0, int32(cw), int32(ch)}
 	pAdjustWindowRectEx.Call(uintptr(unsafe.Pointer(&r)), wsOverlappedWindow, 0, 0)
 	x, y, w, h := int32(cwUseDefault), int32(cwUseDefault), r.right-r.left, r.bottom-r.top
 	if at := o.At; at.W > 0 && at.H > 0 && onMonitor(at) {
@@ -300,6 +340,7 @@ func (win *Window) loop(ready chan<- error) {
 	var cr rect
 	pGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&cr)))
 	win.w, win.h = int(cr.right-cr.left), int(cr.bottom-cr.top)
+	win.menus()
 	windowsMu.Lock()
 	windows[hwnd] = win
 	windowsMu.Unlock()
@@ -307,6 +348,7 @@ func (win *Window) loop(ready chan<- error) {
 		windowsMu.Lock()
 		delete(windows, hwnd)
 		windowsMu.Unlock()
+		pDestroyMenu.Call(win.popup) // the system menu goes with the window
 	}()
 	// Windows applies the start-up window style of the process (the
 	// installer's Startup shortcut starts fshub minimised) to the first
@@ -381,6 +423,36 @@ func wndProc(hwnd, message, wp, lp uintptr) uintptr {
 			win.placed()
 			return 0
 		}
+		if name := vkName(wp); name != "" {
+			select {
+			case win.keys <- name:
+			default:
+			}
+			return 0
+		}
+	case wmMouseWheel:
+		win.wheel += int(int16(wp >> 16 & 0xffff))
+		n := win.wheel / wheelDelta
+		win.wheel -= n * wheelDelta
+		if n != 0 {
+			p := point{int32(int16(lp & 0xffff)), int32(int16(lp >> 16 & 0xffff))} // screen
+			pScreenToClient.Call(hwnd, uintptr(unsafe.Pointer(&p)))
+			win.send(Touch{X: int(p.x), Y: int(p.y), Wheel: n, Shift: wp&mkShift != 0})
+		}
+		return 0
+	case wmRButtonUp:
+		p := point{int32(int16(lp & 0xffff)), int32(int16(lp >> 16 & 0xffff))}
+		pClientToScreen.Call(hwnd, uintptr(unsafe.Pointer(&p)))
+		cmd, _, _ := pTrackPopupMenu.Call(win.popup, tpmReturnCmd|tpmRightBtn, uintptr(p.x), uintptr(p.y), 0, hwnd, 0)
+		win.command(cmd)
+		return 0
+	case wmSysCommand:
+		if win.command(wp &^ 0xf) {
+			return 0
+		}
+	case wmAppSize:
+		win.setClientSize(int(wp), int(lp))
+		return 0
 	case wmExitSizeMove:
 		win.placed()
 		return 0
@@ -449,6 +521,7 @@ func (win *Window) paint() {
 // toggleFull switches between a normal window and a borderless window
 // covering its monitor. Window thread only.
 func (win *Window) toggleFull() {
+	defer func() { win.tick(cmdFull, win.full) }()
 	getLong, setLong := windowLongProcs()
 	if win.full {
 		win.full = false
@@ -522,6 +595,143 @@ func (win *Window) placed() {
 	go win.opts.OnPlace(p)
 }
 
+// menus adds the ticks to the window's system menu and builds the same
+// menu for a right-click. Window thread only, before the window is shown.
+func (win *Window) menus() {
+	win.sys, _, _ = pGetSystemMenu.Call(win.hwnd, 0)
+	win.popup, _, _ = pCreatePopupMenu.Call()
+	add := func(m, cmd uintptr, text string, on bool) {
+		t, _ := syscall.UTF16PtrFromString(text)
+		flags := uintptr(mfString)
+		if on {
+			flags |= mfChecked
+		}
+		pAppendMenuW.Call(m, flags, cmd, uintptr(unsafe.Pointer(t)))
+	}
+	if win.sys != 0 {
+		pAppendMenuW.Call(win.sys, mfSeparator, 0, 0)
+	}
+	for _, m := range []uintptr{win.sys, win.popup} {
+		if m == 0 {
+			continue
+		}
+		add(m, cmdFull, "Full screen\tF11", false)
+		for _, it := range win.items {
+			add(m, cmdOf(it.ID), it.Text, it.Checked)
+		}
+	}
+}
+
+// command runs a menu command and reports whether it was one of ours.
+// Window thread only.
+func (win *Window) command(cmd uintptr) bool {
+	if cmd == cmdFull {
+		win.toggleFull()
+		win.placed()
+		return true
+	}
+	win.mu.Lock()
+	for i, it := range win.items {
+		if cmdOf(it.ID) == cmd {
+			on := !it.Checked
+			win.items[i].Checked = on
+			win.mu.Unlock()
+			win.tick(cmd, on)
+			if f := win.opts.OnItem; f != nil {
+				go f(it.ID, on)
+			}
+			return true
+		}
+	}
+	win.mu.Unlock()
+	return false
+}
+
+// tick sets a command's tick in both menus.
+func (win *Window) tick(cmd uintptr, on bool) {
+	flags := uintptr(0) // MF_BYCOMMAND | MF_UNCHECKED
+	if on {
+		flags = mfChecked
+	}
+	for _, m := range []uintptr{win.sys, win.popup} {
+		if m != 0 {
+			pCheckMenuItem.Call(m, cmd, flags)
+		}
+	}
+}
+
+// Check sets a menu tick from outside (the setting changed elsewhere).
+func (win *Window) Check(id int, on bool) {
+	win.mu.Lock()
+	found := false
+	for i := range win.items {
+		if win.items[i].ID == id {
+			win.items[i].Checked, found = on, true
+		}
+	}
+	win.mu.Unlock()
+	if found {
+		win.tick(cmdOf(id), on)
+	}
+}
+
+// SetClientSize resizes the window so its client area is w x h pixels,
+// keeping its top-left corner. A full screen window keeps its size.
+func (win *Window) SetClientSize(w, h int) {
+	win.mu.Lock()
+	defer win.mu.Unlock()
+	if !win.gone && w > 0 && h > 0 {
+		pPostMessageW.Call(win.hwnd, wmAppSize, uintptr(w), uintptr(h))
+	}
+}
+
+func (win *Window) setClientSize(w, h int) {
+	if win.full {
+		return
+	}
+	getLong, _ := windowLongProcs()
+	style, _, _ := getLong.Call(win.hwnd, gwlStyle)
+	r := rect{0, 0, int32(w), int32(h)}
+	pAdjustWindowRectEx.Call(uintptr(unsafe.Pointer(&r)), style, 0, 0)
+	pSetWindowPos.Call(win.hwnd, 0, 0, 0, uintptr(r.right-r.left), uintptr(r.bottom-r.top), swpNoMove|swpNoZOrder|swpNoActivate)
+	win.placed()
+}
+
+// Keys implements Keyboard.
+func (win *Window) Keys() <-chan string { return win.keys }
+
+// vkName is the Keyboard name of a virtual-key code, "" for keys not
+// passed on.
+func vkName(vk uintptr) string {
+	switch {
+	case vk >= 'A' && vk <= 'Z', vk >= '0' && vk <= '9':
+		return string(rune(vk))
+	}
+	switch vk {
+	case 0x25:
+		return "Left"
+	case 0x26:
+		return "Up"
+	case 0x27:
+		return "Right"
+	case 0x28:
+		return "Down"
+	case 0x0D:
+		return "Enter"
+	case vkEscape:
+		return "Escape"
+	case 0x21:
+		return "PageUp"
+	case 0x22:
+		return "PageDown"
+	case 0xBB, 0x6B: // = / + key, keypad +
+		return "Plus"
+	case 0xBD, 0x6D: // - key, keypad -
+		return "Minus"
+	}
+	return ""
+}
+
 // windowLongProcs: the Ptr calls exist only in 64-bit user32.
 func windowLongProcs() (get, set *syscall.LazyProc) {
 	if unsafe.Sizeof(uintptr(0)) == 8 {
@@ -557,14 +767,16 @@ func (win *Window) Size() (int, int) {
 	return win.w, win.h
 }
 
-// Show implements Device.
+// Show implements Device. On a window already closed it does nothing:
+// Run ends through Closed, so a frame drawn just as the user closed the
+// window is not an error.
 func (win *Window) Show(img *image.RGBA) error {
 	b := img.Rect
 	w, h := b.Dx(), b.Dy()
 	win.mu.Lock()
 	defer win.mu.Unlock()
 	if win.gone {
-		return errWindowGone
+		return nil
 	}
 	n := w * h * 4
 	if cap(win.pix) < n {
