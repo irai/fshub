@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -31,7 +32,9 @@ func withCockpit(r *rig) []*cockpit.Panel {
 
 // The cockpit profile decides whether navigators on different GPS systems
 // share a plan. On one system they always do.
-func TestProfileCrossfillMode(t *testing.T) {
+func TestProfileCrossfillMode(t *testing.T) { synctest.Test(t, testProfileCrossfillMode) }
+
+func testProfileCrossfillMode(t *testing.T) {
 	r := newRig(t, 3)
 	cps := withCockpit(r)
 	env := &navbus.Env{DB: navdb.Demo()}
@@ -84,7 +87,9 @@ func TestProfileCrossfillMode(t *testing.T) {
 }
 
 // The gateway's coupler follows the nav source in the profile.
-func TestProfileNavSource(t *testing.T) {
+func TestProfileNavSource(t *testing.T) { synctest.Test(t, testProfileNavSource) }
+
+func testProfileNavSource(t *testing.T) {
 	r := newRig(t, 3)
 	cps := withCockpit(r)
 	env := &navbus.Env{DB: navdb.Demo()}
@@ -130,7 +135,9 @@ func (g *gnc) Run(ctx context.Context, port bus.Port) error {
 }
 
 // A navigator bound to COM 2 reads and tunes COM 2.
-func TestProfileCOM2(t *testing.T) {
+func TestProfileCOM2(t *testing.T) { synctest.Test(t, testProfileCOM2) }
+
+func testProfileCOM2(t *testing.T) {
 	r := newRig(t, 2)
 	cps := withCockpit(r)
 	r.sim.Update(func(f *simtest.FakeSim) { f.Rad.Com2ActiveFreq, f.Rad.Com2StandbyFreq = "127.000", "119.200" })

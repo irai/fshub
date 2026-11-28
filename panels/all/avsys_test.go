@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -64,7 +65,9 @@ func panelAddr(in *bus.Instance, key string) bus.Addr {
 // Switch the first off and the second flies on. Back, the first is second
 // in line with the same settings. Wired as AP 2 it is a separate
 // autopilot.
-func TestAvsysAPFailsOver(t *testing.T) {
+func TestAvsysAPFailsOver(t *testing.T) { synctest.Test(t, testAvsysAPFailsOver) }
+
+func testAvsysAPFailsOver(t *testing.T) {
 	ins, cps, plane := demoRig(t, 3)
 	gfcA := gfc600.NewPanel(gfc600.DefaultConfig())
 	ins[1].AddPanel("gfc", gfcA)
@@ -143,7 +146,9 @@ func TestAvsysAPFailsOver(t *testing.T) {
 
 // Two navigators on GPS 1: the first drives the sim GPS through the
 // coupler. Switched off, the second takes over.
-func TestAvsysGPSFailsOver(t *testing.T) {
+func TestAvsysGPSFailsOver(t *testing.T) { synctest.Test(t, testAvsysGPSFailsOver) }
+
+func testAvsysGPSFailsOver(t *testing.T) {
 	r := newRig(t, 3)
 	withCockpit(r)
 	env := &navbus.Env{DB: navdb.Demo()}

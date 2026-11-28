@@ -4,6 +4,7 @@ import (
 	"io"
 	"log/slog"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/fs/facility"
@@ -17,7 +18,9 @@ import (
 // A GTN 635 on the gateway and one on another host each get the
 // simulator's world airport list through the sim panel, so YBTH (not in the
 // demo data) is spelled, and entering it brings its name from the simulator.
-func TestGTN635SimAirport(t *testing.T) {
+func TestGTN635SimAirport(t *testing.T) { synctest.Test(t, testGTN635SimAirport) }
+
+func testGTN635SimAirport(t *testing.T) {
 	ybth := geo.LatLon{Lat: -33.4094, Lon: 149.6519}
 	r := newRig(t, 2)
 	r.sim.Update(func(f *simtest.FakeSim) {

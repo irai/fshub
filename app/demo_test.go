@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
@@ -18,7 +19,9 @@ import (
 // The demo aircraft is switched on from the cockpit page. With it on, an
 // instance started with -nosim becomes the gateway flying it, and the
 // flight test panel, which turning the demo on starts, sees it.
-func TestDemoAircraft(t *testing.T) {
+func TestDemoAircraft(t *testing.T) { synctest.Test(t, testDemoAircraft) }
+
+func testDemoAircraft(t *testing.T) {
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	store := bus.NewMemStore()
 	store.Set(keyTerrainDownload, "0")

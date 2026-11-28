@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -38,7 +39,9 @@ func (p *probe) Run(ctx context.Context, port bus.Port) error {
 	return nil
 }
 
-func TestSimPanelOnTheBus(t *testing.T) {
+func TestSimPanelOnTheBus(t *testing.T) { synctest.Test(t, testSimPanelOnTheBus) }
+
+func testSimPanelOnTheBus(t *testing.T) {
 	net := bus.NewMemNet()
 	fake := simtest.New()
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))

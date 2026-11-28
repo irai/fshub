@@ -8,6 +8,7 @@ import (
 	"math"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -28,9 +29,11 @@ import (
 // ALTS captures the selected altitude, then NAV couples to the GTN's
 // direct-to.
 func TestGFC600FliesTheDemo(t *testing.T) {
-	if testing.Short() {
-		t.Skip("flies for about a minute")
-	}
+	// fake clock: the flight takes no real time (see flightctl_test.go)
+	synctest.Test(t, gfc600FliesTheDemo)
+}
+
+func gfc600FliesTheDemo(t *testing.T) {
 	env := &navbus.Env{DB: navdb.Demo()}
 	start := geo.LatLon{Lat: -33.9244, Lon: 150.9883}
 	dest := env.DB.Find("YSCN", start)

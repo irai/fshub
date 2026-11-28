@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -105,7 +106,9 @@ func sets(t *testing.T, r *rig, want ...string) {
 	})
 }
 
-func TestControlsSendSimCommands(t *testing.T) {
+func TestControlsSendSimCommands(t *testing.T) { synctest.Test(t, testControlsSendSimCommands) }
+
+func testControlsSendSimCommands(t *testing.T) {
 	r := newRig(t)
 	r.fake.Update(func(f *simtest.FakeSim) {
 		f.AP = fs.Autopilot{HeadingLock: 90, AltitudeTarget: 3500}
@@ -197,7 +200,9 @@ func (f *fakeNav) Run(ctx context.Context, port bus.Port) error {
 	}
 }
 
-func TestHSIShowsTheNavSource(t *testing.T) {
+func TestHSIShowsTheNavSource(t *testing.T) { synctest.Test(t, testHSIShowsTheNavSource) }
+
+func testHSIShowsTheNavSource(t *testing.T) {
 	r := newRig(t)
 	r.fake.Update(func(f *simtest.FakeSim) {
 		f.CI.HeadingIndicator = 40

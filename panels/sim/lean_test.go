@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -93,7 +94,9 @@ func TestDemand(t *testing.T) {
 // TestDemandFollowsSubscribers: a panel that shows attitude raises the
 // core group to attitude's rate; when it leaves, the group drops to once a
 // second.
-func TestDemandFollowsSubscribers(t *testing.T) {
+func TestDemandFollowsSubscribers(t *testing.T) { synctest.Test(t, testDemandFollowsSubscribers) }
+
+func testDemandFollowsSubscribers(t *testing.T) {
 	net := bus.NewMemNet()
 	fake := simtest.New()
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -146,7 +149,9 @@ func (q *quietSim) GetCoreInstruments() fs.CoreInstruments {
 	return q.FakeSim.GetCoreInstruments()
 }
 
-func TestPublishOnChange(t *testing.T) {
+func TestPublishOnChange(t *testing.T) { synctest.Test(t, testPublishOnChange) }
+
+func testPublishOnChange(t *testing.T) {
 	q := &quietSim{FakeSim: simtest.New()}
 	p := New(q)
 	defer p.Close()

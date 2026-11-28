@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/panels/navdata"
@@ -12,7 +13,9 @@ import (
 
 // A Pi without data copies the OurAirports files from the host that has
 // them, and never the X-Plane fix file.
-func TestNavDataSharing(t *testing.T) {
+func TestNavDataSharing(t *testing.T) { synctest.Test(t, testNavDataSharing) }
+
+func testNavDataSharing(t *testing.T) {
 	r := newRig(t, 2)
 	src, dst := t.TempDir(), t.TempDir()
 	os.WriteFile(filepath.Join(src, "airports.csv"), []byte("id,ident\n1,YSBK\n"), 0o644)

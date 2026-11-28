@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -261,7 +262,9 @@ func (p *calcProbe) Run(ctx context.Context, port bus.Port) error {
 }
 
 // A panel on another instance uses panels/simcalc against the sim panel.
-func TestCalcOnTheBus(t *testing.T) {
+func TestCalcOnTheBus(t *testing.T) { synctest.Test(t, testCalcOnTheBus) }
+
+func testCalcOnTheBus(t *testing.T) {
 	net := bus.NewMemNet()
 	fake := newCalcFake()
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -282,8 +285,11 @@ func TestCalcOnTheBus(t *testing.T) {
 	port := <-pr.ready
 	c := simcalc.New(port)
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	go c.Run(ctx)
+	done := make(chan struct{})
+	// wait for Run to drop its lease: the bubble's clock stops once the
+	// test returns, and the drop has a timeout
+	t.Cleanup(func() { cancel(); <-done })
+	go func() { c.Run(ctx); close(done) }()
 
 	got := make(chan simcalc.Value, 4)
 	c.Watch("(L:XMLVAR_Baro1_Mode)", simcalc.Number, 0, func(v simcalc.Value) { got <- v })

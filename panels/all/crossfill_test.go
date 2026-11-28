@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -38,7 +39,9 @@ func idents(sp nav.SharedPlan) string {
 // Phase 5 milestone: GTN#1 and GNS#1 on different hosts edit the same plan
 // live; crossfill between GPS systems can be turned off per panel; a
 // navigator that joins later adopts the plan instead of wiping it.
-func TestCrossfillGTNandGNS(t *testing.T) {
+func TestCrossfillGTNandGNS(t *testing.T) { synctest.Test(t, testCrossfillGTNandGNS) }
+
+func testCrossfillGTNandGNS(t *testing.T) {
 	r := newRig(t, 4)
 	cps := withCockpit(r)
 	env := &navbus.Env{DB: navdb.Demo()}
@@ -99,7 +102,9 @@ func TestCrossfillGTNandGNS(t *testing.T) {
 // A display sees a navigator's plan from the start, before any edit: the
 // navigator puts its shown plan (fpl.view) at start-up, while its start-up
 // fpl stays a baseline that partners don't adopt.
-func TestPlanViewAtStartup(t *testing.T) {
+func TestPlanViewAtStartup(t *testing.T) { synctest.Test(t, testPlanViewAtStartup) }
+
+func testPlanViewAtStartup(t *testing.T) {
 	r := newRig(t, 3)
 	env := &navbus.Env{DB: navdb.Demo()}
 	gtn := gtn625.New(env, "screen")
@@ -128,7 +133,9 @@ func TestPlanViewAtStartup(t *testing.T) {
 	}
 }
 
-func TestDowngradeFPL(t *testing.T) {
+func TestDowngradeFPL(t *testing.T) { synctest.Test(t, testDowngradeFPL) }
+
+func testDowngradeFPL(t *testing.T) {
 	b := []byte(`{"waypoints":[{"ident":"YSBK","kind":"APT","lat":1,"lon":2}],"procs":[{"kind":2,"airport":"YSCN","ident":"R06"}]}`)
 	out, lossy, ok := navbus.DowngradeFPL(b, 2, 1)
 	if !ok || !lossy || strings.Contains(string(out), "procs") || !strings.Contains(string(out), "YSBK") {

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -79,7 +80,9 @@ func waitFor(t *testing.T, what string, d time.Duration, cond func() bool) {
 // solution goes over the bus to the one coupler on the gateway, which
 // sets the simulator's CDI course (NAV1 OBS). It never writes the heading
 // bug: that is the pilot's.
-func TestRemoteGTNFliesTheSim(t *testing.T) {
+func TestRemoteGTNFliesTheSim(t *testing.T) { synctest.Test(t, testRemoteGTNFliesTheSim) }
+
+func testRemoteGTNFliesTheSim(t *testing.T) {
 	r := newRig(t, 2)
 	env := &navbus.Env{DB: navdb.Demo()}
 	gtn := gtn625.New(env, "screen")
@@ -121,7 +124,9 @@ func TestRemoteGTNFliesTheSim(t *testing.T) {
 
 // The GNS on a Pi tunes COM1 in the sim, and its CDI key moves the HSI to
 // VLOC only when the GNS is the selected nav source.
-func TestRemoteGNSRadiosAndCDI(t *testing.T) {
+func TestRemoteGNSRadiosAndCDI(t *testing.T) { synctest.Test(t, testRemoteGNSRadiosAndCDI) }
+
+func testRemoteGNSRadiosAndCDI(t *testing.T) {
 	r := newRig(t, 3)
 	env := &navbus.Env{DB: navdb.Demo()}
 	gtn := gtn625.New(env, "screen")

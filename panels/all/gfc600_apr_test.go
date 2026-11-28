@@ -9,6 +9,7 @@ import (
 	"os"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -29,9 +30,11 @@ import (
 // the GFC flies down the glidepath. The GTN's glidepath reaches the GFC in
 // NAV_SOLUTION (PG 2.3, 2.5).
 func TestGFC600FliesAnRNAVApproach(t *testing.T) {
-	if testing.Short() {
-		t.Skip("flies for about two minutes")
-	}
+	// fake clock: the flight takes no real time (see flightctl_test.go)
+	synctest.Test(t, gfc600FliesAnRNAVApproach)
+}
+
+func gfc600FliesAnRNAVApproach(t *testing.T) {
 	f, err := os.Open("../../gns/navdb/testdata/kxmp.cifp")
 	if err != nil {
 		t.Fatal(err)

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -211,7 +212,9 @@ func TestInput(t *testing.T) {
 
 // A key held for its long-press time sends the long press, and nothing
 // when let go.
-func TestLongPress(t *testing.T) {
+func TestLongPress(t *testing.T) { synctest.Test(t, testLongPress) }
+
+func testLongPress(t *testing.T) {
 	p := &fake{w: 100, h: 50}
 	f := face.Face{W: 300, H: 100, Screen: image.Rect(0, 0, 100, 50),
 		Keys:  []face.Key{{R: image.Rect(200, 0, 260, 40), Name: "HOME", HoldMs: 40}},

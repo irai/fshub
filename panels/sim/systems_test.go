@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -74,7 +75,9 @@ func (f *calcFake) execsCopy() []string {
 
 // MSFS: systems go through calculator code, with the profile file that
 // matches the aircraft laid over Generic.
-func TestSystemsMSFS(t *testing.T) {
+func TestSystemsMSFS(t *testing.T) { synctest.Test(t, testSystemsMSFS) }
+
+func testSystemsMSFS(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "dakota.json"), []byte(`{"match":["Dakota"],"systems":{"LIGHT_TAXI":{"msfs":{"read":"(L:TAXI_SW)","write":"{v} (>L:TAXI_SW)"}}}}`), 0o644)
 	f := newCalcFake()

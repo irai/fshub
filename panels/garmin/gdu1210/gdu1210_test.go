@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -542,7 +543,9 @@ func TestFailFromInstructor(t *testing.T) {
 // TestTwoDisplays runs two GDUs on different instances with the demo
 // aircraft: a heading bug set on one shows on the other, through the
 // simulator, as two TXi displays stay in step.
-func TestTwoDisplays(t *testing.T) {
+func TestTwoDisplays(t *testing.T) { synctest.Test(t, testTwoDisplays) }
+
+func testTwoDisplays(t *testing.T) {
 	net := bus.NewMemNet()
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	var ins []*bus.Instance
@@ -741,7 +744,9 @@ func waitFor(t *testing.T, what string, d time.Duration, cond func() bool) {
 // TestOnTheBus puts the display on a second instance: it reads the
 // simulator's state through the gateway and its knobs reach the
 // simulator.
-func TestOnTheBus(t *testing.T) {
+func TestOnTheBus(t *testing.T) { synctest.Test(t, testOnTheBus) }
+
+func testOnTheBus(t *testing.T) {
 	r := newRig(t)
 	r.fake.Update(func(f *simtest.FakeSim) {
 		f.CI.RollDegrees, f.CI.VSI = 0, 500

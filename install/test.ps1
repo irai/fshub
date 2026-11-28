@@ -1,7 +1,10 @@
 # Builds every test package and the fshub app to fixed paths under
 # %LOCALAPPDATA%\fshub\testbin, then runs the tests. go test builds a new
 # temporary executable each time, and Windows asks for network permission
-# for each one (the bus tests open UDP sockets); fixed paths are asked once.
+# for each one that opens a LAN socket; fixed paths are asked once.
+# The default tests stay on loopback, so plain go test ./... is fine for
+# them. Use this script for -Tags integration (the bus UDP transport test,
+# live sim tests).
 # Usage: install\test.ps1 [-Only <package substring>] [-Run <regex>] [-NoRun] [-Tags integration]
 param([string]$Only = "", [string]$Run = "", [switch]$NoRun, [string]$Tags = "")
 $ErrorActionPreference = "Continue"

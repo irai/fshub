@@ -3,6 +3,7 @@ package all
 import (
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/fs"
@@ -25,7 +26,9 @@ func legTo(db *navdb.DB, from, to string) fs.GPSLeg {
 // A plan entered in the sim's own GPS reaches navigators with no plan as
 // its active leg, named from the database, and follows the sim to the next
 // leg. A plan the pilot builds stops it; deleting that plan resumes it.
-func TestNavigatorsMirrorSimGPSLeg(t *testing.T) {
+func TestNavigatorsMirrorSimGPSLeg(t *testing.T) { synctest.Test(t, testNavigatorsMirrorSimGPSLeg) }
+
+func testNavigatorsMirrorSimGPSLeg(t *testing.T) {
 	r := newRig(t, 3)
 	env := &navbus.Env{DB: navdb.Demo()}
 	gtn := gtn625.New(env, "screen")
@@ -77,7 +80,9 @@ func TestNavigatorsMirrorSimGPSLeg(t *testing.T) {
 // A Direct-To off the mirrored sim leg removes the leg from every
 // navigator's plan: it was the sim's, not the pilot's, and would otherwise
 // stay on the maps as a white line (user report, GTN 635 at YBTH).
-func TestDirectToOffSimLegClearsTheLeg(t *testing.T) {
+func TestDirectToOffSimLegClearsTheLeg(t *testing.T) { synctest.Test(t, testDirectToOffSimLegClearsTheLeg) }
+
+func testDirectToOffSimLegClearsTheLeg(t *testing.T) {
 	r := newRig(t, 3)
 	env := &navbus.Env{DB: navdb.Demo()}
 	gtn := gtn625.New(env, "screen")

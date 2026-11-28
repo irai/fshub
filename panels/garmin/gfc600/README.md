@@ -144,11 +144,12 @@ in `Config`:
   the bank against its roll drift, trim in a climb, centre the ball, and
   let go on each fault.
 - `panels/all/gfc600_test.go`: the whole chain over the bus, about a minute
-  long. The GFC on one instance and the demo aircraft on the gateway: HDG,
-  then VS to ALTS to ALT, then NAV onto a GTN direct-to.
+  of flight. The GFC on one instance and the demo aircraft on the gateway:
+  HDG, then VS to ALTS to ALT, then NAV onto a GTN direct-to.
 - `panels/all/gfc600_apr_test.go`: the RNAV 36 (LPV) at the fictional
   KXMP on the demo aircraft, coupled to a GTN over the bus: APR armed in
-  HDG and ALT, GPS then GP captured, down the glidepath. About 90 s.
+  HDG and ALT, GPS then GP captured, down the glidepath. About 90 s of
+  flight.
 - `panels/all/gfc600_approach_live_test.go` (tag `integration`): flies
   RNAV 16R at YSSY on a GTN and on a GNS, and the ILS 16R on VLOC, in a
   running X-Plane with X-Plane's own procedures. It needs the aircraft
@@ -161,6 +162,10 @@ in `Config`:
   `FSHUB_LIVE_FLY=1`, and a watchdog hands back to the simulator's
   autopilot past 35° of bank, 15° of pitch or under 70 kt.
   `msfs/controls_live_test.go` checks the axis signs.
+
+The two demo-aircraft flights run in a `testing/synctest` bubble: the
+aircraft and every timer use a fake clock, so each flight takes well under
+a second of real time.
 
 ```powershell
 $env:FSHUB_LIVE_FLY=1; install\test.ps1 -Only panels/all -Tags integration -Run LiveGFC

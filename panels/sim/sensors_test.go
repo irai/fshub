@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -16,7 +17,9 @@ import (
 
 // The sensors join the bus with the sim panel, publish with a sample time,
 // and leave with it.
-func TestSensorPanels(t *testing.T) {
+func TestSensorPanels(t *testing.T) { synctest.Test(t, testSensorPanels) }
+
+func testSensorPanels(t *testing.T) {
 	net := bus.NewMemNet()
 	fake := simtest.New()
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))

@@ -8,6 +8,7 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/gns/navdb"
@@ -98,7 +99,9 @@ func TestXPlaneFacade(t *testing.T) {
 
 // MobiFlight: the board answers info and config; a button press and a fast
 // encoder turn become sim commands through the mapping.
-func TestMobiFlightBoard(t *testing.T) {
+func TestMobiFlightBoard(t *testing.T) { synctest.Test(t, testMobiFlightBoard) }
+
+func testMobiFlightBoard(t *testing.T) {
 	if got := string(mobiflight.Encode(19, "my,name;x/y")); got != "19,my/,name/;x//y;" {
 		t.Fatalf("encode %q", got)
 	}
@@ -156,7 +159,9 @@ func TestMobiFlightBoard(t *testing.T) {
 // RealSimGear: a GNS530 bezel on one host drives the GNS on another. Knob
 // detents are coalesced, a short press is a key press and a long press is
 // only a hold.
-func TestRealSimGearBezel(t *testing.T) {
+func TestRealSimGearBezel(t *testing.T) { synctest.Test(t, testRealSimGearBezel) }
+
+func testRealSimGearBezel(t *testing.T) {
 	r := newRig(t, 2)
 	env := &navbus.Env{DB: navdb.Demo()}
 	gns := gns530.New(env, "screen")

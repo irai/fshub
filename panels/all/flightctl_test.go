@@ -8,6 +8,7 @@ import (
 	"math"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -26,9 +27,13 @@ import (
 // through the gateway's coupler, and the panel's HSI shows the GTN's
 // deviation.
 func TestFlightPanelFliesTheDemoWithTheGTN(t *testing.T) {
-	if testing.Short() {
-		t.Skip("flies for about 20 s")
-	}
+	// In a synctest bubble the demo aircraft and every timer run on a fake
+	// clock that jumps ahead whenever all goroutines wait, so the flight
+	// takes no real time.
+	synctest.Test(t, flightPanelFliesTheDemoWithTheGTN)
+}
+
+func flightPanelFliesTheDemoWithTheGTN(t *testing.T) {
 	env := &navbus.Env{DB: navdb.Demo()}
 	start := geo.LatLon{Lat: -33.9244, Lon: 150.9883}
 	dest := env.DB.Find("YSCN", start)

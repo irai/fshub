@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/fs/facility"
@@ -19,7 +20,9 @@ import (
 // in its own waypoint cache. When the simulator connects, the cache is
 // refreshed through the gateway's sim panel: a runway added in an AIRAC
 // update reaches the cached airport.
-func TestRemoteWaypointCacheRefresh(t *testing.T) {
+func TestRemoteWaypointCacheRefresh(t *testing.T) { synctest.Test(t, testRemoteWaypointCacheRefresh) }
+
+func testRemoteWaypointCacheRefresh(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "simwaypoints.json")
 	ybth := geo.LatLon{Lat: -33.4068, Lon: 149.6512}
 

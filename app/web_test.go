@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -192,7 +193,9 @@ func TestScreenOnlyPage(t *testing.T) {
 
 // The cockpit page has a stop button; a POST to /stop answers with a page
 // and then ends Run's context. A GET does not stop anything.
-func TestStopFromCockpit(t *testing.T) {
+func TestStopFromCockpit(t *testing.T) { synctest.Test(t, testStopFromCockpit) }
+
+func testStopFromCockpit(t *testing.T) {
 	a := newTestApp(t, bus.NewMemStore(), false)
 	h := a.Handler()
 	if page := get(t, h, "/").Body.String(); !strings.Contains(page, `action="/stop"`) {

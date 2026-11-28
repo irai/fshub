@@ -2,6 +2,7 @@ package all
 
 import (
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/gns/navdb"
@@ -14,7 +15,9 @@ import (
 // source, as a NAV_SOURCE_SELECT would: a new gateway after a failover
 // applies the choice it finds. With no choice made, the simulator's HSI
 // source is left alone.
-func TestProfileHSISource(t *testing.T) {
+func TestProfileHSISource(t *testing.T) { synctest.Test(t, testProfileHSISource) }
+
+func testProfileHSISource(t *testing.T) {
 	r := newRig(t, 2)
 	cps := withCockpit(r)
 	gns := gns530.New(&navbus.Env{DB: navdb.Demo()}, "screen")

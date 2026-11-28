@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus/labels"
@@ -86,7 +87,9 @@ func gateways(c *cockpit) []*Instance {
 	return out
 }
 
-func TestElectionSingleGateway(t *testing.T) {
+func TestElectionSingleGateway(t *testing.T) { synctest.Test(t, testElectionSingleGateway) }
+
+func testElectionSingleGateway(t *testing.T) {
 	sim := &fakeSim{running: true}
 	// two instances on the FS host (both can connect), one Pi
 	c := newCockpit(t, 3, func(i int, cfg *Config) {
@@ -120,7 +123,9 @@ func TestElectionSingleGateway(t *testing.T) {
 
 // Both FS-host instances connect at the same moment: the claims race and
 // exactly one wins.
-func TestElectionSimultaneousClaims(t *testing.T) {
+func TestElectionSimultaneousClaims(t *testing.T) { synctest.Test(t, testElectionSimultaneousClaims) }
+
+func testElectionSimultaneousClaims(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		sim := &fakeSim{running: true}
 		c := newCockpit(t, 3, func(i int, cfg *Config) { cfg.Sim = fakeHooks{sim: sim} })
@@ -165,7 +170,9 @@ func TestElectionFailover(t *testing.T) {
 	})
 }
 
-func TestElectionSimRestart(t *testing.T) {
+func TestElectionSimRestart(t *testing.T) { synctest.Test(t, testElectionSimRestart) }
+
+func testElectionSimRestart(t *testing.T) {
 	sim := &fakeSim{running: true}
 	c := newCockpit(t, 2, func(i int, cfg *Config) {
 		if i == 0 {
@@ -181,7 +188,9 @@ func TestElectionSimRestart(t *testing.T) {
 	eventually(t, "sim panel back", func() bool { return len(c.insts[1].Directory().ByRole("sim")) == 1 })
 }
 
-func TestElectionNoSimNoGateway(t *testing.T) {
+func TestElectionNoSimNoGateway(t *testing.T) { synctest.Test(t, testElectionNoSimNoGateway) }
+
+func testElectionNoSimNoGateway(t *testing.T) {
 	sim := &fakeSim{}
 	c := newCockpit(t, 2, func(i int, cfg *Config) { cfg.Sim = fakeHooks{sim: sim} })
 	time.Sleep(300 * time.Millisecond)
@@ -192,7 +201,9 @@ func TestElectionNoSimNoGateway(t *testing.T) {
 
 // After a network split heals, the lower epoch gateway steps down and its
 // sim data is ignored.
-func TestElectionSplitBrainHeals(t *testing.T) {
+func TestElectionSplitBrainHeals(t *testing.T) { synctest.Test(t, testElectionSplitBrainHeals) }
+
+func testElectionSplitBrainHeals(t *testing.T) {
 	sim := &fakeSim{running: true}
 	c := newCockpit(t, 3, func(i int, cfg *Config) {
 		if i < 2 {
@@ -260,7 +271,9 @@ func (h realHooks) ConnectReal(ctx context.Context) (SimPanel, error) { return h
 // The demo aircraft is the gateway on one host; a simulator then starts on
 // another host. The simulator takes the gateway and the demo ends: the demo
 // never runs while a real simulator is connected.
-func TestElectionRealSimTakesGatewayFromDemo(t *testing.T) {
+func TestElectionRealSimTakesGatewayFromDemo(t *testing.T) { synctest.Test(t, testElectionRealSimTakesGatewayFromDemo) }
+
+func testElectionRealSimTakesGatewayFromDemo(t *testing.T) {
 	sim := &fakeSim{}
 	var demoConns atomic.Int32
 	c := newCockpit(t, 3, func(i int, cfg *Config) {
@@ -299,7 +312,9 @@ func TestElectionRealSimTakesGatewayFromDemo(t *testing.T) {
 }
 
 // A demo aircraft never takes the gateway from a real simulator.
-func TestElectionDemoNeverPreemptsRealSim(t *testing.T) {
+func TestElectionDemoNeverPreemptsRealSim(t *testing.T) { synctest.Test(t, testElectionDemoNeverPreemptsRealSim) }
+
+func testElectionDemoNeverPreemptsRealSim(t *testing.T) {
 	sim := &fakeSim{running: true}
 	var demoConns atomic.Int32
 	c := newCockpit(t, 2, func(i int, cfg *Config) {

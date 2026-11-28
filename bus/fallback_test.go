@@ -3,6 +3,7 @@ package bus
 import (
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus/labels"
@@ -32,7 +33,9 @@ func TestFallbackWhenMulticastBlocked(t *testing.T) {
 
 // A host on Wi-Fi asks for relay; the gateway re-sends the other
 // instances' signals to it by unicast.
-func TestGatewayRelaysToWiFiHost(t *testing.T) {
+func TestGatewayRelaysToWiFiHost(t *testing.T) { synctest.Test(t, testGatewayRelaysToWiFiHost) }
+
+func testGatewayRelaysToWiFiHost(t *testing.T) {
 	sim := &fakeSim{running: true}
 	c := newCockpit(t, 3, func(i int, cfg *Config) {
 		if i == 0 {

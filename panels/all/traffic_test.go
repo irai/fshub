@@ -2,6 +2,7 @@ package all
 
 import (
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/fs"
@@ -13,7 +14,9 @@ import (
 
 // The simulator's AI aircraft reach a GNC on another instance over the
 // TRAFFIC label, nearest first; a simulator with no list sends none.
-func TestTrafficReachesTheGNC(t *testing.T) {
+func TestTrafficReachesTheGNC(t *testing.T) { synctest.Test(t, testTrafficReachesTheGNC) }
+
+func testTrafficReachesTheGNC(t *testing.T) {
 	r := newRig(t, 2)
 	env := &navbus.Env{DB: navdb.Demo()}
 	gnc := gnc355.New(env, "screen")

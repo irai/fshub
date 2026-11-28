@@ -1,3 +1,11 @@
+//go:build integration
+
+// The real network transport opens sockets on the LAN interface, so Windows
+// asks for firewall permission for each new test executable. It runs with
+// the integration tests (install\test.ps1 -Tags integration), where the
+// executable path is fixed and permission is asked once; the default run
+// stays on loopback and in-memory transports.
+
 package bus
 
 import (
@@ -13,9 +21,6 @@ import (
 // skipped where the host firewall or routing blocks multicast to itself
 // (Windows blocks it for unlisted programs; the installer adds the rule).
 func TestUDPNetLoopback(t *testing.T) {
-	if testing.Short() {
-		t.Skip("network test")
-	}
 	t.Run("multicast", func(t *testing.T) { udpPair(t, false) })
 	t.Run("unicast peers", func(t *testing.T) { udpPair(t, true) })
 }

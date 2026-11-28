@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus/labels"
@@ -194,7 +195,9 @@ func TestSignalsReachSubscribers(t *testing.T) {
 }
 
 // Unwanted labels are only sent at the keep-alive rate.
-func TestDemandDrivenRate(t *testing.T) {
+func TestDemandDrivenRate(t *testing.T) { synctest.Test(t, testDemandDrivenRate) }
+
+func testDemandDrivenRate(t *testing.T) {
 	c := newCockpit(t, 2, nil)
 	prod := newTestPanel("fshub.sim")
 	c.insts[0].AddPanel("sim", prod)
@@ -236,7 +239,9 @@ func TestDemandDrivenRate(t *testing.T) {
 	}
 }
 
-func TestCommandsWithLossAreRunOnce(t *testing.T) {
+func TestCommandsWithLossAreRunOnce(t *testing.T) { synctest.Test(t, testCommandsWithLossAreRunOnce) }
+
+func testCommandsWithLossAreRunOnce(t *testing.T) {
 	c := newCockpit(t, 2, nil)
 	c.net.Loss = 0.3
 	sim := newTestPanel("fshub.sim", "sim")
