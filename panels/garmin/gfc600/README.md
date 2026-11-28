@@ -41,7 +41,7 @@ When the servos engage they switch the simulator's autopilot off.
 |---|---|
 | Attitude, air data | `ATTITUDE`, `AIR_DATA` from the bound AHRS and ADC |
 | Heading bug, selected altitude | `AP_STATE` (`HeadingLock`, `AltitudeTarget`). The GMC 605 has no knobs for them (PG 2.3, 2.5); they are set on the PFD (GDU 1210) or any panel that sets `HEADING_BUG` and `AP_ALTITUDE`. |
-| Nav source | `CDI_SOURCE` from the gateway's coupler: the navigator's `NAV_SOLUTION` and `GPS_STEERING` on GPS; on VLOC, `NAV_RECEIVER`, with LOC told from VOR by the NAV 1 frequency |
+| Nav source | `CDI_SOURCE` from the gateway's coupler: the navigator's `NAV_SOLUTION` (with its glidepath) and `GPS_STEERING` on GPS; on VLOC, `NAV_RECEIVER` (with the glideslope), with LOC told from VOR by the NAV 1 frequency |
 | Servo state | `SERVO_STATUS` |
 
 ## Controls
@@ -61,6 +61,9 @@ take the new references.
 | ROL | Levels the wings under 6° of bank, holds 6° to 20°, holds 20° beyond that. Levels the wings after a reversion. | 2.5 |
 | HDG | Flies the heading bug and turns the way the bug was turned, even past 180°. A turn of more than 330° reverses. | 2.5 |
 | NAV | GPS (roll steering when the navigator gives it), VOR, LOC. Arms above half-scale deflection and captures below. Reverts to ROL wings level when the source or frequency changes. | 2.5 |
+| APR | Approach mode on the selected source: GPS (arms GP), LOC (arms GS), VOR (VAPP, tracked more tightly than VOR NAV). Arms above half scale, captures below; LOC does not capture more than 105° off its course. The other modes stay active while it is armed (HDG and ALT on vectors). APR again cancels it; NAV cancels GS and GP. | 2.5, 1.4 |
+| GP | Armed by APR on GPS. Captures on reaching the navigator's glidepath (within a quarter of full scale) with GPS active, the CDI under full scale and no SUSP, then flies down it. The selected altitude is not captured. Reverts to PIT if the glidepath is lost or GPS is no longer active. | 2.3 |
+| GS | Armed by APR on LOC. Captures on reaching the glideslope once LOC is active, then flies down it; reverts like GP. | 2.3 |
 | LVL | Engages AP if off. Clears every mode and holds wings level and 0 fpm. | 2.3 |
 | PIT | Holds pitch; the wheel moves 0.5° per click. | 2.3 |
 | VS | Holds the rounded VS; the wheel moves 100 fpm per click. | 2.3 |
@@ -74,11 +77,16 @@ take the new references.
 
 ## Not done yet
 
-- APR (GS, GP, VAPP), BC and VNV. The keys show `DISABLD KEY`.
+- BC and VNV. The keys show `DISABLD KEY`.
 - GA, overspeed and underspeed protection, ESP, EDM, Low Bank, Smart
   Glide, reversionary GPS track and the preflight test.
 - The aural alerts (disconnect tone, "AIRSPEED").
-- Not flown in X-Plane.
+- Not flown in X-Plane yet. The test is written
+  (`panels/all/gfc600_approach_live_test.go`) but was not run: see the
+  check record. X-Plane's control signs are still unchecked
+  (`xplane/controls_live_test.go`).
+- GS has been tested with made-up inputs only. The glideslope's sign and
+  scale from `NAV_RECEIVER` have not been checked against a simulator.
 - Per-aircraft gains and limits. Today every aircraft uses
   `DefaultConfig` and `DefaultServoGains`, which suit the demo aircraft
   and light singles. The aircraft profile is the place for them.
@@ -99,6 +107,9 @@ in `Config`:
 | ALTS capture start | where that level-off needs to start, with a 25% lead, never under 100 ft (ALT takes over at 50 ft, so ALTS stays visible): 100 ft at 700 fpm, 160 ft at 1000 fpm |
 | Turn rate | standard rate: the FD bank is at most atan(3·TAS/1091), about 17° at 120 kt TAS, and never over the FD bank limit |
 | Mistrim message | elevator load over 0.15 |
+| GS and GP capture | within a quarter of the deviation's full scale |
+| GS and GP path law | the path's descent rate (ground speed × tan of the path angle; 3° for a glideslope) plus 3 fpm per foot off the path, at most ±600 fpm |
+| GS full scale | ±0.7° turned into feet at the DME distance (4 NM without DME) |
 
 ## Testing
 
@@ -110,6 +121,14 @@ in `Config`:
 - `panels/all/gfc600_test.go`: the whole chain over the bus, about a minute
   long. The GFC on one instance and the demo aircraft on the gateway: HDG,
   then VS to ALTS to ALT, then NAV onto a GTN direct-to.
+- `panels/all/gfc600_apr_test.go`: the RNAV 36 (LPV) at the fictional
+  KXMP on the demo aircraft, coupled to a GTN over the bus: APR armed in
+  HDG and ALT, GPS then GP captured, down the glidepath. About 90 s.
+- `panels/all/gfc600_approach_live_test.go` (tag `integration`): flies
+  RNAV 16R at YSSY on a GTN and on a GNS, and the ILS 16R on VLOC, in a
+  running X-Plane with X-Plane's own procedures. It needs the aircraft
+  already flying: X-Plane 12 leaves an aircraft moved from the ground
+  stuck as "on ground" in the air. Not run yet.
 - `panels/all/gfc600_live_test.go` (tag `integration`): flies the aircraft
   loaded in MSFS through a private in-process cockpit, so a running fshub
   is left alone. The sequence is LVL, ALT, a 30° HDG turn, then VS to

@@ -69,7 +69,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	d.Impl = "fshub GFC 600"
 	d.Roles = []string{Role, "ap-controller"}
 	d.Subscribes = []labels.Label{labels.Attitude, labels.AirData, labels.APState, labels.CDISource,
-		labels.NavSolution, labels.GPSSteering, labels.NavReceiver, labels.ComNav, labels.ServoStatus}
+		labels.NavSolution, labels.GPSSteering, labels.NavReceiver, labels.ComNav, labels.ServoStatus, labels.GPSPosition}
 	d.Publishes = []bus.LabelRate{
 		{Label: labels.ServoCmd, MaxHz: labels.Info(labels.ServoCmd).MaxHz},
 		{Label: labels.AFCSState, MaxHz: labels.Info(labels.AFCSState).MaxHz},
@@ -195,6 +195,21 @@ func readNav(port bus.Port, now time.Time) NavInput {
 			r := labels.DecodeNavReceiver(rec)
 			n.Valid, n.Course, n.Dev = r.CdiValid, float64(r.ObsCourseMag), float64(r.CdiNeedle)/127
 			n.TrackOK, n.Track = true, float64(r.GroundTrackMag)
+			if r.GlideslopeValid && n.Source == "LOC" {
+				// the glideslope needle is ±119 full scale, positive with
+				// the aircraft below; full scale is 0.7° (ILS), turned into
+				// feet at the DME distance (4 NM without DME)
+				d := float64(r.DistanceNM)
+				if d <= 0 {
+					d = 4
+				}
+				n.VOK, n.VAngle = true, 3
+				n.VFullFt = math.Max(30, d*6076.12*math.Tan(0.7*math.Pi/180))
+				n.VDevFt = -float64(r.GlideslopeDev) / 119 * n.VFullFt
+			}
+		}
+		if rec, ok := fresh(port, labels.GPSPosition, 0, now); ok {
+			n.GSKt = float64(labels.DecodeGPSPosition(rec).GSKt)
 		}
 		return n
 	}
@@ -209,6 +224,10 @@ func readNav(port bus.Port, now time.Time) NavInput {
 		if s.CDIScaleNM > 0 {
 			// right of course (positive cross-track): the course is left
 			n.Dev = -float64(s.XTKNM / s.CDIScaleNM)
+		}
+		n.GSKt, n.Susp = float64(s.GSKt), s.OBSAnnun == "SUSP"
+		if s.GPValid && n.Valid {
+			n.VOK, n.VDevFt, n.VFullFt, n.VAngle = true, float64(s.GPDevFt), float64(s.GPFullScaleFt), float64(s.GPAngleDeg)
 		}
 	}
 	if rec, ok := fresh(port, labels.GPSSteering, bus.Addr(src.Src), now); ok {

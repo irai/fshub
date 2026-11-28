@@ -226,6 +226,94 @@ func TestNAVArmCaptureRevert(t *testing.T) {
 	}
 }
 
+// PG 2.3, 2.5: APR on GPS arms GPS and GP with HDG and ALT still active;
+// GPS captures under half scale; GP captures on reaching the path (not
+// while SUSP), drops ALTS, and flies down the path; NAV cancels GP.
+func TestAPRGlidepath(t *testing.T) {
+	r := newRig(t)
+	r.in.Nav = NavInput{Source: "GPS", ID: "GPS 5", Valid: true, Course: 90, Dev: -0.8, TrackOK: true, Track: 90, GSKt: 120}
+	r.in.SelAlt = 3000
+	r.press("AP", "HDG", "ALT", "APR")
+	r.modes(HDG, ALT)
+	st := r.out.State
+	if st.LatArmed != "GPS" || st.VertArm1 != GP {
+		t.Fatalf("armed %q %q %q", st.LatArmed, st.VertArm1, st.VertArm2)
+	}
+	// glidepath valid but GPS not captured yet: GP stays armed
+	r.in.Nav.VOK, r.in.Nav.VFullFt, r.in.Nav.VAngle, r.in.Nav.VDevFt = true, 150, 3, -10
+	r.step()
+	r.modes(HDG, ALT)
+	r.in.Nav.VDevFt = -200 // below the path: not reached yet
+	r.in.Nav.Dev = -0.3
+	r.step()
+	r.modes("GPS", ALT)
+	// SUSP holds GP off
+	r.in.Nav.Susp, r.in.Nav.VDevFt = true, -10
+	r.step()
+	r.modes("GPS", ALT)
+	r.in.Nav.Susp = false
+	r.in.Nav.VDevFt = -200
+	r.step()
+	r.modes("GPS", ALT)
+	r.in.Nav.VDevFt = -20
+	r.step()
+	r.modes("GPS", GP)
+	if st := r.out.State; !st.VertFlash || st.VertArm1 != "" {
+		t.Fatalf("GP capture: flash %v armed %q", st.VertFlash, st.VertArm1)
+	}
+	// on the path the FD asks for the path's descent: about 640 fpm at 120 kt
+	r.in.Nav.VDevFt = 0
+	if v := pathVS(r.in, 130, 2000); math.Abs(v+637) > 5 {
+		t.Fatalf("path VS %v", v)
+	}
+	// 50 ft above: steeper
+	r.in.Nav.VDevFt = 50
+	if v := pathVS(r.in, 130, 2000); v > -700 {
+		t.Fatalf("path VS 50 ft high %v", v)
+	}
+	r.run(3 * time.Second)
+	if r.out.State.FDPitch > 1 {
+		t.Fatalf("FD pitch %v on the glidepath, want a descent", r.out.State.FDPitch)
+	}
+	// NAV cancels GP (PG 1.4)
+	r.press("NAV")
+	r.modes("GPS", PIT)
+}
+
+// PG 2.3, 2.5: APR on a localizer arms LOC and GS; GS captures only once
+// LOC is active; LOC is not captured more than 105° from the course; a
+// lost glideslope reverts GS to PIT; VOR with APR is VAPP.
+func TestAPRLocalizer(t *testing.T) {
+	r := newRig(t)
+	r.in.Nav = NavInput{Source: "LOC", ID: "VLOC 109.10", Valid: true, Course: 270, Dev: 0.2, TrackOK: true, Track: 90,
+		VOK: true, VFullFt: 200, VAngle: 3, VDevFt: 0}
+	r.press("AP", "HDG", "APR")
+	// heading 090, course 270: 180° off, no capture even under half scale
+	r.modes(HDG, PIT)
+	if st := r.out.State; st.LatArmed != "LOC" || st.VertArm1 != ALTS || st.VertArm2 != GS {
+		t.Fatalf("armed %q %q %q", st.LatArmed, st.VertArm1, st.VertArm2)
+	}
+	r.in.Heading, r.in.Nav.Track = 250, 250
+	r.step()
+	r.modes("LOC", GS)
+	r.in.Nav.VOK = false
+	r.step()
+	r.modes("LOC", PIT)
+	if !r.out.State.VertFlash {
+		t.Fatal("the GS reversion didn't flash")
+	}
+
+	v := newRig(t)
+	v.in.Nav = NavInput{Source: "VOR", ID: "VLOC 113.10", Valid: true, Course: 90, Dev: 0.1, TrackOK: true, Track: 90}
+	v.press("AP", "APR")
+	v.modes(VAPP, PIT)
+	if st := v.out.State; st.VertArm2 != "" || st.VertArm1 != ALTS {
+		t.Fatalf("VAPP armed %q %q", st.VertArm1, st.VertArm2)
+	}
+	v.press("APR")
+	v.modes(ROL, PIT)
+}
+
 // PG 2.5: with a Garmin PFD, HDG turns the way the bug was turned, even
 // past 180°.
 func TestHDGTurnsTheWayTheBugWasTurned(t *testing.T) {

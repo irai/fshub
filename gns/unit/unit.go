@@ -256,6 +256,16 @@ func (u *Unit) Solution() nav.Solution {
 	return u.sol
 }
 
+// Do runs f with the unit locked, for tests and tools that drive the
+// navigation engine directly (load an approach, activate it). f must not
+// call the unit's exported methods.
+func (u *Unit) Do(f func(e *nav.Engine)) {
+	u.mu.Lock()
+	f(u.Nav)
+	u.mu.Unlock()
+	u.after()
+}
+
 // Page returns the current page title and group (for tests and the web UI).
 func (u *Unit) Page() (group string, title string) {
 	u.mu.Lock()

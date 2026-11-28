@@ -50,6 +50,9 @@ const (
 	ALTS = "ALTS"
 	VS   = "VS"
 	IAS  = "IAS"
+	GS   = "GS"   // glideslope (ILS), with LOC approach
+	GP   = "GP"   // GPS glidepath, with GPS approach
+	VAPP = "VAPP" // VOR approach: NAV on a VOR selected with APR
 )
 
 // Inputs is what the flight control system reads each step.
@@ -83,6 +86,16 @@ type NavInput struct {
 	Dev     float64
 	TrackOK bool
 	Track   float64 // ground track, magnetic
+	GSKt    float64 // ground speed, 0 if unknown
+	// Susp: the navigator's automatic sequencing is suspended (SUSP).
+	Susp bool
+	// Vertical deviation for GP and GS: VDevFt is the height above the
+	// glidepath or glideslope (positive above), VFullFt its full scale and
+	// VAngle the path angle, degrees.
+	VOK     bool
+	VDevFt  float64
+	VFullFt float64
+	VAngle  float64
 }
 
 // ServoInput is SERVO_STATUS.
@@ -118,7 +131,9 @@ type AFCS struct {
 	latArm  string // NAV armed
 	navSrc  string // the source NAV was selected on
 	navID   string
+	apr     bool // NAV was selected with APR: an approach mode (PG 2.5)
 	vert    string
+	vertArm string // GS or GP armed (PG 2.3)
 	altsArm bool
 	altArm  bool
 
@@ -176,7 +191,7 @@ func (a *AFCS) Modes() (lat, vert string) {
 
 func (a *AFCS) latText() string {
 	if a.lat == NAV {
-		return a.navSrc
+		return a.navSrcFor()
 	}
 	return a.lat
 }
@@ -232,25 +247,39 @@ func (a *AFCS) Press(key string) {
 		}
 		a.setLat(HDG, in.Now, false)
 		a.bugSeen = false // the turn starts the short way
-	case "NAV":
-		if a.lat == NAV || a.latArm == NAV {
-			a.latArm = ""
-			if a.lat == NAV {
-				a.setROL(in, false)
-			}
+	case "NAV", "APR":
+		apr := strings.ToUpper(key) == "APR"
+		if (a.lat == NAV || a.latArm == NAV) && a.apr == apr {
+			// the same key again deselects the mode
+			a.cancelNav(in)
 			return
 		}
 		if !in.Nav.Valid || !a.ensureFD(in) {
 			return
 		}
-		a.navSrc, a.navID = in.Nav.Source, in.Nav.ID
+		// NAV after APR cancels GS and GP (PG 1.4); APR after NAV turns
+		// the navigation mode into the approach mode
+		a.vertArm = ""
+		if !apr && (a.vert == GS || a.vert == GP) {
+			a.setPIT(in, false)
+		}
+		a.navSrc, a.navID, a.apr = in.Nav.Source, in.Nav.ID, apr
 		// CDI under half scale captures at once, else NAV arms (PG 2.5)
-		if math.Abs(in.Nav.Dev) < 0.5 {
+		if a.lat == NAV || math.Abs(in.Nav.Dev) < 0.5 && a.locCaptureOK(in) {
 			a.setLat(NAV, in.Now, false)
 		} else {
 			a.latArm = NAV
 		}
-	case "APR", "BC", "VNV":
+		if apr {
+			// GPS approach arms GP, LOC approach arms GS (PG 2.3, 2.5)
+			switch in.Nav.Source {
+			case "GPS":
+				a.vertArm = GP
+			case "LOC":
+				a.vertArm = GS
+			}
+		}
+	case "BC", "VNV":
 		a.keyMessage("DISABLD KEY", in.Now) // not in this version
 	case "ALT":
 		if a.vert == ALT {
@@ -305,6 +334,26 @@ func (a *AFCS) Press(key string) {
 	case "DN", "DOWN":
 		a.wheel(-1)
 	}
+}
+
+// cancelNav deselects NAV or APR, armed or active, with the GS or GP that
+// came with it: the lateral mode rolls wings level in ROL and the
+// vertical mode goes to PIT.
+func (a *AFCS) cancelNav(in Inputs) {
+	a.latArm, a.vertArm = "", ""
+	if a.lat == NAV {
+		a.setROL(in, false)
+	}
+	if a.vert == GS || a.vert == GP {
+		a.setPIT(in, false)
+	}
+	a.apr = false
+}
+
+// locCaptureOK: a localizer is not captured with the heading more than
+// 105° from its course (PG 2.5).
+func (a *AFCS) locCaptureOK(in Inputs) bool {
+	return in.Nav.Source != "LOC" || math.Abs(norm180(in.Heading-in.Nav.Course)) <= 105
 }
 
 // Wheel turns the NOSE UP/DN wheel n clicks, up positive.
@@ -400,7 +449,7 @@ func (a *AFCS) ensureFD(in Inputs) bool {
 
 func (a *AFCS) fdOff() {
 	a.fd = false
-	a.lat, a.latArm, a.vert = "", "", ""
+	a.lat, a.latArm, a.vert, a.vertArm, a.apr = "", "", "", "", false
 	a.altsArm, a.altArm = false, false
 }
 
@@ -412,6 +461,8 @@ func (a *AFCS) setLat(m string, now time.Time, flash bool) {
 	a.lat = m
 	if m == NAV {
 		a.latArm = ""
+	} else if a.latArm == "" {
+		a.apr = false
 	}
 	a.latFlash = time.Time{}
 	if flash {
@@ -463,7 +514,7 @@ func (a *AFCS) setPIT(in Inputs, reversion bool) {
 
 // setLVL clears every mode for LVL/LVL (PG 2.3).
 func (a *AFCS) setLVL() {
-	a.lat, a.vert, a.latArm = LVL, LVL, ""
+	a.lat, a.vert, a.latArm, a.vertArm, a.apr = LVL, LVL, "", "", false
 	a.altsArm, a.altArm = false, false
 	a.pitBase = a.in.Pitch
 	a.latFlash, a.vertFlash = time.Time{}, time.Time{}
@@ -558,11 +609,21 @@ func (a *AFCS) monitor(in Inputs) {
 	// nav source changed or lost: NAV reverts to ROL wings level (PG 2.5)
 	if a.lat == NAV || a.latArm == NAV {
 		if !in.Nav.Valid || in.Nav.ID != a.navID {
-			a.latArm = ""
+			a.latArm, a.vertArm = "", ""
 			if a.lat == NAV {
 				a.setROL(in, true)
 			}
 		}
+	}
+	// GS and GP need their approach mode and a valid deviation; without
+	// them the vertical mode reverts to PIT (PG 2.3)
+	if a.vert == GS || a.vert == GP {
+		if a.lat != NAV || !a.apr || !in.Nav.VOK {
+			a.setPIT(in, true)
+		}
+	}
+	if a.vertArm != "" && a.lat != NAV && a.latArm != NAV {
+		a.vertArm = ""
 	}
 	if a.lat == HDG && !in.BugOK {
 		a.setROL(in, true)
@@ -571,8 +632,24 @@ func (a *AFCS) monitor(in Inputs) {
 
 // transitions moves armed modes to active.
 func (a *AFCS) transitions(in Inputs) {
-	if a.latArm == NAV && in.Nav.Valid && math.Abs(in.Nav.Dev) < 0.5 {
+	if a.latArm == NAV && in.Nav.Valid && math.Abs(in.Nav.Dev) < 0.5 && a.locCaptureOK(in) {
 		a.setLat(NAV, in.Now, true)
+	}
+	// GS once LOC is active; GP with GPS active, valid deviation, the CDI
+	// under full scale and no SUSP, on reaching the path (PG 2.3)
+	if a.vertArm != "" && a.lat == NAV && in.Nav.VOK && in.Nav.VFullFt > 0 {
+		ok := math.Abs(in.Nav.VDevFt) <= gpCapture*in.Nav.VFullFt
+		if a.vertArm == GP {
+			ok = ok && math.Abs(in.Nav.Dev) < 1 && !in.Nav.Susp
+		}
+		if ok {
+			m := a.vertArm
+			a.setVert(m, in.Now, true)
+			a.vertArm = ""
+		}
+	}
+	if a.vert == GS || a.vert == GP {
+		return // the selected altitude is not captured on the glidepath
 	}
 	if !in.SelAltOK || !in.AirOK {
 		if a.vert == ALTS {
@@ -622,6 +699,14 @@ const (
 	vsP  = 0.8 // of the flight path change
 	vsTi = 4.0 // integrator time constant, s
 
+	// GS and GP: capture within this part of full scale, then fly the
+	// path's vertical speed (ground speed × tan(angle)) corrected by
+	// gpGain fpm per foot off the path, at most gpMaxCorr. The guide gives
+	// no numbers.
+	gpCapture = 0.25
+	gpGain    = 3.0
+	gpMaxCorr = 600.0
+
 	iasP         = 0.4 // deg of pitch per kt of IAS error
 	iasI         = 0.04
 	iasD         = 2.0 // deg of pitch per kt/s of speed change
@@ -655,6 +740,8 @@ func (a *AFCS) vertical(in Inputs, dt float64) float64 {
 		return vsLaw(levelVS(a.altRef-in.Alt, altMaxVS))
 	case ALTS:
 		return vsLaw(levelVS(a.altsTarget-in.Alt, a.altsVS))
+	case GS, GP:
+		return vsLaw(pathVS(in, tas, a.cfg.MaxVS))
 	case IAS:
 		err := a.iasRef - in.IAS // too slow: pitch down
 		a.pitBase = lim(a.pitBase - iasI*err*dt)
@@ -684,7 +771,9 @@ func (a *AFCS) lateral(in Inputs, dt float64) float64 {
 			crs = n.Steer
 		}
 		gain := navGain
-		if n.Source == "LOC" {
+		if n.Source == "LOC" || a.apr {
+			// LOC, and the approach modes: VAPP is more sensitive than VOR
+			// navigation (PG 2.5)
 			gain = locGain
 		}
 		want := crs + clamp(n.Dev*gain, interceptMax)
@@ -704,6 +793,21 @@ func levelVS(togo, max float64) float64 {
 	h := math.Abs(togo)
 	v := math.Min(math.Min(math.Sqrt(120*levelDecel*h), levelLin*h), max)
 	return math.Copysign(v, togo)
+}
+
+// pathVS is the vertical speed that follows a glidepath or glideslope:
+// down the path at the ground speed, plus a correction toward it.
+func pathVS(in Inputs, tas, maxVS float64) float64 {
+	gs := in.Nav.GSKt
+	if gs < 40 {
+		gs = tas
+	}
+	angle := in.Nav.VAngle
+	if angle <= 0 || angle > 10 {
+		angle = 3
+	}
+	down := gs * 101.27 * math.Tan(angle*math.Pi/180) // kt to fpm
+	return clamp(-down-clamp(gpGain*in.Nav.VDevFt, gpMaxCorr), maxVS)
 }
 
 // captureDistance is how far from the selected altitude ALTS starts at a
@@ -763,6 +867,13 @@ func (a *AFCS) state(now time.Time) labels.AFCSStateRec {
 		case a.altArm:
 			s.VertArm1 = ALT
 		}
+		if a.vertArm != "" {
+			if s.VertArm1 == "" {
+				s.VertArm1 = a.vertArm
+			} else {
+				s.VertArm2 = a.vertArm
+			}
+		}
 		s.FDBank, s.FDPitch = float32(a.fdBank), float32(a.fdPitch)
 		s.LatFlash, s.VertFlash = now.Before(a.latFlash), now.Before(a.vertFlash)
 	}
@@ -805,8 +916,14 @@ func (a *AFCS) state(now time.Time) labels.AFCSStateRec {
 	return s
 }
 
-// navSrcFor is the armed NAV annunciation: the source it was armed on.
-func (a *AFCS) navSrcFor() string { return a.navSrc }
+// navSrcFor is the NAV annunciation: the source it was selected on, VAPP
+// for a VOR approach (PG 2.5).
+func (a *AFCS) navSrcFor() string {
+	if a.apr && a.navSrc == "VOR" {
+		return VAPP
+	}
+	return a.navSrc
+}
 
 // mistrim is the elevator load the trim has not taken that shows a trim
 // message (PG 2.2 gives no number).

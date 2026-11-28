@@ -300,6 +300,16 @@ func (u *Unit) Solution() nav.Solution {
 	return u.sol
 }
 
+// Do runs f with the unit locked, for tests and tools that drive the
+// navigation engine directly (load an approach, activate it). f must not
+// call the unit's exported methods.
+func (u *Unit) Do(f func(e *nav.Engine)) {
+	u.mu.Lock()
+	f(u.Nav)
+	u.mu.Unlock()
+	u.after()
+}
+
 // LinkInput is what the simulator output (gns/link) needs from the unit.
 func (u *Unit) LinkInput(headingMag float64) link.Input {
 	u.mu.Lock()
