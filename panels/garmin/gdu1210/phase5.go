@@ -43,11 +43,21 @@ func drawVSpeedBugs(c *gfx.Canvas, st state, y func(kt float64) int) {
 // bank relative to the aircraft. They are absent when the flight director
 // is off or the commands are not valid.
 func drawFD(c *gfx.Canvas, st state) {
-	if !st.apOK || !st.ap.FDActive {
+	var fdPitch, fdBank float32
+	switch {
+	case st.afcsOK:
+		// fshub's own flight director (garmin.gfc600)
+		if !st.afcs.FD {
+			return
+		}
+		fdPitch, fdBank = st.afcs.FDPitch, st.afcs.FDBank
+	case st.apOK && st.ap.FDActive:
+		fdPitch, fdBank = st.ap.FDPitch, st.ap.FDBank
+	default:
 		return
 	}
-	dp := float64(st.ap.FDPitch) - float64(st.att.Pitch)
-	db := float64(st.ap.FDBank) - float64(st.att.Roll)
+	dp := float64(fdPitch) - float64(st.att.Pitch)
+	db := float64(fdBank) - float64(st.att.Roll)
 	dp = math.Max(-15, math.Min(15, dp))
 	sin, cos := math.Sincos(-db * math.Pi / 180)
 	ox, oy := float64(attCX), float64(attCY)-dp*pxPerDeg

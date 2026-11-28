@@ -1483,6 +1483,48 @@ systems in the simulator; corpus `bus/testdata/1.3/`:
 - Untested with a running simulator: the MSFS and X-Plane handlers are
   covered only by encoding tests so far.
 
+#### Protocol minor 1.4 (fshub's own autopilot)
+
+Added for the GFC 600 panel (`panels/garmin/gfc600`), an autopilot that
+flies the aircraft through its controls instead of the simulator's
+autopilot. Corpus: `bus/testdata/1.4/`.
+
+- Label `SERVO_CMD` (0x04A0): what the engaged flight control system asks
+  the servos to hold. It carries the bank and pitch, the axes to drive
+  (`Axis*` bits: roll, pitch, yaw damper, pitch trim) and rate limits. It
+  is resent at least 10 times a second. Only the flight control system
+  with the lowest address sends it (role `afcs`); any others stand by.
+- Label `SERVO_STATUS` (0x04B0): what the servos are doing. It carries
+  the axes driven, a fault number, the surface and trim positions, and
+  the elevator load the trim has not taken.
+- Label `AFCS_STATE` (0x0490): modes, references, flight director and
+  alerts, for displays. The GDU 1210 shows it in place of `AP_STATE`
+  when present.
+- Panel type `garmin.gfc600` (0x0107, short `GFC`).
+- Sim panel extension `Servo` (capability `servo`), in the default set.
+  It holds the commanded attitude every 20 ms next to the simulator, at
+  the simulator's data rate, so network delays stay out of the attitude
+  loop. This keeps the rule that only the sim panel writes to the
+  simulator.
+- The servos release the controls if any of these happens:
+  - `SERVO_CMD` is older than 500 ms;
+  - the simulator's own autopilot comes on (they switch it off when they
+    engage);
+  - pitch passes ±50° or bank passes ±75°;
+  - the simulator's data stops.
+
+  After a fault they stay off until a command with no axes arrives. They
+  hold no state that can't be rebuilt, so a new gateway starts its
+  integrators from zero.
+- Simulator handlers move the controls through the optional
+  `fs.FlightControls`:
+  - the demo aircraft: a small dynamic model that takes over the axes the
+    servos hold;
+  - MSFS: axis and trim events;
+  - X-Plane: joystick override datarefs.
+
+  MSFS and X-Plane are not yet checked live.
+
 ### Testing with MSFS
 
 **Automated, with MSFS running** (`go test -tags integration ./...`):

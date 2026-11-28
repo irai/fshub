@@ -482,6 +482,10 @@ func drawGlideslope(c *gfx.Canvas, st state) {
 // active lateral modes left in green, AP in the middle, active vertical
 // modes right in green with the target, armed modes in white.
 func drawAFCS(c *gfx.Canvas, st state) {
+	if st.afcsOK {
+		drawGFC(c, st)
+		return
+	}
 	if !st.apOK {
 		return
 	}

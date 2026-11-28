@@ -87,6 +87,16 @@ type Sim struct {
 	fail      failures   // instructor failures (instructor.go)
 	last      time.Time
 
+	// flight controls (controls.go)
+	ctl            fs.ControlInput
+	ctlAt          time.Time
+	dynLat, dynLon bool    // the dynamic model flies the axis
+	p, yawRate     float64 // roll and yaw rate, deg/s
+	beta           float64 // sideslip, deg
+	theta, gamma   float64 // pitch and flight path angle, deg
+	q              float64 // pitch rate, deg/s
+	trim           float64 // elevator trim, -1..1
+
 	stop chan struct{}
 	once sync.Once
 }
@@ -151,10 +161,12 @@ func (s *Sim) Step(dt time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.updateMagVar(time.Now())
+	dynLat, dynLon := s.stepControls(sec)
 
 	// lateral
 	want, steer := s.hdg, false
 	switch {
+	case dynLat:
 	case s.navHold && s.override && s.gpsOut.Active:
 		// fly the GPS course to steer plus an intercept angle, corrected
 		// for drift, as an autopilot in NAV/GPS mode does
@@ -164,7 +176,9 @@ func (s *Sim) Step(dt time.Duration) {
 	case s.hdgHold:
 		want, steer = geo.Norm360(s.bug+s.magVar), true
 	}
-	s.roll = 0
+	if !dynLat {
+		s.roll = 0
+	}
 	if steer {
 		delta := geo.Norm180(want - s.hdg)
 		max := turnRate * sec
@@ -173,16 +187,20 @@ func (s *Sim) Step(dt time.Duration) {
 		s.roll = math.Max(-20, math.Min(20, delta*2))
 	}
 
-	// vertical
-	s.vs = 0
-	if s.fail.engine {
+	// vertical (the dynamic model flew the altitude and the speed)
+	if !dynLon {
+		s.vs = 0
+	}
+	switch {
+	case dynLon:
+	case s.fail.engine:
 		// no power: glide, whatever the autopilot selects
 		s.vs = glideFPM
 		s.alt = math.Max(0, s.alt+glideFPM/60*sec)
 		if s.alt == 0 {
 			s.vs = 0
 		}
-	} else if s.altHold {
+	case s.altHold:
 		d := s.altT - s.alt
 		step := climbFPM / 60 * sec
 		switch {
@@ -202,7 +220,9 @@ func (s *Sim) Step(dt time.Duration) {
 	if s.fail.engine {
 		iasT = glideIAS
 	}
-	if d, step := iasT-s.ias, accelKtS*sec; math.Abs(d) > step {
+	if dynLon {
+		// set by the dynamic model
+	} else if d, step := iasT-s.ias, accelKtS*sec; math.Abs(d) > step {
 		s.ias += math.Copysign(step, d)
 	} else {
 		s.ias = iasT
@@ -245,6 +265,9 @@ func (s *Sim) GetCoreInstruments() fs.CoreInstruments {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	pitch := s.vs / 200
+	if s.dynLon {
+		pitch = s.theta
+	}
 	ias, alt, vsi := s.ias, s.alt, s.vs
 	if s.fail.pitot {
 		ias = s.fail.pitotIAS

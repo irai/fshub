@@ -1,0 +1,148 @@
+package sim
+
+import (
+	"math"
+	"testing"
+	"time"
+
+	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/gns/geo"
+	"github.com/irai/fshub/panels/sim/demo"
+)
+
+// servoRig flies the servos against the demo aircraft in simulated time.
+type servoRig struct {
+	t   *testing.T
+	sim *demo.Sim
+	sv  *servoLoop
+	now time.Time
+	act servoAction
+}
+
+func newServoRig(t *testing.T) *servoRig {
+	s := demo.New(demo.Options{Start: geo.LatLon{Lat: -33.9, Lon: 151}, HeadingMag: 90, IASKt: 120, AltFt: 5000})
+	return &servoRig{t: t, sim: s, sv: newServoLoop(DefaultServoGains()), now: time.Now()}
+}
+
+// fly runs the servos and the aircraft for d with one command.
+func (r *servoRig) fly(cmd labels.ServoCmdRec, d time.Duration) {
+	for end := r.now.Add(d); r.now.Before(end); r.now = r.now.Add(servoRate) {
+		cs, ok := r.sim.ControlState()
+		cs.SampleTime = r.now
+		r.act = r.sv.step(r.now, cmd, true, cs, ok)
+		switch r.act.do {
+		case servoDrive:
+			r.sim.SetControls(r.act.in)
+		case servoRelease:
+			r.sim.ReleaseControls()
+		}
+		if r.act.simAPOff {
+			r.sim.FSSet(fs.AutopilotMaster, 0, 0)
+		}
+		r.sim.Step(servoRate)
+	}
+}
+
+func (r *servoRig) state() fs.ControlState {
+	cs, _ := r.sim.ControlState()
+	return cs
+}
+
+const allAxes = labels.AxisRoll | labels.AxisPitch | labels.AxisYaw | labels.AxisTrim
+
+func TestServoHoldsBank(t *testing.T) {
+	r := newServoRig(t)
+	r.fly(labels.ServoCmdRec{Engage: allAxes, BankDeg: 20, PitchDeg: 2}, 15*time.Second)
+	if cs := r.state(); math.Abs(cs.BankDeg-20) > 1 {
+		t.Fatalf("bank %.1f, want 20", cs.BankDeg)
+	}
+	// the aircraft drifts into a bank on its own (roll out of trim): the
+	// integrator holds the wings level
+	r.fly(labels.ServoCmdRec{Engage: allAxes, BankDeg: 0, PitchDeg: 2}, 20*time.Second)
+	if cs := r.state(); math.Abs(cs.BankDeg) > 0.5 {
+		t.Fatalf("bank %.1f, want level", cs.BankDeg)
+	}
+}
+
+func TestServoHoldsPitchAndTrims(t *testing.T) {
+	r := newServoRig(t)
+	r.fly(labels.ServoCmdRec{Engage: allAxes, PitchDeg: 6}, 10*time.Second)
+	if cs := r.state(); math.Abs(cs.PitchDeg-6) > 0.5 {
+		t.Fatalf("pitch %.1f, want 6", cs.PitchDeg)
+	}
+	trim0 := r.state().Trim
+	// held for a minute the aircraft slows in the climb and needs nose-up
+	// trim; autotrim takes the load off the elevator
+	r.fly(labels.ServoCmdRec{Engage: allAxes, PitchDeg: 6}, 60*time.Second)
+	cs, st := r.state(), r.sv.status()
+	if math.Abs(cs.PitchDeg-6) > 0.5 {
+		t.Fatalf("pitch %.1f, want 6", cs.PitchDeg)
+	}
+	if cs.VSFPM < 300 {
+		t.Fatalf("vs %.0f fpm, want a climb", cs.VSFPM)
+	}
+	if cs.Trim <= trim0 {
+		t.Fatalf("trim %.3f, was %.3f: want more nose up", cs.Trim, trim0)
+	}
+	if math.Abs(float64(st.ElevatorLoad)) > 0.05 {
+		t.Fatalf("elevator load %.3f left on the servo", st.ElevatorLoad)
+	}
+}
+
+func TestServoYawDamperCentresTheBall(t *testing.T) {
+	r := newServoRig(t)
+	r.fly(labels.ServoCmdRec{Engage: allAxes, BankDeg: 25, PitchDeg: 3}, 20*time.Second)
+	if cs := r.state(); math.Abs(cs.SlipBall) > 0.05 {
+		t.Fatalf("ball %.2f, want centred", cs.SlipBall)
+	}
+}
+
+func TestServoLetsGo(t *testing.T) {
+	r := newServoRig(t)
+	r.fly(labels.ServoCmdRec{Engage: allAxes}, time.Second)
+	if r.sv.status().Engaged != allAxes {
+		t.Fatalf("engaged %b", r.sv.status().Engaged)
+	}
+
+	// the command stops arriving
+	cs := r.state()
+	cs.SampleTime = r.now
+	if act := r.sv.step(r.now, labels.ServoCmdRec{}, false, cs, true); act.do != servoRelease {
+		t.Fatalf("stale command: %v, want release", act.do)
+	}
+	if st := r.sv.status(); st.Engaged != 0 || st.Fault != labels.ServoStale {
+		t.Fatalf("status %+v, want released, stale", st)
+	}
+
+	// the command comes back still engaged: the servos stay off until the
+	// flight control system lets go and engages again
+	r.fly(labels.ServoCmdRec{Engage: allAxes}, 200*time.Millisecond)
+	if st := r.sv.status(); st.Engaged != 0 {
+		t.Fatalf("re-engaged by itself after a fault: %+v", st)
+	}
+	r.fly(labels.ServoCmdRec{}, 100*time.Millisecond)
+	r.fly(labels.ServoCmdRec{Engage: allAxes}, 3*time.Second)
+	if st := r.sv.status(); st.Fault != labels.ServoOK || st.Engaged == 0 {
+		t.Fatalf("status %+v, want engaged", st)
+	}
+
+	// the simulator's own autopilot comes on after the grace time
+	r.sim.FSSet(fs.AutopilotHeadingHold, 0, 1)
+	r.fly(labels.ServoCmdRec{Engage: allAxes}, 200*time.Millisecond)
+	if st := r.sv.status(); st.Fault != labels.ServoSimAP || st.Engaged != 0 {
+		t.Fatalf("status %+v, want released for the simulator's autopilot", st)
+	}
+}
+
+func TestServoEngagementLimits(t *testing.T) {
+	r := newServoRig(t)
+	cs := r.state()
+	cs.SampleTime, cs.BankDeg = r.now, 80
+	if act := r.sv.step(r.now, labels.ServoCmdRec{Engage: allAxes}, true, cs, true); act.do == servoDrive {
+		t.Fatal("drove at 80° of bank")
+	}
+	if st := r.sv.status(); st.Fault != labels.ServoLimits {
+		t.Fatalf("fault %d, want limits", st.Fault)
+	}
+}

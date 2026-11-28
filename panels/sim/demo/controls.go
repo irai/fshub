@@ -1,0 +1,194 @@
+package demo
+
+import (
+	"math"
+	"time"
+
+	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/gns/geo"
+)
+
+// Flight controls (fs.FlightControls). While fshub's servos hold an axis,
+// that axis is flown by a small dynamic model instead of the scripted
+// autopilot, so the servos have something real to control: the aileron
+// sets a roll rate, the bank turns the aircraft, the elevator and trim set
+// the angle of attack, the lift bends the flight path and the speed trades
+// with the climb. The numbers are loosely those of a light single; they are
+// for testing the servos and the flight control system, not for training.
+//
+// The model is deliberately not perfect: the aircraft drifts into a bank
+// (a little spiral instability and a roll out of trim), the aileron yaws
+// it the wrong way, and the trim it needs changes with speed, so the
+// servos need their integrators, the yaw damper and autotrim.
+
+const (
+	rollTau    = 0.4  // roll mode time constant, s
+	maxRollAt1 = 50.0 // roll rate at full aileron and 120 kt, deg/s
+	spiral     = 0.04 // roll rate per degree of bank (spiral divergence), 1/s
+	rollBias   = 0.6  // roll rate the aircraft drifts at with the aileron centred, deg/s
+	slipTau    = 0.8  // sideslip time constant, s
+	advYaw     = 3.0  // sideslip from full aileron, deg (adverse yaw)
+	rudderSlip = 8.0  // sideslip from full rudder, deg
+	ballDeg    = 8.0  // sideslip that puts the ball at the end of the tube, deg
+
+	spOmega   = 3.0  // short period natural frequency, rad/s
+	spZeta    = 0.6  // short period damping
+	aoaRef    = 3.0  // angle of attack with elevator and trim centred, deg
+	aoaPerCtl = 8.0  // angle of attack from full elevator or trim, deg
+	powerGain = 0.1  // speed change toward the power setting, 1/s
+	gKtS      = 19.0 // g in knots per second
+	subStep   = 0.01 // integration step, s
+)
+
+// controlled reports which axes the servos hold now. A servo that stops
+// sending gives the axes back after a second, as a real one releases.
+func (s *Sim) controlled() (lat, lon bool) {
+	if time.Since(s.ctlAt) > time.Second {
+		return false, false
+	}
+	return s.ctl.UseAileron, s.ctl.UseElevator
+}
+
+// aoa1g is the angle of attack for 1 g at an indicated airspeed, matching
+// the Airframe AOA.
+func aoa1g(ias float64) float64 {
+	ias = math.Max(ias, demoStallKt)
+	return demoZeroLiftAOA + (demoStallAOA-demoZeroLiftAOA)*(demoStallKt/ias)*(demoStallKt/ias)
+}
+
+// trimFor is the trim that flies an indicated airspeed hands off.
+func trimFor(ias float64) float64 { return (aoa1g(ias) - aoaRef) / aoaPerCtl }
+
+func (s *Sim) tas() float64 { return s.ias * (1 + 0.02*s.alt/1000) }
+
+// enterLat starts the lateral model from the scripted state.
+func (s *Sim) enterLat() {
+	s.p, s.beta = 0, 0
+	s.dynLat = true
+}
+
+// enterLon starts the longitudinal model from the scripted state, in trim:
+// the scripted aircraft is flown by a pilot who keeps it trimmed.
+func (s *Sim) enterLon() {
+	tas := s.tas()
+	sg := 0.0
+	if tas > 1 {
+		sg = math.Max(-0.5, math.Min(0.5, s.vs/(tas*101.27)))
+	}
+	s.gamma = math.Asin(sg) * 180 / math.Pi
+	s.theta = s.gamma + aoa1g(s.ias)
+	s.q = 0
+	if !s.ctl.UseTrim {
+		s.trim = trimFor(s.ias)
+	}
+	s.dynLon = true
+}
+
+// stepControls flies the controlled axes for sec seconds. It returns which
+// axes it flew; the scripted model flies the others.
+func (s *Sim) stepControls(sec float64) (lat, lon bool) {
+	lat, lon = s.controlled()
+	if lat && !s.dynLat {
+		s.enterLat()
+	}
+	if lon && !s.dynLon {
+		s.enterLon()
+	}
+	s.dynLat, s.dynLon = lat, lon
+	if !lat && !lon {
+		return false, false
+	}
+	if s.ctl.UseTrim {
+		s.trim = clamp1(s.ctl.Trim)
+	}
+	for t := 0.0; t < sec-1e-9; t += subStep {
+		dt := math.Min(subStep, sec-t)
+		if lat {
+			s.stepLat(dt)
+		}
+		if lon {
+			s.stepLon(dt)
+		}
+	}
+	return lat, lon
+}
+
+func (s *Sim) stepLat(dt float64) {
+	ail, rud := clamp1(s.ctl.Aileron), 0.0
+	if s.ctl.UseRudder {
+		rud = clamp1(s.ctl.Rudder)
+	}
+	pmax := maxRollAt1 * math.Max(0.3, math.Min(2, s.ias/120))
+	s.p += (pmax*ail + spiral*s.roll + rollBias - s.p) / rollTau * dt
+	s.roll = math.Max(-90, math.Min(90, s.roll+s.p*dt))
+	dBeta := (-s.beta - advYaw*ail + rudderSlip*rud) / slipTau
+	s.beta += dBeta * dt
+	s.yawRate = 1091*math.Tan(s.roll*math.Pi/180)/math.Max(s.tas(), 30) - dBeta
+	s.hdg = geo.Norm360(s.hdg + s.yawRate*dt)
+}
+
+func (s *Sim) stepLon(dt float64) {
+	tas := math.Max(s.tas(), 30)
+	alpha := s.theta - s.gamma
+	aEq := aoaRef + aoaPerCtl*(clamp1(s.ctl.Elevator)+s.trim)
+	s.q += (spOmega*spOmega*(aEq-alpha) - 2*spZeta*spOmega*s.q) * dt
+	s.theta = math.Max(-60, math.Min(60, s.theta+s.q*dt))
+	// load factor from the angle of attack, the lift falling off past the
+	// stall
+	a := math.Min(alpha, demoStallAOA)
+	n := (a - demoZeroLiftAOA) / (aoa1g(s.ias) - demoZeroLiftAOA)
+	if alpha > demoStallAOA {
+		n *= 0.6
+	}
+	g := s.gamma * math.Pi / 180
+	cosBank := math.Cos(s.roll * math.Pi / 180)
+	s.gamma += (32.17 / (tas * 1.6878)) * (n*cosBank - math.Cos(g)) * dt * 180 / math.Pi
+	s.gamma = math.Max(-45, math.Min(45, s.gamma))
+	power := s.iasT
+	if s.fail.engine {
+		power = 0
+	}
+	s.ias = math.Max(minIAS*0.5, math.Min(maxIAS, s.ias+(powerGain*(power-s.ias)-gKtS*math.Sin(g))*dt))
+	s.vs = tas * math.Sin(s.gamma*math.Pi/180) * 101.27
+	s.alt = math.Max(0, math.Min(maxAltFt, s.alt+s.vs/60*dt))
+}
+
+func clamp1(v float64) float64 { return math.Max(-1, math.Min(1, v)) }
+
+// ControlState implements fs.FlightControls.
+func (s *Sim) ControlState() (fs.ControlState, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	pitch := s.vs / 200
+	if s.dynLon {
+		pitch = s.theta
+	}
+	elev := 0.0
+	if s.ctl.UseElevator {
+		elev = s.ctl.Elevator
+	}
+	return fs.ControlState{PitchDeg: pitch, BankDeg: s.roll, PitchRate: s.q, RollRate: s.p, YawRate: s.yawRate,
+		// the ball moves away from the sideslip: nose left of the wind
+		// (aileron right, adverse yaw) puts it right
+		SlipBall: math.Max(-1, math.Min(1, -s.beta/ballDeg)), IASKt: s.ias, VSFPM: s.vs,
+		Elevator: elev, Trim: s.trim, SimAPOn: s.hdgHold || s.navHold || s.altHold, SampleTime: time.Now()}, true
+}
+
+// SetControls implements fs.FlightControls.
+func (s *Sim) SetControls(c fs.ControlInput) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ctl, s.ctlAt = c, time.Now()
+	return nil
+}
+
+// ReleaseControls implements fs.FlightControls. The scripted model takes
+// the aircraft back, holding the altitude it is at.
+func (s *Sim) ReleaseControls() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ctl, s.ctlAt = fs.ControlInput{}, time.Time{}
+	return nil
+}
+
+var _ fs.FlightControls = (*Sim)(nil)

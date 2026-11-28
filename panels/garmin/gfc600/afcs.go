@@ -1,0 +1,792 @@
+package gfc600
+
+import (
+	"math"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/irai/fshub/bus/labels"
+)
+
+// Config holds the numbers the pilot's guide leaves to the aircraft's
+// flight manual supplement (PG 2.2, "pertinent manual"), with defaults for
+// a light single.
+type Config struct {
+	MaxBank        float64 // FD bank limit in HDG and NAV, degrees
+	RolHold        float64 // ROL holds at most this bank (PG 2.5: 20°)
+	RolLevel       float64 // ROL rolls level below this bank (PG 2.5: 6°)
+	MaxPitchUp     float64 // FD pitch limits, degrees
+	MaxPitchDown   float64
+	MaxVS          float64 // VS reference range, fpm
+	MinIAS         float64 // IAS reference range, kt
+	MaxIAS         float64
+	AltWheelMax    float64 // ALT reference may move this far from the aircraft, ft (PG 2.3: 200 ft)
+	EngagePitch    float64 // engagement limits (PG 2.1: ±50° pitch, ±75° roll)
+	EngageBank     float64
+	MaxRollRate    float64 // FD roll rate, deg/s
+	MaxPitchRate   float64 // FD pitch rate, deg/s
+	YawDamper      bool    // a yaw servo is installed
+	FlashFor       time.Duration
+	ManualAlertFor time.Duration
+}
+
+// DefaultConfig is for a light single.
+func DefaultConfig() Config {
+	return Config{MaxBank: 25, RolHold: 20, RolLevel: 6, MaxPitchUp: 15, MaxPitchDown: 10,
+		MaxVS: 2000, MinIAS: 60, MaxIAS: 200, AltWheelMax: 200, EngagePitch: 50, EngageBank: 75,
+		MaxRollRate: 5, MaxPitchRate: 2, YawDamper: true,
+		FlashFor: 10 * time.Second, ManualAlertFor: 5 * time.Second}
+}
+
+// Lateral and vertical modes, as the controller shows them.
+const (
+	ROL  = "ROL"
+	HDG  = "HDG"
+	NAV  = "NAV" // shown as the nav source: GPS, VOR or LOC
+	LVL  = "LVL"
+	PIT  = "PIT"
+	ALT  = "ALT"
+	ALTS = "ALTS"
+	VS   = "VS"
+	IAS  = "IAS"
+)
+
+// Inputs is what the flight control system reads each step.
+type Inputs struct {
+	Now time.Time
+
+	AttOK                bool
+	Pitch, Bank, Heading float64 // degrees, heading magnetic
+	AirOK                bool
+	IAS, TAS, Alt, VS    float64
+	BugOK                bool
+	HeadingBug           float64
+	SelAltOK             bool
+	SelAlt               float64
+	Nav                  NavInput
+	Servo                ServoInput
+}
+
+// NavInput is the selected nav source (CDI_SOURCE) as the autopilot needs
+// it.
+type NavInput struct {
+	Source string // "GPS", "VOR", "LOC"; "" with no source
+	ID     string // changes when the source or the frequency changes
+	Valid  bool
+	Course float64 // desired track or selected course, magnetic
+	// Steer is the GPS roll steering course, when SteerOK.
+	Steer   float64
+	SteerOK bool
+	// Dev is the course deviation in CDI full scales, positive when the
+	// course is to the right.
+	Dev     float64
+	TrackOK bool
+	Track   float64 // ground track, magnetic
+}
+
+// ServoInput is SERVO_STATUS.
+type ServoInput struct {
+	OK        bool // a status arrived recently
+	Supported bool
+	Engaged   uint8
+	Fault     uint8
+	Load      float64 // elevator the trim has not taken
+}
+
+// Output is what one step produces.
+type Output struct {
+	Servo labels.ServoCmdRec
+	State labels.AFCSStateRec
+}
+
+// servoGrace is how long the servos may take to report engaged.
+const servoGrace = 1500 * time.Millisecond
+
+// AFCS is the GFC 600 mode logic and flight director. Its methods are safe
+// for concurrent use.
+type AFCS struct {
+	cfg Config
+
+	mu      sync.Mutex
+	in      Inputs // the latest inputs, for references taken on a key press
+	ap, fd  bool
+	yd      bool
+	cws     bool
+	engAt   time.Time
+	lat     string
+	latArm  string // NAV armed
+	navSrc  string // the source NAV was selected on
+	navID   string
+	vert    string
+	altsArm bool
+	altArm  bool
+
+	rolRef, pitRef, vsRef, iasRef, altRef float64
+	altsTarget, altsVS                    float64
+	pitBase                               float64 // VS and IAS pitch integrator
+	iasPrev, iasRate                      float64
+	hdgErr, bugPrev, hdgPrev              float64 // HDG unwrapped error (PG 2.5)
+	bugSeen                               bool
+
+	fdBank, fdPitch float64
+	last            time.Time
+
+	alert       string
+	alertLevel  uint8
+	alertUntil  time.Time // zero: until acknowledged
+	latFlash    time.Time
+	vertFlash   time.Time
+	keyMsg      string
+	keyMsgUntil time.Time
+	airFailed   bool
+}
+
+// New returns a flight control system with FD and AP off.
+func New(cfg Config) *AFCS { return &AFCS{cfg: cfg} }
+
+// Engaged reports whether the autopilot is engaged.
+func (a *AFCS) Engaged() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.ap
+}
+
+// Ready reports whether the autopilot can engage: attitude is valid and
+// the servos are there.
+func (a *AFCS) Ready() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.in.AttOK && a.servoReady(a.in)
+}
+
+// LastInputs returns the inputs of the latest step.
+func (a *AFCS) LastInputs() Inputs {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.in
+}
+
+// Modes returns the active lateral and vertical modes ("" with the FD off).
+func (a *AFCS) Modes() (lat, vert string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.latText(), a.vert
+}
+
+func (a *AFCS) latText() string {
+	if a.lat == NAV {
+		return a.navSrc
+	}
+	return a.lat
+}
+
+// Press acts on a key of the GMC 605 (PG 1.4) or the yoke: "AP", "FD",
+// "YD", "LVL", "HDG", "NAV", "APR", "BC", "VNV", "ALT", "VS", "IAS",
+// "DISC" (AP DISC / TRIM INT) and "CWS". UP and DN turn the wheel one
+// click.
+func (a *AFCS) Press(key string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	in := a.in
+	switch strings.ToUpper(key) {
+	case "AP":
+		switch {
+		case a.ap:
+			a.disconnect(false)
+		case a.alert != "" && a.alertLevel == labels.AlertWarning:
+			a.clearAlert() // the first press acknowledges an abnormal disconnect
+		default:
+			a.engage(in, false)
+		}
+	case "FD":
+		switch {
+		case a.ap: // disabled while the AP is engaged (PG 1.4)
+		case a.fd:
+			a.fdOff()
+		default:
+			a.fdOn(in)
+		}
+	case "YD":
+		switch {
+		case !a.cfg.YawDamper:
+			a.keyMessage("DISABLD KEY", in.Now)
+		case a.yd:
+			a.yd = false
+		case a.servoReady(in):
+			a.yd = true
+		}
+	case "LVL":
+		if !a.ap {
+			a.engage(in, true)
+			return
+		}
+		a.setLVL()
+	case "HDG":
+		if a.lat == HDG {
+			a.setROL(in, false)
+			return
+		}
+		if !in.BugOK || !a.ensureFD(in) {
+			return
+		}
+		a.setLat(HDG, in.Now, false)
+		a.bugSeen = false // the turn starts the short way
+	case "NAV":
+		if a.lat == NAV || a.latArm == NAV {
+			a.latArm = ""
+			if a.lat == NAV {
+				a.setROL(in, false)
+			}
+			return
+		}
+		if !in.Nav.Valid || !a.ensureFD(in) {
+			return
+		}
+		a.navSrc, a.navID = in.Nav.Source, in.Nav.ID
+		// CDI under half scale captures at once, else NAV arms (PG 2.5)
+		if math.Abs(in.Nav.Dev) < 0.5 {
+			a.setLat(NAV, in.Now, false)
+		} else {
+			a.latArm = NAV
+		}
+	case "APR", "BC", "VNV":
+		a.keyMessage("DISABLD KEY", in.Now) // not in this version
+	case "ALT":
+		if a.vert == ALT {
+			a.setPIT(in, false)
+			return
+		}
+		if !in.AirOK || !a.ensureFD(in) {
+			return
+		}
+		a.setVert(ALT, in.Now, false)
+		a.altRef = math.Round(in.Alt/10) * 10
+	case "VS":
+		if a.vert == VS {
+			a.setPIT(in, false)
+			return
+		}
+		if !in.AirOK || !a.ensureFD(in) {
+			return
+		}
+		a.setVert(VS, in.Now, false)
+		a.vsRef = clamp(math.Round(in.VS/100)*100, a.cfg.MaxVS)
+	case "IAS":
+		if a.vert == IAS {
+			a.setPIT(in, false)
+			return
+		}
+		if !in.AirOK || !a.ensureFD(in) {
+			return
+		}
+		a.setVert(IAS, in.Now, false)
+		a.iasRef = math.Max(a.cfg.MinIAS, math.Min(a.cfg.MaxIAS, math.Round(in.IAS)))
+	case "DISC":
+		switch {
+		case a.ap:
+			a.disconnect(false)
+			a.yd = false // AP DISC also disengages the YD (PG 2.2)
+		case a.yd:
+			a.yd = false
+		default:
+			a.clearAlert()
+		}
+	case "CWS":
+		if !a.ap {
+			return
+		}
+		a.cws = !a.cws
+		if !a.cws {
+			a.resync(in)
+		}
+	case "UP":
+		a.wheel(1)
+	case "DN", "DOWN":
+		a.wheel(-1)
+	}
+}
+
+// Wheel turns the NOSE UP/DN wheel n clicks, up positive.
+func (a *AFCS) Wheel(n int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.wheel(n)
+}
+
+// wheel changes the vertical reference in PIT, VS, IAS and ALT only
+// (PG 2.3).
+func (a *AFCS) wheel(n int) {
+	switch a.vert {
+	case PIT:
+		a.pitRef = math.Max(-a.cfg.MaxPitchDown, math.Min(a.cfg.MaxPitchUp, a.pitRef+0.5*float64(n)))
+	case VS:
+		a.vsRef = clamp(a.vsRef+100*float64(n), a.cfg.MaxVS)
+	case IAS:
+		// nose up slows down (PG 2.3)
+		a.iasRef = math.Max(a.cfg.MinIAS, math.Min(a.cfg.MaxIAS, a.iasRef-float64(n)))
+	case ALT:
+		ref := a.altRef + 10*float64(n)
+		a.altRef = math.Max(a.in.Alt-a.cfg.AltWheelMax, math.Min(a.in.Alt+a.cfg.AltWheelMax, ref))
+	}
+}
+
+func (a *AFCS) keyMessage(m string, now time.Time) {
+	a.keyMsg, a.keyMsgUntil = m, now.Add(3*time.Second)
+}
+
+func (a *AFCS) servoReady(in Inputs) bool {
+	return in.Servo.OK && in.Servo.Supported
+}
+
+// engage engages the AP: in the FD modes, PIT and ROL with the FD off, or
+// LVL (PG 2.1).
+func (a *AFCS) engage(in Inputs, lvl bool) {
+	if !in.AttOK || math.Abs(in.Pitch) > a.cfg.EngagePitch || math.Abs(in.Bank) > a.cfg.EngageBank {
+		return
+	}
+	if !a.servoReady(in) {
+		a.keyMessage("AP FAIL", in.Now)
+		return
+	}
+	if !a.fd {
+		a.fdOn(in)
+	}
+	a.ap, a.cws, a.engAt = true, false, in.Now
+	a.clearAlert()
+	if a.cfg.YawDamper {
+		a.yd = true
+	}
+	if lvl {
+		a.setLVL()
+	}
+}
+
+// disconnect disengages the AP. The FD stays on in its modes.
+func (a *AFCS) disconnect(abnormal bool) {
+	a.ap, a.cws = false, false
+	a.alert = "AP"
+	if abnormal {
+		// flashes red until acknowledged (PG 2.1)
+		a.alertLevel, a.alertUntil = labels.AlertWarning, time.Time{}
+		a.yd = false
+	} else {
+		a.alertLevel, a.alertUntil = labels.AlertCaution, a.in.Now.Add(a.cfg.ManualAlertFor)
+	}
+}
+
+func (a *AFCS) clearAlert() { a.alert, a.alertLevel, a.alertUntil = "", labels.AlertNone, time.Time{} }
+
+func (a *AFCS) fdOn(in Inputs) bool {
+	if !in.AttOK {
+		return false
+	}
+	a.fd = true
+	a.fdBank, a.fdPitch = in.Bank, in.Pitch
+	a.setROL(in, false)
+	a.setPIT(in, false)
+	a.latFlash, a.vertFlash = time.Time{}, time.Time{}
+	return true
+}
+
+// ensureFD turns the FD on (in PIT and ROL) for a mode key pressed with it
+// off.
+func (a *AFCS) ensureFD(in Inputs) bool {
+	if a.fd {
+		return true
+	}
+	return a.fdOn(in)
+}
+
+func (a *AFCS) fdOff() {
+	a.fd = false
+	a.lat, a.latArm, a.vert = "", "", ""
+	a.altsArm, a.altArm = false, false
+}
+
+func (a *AFCS) setLat(m string, now time.Time, flash bool) {
+	if a.lat == LVL && m != LVL {
+		a.vert = ""
+		a.setPIT(a.in, false)
+	}
+	a.lat = m
+	if m == NAV {
+		a.latArm = ""
+	}
+	a.latFlash = time.Time{}
+	if flash {
+		a.latFlash = now.Add(a.cfg.FlashFor)
+	}
+}
+
+// setROL selects ROL. From a reversion it rolls wings level (PG 2.5);
+// otherwise it holds the bank: level below 6°, at most 20°.
+func (a *AFCS) setROL(in Inputs, reversion bool) {
+	a.setLat(ROL, in.Now, reversion)
+	a.rolRef = 0
+	if !reversion {
+		a.rolRef = rolRef(in.Bank, a.cfg)
+	}
+}
+
+func rolRef(bank float64, cfg Config) float64 {
+	switch b := math.Abs(bank); {
+	case b < cfg.RolLevel:
+		return 0
+	case b > cfg.RolHold:
+		return math.Copysign(cfg.RolHold, bank)
+	default:
+		return bank
+	}
+}
+
+func (a *AFCS) setVert(m string, now time.Time, flash bool) {
+	if a.vert == LVL && m != LVL {
+		a.lat = ""
+		a.setROL(a.in, false)
+	}
+	a.vert = m
+	a.pitBase = a.in.Pitch
+	a.altArm = m == ALTS
+	// ALTS arms with PIT, VS and IAS (PG 2.3)
+	a.altsArm = m == PIT || m == VS || m == IAS
+	a.vertFlash = time.Time{}
+	if flash {
+		a.vertFlash = now.Add(a.cfg.FlashFor)
+	}
+}
+
+func (a *AFCS) setPIT(in Inputs, reversion bool) {
+	a.setVert(PIT, in.Now, reversion)
+	a.pitRef = math.Max(-a.cfg.MaxPitchDown, math.Min(a.cfg.MaxPitchUp, in.Pitch))
+}
+
+// setLVL clears every mode for LVL/LVL (PG 2.3).
+func (a *AFCS) setLVL() {
+	a.lat, a.vert, a.latArm = LVL, LVL, ""
+	a.altsArm, a.altArm = false, false
+	a.pitBase = a.in.Pitch
+	a.latFlash, a.vertFlash = time.Time{}, time.Time{}
+}
+
+// resync takes new references after CWS: what the pilot flew (PG 1.4).
+func (a *AFCS) resync(in Inputs) {
+	switch a.lat {
+	case ROL:
+		a.rolRef = rolRef(in.Bank, a.cfg)
+	}
+	switch a.vert {
+	case PIT:
+		a.pitRef = in.Pitch
+	case VS:
+		a.vsRef = clamp(math.Round(in.VS/100)*100, a.cfg.MaxVS)
+	case IAS:
+		a.iasRef = math.Round(in.IAS)
+	case ALT:
+		a.altRef = math.Round(in.Alt/10) * 10
+	}
+	a.pitBase = in.Pitch
+}
+
+// Step runs the flight control system once.
+func (a *AFCS) Step(in Inputs) Output {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	dt := in.Now.Sub(a.last).Seconds()
+	if a.last.IsZero() || dt <= 0 || dt > 0.5 {
+		dt = 0.04
+	}
+	a.last = in.Now
+	if in.AirOK {
+		if a.iasPrev != 0 {
+			a.iasRate += (((in.IAS - a.iasPrev) / dt) - a.iasRate) * math.Min(1, dt/1.0)
+		}
+		a.iasPrev = in.IAS
+	}
+	a.in = in
+	a.monitor(in)
+	if a.fd {
+		a.transitions(in)
+	}
+	var bank, pitch float64
+	if a.fd {
+		bank, pitch = a.lateral(in, dt), a.vertical(in, dt)
+		a.fdBank = toward(a.fdBank, bank, a.cfg.MaxRollRate*dt)
+		a.fdPitch = toward(a.fdPitch, pitch, a.cfg.MaxPitchRate*dt)
+	} else {
+		a.fdBank, a.fdPitch = in.Bank, in.Pitch
+	}
+	return Output{Servo: a.servoCmd(), State: a.state(in.Now)}
+}
+
+// monitor disconnects or reverts modes when what they need fails (PG 2.1).
+func (a *AFCS) monitor(in Inputs) {
+	if a.ap {
+		switch {
+		case !in.AttOK, math.Abs(in.Pitch) > a.cfg.EngagePitch, math.Abs(in.Bank) > a.cfg.EngageBank:
+			a.disconnect(true)
+		case in.Now.Sub(a.engAt) > servoGrace && !a.cws &&
+			(!in.Servo.OK || in.Servo.Fault != labels.ServoOK || in.Servo.Engaged&(labels.AxisRoll|labels.AxisPitch) != labels.AxisRoll|labels.AxisPitch):
+			a.disconnect(true)
+		}
+	}
+	if a.yd && a.cfg.YawDamper && in.Servo.OK && in.Servo.Fault != labels.ServoOK {
+		a.yd = false
+	}
+	if a.fd && !in.AttOK {
+		a.fdOff() // no attitude: no FD (PG 2.1)
+		return
+	}
+	if !a.fd {
+		return
+	}
+	if a.alert != "" && !a.alertUntil.IsZero() && in.Now.After(a.alertUntil) {
+		a.clearAlert()
+	}
+	// air data lost: vertical modes that need it revert to PIT
+	a.airFailed = !in.AirOK
+	if !in.AirOK {
+		switch a.vert {
+		case ALT, ALTS, VS, IAS:
+			a.setPIT(in, true)
+		case LVL:
+			a.lat = ROL
+			a.setPIT(in, true)
+		}
+		a.altsArm, a.altArm = false, false
+	}
+	// nav source changed or lost: NAV reverts to ROL wings level (PG 2.5)
+	if a.lat == NAV || a.latArm == NAV {
+		if !in.Nav.Valid || in.Nav.ID != a.navID {
+			a.latArm = ""
+			if a.lat == NAV {
+				a.setROL(in, true)
+			}
+		}
+	}
+	if a.lat == HDG && !in.BugOK {
+		a.setROL(in, true)
+	}
+}
+
+// transitions moves armed modes to active.
+func (a *AFCS) transitions(in Inputs) {
+	if a.latArm == NAV && in.Nav.Valid && math.Abs(in.Nav.Dev) < 0.5 {
+		a.setLat(NAV, in.Now, true)
+	}
+	if !in.SelAltOK || !in.AirOK {
+		if a.vert == ALTS {
+			a.setPIT(in, true)
+		}
+		return
+	}
+	switch {
+	case a.altsArm && (a.vert == PIT || a.vert == VS || a.vert == IAS):
+		err := in.SelAlt - in.Alt
+		toward := err*in.VS > 0
+		if toward && math.Abs(err) <= math.Max(50, math.Abs(in.VS)/altsGain) {
+			a.setVert(ALTS, in.Now, true)
+			a.altsTarget, a.altsVS = in.SelAlt, math.Max(math.Abs(in.VS), 200)
+		}
+	case a.vert == ALTS:
+		if math.Abs(in.SelAlt-a.altsTarget) > 1 {
+			// selected altitude changed during the capture: PIT, ALTS armed
+			// for the new one (PG 2.3)
+			a.setPIT(in, true)
+			return
+		}
+		if math.Abs(in.SelAlt-in.Alt) < 50 {
+			a.setVert(ALT, in.Now, true)
+			a.altRef = in.SelAlt
+		}
+	}
+}
+
+// Vertical law gains.
+const (
+	altsGain     = 2.5   // ALTS: fpm per foot to go; capture starts where this equals the VS
+	altGain      = 2.0   // ALT: fpm per foot off
+	altMaxVS     = 700.0 // ALT: largest correction, fpm
+	vsP          = 0.003 // deg of pitch per fpm of VS error
+	vsI          = 0.0015
+	iasP         = 0.4 // deg of pitch per kt of IAS error
+	iasI         = 0.04
+	iasD         = 2.0 // deg of pitch per kt/s of speed change
+	hdgGain      = 1.5 // deg of bank per degree of heading or track error
+	navGain      = 45.0
+	locGain      = 60.0
+	interceptMax = 45.0
+)
+
+func (a *AFCS) vertical(in Inputs, dt float64) float64 {
+	up, down := a.cfg.MaxPitchUp, -a.cfg.MaxPitchDown
+	lim := func(v float64) float64 { return math.Max(down, math.Min(up, v)) }
+	vsLaw := func(ref float64) float64 {
+		err := ref - in.VS
+		a.pitBase = lim(a.pitBase + vsI*err*dt)
+		return lim(a.pitBase + vsP*err)
+	}
+	switch a.vert {
+	case PIT:
+		return a.pitRef
+	case LVL:
+		return vsLaw(0)
+	case VS:
+		return vsLaw(a.vsRef)
+	case ALT:
+		return vsLaw(clamp(altGain*(a.altRef-in.Alt), altMaxVS))
+	case ALTS:
+		return vsLaw(clamp(altsGain*(a.altsTarget-in.Alt), a.altsVS))
+	case IAS:
+		err := a.iasRef - in.IAS // too slow: pitch down
+		a.pitBase = lim(a.pitBase - iasI*err*dt)
+		return lim(a.pitBase - iasP*err + iasD*a.iasRate)
+	}
+	return in.Pitch
+}
+
+func (a *AFCS) lateral(in Inputs, dt float64) float64 {
+	tas := in.TAS
+	if tas < 40 {
+		tas = math.Max(in.IAS, 60)
+	}
+	// standard rate at most (PG 2.5: 3°/s)
+	maxBank := math.Min(a.cfg.MaxBank, math.Atan(3*tas/1091)*180/math.Pi)
+	switch a.lat {
+	case ROL:
+		return a.rolRef
+	case LVL:
+		return 0
+	case HDG:
+		return clamp(hdgGain*a.headingError(in), maxBank)
+	case NAV:
+		n := in.Nav
+		crs := n.Course
+		if n.SteerOK {
+			crs = n.Steer
+		}
+		gain := navGain
+		if n.Source == "LOC" {
+			gain = locGain
+		}
+		want := crs + clamp(n.Dev*gain, interceptMax)
+		track := in.Heading
+		if n.TrackOK {
+			track = n.Track
+		}
+		return clamp(hdgGain*norm180(want-track), maxBank)
+	}
+	return 0
+}
+
+// headingError is how far to turn to the bug. With a Garmin PFD the turn
+// goes the way the bug was turned, even past 180°, unless it was turned
+// more than 330° (PG 2.5). The error is kept unwrapped: it starts as the
+// shortest turn when HDG is selected and then follows every movement of
+// the bug and of the heading, so a bug wound 270° right is a 270° right
+// turn.
+func (a *AFCS) headingError(in Inputs) float64 {
+	if !a.bugSeen {
+		a.hdgErr = norm180(in.HeadingBug - in.Heading)
+	} else {
+		a.hdgErr += norm180(in.HeadingBug-a.bugPrev) - norm180(in.Heading-a.hdgPrev)
+	}
+	a.bugPrev, a.hdgPrev, a.bugSeen = in.HeadingBug, in.Heading, true
+	if math.Abs(a.hdgErr) > 330 {
+		a.hdgErr -= math.Copysign(360, a.hdgErr)
+	}
+	return a.hdgErr
+}
+
+func (a *AFCS) servoCmd() labels.ServoCmdRec {
+	var c labels.ServoCmdRec
+	if a.ap && !a.cws {
+		c.Engage = labels.AxisRoll | labels.AxisPitch | labels.AxisTrim
+	}
+	if a.yd {
+		c.Engage |= labels.AxisYaw
+	}
+	c.BankDeg, c.PitchDeg = float32(a.fdBank), float32(a.fdPitch)
+	c.MaxRollRate, c.MaxPitchRate = float32(a.cfg.MaxRollRate), float32(a.cfg.MaxPitchRate)
+	return c
+}
+
+func (a *AFCS) state(now time.Time) labels.AFCSStateRec {
+	s := labels.AFCSStateRec{AP: a.ap, YD: a.yd, FD: a.fd, Alert: a.alert, AlertLevel: a.alertLevel}
+	s.Flash = a.alert != "" && (a.alertLevel == labels.AlertWarning || now.Before(a.alertUntil))
+	if a.fd {
+		s.LatActive, s.VertActive = a.latText(), a.vert
+		if a.latArm == NAV {
+			s.LatArmed = a.navSrcFor()
+		}
+		switch {
+		case a.altsArm:
+			s.VertArm1 = ALTS
+		case a.altArm:
+			s.VertArm1 = ALT
+		}
+		s.FDBank, s.FDPitch = float32(a.fdBank), float32(a.fdPitch)
+		s.LatFlash, s.VertFlash = now.Before(a.latFlash), now.Before(a.vertFlash)
+	}
+	s.VSRefFPM, s.IASRefKt, s.PitchRefDeg = int32(a.vsRef), float32(a.iasRef), float32(a.pitRef)
+	switch a.vert {
+	case ALT:
+		s.SelAltFt = int32(math.Round(a.altRef))
+	case ALTS:
+		s.SelAltFt = int32(math.Round(a.altsTarget))
+	default:
+		if a.in.SelAltOK {
+			s.SelAltFt = int32(math.Round(a.in.SelAlt))
+		}
+	}
+	var msgs []string
+	if !a.in.Servo.OK || !a.in.Servo.Supported {
+		msgs = append(msgs, "AP FAIL")
+	}
+	if a.airFailed && a.fd {
+		msgs = append(msgs, "AIRDATFAIL")
+	}
+	if a.cws {
+		msgs = append(msgs, "CWS ON")
+	}
+	if a.ap && a.in.Servo.OK {
+		switch {
+		case a.in.Servo.Load > mistrim:
+			msgs = append(msgs, "ELE TRM UP")
+		case a.in.Servo.Load < -mistrim:
+			msgs = append(msgs, "ELE TRM DN")
+		}
+	}
+	if a.keyMsg != "" && now.Before(a.keyMsgUntil) && (len(msgs) == 0 || msgs[0] != a.keyMsg) {
+		msgs = append(msgs, a.keyMsg)
+	}
+	if len(msgs) > 4 {
+		msgs = msgs[:4]
+	}
+	s.Message = strings.Join(msgs, "\n")
+	return s
+}
+
+// navSrcFor is the armed NAV annunciation: the source it was armed on.
+func (a *AFCS) navSrcFor() string { return a.navSrc }
+
+// mistrim is the elevator load the trim has not taken that shows a trim
+// message (PG 2.2 gives no number).
+const mistrim = 0.15
+
+func clamp(v, lim float64) float64 { return math.Max(-lim, math.Min(lim, v)) }
+
+func toward(v, target, step float64) float64 {
+	if d := target - v; math.Abs(d) > step {
+		return v + math.Copysign(step, d)
+	}
+	return target
+}
+
+func norm180(d float64) float64 {
+	d = math.Mod(d+180, 360)
+	if d < 0 {
+		d += 360
+	}
+	return d - 180
+}

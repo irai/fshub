@@ -1,0 +1,73 @@
+# Check record: GFC 600 first slice (2026-11-28)
+
+## Sources
+
+- *GFC 600 Pilot's Guide*, 190-01488-00 Rev H (September 2021), sections
+  1.2, 1.4, 1.5 (equipment, controls, display), 2.1 (engagement and
+  disconnect), 2.2 (trim), 2.3 (vertical modes) and 2.5 (lateral modes).
+  The guide was read and summarised in our own words; no text or figures
+  are copied.
+- No trainer: Garmin has no GFC 600 trainer. Everything here is from the
+  guide alone, and it has not been compared with a real unit.
+
+## Evidence
+
+- Tests, all on the demo aircraft and made-up inputs:
+  - `panels/garmin/gfc600`: `TestEngageDefaults`, `TestEngageRefused`,
+    `TestROLReference`, `TestWheel`, `TestAltitudeCapture`,
+    `TestAltitudeChangeDuringCapture`, `TestNAVArmCaptureRevert`,
+    `TestHDGTurnsTheWayTheBugWasTurned`, `TestDisconnects`, `TestLVL`,
+    `TestCWS`, `TestScreens`.
+  - `panels/sim`: `TestServoHoldsBank`, `TestServoHoldsPitchAndTrims`,
+    `TestServoYawDamperCentresTheBall`, `TestServoLetsGo`,
+    `TestServoEngagementLimits`.
+  - `panels/all`: `TestGFC600FliesTheDemo`. Over the bus, the aircraft
+    turned 60° in HDG, climbed 400 ft at 700 fpm, captured the altitude
+    through ALTS and ALT, then intercepted and tracked a GTN direct-to in
+    NAV to within 0.2 NM, holding the altitude. The simulator's autopilot
+    stayed off throughout.
+  - `panels/garmin/gdu1210`: `TestGFCAnnunciations`.
+- Screens were rendered and looked at: the controller in the off,
+  HDG/VS and abnormal-disconnect states, and the GDU 1210 PFD with the
+  GFC's modes and flight director.
+- Not yet flown in MSFS or X-Plane.
+
+## What matches
+
+| Behaviour | Source | Test |
+|---|---|---|
+| AP with FD off engages in ROL and PIT, with YD, and arms ALTS | PG 2.1, 2.2, 2.3 | `TestEngageDefaults` |
+| FD key does nothing while AP is engaged | PG 1.4 | `TestEngageDefaults` |
+| No engagement past ±50° pitch or ±75° bank | PG 2.1 | `TestEngageRefused`, `TestServoEngagementLimits` |
+| ROL: level under 6°, hold 6° to 20°, hold 20° beyond | PG 2.5 | `TestROLReference` |
+| ROL after a reversion levels the wings | PG 2.5 | `TestNAVArmCaptureRevert` |
+| Wheel: PIT 0.5°, VS 100 fpm, ALT 10 ft within 200 ft, IAS 1 kt with nose up slowing | PG 2.3 | `TestWheel` |
+| ALTS armed in PIT, VS and IAS; ALTS then ALT within 50 ft; selected altitude moved during ALTS reverts to PIT with ALTS armed | PG 2.3 | `TestAltitudeCapture`, `TestAltitudeChangeDuringCapture` |
+| NAV arms above half scale, captures below, shows the source (GPS, VOR, LOC) | PG 2.5 | `TestNAVArmCaptureRevert` |
+| Nav source change reverts NAV to ROL wings level | PG 2.5 | `TestNAVArmCaptureRevert` |
+| HDG turns the way the bug was turned, even past 180° | PG 2.5 | `TestHDGTurnsTheWayTheBugWasTurned` |
+| Turn rate at most standard rate | PG 2.5 | `TestGFC600FliesTheDemo` (18° bank at 130 kt TAS) |
+| Manual disconnect: AP amber flash 5 s; AP DISC also turns YD off | PG 2.1, 2.2 | `TestDisconnects` |
+| Abnormal disconnect: AP red flash until acknowledged; first AP press acknowledges | PG 2.1 | `TestDisconnects` |
+| LVL engages the AP, clears every mode, wings level and 0 fpm | PG 2.3 | `TestLVL` |
+| CWS releases the servos and resyncs PIT and ROL | PG 1.4 | `TestCWS` |
+| Autotrim unloads the elevator in a sustained climb | PG 2.2 | `TestServoHoldsPitchAndTrims` |
+| Display: active modes large, armed small, captures flash, up to four messages | PG 1.5 | `TestScreens` (looked at) |
+
+## What differs or is not done yet
+
+- APR, BC and VNV show `DISABLD KEY`. GS, GP, VAPP, VPTH, GA,
+  overspeed and underspeed protection, ESP, EDM, Low Bank, Smart Glide,
+  reversionary track, PFT and the aural alerts are not built.
+- The guide gives no capture point for ALTS. fshub starts the capture
+  where 2.5 fpm per foot to go equals the vertical speed.
+- The guide gives no load threshold for the mistrim messages. fshub uses
+  an elevator load of 0.15.
+- CWS is a toggle on the screen, not a held button.
+- The GMC 605 is monochrome with three coloured key lights. The panel's
+  layout is our own; it follows the guide's description, not the unit's
+  look.
+- After an abnormal disconnect the GMC 605 also sounds a tone. There is no
+  sound yet.
+- FD limits, rates and the servo gains are fshub's own defaults (see
+  README.md), not values from any aircraft's flight manual supplement.

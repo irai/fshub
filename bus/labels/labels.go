@@ -50,6 +50,9 @@ const (
 	PanelLights   Label = 0x0620 // annunciator / backlight state for hardware panels
 	SysState      Label = 0x0700 // aircraft systems by neutral name (SysNames), from the aircraft profile
 	SimFailures   Label = 0x0480 // the simulator failures that are active (SimFailureNames)
+	AFCSState     Label = 0x0490 // a flight control system's modes, references and flight director (garmin.gfc600)
+	ServoCmd      Label = 0x04A0 // attitude targets for the servos, from the engaged flight control system
+	ServoStatus   Label = 0x04B0 // what the servos on the gateway are doing
 )
 
 // LabelInfo describes a label's send rules.
@@ -92,6 +95,11 @@ var Table = []LabelInfo{
 	{SysState, "SYS_STATE", 4, 10, 1},
 	{Airframe, "AIRFRAME", 4, 5, 1},
 	{SimFailures, "SIM_FAILURES", 4, 2, 1},
+	{AFCSState, "AFCS_STATE", 3, 10, 1},
+	// SERVO_CMD is resent at least 10 times a second: the servos release the
+	// controls when it stops (panels/sim servo.go)
+	{ServoCmd, "SERVO_CMD", 1, 50, 10},
+	{ServoStatus, "SERVO_STATUS", 2, 20, 2},
 }
 
 // Info returns the send rules for l. Unknown labels (from newer hosts) get
@@ -175,7 +183,7 @@ var Commands = []CmdInfo{
 var SimFailureNames = []SysName{
 	{1, "ENGINE"}, // index: engine number, from 1
 	{2, "VACUUM"},
-	{3, "PITOT"}, // pitot tube blocked
+	{3, "PITOT"},  // pitot tube blocked
 	{4, "STATIC"}, // static port blocked
 	{5, "ELECTRICAL"},
 }
@@ -304,6 +312,7 @@ var PanelTypes = []PanelType{
 	{0x0004, "fshub.ahrs", "AHRS"},    // the simulator's attitude and heading reference
 	{0x0304, "fshub.cockpit", "CKPT"}, // keeps the cockpit profile, one per instance
 	{0x0106, "garmin.gdu1210", "GDU"}, // shares the GDU unit numbering
+	{0x0107, "garmin.gfc600", "GFC"},  // automatic flight control system: mode controller and flight director
 }
 
 // TypeByName returns the panel type with the given name.

@@ -35,6 +35,10 @@ type state struct {
 	afr   labels.AirframeRec
 	afrOK bool
 
+	// afcs is fshub's own flight control system (garmin.gfc600)
+	afcs   labels.AFCSStateRec
+	afcsOK bool
+
 	tasKt float64 // computed from IAS, altitude and OAT; 0 when unknown
 	// trend vectors (PG 3-27, 3-36, 3-51): where airspeed, altitude and
 	// heading will be in 6 seconds at the present rate
@@ -211,6 +215,11 @@ func (p *Panel) snapshot() state {
 	}
 	if rec, ok := p.fresh(labels.APState, 0); ok {
 		st.ap, st.apOK = labels.DecodeAPState(rec), true
+	}
+	// fshub's own autopilot (garmin.gfc600), when there is one: its modes
+	// and flight director replace the simulator's
+	if rec, ok := p.fresh(labels.AFCSState, 0); ok {
+		st.afcs, st.afcsOK = labels.DecodeAFCSState(rec), true
 	}
 	if s, ok := p.latest(labels.Engines, 0); ok {
 		for _, it := range s.Items() {

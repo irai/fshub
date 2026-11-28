@@ -61,7 +61,7 @@ Don't say "node" or "server". Use the terms above.
 | `hardware/` | 3D-printable hardware (CadQuery script and STL). |
 | `docs/` | Cross-cutting design docs. |
 | `bus/` | fsbus: the instance (discovery, election, signals, commands, objects), transports (`udpnet`, in-process `memnet`), `bus dump`. `bus/codec` and `bus/labels` are TinyGo-safe and shared with Pico firmware; `bus/labels/registry.lock` and `bus/testdata/` guard compatibility. |
-| `panels/` | One package per panel type, registered in `panels/all`: `sim` (the gateway's sim panel and coupler; `sim/demo` is the demo aircraft used when no simulator runs), `garmin/gtn625`, `garmin/gtn635` and `garmin/gnc355` (the GTN 635 and GNC 355 models of `gtn/unit`), `garmin/gns530`, `garmin/gdu1210` (a TXi GDU 1210 PFD/MFD/EIS display; see its README), `gdu`, `simple` (radio, AP, audio), `instructor`, `flightctl` (flight test panel for flying by hand), `csvpanel` (legacy CSV hardware), `native` (TinyGo Picos), `navdata`, `adapters/*`. `navbus` is the shared navigator glue (including COM 1 tuning, `com.go`); `simcalc` lets any panel run MSFS calculator code (L-vars, H-events) through the sim panel. |
+| `panels/` | One package per panel type, registered in `panels/all`: `sim` (the gateway's sim panel and coupler; `sim/demo` is the demo aircraft used when no simulator runs), `garmin/gtn625`, `garmin/gtn635` and `garmin/gnc355` (the GTN 635 and GNC 355 models of `gtn/unit`), `garmin/gns530`, `garmin/gdu1210` (a TXi GDU 1210 PFD/MFD/EIS display; see its README), `garmin/gfc600` (fshub's own autopilot, flying through the controls with the servos on the sim panel, `sim/servo.go`; see its README), `gdu`, `simple` (radio, AP, audio), `instructor`, `flightctl` (flight test panel for flying by hand), `csvpanel` (legacy CSV hardware), `native` (TinyGo Picos), `navdata`, `adapters/*`. `navbus` is the shared navigator glue (including COM 1 tuning, `com.go`); `simcalc` lets any panel run MSFS calculator code (L-vars, H-events) through the sim panel. |
 | `app/`, `display/` | The fshub app (panels, web server on :8600, Pi screen, Windows panel windows) and the display devices: the Linux framebuffer with touch, and Win32 windows with the mouse as touch. |
 | `firmware/` | TinyGo Pico library (`fsbuspico`) and an example panel. |
 | `install/` | Windows install script, Pi systemd unit, cross-build script. |
@@ -168,7 +168,8 @@ with them now:
 - Panels find each other by **role and capability**, never by panel type.
 - Only the sim panel (on the gateway) writes to the simulator. Only one
   coupler drives the sim GPS and CDI course. No panel's coupling writes the
-  heading bug; it belongs to the pilot.
+  heading bug; it belongs to the pilot. fshub's own autopilot moves the
+  flight controls only through the sim panel's servos (`SERVO_CMD`).
 - The gateway holds no state that can't be rebuilt, so failover is cheap.
 - Adding a panel type touches only its own package, one registry line and
   the registry tables.

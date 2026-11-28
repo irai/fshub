@@ -658,6 +658,7 @@ func (fs *FS2020) setupVars() error {
 	}
 
 	fs.setupTraffic()
+	fs.setupControls()
 
 	// single var required to set state
 	fs.transponderStateVarID = fs.simConnect.NewDefineID()

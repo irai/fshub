@@ -12,6 +12,7 @@ import (
 	_ "github.com/irai/fshub/panels/csvpanel"
 	_ "github.com/irai/fshub/panels/flightctl"
 	_ "github.com/irai/fshub/panels/garmin/gdu1210"
+	_ "github.com/irai/fshub/panels/garmin/gfc600"
 	_ "github.com/irai/fshub/panels/garmin/gnc355"
 	_ "github.com/irai/fshub/panels/garmin/gns530"
 	_ "github.com/irai/fshub/panels/garmin/gtn625"

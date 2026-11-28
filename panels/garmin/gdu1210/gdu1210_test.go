@@ -441,6 +441,46 @@ func TestPhase5Screens(t *testing.T) {
 	savePNG(t, "gdu1210-full.png", draw(st))
 }
 
+// TestGFCAnnunciations: with fshub's own autopilot (garmin.gfc600) in the
+// cockpit, the mode strip and the flight director follow its AFCS_STATE,
+// not the simulator's autopilot.
+func TestGFCAnnunciations(t *testing.T) {
+	st := cruise()
+	st.hsiMap = false
+	st.ap = labels.APStateRec{} // the simulator's autopilot is off
+	st.afcsOK = true
+	st.afcs = labels.AFCSStateRec{AP: true, YD: true, FD: true, LatActive: "GPS", VertActive: "ALT", VertArm1: "ALTS",
+		SelAltFt: 6000, FDPitch: 4, FDBank: 15}
+	st.att.Pitch, st.att.Roll = 1, 15
+	img := draw(st)
+	savePNG(t, "gdu1210-gfc600.png", img)
+	strip := image.Rect(104, 0, 390, 26)
+	if n := count(img, strip, green); n == 0 {
+		t.Error("no green mode annunciations from AFCS_STATE")
+	}
+	if n := count(img, image.Rect(attCX-120, attCY-120, attCX+120, attCY+60), magenta); n == 0 {
+		t.Error("no flight director from AFCS_STATE")
+	}
+	st.afcs = labels.AFCSStateRec{}
+	img = draw(st)
+	if n := count(img, strip, green); n != 0 {
+		t.Errorf("%d green pixels in the mode strip with the GFC off", n)
+	}
+}
+
+// count counts the pixels of colour col in r.
+func count(img image.Image, r image.Rectangle, col color.RGBA) int {
+	n := 0
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		for x := r.Min.X; x < r.Max.X; x++ {
+			if cr, cg, cb, _ := img.At(x, y).RGBA(); uint8(cr>>8) == col.R && uint8(cg>>8) == col.G && uint8(cb>>8) == col.B {
+				n++
+			}
+		}
+	}
+	return n
+}
+
 // TestFailFromInstructor flags ATTITUDE failed at AHRS#1, as the
 // instructor station does: the display loses its attitude and heading and
 // keeps its air data, which comes from the ADC.

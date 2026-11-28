@@ -1,0 +1,355 @@
+package sim
+
+import (
+	"context"
+	"log/slog"
+	"math"
+	"sync"
+	"time"
+
+	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/fs"
+)
+
+// Servo is the gateway's autopilot servos: the inner loops of fshub's own
+// autopilot (panels/garmin/gfc600). Like the GFC 600's smart servos (PG
+// 1.2), the flight control system works out the modes and the flight
+// director and publishes SERVO_CMD (bank and pitch to hold, which axes to
+// drive); the servos hold that attitude by moving the aileron, elevator and
+// rudder, and unload the elevator onto the trim. They run here, next to
+// the simulator, at its data rate, so delays on the network never enter
+// the attitude loop, and only the sim panel writes to the simulator.
+//
+// The servos let go of everything (and publish why in SERVO_STATUS) when
+// SERVO_CMD stops arriving, the simulator's own autopilot comes on, the
+// attitude goes past the engagement limits, or the simulator stops sending
+// data. They hold no state that can't be rebuilt: a new gateway after a
+// failover starts its integrators from zero.
+type Servo struct {
+	// Gains override the default gains (nil = DefaultServoGains).
+	Gains *ServoGains
+}
+
+// ServoGains tunes the servos. Loop gains are for 120 KIAS and scale with
+// the dynamic pressure: surfaces work harder at low speed.
+type ServoGains struct {
+	RefIAS float64 // speed the gains are for, kt
+
+	// roll: bank error -> roll rate -> aileron
+	BankToRate   float64 // deg/s of roll rate per degree of bank error
+	MaxRollRate  float64 // deg/s
+	RollRateGain float64 // aileron per deg/s of roll rate error
+	RollInt      float64 // aileron per degree-second of bank error
+	RollIntMax   float64 // aileron
+
+	// pitch: pitch error and pitch rate -> elevator
+	PitchGain    float64 // elevator per degree of pitch error
+	PitchDamp    float64 // elevator per deg/s of pitch rate
+	PitchInt     float64 // elevator per degree-second of pitch error
+	PitchIntMax  float64 // elevator
+	MaxPitchRate float64 // deg/s the pitch target moves at most
+
+	// yaw damper: slip ball -> rudder
+	YawBall    float64 // rudder per unit of ball
+	YawBallInt float64 // rudder per unit-second of ball
+	YawIntMax  float64 // rudder
+
+	// autotrim: the trim follows the elevator the integrator holds
+	TrimRate      float64 // trim travel per second
+	TrimThreshold float64 // elevator load that starts the trim
+
+	MaxSurface float64 // largest aileron, elevator or rudder command
+	// engagement limits (PG 2.1): past these the servos let go
+	MaxPitch, MaxBank float64
+}
+
+// DefaultServoGains suit the demo aircraft and light singles.
+func DefaultServoGains() ServoGains {
+	return ServoGains{
+		RefIAS:     120,
+		BankToRate: 1.0, MaxRollRate: 8, RollRateGain: 0.04, RollInt: 0.01, RollIntMax: 0.3,
+		PitchGain: 0.06, PitchDamp: 0.04, PitchInt: 0.03, PitchIntMax: 0.5, MaxPitchRate: 3,
+		YawBall: 0.6, YawBallInt: 0.6, YawIntMax: 0.5,
+		TrimRate: 0.05, TrimThreshold: 0.01,
+		MaxSurface: 0.6,
+		MaxPitch:   50, MaxBank: 75,
+	}
+}
+
+// servoRate is how often the servos run.
+const servoRate = 20 * time.Millisecond
+
+// servoCmdMaxAge is how old the last SERVO_CMD may be before the servos let
+// go. The label is resent at least 10 times a second.
+const servoCmdMaxAge = 500 * time.Millisecond
+
+// servoDataMaxAge is how old the simulator's data may be.
+const servoDataMaxAge = time.Second
+
+// simAPGrace is how long the simulator's autopilot may stay on after the
+// servos engage and switch it off.
+const simAPGrace = 2 * time.Second
+
+// Describe implements Extension.
+func (Servo) Describe(d *bus.Descriptor) {
+	d.Subscribes = append(d.Subscribes, labels.ServoCmd)
+	d.Publishes = append(d.Publishes, bus.LabelRate{Label: labels.ServoStatus, MaxHz: labels.Info(labels.ServoStatus).MaxHz})
+	d.Caps = append(d.Caps, "servo")
+}
+
+// Run implements Extension.
+func (sv Servo) Run(ctx context.Context, p *Panel, port bus.Port) {
+	g := DefaultServoGains()
+	if sv.Gains != nil {
+		g = *sv.Gains
+	}
+	s := newServoLoop(g)
+	fc, ok := p.Sim.(fs.FlightControls)
+	// attitude at the full rate while engaged: the sim panel asks the
+	// simulator for its core data at the rate its labels are wanted
+	port.Subscribe(labels.ServoCmd, labels.Attitude)
+	tk := time.NewTicker(servoRate)
+	defer tk.Stop()
+	defer func() {
+		if ok && s.status().Engaged != 0 {
+			fc.ReleaseControls()
+		}
+	}()
+	var lastErr time.Time
+	report := func(err error) {
+		if err != nil && time.Since(lastErr) > 10*time.Second {
+			lastErr = time.Now()
+			slog.Error("sim: servos", "error", err)
+		}
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-tk.C:
+			var cmd labels.ServoCmdRec
+			sig, cmdOK := port.Latest(labels.ServoCmd, 0)
+			cmdOK = cmdOK && now.Sub(sig.At) < servoCmdMaxAge && sig.Status == bus.Normal
+			if cmdOK {
+				cmd = labels.DecodeServoCmd(sig.Rec)
+			}
+			if !ok {
+				// this simulator can't move the controls
+				fault := labels.ServoOK
+				if cmd.Engage != 0 {
+					fault = labels.ServoUnsupported
+				}
+				port.Publish(labels.ServoStatus, bus.Normal, labels.ServoStatusRec{Fault: fault}.Append(nil))
+				continue
+			}
+			cs, csOK := fc.ControlState()
+			act := s.step(now, cmd, cmdOK, cs, csOK)
+			switch act.do {
+			case servoDrive:
+				report(fc.SetControls(act.in))
+			case servoRelease:
+				report(fc.ReleaseControls())
+			}
+			if act.simAPOff {
+				report(p.Sim.FSSet(fs.AutopilotMaster, 0, 0))
+			}
+			port.Publish(labels.ServoStatus, bus.Normal, s.status().Append(nil))
+		}
+	}
+}
+
+type servoDo int
+
+const (
+	servoIdle servoDo = iota
+	servoDrive
+	servoRelease
+)
+
+type servoAction struct {
+	do       servoDo
+	in       fs.ControlInput
+	simAPOff bool // switch the simulator's autopilot off
+}
+
+// servoLoop is the servos' state. step is a pure function of its inputs and
+// this state, so tests fly it against the demo aircraft directly.
+type servoLoop struct {
+	g ServoGains
+
+	mu        sync.Mutex
+	engaged   uint8 // axes being driven
+	fault     uint8
+	latched   bool // released by a fault: wait for a command with no axes
+	engagedAt time.Time
+	last      time.Time
+
+	bankCmd, pitchCmd    float64 // rate-limited targets
+	rollI, pitchI, yawI  float64
+	ail, elev, rud, trim float64
+	trimRun              int8
+}
+
+func newServoLoop(g ServoGains) *servoLoop { return &servoLoop{g: g} }
+
+// step runs the servos once. cmdOK is false when SERVO_CMD is missing or
+// too old.
+func (s *servoLoop) step(now time.Time, cmd labels.ServoCmdRec, cmdOK bool, cs fs.ControlState, csOK bool) servoAction {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	dt := now.Sub(s.last).Seconds()
+	s.last = now
+	if dt <= 0 || dt > 0.2 {
+		dt = servoRate.Seconds()
+	}
+	want := cmd.Engage
+	if !cmdOK {
+		want = 0
+	}
+	release := func(fault uint8) servoAction {
+		was := s.engaged
+		s.engaged, s.trimRun = 0, 0
+		if fault != labels.ServoOK {
+			s.fault, s.latched = fault, true
+		}
+		if was != 0 {
+			return servoAction{do: servoRelease}
+		}
+		return servoAction{}
+	}
+	if !cmdOK && s.engaged != 0 {
+		return release(labels.ServoStale)
+	}
+	if want == 0 {
+		// a fault stays reported until the next engagement, and that
+		// engagement needs a command with no axes first
+		s.latched = !cmdOK && s.latched
+		return release(labels.ServoOK)
+	}
+	if s.latched {
+		// after a fault the servos stay off until the flight control
+		// system has let go: it disconnects and the pilot engages again
+		return release(labels.ServoOK)
+	}
+	if !csOK || now.Sub(cs.SampleTime) > servoDataMaxAge {
+		return release(labels.ServoNoData)
+	}
+	if math.Abs(cs.PitchDeg) > s.g.MaxPitch || math.Abs(cs.BankDeg) > s.g.MaxBank {
+		return release(labels.ServoLimits)
+	}
+	act := servoAction{do: servoDrive}
+	if s.engaged == 0 {
+		// engaging: start from where the aircraft is, and switch the
+		// simulator's own autopilot off
+		s.engagedAt, s.fault = now, labels.ServoOK
+		s.bankCmd, s.pitchCmd = cs.BankDeg, cs.PitchDeg
+		s.rollI, s.pitchI, s.yawI = 0, 0, 0
+		s.trim = cs.Trim
+		act.simAPOff = true
+	} else if cs.SimAPOn {
+		if now.Sub(s.engagedAt) > simAPGrace {
+			return release(labels.ServoSimAP)
+		}
+		act.simAPOff = true
+	}
+	newAxes := want &^ s.engaged
+	s.engaged = want
+	if newAxes&labels.AxisRoll != 0 {
+		s.bankCmd, s.rollI = cs.BankDeg, 0
+	}
+	if newAxes&labels.AxisPitch != 0 {
+		s.pitchCmd, s.pitchI = cs.PitchDeg, 0
+	}
+	if newAxes&labels.AxisYaw != 0 {
+		s.yawI = 0
+	}
+	if newAxes&labels.AxisTrim != 0 {
+		s.trim = cs.Trim
+	}
+
+	g := s.g
+	// gains scale with the dynamic pressure, within reason
+	q := g.RefIAS / math.Max(cs.IASKt, 0.5*g.RefIAS)
+	q = math.Min(q*q, 4)
+	in := &act.in
+
+	if want&labels.AxisRoll != 0 {
+		maxRate := g.MaxRollRate
+		if cmd.MaxRollRate > 0 {
+			maxRate = float64(cmd.MaxRollRate)
+		}
+		s.bankCmd = toward(s.bankCmd, float64(cmd.BankDeg), maxRate*dt)
+		err := s.bankCmd - cs.BankDeg
+		rateWant := clamp(g.BankToRate*err, maxRate)
+		s.rollI = clamp(s.rollI+g.RollInt*err*dt*q, g.RollIntMax)
+		s.ail = clamp(g.RollRateGain*(rateWant-cs.RollRate)*q+s.rollI, g.MaxSurface)
+		in.UseAileron, in.Aileron = true, s.ail
+	}
+	if want&labels.AxisPitch != 0 {
+		maxRate := g.MaxPitchRate
+		if cmd.MaxPitchRate > 0 {
+			maxRate = float64(cmd.MaxPitchRate)
+		}
+		s.pitchCmd = toward(s.pitchCmd, float64(cmd.PitchDeg), maxRate*dt)
+		err := s.pitchCmd - cs.PitchDeg
+		s.pitchI = clamp(s.pitchI+g.PitchInt*err*dt*q, g.PitchIntMax)
+		s.trimRun = 0
+		if want&labels.AxisTrim != 0 {
+			// autotrim: move the trim toward the elevator the integrator
+			// holds, and take as much off the integrator, so the attitude
+			// doesn't move
+			if math.Abs(s.pitchI) > g.TrimThreshold {
+				d := math.Min(math.Abs(s.pitchI), g.TrimRate*dt)
+				if s.pitchI < 0 {
+					d = -d
+				}
+				nt := clamp(s.trim+d, 1)
+				d = nt - s.trim
+				s.trim, s.pitchI = nt, s.pitchI-d
+				if d > 0 {
+					s.trimRun = 1
+				} else if d < 0 {
+					s.trimRun = -1
+				}
+			}
+			in.UseTrim, in.Trim = true, s.trim
+		}
+		s.elev = clamp((g.PitchGain*err-g.PitchDamp*cs.PitchRate)*q+s.pitchI, g.MaxSurface)
+		in.UseElevator, in.Elevator = true, s.elev
+	}
+	if want&labels.AxisYaw != 0 {
+		// step on the ball
+		s.yawI = clamp(s.yawI+g.YawBallInt*cs.SlipBall*dt, g.YawIntMax)
+		s.rud = clamp(g.YawBall*cs.SlipBall+s.yawI, g.MaxSurface)
+		in.UseRudder, in.Rudder = true, s.rud
+	}
+	return act
+}
+
+// status is SERVO_STATUS now.
+func (s *servoLoop) status() labels.ServoStatusRec {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := labels.ServoStatusRec{Supported: true, Engaged: s.engaged, Fault: s.fault, Trim: float32(s.trim), TrimRunning: s.trimRun}
+	if s.engaged&labels.AxisRoll != 0 {
+		st.Aileron = float32(s.ail)
+	}
+	if s.engaged&labels.AxisPitch != 0 {
+		st.Elevator, st.ElevatorLoad = float32(s.elev), float32(s.pitchI)
+	}
+	if s.engaged&labels.AxisYaw != 0 {
+		st.Rudder = float32(s.rud)
+	}
+	return st
+}
+
+func clamp(v, lim float64) float64 { return math.Max(-lim, math.Min(lim, v)) }
+
+// toward moves v toward target by at most step.
+func toward(v, target, step float64) float64 {
+	if d := target - v; math.Abs(d) > step {
+		return v + math.Copysign(step, d)
+	}
+	return target
+}

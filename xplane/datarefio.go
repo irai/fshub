@@ -42,6 +42,7 @@ func (h *XPlane12) unsubscribeAll() {
 	if h.conn == nil {
 		return
 	}
+	h.stopControls() // give the joystick back first (controls.go)
 	for _, d := range aircraftDataRefs {
 		h.sendRREF(0, d.id, d.name)
 	}

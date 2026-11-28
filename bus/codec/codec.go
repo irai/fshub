@@ -40,7 +40,7 @@ const (
 // see "Protocol versioning and compatibility" in the architecture doc.
 const (
 	ProtoMajor = 1
-	ProtoMinor = 3 // 1.1: sensor panels, sample times, link rates in SIM_INFO; 1.2: engine units, AIRFRAME, FD and selected airspeed in AP_STATE; 1.3: SIM_POSITION, SIM_FAILURE, SIM_FAILURES
+	ProtoMinor = 4 // 1.1: sensor panels, sample times, link rates in SIM_INFO; 1.2: engine units, AIRFRAME, FD and selected airspeed in AP_STATE; 1.3: SIM_POSITION, SIM_FAILURE, SIM_FAILURES; 1.4: AFCS_STATE, SERVO_CMD, SERVO_STATUS
 )
 
 // Flags in the frame header. Readers ignore unknown bits.

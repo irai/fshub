@@ -67,9 +67,19 @@ var golden = []struct {
 	{"sim_failures", func() []byte {
 		return SimFailuresRec{Active: []SimFailureCmd{{Failure: 1, Index: 2, Failed: true}, {Failure: 2, Failed: true}}}.Append(nil)
 	}, func(b []byte) any { return DecodeSimFailures(b) }},
+	{"servo_cmd", func() []byte {
+		return ServoCmdRec{Engage: AxisRoll | AxisPitch | AxisYaw | AxisTrim, BankDeg: -15, PitchDeg: 4.5, MaxRollRate: 5, MaxPitchRate: 2}.Append(nil)
+	}, func(b []byte) any { return DecodeServoCmd(b) }},
+	{"servo_status", func() []byte {
+		return ServoStatusRec{Supported: true, Engaged: AxisRoll | AxisPitch, Aileron: -0.1, Elevator: 0.2, Rudder: 0.01, Trim: 0.15, TrimRunning: -1, ElevatorLoad: 0.05}.Append(nil)
+	}, func(b []byte) any { return DecodeServoStatus(b) }},
+	{"afcs_state", func() []byte {
+		return AFCSStateRec{AP: true, YD: true, FD: true, LatActive: "GPS", VertActive: "VS", VertArm1: "ALTS", VertArm2: "GP",
+			FDBank: 12, FDPitch: 3, SelAltFt: 6000, VSRefFPM: 700, IASRefKt: 100, PitchRefDeg: 5, Alert: "AP", AlertLevel: AlertWarning, Flash: true, Message: "ELE TRM UP", VertFlash: true}.Append(nil)
+	}, func(b []byte) any { return DecodeAFCSState(b) }},
 }
 
-const corpusVersion = "1.3"
+const corpusVersion = "1.4"
 
 func TestGoldenCorpus(t *testing.T) {
 	dir := filepath.Join("..", "testdata", corpusVersion)

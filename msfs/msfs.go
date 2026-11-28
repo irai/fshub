@@ -89,6 +89,7 @@ type FS2020 struct {
 	traffic trafficState // AI and multiplayer aircraft (traffic.go)
 
 	instructor instructorState // repositioning and failures (instructor.go)
+	ctl        controlsState   // fshub's autopilot servos (controls.go)
 
 	groupCount [numGroups]atomic.Uint64 // data updates per group (LinkStats)
 	changes    atomic.Uint64            // every data update (fs.ChangeCounter)
@@ -493,6 +494,9 @@ func (h *FS2020) LinkStats() fs.LinkStats {
 			st.Groups[groupNames[i]] = n
 		}
 	}
+	if n := h.ctl.count.Load(); n > 0 {
+		st.Groups["controls"] = n // the servos' data block (controls.go)
+	}
 	return st
 }
 
@@ -546,6 +550,11 @@ func (s *FS2020) group(defineID uint32) int {
 
 func (s *FS2020) processData(msg simconnect.Message) error {
 	obj, data := msg.ToRecvSimObjectData()
+	if s.ctl.defineID != 0 && obj.DefineID == s.ctl.defineID {
+		// every frame while the servos fly: not a change (controls.go)
+		s.controlsData(data)
+		return nil
+	}
 	if g := s.group(obj.DefineID); g >= 0 {
 		s.groupCount[g].Add(1)
 	}
