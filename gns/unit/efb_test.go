@@ -216,24 +216,28 @@ func TestEFBOfferAndRequest(t *testing.T) {
 		t.Fatal("query route offered over an active plan")
 	}
 
+	// "Sync Route From Avionics" is answered at once, with no window
 	var sent []bridge.Route
 	u.EFBRouteRequest(func(r bridge.Route) { sent = append(sent, r) })
 	u.mu.Lock()
-	open = u.menu != nil && u.menu.title == "EFB REQUEST"
+	open = u.menu != nil
 	u.mu.Unlock()
-	if !open {
-		t.Fatal("no EFB REQUEST window")
+	if open {
+		t.Fatal("a window opened for the EFB request")
 	}
-	u.Press(KeyENT)
 	if len(sent) != 1 || sent[0].DepartureAirport.Ident != "YDEP" || sent[0].Approach.Type != bridge.ApproachRNAV {
 		t.Fatalf("sent %+v", sent)
 	}
-	// answered once only
-	u.mu.Lock()
-	items := u.efbMenuItems()
-	u.mu.Unlock()
-	if len(items) != 2 || !items[1].disabled {
-		t.Errorf("Send FPL to EFB? still enabled: %+v", items)
+}
+
+// Without a flight plan the request is left for the aircraft's avionics.
+func TestEFBRequestNoPlan(t *testing.T) {
+	u := efbUnit(t)
+	u.SetEFBConnected(true)
+	called := false
+	u.EFBRouteRequest(func(bridge.Route) { called = true })
+	if called {
+		t.Fatal("answered without a flight plan")
 	}
 }
 

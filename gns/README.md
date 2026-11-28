@@ -89,9 +89,8 @@ AUX > Setup 2 > SIMULATOR OUTPUT:
 
 Needs the `fshub-bridge` Community package (`msfs/bridge/wasm`, see its
 README). The `fshub` app installs it into MSFS 2024 at startup. Once the
-bridge connects, the FPL page MENU gains "Activate EFB FPL?"
-and "Send FPL to EFB?". These are our additions: the real 530W has no EFB
-link.
+bridge connects, the FPL page MENU gains "Activate EFB FPL?". These are our
+additions: the real 530W has no EFB link.
 
 - **EFB â†’ GNS:** pressing "Send Route To Avionics" on the EFB opens an EFB
   FLIGHT PLAN window ("Activate flight plan?"). If another menu is open, the
@@ -105,11 +104,16 @@ link.
   so. The EFB's current route is also offered when the bridge connects, but
   only while the GNS has no flight plan. A route equal to the active plan is
   ignored.
-- **GNS â†’ EFB:** pressing "Sync Route From Avionics" on the EFB opens an EFB
-  REQUEST window ("Send active flight plan to the EFB?"); FPL MENU > "Send FPL
-  to EFB?" does the same for 55 s. The EFB expects one answer and the
-  aircraft's own avionics may answer too, so the GNS answers only when the
-  pilot says Yes. Airports go as airports and procedures by name. Other
+- **GNS â†’ EFB:** pressing "Sync Route From Avionics" on the EFB sends the
+  active flight plan at once, with no prompt, so getting a plan into the
+  aircraft's avionics takes only the two EFB buttons ("Sync Route From
+  Avionics", then "Send Route To Avionics"). MSFS has no way to push a route
+  to the avionics without them. All the fshub navigators share one plan
+  (crossfill), so it does not matter which one answers. A plan that only
+  mirrors the simulator's GPS leg is not sent: the aircraft's own avionics
+  answer instead. After a sync, a change to the plan shows "Flight plan
+  changed: sync the EFB" once. Airports go as airports and procedures by
+  name. Other
   waypoints go as lat/lon points named after the waypoint, because the open
   data has no ICAO region codes to make VOR, NDB and intersection idents
   unique.

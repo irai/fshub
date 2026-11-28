@@ -60,7 +60,7 @@
 | Behaviour | Source | Test |
 |---|---|---|
 | A route sent from the EFB pops up "EFB Flight Plan": Activate or Ignore; the unit's own plan coming back is ignored | as on the GNS | `TestEFBSync` |
-| "Sync Route From Avionics" pops up "EFB Request": Send or Ignore | as on the GNS | `TestEFBSync` |
+| "Sync Route From Avionics" sends the active plan at once, with no pop-up (changed 2026-11-28, see gns/checks/2026-11-28-efb-sync-without-prompt.md) | as on the GNS | `TestEFBSync` |
 | Flight Plan menu "Activate EFB FPL" while the bridge is connected | as on the GNS | `TestEFBSync` |
 | The conversion moved from `gns/unit` into `gns/efbroute`, shared by both units; the GNS tests pass unchanged | refactor | `go test ./gns/...` |
 

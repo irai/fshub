@@ -130,5 +130,9 @@ info`).
 - Both EFB buttons are pressed by the player. The API has no unsolicited
   avionics → EFB push.
 - The aircraft's own avionics may also answer "Sync Route From Avionics".
-  The EFB expects one answer, so fshub should answer only when the player
-  wants its navigator's plan.
+  fshub answers at once when its navigators have a plan of their own, and
+  stays silent when their plan only mirrors the simulator's GPS leg, so the
+  aircraft's avionics answer then.
+- The 2024 SDK's WASM headers (`MSFS_PlannedRoute.h`, `MSFS_FlightPlan.h`)
+  have no call that loads a route into the avionics; only the EFB's "Send
+  Route To Avionics" does (checked with SDK 1.8.2).

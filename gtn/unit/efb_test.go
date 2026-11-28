@@ -37,14 +37,12 @@ func TestEFBSync(t *testing.T) {
 		t.Fatal("own plan coming back should be ignored")
 	}
 
-	// "Sync Route From Avionics": send the active plan
+	// "Sync Route From Avionics": the active plan goes at once, no pop-up
 	var sent *bridge.Route
 	u.EFBRouteRequest(func(r bridge.Route) { sent = &r })
-	if u.efb.popup != efbPopupRequest {
-		t.Fatal("no request pop-up")
+	if u.efb.popup != efbPopupNone {
+		t.Fatal("a pop-up opened for the EFB request")
 	}
-	shot(t, u, "201-efb-request")
-	u.Touch(centre(efbPopupKeys[1])) // Send
 	if sent == nil || efbroute.Key(*sent) != efbroute.Key(route) {
 		t.Fatalf("sent %v", sent)
 	}
