@@ -18,6 +18,10 @@ type servoRig struct {
 	sv  *servoLoop
 	now time.Time
 	act servoAction
+	// rateNoise is added to the roll and pitch rates, alternating in sign
+	// each step, as MSFS's body rates jitter from frame to frame
+	rateNoise float64
+	moves     [3]int // aileron, elevator and rudder commands that changed
 }
 
 func newServoRig(t *testing.T) *servoRig {
@@ -30,7 +34,18 @@ func (r *servoRig) fly(cmd labels.ServoCmdRec, d time.Duration) {
 	for end := r.now.Add(d); r.now.Before(end); r.now = r.now.Add(servoRate) {
 		cs, ok := r.sim.ControlState()
 		cs.SampleTime = r.now
+		if r.rateNoise != 0 {
+			cs.RollRate += r.rateNoise
+			cs.PitchRate -= r.rateNoise
+			r.rateNoise = -r.rateNoise
+		}
+		prev := r.act.in
 		r.act = r.sv.step(r.now, cmd, true, cs, ok)
+		for i, moved := range []bool{r.act.in.Aileron != prev.Aileron, r.act.in.Elevator != prev.Elevator, r.act.in.Rudder != prev.Rudder} {
+			if moved {
+				r.moves[i]++
+			}
+		}
 		switch r.act.do {
 		case servoDrive:
 			r.sim.SetControls(r.act.in)
@@ -85,6 +100,27 @@ func TestServoTurnEntryNoOvershoot(t *testing.T) {
 		t.Errorf("peak bank %.1f, want at most 21", peak)
 	}
 	t.Logf("peak %.2f", peak)
+}
+
+// In level flight the surfaces hold still. Live in MSFS the body rates
+// jittered ±0.1 deg/s from frame to frame and, without a deadband, the
+// aileron and elevator followed every frame: the yokes shook all the time.
+func TestServoStillInLevelFlight(t *testing.T) {
+	r := newServoRig(t)
+	r.fly(labels.ServoCmdRec{Engage: allAxes, PitchDeg: 2}, 20*time.Second)
+	r.rateNoise, r.moves = 0.15, [3]int{}
+	r.fly(labels.ServoCmdRec{Engage: allAxes, PitchDeg: 2}, 10*time.Second)
+	cs := r.state()
+	if math.Abs(cs.BankDeg) > 0.5 || math.Abs(cs.PitchDeg-2) > 0.5 {
+		t.Fatalf("bank %.2f pitch %.2f, want level at 2° pitch", cs.BankDeg, cs.PitchDeg)
+	}
+	// 500 steps: a servo that moves more than once a second is shaking
+	for i, n := range r.moves {
+		if n > 10 {
+			t.Errorf("%s moved %d times in 10 s", []string{"aileron", "elevator", "rudder"}[i], n)
+		}
+	}
+	t.Logf("moves %v", r.moves)
 }
 
 func TestServoHoldsPitchAndTrims(t *testing.T) {

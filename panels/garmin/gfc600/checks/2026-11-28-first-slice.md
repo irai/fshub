@@ -45,6 +45,13 @@
     the level-off was retuned (below), a third flight was level within
     10 ft 9.5 s after ALTS captured at 458 fpm, with a 3 ft overshoot;
   - autotrim kept the elevator load under 0.03 throughout.
+  - the yokes shook all the time, level and in turns. A frame-rate
+    recording (read only, while fshub flew) showed the roll rate swinging
+    ±0.1 deg/s at about 4 Hz in level flight, the aileron following it
+    by ±0.01 and the elevator by ±0.005 every frame. The servos now
+    filter the body rates (80 ms), ignore roll rate errors under 0.2
+    deg/s, and move a surface only when the command changes by more than
+    0.005. Not yet flown live after the change.
 
   Before flying, `msfs/controls_live_test.go` pulsed each axis to find
   its sign. The aileron and rudder events were reversed. The core pitch
@@ -73,6 +80,7 @@
 | LVL engages the AP, clears every mode, wings level and 0 fpm | PG 2.3 | `TestLVL` |
 | CWS releases the servos and resyncs PIT and ROL | PG 1.4 | `TestCWS` |
 | Autotrim unloads the elevator in a sustained climb | PG 2.2 | `TestServoHoldsPitchAndTrims` |
+| Controls still in steady flight (no yoke shake) | fshub | `TestServoStillInLevelFlight` |
 | Display: active modes large, armed small, captures flash, up to four messages | PG 1.5 | `TestScreens` (looked at) |
 
 ## What differs or is not done yet

@@ -40,9 +40,13 @@ type ServoGains struct {
 	BankToRate   float64 // deg/s of roll rate per degree of bank error
 	MaxRollRate  float64 // deg/s
 	RollRateGain float64 // aileron per deg/s of roll rate error
-	RollInt      float64 // aileron per degree-second of bank error
-	RollIntMax   float64 // aileron
-	RollIntBand  float64 // the integrator runs only within this bank error, degrees
+	// RollRateDeadzone is the roll rate error the aileron ignores, deg/s.
+	// Without it the rate loop chased its own small wobbles: live in MSFS
+	// it rang at about 4 Hz in level flight and the yokes shook.
+	RollRateDeadzone float64
+	RollInt          float64 // aileron per degree-second of bank error
+	RollIntMax       float64 // aileron
+	RollIntBand      float64 // the integrator runs only within this bank error, degrees
 
 	// pitch: pitch error and pitch rate -> elevator
 	PitchGain    float64 // elevator per degree of pitch error
@@ -61,6 +65,12 @@ type ServoGains struct {
 	TrimThreshold float64 // elevator load that starts the trim
 
 	MaxSurface float64 // largest aileron, elevator or rudder command
+	// SurfaceDeadband is the smallest move a servo makes. The rate loops
+	// chase the simulator's frame-to-frame noise: live in MSFS the roll rate
+	// swung ±0.1 deg/s at about 4 Hz in level flight, and the aileron and
+	// elevator followed it, so the yokes never stopped shaking. A servo
+	// holds its position until the command differs by more than this.
+	SurfaceDeadband float64
 	// engagement limits (PG 2.1): past these the servos let go
 	MaxPitch, MaxBank float64
 }
@@ -69,17 +79,23 @@ type ServoGains struct {
 func DefaultServoGains() ServoGains {
 	return ServoGains{
 		RefIAS:     120,
-		BankToRate: 1.5, MaxRollRate: 8, RollRateGain: 0.07, RollInt: 0.01, RollIntMax: 0.3, RollIntBand: 3,
+		BankToRate: 1.5, MaxRollRate: 8, RollRateGain: 0.07, RollRateDeadzone: 0.2, RollInt: 0.01, RollIntMax: 0.3, RollIntBand: 3,
 		PitchGain: 0.06, PitchDamp: 0.04, PitchInt: 0.03, PitchIntMax: 0.5, MaxPitchRate: 3,
 		YawBall: 0.6, YawBallInt: 0.6, YawIntMax: 0.5,
 		TrimRate: 0.05, TrimThreshold: 0.01,
-		MaxSurface: 0.6,
-		MaxPitch:   50, MaxBank: 75,
+		MaxSurface: 0.6, SurfaceDeadband: 0.005,
+		MaxPitch: 50, MaxBank: 75,
 	}
 }
 
 // rollRateSmooth smooths the commanded roll rate fed forward, seconds.
 const rollRateSmooth = 0.1
+
+// rateFilter smooths the roll and pitch rates the servos damp with,
+// seconds. The simulator's body rates jitter from frame to frame (live in
+// MSFS, ±0.1 deg/s in level flight), and the rate gains passed that
+// straight to the surfaces.
+const rateFilter = 0.08
 
 // servoRate is how often the servos run.
 const servoRate = 20 * time.Millisecond
@@ -191,6 +207,7 @@ type servoLoop struct {
 
 	bankCmd, pitchCmd    float64 // rate-limited targets
 	bankRate             float64 // smoothed rate of bankCmd, deg/s
+	rollRate, pitchRate  float64 // filtered body rates, deg/s
 	rollI, pitchI, yawI  float64
 	ail, elev, rud, trim float64
 	trimRun              int8
@@ -260,14 +277,16 @@ func (s *servoLoop) step(now time.Time, cmd labels.ServoCmdRec, cmdOK bool, cs f
 	}
 	newAxes := want &^ s.engaged
 	s.engaged = want
+	// a newly engaged surface starts from the centre, where the last
+	// release left it
 	if newAxes&labels.AxisRoll != 0 {
-		s.bankCmd, s.rollI, s.bankRate = cs.BankDeg, 0, 0
+		s.bankCmd, s.rollI, s.bankRate, s.ail, s.rollRate = cs.BankDeg, 0, 0, 0, cs.RollRate
 	}
 	if newAxes&labels.AxisPitch != 0 {
-		s.pitchCmd, s.pitchI = cs.PitchDeg, 0
+		s.pitchCmd, s.pitchI, s.elev, s.pitchRate = cs.PitchDeg, 0, 0, cs.PitchRate
 	}
 	if newAxes&labels.AxisYaw != 0 {
-		s.yawI = 0
+		s.yawI, s.rud = 0, 0
 	}
 	if newAxes&labels.AxisTrim != 0 {
 		s.trim = cs.Trim
@@ -278,6 +297,9 @@ func (s *servoLoop) step(now time.Time, cmd labels.ServoCmdRec, cmdOK bool, cs f
 	q := g.RefIAS / math.Max(cs.IASKt, 0.5*g.RefIAS)
 	q = math.Min(q*q, 4)
 	in := &act.in
+	f := math.Min(1, dt/rateFilter)
+	s.rollRate += (cs.RollRate - s.rollRate) * f
+	s.pitchRate += (cs.PitchRate - s.pitchRate) * f
 
 	if want&labels.AxisRoll != 0 {
 		maxRate := g.MaxRollRate
@@ -298,7 +320,8 @@ func (s *servoLoop) step(now time.Time, cmd labels.ServoCmdRec, cmdOK bool, cs f
 		if math.Abs(err) < g.RollIntBand {
 			s.rollI = clamp(s.rollI+g.RollInt*err*dt*q, g.RollIntMax)
 		}
-		s.ail = clamp(g.RollRateGain*(rateWant-cs.RollRate)*q+s.rollI, g.MaxSurface)
+		rateErr := deadzone(rateWant-s.rollRate, g.RollRateDeadzone)
+		s.ail = hold(s.ail, clamp(g.RollRateGain*rateErr*q+s.rollI, g.MaxSurface), g.SurfaceDeadband)
 		in.UseAileron, in.Aileron = true, s.ail
 	}
 	if want&labels.AxisPitch != 0 {
@@ -330,13 +353,13 @@ func (s *servoLoop) step(now time.Time, cmd labels.ServoCmdRec, cmdOK bool, cs f
 			}
 			in.UseTrim, in.Trim = true, s.trim
 		}
-		s.elev = clamp((g.PitchGain*err-g.PitchDamp*cs.PitchRate)*q+s.pitchI, g.MaxSurface)
+		s.elev = hold(s.elev, clamp((g.PitchGain*err-g.PitchDamp*s.pitchRate)*q+s.pitchI, g.MaxSurface), g.SurfaceDeadband)
 		in.UseElevator, in.Elevator = true, s.elev
 	}
 	if want&labels.AxisYaw != 0 {
 		// step on the ball
 		s.yawI = clamp(s.yawI+g.YawBallInt*cs.SlipBall*dt, g.YawIntMax)
-		s.rud = clamp(g.YawBall*cs.SlipBall+s.yawI, g.MaxSurface)
+		s.rud = hold(s.rud, clamp(g.YawBall*cs.SlipBall+s.yawI, g.MaxSurface), g.SurfaceDeadband)
 		in.UseRudder, in.Rudder = true, s.rud
 	}
 	return act
@@ -360,6 +383,23 @@ func (s *servoLoop) status() labels.ServoStatusRec {
 }
 
 func clamp(v, lim float64) float64 { return math.Max(-lim, math.Min(lim, v)) }
+
+// deadzone takes dz off the size of v, and is zero within it.
+func deadzone(v, dz float64) float64 {
+	if math.Abs(v) <= dz {
+		return 0
+	}
+	return v - math.Copysign(dz, v)
+}
+
+// hold is a servo with a deadband: it stays at pos until cmd is more than
+// db away.
+func hold(pos, cmd, db float64) float64 {
+	if math.Abs(cmd-pos) > db {
+		return cmd
+	}
+	return pos
+}
 
 // toward moves v toward target by at most step.
 func toward(v, target, step float64) float64 {
