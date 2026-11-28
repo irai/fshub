@@ -42,6 +42,7 @@ type ServoGains struct {
 	RollRateGain float64 // aileron per deg/s of roll rate error
 	RollInt      float64 // aileron per degree-second of bank error
 	RollIntMax   float64 // aileron
+	RollIntBand  float64 // the integrator runs only within this bank error, degrees
 
 	// pitch: pitch error and pitch rate -> elevator
 	PitchGain    float64 // elevator per degree of pitch error
@@ -68,7 +69,7 @@ type ServoGains struct {
 func DefaultServoGains() ServoGains {
 	return ServoGains{
 		RefIAS:     120,
-		BankToRate: 1.0, MaxRollRate: 8, RollRateGain: 0.04, RollInt: 0.01, RollIntMax: 0.3,
+		BankToRate: 1.5, MaxRollRate: 8, RollRateGain: 0.07, RollInt: 0.01, RollIntMax: 0.3, RollIntBand: 3,
 		PitchGain: 0.06, PitchDamp: 0.04, PitchInt: 0.03, PitchIntMax: 0.5, MaxPitchRate: 3,
 		YawBall: 0.6, YawBallInt: 0.6, YawIntMax: 0.5,
 		TrimRate: 0.05, TrimThreshold: 0.01,
@@ -76,6 +77,9 @@ func DefaultServoGains() ServoGains {
 		MaxPitch:   50, MaxBank: 75,
 	}
 }
+
+// rollRateSmooth smooths the commanded roll rate fed forward, seconds.
+const rollRateSmooth = 0.1
 
 // servoRate is how often the servos run.
 const servoRate = 20 * time.Millisecond
@@ -186,6 +190,7 @@ type servoLoop struct {
 	last      time.Time
 
 	bankCmd, pitchCmd    float64 // rate-limited targets
+	bankRate             float64 // smoothed rate of bankCmd, deg/s
 	rollI, pitchI, yawI  float64
 	ail, elev, rud, trim float64
 	trimRun              int8
@@ -256,7 +261,7 @@ func (s *servoLoop) step(now time.Time, cmd labels.ServoCmdRec, cmdOK bool, cs f
 	newAxes := want &^ s.engaged
 	s.engaged = want
 	if newAxes&labels.AxisRoll != 0 {
-		s.bankCmd, s.rollI = cs.BankDeg, 0
+		s.bankCmd, s.rollI, s.bankRate = cs.BankDeg, 0, 0
 	}
 	if newAxes&labels.AxisPitch != 0 {
 		s.pitchCmd, s.pitchI = cs.PitchDeg, 0
@@ -279,10 +284,20 @@ func (s *servoLoop) step(now time.Time, cmd labels.ServoCmdRec, cmdOK bool, cs f
 		if cmd.MaxRollRate > 0 {
 			maxRate = float64(cmd.MaxRollRate)
 		}
+		prev := s.bankCmd
 		s.bankCmd = toward(s.bankCmd, float64(cmd.BankDeg), maxRate*dt)
+		// feed the commanded roll rate forward, so the aircraft follows a
+		// turn entry instead of lagging it. Commands arrive in steps at
+		// the flight director's rate, so the rate is smoothed.
+		s.bankRate += ((s.bankCmd-prev)/dt - s.bankRate) * math.Min(1, dt/rollRateSmooth)
 		err := s.bankCmd - cs.BankDeg
-		rateWant := clamp(g.BankToRate*err, maxRate)
-		s.rollI = clamp(s.rollI+g.RollInt*err*dt*q, g.RollIntMax)
+		rateWant := clamp(s.bankRate+g.BankToRate*err, maxRate)
+		// integrate only near the target: during a roll-in the error is
+		// large for seconds, and an integrator that ran then carried the
+		// bank 3° past the command in MSFS
+		if math.Abs(err) < g.RollIntBand {
+			s.rollI = clamp(s.rollI+g.RollInt*err*dt*q, g.RollIntMax)
+		}
 		s.ail = clamp(g.RollRateGain*(rateWant-cs.RollRate)*q+s.rollI, g.MaxSurface)
 		in.UseAileron, in.Aileron = true, s.ail
 	}

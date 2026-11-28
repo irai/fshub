@@ -176,7 +176,19 @@ func TestLiveGFCFliesMSFS(t *testing.T) {
 	t.Log("HDG: bug 30° right")
 	simSet("HEADING_BUG", math.Mod(hdg0+30, 360))
 	gfc.Key("HDG", false)
-	fly(30 * time.Second)
+	// the turn entry: the bank must not overshoot the flight director's
+	peakBank, peakFD := 0.0, 0.0
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		check()
+		peakBank = math.Max(peakBank, math.Abs(gfc.A.LastInputs().Bank))
+		peakFD = math.Max(peakFD, math.Abs(float64(gfc.State().FDBank)))
+	}
+	in = gfc.A.LastInputs()
+	t.Logf("turn: peak bank %.1f, peak FD bank %.1f, overshoot %.1f; heading %.1f for bug %.0f",
+		peakBank, peakFD, peakBank-peakFD, in.Heading, in.HeadingBug)
+	if peakBank-peakFD > 1.5 {
+		t.Errorf("bank overshot the flight director by %.1f°", peakBank-peakFD)
+	}
 
 	t.Log("VS +500 to 300 ft above")
 	simSet("AP_ALTITUDE", alt0+300)
@@ -187,11 +199,16 @@ func TestLiveGFCFliesMSFS(t *testing.T) {
 	// largest overshoot
 	sel := alt0 + 300
 	var capAt time.Time
+	sawVS := false
 	over := 0.0
 	for end := time.Now().Add(90 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
 		check()
 		s, in := gfc.State(), gfc.A.LastInputs()
-		if capAt.IsZero() && s.VertActive == "ALTS" {
+		if s.VertActive == "VS" {
+			sawVS = true
+		}
+		// ALTS may hand over to ALT between two samples at a slow climb
+		if capAt.IsZero() && sawVS && (s.VertActive == "ALTS" || s.VertActive == "ALT") {
 			capAt = time.Now()
 			t.Logf("ALTS at %.0f ft, %.0f fpm", in.Alt, in.VS)
 		}

@@ -36,7 +36,10 @@
     to about 50 fpm;
   - ALT: held within ±5 ft for 20 s;
   - HDG, bug 30° right: peak bank 21.6° (FD 18.7°), on the bug within
-    0.5°, altitude within 10 ft;
+    0.5°, altitude within 10 ft. The roll integrator wound up during the
+    roll-in. After the servo fix (it feeds the commanded roll rate
+    forward and integrates only within 3° of the target), two more
+    flights peaked 0.4° and 0.7° over the FD and rolled out on the bug;
   - VS +500 fpm: 430–760 fpm, then ALTS and ALT at the selected
     altitude. The first flights crept for 20–40 s near the end; after
     the level-off was retuned (below), a third flight was level within
@@ -63,7 +66,8 @@
 | NAV arms above half scale, captures below, shows the source (GPS, VOR, LOC) | PG 2.5 | `TestNAVArmCaptureRevert` |
 | Nav source change reverts NAV to ROL wings level | PG 2.5 | `TestNAVArmCaptureRevert` |
 | HDG turns the way the bug was turned, even past 180° | PG 2.5 | `TestHDGTurnsTheWayTheBugWasTurned` |
-| Turn rate at most standard rate | PG 2.5 | `TestGFC600FliesTheDemo` (18° bank at 130 kt TAS) |
+| Turn rate at most standard rate | PG 2.5 | `TestGFC600FliesTheDemo` (18° bank at 130 kt TAS); live in MSFS (FD 15–17° at 105–120 kt) |
+| Turn entry follows the FD without overshoot | fshub | `TestServoTurnEntryNoOvershoot`; live in MSFS (0.4°, 0.7°) |
 | Manual disconnect: AP amber flash 5 s; AP DISC also turns YD off | PG 2.1, 2.2 | `TestDisconnects` |
 | Abnormal disconnect: AP red flash until acknowledged; first AP press acknowledges | PG 2.1 | `TestDisconnects` |
 | LVL engages the AP, clears every mode, wings level and 0 fpm | PG 2.3 | `TestLVL` |

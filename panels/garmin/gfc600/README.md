@@ -78,7 +78,6 @@ take the new references.
 - GA, overspeed and underspeed protection, ESP, EDM, Low Bank, Smart
   Glide, reversionary GPS track and the preflight test.
 - The aural alerts (disconnect tone, "AIRSPEED").
-- The roll loop overshoots the FD bank by about 3° in a turn.
 - Not flown in X-Plane.
 - Per-aircraft gains and limits. Today every aircraft uses
   `DefaultConfig` and `DefaultServoGains`, which suit the demo aircraft
@@ -97,7 +96,8 @@ in `Config`:
 | IAS range | 60–200 kt |
 | FD roll and pitch rates | 5°/s, 2°/s |
 | Level-off (ALTS, ALT) | the VS falls at a steady 60 fpm per second toward the altitude (√(2·a·h)), then 15 fpm per foot in the last feet |
-| ALTS capture start | where that level-off needs to start, with a 25% lead: 85 ft at 700 fpm, never under 50 ft |
+| ALTS capture start | where that level-off needs to start, with a 25% lead, never under 100 ft (ALT takes over at 50 ft, so ALTS stays visible): 100 ft at 700 fpm, 160 ft at 1000 fpm |
+| Turn rate | standard rate: the FD bank is at most atan(3·TAS/1091), about 17° at 120 kt TAS, and never over the FD bank limit |
 | Mistrim message | elevator load over 0.15 |
 
 ## Testing

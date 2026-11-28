@@ -65,6 +65,28 @@ func TestServoHoldsBank(t *testing.T) {
 	}
 }
 
+// A turn entry: the flight director ramps the bank to 20° at 5°/s, as it
+// does in HDG. The aircraft must follow the ramp without overshooting it
+// (in MSFS a wound-up integrator carried it 2.9° past).
+func TestServoTurnEntryNoOvershoot(t *testing.T) {
+	r := newServoRig(t)
+	r.fly(labels.ServoCmdRec{Engage: allAxes, PitchDeg: 2}, 5*time.Second)
+	peak, bank := 0.0, 0.0
+	// the FD ramps its command; the servo sees each step
+	for i := 0; i < int(15*time.Second/servoRate); i++ {
+		bank = math.Min(20, bank+5*servoRate.Seconds())
+		r.fly(labels.ServoCmdRec{Engage: allAxes, PitchDeg: 2, BankDeg: float32(bank), MaxRollRate: 5}, servoRate)
+		peak = math.Max(peak, r.state().BankDeg)
+	}
+	if cs := r.state(); math.Abs(cs.BankDeg-20) > 0.5 {
+		t.Errorf("bank %.1f after 15 s, want 20", cs.BankDeg)
+	}
+	if peak > 21 {
+		t.Errorf("peak bank %.1f, want at most 21", peak)
+	}
+	t.Logf("peak %.2f", peak)
+}
+
 func TestServoHoldsPitchAndTrims(t *testing.T) {
 	r := newServoRig(t)
 	r.fly(labels.ServoCmdRec{Engage: allAxes, PitchDeg: 6}, 10*time.Second)

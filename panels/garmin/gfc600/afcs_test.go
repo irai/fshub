@@ -158,9 +158,10 @@ func TestAltitudeCapture(t *testing.T) {
 	r.in.Alt = 5500
 	r.step()
 	r.modes(ROL, VS)
-	// 700 fpm levels off over 68 ft at 60 fpm/s, 85 ft with the lead:
-	// still VS at 100 ft out, ALTS at 80, with ALT armed
-	r.in.Alt = 5900
+	// 700 fpm levels off over 68 ft at 60 fpm/s, 85 ft with the lead, and
+	// ALTS starts no closer than 100 ft: still VS at 110 ft out, ALTS at
+	// 80, with ALT armed
+	r.in.Alt = 5890
 	r.step()
 	r.modes(ROL, VS)
 	r.in.Alt = 5920

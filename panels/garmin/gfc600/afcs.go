@@ -708,10 +708,13 @@ func levelVS(togo, max float64) float64 {
 
 // captureDistance is how far from the selected altitude ALTS starts at a
 // vertical speed: where the level-off profile asks for that speed, with a
-// lead for the aircraft to follow (PG 2.3 gives no number).
+// lead for the aircraft to follow (PG 2.3 gives no number). It is never
+// under 100 ft: ALTS hands over to ALT at 50 ft, and at a slow climb a
+// shorter distance showed ALTS for one step only. The profile allows more
+// than the present VS there, so starting early does not slow the climb.
 func captureDistance(vs float64) float64 {
 	v := math.Abs(vs)
-	return math.Max(50, captureLead*v*v/(120*levelDecel))
+	return math.Max(100, captureLead*v*v/(120*levelDecel))
 }
 
 // headingError is how far to turn to the bug. With a Garmin PFD the turn
