@@ -9,6 +9,7 @@ import (
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
 )
 
@@ -96,14 +97,18 @@ func clipCircle(x0, y0, x1, y1, cx, cy, r float64) (float64, float64, float64, f
 }
 
 // plan draws the flight plan: legs white, the active leg magenta and
-// wider, waypoints with their idents (PG section 5).
+// wider, waypoints with their idents (PG section 5). It draws the
+// navigator's legs, the procedures' included, so the magenta line is there
+// on a departure, an approach and a missed approach; a navigator that
+// sends only the en route waypoints gets those.
 func (v mapView) plan(st state) {
 	if !st.hasPlan {
 		return
 	}
 	sp := st.plan
-	pts := make([][2]float64, len(sp.Waypoints))
-	for i, w := range sp.Waypoints {
+	wps := planLegs(sp)
+	pts := make([][2]float64, len(wps))
+	for i, w := range wps {
 		x, y := v.xy(geo.LatLon{Lat: w.Lat, Lon: w.Lon})
 		pts[i] = [2]float64{x, y}
 	}
@@ -124,7 +129,7 @@ func (v mapView) plan(st state) {
 		v.line(fx, fy, x, y, 4, magenta)
 		v.wpt(x, y, d.Ident, magenta)
 	}
-	for i, w := range sp.Waypoints {
+	for i, w := range wps {
 		col := color.Color(white)
 		if i == active {
 			col = magenta
@@ -133,10 +138,25 @@ func (v mapView) plan(st state) {
 	}
 }
 
-// activeIndex is the index of the active TO waypoint in the plan, -1 on a
+// planLegs is what the map draws of a plan: its legs with the procedures
+// expanded when the navigator sends them, else the en route waypoints.
+func planLegs(sp nav.SharedPlan) []nav.SharedWaypoint {
+	if len(sp.Legs) > 0 {
+		return sp.Legs
+	}
+	return sp.Waypoints
+}
+
+// activeIndex is the index of the active TO waypoint in planLegs, -1 on a
 // direct-to or with no plan.
 func activeIndex(st state) int {
 	if !st.hasPlan || st.plan.Direct != nil {
+		return -1
+	}
+	if len(st.plan.Legs) > 0 {
+		if i := st.plan.ActiveLeg; i > 0 && i < len(st.plan.Legs) {
+			return i
+		}
 		return -1
 	}
 	for i, w := range st.plan.Waypoints {

@@ -208,7 +208,7 @@ func drawFPLPage(c *gfx.Canvas, st state) {
 	c.TextR(cols[3], y, "CUM", grey, body)
 	c.HLine(b.Min.X+8, b.Max.X-8, y+24, fieldRim)
 	y += 34
-	if !st.hasPlan || (len(st.plan.Waypoints) == 0 && st.plan.Direct == nil) {
+	if !st.hasPlan || (len(planLegs(st.plan)) == 0 && st.plan.Direct == nil) {
 		c.TextC(b.Min.X+b.Dx()/2, y+40, "No flight plan", grey, body)
 		return
 	}
@@ -232,8 +232,9 @@ func drawFPLPage(c *gfx.Canvas, st state) {
 		row("-D-> "+d.Ident, geo.Bearing(here, p), dis, dis, magenta, st.gpsOK)
 	}
 	active := activeIndex(st)
+	wps := planLegs(st.plan)
 	cum := 0.0
-	for i, w := range st.plan.Waypoints {
+	for i, w := range wps {
 		if y > b.Max.Y-36 {
 			c.TextC(b.Min.X+b.Dx()/2, y, "...", grey, body)
 			break
@@ -247,7 +248,7 @@ func drawFPLPage(c *gfx.Canvas, st state) {
 			row(w.Ident, 0, 0, 0, col, false)
 			continue
 		}
-		prev := st.plan.Waypoints[i-1]
+		prev := wps[i-1]
 		pp := geo.LatLon{Lat: prev.Lat, Lon: prev.Lon}
 		dis := geo.Distance(pp, p)
 		cum += dis

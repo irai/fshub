@@ -2,6 +2,7 @@ package nav
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -61,6 +62,40 @@ func TestSharedDirectToPlanWaypoint(t *testing.T) {
 	}
 	if b.ActiveIndex() != 1 {
 		t.Fatalf("partner active index %d, want the plan to continue after YSCN", b.ActiveIndex())
+	}
+}
+
+// Share sends displays the plan's legs with the procedures expanded and
+// the active leg's index, so a PFD map can draw the magenta line on an
+// approach; WithoutLegs (what partners get) leaves them out.
+func TestSharedLegs(t *testing.T) {
+	ap := kxmp(t)
+	e := New()
+	e.DirectTo(ap.Airport)
+	if err := e.LoadProcedure(ProcRef{Proc: findProc(t, ap.Approaches, "RNAV 36"), Trans: "WESTT"}); err != nil {
+		t.Fatal(err)
+	}
+	if !e.ActivateApproach() {
+		t.Fatal("ActivateApproach failed")
+	}
+	sp := e.Share()
+	var idents []string
+	for _, w := range sp.Legs {
+		idents = append(idents, w.Ident)
+	}
+	if got := strings.Join(idents, " "); got != "KXMP WESTT INTMD FAFIX RW36 3000ft MISSD MISSD" {
+		t.Fatalf("legs %q", got)
+	}
+	if sp.ActiveLeg != e.ActiveIndex() || sp.Legs[sp.ActiveLeg].Ident != sp.Active {
+		t.Fatalf("active leg %d (%s), engine %d, active %q", sp.ActiveLeg, sp.Legs[sp.ActiveLeg].Ident, e.ActiveIndex(), sp.Active)
+	}
+	e.ActivateLeg(5) // the missed approach climb
+	next := e.Share()
+	if next.Equal(sp) || next.Legs[next.ActiveLeg].Ident != "3000ft" {
+		t.Fatalf("after activating the climb: active leg %d, equal %v", next.ActiveLeg, next.Equal(sp))
+	}
+	if w := next.WithoutLegs(); w.Legs != nil || w.ActiveLeg != 0 || w.Active != "3000ft" || len(w.Procs) != 1 {
+		t.Fatalf("WithoutLegs %+v", w)
 	}
 }
 

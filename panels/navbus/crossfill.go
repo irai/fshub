@@ -35,7 +35,9 @@ const (
 	// ObjFPLView is the plan a navigator shows, for displays (PFD and MFD
 	// maps). Unlike ObjFPL it is put from start-up and after a crossfill
 	// load, and partners never load it, so a navigator that joins still
-	// adopts its partners' plan. Same JSON as ObjFPL schema 2.
+	// adopts its partners' plan. Same JSON as ObjFPL schema 2, plus the
+	// plan's legs with the procedures expanded (nav.SharedPlan.Legs),
+	// which ObjFPL leaves out.
 	ObjFPLView = "fpl.view"
 )
 
@@ -162,14 +164,16 @@ func (c *Crossfill) Start(port bus.Port) {
 
 // Tick publishes the plan when it changed (call every update).
 func (c *Crossfill) Tick() {
-	sp := c.U.SharedPlan()
+	view := c.U.SharedPlan()
+	// partners rebuild procedures themselves: the legs are for displays
+	sp := view.WithoutLegs()
 	c.mu.Lock()
 	port := c.port
-	if port != nil && (!c.viewPut || !sp.Equal(c.view)) {
+	if port != nil && (!c.viewPut || !view.Equal(c.view)) {
 		// what this navigator shows, for displays: from start-up
-		c.view, c.viewPut = sp, true
+		c.view, c.viewPut = view, true
 		c.mu.Unlock()
-		b, _ := json.Marshal(sp)
+		b, _ := json.Marshal(view)
 		port.Objects().Put(ObjFPLView, FPLSchema2, b)
 		c.mu.Lock()
 	}
@@ -199,7 +203,7 @@ func (c *Crossfill) Tick() {
 // Tick does not send it to partners (SimLeg: every navigator mirrors the
 // sim itself).
 func (c *Crossfill) Adopt() {
-	sp := c.U.SharedPlan()
+	sp := c.U.SharedPlan().WithoutLegs()
 	c.mu.Lock()
 	c.last, c.have = sp, true
 	c.mu.Unlock()
@@ -244,7 +248,7 @@ func (c *Crossfill) remote(o bus.Object) {
 	c.mu.Unlock()
 	c.U.LoadSharedPlan(r)
 	// what we now show is the partner's plan: don't send it back
-	now := c.U.SharedPlan()
+	now := c.U.SharedPlan().WithoutLegs()
 	c.mu.Lock()
 	c.last, c.have = now, true
 	c.mu.Unlock()

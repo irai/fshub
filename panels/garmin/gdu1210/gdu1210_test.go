@@ -194,6 +194,44 @@ func TestPages(t *testing.T) {
 	savePNG(t, "gdu1210-page-FPL-direct.png", draw(st))
 }
 
+// TestPlanProcedureLegs: on a missed approach the active leg ("5700ft",
+// a climb to an altitude) is a procedure leg, not an en route waypoint.
+// The map draws it in magenta from the navigator's legs; a navigator that
+// sends only the en route waypoints leaves no active leg to draw.
+func TestPlanProcedureLegs(t *testing.T) {
+	here := geo.LatLon{Lat: -33.70, Lon: 150.85}
+	enroute := []nav.SharedWaypoint{{Ident: "YSBK", Lat: -33.92, Lon: 150.99}, {Ident: "YBTH", Lat: -33.53, Lon: 150.27}}
+	legs := []nav.SharedWaypoint{enroute[0],
+		{Ident: "RW35", Lat: -33.78, Lon: 150.84}, {Ident: "5700ft", Lat: -33.60, Lon: 150.82}, {Ident: "BTHMH", Lat: -33.55, Lon: 150.60}}
+	magentaPx := func(sp nav.SharedPlan) int {
+		st := cruise()
+		st.plan = sp
+		c := gfx.New(400, 400)
+		v := mapView{c: c, here: here, ac: image.Pt(200, 200), up: 0, pxPerNM: 10}
+		v.plan(st)
+		n := 0
+		for i := 0; i < len(c.Img.Pix); i += 4 {
+			if c.Img.Pix[i] == magenta.R && c.Img.Pix[i+1] == magenta.G && c.Img.Pix[i+2] == magenta.B {
+				n++
+			}
+		}
+		return n
+	}
+	if n := magentaPx(nav.SharedPlan{Active: "5700ft", Waypoints: enroute, Legs: legs, ActiveLeg: 2}); n < 200 {
+		t.Errorf("active missed approach leg: %d magenta pixels, want the leg drawn", n)
+	}
+	if n := magentaPx(nav.SharedPlan{Active: "5700ft", Waypoints: enroute}); n != 0 {
+		t.Errorf("no legs from the navigator: %d magenta pixels, want none", n)
+	}
+	st := cruise()
+	st.plan = nav.SharedPlan{Active: "5700ft", Waypoints: enroute, Legs: legs, ActiveLeg: 2}
+	if got := activeIndex(st); got != 2 {
+		t.Errorf("activeIndex %d, want 2", got)
+	}
+	st.mfdPage = pageFPL
+	savePNG(t, "gdu1210-page-FPL-procedure.png", draw(st))
+}
+
 func TestClipCircle(t *testing.T) {
 	tests := []struct {
 		name               string

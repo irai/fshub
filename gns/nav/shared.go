@@ -23,6 +23,23 @@ type SharedPlan struct {
 	// to the same waypoint (which restarts the course) would not be sent at
 	// all, leaving the partners on different courses.
 	DirectFrom *SharedPos `json:"directFrom,omitempty"`
+	// Legs is every waypoint of the plan as the navigator shows it, the
+	// procedures' legs included (an altitude leg ends where the climb is
+	// expected to reach it), and ActiveLeg the index of the active TO
+	// waypoint in it (0: none, as the first waypoint is never a TO). They
+	// are for displays drawing the route (the PFD and MFD maps), which
+	// have no procedure data of their own. Partners never load them: a
+	// navigator rebuilds the procedures from Procs. Older senders leave
+	// them out.
+	Legs      []SharedWaypoint `json:"legs,omitempty"`
+	ActiveLeg int              `json:"activeLeg,omitempty"`
+}
+
+// WithoutLegs returns sp without the display-only Legs and ActiveLeg: what
+// crossfill sends to partners.
+func (sp SharedPlan) WithoutLegs() SharedPlan {
+	sp.Legs, sp.ActiveLeg = nil, 0
+	return sp
 }
 
 // SharedPos is a position in a SharedPlan.
@@ -73,6 +90,7 @@ func (e *Engine) Share() SharedPlan {
 		if fp.Leg(w) == nil {
 			sp.Waypoints = append(sp.Waypoints, shareWpt(w))
 		}
+		sp.Legs = append(sp.Legs, shareWpt(w))
 	}
 	for k := navdb.Departure; k <= navdb.Approach; k++ {
 		if r := fp.Procedure(k); r != nil && r.Proc != nil && r.Proc.Airport != nil {
@@ -81,6 +99,7 @@ func (e *Engine) Share() SharedPlan {
 	}
 	if e.planNav && e.activeIdx >= 0 && e.activeIdx < len(fp.Waypoints) {
 		sp.Active = fp.Waypoints[e.activeIdx].Ident
+		sp.ActiveLeg = e.activeIdx
 	}
 	return sp
 }
@@ -260,6 +279,14 @@ func (a SharedPlan) Equal(b SharedPlan) bool {
 	}
 	for i := range a.Procs {
 		if a.Procs[i] != b.Procs[i] {
+			return false
+		}
+	}
+	if a.ActiveLeg != b.ActiveLeg || len(a.Legs) != len(b.Legs) {
+		return false
+	}
+	for i := range a.Legs {
+		if a.Legs[i] != b.Legs[i] {
 			return false
 		}
 	}
