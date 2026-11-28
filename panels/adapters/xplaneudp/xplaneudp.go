@@ -6,8 +6,11 @@
 //
 // Only the datarefs and commands in the tables below are supported;
 // others are ignored (RREF answers 0 for unknown datarefs, like X-Plane
-// does for ones it lacks). There is no BECN beacon: point tools at this
-// host's address.
+// does for ones it lacks). fshub's own X-Plane probe relies on that: it
+// takes only a version above 0 as X-Plane (xplane.XplaneIsRunning), so the
+// gateway doesn't mistake this facade for a running X-Plane. The facade
+// sends no BECN beacon (the EFB output does): point tools at this host's
+// address.
 package xplaneudp
 
 import (

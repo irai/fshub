@@ -43,7 +43,7 @@ func TestEFBOutput(t *testing.T) {
 	got := map[string]string{}
 	buf := make([]byte, 512)
 	l.SetReadDeadline(time.Now().Add(6 * time.Second))
-	for len(got) < 2 {
+	for got["XGPS"] == "" || got["XATT"] == "" || got["DATA"] == "" {
 		n, _, err := l.ReadFromUDP(buf)
 		if err != nil {
 			t.Fatalf("got %v: %v", got, err)

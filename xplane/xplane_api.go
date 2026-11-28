@@ -76,6 +76,19 @@ func (c dataPacket) Float32_8() float32 {
 	return math.Float32frombits(simconnect.ToUint32(c[32 : 32+4]))
 }
 
+// probeDataref is the dataref XplaneIsRunning asks for. Only X-Plane
+// itself reports a version above zero: fshub's X-Plane UDP facade
+// (panels/adapters/xplaneudp) answers RREF too, with 0 for datarefs it
+// doesn't serve. Taking any RREF reply as X-Plane made the gateway find its
+// own facade every few seconds and restart the demo aircraft (2026-11-28).
+const probeDataref = "sim/version/xplane_internal_version"
+
+// probeID is the RREF index of the probe. It is far from the ids a
+// connection uses, so a stale stream from an earlier run can't pass for it.
+const probeID = int32(0x7e570001)
+
+// XplaneIsRunning reports whether X-Plane answers on UDP 49000 with its
+// version.
 func XplaneIsRunning() bool {
 	var err error
 
@@ -88,12 +101,12 @@ func XplaneIsRunning() bool {
 	}
 	defer h.conn.Close()
 
-	id := int32(1)
-	h.sendRREF(20, id, "sim/network/dataout/network_data_rate")
+	id := probeID
+	h.sendRREF(20, id, probeDataref)
 
 	defer func() {
-		h.sendRREF(0, id, "sim/network/dataout/network_data_rate") // force stop sending
-		h.sendRREF(0, id, "sim/network/dataout/network_data_rate") // force stop sending
+		h.sendRREF(0, id, probeDataref) // force stop sending
+		h.sendRREF(0, id, probeDataref) // force stop sending
 		h.conn.Close()
 	}()
 
@@ -108,15 +121,22 @@ func XplaneIsRunning() bool {
 			slog.Error("error reading from xplane", "err", err)
 			return false
 		}
-		if n > 0 {
-			switch {
-			case bytes.Equal(buffer[:4], xplaneRREF[:4]):
-				h.processRREF(buffer[:n])
-				return true
-			}
+		if n > 0 && bytes.Equal(buffer[:4], xplaneRREF[:4]) && probeVersion(buffer[:n], id) > 0 {
+			return true
 		}
 	}
 	return false
+}
+
+// probeVersion returns the value for index id in an RREF reply ("RREF,"
+// then index and float32 pairs), or 0 if the reply doesn't carry it.
+func probeVersion(b []byte, id int32) float32 {
+	for i := 5; i+8 <= len(b); i += 8 {
+		if int32(binary.LittleEndian.Uint32(b[i:])) == id {
+			return math.Float32frombits(binary.LittleEndian.Uint32(b[i+4:]))
+		}
+	}
+	return 0
 }
 
 func (h *XPlane12) sendCMND(command string) error {
