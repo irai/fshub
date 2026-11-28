@@ -57,6 +57,7 @@ func (in *Instance) command(ctx context.Context, from *localPanel, sel Selector,
 	in.reqID++
 	reqID := in.reqID
 	fromAddr := from.addr
+	epoch := in.el.epoch // the election goroutine changes it
 	var peerUni, peerReq string
 	if !target.Local {
 		p := in.peers[target.Instance]
@@ -68,7 +69,7 @@ func (in *Instance) command(ctx context.Context, from *localPanel, sel Selector,
 	}
 	in.mu.Unlock()
 
-	fr := in.commandFrame(fromAddr, target.Addr, id, reqID, rec)
+	fr := in.commandFrame(fromAddr, target.Addr, id, reqID, epoch, rec)
 	if target.Local {
 		f, _, _ := codec.ParseFrame(fr)
 		return resultOf(decodeAck(in.runCommand(&f)))
@@ -114,8 +115,8 @@ func resultOf(r Result) (Result, error) {
 	return r, nil
 }
 
-func (in *Instance) commandFrame(from, to Addr, id labels.Cmd, reqID uint32, rec []byte) []byte {
-	bl := codec.Begin(nil, codec.Header{Flags: codec.FlagCommand, Label: uint16(id), Src: uint8(from), Priority: 2, Epoch: uint16(in.el.epoch), ProtoMinor: in.cfg.ProtoMinor})
+func (in *Instance) commandFrame(from, to Addr, id labels.Cmd, reqID, epoch uint32, rec []byte) []byte {
+	bl := codec.Begin(nil, codec.Header{Flags: codec.FlagCommand, Label: uint16(id), Src: uint8(from), Priority: 2, Epoch: uint16(epoch), ProtoMinor: in.cfg.ProtoMinor})
 	w := codec.Writer{}
 	w.U32(reqID)
 	w.U8(uint8(to))

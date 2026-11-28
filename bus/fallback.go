@@ -109,7 +109,7 @@ func (e *election) handleWho(from string, f *codec.Frame) {
 	in.mu.Lock()
 	hb := in.heartbeatLocked()
 	in.mu.Unlock()
-	in.tr.Unicast(uni, hb.encode(uint16(in.el.epoch)))
+	in.tr.Unicast(uni, hb.encode(uint16(hb.Epoch))) // read under the lock: the election goroutine changes it
 }
 
 // relay forwards a received datagram to the instances that asked for
