@@ -355,7 +355,12 @@ Kept outside the repo (nothing here is committed), e.g. under `C:\Users\User\gns
 - `ourairports\earth_fix.dat` â€” copied from your own X-Plane 12 install
   (`Resources\default data\earth_fix.dat`) for named waypoints (~11,000 YM/YB
   fixes). It is Navigraph/Jeppesen-sourced data licensed with X-Plane: use it
-  locally, never commit or redistribute it.
+  locally, never commit or redistribute it. The `fshub` app needs no copy:
+  with no `-data` folder (or one without `earth_fix.dat`) it reads the fixes
+  of the X-Plane installed on that host at start-up (`Custom Data` first,
+  then `Resources\default data`, found through X-Plane's
+  `x-plane_install_12.txt`). The simulator gives fshub airports but not
+  enroute fixes, so without X-Plane only the demo fixes are there.
 - `srtm\` â€” 3" SRTM tiles from viewfinderpanoramas.org (`dem3/SG56`, `SH56`,
   `SI55`, `SI56`, `SJ55`, `SJ56` zips, unzipped: SE Queensland, NSW, ACT, Victoria).
 - Airspace: no free Australian OpenAir source was found (openAIP downloads now

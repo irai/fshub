@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"math"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -49,6 +50,12 @@ type EnvOptions struct {
 	// WaypointCache is the file of the simulator waypoint cache; empty
 	// means no cache.
 	WaypointCache string
+	// FixFile is an X-Plane earth_fix.dat whose fixes (intersections) are
+	// added when DataDir has no earth_fix.dat of its own. The simulator
+	// gives fshub airports but not enroute fixes, so without this a
+	// navigator finds only the demo fixes. The app fills it from the local
+	// X-Plane install (navdb.XPlaneFixFile).
+	FixFile string
 }
 
 // LoadEnv loads navigation data. With no data dir it uses the built-in
@@ -63,6 +70,16 @@ func LoadEnv(o EnvOptions, log *slog.Logger) (*Env, error) {
 		}
 		e.DB = db
 		log.Info("fshub: navigation data loaded", "waypoints", db.Len(), "took", time.Since(start).Round(time.Millisecond))
+	}
+	if o.FixFile != "" && !hasFile(o.DataDir, "earth_fix.dat") {
+		start, n := time.Now(), e.DB.Len()
+		if err := navdb.LoadXPlaneFixFile(e.DB, o.FixFile); err != nil {
+			// navigators still work, with airports, navaids and demo fixes
+			log.Warn("fshub: X-Plane fixes", "error", err)
+		} else {
+			log.Info("fshub: X-Plane fixes loaded", "file", o.FixFile, "fixes", e.DB.Len()-n,
+				"took", time.Since(start).Round(time.Millisecond))
+		}
 	}
 	if o.CIFP != "" {
 		f, err := os.Open(o.CIFP)
@@ -102,6 +119,15 @@ func LoadEnv(o EnvOptions, log *slog.Logger) (*Env, error) {
 		log.Info("fshub: simulator waypoint cache", "waypoints", c.Len())
 	}
 	return e, nil
+}
+
+// hasFile reports whether dir (which may be "") holds a file called name.
+func hasFile(dir, name string) bool {
+	if dir == "" {
+		return false
+	}
+	fi, err := os.Stat(filepath.Join(dir, name))
+	return err == nil && !fi.IsDir()
 }
 
 // simSyncCheck is how often SyncSim looks for the simulator, and

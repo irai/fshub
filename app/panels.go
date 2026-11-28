@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/panels"
 	_ "github.com/irai/fshub/panels/all"
 	"github.com/irai/fshub/panels/navbus"
@@ -36,6 +37,10 @@ func (a *App) env() (*navbus.Env, error) {
 		}
 		if o.DataDir == "" && navdata.Have(a.navCache()) {
 			o.DataDir = a.navCache()
+		}
+		if o.FixFile == "" {
+			// enroute fixes: the simulator gives airports only
+			o.FixFile = navdb.XPlaneFixFile()
 		}
 		if o.WaypointCache == "" {
 			if d, err := os.UserCacheDir(); err == nil {

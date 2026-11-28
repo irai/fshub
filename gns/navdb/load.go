@@ -121,6 +121,60 @@ func LoadDir(dir string) (*DB, error) {
 	return db, nil
 }
 
+// XPlaneFixFile returns the earth_fix.dat of the X-Plane installed on this
+// computer, or "" when there is none. X-Plane records each install folder
+// in x-plane_install_12.txt (and _11.txt) in the user's local settings
+// folder. Navigation data the user bought (Custom Data) is preferred over
+// the data X-Plane ships (Resources/default data). The file is read at run
+// time only and never copied (AGENTS.md data licensing).
+func XPlaneFixFile() string {
+	var dirs []string
+	if d, err := os.UserCacheDir(); err == nil {
+		dirs = append(dirs, d) // Windows: %LOCALAPPDATA%; macOS: ~/Library/Caches
+	}
+	if h, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(h, "Library", "Preferences"), filepath.Join(h, ".x-plane"))
+	}
+	return xplaneFixFile(dirs)
+}
+
+func xplaneFixFile(dirs []string) string {
+	for _, d := range dirs {
+		for _, name := range []string{"x-plane_install_12.txt", "x-plane_install_11.txt"} {
+			b, err := os.ReadFile(filepath.Join(d, name))
+			if err != nil {
+				continue
+			}
+			for _, line := range strings.Split(string(b), "\n") {
+				root := strings.TrimSpace(line)
+				if root == "" {
+					continue
+				}
+				for _, p := range []string{filepath.Join(root, "Custom Data", "earth_fix.dat"),
+					filepath.Join(root, "Resources", "default data", "earth_fix.dat")} {
+					if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+						return p
+					}
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// LoadXPlaneFixFile adds the fixes of an X-Plane earth_fix.dat file.
+func LoadXPlaneFixFile(db *DB, path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("navdb: %w", err)
+	}
+	defer f.Close()
+	if err := LoadXPlaneFixes(db, f); err != nil {
+		return fmt.Errorf("navdb: %s: %w", path, err)
+	}
+	return nil
+}
+
 // LoadXPlaneFixes reads an X-Plane earth_fix.dat (1101/1200 format):
 // header lines, then "lat lon ident ..." per fix, terminated by "99".
 func LoadXPlaneFixes(db *DB, r io.Reader) error {
