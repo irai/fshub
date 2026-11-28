@@ -232,9 +232,8 @@ func TestPFDMenuTree(t *testing.T) {
 	}
 	pl.key(false, "G-Meter")
 	pl.menu("gmeter")
-	pl.key(false, "Style")
-	pl.pick(false, "Gauge")
-	if !p.set.gGauge {
+	pl.key(false, "Style") // a toggle (trainer)
+	if !p.set.gGauge || p.set.pm.list != "" {
 		t.Error("G-meter style not Gauge")
 	}
 	back()
@@ -258,7 +257,7 @@ func TestPFDMenuTree(t *testing.T) {
 		t.Error("Local Offset opened on UTC")
 	}
 	pl.key(false, "Time Format")
-	pl.pick(false, "24 Hour")
+	pl.pick(false, "Local 24 hour")
 	pl.key(false, "Local Offset")
 	pl.typeIn("1", "1", "0", "0")
 	if p.set.timeFmt != time24 || p.set.localOff != 11 {
@@ -267,8 +266,7 @@ func TestPFDMenuTree(t *testing.T) {
 	back()
 	pl.key(false, "TEMP/ DALT")
 	pl.key(false, "Density Altitude")
-	pl.key(false, "TEMP Units")
-	pl.pick(false, "Fahrenheit (°F)")
+	pl.key(false, "TEMP Units") // a toggle (trainer)
 	if !p.set.dalt || !p.set.tempF {
 		t.Errorf("temperature: dalt %v °F %v", p.set.dalt, p.set.tempF)
 	}
@@ -344,11 +342,16 @@ func TestMFDMenuTree(t *testing.T) {
 		t.Error("NDBs still on")
 	}
 	pl.tap(val)
-	if p.set.mm.list != "range" {
-		t.Fatalf("range key: list %q", p.set.mm.list)
+	if p.set.mm.list != "setup" || p.set.setupList != siNDBs {
+		t.Fatalf("range key: list %q item %d", p.set.mm.list, p.set.setupList)
 	}
-	pl.pick(true, "10 NM")
-	if p.set.setupRange(siNDBs) != 10 {
+	// the NDB list is 1 to 50 NM (trainer): four rows, Down scrolls three
+	pl.tap(downKey)
+	if p.set.mm.scroll != 3 {
+		t.Errorf("list Down: first row %d, want 3", p.set.mm.scroll)
+	}
+	pl.pick(true, "50 NM")
+	if p.set.setupRange(siNDBs) != 50 {
 		t.Errorf("NDB range %v", p.set.setupRange(siNDBs))
 	}
 	pl.tap(backKey) // Map Setup to Map Menu
@@ -436,6 +439,7 @@ func TestMenuScreens(t *testing.T) {
 		st := cruise()
 		st.mfdPage = pageMap
 		st.mm = menuNav{menu: "mapsetup", list: id}
+		st.setupList = siTrackVector
 		savePNG(t, "gdu1210-mfdlist-"+id+".png", draw(st))
 	}
 	// the minimums keypad with its source key

@@ -131,7 +131,7 @@ func drawMapPage(c *gfx.Canvas, st state) {
 		v.traffic(st, alt)
 	}
 	if !terr && st.setupOn[siTrackVector] {
-		v.trackVector(st, 60)
+		v.trackVector(st, st.setupValue(siTrackVector))
 	}
 	if terr && st.terrLegend {
 		drawTerrainLegend(m)

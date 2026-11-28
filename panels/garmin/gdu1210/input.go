@@ -343,7 +343,16 @@ func (p *Panel) Touch(x, y int) {
 	st := p.snapshot()
 	full := st.full
 	if !full && st.mm.list != "" && image.Pt(x, y).In(mfdRect) {
-		p.touchList(true, image.Pt(x, y), st)
+		switch q := image.Pt(x, y); {
+		case q.In(upKey): // Up and Down scroll the list (trainer)
+			p.mfdScroll(-1, st)
+		case q.In(downKey):
+			p.mfdScroll(1, st)
+		case q.In(homeKey):
+			p.setPage(pageHome)
+		default: // a choice picks it; anywhere else, Back included, closes it
+			p.touchList(true, q, st)
+		}
 		return
 	}
 	if full {

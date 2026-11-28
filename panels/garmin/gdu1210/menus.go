@@ -71,12 +71,13 @@ type menuDef struct {
 // listDef is a pick list: a titled box of choices, the current one
 // highlighted. Picking one closes the list.
 type listDef struct {
-	title string
-	box   image.Rectangle
-	opts  func(st state) []string
-	cur   func(st state) int
-	pick  func(p *Panel, st state, i int)
-	ok    func(st state, i int) bool // nil: every choice is available
+	title   string
+	titleOf func(st state) string // a title that depends on the state
+	box     image.Rectangle
+	opts    func(st state) []string
+	cur     func(st state) int
+	pick    func(p *Panel, st state, i int)
+	ok      func(st state, i int) bool // nil: every choice is available
 }
 
 // menuNav is where a pane's menus are: the open menu, its page, and an
@@ -304,7 +305,11 @@ func drawList(c *gfx.Canvas, l *listDef, scroll int, st state) {
 	b := l.box
 	c.FillRound(b, 8, color.RGBA{0x06, 0x07, 0x08, 0xff})
 	c.RoundRect(b, 8, 2, frameCol)
-	c.TextC(b.Min.X+b.Dx()/2, b.Min.Y+(listTitleH-gfx.LineH(body))/2, l.title, white, body)
+	title := l.title
+	if l.titleOf != nil {
+		title = l.titleOf(st)
+	}
+	c.TextC(b.Min.X+b.Dx()/2, b.Min.Y+(listTitleH-gfx.LineH(body))/2, title, white, body)
 	opts, cur := l.opts(st), l.cur(st)
 	for i := 0; i < listRows(b) && scroll+i < len(opts); i++ {
 		n := scroll + i
