@@ -97,8 +97,8 @@
   an elevator load of 0.15.
 - CWS is a toggle on the screen, not a held button.
 - The GMC 605 is monochrome with three coloured key lights. The panel's
-  layout is our own; it follows the guide's description, not the unit's
-  look.
+  layout was our own at first; since 2026-11-29 it follows the unit in the
+  guide's figure (see `2026-11-29-controller-face.md`).
 - After an abnormal disconnect the GMC 605 also sounds a tone. There is no
   sound yet.
 - FD limits, rates and the servo gains are fshub's own defaults (see

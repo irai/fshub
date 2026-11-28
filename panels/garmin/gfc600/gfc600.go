@@ -259,12 +259,13 @@ func (p *Panel) Touch(x, y int) {
 }
 
 // Drag implements bus.Input: dragging on the wheel turns it, one click per
-// 8 pixels, up is nose up.
+// 8 pixels. Rolling it down is nose up, as the unit's DN and UP labels
+// show (DN at the top, UP at the bottom; PG 1.2 figure).
 func (p *Panel) Drag(x, y, dx, dy int) {
 	if inWheel(x, y) && dy != 0 {
-		n := -dy / 8
+		n := dy / 8
 		if n == 0 {
-			n = -sign(dy)
+			n = sign(dy)
 		}
 		p.A.Wheel(n)
 	}
