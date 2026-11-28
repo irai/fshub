@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"strconv"
+	"strings"
 
 	"github.com/irai/fshub/gns/gfx"
 )
@@ -41,13 +42,6 @@ var (
 	detailNames  = []string{"Full", "High", "Medium", "Low"}
 	airwayNames  = []string{"Off", "Low", "High", "All"}
 	orientNames  = []string{"North Up", "Track Up", "Heading Up"}
-	// constraints display and chart colours (PG 5-20)
-	constraintNames = []string{"Next & Selected", "All", "Selected Only"}
-	chartColNames   = []string{"Day", "Night"}
-	// setupRanges are the Map Setup range choices. The trainer's list
-	// showed 1, 2, 5 and 10 NM first; its settings used 20, 30, 50, 75 and
-	// 200 NM.
-	setupRanges = []float64{1, 2, 5, 10, 15, 20, 30, 50, 75, 100, 150, 200, 300, 500}
 )
 
 // Map Setup tabs.
@@ -61,6 +55,41 @@ const (
 
 var setupTabNames = []string{"Map", "Aviation", "Land", "Traffic", "Weather"}
 
+// choiceList is the pick list of a Map Setup value key: its title, the
+// choices as shown and their values (NM for ranges, seconds for times).
+type choiceList struct {
+	title string
+	opts  []string
+	vals  []float64
+}
+
+// ranges is a "Select Range" list. Choices are NM unless they end in FT.
+func ranges(s ...string) *choiceList {
+	l := &choiceList{title: "Select Range"}
+	for _, c := range s {
+		if ft, ok := strings.CutSuffix(c, " FT"); ok {
+			v, _ := strconv.ParseFloat(ft, 64)
+			l.opts, l.vals = append(l.opts, c), append(l.vals, v/6076.12)
+			continue
+		}
+		v, _ := strconv.ParseFloat(c, 64)
+		l.opts, l.vals = append(l.opts, c+" NM"), append(l.vals, v)
+	}
+	return l
+}
+
+func names(title string, s ...string) *choiceList {
+	l := &choiceList{title: title, opts: s}
+	l.vals = make([]float64, len(s))
+	return l
+}
+
+// Range lists as the trainer shows them: each item has its own.
+var (
+	ftTo800 = []string{"500 FT", "1500 FT", "0.5", "1", "2", "5", "10", "20", "30", "50", "75", "100", "200", "300", "500", "800"}
+	nmTo800 = ftTo800[3:]
+)
+
 // setupItem is a row of a Map Setup list: an on/off key, a value key, or
 // both side by side (trainer).
 type setupItem struct {
@@ -68,51 +97,69 @@ type setupItem struct {
 	label string
 	bar   bool // an on/off key
 	def   bool
-	// kind is the value key: "orient", "range", "display", "chart" open a
-	// pick list; "fixed" shows text fshub cannot change (grey); "" none
+	// kind is the value key: "orient" and "pick" open a pick list;
+	// "fixed" shows text fshub cannot change (grey); "" none
 	kind string
-	vdef int    // the default value (an index into its list)
-	text string // a "fixed" key's text: "Settings", "60 SEC"...
+	vkey string      // the value key's label: Range, Length...
+	list *choiceList // a "pick" key's choices
+	dflt string      // the default choice
+	text string      // a "fixed" key's text: "Settings", "Source\nSiriusXM"
 }
 
 // setupItems are the Map Setup lists, in the trainer's order, with its
-// defaults.
+// defaults and choices.
 var setupItems = []setupItem{
 	{tab: tabMap, label: "Map Orientation", kind: "orient"},
-	{tab: tabMap, label: "North Up\nAbove", bar: true, kind: "range", vdef: 6},
-	{tab: tabMap, label: "Auto\nZoom", bar: true, kind: "fixed", text: "Settings"},
-	{tab: tabMap, label: "Track Vector", bar: true, def: true, kind: "fixed", text: "Length\n60 SEC"},
-	{tab: tabMap, label: "Fuel Range\nRing", bar: true, def: true, kind: "fixed", text: "Reserve Time\n45 MIN"},
+	{tab: tabMap, label: "North Up\nAbove", bar: true, def: true, kind: "pick", vkey: "Range",
+		list: ranges("10", "20", "30", "50", "75", "100", "200"), dflt: "30 NM"},
+	{tab: tabMap, label: "Auto\nZoom", bar: true, def: true, kind: "fixed", text: "Settings"},
+	{tab: tabMap, label: "Track Vector", bar: true, def: true, kind: "pick", vkey: "Length",
+		list: &choiceList{title: "Select Track Vector Length", opts: []string{"30 SEC", "60 SEC", "2 MIN", "5 MIN", "10 MIN", "20 MIN"},
+			vals: []float64{30, 60, 120, 300, 600, 1200}}, dflt: "60 SEC"},
+	{tab: tabMap, label: "Fuel Range\nRing", bar: true, def: true, kind: "pick", vkey: "Reserve Time",
+		list: &choiceList{title: "Select Fuel Reserve Time", opts: []string{"30 MIN", "45 MIN", "60 MIN", "90 MIN"},
+			vals: []float64{1800, 2700, 3600, 5400}}, dflt: "45 MIN"},
 	{tab: tabMap, label: "Selected ALT Range Arc", bar: true},
-	{tab: tabMap, label: "Constraints", bar: true, def: true, kind: "display"},
+	// constraints display and chart colours (PG 5-20)
+	{tab: tabMap, label: "Constraints", bar: true, def: true, kind: "pick", vkey: "Display",
+		list: names("Display", "Next & Selected", "All", "Selected Only"), dflt: "Next & Selected"},
 	{tab: tabMap, label: "Enhanced Range Ring", bar: true, def: true},
 	{tab: tabMap, label: "LAT / LON Lines", bar: true},
 	{tab: tabMap, label: "Field of View", bar: true},
 	{tab: tabMap, label: "TOPO Scale", bar: true},
-	{tab: tabMap, label: "Chart Color Scheme", kind: "chart"},
+	{tab: tabMap, label: "Chart Color Scheme", kind: "pick", list: names("Chart Color Scheme", "Day", "Night"), dflt: "Day"},
 
 	{tab: tabAviation, label: "Airspaces", bar: true, def: true, kind: "fixed", text: "Settings"},
 	{tab: tabAviation, label: "TFRs", bar: true, def: true, kind: "fixed", text: "Source\nSiriusXM"},
-	{tab: tabAviation, label: "Low Altitude\nAirways", bar: true, def: true, kind: "range", vdef: 7},
-	{tab: tabAviation, label: "High Altitude\nAirways", bar: true, kind: "range", vdef: 8},
+	{tab: tabAviation, label: "Low Altitude\nAirways", bar: true, def: true, kind: "pick", vkey: "Range",
+		list: ranges("10", "20", "30", "50", "75", "100"), dflt: "50 NM"},
+	{tab: tabAviation, label: "High Altitude\nAirways", bar: true, kind: "pick", vkey: "Range",
+		list: ranges("10", "20", "30", "50", "75", "100"), dflt: "75 NM"},
 	{tab: tabAviation, label: "Airports", bar: true, def: true, kind: "fixed", text: "Settings"},
-	{tab: tabAviation, label: "Heliports", bar: true, def: true, kind: "range", vdef: 6},
+	{tab: tabAviation, label: "Heliports", bar: true, def: true, kind: "pick", vkey: "Range", list: ranges(ftTo800...), dflt: "30 NM"},
 	{tab: tabAviation, label: "VORs", bar: true, def: true, kind: "fixed", text: "Settings"},
-	{tab: tabAviation, label: "NDBs", bar: true, def: true, kind: "range", vdef: 2},
-	{tab: tabAviation, label: "Intersections", bar: true, def: true, kind: "range", vdef: 2},
-	{tab: tabAviation, label: "VRPs", bar: true, def: true, kind: "range", vdef: 2},
-	{tab: tabAviation, label: "SafeTaxi", bar: true, def: true, kind: "range", vdef: 0},
-	{tab: tabAviation, label: "Runway\nExtensions", bar: true, def: true, kind: "range", vdef: 2},
+	{tab: tabAviation, label: "NDBs", bar: true, def: true, kind: "pick", vkey: "Range",
+		list: ranges("1", "2", "5", "10", "20", "30", "50"), dflt: "5 NM"},
+	{tab: tabAviation, label: "Intersections", bar: true, def: true, kind: "pick", vkey: "Range",
+		list: ranges("1", "2", "5", "10", "20", "30"), dflt: "5 NM"},
+	{tab: tabAviation, label: "VRPs", bar: true, def: true, kind: "pick", vkey: "Range",
+		list: ranges("1", "2", "5", "10", "20", "30"), dflt: "5 NM"},
+	{tab: tabAviation, label: "SafeTaxi", bar: true, def: true, kind: "pick", vkey: "Range", list: ranges("1", "2", "5"), dflt: "1 NM"},
+	{tab: tabAviation, label: "Runway\nExtensions", bar: true, def: true, kind: "pick", vkey: "Range",
+		list: ranges("1", "2", "5", "10", "20", "30", "50", "75", "100"), dflt: "5 NM"},
 
-	{tab: tabLand, label: "Obstacles", bar: true, def: true, kind: "range", vdef: 2},
-	{tab: tabLand, label: "Wires", bar: true, def: true, kind: "range", vdef: 0},
-	{tab: tabLand, label: "Railroads", bar: true, def: true, kind: "range", vdef: 3},
-	{tab: tabLand, label: "Rivers / Lakes", bar: true, def: true, kind: "range", vdef: 5},
-	{tab: tabLand, label: "State / Province\nBorders", bar: true, def: true, kind: "range", vdef: 11},
+	{tab: tabLand, label: "Obstacles", bar: true, def: true, kind: "pick", vkey: "Range", list: ranges("1", "2", "5", "10", "20"), dflt: "5 NM"},
+	{tab: tabLand, label: "Wires", bar: true, def: true, kind: "pick", vkey: "Range",
+		list: ranges("500 FT", "1500 FT", "0.5", "1", "2", "5", "10"), dflt: "1 NM"},
+	{tab: tabLand, label: "Railroads", bar: true, def: true, kind: "pick", vkey: "Range", list: ranges("1", "2", "5", "10", "20"), dflt: "10 NM"},
+	{tab: tabLand, label: "Rivers / Lakes", bar: true, def: true, kind: "pick", vkey: "Range",
+		list: ranges("1", "2", "5", "10", "20", "30", "50", "75", "100"), dflt: "20 NM"},
+	{tab: tabLand, label: "State / Province\nBorders", bar: true, def: true, kind: "pick", vkey: "Range", list: ranges(nmTo800...), dflt: "200 NM"},
 	{tab: tabLand, label: "Roads", bar: true, def: true, kind: "fixed", text: "Settings"},
 	{tab: tabLand, label: "Cities", bar: true, def: true, kind: "fixed", text: "Settings"},
 
-	{tab: tabTraffic, label: "Traffic", bar: true, def: true, kind: "range", vdef: 5},
+	{tab: tabTraffic, label: "Traffic", bar: true, def: true, kind: "pick", vkey: "Range",
+		list: ranges("1", "2", "5", "10", "20", "30", "50", "75", "100", "200"), dflt: "20 NM"},
 	{tab: tabTraffic, label: "Traffic Type", kind: "fixed", text: "All Traffic"},
 
 	{tab: tabWeather, label: "Stormscope", bar: true, kind: "fixed", text: "Mode\nCell"},
@@ -123,6 +170,19 @@ var setupItems = []setupItem{
 	{tab: tabWeather, label: "METAR", bar: true},
 	{tab: tabWeather, label: "Cloud Tops", bar: true},
 	{tab: tabWeather, label: "Echo Tops", bar: true},
+}
+
+// vdef is an item's default choice index.
+func (it setupItem) vdef() int {
+	if it.list == nil {
+		return 0
+	}
+	for i, o := range it.list.opts {
+		if o == it.dflt {
+			return i
+		}
+	}
+	panic("gdu1210: Map Setup " + it.label + ": no choice " + it.dflt)
 }
 
 // nSetup is the number of Map Setup items (the settings arrays' size).
@@ -155,8 +215,6 @@ var (
 	siNDBs         = setupIdx("NDBs")
 	siIntersection = setupIdx("Intersections")
 	siTraffic      = setupIdx("Traffic")
-	siConstraints  = setupIdx("Constraints")
-	siChartCol     = setupIdx("Chart Color Scheme")
 )
 
 // tabItems returns the indices of a tab's items.
@@ -180,13 +238,34 @@ func setupLive(i int) bool {
 	return false
 }
 
-// setupRange is item i's range setting in NM.
-func (s settings) setupRange(i int) float64 {
-	v := s.setupVal[i]
-	if v < 0 || v >= len(setupRanges) {
-		return setupRanges[0]
+// setupValue is item i's chosen value: a range in NM, a time in seconds.
+func (s settings) setupValue(i int) float64 {
+	l := setupItems[i].list
+	if l == nil {
+		return 0
 	}
-	return setupRanges[v]
+	return l.vals[max(0, min(len(l.vals)-1, s.setupVal[i]))]
+}
+
+// setupListOf is the choices of the item an open Map Setup list sets, or
+// an empty list.
+func setupListOf(st state) *choiceList {
+	if i := st.setupList; i >= 0 && i < len(setupItems) && setupItems[i].list != nil {
+		return setupItems[i].list
+	}
+	return &choiceList{}
+}
+
+// setupRange is item i's range setting in NM.
+func (s settings) setupRange(i int) float64 { return s.setupValue(i) }
+
+// setupText is item i's choice as shown.
+func (s settings) setupText(i int) string {
+	l := setupItems[i].list
+	if l == nil {
+		return ""
+	}
+	return l.opts[max(0, min(len(l.opts)-1, s.setupVal[i]))]
 }
 
 // Map Setup geometry (trainer).
@@ -236,20 +315,15 @@ func setupValueKey(i int, label string, r image.Rectangle) mkey {
 	case "orient":
 		k.val = func(st state) string { return orientNames[orientIndex(st.settings)] }
 		k.tap = func(p *Panel, st state) { p.openList(true, "orient", st) }
-	case "range":
-		k.label = "Range"
-		k.val = func(st state) string { return strconv.FormatFloat(st.setupRange(i), 'f', -1, 64) + " NM" }
+	case "pick":
+		if label == "" {
+			k.label = it.vkey
+		}
+		k.val = func(st state) string { return st.setupText(i) }
 		k.tap = func(p *Panel, st state) {
 			p.toggle(func(s *settings) { s.setupList = i })
-			p.openList(true, "range", p.snapshot())
+			p.openList(true, "setup", p.snapshot())
 		}
-	case "display":
-		k.label = "Display"
-		k.val = func(st state) string { return constraintNames[st.setupVal[i]] }
-		k.tap = func(p *Panel, st state) { p.openList(true, "constraints", st) }
-	case "chart":
-		k.val = func(st state) string { return chartColNames[st.setupVal[i]] }
-		k.tap = func(p *Panel, st state) { p.openList(true, "chartcol", st) }
 	case "fixed":
 		// a choice fshub has no use for: shown as the trainer showed it
 		lines := splitLines(it.text)
@@ -337,12 +411,12 @@ func touchSetup(p *Panel, pt image.Point, st state) bool {
 	return false
 }
 
-// mfdScroll is the Up and Down keys and a swipe: an open pick list
-// scrolls a row; the Map Setup list up to four rows, as far as its end
-// (trainer).
+// mfdScroll is the Up and Down keys and a swipe: a page less one row, as
+// far as the end, for an open pick list (three rows) and the Map Setup
+// list (four rows), as on the trainer.
 func (p *Panel) mfdScroll(n int, st state) {
-	if st.mm.list != "" {
-		p.scrollList(true, n, st)
+	if l := mfdLists[st.mm.list]; l != nil {
+		p.scrollList(true, n*max(1, listRows(l.box)-1), st)
 		return
 	}
 	if st.mm.menu != "mapsetup" {
@@ -451,24 +525,14 @@ func init() {
 			pick: func(p *Panel, st state, i int) {
 				p.toggle(func(s *settings) { s.northUp, s.trackUp = i == 0, i == 1 })
 			}},
-		"range": {title: "Select Range", box: mfdBox,
-			opts: func(state) []string {
-				var o []string
-				for _, r := range setupRanges {
-					o = append(o, strconv.FormatFloat(r, 'f', -1, 64)+" NM")
-				}
-				return o
-			},
-			cur: func(st state) int { return st.setupVal[st.setupList] },
+		// a Map Setup value key's list: its own title and choices (trainer)
+		"setup": {box: mfdBox,
+			titleOf: func(st state) string { return setupListOf(st).title },
+			opts:    func(st state) []string { return setupListOf(st).opts },
+			cur:     func(st state) int { return st.setupVal[st.setupList] },
 			pick: func(p *Panel, st state, i int) {
 				p.toggle(func(s *settings) { s.setupVal[st.setupList] = i })
 			}},
-		"constraints": {title: "Display", box: mfdBox, opts: fixed(constraintNames),
-			cur:  func(st state) int { return st.setupVal[siConstraints] },
-			pick: func(p *Panel, st state, i int) { p.toggle(func(s *settings) { s.setupVal[siConstraints] = i }) }},
-		"chartcol": {title: "Chart Color Scheme", box: mfdBox, opts: fixed(chartColNames),
-			cur:  func(st state) int { return st.setupVal[siChartCol] },
-			pick: func(p *Panel, st state, i int) { p.toggle(func(s *settings) { s.setupVal[siChartCol] = i }) }},
 	}
 }
 

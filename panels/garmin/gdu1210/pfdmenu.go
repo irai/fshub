@@ -48,7 +48,7 @@ const (
 )
 
 var (
-	timeFmtNames  = []string{"12 Hour", "24 Hour", "UTC"}
+	timeFmtNames  = []string{"Local 12 hour", "Local 24 hour", "UTC"}
 	tempRefNames  = []string{"SAT", "TAT", "ISA"}
 	tempUnitNames = []string{"Celsius (°C)", "Fahrenheit (°F)"}
 	gStyleNames   = []string{"Gauge", "Digital"}
@@ -78,6 +78,10 @@ var pfdMenuPanel = tr(2, 357, 292, 557)
 // pickBox is a PFD pick list box for n choices, its foot at the menu's
 // foot (trainer: the minimums Select Source list).
 func pickBox(n int) image.Rectangle { return tr(92, 553-31-n*55, 272, 553) }
+
+// setupBox is the pick list box of the PFD Setup menus (trainer: Select
+// Time Format and Select Air TEMP REF, over the left keys).
+var setupBox = tr(80, 362, 212, 551)
 
 // minsSrcKey is the minimums source key on the MINS keypad (trainer).
 var minsSrcKey = tr(19, 451, 97, 495)
@@ -179,7 +183,7 @@ func init() {
 					tap: func(p *Panel, st state) { p.toggle(func(s *settings) { s.dalt = true }) }},
 				{label: "Air TEMP REF", r: tr(38, 442, 142, 493), tap: pickList("tempref"),
 					val: func(st state) string { return tempRefNames[st.tempRef] }},
-				{label: "TEMP Units", r: tr(152, 442, 258, 493), tap: pickList("tempunit"),
+				{label: "TEMP Units", r: tr(152, 442, 258, 493), tap: func(p *Panel, st state) { p.toggle(func(s *settings) { s.tempF = !s.tempF }) }, // a toggle (trainer)
 					val: func(st state) string { return tempUnitNames[b2i(st.tempF)] }},
 			}}},
 		"alt": {title: "Altitude Setup", panel: pfdMenuPanel, parent: "setup", pages: [][]mkey{{
@@ -189,7 +193,7 @@ func init() {
 		}}},
 		"gmeter": {title: "G-Meter Setup", panel: pfdMenuPanel, parent: "setup", extra: drawGMinMax, pages: [][]mkey{{
 			{label: "Display\nG-Meter", r: tr(50, 380, 139, 432), on: func(s *settings) *bool { return &s.gmeterOn }},
-			{label: "Style", r: tr(154, 380, 243, 432), tap: pickList("gstyle"),
+			{label: "Style", r: tr(154, 380, 243, 432), tap: func(p *Panel, st state) { p.toggle(func(s *settings) { s.gGauge = !s.gGauge }) }, // a toggle (trainer)
 				val: func(st state) string { return gStyleNames[1-b2i(st.gGauge)] }},
 			{label: "Reset\nMin/Max", r: tr(101, 501, 191, 553), tap: func(p *Panel, st state) {
 				p.mu.Lock()
@@ -213,18 +217,12 @@ func init() {
 		"wxsrc": {title: "Weather Datalink", box: tr(84, 360, 206, 551), opts: fixed(wxSrcNames),
 			cur:  func(st state) int { return st.wxSrc },
 			pick: func(p *Panel, st state, i int) { p.toggle(func(s *settings) { s.wxSrc = i }) }},
-		"timefmt": {title: "Time Format", box: pickBox(3), opts: fixed(timeFmtNames),
+		"timefmt": {title: "Select Time Format", box: setupBox, opts: fixed(timeFmtNames),
 			cur:  func(st state) int { return st.timeFmt },
 			pick: func(p *Panel, st state, i int) { p.toggle(func(s *settings) { s.timeFmt = i }) }},
-		"tempref": {title: "Air TEMP REF", box: pickBox(3), opts: fixed(tempRefNames),
+		"tempref": {title: "Select Air TEMP REF", box: setupBox, opts: fixed(tempRefNames),
 			cur:  func(st state) int { return st.tempRef },
 			pick: func(p *Panel, st state, i int) { p.toggle(func(s *settings) { s.tempRef = i }) }},
-		"tempunit": {title: "TEMP Units", box: pickBox(2), opts: fixed(tempUnitNames),
-			cur:  func(st state) int { return b2i(st.tempF) },
-			pick: func(p *Panel, st state, i int) { p.toggle(func(s *settings) { s.tempF = i == 1 }) }},
-		"gstyle": {title: "Style", box: pickBox(2), opts: fixed(gStyleNames),
-			cur:  func(st state) int { return 1 - b2i(st.gGauge) },
-			pick: func(p *Panel, st state, i int) { p.toggle(func(s *settings) { s.gGauge = i == 0 }) }},
 	}
 }
 

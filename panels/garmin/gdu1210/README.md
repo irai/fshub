@@ -172,11 +172,11 @@ demo aircraft, and recorded in `checks/`.
 - **Bearing pointers** offer GPS1, GPS2 (with a second navigator) and
   NAV1 on both pointers: fshub reads one NAV receiver. The trainer's
   configuration showed GPS1 on pointer 1 and GPS2, NAV2 on pointer 2.
-- **Not observed on the trainer** (a Windows prompt blocked it): the
-  Time Format, Air TEMP REF, TEMP Units and G-meter Style lists (their
-  choices are from PG 3-79, 3-93 and 3-94), Map Setup ranges beyond
-  10 NM, and the Track Vector Length and Reserve Time choices (those keys
-  are grey; the track vector is 60 s).
+- **Pick lists** are the trainer's, choice for choice: each Map Setup
+  range list has its own span (NDBs 1 to 50 NM, Heliports 500 FT to
+  800 NM...), and Up and Down move a list three rows. TEMP Units and the
+  G-meter Style are toggles, as on the trainer. The Fuel Reserve Time is
+  kept, but fshub draws no fuel range ring.
 - **Control menus** have SYNC, STD BARO, MINS SYNC (the altitude bug to
   the minimums; grey with no minimums set) and the value. On GPS the
   Course menu shows the automatic course and a VOR1 PRESET key, and the

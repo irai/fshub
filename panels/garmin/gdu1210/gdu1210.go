@@ -171,7 +171,7 @@ var defaultSettings = func() settings {
 		mapTopo: true, mapAirspace: true, mapRunways: true, mapTraffic: true,
 		terrPlan: false}
 	for i, it := range setupItems {
-		s.setupOn[i], s.setupVal[i] = it.def, it.vdef
+		s.setupOn[i], s.setupVal[i] = it.def, it.vdef()
 	}
 	return s
 }()
