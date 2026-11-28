@@ -178,6 +178,13 @@ type NavSolutionRec struct {
 	ToFrom        uint8
 	OBSAnnun      string // "", "OBS", "SUSP"
 	Phase         string // "ENR", "TERM", "LPV", ...
+	// The approach glidepath (LPV, L/VNAV, LNAV+V), added in 2026-11: the
+	// aircraft's height above the final approach path, its full scale and
+	// the path angle (positive). Older senders leave GPValid false.
+	GPValid       bool
+	GPDevFt       float32 // positive above the path
+	GPFullScaleFt float32
+	GPAngleDeg    float32
 }
 
 func (v NavSolutionRec) Append(b []byte) []byte {
@@ -196,6 +203,10 @@ func (v NavSolutionRec) Append(b []byte) []byte {
 	w.U8(v.ToFrom)
 	w.Str(v.OBSAnnun)
 	w.Str(v.Phase)
+	w.Bool(v.GPValid)
+	w.F32(v.GPDevFt)
+	w.F32(v.GPFullScaleFt)
+	w.F32(v.GPAngleDeg)
 	return w.B
 }
 
@@ -207,6 +218,8 @@ func DecodeNavSolution(b []byte) (v NavSolutionRec) {
 	v.TKE, v.CDIScaleNM, v.TRKMag, v.GSKt = r.F32(), r.F32(), r.F32(), r.F32()
 	v.ToFrom = r.U8()
 	v.OBSAnnun, v.Phase = r.Str(), r.Str()
+	v.GPValid = r.Bool()
+	v.GPDevFt, v.GPFullScaleFt, v.GPAngleDeg = r.F32(), r.F32(), r.F32()
 	return v
 }
 

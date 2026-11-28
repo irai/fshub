@@ -340,6 +340,42 @@ func TestVectorsToFinal(t *testing.T) {
 	}
 }
 
+// TestGlidepath: the RNAV 36 (LPV) gives a vertical deviation from the 3°
+// path through RW36 at 2050 ft in approach mode, angular full scale capped
+// at 150 ft; the VOR 36 (no vertical guidance) and the transition before
+// approach mode give none.
+func TestGlidepath(t *testing.T) {
+	ap := kxmp(t)
+	rnav := findProc(t, ap.Approaches, "RNAV 36")
+	rw36 := 39 + 59.0/60
+	path := func(nm float64) float64 { return 2050 + nm*6076.12*math.Tan(3*math.Pi/180) }
+	at := func(e *Engine, nm, alt float64) Solution {
+		return e.Update(State{Valid: true, Pos: geo.LatLon{Lat: rw36 - nm/60, Lon: -100}, GSKt: 120, TrackTrue: 0, MagVar: 3, AltFt: alt})
+	}
+	e := New()
+	e.DirectTo(ap.Airport)
+	if err := e.LoadProcedure(ProcRef{Proc: rnav, Trans: "WESTT"}); err != nil {
+		t.Fatal(err)
+	}
+	if s := at(e, 6, path(6)); s.GPValid {
+		t.Fatalf("glidepath before the approach is active: %+v", s)
+	}
+	e.ActivateVTF()
+	for _, c := range []struct{ nm, above, fs float64 }{{6, 100, 150}, {3, -40, 150}, {1, 0, 6076.12 * math.Tan(0.7*math.Pi/180)}} {
+		s := at(e, c.nm, path(c.nm)+c.above)
+		if !s.GPValid || math.Abs(s.GPDevFt-c.above) > 15 || math.Abs(s.GPFullScaleFt-c.fs) > 2 || s.GPAngleDeg != 3 {
+			t.Errorf("%.0f NM, %+.0f ft: valid %v dev %.0f fs %.0f angle %v", c.nm, c.above, s.GPValid, s.GPDevFt, s.GPFullScaleFt, s.GPAngleDeg)
+		}
+	}
+	vor := New()
+	vor.DirectTo(ap.Airport)
+	vor.LoadProcedure(ProcRef{Proc: findProc(t, ap.Approaches, "VOR 36"), Trans: navdb.VectorsOption})
+	vor.ActivateVTF()
+	if s := at(vor, 3, 3000); s.GPValid {
+		t.Errorf("VOR 36 gives a glidepath: mode %s", s.Mode)
+	}
+}
+
 // TestDMEArc flies the VOR/DME 18 ARCIA transition: the 10 DME arc, then
 // the course to the FAF. The approach is not GPS-approved, so the unit stays
 // in TERM (VLOC is primary).

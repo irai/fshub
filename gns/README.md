@@ -304,6 +304,33 @@ hosts.
 Procedures are never cached on disk. A `-cifp` file, if given, is used for airports
 the simulator has no procedures for; `-simprocs=false` turns this off.
 
+### Procedures from X-Plane
+
+X-Plane gives fshub no procedures over UDP, so the `fshub` app reads them
+from the X-Plane installed on the same host: one file per airport in
+`CIFP\<ICAO>.dat` (`Custom Data` first, then `Resources\default data`, found
+through `x-plane_install_12.txt`), read on first use and kept in memory
+only (`navdb.XPlaneCIFPFetcher`). The files are X-Plane's comma-separated
+ARINC 424 records (SID, STAR, APPCH, RWY, PRDAT). They give runway
+thresholds but no other fix positions, so fixes come from the waypoint
+data (X-Plane's `earth_fix.dat` has the terminal fixes). PRDAT lines give
+the approach's levels of service (LPV, LNAV/VNAV). These are used whenever
+the simulator gives no procedures for an airport and no `-cifp` file is
+given. Like `earth_fix.dat`, the files are licensed with X-Plane: never
+commit or copy them. The tests use a hand-written file for the fictional
+KXMP (`gns/navdb/testdata/xp/KXMP.dat`).
+
+### Approach glidepath
+
+On an approach with vertical guidance (LPV, L/VNAV, LNAV+V), once approach
+mode is active, the engine works out the aircraft's height above the final
+approach path: the coded vertical angle through the MAP at its altitude
+(the threshold crossing height above the threshold, or 50 ft above the
+airport when the data gives none). The full scale is ±0.7°, between 40 and
+150 ft; the guides give no number for it, so this is fshub's choice. The
+GTN, GNC and GNS send it in `NAV_SOLUTION` (`GPValid`, `GPDevFt`,
+`GPFullScaleFt`, `GPAngleDeg`) for the GFC 600's GP mode.
+
 ### Procedures from the FAA CIFP
 
 Procedures can also come from the FAA's Coded Instrument Flight Procedures (CIFP), a
@@ -365,8 +392,9 @@ Kept outside the repo (nothing here is committed), e.g. under `C:\Users\User\gns
   `SI55`, `SI56`, `SJ55`, `SJ56` zips, unzipped: SE Queensland, NSW, ACT, Victoria).
 - Airspace: no free Australian OpenAir source was found (openAIP downloads now
   need an account; Airservices Australia data is a paid subscription).
-- Procedures: from MSFS with `-sim msfs` (see above); none otherwise (CIFP is
-  US only; Airservices publishes PDF charts).
+- Procedures: from MSFS with `-sim msfs` (see above); in the `fshub` app,
+  from the local X-Plane's CIFP files (see above); none otherwise (the FAA
+  CIFP is US only; Airservices publishes PDF charts).
 
 ```
 go run ./cmd/gns -data C:\Users\User\gns-data\ourairports -terrain C:\Users\User\gns-data\srtm

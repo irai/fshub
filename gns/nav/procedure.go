@@ -926,3 +926,67 @@ func (e *Engine) approachScale(s State, sol *Solution, idx int) (Mode, float64, 
 	}
 	return e.approachAnnun(l.Proc), full, true
 }
+
+// Glidepath full scale: angular (±0.7°, as a glideslope) between these
+// limits. The guides give no number for the GPS glidepath's scale; this is
+// fshub's choice.
+const (
+	gpAngularFSD = 0.7   // degrees
+	gpMaxFSFt    = 150.0 // feet
+	gpMinFSFt    = 40.0
+	// gpTCHFt is the threshold crossing height used when the runway leg
+	// gives no altitude.
+	gpTCHFt = 50.0
+)
+
+// glidepath sets the solution's vertical deviation from the final approach
+// path, on an approach with vertical guidance (LPV, L/VNAV, LNAV+V) in
+// approach mode, up to the MAP. The path is the coded vertical angle
+// through the MAP (the runway threshold) at its altitude, the threshold
+// crossing height above the threshold: public approach geometry, not
+// anything from Garmin.
+func (e *Engine) glidepath(s State, sol *Solution, idx int) {
+	switch sol.Mode {
+	case ModeLPV, ModeLVNAV, ModeLNAVV:
+	default:
+		return
+	}
+	faf, mapIdx := e.approachIdx()
+	if faf < 0 || mapIdx < 0 || idx > mapIdx || e.plan == nil {
+		return
+	}
+	angle := 0.0
+	var mapLeg *PlanLeg
+	for i := faf; i <= mapIdx; i++ {
+		if l := e.plan.Leg(e.plan.Waypoints[i]); l != nil && l.Src.VertAngle != 0 {
+			angle = math.Abs(l.Src.VertAngle)
+		}
+	}
+	mapLeg = e.plan.Leg(e.plan.Waypoints[mapIdx])
+	if angle == 0 || angle > 10 || mapLeg == nil {
+		return
+	}
+	mapAlt := mapLeg.Src.Alt1
+	if mapAlt == 0 {
+		w := e.plan.Waypoints[mapIdx]
+		mapAlt = w.ElevFt + gpTCHFt
+	}
+	// along-path distance to the MAP, as for the CDI scale
+	d := sol.DISNM
+	if sol.ToFrom == "FROM" {
+		d = -d
+	}
+	for i := idx + 1; i <= mapIdx; i++ {
+		d += e.plan.LegDistance(i)
+	}
+	if d < 0 {
+		return
+	}
+	dFt := d * 6076.12
+	tan := math.Tan(angle * math.Pi / 180)
+	path := mapAlt + dFt*tan
+	sol.GPValid = true
+	sol.GPDevFt = s.AltFt - path
+	sol.GPAngleDeg = angle
+	sol.GPFullScaleFt = math.Max(gpMinFSFt, math.Min(gpMaxFSFt, dFt*math.Tan(gpAngularFSD*math.Pi/180)))
+}

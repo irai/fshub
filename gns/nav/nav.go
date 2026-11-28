@@ -199,6 +199,15 @@ type Solution struct {
 	// shown on the Default NAV page.
 	Holding   bool
 	HoldTimer time.Duration
+
+	// GPValid: on an approach with vertical guidance (LPV, L/VNAV,
+	// LNAV+V) in approach mode, GPDevFt is the aircraft's height above the
+	// final approach path (from State.AltFt), GPFullScaleFt the
+	// deviation's full scale and GPAngleDeg the path angle (glidepath).
+	GPValid       bool
+	GPDevFt       float64
+	GPFullScaleFt float64
+	GPAngleDeg    float64
 }
 
 // Engine is the navigation state machine. Not safe for concurrent use.
@@ -733,6 +742,7 @@ func (e *Engine) Update(s State) Solution {
 		sol.CDIScaleNM = full
 	}
 	sol.CDI = math.Max(-1, math.Min(1, -sol.XTKNM/sol.CDIScaleNM))
+	e.glidepath(s, &sol, solIdx)
 	return sol
 }
 

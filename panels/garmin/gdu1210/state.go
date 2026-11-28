@@ -381,6 +381,12 @@ func (p *Panel) navView() navView {
 		}
 		v.toFrom, v.ident, v.disNM, v.disOK = n.ToFrom, n.ToIdent, float64(n.DISNM), v.valid
 		v.phase, v.obs = n.Phase, n.OBSAnnun
+		if n.GPValid && n.GPFullScaleFt > 0 {
+			// the approach glidepath (magenta diamond, PG section 3):
+			// above the path the diamond is below centre
+			v.gsOK, v.gsDev = true, -float64(n.GPDevFt/n.GPFullScaleFt)
+			return v
+		}
 	}
 	if rec, ok := p.fresh(labels.VertSolution, bus.Addr(src.Src)); ok {
 		vs := labels.DecodeVertSolution(rec)
