@@ -21,3 +21,16 @@ func (u *Unit) LoadSharedPlan(r nav.ResolvedPlan) {
 	}
 	u.mu.Unlock()
 }
+
+// DropLeading removes a mirrored simulator leg from the start of the plan
+// once the pilot has taken the plan over (nav.Engine.DropLeading). It
+// reports whether to try again later.
+func (u *Unit) DropLeading(ws []nav.SharedWaypoint, comment string) (wait bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	removed, wait := u.Nav.DropLeading(ws, comment)
+	if removed && u.state.Valid {
+		u.sol = u.Nav.Update(u.state)
+	}
+	return wait
+}

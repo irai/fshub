@@ -198,6 +198,50 @@ func (e *Engine) Load(r ResolvedPlan) {
 	}
 }
 
+// DropLeading removes the first en route waypoints of a plan with the given
+// comment when they are ws, in order, and clears the comment. It removes
+// the copy of the simulator's GPS leg (navbus.SimLeg) once the pilot has
+// taken the plan over, so the old leg is not left on the map. What the
+// pilot added (waypoints after the leg, procedures, a direct-to) stays.
+//
+// wait is true while the active leg still starts or ends at one of ws:
+// the waypoints are removed once the aircraft has moved past them, or the
+// pilot has gone direct somewhere else. With wait false there is nothing
+// (more) to do; removed says whether the plan changed.
+func (e *Engine) DropLeading(ws []SharedWaypoint, comment string) (removed, wait bool) {
+	fp := e.plan
+	n := len(ws)
+	if fp == nil || n == 0 || fp.Comment != comment || len(fp.Waypoints) < n {
+		return false, false
+	}
+	for i, s := range ws {
+		w := fp.Waypoints[i]
+		if fp.Leg(w) != nil || shareWpt(w) != s {
+			return false, false // the pilot changed them: the plan is theirs
+		}
+	}
+	if e.planNav {
+		last := n // a leg from ws[n-1] still uses it
+		if e.direct != nil {
+			last = n - 1 // a direct-to has its own start
+		}
+		if e.activeIdx <= last {
+			return false, true
+		}
+	}
+	fp.Waypoints = append([]*navdb.Waypoint(nil), fp.Waypoints[n:]...)
+	fp.Comment = ""
+	if e.planNav {
+		e.activeIdx -= n
+	}
+	if len(fp.Waypoints) == 0 {
+		e.DeletePlan() // a direct-to stays
+	} else {
+		e.PlanChanged()
+	}
+	return true, false
+}
+
 // Equal reports whether two shared plans are the same.
 func (a SharedPlan) Equal(b SharedPlan) bool {
 	if a.Comment != b.Comment || a.Active != b.Active || len(a.Waypoints) != len(b.Waypoints) || len(a.Procs) != len(b.Procs) {

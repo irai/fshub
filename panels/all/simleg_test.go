@@ -7,6 +7,7 @@ import (
 
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/gns/geo"
+	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/panels/garmin/gns530"
 	"github.com/irai/fshub/panels/garmin/gtn625"
@@ -71,4 +72,38 @@ func TestNavigatorsMirrorSimGPSLeg(t *testing.T) {
 	waitFor(t, "mirroring resumes after the plan is deleted", 5*time.Second, func() bool { return idents(gtn.U.SharedPlan()) == "YSCN YWOL" })
 	r.sim.Update(func(f *simtest.FakeSim) { f.Leg = fs.GPSLeg{} })
 	waitFor(t, "mirrored plan cleared with the sim plan", 5*time.Second, func() bool { return idents(gtn.U.SharedPlan()) == "" })
+}
+
+// A Direct-To off the mirrored sim leg removes the leg from every
+// navigator's plan: it was the sim's, not the pilot's, and would otherwise
+// stay on the maps as a white line (user report, GTN 635 at YBTH).
+func TestDirectToOffSimLegClearsTheLeg(t *testing.T) {
+	r := newRig(t, 3)
+	env := &navbus.Env{DB: navdb.Demo()}
+	gtn := gtn625.New(env, "screen")
+	gns := gns530.New(env, "screen")
+	r.ins[1].AddPanel("screen", gtn)
+	r.ins[2].AddPanel("screen", gns)
+	r.sim.Update(func(f *simtest.FakeSim) { f.Leg = legTo(env.DB, "YSBK", "YSCN") })
+	waitFor(t, "both navigators show the sim leg", 5*time.Second, func() bool {
+		return idents(gtn.U.SharedPlan()) == "YSBK YSCN" && idents(gns.U.SharedPlan()) == "YSBK YSCN"
+	})
+
+	// the pilot goes direct to YSHW on the GTN, off the leg
+	sp := gtn.U.SharedPlan()
+	w := env.DB.Find("YSHW", geo.LatLon{Lat: -34, Lon: 151})[0]
+	sp.Direct = &nav.SharedWaypoint{Ident: w.Ident, Kind: w.Kind.String(), Lat: w.Pos.Lat, Lon: w.Pos.Lon}
+	gtn.U.LoadSharedPlan(nav.Resolve(sp, env.DB, nil))
+
+	cleared := func(sp nav.SharedPlan) bool {
+		return len(sp.Waypoints) == 0 && sp.Direct != nil && sp.Direct.Ident == "YSHW"
+	}
+	waitFor(t, "both navigators drop the sim leg and keep the direct-to", 5*time.Second, func() bool {
+		return cleared(gtn.U.SharedPlan()) && cleared(gns.U.SharedPlan())
+	})
+	// the sim still has its leg: the pilot's direct-to stays
+	time.Sleep(1500 * time.Millisecond)
+	if a, b := gtn.U.SharedPlan(), gns.U.SharedPlan(); !cleared(a) || !cleared(b) {
+		t.Fatalf("plans changed after the direct-to: GTN %+v GNS %+v", a, b)
+	}
 }

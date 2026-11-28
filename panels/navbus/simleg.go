@@ -28,7 +28,9 @@ const simLegMatchNM = 0.1
 // waypoint list or names, so the navigator shows one leg at a time, named
 // after the database fix at each position. It moves to the next leg when
 // the sim does. A plan the pilot builds (more waypoints, a procedure, a
-// direct-to) stops the mirroring until the plan is deleted.
+// direct-to) stops the mirroring until the plan is deleted, and the
+// mirrored leg is then removed from that plan, once the aircraft is no
+// longer flying it, so an old sim leg is not left on the map.
 //
 // This is an fshub addition, not 530W or GTN behaviour.
 type SimLeg struct {
@@ -41,17 +43,46 @@ type SimLeg struct {
 	mu        sync.Mutex
 	last      labels.SimGPSLegRec
 	following bool
+	mirrored  []nav.SharedWaypoint // the leg last put in the plan
+	stale     []nav.SharedWaypoint // a leg to remove once the pilot took over
+}
+
+// legDropper is a navigator that can remove the mirrored leg from its plan
+// (gtn/unit, gns/unit).
+type legDropper interface {
+	DropLeading(ws []nav.SharedWaypoint, comment string) (wait bool)
 }
 
 // Tick checks the sim leg (call every update, after Crossfill.Tick).
 func (m *SimLeg) Tick(port bus.Port) {
 	cur := m.U.SharedPlan()
 	if !mirrorable(cur) {
+		// the pilot took the plan over (a direct-to off the leg, a
+		// procedure, more waypoints): the mirrored leg is no longer the
+		// sim's and would stay on the map, so remove it
 		m.mu.Lock()
+		if m.following {
+			m.stale = m.mirrored
+		}
 		m.following = false
+		stale := m.stale
 		m.mu.Unlock()
+		if stale != nil {
+			wait := false
+			if d, ok := m.U.(legDropper); ok {
+				wait = d.DropLeading(stale, SimLegComment)
+			}
+			if !wait {
+				m.mu.Lock()
+				m.stale = nil
+				m.mu.Unlock()
+			}
+		}
 		return
 	}
+	m.mu.Lock()
+	m.stale = nil
+	m.mu.Unlock()
 	sig, ok := port.Latest(labels.SimGPSLeg, 0)
 	if !ok || time.Since(sig.At) > 5*time.Second {
 		return // no sim, or it went away: keep what is shown
@@ -76,9 +107,10 @@ func (m *SimLeg) Tick(port bus.Port) {
 	r := m.resolve(rec)
 	m.U.LoadSharedPlan(r)
 	m.adopt()
+	mirrored := m.U.SharedPlan().Waypoints
 	m.mu.Lock()
 	was := m.following
-	m.last, m.following = rec, true
+	m.last, m.following, m.mirrored = rec, true, mirrored
 	m.mu.Unlock()
 	if !was {
 		m.U.AddMessage("Following simulator GPS flight plan leg")

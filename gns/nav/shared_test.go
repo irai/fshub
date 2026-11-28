@@ -63,3 +63,56 @@ func TestSharedDirectToPlanWaypoint(t *testing.T) {
 		t.Fatalf("partner active index %d, want the plan to continue after YSCN", b.ActiveIndex())
 	}
 }
+
+// DropLeading removes a mirrored leg once the pilot has taken the plan
+// over, keeping what the pilot added, and waits while the leg is flown.
+func TestDropLeading(t *testing.T) {
+	db := navdb.Demo()
+	const sim = "SIM GPS LEG"
+	leg := func() *FlightPlan {
+		return &FlightPlan{Comment: sim, Waypoints: []*navdb.Waypoint{wpt(db, "YSBK"), wpt(db, "YSCN")}}
+	}
+	shared := func(e *Engine) []SharedWaypoint { return e.Share().Waypoints }
+
+	// a direct-to off the leg: the leg goes, the direct-to stays
+	e := New()
+	e.ActivatePlan(leg())
+	ws := shared(e)
+	e.DirectTo(wpt(db, "YSHW"))
+	if removed, wait := e.DropLeading(ws, sim); !removed || wait {
+		t.Fatalf("direct-to off the leg: removed %v wait %v", removed, wait)
+	}
+	if e.Plan() != nil || e.DirectTarget() == nil || e.DirectTarget().Ident != "YSHW" {
+		t.Fatalf("plan %v direct %v, want no plan and direct YSHW", e.Plan(), e.DirectTarget())
+	}
+
+	// waypoints added after the leg: wait while the leg is flown, then
+	// keep only the pilot's waypoints
+	e = New()
+	e.ActivatePlan(leg())
+	ws = shared(e)
+	e.InsertWaypoint(2, wpt(db, "YWOL"))
+	e.InsertWaypoint(3, wpt(db, "YSHW"))
+	if _, wait := e.DropLeading(ws, sim); !wait {
+		t.Fatal("dropped the leg being flown")
+	}
+	e.ActivateLeg(2) // YSCN-YWOL: still starts at the leg
+	if _, wait := e.DropLeading(ws, sim); !wait {
+		t.Fatal("dropped the FROM waypoint of the active leg")
+	}
+	e.ActivateLeg(3) // YWOL-YSHW
+	if removed, wait := e.DropLeading(ws, sim); !removed || wait {
+		t.Fatalf("past the leg: removed %v wait %v", removed, wait)
+	}
+	fp := e.Plan()
+	if len(fp.Waypoints) != 2 || fp.Waypoints[0].Ident != "YWOL" || e.ActiveIndex() != 1 || fp.Comment != "" {
+		t.Fatalf("plan %v active %d comment %q, want YWOL YSHW active 1, no comment", fp.Waypoints, e.ActiveIndex(), fp.Comment)
+	}
+
+	// a plan that is not the mirrored leg is left alone
+	e = New()
+	e.ActivatePlan(&FlightPlan{Waypoints: []*navdb.Waypoint{wpt(db, "YSBK"), wpt(db, "YSCN")}})
+	if removed, wait := e.DropLeading(ws, sim); removed || wait {
+		t.Fatal("changed the pilot's own plan")
+	}
+}
