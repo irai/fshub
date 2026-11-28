@@ -23,6 +23,22 @@ servos, which hold the autopilot computer (PG 1.2). fshub does the same:
 This keeps the network rule that only the sim panel writes to the
 simulator, and it keeps bus delays out of the attitude loop.
 
+Several GFCs can be in one cockpit. Each is a unit of an AP system
+(`panels/avsys`): AP 1 unless the cockpit profile moves it. Every GFC runs
+and sends `SERVO_CMD`, and none knows whether it flies the aircraft. The
+servos take the commands of AP 1's active unit: the first GFC on AP 1 to
+send, until it stops. The GFCs on one AP system are one autopilot: they
+share engagement, modes and references (`share.go`, object
+`afcs.settings`), so a key on any of them shows on all. Switch the active
+one off and the next GFC on AP 1 takes over and flies on in the same
+modes. A GFC that comes back is second in line and takes the system's
+settings. A GFC on AP 2 is a separate autopilot.
+
+The servos must hold roll and pitch within 1.5 s of the engagement, else
+the AP disconnects abnormally (PG 2.1). After that a servo fault
+disconnects at once. Servos that let go with no fault get another 1.5 s:
+that is a failover, when they engage again for the next GFC.
+
 The servos let go of the controls and report why when:
 
 - `SERVO_CMD` stops arriving (500 ms);
@@ -34,6 +50,15 @@ After a fault they stay off until the GFC sends a command with no axes. The
 GFC then shows an abnormal disconnect: AP flashes red until acknowledged.
 
 When the servos engage they switch the simulator's autopilot off.
+
+On MSFS and X-Plane, `AP_STATE` stays the simulator's own autopilot, which
+is off while the GFC flies. The demo aircraft has no autopilot of its own:
+the GFC is its autopilot. The sim panel's `AFCSDisplay` extension passes
+the state of AP 1's active GFC to it (`fs.AutopilotDisplay`), so its
+`AP_STATE` shows AP on, in the GFC's modes. The heading bug, selected
+altitude and VS stay the aircraft's, as the panels set them. The demo's
+own HDG, NAV and ALT are a test pilot for the flight test panel; they show
+in `AP_STATE` only when no GFC is running.
 
 ## Inputs
 

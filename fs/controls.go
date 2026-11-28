@@ -23,6 +23,20 @@ type FlightControls interface {
 	ReleaseControls() error
 }
 
+// AutopilotDisplay is a simulator whose aircraft has no autopilot of its
+// own (the demo aircraft): fshub's autopilot is its autopilot. The sim panel
+// passes it the state of the flight control system in charge, and
+// GetAutopilot reports that state, so every panel reading AP_STATE sees the
+// autopilot that flies the aircraft. It is optional: use a type assertion.
+type AutopilotDisplay interface {
+	// ShowAutopilot sets the autopilot state GetAutopilot reports. Only
+	// the modes, references and flight director are taken: the heading bug
+	// and the selected altitude stay the aircraft's own, set by the
+	// panels. ok is false when no flight control system is running; the
+	// aircraft then reports its own state again.
+	ShowAutopilot(ap Autopilot, ok bool)
+}
+
 // ControlState is the aircraft state the servos fly by.
 type ControlState struct {
 	PitchDeg, BankDeg            float64

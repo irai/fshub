@@ -9,7 +9,9 @@
 //     flight plan or run independently;
 //   - which navigator (or VLOC) is the nav source for each HSI;
 //   - which unit of each sensor (GPS, ADC, AHRS) a panel reads;
-//   - which COM and NAV radio a navigator tunes.
+//   - which COM and NAV radio a navigator tunes;
+//   - which numbered system of each function (GPS 1, AP 1) a panel is
+//     (panels/avsys).
 //
 // It is one object, replicated to every instance by the cockpit panel each
 // instance runs (Panel). An empty profile means the defaults, which are
@@ -88,6 +90,17 @@ type Radio struct {
 	Nav   int    `json:"nav,omitempty"` // 0: 1
 }
 
+// System puts a panel on a numbered system of a function (panels/avsys):
+// GTN#2 as GPS 2, or GFC#2 as AP 2, like a unit's system ID in a real
+// installation. With no entry a panel is on system 1, as in a GA aircraft.
+// Which unit of a system drives the aircraft is not set here: the first
+// one to send keeps it until it stops.
+type System struct {
+	Panel    string `json:"panel"`
+	Function string `json:"function"`
+	N        int    `json:"n"`
+}
+
 // Profile is the cockpit profile. The zero value is the default cockpit.
 type Profile struct {
 	Rev        Rev         `json:"rev"`
@@ -95,6 +108,18 @@ type Profile struct {
 	NavSources []NavSource `json:"navSources,omitempty"`
 	Sensors    []Sensor    `json:"sensors,omitempty"`
 	Radios     []Radio     `json:"radios,omitempty"`
+	Systems    []System    `json:"systems,omitempty"`
+}
+
+// SystemOf returns the system number of a function a panel is set to, or 0
+// when the profile leaves it on its unit number.
+func (p Profile) SystemOf(panel, function string) int {
+	for _, s := range p.Systems {
+		if s.Panel == panel && s.Function == function {
+			return s.N
+		}
+	}
+	return 0
 }
 
 // Decode reads a profile.
@@ -181,7 +206,7 @@ func (p Profile) NavIndex(panel string) int {
 
 // Edit is one change to the profile, sent as COCKPIT_EDIT.
 type Edit struct {
-	Op      string   `json:"op"` // "navsource", "sensor", "group", "radio"
+	Op      string   `json:"op"` // "navsource", "sensor", "group", "radio", "system"
 	HSI     int      `json:"hsi,omitempty"`
 	Panel   string   `json:"panel,omitempty"`
 	VLOC    bool     `json:"vloc,omitempty"`
@@ -192,6 +217,10 @@ type Edit struct {
 	Members []string `json:"members,omitempty"`
 	Com     int      `json:"com,omitempty"`
 	Nav     int      `json:"nav,omitempty"`
+	// system: Function and System (0 or 1 removes the entry, putting the
+	// panel back on system 1)
+	Function string `json:"function,omitempty"`
+	System   int    `json:"system,omitempty"`
 }
 
 // Encode writes an edit.
@@ -206,6 +235,10 @@ func DecodeEdit(b []byte) (Edit, error) {
 	err := json.Unmarshal(b, &e)
 	return e, err
 }
+
+// MaxSystem is the highest system number of a function (ARINC 429's SDI
+// tells three apart; fshub allows a few more).
+const MaxSystem = 9
 
 // ErrEdit is returned for an edit the profile can't take.
 var ErrEdit = errors.New("cockpit: invalid edit")
@@ -239,6 +272,16 @@ func (p *Profile) Apply(e Edit) error {
 			return ErrEdit
 		}
 		p.Radios = replace(p.Radios, func(r Radio) bool { return r.Panel == e.Panel }, Radio{Panel: e.Panel, Com: e.Com, Nav: e.Nav})
+	case "system":
+		if e.Panel == "" || e.Function == "" || e.System < 0 || e.System > MaxSystem {
+			return ErrEdit
+		}
+		match := func(s System) bool { return s.Panel == e.Panel && s.Function == e.Function }
+		if e.System <= 1 {
+			p.Systems = remove(p.Systems, match)
+		} else {
+			p.Systems = replace(p.Systems, match, System{Panel: e.Panel, Function: e.Function, N: e.System})
+		}
 	default:
 		return ErrEdit
 	}

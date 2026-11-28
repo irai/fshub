@@ -1,4 +1,4 @@
-package all
+﻿package all
 
 import (
 	"context"
@@ -11,6 +11,8 @@ import (
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/panels/avsys"
+	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/garmin/gns530"
 	"github.com/irai/fshub/panels/garmin/gtn625"
 	"github.com/irai/fshub/panels/navbus"
@@ -34,10 +36,11 @@ func idents(sp nav.SharedPlan) string {
 }
 
 // Phase 5 milestone: GTN#1 and GNS#1 on different hosts edit the same plan
-// live; crossfill can be turned off per panel; a navigator that joins later
-// adopts the plan instead of wiping it.
+// live; crossfill between GPS systems can be turned off per panel; a
+// navigator that joins later adopts the plan instead of wiping it.
 func TestCrossfillGTNandGNS(t *testing.T) {
 	r := newRig(t, 4)
+	cps := withCockpit(r)
 	env := &navbus.Env{DB: navdb.Demo()}
 	gtn := gtn625.New(env, "screen")
 	gns := gns530.New(env, "screen")
@@ -68,17 +71,28 @@ func TestCrossfillGTNandGNS(t *testing.T) {
 		t.Fatal("the late GTN wiped the plan")
 	}
 
-	// crossfill off on the GNS (PANEL_SETUP from another panel)
+	// crossfill is between systems: the GNS wired as GPS 2 still shares
+	// (crossfill on by default), then crossfill off on it (PANEL_SETUP from
+	// another panel)
 	_, gnsPort, _ := r.ins[2].Panel("screen")
 	_, gtnPort, _ := r.ins[1].Panel("screen")
+	gnsName := gnsPort.Descriptor().Name()
+	waitFor(t, "GNS wired as GPS 2", 3*time.Second, func() bool {
+		return cps[0].Edit(cockpit.Edit{Op: "system", Panel: gnsName, Function: avsys.GPS, System: 2}) == nil
+	})
+	waitFor(t, "every instance has it", 3*time.Second, func() bool {
+		return cockpit.Current(gnsPort).SystemOf(gnsName, avsys.GPS) == 2 && cockpit.Current(gtnPort).SystemOf(gnsName, avsys.GPS) == 2
+	})
+	gtn.U.LoadSharedPlan(plan(env.DB, "YSBK", "YSCN"))
+	waitFor(t, "GNS on GPS 2 crossfills", 3*time.Second, func() bool { return idents(gns.U.SharedPlan()) == "YSBK YSCN" })
 	if _, err := gtnPort.Command(context.Background(), bus.To(gnsPort.Addr()), labels.CmdPanelSetup, labels.PanelSetupCmd{Crossfill: 2}.Append(nil)); err != nil {
 		t.Fatal(err)
 	}
 	gtn.U.LoadSharedPlan(plan(env.DB, "YSSY", "YSCB"))
 	waitFor(t, "late GTN follows", 3*time.Second, func() bool { return idents(late.U.SharedPlan()) == "YSSY YSCB" })
 	time.Sleep(300 * time.Millisecond)
-	if got := idents(gns.U.SharedPlan()); got != "YSBK YSHW YWOL" {
-		t.Fatalf("GNS with crossfill off changed to %q", got)
+	if got := idents(gns.U.SharedPlan()); got != "YSBK YSCN" {
+		t.Fatalf("GNS on GPS 2 with crossfill off changed to %q", got)
 	}
 }
 

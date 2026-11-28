@@ -1531,8 +1531,10 @@ autopilot. Corpus: `bus/testdata/1.4/`.
 - Label `SERVO_CMD` (0x04A0): what the engaged flight control system asks
   the servos to hold. It carries the bank and pitch, the axes to drive
   (`Axis*` bits: roll, pitch, yaw damper, pitch trim) and rate limits. It
-  is resent at least 10 times a second. Only the flight control system
-  with the lowest address sends it (role `afcs`); any others stand by.
+  is resent at least 10 times a second. Every flight control system (role
+  `afcs`) sends it; the servos take AP 1's active unit's (see "Avionics
+  systems" below). It was first built as "only the lowest address sends";
+  that rule is gone.
 - Label `SERVO_STATUS` (0x04B0): what the servos are doing. It carries
   the axes driven, a fault number, the surface and trim positions, and
   the elevator load the trim has not taken.
@@ -1558,7 +1560,11 @@ autopilot. Corpus: `bus/testdata/1.4/`.
 - Simulator handlers move the controls through the optional
   `fs.FlightControls`:
   - the demo aircraft: a small dynamic model that takes over the axes the
-    servos hold;
+    servos hold. It has no autopilot of its own, so the sim panel's
+    `AFCSDisplay` extension gives it the GFC's state
+    (`fs.AutopilotDisplay`) and its `AP_STATE` shows the GFC's modes. Its
+    scripted HDG, NAV and ALT are a test pilot for the flight test panel,
+    never an autopilot that makes the servos let go;
   - MSFS: axis and trim events;
   - X-Plane: joystick override datarefs.
 
@@ -1566,6 +1572,78 @@ autopilot. Corpus: `bus/testdata/1.4/`.
   GFC 600 flight. That check found the MSFS core pitch had always had the
   wrong sign in `ATTITUDE`, and it is now fixed. X-Plane is not yet
   checked live.
+
+#### Avionics systems: GPS 1, AP 1 (2026-11-28)
+
+Several panels can do the same job: two navigators, two GFCs. A real
+installation settles this by wiring: a GA aircraft has one GPS system and
+one autopilot, and an airliner may have GPS 1 and GPS 2, AP 1 and AP 2,
+each unit set to its system by a system ID (the SDI of ARINC 429 data).
+fshub copies that, in `panels/avsys`. No new label or command, so no
+protocol minor.
+
+- **Systems.** A panel that can drive a function is a unit of one
+  numbered system of it: navigators (`nav-source`) on a GPS system,
+  flight control systems (`afcs`) on an AP system. Every unit is on
+  system 1 unless the cockpit profile moves it (`systems` entries,
+  `COCKPIT_EDIT` op `system`, and the "is" rows on each instance's
+  cockpit setup). With nothing set, all panels are linked to the one
+  system, as in a GA aircraft.
+- **The aircraft's systems.** The sim panel lists them as capabilities,
+  `sys:<function>:<n>:<modes>`, with how fshub can work with each:
+  `replace` (fshub drives the device in place of the aircraft's own) or
+  `sync` (fshub sends the device events and reads its state back). Today:
+  GPS 1 replace on every simulator (the coupler); AP 1 replace where the
+  servos can fly, plus sync where the aircraft has an autopilot of its
+  own (not the demo aircraft). A sim panel that lists none is read as
+  GPS 1 and AP 1, both replace.
+- **The gateway picks the input.** Units always send their commands
+  (`NAV_SOLUTION`, `SERVO_CMD`) and never know whether they drive the
+  aircraft. For each of the aircraft's systems, the sim panel's `Avsys`
+  extension takes the first unit on it to send as the active unit. It
+  keeps it while it keeps sending (1 s). When it stops, the next unit
+  sending takes over; a unit that comes back joins the back of the queue.
+  The choice is published as the object `avsys` (system key to address)
+  for pages and displays. It is kept in memory only: a new gateway
+  rebuilds it from the units still sending.
+- **Users of the choice.** The servos and `AFCSDisplay` take AP 1's active
+  unit. The coupler couples HSI 1 to the pilot's nav source selection
+  while that navigator is on the bus, else to GPS 1's active unit.
+- A system the aircraft does not have (GPS 2 on an aircraft with one GPS)
+  runs inside fshub only: it can be selected as the HSI's nav source, but
+  it never drives the aircraft's GPS or autopilot by itself.
+- **The units of a system share its state**, so any of them can be
+  active. Navigators on one GPS system always share the active plan
+  (`fpl`). Crossfill's mode and the per-unit crossfill off now apply only
+  between different GPS systems. GFCs on one AP system share engagement,
+  modes and references through each unit's object `afcs.settings`
+  (Lamport versions, newest wins, like `fpl`). A key on any GFC shows on
+  all. Each still works out its own flight director from the same
+  settings and sensors. A unit that joins takes the system's state.
+- **Failover.** A unit switched off cleanly stops sending; the next unit
+  takes over within about a second. The servos let go and engage again
+  for it, and the GFC allows them 1.5 s after a release with no fault, so
+  the AP stays engaged in its modes. A unit that vanishes without a word
+  makes the servos fault (stale command), which is an abnormal disconnect,
+  as on a real failure.
+
+Not done yet:
+
+- `sync`. No panel works with the aircraft's own autopilot two ways yet.
+  The GFC always replaces it. Driving the sim autopilot's modes from the
+  GFC is the next step, per mode or per unit (undecided).
+- COM and NAV radios stay on the profile's radio binding
+  (`navbus/com.go`), not on systems.
+- A unit that is not active still sees `SERVO_STATUS` of the servos it
+  does not drive.
+- A gateway from before avsys takes `SERVO_CMD` from any GFC, so two GFCs
+  with such a gateway would mix their commands.
+
+Tests: `panels/avsys` (capabilities, system numbers),
+`panels/all/avsys_test.go` (AP 1 and GPS 1: first in, shared settings,
+failover in flight, a restarted unit queuing behind with the system's
+settings, a unit on AP 2 kept apart). Check record:
+`gtn/checks/2026-11-28-systems.md`.
 
 ### Testing with MSFS
 

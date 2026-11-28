@@ -171,7 +171,10 @@ func (s *Sim) ControlState() (fs.ControlState, bool) {
 		// the ball moves away from the sideslip: nose left of the wind
 		// (aileron right, adverse yaw) puts it right
 		SlipBall: math.Max(-1, math.Min(1, -s.beta/ballDeg)), IASKt: s.ias, VSFPM: s.vs,
-		Elevator: elev, Trim: s.trim, SimAPOn: s.hdgHold || s.navHold || s.altHold, SampleTime: time.Now()}, true
+		// the demo has no autopilot to fight the servos: the test pilot
+		// lets go when they switch AP_MASTER off, and the dynamic model
+		// flies the axes they hold anyway
+		Elevator: elev, Trim: s.trim, SampleTime: time.Now()}, true
 }
 
 // SetControls implements fs.FlightControls.

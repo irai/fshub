@@ -7,8 +7,11 @@ import (
 	"net/url"
 	"sort"
 	"strconv"
+	"strings"
+	"sync"
 
 	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sensor"
@@ -52,6 +55,10 @@ func editButton(label string, on bool, e cockpit.Edit) string {
 		v.Set("com", strconv.Itoa(e.Com))
 		v.Set("nav", strconv.Itoa(e.Nav))
 	}
+	if e.Op == "system" {
+		v.Set("function", e.Function)
+		v.Set("system", strconv.Itoa(e.System))
+	}
 	if on {
 		return fmt.Sprintf(`<b>%s</b>`, html.EscapeString(label))
 	}
@@ -75,17 +82,27 @@ func (a *App) cockpitSection(w http.ResponseWriter) {
 		editButton("share one flight plan", g.Mode == cockpit.Shared, cockpit.Edit{Op: "group", Group: navbus.Family, Mode: cockpit.Shared}),
 		editButton("independent", g.Mode == cockpit.Independent, cockpit.Edit{Op: "group", Group: navbus.Family, Mode: cockpit.Independent}))
 
+	port := cp.Port()
+	var active avsys.Active
+	if port != nil {
+		avsysWatch.Do(func() { avsys.Watch(port) })
+		active = avsys.ActiveUnits(port)
+	}
+
 	// nav source
 	srcs := navbus.NavSources(dir)
 	if len(srcs) > 0 {
 		cur, set := prof.NavSource(1)
+		gps1 := active[avsys.Key(avsys.GPS, 1)]
 		var btns string
-		for i, s := range srcs {
-			on := set && cur.Panel == s.Name() || !set && i == 0
+		for _, s := range srcs {
+			on := set && cur.Panel == s.Name() || !set && s.Addr == gps1
 			btns += editButton(s.Name(), on, cockpit.Edit{Op: "navsource", HSI: 1, Panel: s.Name()}) + " "
 		}
 		fmt.Fprintf(w, "<tr><td>Nav source, HSI 1</td><td>%s</td></tr>", btns)
 	}
+
+	a.systemRows(w, dir, prof, active)
 
 	// radios: navigators with a COM radio
 	for _, p := range dir.List() {
@@ -123,6 +140,71 @@ func (a *App) cockpitSection(w http.ResponseWriter) {
 	fmt.Fprint(w, "</table>")
 }
 
+// avsysWatch makes this instance fetch the gateway's avsys object once.
+var avsysWatch sync.Once
+
+// systemRows shows the numbered systems (panels/avsys): for each function,
+// its systems with their units and which unit is active, what each drives
+// in the aircraft, and buttons to move a unit to another system.
+func (a *App) systemRows(w http.ResponseWriter, dir bus.Directory, prof cockpit.Profile, active avsys.Active) {
+	for _, fn := range avsys.Functions {
+		units := dir.ByRole(avsys.Role(fn))
+		if len(units) == 0 {
+			continue
+		}
+		sort.Slice(units, func(i, j int) bool { return units[i].Addr < units[j].Addr })
+		// the systems in use, and the aircraft's
+		nums := map[int]bool{}
+		for _, u := range units {
+			nums[avsys.Number(prof, u, fn)] = true
+		}
+		for _, s := range avsys.AircraftSystems(dir) {
+			if s.Fn == fn {
+				nums[s.N] = true
+			}
+		}
+		var order []int
+		for n := range nums {
+			order = append(order, n)
+		}
+		sort.Ints(order)
+		for _, n := range order {
+			what := "not in the aircraft: works inside fshub only"
+			if s, ok := avsys.AircraftSystem(dir, fn, n); ok {
+				var modes []string
+				for _, m := range s.Modes {
+					modes = append(modes, string(m))
+				}
+				what = "drives the aircraft's " + avsys.Name(fn, n) + " (" + strings.Join(modes, ", ") + ")"
+			}
+			var names []string
+			for _, u := range avsys.Units(dir, prof, fn, n) {
+				name := html.EscapeString(u.Name())
+				if active[avsys.Key(fn, n)] == u.Addr {
+					name = "<b>" + name + "</b> (active)"
+				}
+				names = append(names, name)
+			}
+			if len(names) == 0 {
+				names = []string{"<span class=muted>no unit</span>"}
+			}
+			fmt.Fprintf(w, "<tr><td>%s</td><td>%s<br><span class=muted>%s</span></td></tr>",
+				html.EscapeString(avsys.Name(fn, n)), strings.Join(names, ", "), html.EscapeString(what))
+		}
+		// moving units: offer one more system than in use
+		top := order[len(order)-1] + 1
+		for _, u := range units {
+			cur := avsys.Number(prof, u, fn)
+			var btns string
+			for n := 1; n <= min(top, cockpit.MaxSystem); n++ {
+				e := cockpit.Edit{Op: "system", Panel: u.Name(), Function: fn, System: n}
+				btns += editButton(avsys.Name(fn, n), cur == n, e) + " "
+			}
+			fmt.Fprintf(w, "<tr><td>%s is</td><td>%s</td></tr>", html.EscapeString(u.Name()), btns)
+		}
+	}
+}
+
 // cockpitEdit serves POST /cockpit: one edit to the profile.
 func (a *App) cockpitEdit(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -137,7 +219,7 @@ func (a *App) cockpitEdit(w http.ResponseWriter, r *http.Request) {
 	atoi := func(k string) int { n, _ := strconv.Atoi(r.FormValue(k)); return n }
 	e := cockpit.Edit{Op: r.FormValue("op"), HSI: atoi("hsi"), Panel: r.FormValue("panel"), VLOC: r.FormValue("vloc") == "1",
 		Role: r.FormValue("role"), Unit: atoi("unit"), Group: r.FormValue("group"), Mode: cockpit.Mode(r.FormValue("mode")),
-		Com: atoi("com"), Nav: atoi("nav")}
+		Com: atoi("com"), Nav: atoi("nav"), Function: r.FormValue("function"), System: atoi("system")}
 	if err := cp.Edit(e); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return

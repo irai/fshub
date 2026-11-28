@@ -22,6 +22,7 @@ type servoRig struct {
 	// each step, as MSFS's body rates jitter from frame to frame
 	rateNoise float64
 	moves     [3]int // aileron, elevator and rudder commands that changed
+	simAP     bool   // report the simulator's own autopilot on
 }
 
 func newServoRig(t *testing.T) *servoRig {
@@ -34,6 +35,7 @@ func (r *servoRig) fly(cmd labels.ServoCmdRec, d time.Duration) {
 	for end := r.now.Add(d); r.now.Before(end); r.now = r.now.Add(servoRate) {
 		cs, ok := r.sim.ControlState()
 		cs.SampleTime = r.now
+		cs.SimAPOn = cs.SimAPOn || r.simAP
 		if r.rateNoise != 0 {
 			cs.RollRate += r.rateNoise
 			cs.PitchRate -= r.rateNoise
@@ -185,8 +187,9 @@ func TestServoLetsGo(t *testing.T) {
 		t.Fatalf("status %+v, want engaged", st)
 	}
 
-	// the simulator's own autopilot comes on after the grace time
-	r.sim.FSSet(fs.AutopilotHeadingHold, 0, 1)
+	// the simulator's own autopilot comes on after the grace time (the
+	// demo has none, so the rig reports one)
+	r.simAP = true
 	r.fly(labels.ServoCmdRec{Engage: allAxes}, 200*time.Millisecond)
 	if st := r.sv.status(); st.Fault != labels.ServoSimAP || st.Engaged != 0 {
 		t.Fatalf("status %+v, want released for the simulator's autopilot", st)

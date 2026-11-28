@@ -139,6 +139,39 @@ func TestAltitudeAndSpeed(t *testing.T) {
 	}
 }
 
+// The demo has no autopilot of its own: while fshub's autopilot runs,
+// AP_STATE is that autopilot's state, with the aircraft's own heading bug,
+// selected altitude and VS selection. The test pilot never counts as an
+// autopilot that fights the servos.
+func TestShowsFshubAutopilot(t *testing.T) {
+	s := newSim()
+	s.FSSet(fs.InstrumentHeadingBug, 0, 200)
+	s.FSSet(fs.AutopilotAltitude, 0, 6000)
+	s.FSInc(fs.AutopilotVerticalSpeed, 0, 5)
+	s.FSSet(fs.AutopilotHeadingHold, 0, 1) // the test pilot
+	if cs, _ := s.ControlState(); cs.SimAPOn {
+		t.Fatal("the test pilot counts as the simulator's autopilot")
+	}
+	s.ShowAutopilot(fs.Autopilot{Master: true, NavHold: true, AltitudeHold: true, HeadingLock: 1, AltitudeTarget: 2}, true)
+	ap := s.GetAutopilot()
+	if !ap.Master || !ap.NavHold || ap.HeadingHold || !ap.AltitudeHold {
+		t.Fatalf("modes %+v, want the autopilot's (AP, NAV, ALT)", ap)
+	}
+	if ap.HeadingLock != 200 || ap.AltitudeTarget != 6000 || ap.VerticalHoldLock != 500 {
+		t.Fatalf("bug %d, selected altitude %d, VS %d: want the aircraft's 200, 6000, 500", ap.HeadingLock, ap.AltitudeTarget, ap.VerticalHoldLock)
+	}
+	// the autopilot is off: AP_STATE says so, even with the test pilot on
+	s.ShowAutopilot(fs.Autopilot{}, true)
+	if ap := s.GetAutopilot(); ap.Master || ap.HeadingHold {
+		t.Fatalf("autopilot off, AP_STATE %+v", ap)
+	}
+	// no flight control system: the test pilot's modes again
+	s.ShowAutopilot(fs.Autopilot{}, false)
+	if ap := s.GetAutopilot(); !ap.Master || !ap.HeadingHold {
+		t.Fatalf("no autopilot, AP_STATE %+v, want the test pilot's HDG", ap)
+	}
+}
+
 func TestMovesWithTheWind(t *testing.T) {
 	s := newSim()
 	start := s.GetCoreInstruments()

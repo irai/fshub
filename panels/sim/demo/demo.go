@@ -2,13 +2,24 @@
 // so the navigators can be tested with no simulator running. It is an
 // fs.FlightSimulatorInterface: the sim panel publishes its state and
 // carries out SIM_* commands on it, and the gateway's coupler drives its
-// GPS and heading bug, exactly as with a real simulator.
+// GPS, exactly as with a real simulator.
 //
 // The flight model is deliberately simple: standard-rate turns, a fixed
-// wind, a climb or descent at 1000 fpm and speed changes of 5 kt/s. The
-// autopilot has HDG (fly the heading bug), NAV (fly the GPS output written
-// by the coupler) and ALT (fly to the selected altitude). With no lateral
-// mode the wings stay level.
+// wind, a climb or descent at 1000 fpm and speed changes of 5 kt/s.
+//
+// The aircraft has no autopilot of its own. fshub's autopilot (the GFC 600)
+// is its autopilot: it flies through the servos (controls.go), and the
+// aircraft reports its state in AP_STATE (fs.AutopilotDisplay). The heading
+// bug, selected altitude, VS and speed are kept as the panels set them.
+//
+// For testing without an autopilot, the AP_* mode variables steer a test
+// pilot instead, like the control panel of a Garmin trainer (the flight
+// test panel, panels/flightctl): HDG flies the heading bug, NAV flies the
+// GPS output written by the coupler, ALT flies to the selected altitude.
+// With no mode the wings stay level. AP_STATE shows the test pilot's modes
+// only while no flight control system is running, and the test pilot never
+// counts as an autopilot that fights the servos. When the servos take the
+// controls, the test pilot lets go.
 package demo
 
 import (
@@ -41,7 +52,9 @@ const (
 	maxIAS    = 300.0
 	maxAltFt  = 45000.0
 	altStepFt = 100.0 // one AP_ALTITUDE detent
-	gainDegNM = 30.0  // NAV mode: intercept angle per NM of cross-track
+	vsStepFPM = 100.0 // one AP_VERTICAL_SPEED detent
+	maxVSSel  = 9900.0
+	gainDegNM = 30.0 // NAV mode: intercept angle per NM of cross-track
 	maxIntcpt = 45.0
 )
 
@@ -71,9 +84,14 @@ type Sim struct {
 	magVar    float64
 	mvAt      time.Time
 	bug, obs  float64 // magnetic
-	hdgHold   bool
-	navHold   bool
-	altHold   bool
+	vsSel     float64 // selected vertical speed, fpm
+	// the test pilot's modes (AP_* variables)
+	hdgHold bool
+	navHold bool
+	altHold bool
+	// fshub's autopilot, shown in AP_STATE while afcsOK
+	afcs      fs.Autopilot
+	afcsOK    bool
 	navGPS    bool // the GPS drives the HSI (NAV_SOURCE)
 	override  bool // the coupler is driving the GPS
 	gpsOut    fs.GPSOutput
@@ -373,12 +391,27 @@ const (
 	demoZeroLiftAOA = -2.0
 )
 
-// GetAutopilot implements fs.FlightSimulatorInterface.
+// GetAutopilot implements fs.FlightSimulatorInterface. While fshub's
+// autopilot runs, it is that autopilot's state, with the aircraft's own
+// heading bug, selected altitude and selections; otherwise the test
+// pilot's modes.
 func (s *Sim) GetAutopilot() fs.Autopilot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	bug, sel := uint32(math.Round(geo.Norm360(s.bug)))%360, uint32(math.Max(0, s.altT))
+	if s.afcsOK {
+		a := s.afcs
+		a.HeadingLock, a.AltitudeTarget = bug, sel
+		if !a.VsHold {
+			a.VerticalHoldLock = int32(math.Round(s.vsSel))
+		}
+		if a.AirspeedTarget <= 0 {
+			a.AirspeedTarget = s.iasT
+		}
+		return a
+	}
 	a := fs.Autopilot{Master: s.hdgHold || s.navHold || s.altHold, HeadingHold: s.hdgHold, NavHold: s.navHold,
-		AltitudeHold: s.altHold, HeadingLock: uint32(math.Round(geo.Norm360(s.bug))) % 360, AltitudeTarget: uint32(math.Max(0, s.altT)),
+		AltitudeHold: s.altHold, HeadingLock: bug, AltitudeTarget: sel, VerticalHoldLock: int32(math.Round(s.vsSel)),
 		AirspeedTarget: s.iasT}
 	// the flight director commands what the autopilot flies, so its bars
 	// stay centred on the aircraft symbol
@@ -390,6 +423,15 @@ func (s *Sim) GetAutopilot() fs.Autopilot {
 	}
 	return a
 }
+
+// ShowAutopilot implements fs.AutopilotDisplay.
+func (s *Sim) ShowAutopilot(ap fs.Autopilot, ok bool) {
+	s.mu.Lock()
+	s.afcs, s.afcsOK = ap, ok
+	s.mu.Unlock()
+}
+
+var _ fs.AutopilotDisplay = (*Sim)(nil)
 
 // GetNavigation implements fs.FlightSimulatorInterface: the HSI. With the
 // GPS as source it shows what the coupler wrote; there is no VOR or ILS
@@ -478,6 +520,8 @@ func (s *Sim) FSSet(v fs.Variable, index uint32, value float32) error {
 		}
 	case fs.AutopilotAirspeed:
 		s.iasT = math.Max(minIAS, math.Min(maxIAS, val))
+	case fs.AutopilotVerticalSpeed:
+		s.vsSel = math.Max(-maxVSSel, math.Min(maxVSSel, val))
 	case fs.BaroSettingMB:
 		s.baro = math.Max(900, math.Min(1100, val))
 	case fs.ComRadioStandbySwap:
@@ -496,7 +540,8 @@ func (s *Sim) FSSet(v fs.Variable, index uint32, value float32) error {
 
 // FSInc implements fs.FlightSimulatorInterface. value is the number of
 // steps: degrees for the heading bug and OBS, 100 ft detents for the
-// selected altitude, knots for the airspeed.
+// selected altitude, 100 fpm for the vertical speed, knots for the
+// airspeed.
 func (s *Sim) FSInc(v fs.Variable, index uint32, value float32) error {
 	val := float64(value)
 	s.mu.Lock()
@@ -511,8 +556,9 @@ func (s *Sim) FSInc(v fs.Variable, index uint32, value float32) error {
 	case fs.AutopilotAirspeed:
 		s.iasT = math.Max(minIAS, math.Min(maxIAS, s.iasT+val))
 	case fs.AutopilotVerticalSpeed:
-		// the demo climbs and descends at a fixed rate; the selection is
-		// accepted and ignored
+		// kept and shown; the test pilot climbs and descends at a fixed
+		// rate
+		s.vsSel = math.Max(-maxVSSel, math.Min(maxVSSel, s.vsSel+val*vsStepFPM))
 	case fs.PressureAltitude:
 		s.baro = math.Max(900, math.Min(1100, s.baro+val))
 	case fs.ComRadioFreqWhole:

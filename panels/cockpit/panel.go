@@ -107,6 +107,14 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	return nil
 }
 
+// Port returns the panel's bus port, nil before it runs. This instance's
+// pages read the bus through it.
+func (p *Panel) Port() bus.Port {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.port
+}
+
 // Profile returns this instance's copy.
 func (p *Panel) Profile() Profile {
 	p.mu.Lock()
@@ -124,6 +132,7 @@ func (p *Panel) Edit(e Edit) error {
 	next.NavSources = append([]NavSource(nil), p.cur.NavSources...)
 	next.Sensors = append([]Sensor(nil), p.cur.Sensors...)
 	next.Radios = append([]Radio(nil), p.cur.Radios...)
+	next.Systems = append([]System(nil), p.cur.Systems...)
 	if err := next.Apply(e); err != nil {
 		p.mu.Unlock()
 		return err

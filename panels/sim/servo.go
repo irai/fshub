@@ -10,6 +10,7 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/panels/avsys"
 )
 
 // Servo is the gateway's autopilot servos: the inner loops of fshub's own
@@ -148,8 +149,13 @@ func (sv Servo) Run(ctx context.Context, p *Panel, port bus.Port) {
 		case <-ctx.Done():
 			return
 		case now := <-tk.C:
+			// only AP 1's active unit drives the servos (panels/avsys)
 			var cmd labels.ServoCmdRec
-			sig, cmdOK := port.Latest(labels.ServoCmd, 0)
+			var sig bus.Signal
+			src, cmdOK := avsys.ActiveUnit(port, avsys.AP, 1)
+			if cmdOK {
+				sig, cmdOK = port.Latest(labels.ServoCmd, src)
+			}
 			cmdOK = cmdOK && now.Sub(sig.At) < servoCmdMaxAge && sig.Status == bus.Normal
 			if cmdOK {
 				cmd = labels.DecodeServoCmd(sig.Rec)

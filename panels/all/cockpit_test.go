@@ -1,4 +1,4 @@
-package all
+﻿package all
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/garmin/gns530"
 	"github.com/irai/fshub/panels/garmin/gtn625"
@@ -28,7 +29,8 @@ func withCockpit(r *rig) []*cockpit.Panel {
 	return cps
 }
 
-// The cockpit profile decides whether navigators share a plan.
+// The cockpit profile decides whether navigators on different GPS systems
+// share a plan. On one system they always do.
 func TestProfileCrossfillMode(t *testing.T) {
 	r := newRig(t, 3)
 	cps := withCockpit(r)
@@ -42,6 +44,25 @@ func TestProfileCrossfillMode(t *testing.T) {
 	})
 	time.Sleep(400 * time.Millisecond) // baselines taken
 
+	// independent with both on GPS 1: one system, so still one plan
+	waitFor(t, "edit accepted", 3*time.Second, func() bool {
+		return cps[0].Edit(cockpit.Edit{Op: "group", Group: navbus.Family, Mode: cockpit.Independent}) == nil
+	})
+	waitFor(t, "every instance independent", 3*time.Second, func() bool {
+		return cps[1].Profile().Group(navbus.Family).Mode == cockpit.Independent && cps[2].Profile().Group(navbus.Family).Mode == cockpit.Independent
+	})
+	gtn.U.LoadSharedPlan(plan(env.DB, "YSBK", "YSHW"))
+	waitFor(t, "GNS on the same GPS system shares the plan", 3*time.Second, func() bool { return idents(gns.U.SharedPlan()) == "YSBK YSHW" })
+
+	// GNS wired as GPS 2: independent now applies
+	_, gnsPort, _ := r.ins[2].Panel("screen")
+	gnsName := gnsPort.Descriptor().Name()
+	waitFor(t, "edit accepted", 3*time.Second, func() bool {
+		return cps[0].Edit(cockpit.Edit{Op: "system", Panel: gnsName, Function: avsys.GPS, System: 2}) == nil
+	})
+	waitFor(t, "every instance has it", 3*time.Second, func() bool {
+		return cps[1].Profile().SystemOf(gnsName, avsys.GPS) == 2 && cps[2].Profile().SystemOf(gnsName, avsys.GPS) == 2
+	})
 	waitFor(t, "edit accepted", 3*time.Second, func() bool {
 		return cps[0].Edit(cockpit.Edit{Op: "group", Group: navbus.Family, Mode: cockpit.Independent}) == nil
 	})

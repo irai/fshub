@@ -28,6 +28,7 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sensor"
 )
@@ -35,9 +36,11 @@ import (
 // Type is the panel type name.
 const Type = "garmin.gfc600"
 
-// Role is the role every flight control system has. Only one drives the
-// servos: the one with the lowest address.
-const Role = "afcs"
+// Role is the role every flight control system has. It puts the panel on
+// an AP system (panels/avsys): GFC#1 is AP 1. Every unit sends SERVO_CMD;
+// the gateway takes the one from AP 1's active unit (the first to send,
+// until it stops), and the units never know which that is.
+const Role = avsys.RoleAFCS
 
 func init() {
 	panels.Register(panels.Info{Type: Type, Title: "GFC 600 autopilot", Screen: true, User: true,
@@ -54,14 +57,17 @@ const servoMaxAge = time.Second
 type Panel struct {
 	A *AFCS
 
-	mu      sync.Mutex
-	port    bus.Port
-	standby bool // another flight control system drives the servos
-	out     Output
+	mu    sync.Mutex
+	port  bus.Port
+	out   Output
+	share *share // settings shared with the GFCs on the same AP system
 }
 
 // NewPanel returns a GFC 600 panel.
-func NewPanel(cfg Config) *Panel { return &Panel{A: New(cfg)} }
+func NewPanel(cfg Config) *Panel {
+	a := New(cfg)
+	return &Panel{A: a, share: &share{a: a}}
+}
 
 // Descriptor implements bus.Panel.
 func (p *Panel) Descriptor() bus.Descriptor {
@@ -76,6 +82,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	}
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch, labels.CmdDrag}
 	d.Caps = []string{"screen." + strconv.Itoa(W) + "x" + strconv.Itoa(H)}
+	d.Owns = []bus.ObjectSchema{{Name: ObjSettings, Min: SettingsSchema, Max: SettingsSchema}}
 	return d
 }
 
@@ -86,6 +93,7 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.mu.Unlock()
 	port.Subscribe(p.Descriptor().Subscribes...)
 	navbus.ServeInput(port, p)
+	p.share.start(port)
 	tk := time.NewTicker(stepRate)
 	defer tk.Stop()
 	for {
@@ -101,34 +109,17 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	}
 }
 
+// step runs the flight control system once and sends its outputs. It does
+// not know whether it drives the aircraft: every unit always sends, and
+// the gateway takes the active unit's SERVO_CMD (panels/avsys).
 func (p *Panel) step(port bus.Port, now time.Time) {
-	standby := p.otherAFCS(port)
-	in := Inputs{Now: now}
-	if !standby {
-		in = readInputs(port, now)
-	}
-	out := p.A.Step(in)
+	out := p.A.Step(readInputs(port, now))
+	p.share.tick()
 	p.mu.Lock()
-	p.standby, p.out = standby, out
+	p.out = out
 	p.mu.Unlock()
-	if standby {
-		out.State.Message = "STANDBY"
-	} else {
-		port.Publish(labels.ServoCmd, bus.Normal, out.Servo.Append(nil))
-	}
+	port.Publish(labels.ServoCmd, bus.Normal, out.Servo.Append(nil))
 	port.Publish(labels.AFCSState, bus.Normal, out.State.Append(nil))
-}
-
-// otherAFCS reports whether a flight control system with a lower address
-// is in the cockpit: it drives the servos, and this one stands by.
-func (p *Panel) otherAFCS(port bus.Port) bool {
-	me := port.Addr()
-	for _, o := range port.Directory().ByRole(Role) {
-		if o.Addr != me && o.Addr < me {
-			return true
-		}
-	}
-	return false
 }
 
 // State is the latest AFCS_STATE.

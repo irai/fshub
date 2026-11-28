@@ -121,21 +121,24 @@ const servoGrace = 1500 * time.Millisecond
 type AFCS struct {
 	cfg Config
 
-	mu      sync.Mutex
-	in      Inputs // the latest inputs, for references taken on a key press
-	ap, fd  bool
-	yd      bool
-	cws     bool
-	engAt   time.Time
-	lat     string
-	latArm  string // NAV armed
-	navSrc  string // the source NAV was selected on
-	navID   string
-	apr     bool // NAV was selected with APR: an approach mode (PG 2.5)
-	vert    string
-	vertArm string // GS or GP armed (PG 2.3)
-	altsArm bool
-	altArm  bool
+	mu     sync.Mutex
+	in     Inputs // the latest inputs, for references taken on a key press
+	ap, fd bool
+	yd     bool
+	cws    bool
+	engAt  time.Time
+	// servoOut is when the servos stopped holding roll and pitch with the
+	// AP engaged (zero while they hold)
+	servoOut time.Time
+	lat      string
+	latArm   string // NAV armed
+	navSrc   string // the source NAV was selected on
+	navID    string
+	apr      bool // NAV was selected with APR: an approach mode (PG 2.5)
+	vert     string
+	vertArm  string // GS or GP armed (PG 2.3)
+	altsArm  bool
+	altArm   bool
 
 	rolRef, pitRef, vsRef, iasRef, altRef float64
 	altsTarget, altsVS                    float64
@@ -572,12 +575,29 @@ func (a *AFCS) Step(in Inputs) Output {
 
 // monitor disconnects or reverts modes when what they need fails (PG 2.1).
 func (a *AFCS) monitor(in Inputs) {
+	// the servos must hold roll and pitch. They get servoGrace from the
+	// engagement. A fault they report, or no servos at all, disconnects at
+	// once after that. Servos that let go with no fault get servoGrace
+	// again from the moment they stop: that is the gateway moving AP 1 to
+	// another GFC of the system (panels/avsys), and the servos engage again
+	// for it.
+	servoFault := !in.Servo.OK || in.Servo.Fault != labels.ServoOK
+	servosOut := a.ap && !a.cws &&
+		(servoFault || in.Servo.Engaged&(labels.AxisRoll|labels.AxisPitch) != labels.AxisRoll|labels.AxisPitch)
+	if !servosOut || servoFault {
+		a.servoOut = time.Time{}
+	} else if a.servoOut.IsZero() {
+		a.servoOut = in.Now
+	}
 	if a.ap {
+		since := a.servoOut
+		if a.engAt.After(since) {
+			since = a.engAt
+		}
 		switch {
 		case !in.AttOK, math.Abs(in.Pitch) > a.cfg.EngagePitch, math.Abs(in.Bank) > a.cfg.EngageBank:
 			a.disconnect(true)
-		case in.Now.Sub(a.engAt) > servoGrace && !a.cws &&
-			(!in.Servo.OK || in.Servo.Fault != labels.ServoOK || in.Servo.Engaged&(labels.AxisRoll|labels.AxisPitch) != labels.AxisRoll|labels.AxisPitch):
+		case servosOut && in.Now.Sub(since) > servoGrace:
 			a.disconnect(true)
 		}
 	}

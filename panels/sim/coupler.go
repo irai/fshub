@@ -11,6 +11,7 @@ import (
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/gns/link"
+	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/navbus"
 )
@@ -116,8 +117,10 @@ func (c *couplerState) applyHSI(vloc bool) error {
 
 // source returns the selected nav source's address and whether VLOC is
 // selected. explicit is false when nothing chose it (no NAV_SOURCE_SELECT
-// and no profile entry): the #1 navigator by default, and the simulator's
-// HSI source is left as the pilot set it.
+// and no profile entry): GPS 1's active unit by default (panels/avsys),
+// and the simulator's HSI source is left as the pilot set it. A selected
+// navigator that left the bus also gives way to GPS 1's active unit, so
+// the sim GPS fails over to the next navigator on GPS 1.
 func (c *couplerState) source() (src bus.Addr, vloc, explicit bool) {
 	c.mu.Lock()
 	src, vloc, selAt := c.src, c.vloc, c.selAt
@@ -131,16 +134,16 @@ func (c *couplerState) source() (src bus.Addr, vloc, explicit bool) {
 			}
 		}
 	}
-	srcs := navbus.NavSources(c.port.Directory())
-	for _, s := range srcs {
-		if s.Addr == src {
-			return src, vloc, explicit
+	if src != 0 {
+		for _, s := range navbus.NavSources(c.port.Directory()) {
+			if s.Addr == src {
+				return src, vloc, explicit
+			}
 		}
 	}
-	if len(srcs) > 0 {
-		return srcs[0].Addr, vloc, explicit // the selected one left: #1
-	}
-	return 0, vloc, explicit
+	// nothing selected, or the selected one left: GPS 1's active unit
+	a, _ := avsys.ActiveUnit(c.port, avsys.GPS, 1)
+	return a, vloc, explicit
 }
 
 func (c *couplerState) step() {

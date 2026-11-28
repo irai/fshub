@@ -15,13 +15,14 @@ import (
 	"github.com/irai/fshub/gns/link"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/sensor"
 )
 
 // Role names navigators use.
 const (
 	RoleNavigator = "navigator"
-	RoleNavSource = "nav-source" // can drive the autopilot/HSI
+	RoleNavSource = avsys.RoleNavSource // can drive the autopilot/HSI; a unit of a GPS system
 )
 
 // MaxAge is how old position data may be before the navigator treats the

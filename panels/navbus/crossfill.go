@@ -10,14 +10,18 @@ import (
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/cockpit"
 )
 
 // Flight plan crossfill: each navigator owns its active plan as the "fpl"
 // object. A change is noticed by comparing a snapshot each tick (no hook
 // in every editing page), stored as a new version and announced. Partners
-// (panels with the same crossfill role) load newer versions; Lamport
-// versions make concurrent edits settle the same way everywhere.
+// load newer versions; Lamport versions make concurrent edits settle the
+// same way everywhere. Partners are the navigators on the same GPS system
+// (always), and those on other systems when crossfill shares plans between
+// them (panels with the same crossfill role, crossfill on, the profile's
+// group in shared mode).
 
 // Object names and schemas.
 const (
@@ -209,24 +213,38 @@ func (c *Crossfill) Adopt() {
 	c.mu.Unlock()
 }
 
-// partner reports whether the panel at a shares its plan with this one:
-// both in the crossfill group, and the cockpit profile has the group in
-// shared mode (the default) with both as members.
-func (c *Crossfill) partner(a bus.Addr) bool {
-	p, ok := c.port.Directory().Get(a)
-	if !ok || !p.HasRole(RoleCrossfill) {
-		return false
+// partner reports whether the panel at a shares its plan with this one.
+// Navigators on the same GPS system (panels/avsys) always do: they are one
+// system, as if wired together. Between systems it is crossfill: both in
+// the crossfill group, crossfill on, and the cockpit profile has the group
+// in shared mode (the default) with both as members.
+func (c *Crossfill) partner(a bus.Addr) (ok, sameSystem bool) {
+	d := c.port.Directory()
+	p, ok := d.Get(a)
+	if !ok {
+		return false, false
 	}
-	return cockpit.Current(c.port).SharesPlan(Family, c.port.Descriptor().Name(), p.Name())
+	prof := cockpit.Current(c.port)
+	if me, ok := d.Get(c.port.Addr()); ok && p.HasRole(RoleNavSource) && me.HasRole(RoleNavSource) &&
+		avsys.Number(prof, p, avsys.GPS) == avsys.Number(prof, me, avsys.GPS) {
+		return true, true
+	}
+	if !p.HasRole(RoleCrossfill) || !c.Enabled() {
+		return false, false
+	}
+	return prof.SharesPlan(Family, c.port.Descriptor().Name(), p.Name()), false
 }
 
 func (c *Crossfill) remote(o bus.Object) {
 	c.mu.Lock()
 	port := c.port
-	off := c.disabled
 	newer := o.Version.Newer(c.mine) && o.Version.Newer(c.applied)
 	c.mu.Unlock()
-	if port == nil || off || !newer || !c.partner(o.Owner) {
+	if port == nil || !newer {
+		return
+	}
+	partner, sameSystem := c.partner(o.Owner)
+	if !partner {
 		return
 	}
 	var sp nav.SharedPlan
@@ -252,6 +270,9 @@ func (c *Crossfill) remote(o bus.Object) {
 	c.mu.Lock()
 	c.last, c.have = now, true
 	c.mu.Unlock()
+	if sameSystem && len(r.Missing) == 0 && !o.Lossy {
+		return // one system: nothing to tell the pilot
+	}
 	from := "another navigator"
 	if p, ok := port.Directory().Get(o.Owner); ok {
 		from = p.Name()

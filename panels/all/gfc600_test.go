@@ -79,8 +79,10 @@ func TestGFC600FliesTheDemo(t *testing.T) {
 		s := gfc.State()
 		return s.AP && s.LatActive == "ROL" && s.VertActive == "PIT"
 	})
-	waitFor(t, "the servos switch the simulator's autopilot off", 3*time.Second, func() bool {
-		return !plane().GetAutopilot().Master && gfc.A.LastInputs().Servo.Engaged != 0
+	// the demo has no autopilot of its own: AP_STATE shows the GFC's
+	waitFor(t, "the servos fly, and the aircraft shows the GFC's AP on", 3*time.Second, func() bool {
+		ap := plane().GetAutopilot()
+		return ap.Master && !ap.HeadingHold && ap.AttitudeHold && gfc.A.LastInputs().Servo.Engaged != 0
 	})
 	// selected once the servos fly: before, the simulator's own autopilot
 	// would have started the climb
@@ -93,9 +95,11 @@ func TestGFC600FliesTheDemo(t *testing.T) {
 		s := gfc.State()
 		return s.LatActive == "HDG" && s.VertActive == "VS" && s.VSRefFPM >= 600 && s.VertArm1 == "ALTS"
 	})
-	if plane().GetAutopilot().Master {
-		t.Fatal("the simulator's own autopilot is still on")
-	}
+	waitFor(t, "the aircraft shows HDG and VS, with its own bug and selected altitude", time.Second, func() bool {
+		ap := plane().GetAutopilot()
+		return ap.Master && ap.HeadingHold && ap.VsHold && ap.AltitudeArm && ap.VerticalHoldLock >= 600 &&
+			ap.HeadingLock == uint32(bug)%360 && ap.AltitudeTarget == 3900
+	})
 
 	waitFor(t, "on the bug, level at the selected altitude", 70*time.Second, func() bool {
 		ci := plane().GetCoreInstruments()
@@ -108,7 +112,9 @@ func TestGFC600FliesTheDemo(t *testing.T) {
 	gtn.U.Nav.DirectTo(dest[0])
 	waitFor(t, "the GFC sees the GTN's course", 5*time.Second, func() bool { return gfc.A.LastInputs().Nav.Valid })
 	gfc.Key("NAV", false)
-	waitFor(t, "NAV GPS active", 5*time.Second, func() bool { return gfc.State().LatActive == "GPS" })
+	waitFor(t, "NAV GPS active, on the GFC and the aircraft", 5*time.Second, func() bool {
+		return gfc.State().LatActive == "GPS" && plane().GetAutopilot().NavHold
+	})
 	waitFor(t, "the aircraft turns onto the GTN's course", 50*time.Second, func() bool {
 		s := gtn.U.Solution()
 		return math.Abs(geo.Norm180(s.TRKMag-s.DTKMag)) < 5 && math.Abs(s.XTKNM) < 0.2
@@ -120,5 +126,7 @@ func TestGFC600FliesTheDemo(t *testing.T) {
 
 	// AP off: the servos let go and the simulator flies on by itself
 	gfc.Key("DISC", false)
-	waitFor(t, "AP off", 2*time.Second, func() bool { return !gfc.State().AP })
+	waitFor(t, "AP off, on the GFC and the aircraft", 2*time.Second, func() bool {
+		return !gfc.State().AP && !plane().GetAutopilot().Master
+	})
 }
