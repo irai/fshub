@@ -7,6 +7,7 @@ import (
 	"math"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/irai/fshub/fs"
 )
@@ -14,9 +15,10 @@ import (
 // Instructor controls (fs.Positioner, fs.FailureSetter).
 //
 // Repositioning sends a VEHX message ("Exchanging Data with X-Plane":
-// place aircraft p at a latitude, longitude, elevation and attitude), then
-// sets the velocity datarefs so the aircraft flies on along the new heading
-// at the speed asked for.
+// place aircraft p at a latitude, longitude, elevation and attitude),
+// clears the flight model override VEHX turns on, then sets the velocity
+// datarefs so the aircraft flies on along the new heading at the speed
+// asked for.
 //
 // Failures write the failure datarefs (sim/operation/failures/rel_*):
 // 6 fails the system now, 0 makes it always work. The datarefs are also
@@ -187,6 +189,14 @@ func (h *XPlane12) SetPosition(p fs.Position) error {
 		return ErrNotRunning
 	}
 	if _, err := h.conn.WriteTo(encodeVEHX(p), &udp49000BroadcastAddr); err != nil {
+		return err
+	}
+	// VEHX takes the aircraft over: X-Plane sets override_planepath and
+	// stops flying it, so it hangs in the air with the clock stopped (seen
+	// 2026-11-28 after an instructor reposition). Give it back to the
+	// flight model at the new place.
+	time.Sleep(100 * time.Millisecond)
+	if err := h.sendDREF("sim/operation/override/override_planepath[0]", 0); err != nil {
 		return err
 	}
 	// velocity along the new heading, in X-Plane's local frame (x east,
