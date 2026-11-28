@@ -14,6 +14,7 @@ package nav
 import (
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/irai/fshub/gns/geo"
@@ -218,6 +219,13 @@ type Engine struct {
 	passedEnd bool      // passed last waypoint -> FROM
 	turnStart time.Time // when the turn onto the leg after turnLeg began
 	turnLeg   int
+	// rollout is the fly-by arc being flown when the waypoint sequenced at
+	// its bisector, kept for the second half of the turn. It can't be
+	// rebuilt from the plan: after a direct-to the turn was entered from the
+	// direct-to origin, not from the previous plan waypoint.
+	rollout     *turnGeom
+	rolloutPlan *FlightPlan
+	rolloutNext *navdb.Waypoint // the active waypoint the arc turns onto
 
 	// procedures
 	vtf            bool        // approach activated with vectors to final
@@ -415,15 +423,34 @@ func (e *Engine) DirectTo(w *navdb.Waypoint) {
 	e.susp = false
 	e.resetProc()
 	e.planNav = false
-	if e.plan != nil {
-		for i, pw := range e.plan.Waypoints {
-			if pw == w {
-				e.planNav = true
-				e.activeIdx = i
-				break
-			}
+	if i := e.planIndex(w); i >= 0 {
+		e.planNav = true
+		e.activeIdx = i
+	}
+}
+
+// planIndex is the index of w in the active plan, or -1. A waypoint that is
+// not the plan's own but has its ident and position also counts: the same
+// fix found again in the database (typed on the Direct-To keypad) or from a
+// crossfilled plan, whose procedure waypoints are built after the direct-to
+// is resolved. Going direct to it must still continue the plan, with turn
+// anticipation onto the next leg; as an off-plan waypoint the turn would
+// only start at the fix.
+func (e *Engine) planIndex(w *navdb.Waypoint) int {
+	if e.plan == nil {
+		return -1
+	}
+	for i, pw := range e.plan.Waypoints {
+		if pw == w {
+			return i
 		}
 	}
+	for i, pw := range e.plan.Waypoints {
+		if strings.EqualFold(pw.Ident, w.Ident) && geo.Distance(pw.Pos, w.Pos) < 0.01 {
+			return i
+		}
+	}
+	return -1
 }
 
 // DirectToCourse is a direct-to w flown on a selected course (the

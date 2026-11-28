@@ -194,8 +194,8 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 
 	// 1. Still finishing the turn onto this leg (sequenced at the bisector,
 	//    not yet rolled out): keep arc guidance.
-	if auto && e.direct == nil && e.planNav && e.activeIdx >= 2 {
-		if t := e.turnAt(e.activeIdx-1, e.legFrom(e.activeIdx-1), s.GSKt); t != nil &&
+	if auto && e.direct == nil && e.planNav && e.activeIdx >= 1 {
+		if t := e.rolloutTurn(s.GSKt); t != nil &&
 			t.outboundDist(s.Pos) < t.lead && t.pastBisector(s.Pos) {
 			sol.XTKNM, sol.steerTrue = t.onArc(s.Pos)
 			if e.turnLeg == e.activeIdx-1 && !e.turnStart.IsZero() && s.Time.Sub(e.turnStart).Seconds() < t.nowAfter() {
@@ -283,8 +283,31 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 		}
 		if t.pastBisector(s.Pos) {
 			e.advance()
+			// keep flying this arc to the roll-out (see rolloutTurn)
+			e.rollout, e.rolloutPlan, e.rolloutNext = t, e.plan, e.plan.Waypoints[e.activeIdx]
 		}
 	}
+}
+
+// rolloutTurn is the fly-by arc onto the active leg, for guidance after the
+// waypoint sequenced at the bisector: the arc that was being flown when it
+// sequenced, while the plan still has those waypoints either side of it,
+// else the arc from the previous leg of the plan. Rebuilding it from the
+// plan after a direct-to (to an IAF, say) would put the second half of the
+// turn on a different arc, entered from the plan's previous waypoint, and
+// the cross-track would jump at the bisector.
+func (e *Engine) rolloutTurn(gs float64) *turnGeom {
+	if e.plan == nil || e.activeIdx >= len(e.plan.Waypoints) {
+		return nil
+	}
+	if t := e.rollout; t != nil && e.rolloutPlan == e.plan && e.activeIdx >= 1 &&
+		e.plan.Waypoints[e.activeIdx] == e.rolloutNext && e.plan.Waypoints[e.activeIdx-1] == t.wp {
+		return t
+	}
+	if e.activeIdx < 2 {
+		return nil
+	}
+	return e.turnAt(e.activeIdx-1, e.legFrom(e.activeIdx-1), gs)
 }
 
 // TurnArcs returns the fly-by arcs ahead of the aircraft (at the active TO
