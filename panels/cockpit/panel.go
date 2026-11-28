@@ -1,6 +1,7 @@
 package cockpit
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/binary"
@@ -176,7 +177,10 @@ func (p *Panel) set(prof Profile) {
 }
 
 // cache keeps the last decoded copy per owner, so Current decodes only
-// when a copy changes.
+// when a copy changes. A hit needs the same bytes, not only the same
+// version: an instance that restarts keeps its ID and starts its Lamport
+// clock low again, so an address and version can come back with other
+// data (and test rigs in one process reuse both).
 var cache struct {
 	sync.Mutex
 	m map[bus.Addr]cached
@@ -184,6 +188,7 @@ var cache struct {
 
 type cached struct {
 	ver  bus.Version
+	data []byte
 	prof Profile
 }
 
@@ -208,7 +213,7 @@ func Current(port bus.Port) Profile {
 func decodeCached(owner bus.Addr, o bus.Object) Profile {
 	cache.Lock()
 	defer cache.Unlock()
-	if c, ok := cache.m[owner]; ok && c.ver == o.Version {
+	if c, ok := cache.m[owner]; ok && c.ver == o.Version && bytes.Equal(c.data, o.Data) {
 		return c.prof
 	}
 	prof, err := Decode(o.Data)
@@ -218,7 +223,7 @@ func decodeCached(owner bus.Addr, o bus.Object) Profile {
 	if cache.m == nil {
 		cache.m = map[bus.Addr]cached{}
 	}
-	cache.m[owner] = cached{o.Version, prof}
+	cache.m[owner] = cached{o.Version, append([]byte(nil), o.Data...), prof}
 	return prof
 }
 
