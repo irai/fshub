@@ -56,6 +56,11 @@ type EnvOptions struct {
 	// navigator finds only the demo fixes. The app fills it from the local
 	// X-Plane install (navdb.XPlaneFixFile).
 	FixFile string
+	// XPlaneCIFP is the CIFP folder of an X-Plane install (one file per
+	// airport, navdb.XPlaneCIFPDir). When there is no CIFP file, the
+	// navigators take procedures from it whenever the simulator gives them
+	// none: X-Plane gives fshub no procedures over UDP.
+	XPlaneCIFP string
 }
 
 // LoadEnv loads navigation data. With no data dir it uses the built-in
@@ -91,6 +96,9 @@ func LoadEnv(o EnvOptions, log *slog.Logger) (*Env, error) {
 		if err != nil {
 			return nil, err
 		}
+	} else if o.XPlaneCIFP != "" {
+		e.CIFP = navdb.NewFetchProcDB(navdb.XPlaneCIFPFetcher(o.XPlaneCIFP, e.DB), 3*time.Second, nil)
+		log.Info("fshub: X-Plane procedures", "dir", o.XPlaneCIFP)
 	}
 	if o.TerrainDB != nil {
 		e.Terrain = o.TerrainDB

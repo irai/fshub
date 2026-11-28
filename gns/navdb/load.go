@@ -128,6 +128,11 @@ func LoadDir(dir string) (*DB, error) {
 // the data X-Plane ships (Resources/default data). The file is read at run
 // time only and never copied (AGENTS.md data licensing).
 func XPlaneFixFile() string {
+	return xplaneFixFile(xplaneSettingsDirs())
+}
+
+// xplaneSettingsDirs are the folders X-Plane's install list may be in.
+func xplaneSettingsDirs() []string {
 	var dirs []string
 	if d, err := os.UserCacheDir(); err == nil {
 		dirs = append(dirs, d) // Windows: %LOCALAPPDATA%; macOS: ~/Library/Caches
@@ -135,10 +140,13 @@ func XPlaneFixFile() string {
 	if h, err := os.UserHomeDir(); err == nil {
 		dirs = append(dirs, filepath.Join(h, "Library", "Preferences"), filepath.Join(h, ".x-plane"))
 	}
-	return xplaneFixFile(dirs)
+	return dirs
 }
 
-func xplaneFixFile(dirs []string) string {
+// xplaneRoots returns the X-Plane install folders listed in
+// x-plane_install_12.txt (then _11.txt) in dirs.
+func xplaneRoots(dirs []string) []string {
+	var roots []string
 	for _, d := range dirs {
 		for _, name := range []string{"x-plane_install_12.txt", "x-plane_install_11.txt"} {
 			b, err := os.ReadFile(filepath.Join(d, name))
@@ -146,16 +154,21 @@ func xplaneFixFile(dirs []string) string {
 				continue
 			}
 			for _, line := range strings.Split(string(b), "\n") {
-				root := strings.TrimSpace(line)
-				if root == "" {
-					continue
+				if root := strings.TrimSpace(line); root != "" {
+					roots = append(roots, root)
 				}
-				for _, p := range []string{filepath.Join(root, "Custom Data", "earth_fix.dat"),
-					filepath.Join(root, "Resources", "default data", "earth_fix.dat")} {
-					if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
-						return p
-					}
-				}
+			}
+		}
+	}
+	return roots
+}
+
+func xplaneFixFile(dirs []string) string {
+	for _, root := range xplaneRoots(dirs) {
+		for _, p := range []string{filepath.Join(root, "Custom Data", "earth_fix.dat"),
+			filepath.Join(root, "Resources", "default data", "earth_fix.dat")} {
+			if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+				return p
 			}
 		}
 	}

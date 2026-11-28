@@ -42,6 +42,10 @@ func (a *App) env() (*navbus.Env, error) {
 			// enroute fixes: the simulator gives airports only
 			o.FixFile = navdb.XPlaneFixFile()
 		}
+		if o.XPlaneCIFP == "" {
+			// procedures when the simulator gives none (X-Plane)
+			o.XPlaneCIFP = navdb.XPlaneCIFPDir()
+		}
 		if o.WaypointCache == "" {
 			if d, err := os.UserCacheDir(); err == nil {
 				// airports fetched from the simulator (AGENTS.md waypoint

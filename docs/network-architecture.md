@@ -1046,7 +1046,9 @@ MSFS types reach above the sim panel today:
 - The world airport list and `SIM_CALC` exist for MSFS only.
 
 So a gateway on X-Plane has no procedures from the simulator and no way
-into a complex aircraft.
+into a complex aircraft. As a stopgap, each navigator's host reads the
+procedures of the X-Plane installed on that host (`navdb.XPlaneCIFPDir`,
+see `gns/README.md`); a navigator on a host without X-Plane still has none.
 
 Changes:
 

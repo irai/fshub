@@ -742,80 +742,11 @@ func LoadCIFP(r io.Reader, db *DB) (*ProcDB, error) {
 			ap = &AirportProcs{Airport: wpt(fixKey('P', 'A', rp.apt, rp.apt, "")), MagVar: apt.magVar, Runways: map[string]geo.LatLon{}}
 			out.airports[rp.apt] = ap
 		}
-		p := &Procedure{Airport: ap.Airport, Ident: rp.ident, MagVar: ap.MagVar, runways: ap.Runways}
-		resolve := func(rr *rawRoute) []Leg {
-			var legs []Leg
-			for _, rl := range rr.legs {
-				l := rl.leg
-				l.Fix, l.Navaid, l.Center = wpt(rl.fixKey), wpt(rl.navKey), wpt(rl.cKey)
-				if l.Fix == nil && l.FixIdent != "" {
-					// unknown fix: keep the leg only if it can be flown without it
-					switch l.Type {
-					case "CA", "VA", "VM", "VI", "CI", "VR", "CR", "VD", "CD":
-					default:
-						continue
-					}
-				}
-				legs = append(legs, l)
-			}
-			return legs
-		}
-		switch rp.sub {
-		case 'F':
-			p.Kind = Approach
-			p.SBAS = sbas[rp.apt+"|"+rp.ident]
-			for _, rr := range rp.routes {
-				switch {
-				case rr.typ == 'A':
-					p.Transitions = append(p.Transitions, &Transition{Name: rr.trans, Legs: resolve(rr)})
-				case rr.typ == 'Z':
-					p.Common = append(p.Common, resolve(rr)...)
-				default:
-					if p.RouteType == 0 {
-						p.RouteType = rr.typ
-					}
-					if rr.typ == p.RouteType {
-						p.Common = append(p.Common, resolve(rr)...)
-					}
-				}
-			}
-			p.Name = approachName(rp.ident)
-			if !p.GPS() {
-				// the localizer / VOR the approach is flown on: the FAF
-				// leg's recommended navaid
-				for _, l := range p.Common {
-					if l.FAF() && l.NavaidIdent != "" {
-						p.LocIdent = l.NavaidIdent
-						break
-					}
-				}
-			}
-			ap.Approaches = append(ap.Approaches, p)
-		case 'D', 'E':
-			p.Kind = Departure
-			runway, common, enroute := "14FTR", "25MN", "36SVP"
-			if rp.sub == 'E' {
-				p.Kind = Arrival
-				enroute, common, runway = "147FR", "258MN", "369SP"
-			}
-			for _, rr := range rp.routes {
-				t := &Transition{Name: rr.trans, Legs: resolve(rr)}
-				switch c := string(rr.typ); {
-				case strings.Contains(runway, c) || (strings.Contains(common, c) && strings.HasPrefix(rr.trans, "RW")):
-					p.Runways = append(p.Runways, t)
-				case strings.Contains(common, c):
-					p.Common = append(p.Common, t.Legs...)
-				case strings.Contains(enroute, c):
-					p.Transitions = append(p.Transitions, t)
-				}
-			}
-			p.Name = rp.ident
-			if p.Kind == Departure {
-				ap.Departures = append(ap.Departures, p)
-			} else {
-				ap.Arrivals = append(ap.Arrivals, p)
-			}
-		}
+		assembleProc(rp, ap, sbas[rp.apt+"|"+rp.ident], func(rl rawLeg) Leg {
+			l := rl.leg
+			l.Fix, l.Navaid, l.Center = wpt(rl.fixKey), wpt(rl.navKey), wpt(rl.cKey)
+			return l
+		})
 	}
 	for apt, ap := range out.airports {
 		for k, f := range fixes {
@@ -826,6 +757,86 @@ func LoadCIFP(r io.Reader, db *DB) (*ProcDB, error) {
 		ap.Sort()
 	}
 	return out, nil
+}
+
+// assembleProc builds one procedure from its raw routes and files it in
+// ap. resolve fills in a leg's fixes; a leg whose fix is unknown is dropped
+// unless it can be flown without it.
+func assembleProc(rp *rawProc, ap *AirportProcs, sbas bool, fill func(rawLeg) Leg) *Procedure {
+	p := &Procedure{Airport: ap.Airport, Ident: rp.ident, MagVar: ap.MagVar, runways: ap.Runways}
+	resolve := func(rr *rawRoute) []Leg {
+		var legs []Leg
+		for _, rl := range rr.legs {
+			l := fill(rl)
+			if l.Fix == nil && l.FixIdent != "" {
+				// unknown fix: keep the leg only if it can be flown without it
+				switch l.Type {
+				case "CA", "VA", "VM", "VI", "CI", "VR", "CR", "VD", "CD":
+				default:
+					continue
+				}
+			}
+			legs = append(legs, l)
+		}
+		return legs
+	}
+	switch rp.sub {
+	case 'F':
+		p.Kind = Approach
+		p.SBAS = sbas
+		for _, rr := range rp.routes {
+			switch {
+			case rr.typ == 'A':
+				p.Transitions = append(p.Transitions, &Transition{Name: rr.trans, Legs: resolve(rr)})
+			case rr.typ == 'Z':
+				p.Common = append(p.Common, resolve(rr)...)
+			default:
+				if p.RouteType == 0 {
+					p.RouteType = rr.typ
+				}
+				if rr.typ == p.RouteType {
+					p.Common = append(p.Common, resolve(rr)...)
+				}
+			}
+		}
+		p.Name = approachName(rp.ident)
+		if !p.GPS() {
+			// the localizer / VOR the approach is flown on: the FAF
+			// leg's recommended navaid
+			for _, l := range p.Common {
+				if l.FAF() && l.NavaidIdent != "" {
+					p.LocIdent = l.NavaidIdent
+					break
+				}
+			}
+		}
+		ap.Approaches = append(ap.Approaches, p)
+	case 'D', 'E':
+		p.Kind = Departure
+		runway, common, enroute := "14FTR", "25MN", "36SVP"
+		if rp.sub == 'E' {
+			p.Kind = Arrival
+			enroute, common, runway = "147FR", "258MN", "369SP"
+		}
+		for _, rr := range rp.routes {
+			t := &Transition{Name: rr.trans, Legs: resolve(rr)}
+			switch c := string(rr.typ); {
+			case strings.Contains(runway, c) || (strings.Contains(common, c) && strings.HasPrefix(rr.trans, "RW")):
+				p.Runways = append(p.Runways, t)
+			case strings.Contains(common, c):
+				p.Common = append(p.Common, t.Legs...)
+			case strings.Contains(enroute, c):
+				p.Transitions = append(p.Transitions, t)
+			}
+		}
+		p.Name = rp.ident
+		if p.Kind == Departure {
+			ap.Departures = append(ap.Departures, p)
+		} else {
+			ap.Arrivals = append(ap.Arrivals, p)
+		}
+	}
+	return p
 }
 
 func parseLeg(line, apt string) rawLeg {
