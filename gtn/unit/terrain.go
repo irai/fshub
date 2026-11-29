@@ -148,6 +148,11 @@ func (p *terrainPage) title() string { return "Terrain" }
 
 func (p *terrainPage) keys(u *Unit) frameKeys {
 	t := &u.terr
+	if p.menu {
+		// the menu covers the page: no Menu key and no range keys; Back
+		// closes it (trainer)
+		return frameKeys{back: &softKey{label: "Back", icon: iconBack, fn: func() { p.menu = false }}}
+	}
 	return frameKeys{
 		menu: &softKey{label: "Menu", icon: iconMenu, fn: func() { p.menu = !p.menu }},
 		right: []*softKey{

@@ -12,16 +12,16 @@ import (
 
 // Utilities tiles in the trainer's order, three per row.
 var utilTiles = []tile{
-	{"VNAV", iconVNAV, func(u *Unit) page { return &vnavPage{} }},
-	{"Trip Planning", iconTrip, func(u *Unit) page { return newTripPage(u, false) }},
-	{"Fuel Planning", iconFuel, func(u *Unit) page { return newTripPage(u, true) }},
-	{"DALT / TAS /\nWinds", iconDALT, func(u *Unit) page { return &daltPage{} }},
-	{"RAIM\nPrediction", iconRAIM, nil},
-	{"Flight Timers", iconTimer, func(u *Unit) page { return &timersPage{} }},
-	{"Scheduled\nMessages", iconSched, func(u *Unit) page { return &schedPage{} }},
-	{"Checklists", iconChecklist, nil},
-	{"Logs", iconLogs, nil},
-	{"Clean Screen", iconClean, func(u *Unit) page { return &cleanPage{} }},
+	{"VNAV", iconVNAV, func(u *Unit) page { return &vnavPage{} }, false},
+	{"Trip Planning", iconTrip, func(u *Unit) page { return newTripPage(u, false) }, false},
+	{"Fuel Planning", iconFuel, func(u *Unit) page { return newTripPage(u, true) }, false},
+	{"DALT / TAS /\nWinds", iconDALT, func(u *Unit) page { return &daltPage{} }, false},
+	{"RAIM\nPrediction", iconRAIM, func(u *Unit) page { return gtnRAIMPage{newRAIMPage(u)} }, false},
+	{"Flight Timers", iconTimer, func(u *Unit) page { return &timersPage{} }, false},
+	{"Scheduled\nMessages", iconSched, func(u *Unit) page { return &schedPage{} }, false},
+	{"Checklists", iconChecklist, func(u *Unit) page { return &checklistsPage{} }, false},
+	{"Logs", iconLogs, func(u *Unit) page { return &gtnLogsPage{} }, false},
+	{"Clean Screen", iconClean, func(u *Unit) page { return &cleanPage{} }, false},
 }
 
 // geometry (trainer, scaled): three wide tiles a row, two rows shown

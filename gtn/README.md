@@ -21,8 +21,11 @@ holding the small knob flip-flops. The volume knob sets the COM volume;
 push it to override the squelch, hold it for 121.50. Touch STBY for the COM
 Standby keypad, with Find (recent, nearest, flight plan and user
 frequencies). User frequencies are saved with the stored flight plans. The
-COM radio state is shared with the GNC 355. See
-`checks/2026-11-25-gtn635.md`.
+COM radio state is shared with the GNC 355. System - Setup has a COM page
+for the channel spacing, reverse look-up and sidetone, and the System menu
+has no User Fields tile. See `checks/2026-11-25-gtn635.md` and
+`checks/2026-11-29-gtn635-menus.md` (the menus and pages checked against
+the 635 trainer).
 
 ```
 fshub -panel gtn635                    # then open http://localhost:8600
@@ -74,7 +77,7 @@ Never used:
 
 | Package | Role |
 |---|---|
-| `gtn/unit` | The device (GTN 625 or, in `gnc.go`, GNC 355): HOME and Direct-To keys, dual concentric knob, touch targets and page stack (`unit.go`), the screen frame of left keys, right data column and annunciator bar (`frame.go`), and the Home, Map, Default Navigation (`dnav.go`, with its user fields), Direct-To, keypad, Flight Plan (`fpl.go`; its menu, waypoint options, data fields and catalog pages in `gtn_fpl.go` and `catalog.go`), Procedures (`proc.go`), Nearest, Waypoint Info (`wptinfo.go`) and Utilities (`util.go`, `trip.go`, `dalt.go`) pages. The screen is 600 x 266. |
+| `gtn/unit` | The device (GTN 625 or, in `gnc.go`, GNC 355): HOME and Direct-To keys, dual concentric knob, touch targets and page stack (`unit.go`), the screen frame of left keys, right data column and annunciator bar (`frame.go`), and the Home, Map, Default Navigation (`dnav.go`, with its user fields), Direct-To, keypad, Flight Plan (`fpl.go`; its menu, waypoint options, data fields and catalog pages in `gtn_fpl.go` and `catalog.go`), Procedures (`proc.go`), Nearest, Waypoint Info (`wptinfo.go`), Utilities (`util.go`, `trip.go`, `dalt.go`) and System (`system.go`, `gtn_system.go`, with the Weather and Services menus) pages. The Traffic page is shared with the GNC (`gnc_hazard.go`). The screen is 600 x 266. |
 | `cmd/gtn` | Runs a unit in a browser (SVG bezel and live screen), fed by a demo flight, MSFS or X-Plane. |
 
 ## Run it

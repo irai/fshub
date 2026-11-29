@@ -13,17 +13,17 @@ import (
 
 // Nearest page tiles in the trainer's order (GTN 6.72).
 var nearestTiles = []tile{
-	{"Airport", iconAirport, func(*Unit) page { return &nearestList{kind: navdb.Airport} }},
-	{"INT", iconInt, func(*Unit) page { return &nearestList{kind: navdb.Intersection} }},
-	{"VOR", iconVOR, func(*Unit) page { return &nearestList{kind: navdb.VOR} }},
+	{"Airport", iconAirport, func(*Unit) page { return &nearestList{kind: navdb.Airport} }, false},
+	{"INT", iconInt, func(*Unit) page { return &nearestList{kind: navdb.Intersection} }, false},
+	{"VOR", iconVOR, func(*Unit) page { return &nearestList{kind: navdb.VOR} }, false},
 	// fshub has no VRP data: the list is always empty
-	{"VRP", iconUser, func(*Unit) page { return &nearestNone{name: "VRP", ic: iconUser} }},
-	{"NDB", iconNDB, func(*Unit) page { return &nearestList{kind: navdb.NDB} }},
-	{"User WPT", iconUser, func(*Unit) page { return &nearestList{kind: navdb.User} }},
-	{"Airspace", iconAirspace, func(*Unit) page { return &nearestAirspace{} }},
-	{"ARTCC", iconFreq, func(*Unit) page { return &nearestFreqPage{kind: freqARTCC, pick: -1, gtn: true} }},
-	{"FSS", iconFreq, func(*Unit) page { return &nearestFreqPage{kind: freqFSS, pick: -1, gtn: true} }},
-	{"WX FREQ", iconFreq, func(*Unit) page { return &nearestFreqPage{kind: freqWX, pick: -1, gtn: true} }},
+	{"VRP", iconUser, func(*Unit) page { return &nearestNone{name: "VRP", ic: iconUser} }, false},
+	{"NDB", iconNDB, func(*Unit) page { return &nearestList{kind: navdb.NDB} }, false},
+	{"User WPT", iconUser, func(*Unit) page { return &nearestList{kind: navdb.User} }, false},
+	{"Airspace", iconAirspace, func(*Unit) page { return &nearestAirspace{} }, false},
+	{"ARTCC", iconFreq, func(*Unit) page { return &nearestFreqPage{kind: freqARTCC, pick: -1, gtn: true} }, false},
+	{"FSS", iconFreq, func(*Unit) page { return &nearestFreqPage{kind: freqFSS, pick: -1, gtn: true} }, false},
+	{"WX FREQ", iconFreq, func(*Unit) page { return &nearestFreqPage{kind: freqWX, pick: -1, gtn: true} }, false},
 }
 
 type nearestMenu struct{ tilePage }

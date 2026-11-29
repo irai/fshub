@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/irai/fshub/gns/geo"
@@ -53,7 +54,7 @@ type trafficState struct {
 	vector   int // vecAbsolute, vecRelative, vecOff
 	vecDur   int // index into vecDurations
 	filter   int // altitude filter, altFilters
-	rng      int // index into trafficRanges
+	rng      int // index into trfRanges()
 	testEnd  time.Time
 	overlay  bool // traffic on the Map page (Map Menu > Traffic)
 }
@@ -80,6 +81,18 @@ var altFilters = []struct {
 // trafficRanges are the outer ring ranges in NM; the inner ring is half.
 var trafficRanges = []float64{1, 2, 4, 6, 10, 20, 40}
 
+// gtnTrafficRanges are the GTN's (PG table 9-7, the larger set); the trainer
+// starts at 24 NM.
+var gtnTrafficRanges = []float64{2, 6, 12, 24, 40}
+
+// trfRanges are the traffic ranges of the unit's model.
+func (u *Unit) trfRanges() []float64 {
+	if u.model == GNC355 {
+		return trafficRanges
+	}
+	return gtnTrafficRanges
+}
+
 // traffic data is stale after this long
 const trafficStale = 10 * time.Second
 
@@ -91,12 +104,27 @@ type trafficPage struct {
 func (p *trafficPage) title() string { return "Traffic" }
 
 func (p *trafficPage) keys(u *Unit) frameKeys {
-	return frameKeys{menu: &softKey{label: "Menu", icon: iconMenu, fn: func() { p.menu = !p.menu }}}
+	if u.model == GNC355 {
+		return frameKeys{menu: &softKey{label: "Menu", icon: iconMenu, fn: func() { p.menu = !p.menu }}}
+	}
+	// GTN (trainer): In / Out set the range; the menu covers the page and
+	// takes the Menu and range keys away, and Back closes it
+	if p.menu {
+		return frameKeys{back: &softKey{label: "Back", icon: iconBack, fn: func() { p.menu = false }}}
+	}
+	t := &u.trfc
+	return frameKeys{
+		menu: &softKey{label: "Menu", icon: iconMenu, fn: func() { p.menu = true }},
+		right: []*softKey{
+			{label: "In", icon: iconZoomIn, disabled: t.rng == 0, fn: func() { t.rng-- }},
+			{label: "Out", icon: iconZoomOut, disabled: t.rng == len(u.trfRanges())-1, fn: func() { t.rng++ }},
+		},
+	}
 }
 
 func (p *trafficPage) knob(u *Unit, k Knob, n int) {
 	if k == Small {
-		u.trfc.rng = clamp(u.trfc.rng-n, 0, len(trafficRanges)-1)
+		u.trfc.rng = clamp(u.trfc.rng-n, 0, len(u.trfRanges())-1)
 	}
 }
 
@@ -168,31 +196,69 @@ func trafficTest(pos geo.LatLon, alt float64) []Traffic {
 	return []Traffic{tgt("TEST1", 45, 2, 1000, 0), tgt("TEST2", 135, 1.5, -500, -800), tgt("TEST3", 225, 3, 200, 700), tgt("TEST4", 315, 0.8, -100, 0)}
 }
 
-// traffic geometry
+// traffic geometry: the GNC's, and the GTN's (trainer)
+type trfGeom struct {
+	centre     image.Point
+	outer      int
+	info, next image.Rectangle
+}
+
 var (
-	trfCentre = image.Pt(272, 92)
-	trfOuterR = 84
-	trfInfo   = image.Rect(392, 6, 476, 112)
-	trfNext   = image.Rect(400, 118, 476, 170)
+	gncTrf = trfGeom{image.Pt(272, 92), 84, image.Rect(392, 6, 476, 112), image.Rect(400, 118, 476, 170)}
+	gtnTrf = trfGeom{image.Pt(272, 128), 98, image.Rect(388, 32, 478, 176), image.Rect(388, 182, 478, 244)}
 )
+
+func (u *Unit) trfGeom() trfGeom {
+	if u.model == GNC355 {
+		return gncTrf
+	}
+	return gtnTrf
+}
+
+// trafficHeader is the GTN's title tag, status box, orientation box and
+// motion vector line (trainer).
+func (u *Unit) trafficHeader(c *gfx.Canvas, r image.Rectangle, status, orient string) {
+	tag := image.Rect(r.Min.X, r.Min.Y, r.Min.X+104, r.Min.Y+26)
+	c.FillRound(tag, 4, black)
+	drawIcon(c, iconTraffic, image.Rect(tag.Min.X+4, tag.Min.Y+3, tag.Min.X+24, tag.Min.Y+23), false)
+	c.Text(tag.Min.X+28, tag.Min.Y+4, "Traffic", white, gfx.Body)
+	sb := image.Rect(r.Min.X, r.Min.Y+28, r.Min.X+104, r.Min.Y+70)
+	c.FillRound(sb, 4, black)
+	c.Text(sb.Min.X+4, sb.Min.Y+3, "ADS:", white, gfx.Label)
+	c.Text(sb.Min.X+46, sb.Min.Y+3, strings.ToUpper(status), white, gfx.Label)
+	c.Text(sb.Min.X+4, sb.Min.Y+21, "ALT:", white, gfx.Label)
+	c.Text(sb.Min.X+46, sb.Min.Y+21, altFilters[u.trfc.filter].label, white, gfx.Label)
+	ob := image.Rect(r.Max.X-92, r.Min.Y, r.Max.X-2, r.Min.Y+26)
+	c.FillRound(ob, 4, black)
+	c.TextC(ob.Min.X+ob.Dx()/2, ob.Min.Y+4, orient, white, gfx.Body)
+	if u.trfc.vector != vecOff {
+		mode := map[int]string{vecAbsolute: "ABSOLUTE MOTION", vecRelative: "RELATIVE MOTION"}[u.trfc.vector]
+		c.TextC(r.Min.X+200, r.Max.Y-15, mode+" - "+fmtVecDur(vecDurations[u.trfc.vecDur]), white, gfx.Label)
+	}
+}
 
 func (p *trafficPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.Fill(r, colorRGBA(20, 22, 26))
 	targets, status := u.trafficTargets()
-	// title tab and status (PG 5-25)
-	c.Text(r.Min.X+8, r.Min.Y+3, "Traffic", white, gfx.Body)
-	c.Text(r.Min.X+8, r.Min.Y+26, "ADS: "+status, white, gfx.Label)
-	c.Text(r.Min.X+8, r.Min.Y+42, "ALT: "+altFilters[u.trfc.filter].label, white, gfx.Label)
+	g := u.trfGeom()
 	rot, orient := u.mapRotation()
-	c.Text(r.Min.X+8, r.Min.Y+62, orient, white, gfx.Label)
-	if u.trfc.vector != vecOff {
-		d := vecDurations[u.trfc.vecDur]
-		c.Text(r.Min.X+8, r.Max.Y-36, fmtVecDur(d), white, gfx.Label)
-		c.Text(r.Min.X+8, r.Max.Y-20, map[int]string{vecAbsolute: "ABSOLUTE MOTION", vecRelative: "RELATIVE MOTION"}[u.trfc.vector], white, gfx.Label)
+	if u.model == GNC355 {
+		// title tab and status (PG 5-25)
+		c.Text(r.Min.X+8, r.Min.Y+3, "Traffic", white, gfx.Body)
+		c.Text(r.Min.X+8, r.Min.Y+26, "ADS: "+status, white, gfx.Label)
+		c.Text(r.Min.X+8, r.Min.Y+42, "ALT: "+altFilters[u.trfc.filter].label, white, gfx.Label)
+		c.Text(r.Min.X+8, r.Min.Y+62, orient, white, gfx.Label)
+		if u.trfc.vector != vecOff {
+			d := vecDurations[u.trfc.vecDur]
+			c.Text(r.Min.X+8, r.Max.Y-36, fmtVecDur(d), white, gfx.Label)
+			c.Text(r.Min.X+8, r.Max.Y-20, map[int]string{vecAbsolute: "ABSOLUTE MOTION", vecRelative: "RELATIVE MOTION"}[u.trfc.vector], white, gfx.Label)
+		}
+	} else {
+		u.trafficHeader(c, r, status, orient)
 	}
 	// rings
-	outer := trafficRanges[u.trfc.rng]
-	ctr := trfCentre
+	outer := u.trfRanges()[u.trfc.rng]
+	ctr, trfOuterR := g.centre, g.outer
 	c.Ring(ctr.X, ctr.Y, trfOuterR, 2, white)
 	c.Ring(ctr.X, ctr.Y, trfOuterR/2, 1, white)
 	for a := 0; a < 360; a += 30 {
@@ -202,6 +268,9 @@ func (p *trafficPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	ringLabel := func(nm float64, rad int) {
 		num, un := fmtRange(nm)
 		x, y := ctr.X+int(float64(rad)*0.71), ctr.Y+int(float64(rad)*0.71)
+		if u.model != GNC355 {
+			x -= int(float64(rad) * 1.42) // GTN (trainer): lower left
+		}
 		c.FillRound(image.Rect(x-14, y-8, x+24, y+8), 3, black)
 		c.RoundRect(image.Rect(x-14, y-8, x+24, y+8), 3, 1, white)
 		drawValueUnit(c, x+5, y-7, num, un, white, gfx.Label, 1)
@@ -320,7 +389,8 @@ func (u *Unit) drawVector(c *gfx.Canvas, pt image.Point, t Traffic, rot, pxPerNM
 
 // drawInfo is the selected traffic window and Next key (PG 5-31).
 func (p *trafficPage) drawInfo(u *Unit, c *gfx.Canvas, targets []Traffic) {
-	r := trfInfo
+	g := u.trfGeom()
+	r := g.info
 	c.FillRound(r, 4, black)
 	c.RoundRect(r, 4, 1, keyRim)
 	lc := dim
@@ -346,7 +416,7 @@ func (p *trafficPage) drawInfo(u *Unit, c *gfx.Canvas, targets []Traffic) {
 		c.Text(r.Min.X+4, y, row.l, lc, gfx.Label)
 		drawValueUnit(c, r.Max.X-4, y, row.v, row.un, white, gfx.Label, 2)
 	}
-	u.drawKey(c, trfNext, &softKey{label: "Next", disabled: len(targets) == 0, fn: func() {
+	u.drawKey(c, g.next, &softKey{label: "Next", disabled: len(targets) == 0, fn: func() {
 		p.sel = (p.sel + 1) % len(targets)
 	}})
 }
@@ -354,17 +424,29 @@ func (p *trafficPage) drawInfo(u *Unit, c *gfx.Canvas, targets []Traffic) {
 // drawMenu is the Traffic menu (PG 5-29).
 func (p *trafficPage) drawMenu(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	mr := image.Rect(r.Min.X+8, r.Min.Y+3, r.Max.X-8, r.Max.Y-3)
+	top, rowH, keyH := 8, 82, 74
+	if u.model != GNC355 {
+		// GTN (trainer): a "Traffic Menu" window over the lower part
+		mr = image.Rect(r.Min.X+2, r.Min.Y+26, r.Max.X-2, r.Max.Y-2)
+		top, rowH, keyH = 36, 78, 64
+	}
 	c.FillRound(mr, 6, slateDk)
 	c.RoundRect(mr, 6, 1, keyRim)
 	u.block(mr)
+	if u.model != GNC355 {
+		c.TextC(mr.Min.X+mr.Dx()/2, mr.Min.Y+6, "Traffic Menu", white, gfx.Ident)
+	}
 	t := &u.trfc
 	w := (mr.Dx() - 40) / 3
 	key := func(col, row int) image.Rectangle {
-		x, y := mr.Min.X+10+col*(w+10), mr.Min.Y+8+row*82
-		return image.Rect(x, y, x+w, y+74)
+		x, y := mr.Min.X+10+col*(w+10), mr.Min.Y+top+row*rowH
+		return image.Rect(x, y, x+w, y+keyH)
 	}
 	u.toggleKey(c, key(0, 0), "ADS-B Display", !t.off, true, func() { t.off = !t.off })
-	u.toggleKey(c, key(1, 0), "Traffic\nGrouping", t.grouping, true, func() { t.grouping = !t.grouping })
+	if u.model == GNC355 {
+		// the GTN shows TCAS Status here; fshub has no TCAS
+		u.toggleKey(c, key(1, 0), "Traffic\nGrouping", t.grouping, true, func() { t.grouping = !t.grouping })
+	}
 	// PG 5-29: test only on the ground with the ADS-B display off
 	onGround := u.state.GSKt < 35
 	u.drawKey(c, key(2, 0), &softKey{label: "Test", disabled: !(onGround && t.off), fn: func() {

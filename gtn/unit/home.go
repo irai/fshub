@@ -14,22 +14,23 @@ type tile struct {
 	label string
 	icon  icon
 	open  func(u *Unit) page // nil: function not in this version
+	off   bool               // greyed out and ignores touches (trainer: equipment not installed)
 }
 
 // Home page tiles of the GTN 625 in the trainer's order, four per row.
 var homeTiles = []tile{
-	{"Map", iconMap, func(*Unit) page { return &mapPage{} }},
-	{"Traffic", iconTraffic, nil},
-	{"Terrain", iconTerrain, func(*Unit) page { return &terrainPage{} }},
-	{"Weather", iconWeather, nil},
-	{"Default\nNAV", iconDNav, func(*Unit) page { return &dnavPage{} }},
-	{"Flight\nPlan", iconFPL, func(*Unit) page { return newFPLPage() }},
-	{"PROC", iconProc, func(*Unit) page { return &procMainPage{} }},
-	{"Nearest", iconNearest, func(*Unit) page { return &nearestMenu{} }},
-	{"Waypoint\nInfo", iconWptInfo, func(u *Unit) page { return &wptMenu{} }},
-	{"Services", iconServices, nil},
-	{"Utilities", iconUtilities, func(*Unit) page { return &utilMenu{} }},
-	{"System", iconSystem, func(*Unit) page { return &sysMenu{} }},
+	{"Map", iconMap, func(*Unit) page { return &mapPage{} }, false},
+	{"Traffic", iconTraffic, func(*Unit) page { return &trafficPage{sel: -1} }, false},
+	{"Terrain", iconTerrain, func(*Unit) page { return &terrainPage{} }, false},
+	{"Weather", iconWeather, func(*Unit) page { return weatherMenu() }, false},
+	{"Default\nNAV", iconDNav, func(*Unit) page { return &dnavPage{} }, false},
+	{"Flight\nPlan", iconFPL, func(*Unit) page { return newFPLPage() }, false},
+	{"PROC", iconProc, func(*Unit) page { return &procMainPage{} }, false},
+	{"Nearest", iconNearest, func(*Unit) page { return &nearestMenu{} }, false},
+	{"Waypoint\nInfo", iconWptInfo, func(u *Unit) page { return &wptMenu{} }, false},
+	{"Services", iconServices, func(*Unit) page { return servicesMenu() }, false},
+	{"Utilities", iconUtilities, func(*Unit) page { return &utilMenu{} }, false},
+	{"System", iconSystem, func(*Unit) page { return &sysMenu{} }, false},
 }
 
 // Tile grid, measured from the trainer: four columns, two rows visible.
@@ -65,8 +66,15 @@ func (p *tilePage) drawTiles(u *Unit, c *gfx.Canvas, r image.Rectangle, tiles []
 			lines := len(splitLines(t.label))
 			lh := gfx.LineH(gfx.Body)
 			iconBottom := tr.Max.Y - 5 - lh*lines
-			drawIcon(c, t.icon, image.Rect(tr.Min.X+12, tr.Min.Y+6, tr.Max.X-12, iconBottom-2), false)
-			drawCaption(c, image.Rect(tr.Min.X, iconBottom, tr.Max.X, tr.Max.Y-4), t.label, white, gfx.Body)
+			col := colorT(white)
+			if t.off {
+				col = dim
+			}
+			drawIcon(c, t.icon, image.Rect(tr.Min.X+12, tr.Min.Y+6, tr.Max.X-12, iconBottom-2), t.off)
+			drawCaption(c, image.Rect(tr.Min.X, iconBottom, tr.Max.X, tr.Max.Y-4), t.label, col, gfx.Body)
+			if t.off {
+				continue
+			}
 			if t.open != nil {
 				open := t.open
 				u.hit(tr, func() { u.push(open(u)) })

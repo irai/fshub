@@ -20,14 +20,14 @@ import (
 // waypoint page offers that waypoint.
 
 var wptTiles = []tile{
-	{"Airport", iconAirport, func(u *Unit) page { return newWptInfo(u, u.wptDefault(navdb.Airport)) }},
-	{"INT", iconInt, func(u *Unit) page { return newWptInfo(u, u.wptDefault(navdb.Intersection)) }},
-	{"VOR", iconVOR, func(u *Unit) page { return newWptInfo(u, u.wptDefault(navdb.VOR)) }},
-	{"VRP", iconUser, nil},
-	{"NDB", iconNDB, func(u *Unit) page { return newWptInfo(u, u.wptDefault(navdb.NDB)) }},
-	{"User WPT", iconUser, func(u *Unit) page { return &wptPage{kind: navdb.User, w: u.wptDefault(navdb.User)} }},
-	{"Create\nWPT", iconUser, nil},
-	{"Import\nWPTs", iconUser, nil},
+	{"Airport", iconAirport, func(u *Unit) page { return newWptInfo(u, u.wptDefault(navdb.Airport)) }, false},
+	{"INT", iconInt, func(u *Unit) page { return newWptInfo(u, u.wptDefault(navdb.Intersection)) }, false},
+	{"VOR", iconVOR, func(u *Unit) page { return newWptInfo(u, u.wptDefault(navdb.VOR)) }, false},
+	{"VRP", iconUser, nil, false},
+	{"NDB", iconNDB, func(u *Unit) page { return newWptInfo(u, u.wptDefault(navdb.NDB)) }, false},
+	{"User WPT", iconUser, func(u *Unit) page { return &wptPage{kind: navdb.User, w: u.wptDefault(navdb.User)} }, false},
+	{"Create\nWPT", iconUser, nil, false},
+	{"Import\nWPTs", iconUser, nil, false},
 }
 
 type wptMenu struct{ tilePage }

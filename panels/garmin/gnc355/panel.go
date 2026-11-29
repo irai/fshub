@@ -17,8 +17,6 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/fsconv"
 	"github.com/irai/fshub/bus/labels"
-	"github.com/irai/fshub/fs"
-	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gtn/unit"
 	"github.com/irai/fshub/panels"
@@ -181,9 +179,7 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 			}
 			u.Update(s)
 		}
-		if t, ok := port.Latest(labels.Traffic, 0); ok && time.Since(t.At) < navbus.MaxAge {
-			u.SetTraffic(traffic(fsconv.Traffic(t.Items())))
-		}
+		gtn625.FeedTraffic(port, u)
 		if a, s, ok := p.com.Tick(port); ok {
 			u.SetCOM(a, s)
 		}
@@ -194,14 +190,4 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 		navbus.PublishVert(port, u)
 		u.SetLinkStatus(navbus.LinkStatus(port, port.Addr()))
 	}
-}
-
-// traffic converts the simulator's targets for the unit.
-func traffic(ts []fs.TrafficTarget) []unit.Traffic {
-	out := make([]unit.Traffic, 0, len(ts))
-	for _, t := range ts {
-		out = append(out, unit.Traffic{ID: t.ID, Pos: geo.LatLon{Lat: t.Lat, Lon: t.Lon}, AltFt: t.AltFt,
-			TrackTrue: t.TrackTrue, GSKt: t.GSKt, VSFpm: t.VSFpm, OnGround: t.OnGround})
-	}
-	return out
 }
