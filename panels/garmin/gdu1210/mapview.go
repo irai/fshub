@@ -113,7 +113,8 @@ func (v mapView) plan(st state) {
 		pts[i] = [2]float64{x, y}
 	}
 	active := activeIndex(st)
-	for i := 1; i < len(pts); i++ {
+	first := drawFrom(sp)
+	for i := first; i < len(pts); i++ {
 		col, w := color.Color(white), 2
 		if i == active {
 			col, w = magenta, 4
@@ -130,12 +131,29 @@ func (v mapView) plan(st state) {
 		v.wpt(x, y, d.Ident, magenta)
 	}
 	for i, w := range wps {
+		if i < first-1 {
+			continue // behind the legs drawn
+		}
 		col := color.Color(white)
 		if i == active {
 			col = magenta
 		}
 		v.wpt(pts[i][0], pts[i][1], w.Ident, col)
 	}
+}
+
+// drawFrom is the index of the first leg the map draws, as the navigators
+// draw their own maps (nav.Engine.DrawFrom): the active and upcoming legs,
+// not the ones already flown. A navigator that sends no leg list, or is not
+// flying its plan, gets every leg.
+func drawFrom(sp nav.SharedPlan) int {
+	if len(sp.Legs) == 0 || sp.ActiveLeg <= 0 || sp.ActiveLeg >= len(sp.Legs) {
+		return 1
+	}
+	if sp.Direct != nil {
+		return sp.ActiveLeg + 1 // the direct-to course replaces the leg to it
+	}
+	return sp.ActiveLeg
 }
 
 // planLegs is what the map draws of a plan: its legs with the procedures

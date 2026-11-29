@@ -215,7 +215,8 @@ func (u *Unit) drawMap(c *gfx.Canvas, v mapView, labels bool, lvl int) {
 	if fp := u.Nav.Plan(); fp != nil && len(fp.Waypoints) > 1 {
 		active := u.Nav.ActiveIndex()
 		ptk := u.Nav.ParallelTrack()
-		for i := 1; i < len(fp.Waypoints); i++ {
+		// the active and upcoming legs only: not the legs already flown
+		for i := u.Nav.DrawFrom(); i < len(fp.Waypoints); i++ {
 			col := color.Color(gfx.White)
 			if i == active && u.Nav.DirectTarget() == nil && ptk == 0 {
 				col = gfx.Magenta

@@ -323,12 +323,13 @@ func (p *terrainPage) drawMenu(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	})
 }
 
-// drawRoute draws the active flight plan or direct-to line on a view.
+// drawRoute draws the active flight plan or direct-to line on a view: the
+// active and upcoming legs, not the legs already flown (nav.Engine.DrawFrom).
 func (u *Unit) drawRoute(c *gfx.Canvas, v mapView) {
 	if fp := u.Nav.Plan(); fp != nil && len(fp.Waypoints) > 1 {
 		active := u.Nav.ActiveIndex()
 		ptk := u.Nav.ParallelTrack()
-		for i := 1; i < len(fp.Waypoints); i++ {
+		for i := u.Nav.DrawFrom(); i < len(fp.Waypoints); i++ {
 			col := white
 			if i == active && u.Nav.DirectTarget() == nil {
 				col = magenta

@@ -271,6 +271,30 @@ func (e *Engine) resetProc() {
 // then call PlanChanged.
 func (e *Engine) Plan() *FlightPlan { return e.plan }
 
+// DrawFrom returns the plan index of the first leg the maps draw: the leg
+// ending at that waypoint and every leg after it. A Garmin pilot's guide
+// says "active and upcoming flight plan legs are displayed on maps"
+// (190-03123-01, Flight Plan Navigation Indications), so:
+//
+//   - flying the plan, the active leg and the legs after it;
+//   - direct to a waypoint of the plan, the legs after that waypoint: the
+//     direct-to course is the active leg, and the legs before the waypoint
+//     were flown or are bypassed;
+//   - not flying the plan (a direct-to off it, or nothing active), every
+//     leg: none of it is behind the aircraft.
+//
+// Legs already flown are not drawn. They used to stay on the map for the
+// rest of the flight, beside the course being flown.
+func (e *Engine) DrawFrom() int {
+	if e.plan == nil || !e.planNav {
+		return 1
+	}
+	if e.direct != nil {
+		return e.activeIdx + 1
+	}
+	return max(1, e.activeIdx)
+}
+
 // ActiveIndex is the index of the active TO waypoint in the plan, or -1.
 func (e *Engine) ActiveIndex() int {
 	if e.plan == nil {
