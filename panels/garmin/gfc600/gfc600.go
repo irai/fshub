@@ -61,6 +61,7 @@ type Panel struct {
 	port  bus.Port
 	out   Output
 	share *share // settings shared with the GFCs on the same AP system
+	latch avsys.PrimaryLatch
 }
 
 // NewPanel returns a GFC 600 panel.
@@ -93,6 +94,7 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.mu.Unlock()
 	port.Subscribe(p.Descriptor().Subscribes...)
 	navbus.ServeInput(port, p)
+	avsys.Watch(port) // the gateway's choice of AP 1's active unit
 	p.share.start(port)
 	tk := time.NewTicker(stepRate)
 	defer tk.Stop()
@@ -115,6 +117,9 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 func (p *Panel) step(port bus.Port, now time.Time) {
 	out := p.A.Step(readInputs(port, now))
 	p.share.tick()
+	// whether this unit was AP n's primary when the gateway last said: a
+	// new gateway keeps that unit
+	out.Servo.Primary = p.latch.Update(port, avsys.AP)
 	p.mu.Lock()
 	p.out = out
 	p.mu.Unlock()

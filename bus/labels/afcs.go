@@ -27,6 +27,10 @@ type ServoCmdRec struct {
 	// MaxPitchRate is the fastest the pitch may change, degrees per second
 	// (0 = the servo's default).
 	MaxPitchRate float32
+	// Primary, added in protocol 1.5: the sender was its AP system's
+	// primary when the gateway last said (panels/avsys). A new gateway
+	// keeps that unit as the primary.
+	Primary bool
 }
 
 func (v ServoCmdRec) Append(b []byte) []byte {
@@ -36,6 +40,7 @@ func (v ServoCmdRec) Append(b []byte) []byte {
 	w.F32(v.PitchDeg)
 	w.F32(v.MaxRollRate)
 	w.F32(v.MaxPitchRate)
+	w.Bool(v.Primary)
 	return w.B
 }
 
@@ -44,6 +49,7 @@ func DecodeServoCmd(b []byte) (v ServoCmdRec) {
 	v.Engage = r.U8()
 	v.BankDeg, v.PitchDeg = r.F32(), r.F32()
 	v.MaxRollRate, v.MaxPitchRate = r.F32(), r.F32()
+	v.Primary = r.Bool()
 	return v
 }
 

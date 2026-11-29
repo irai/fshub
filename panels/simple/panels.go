@@ -8,6 +8,7 @@ import (
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/avsys"
 )
 
 func init() {
@@ -40,43 +41,67 @@ func dash(s string) string {
 	return s
 }
 
-// NewRadio is a COM1/NAV1 radio: frequencies from the sim, swap buttons,
-// and whole/fraction knobs for the standby frequency ("ComWhole",
-// "ComFract", "NavWhole", "NavFract").
+// khzText writes a frequency in kHz as MHz with the given decimals
+// ("118.100", "110.30"), empty when not known.
+func khzText(khz, decimals int) string {
+	if khz <= 0 {
+		return ""
+	}
+	return strconv.FormatFloat(float64(khz)/1000, 'f', decimals, 64)
+}
+
+// comIndex is the COM system the radio panel is a unit of (1 unless the
+// cockpit profile sets another).
+func comIndex(p *Panel) int { return max(1, p.Ctl.System(avsys.COM)) }
+
+// comFreqs returns the radio's COM frequencies: its COM system's state,
+// which every unit of the system shows, else the simulator's read-back.
+func comFreqs(p *Panel) (active, standby string) {
+	if r, ok := p.Ctl.Com(); ok && r.Active != 0 {
+		return khzText(r.Active, 3), khzText(r.Standby, 3)
+	}
+	r := comNav(p)
+	if comIndex(p) == 2 {
+		return r.Com2A, r.Com2S
+	}
+	return r.Com1A, r.Com1S
+}
+
+// NewRadio is a COM and NAV radio: frequencies, swap buttons, and
+// whole/fraction knobs for the standby frequency ("ComWhole", "ComFract",
+// "NavWhole", "NavFract"). It is a unit of a COM system (panels/avsys):
+// COM 1 unless the cockpit profile sets another. A second radio panel on
+// the same system shows the same frequencies, and tuning either tunes both.
 func NewRadio() *Panel {
 	d := bus.NewDescriptor("fshub.radio", bus.KindSoftware)
 	d.Impl = "fshub radio"
 	d.Roles = []string{"radio"}
 	d.Subscribes = []labels.Label{labels.ComNav}
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch}
+	ctl := avsys.NewControls("radio", avsys.COM)
+	ctl.Describe(&d)
 	g := Grid(image.Rect(380, 20, 460, 220), 1, 2, 20)
-	p := &Panel{Desc: d, W: 480, H: 240}
+	p := &Panel{Desc: d, W: 480, H: 240, Ctl: ctl}
 	p.Buttons = []Button{
-		{R: g[0], Name: "COMSWAP", Label: "<->", Press: func(p *Panel) { p.SetVar("COM_RADIO_STANDBY_SWAP", 1, 1) }},
+		{R: g[0], Name: "COMSWAP", Label: "<->", Press: func(p *Panel) { p.SetVar("COM_RADIO_STANDBY_SWAP", uint8(comIndex(p)), 1) }},
 		{R: g[1], Name: "NAVSWAP", Label: "<->", Press: func(p *Panel) { p.SetVar("NAV_RADIO_STANDBY_SWAP", 1, 1) }},
 	}
 	p.Texts = []Text{
-		{X: 20, Y: 18, Size: gfx.Label, Align: -1, Color: Dim, Get: func(*Panel) string { return "COM1" }},
-		{X: 20, Y: 48, Size: gfx.Value, Align: -1, Color: Green, Get: func(p *Panel) string { return dash(comNav(p).Com1A) }},
-		{X: 360, Y: 48, Size: gfx.Value, Align: 1, Color: Cyan, Get: func(p *Panel) string { return dash(comNav(p).Com1S) }},
+		{X: 20, Y: 18, Size: gfx.Label, Align: -1, Color: Dim, Get: func(p *Panel) string { return "COM" + strconv.Itoa(comIndex(p)) }},
+		{X: 20, Y: 48, Size: gfx.Value, Align: -1, Color: Green, Get: func(p *Panel) string { a, _ := comFreqs(p); return dash(a) }},
+		{X: 360, Y: 48, Size: gfx.Value, Align: 1, Color: Cyan, Get: func(p *Panel) string { _, s := comFreqs(p); return dash(s) }},
 		{X: 20, Y: 128, Size: gfx.Label, Align: -1, Color: Dim, Get: func(*Panel) string { return "NAV1" }},
 		{X: 20, Y: 158, Size: gfx.Value, Align: -1, Color: Green, Get: func(p *Panel) string { return dash(comNav(p).Nav1A) }},
 		{X: 360, Y: 158, Size: gfx.Value, Align: 1, Color: Cyan, Get: func(p *Panel) string { return dash(comNav(p).Nav1S) }},
 	}
-	step := func(name string) func(p *Panel, n int) {
-		return func(p *Panel, n int) {
-			s := float32(1)
-			if n < 0 {
-				s, n = -1, -n
-			}
-			for i := 0; i < n; i++ {
-				p.IncVar(name, 1, s)
-			}
-		}
+	// one SIM_INC of n steps: the sim panel sends one event per step
+	step := func(name string, index func(*Panel) int) func(p *Panel, n int) {
+		return func(p *Panel, n int) { p.IncVar(name, uint8(index(p)), float32(n)) }
 	}
+	one := func(*Panel) int { return 1 }
 	p.Knobs = map[string]func(*Panel, int){
-		"ComWhole": step("COM_RADIO_FREQ_WHOLE"), "ComFract": step("COM_RADIO_FREQ_FRACT"),
-		"NavWhole": step("NAV_RADIO_FREQ_WHOLE"), "NavFract": step("NAV_RADIO_FREQ_FRACT"),
+		"ComWhole": step("COM_RADIO_FREQ_WHOLE", comIndex), "ComFract": step("COM_RADIO_FREQ_FRACT", comIndex),
+		"NavWhole": step("NAV_RADIO_FREQ_WHOLE", one), "NavFract": step("NAV_RADIO_FREQ_FRACT", one),
 	}
 	return p
 }

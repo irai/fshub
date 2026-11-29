@@ -202,8 +202,14 @@ func testRealSimGearBezel(t *testing.T) {
 		return n
 	}
 
+	waitFor(t, "the GNS has COM 1's frequencies", 5*time.Second, func() bool {
+		c, ok := gns.Controls().Com()
+		return ok && c.Standby == 121500
+	})
 	send("ENC_COM_INNER_UP", "ENC_COM_INNER_UP")
-	waitFor(t, "two COM fraction increments", 3*time.Second, func() bool { return count("inc COM_RADIO_FREQ_FRACT 1 1") == 2 })
+	// the GNS is a unit of COM 1: two 25 kHz steps from 121.500 end as one
+	// standby frequency, which the gateway sets
+	waitFor(t, "the COM standby two channels up", 5*time.Second, func() bool { return count("set COM_RADIO_STANDBY_SET 1 121550") >= 1 })
 
 	// long press: the hold action only (121.500), no COM swap
 	send("BTN_COM_FF=1")

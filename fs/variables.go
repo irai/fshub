@@ -217,6 +217,14 @@ var (
 
 	// AutopilotAirspeed sets the selected airspeed in knots (SIM_SET).
 	AutopilotAirspeed = mustFindVar(_apSpeedList, "AP_AIRSPEED")
+
+	_navSetList = []Variable{
+		{Name: "NAV_RADIO_STANDBY_SET", ID: id()}, // the standby frequency in kHz
+	}
+
+	// NavRadioStandbySet sets a NAV standby frequency in kHz (SIM_SET; index
+	// 2 for NAV 2).
+	NavRadioStandbySet = mustFindVar(_navSetList, "NAV_RADIO_STANDBY_SET")
 )
 
 var allVariables []Variable
@@ -232,6 +240,7 @@ func init() {
 	allVariables = append(allVariables, _engineList...)
 	allVariables = append(allVariables, _radioList...)
 	allVariables = append(allVariables, _apSpeedList...)
+	allVariables = append(allVariables, _navSetList...)
 	// ID must match index in slice to allow for fast lookup so
 	// run a quick check to make sure all IDs are sequential during startup
 	for i := 0; i < len(allVariables); i++ {

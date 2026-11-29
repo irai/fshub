@@ -82,6 +82,7 @@ func init() {
 	xplaneActions[fs.NavRadioStandbySwap.ID] = xplaneAction{id: fs.NavRadioStandbySwap, set: xplaneNavRadioSwap}
 	xplaneActions[fs.NavRadioFreqWhole.ID] = xplaneAction{id: fs.NavRadioFreqWhole, inc: xplaneNavRadioWholeInc}
 	xplaneActions[fs.NavRadioFreqFract.ID] = xplaneAction{id: fs.NavRadioFreqFract, inc: xplaneNavRadioFractInc}
+	xplaneActions[fs.NavRadioStandbySet.ID] = xplaneAction{id: fs.NavRadioStandbySet, set: xplaneNavStandbySet}
 	xplaneActions[fs.Transponder.ID] = xplaneAction{id: fs.Transponder, set: xplaneSetTransponder}
 	xplaneActions[fs.TransponderIdent.ID] = xplaneAction{id: fs.TransponderIdent, set: xplaneSet(0, "sim/transponder/transponder_ident", "sim/transponder/transponder_ident")}
 	xplaneActions[fs.TransponderState.ID] = xplaneAction{id: fs.TransponderState, setString: xplaneSetTransponderState}
@@ -342,6 +343,17 @@ func xplaneNav1Nav2Toggle(h *XPlane12, index uint32, value float32) error {
 		h.SetNavRadio("NAV1")
 	}
 	return h.sendCMND("sim/GPS/g1000n1_nav12")
+}
+
+// xplaneNavStandbySet writes a NAV standby frequency (value in kHz). The
+// dataref holds the frequency in units of 10 kHz (11030 is 110.30 MHz), as
+// it is read. Not yet checked against a running simulator.
+func xplaneNavStandbySet(h *XPlane12, index uint32, value float32) error {
+	ref := "sim/cockpit2/radios/actuators/nav1_standby_frequency_hz"
+	if index == 2 || index == 0 && h.radioNavSelected.Name == "NAV2" {
+		ref = "sim/cockpit2/radios/actuators/nav2_standby_frequency_hz"
+	}
+	return h.sendDREF(ref, float32(int(value+0.5)/10))
 }
 
 func xplaneNavRadioSwap(h *XPlane12, index uint32, value float32) error {

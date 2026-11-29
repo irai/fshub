@@ -152,7 +152,7 @@ func RealSimRunning() bool {
 
 // DefaultExtensions are the gateway services every sim panel runs.
 func DefaultExtensions() []Extension {
-	return []Extension{Coupler{}, Procs{}, EFB{}, Calc{}, Systems{}, Instructor{}, Servo{}, AFCSDisplay{}, Avsys{}}
+	return []Extension{Coupler{}, Procs{}, EFB{}, Calc{}, Systems{}, Instructor{}, Servo{}, AFCSDisplay{}, Avsys{}, Actuators{}}
 }
 
 // Extension adds behaviour to the sim panel: more commands, labels or

@@ -111,9 +111,13 @@ func testDisplaysControllersAndInstructor(t *testing.T) {
 		}
 		return nav && hdg == 3
 	})
-	// radio: COM swap
+	// radio: COM swap, once the radio has its COM system's frequencies
+	waitFor(t, "the radio shows COM 1", 5*time.Second, func() bool {
+		c, ok := radio.Ctl.Com()
+		return ok && c.Active == 118100
+	})
 	radio.Key("COMSWAP", false)
-	waitFor(t, "COM swap", 3*time.Second, func() bool {
+	waitFor(t, "COM swap", 5*time.Second, func() bool {
 		for _, s := range r.sim.SetsCopy() {
 			if s == "set COM_RADIO_STANDBY_SWAP 1 1" {
 				return true

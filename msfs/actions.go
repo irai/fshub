@@ -84,6 +84,7 @@ func init() {
 	fs2020Actions[fs.NavRadioStandbySwap.ID] = fs2020Action{id: fs.NavRadioStandbySwap, set: fs2020NavRadioSwap}
 	fs2020Actions[fs.NavRadioFreqWhole.ID] = fs2020Action{id: fs.NavRadioFreqWhole, inc: fs2020IncNavRadioWhole}
 	fs2020Actions[fs.NavRadioFreqFract.ID] = fs2020Action{id: fs.NavRadioFreqFract, inc: fs2020IncNavRadioFract}
+	fs2020Actions[fs.NavRadioStandbySet.ID] = fs2020Action{id: fs.NavRadioStandbySet, set: fs2020SetNavStandby}
 	fs2020Actions[fs.TransponderDigit1.ID] = fs2020Action{id: fs.TransponderDigit1, inc: fs2020Inc("XPNDR_1_INC", "XPNDR_1_DEC")}
 	fs2020Actions[fs.TransponderDigit2.ID] = fs2020Action{id: fs.TransponderDigit2, inc: fs2020Inc("XPNDR_10_INC", "XPNDR_10_DEC")}
 	fs2020Actions[fs.TransponderDigit3.ID] = fs2020Action{id: fs.TransponderDigit3, inc: fs2020Inc("XPNDR_100_INC", "XPNDR_100_DEC")}
@@ -333,6 +334,16 @@ func fs2020SetComStandby(h *FS2020, index uint32, value float32) error {
 	ev := "COM_STBY_RADIO_SET_HZ"
 	if index == 2 {
 		ev = "COM2_STBY_RADIO_SET_HZ"
+	}
+	return h.transmitClientEvent(h.simEvents[ev], uint32(value+0.5)*1000)
+}
+
+// fs2020SetNavStandby sets a NAV standby frequency directly (value in kHz,
+// index 2 for NAV2). Not yet checked against a running simulator.
+func fs2020SetNavStandby(h *FS2020, index uint32, value float32) error {
+	ev := "NAV1_STBY_SET_HZ"
+	if index == 2 {
+		ev = "NAV2_STBY_SET_HZ"
 	}
 	return h.transmitClientEvent(h.simEvents[ev], uint32(value+0.5)*1000)
 }

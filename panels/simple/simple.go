@@ -16,6 +16,7 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sensor"
 )
@@ -59,6 +60,10 @@ type Panel struct {
 	Knobs   map[string]func(p *Panel, n int)
 	// OnRun runs when the panel joins the bus (extra subscriptions).
 	OnRun func(ctx context.Context, p *Panel)
+	// Ctl makes the panel a unit of the systems it controls (a COM radio,
+	// the autopilot's controls; panels/avsys). SetVar and IncVar then go
+	// through it. Nil for a panel that only writes simulator variables.
+	Ctl *avsys.Controls
 
 	mu   sync.Mutex
 	port bus.Port
@@ -82,6 +87,9 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.mu.Unlock()
 	port.Subscribe(p.Desc.Subscribes...)
 	navbus.ServeInput(port, p)
+	if p.Ctl != nil {
+		p.Ctl.Start(ctx, port)
+	}
 	if p.OnRun != nil {
 		p.OnRun(ctx, p)
 	}
@@ -115,14 +123,25 @@ func (p *Panel) Sim(id labels.Cmd, rec []byte) {
 	}()
 }
 
-// SetVar is SIM_SET of a named sim variable.
+// SetVar is SIM_SET of a named sim variable. A variable of a system the
+// panel is a unit of (Ctl) changes that system's state instead.
 func (p *Panel) SetVar(name string, index uint8, v float32) {
+	if p.Ctl != nil {
+		p.Ctl.Set(name, int(index), v)
+		return
+	}
 	num, _ := labels.SimVarByName(name)
 	p.Sim(labels.CmdSimSet, labels.SimSetCmd{Var: num, Index: index, Value: v}.Append(nil))
 }
 
-// IncVar is SIM_INC of a named sim variable.
+// IncVar is SIM_INC of a named sim variable: step is a whole number of
+// steps. A variable of a system the panel is a unit of (Ctl) changes that
+// system's state instead.
 func (p *Panel) IncVar(name string, index uint8, step float32) {
+	if p.Ctl != nil {
+		p.Ctl.Inc(name, int(index), int(step))
+		return
+	}
 	num, _ := labels.SimVarByName(name)
 	p.Sim(labels.CmdSimInc, labels.SimSetCmd{Var: num, Index: index, Value: step}.Append(nil))
 }

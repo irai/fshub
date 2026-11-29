@@ -37,25 +37,43 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/panels/cockpit"
 )
 
-// Functions.
+// Functions. A panel with several is a unit of each: a GTN 635 is a GPS
+// unit and a COM unit, with its own system number and its own primary per
+// function.
 const (
 	GPS = "gps"
-	AP  = "ap"
+	// AP is the autopilot computer: a flight control system that flies
+	// through the servos (the GFC 600). With none, the aircraft's own
+	// autopilot is AP n's computer.
+	AP = "ap"
+	// APC is the autopilot's controls: the panels with its mode keys, the
+	// heading bug and the selected altitude. APC n controls AP n: the
+	// flight control system on AP n takes its modes, and with none the
+	// gateway sets the aircraft's own autopilot.
+	APC  = "apc"
+	COM  = "com"
+	NAV  = "nav"
+	XPDR = "xpdr"
 )
 
 // Functions lists every function, in the order pages show them.
-var Functions = []string{GPS, AP}
+var Functions = []string{GPS, AP, APC, COM, NAV, XPDR}
 
 // Roles that put a panel on a function's systems.
 const (
-	RoleNavSource = "nav-source" // navigators (panels/navbus)
-	RoleAFCS      = "afcs"       // flight control systems (panels/garmin/gfc600)
+	RoleNavSource = "nav-source"    // navigators (panels/navbus)
+	RoleAFCS      = "afcs"          // flight control systems (panels/garmin/gfc600)
+	RoleAPC       = "ap-controller" // autopilot control panels
+	RoleCOM       = "com"           // COM radio heads
+	RoleNAV       = "nav"           // NAV radio heads
+	RoleXPDR      = "xpdr"          // transponder controls
 )
 
 // Role returns the role that makes a panel a unit of a function.
@@ -65,25 +83,76 @@ func Role(fn string) string {
 		return RoleNavSource
 	case AP:
 		return RoleAFCS
+	case APC:
+		return RoleAPC
+	case COM:
+		return RoleCOM
+	case NAV:
+		return RoleNAV
+	case XPDR:
+		return RoleXPDR
 	}
 	return ""
 }
 
 // Command returns the label a unit sends to drive its system: the
-// navigator's solution, the flight control system's servo command. A unit
-// sending it is active.
+// navigator's solution, the flight control system's servo command, a radio
+// head's frequencies. A unit sending it is in its system.
 func Command(fn string) labels.Label {
 	switch fn {
 	case GPS:
 		return labels.NavSolution
 	case AP:
 		return labels.ServoCmd
+	case APC:
+		return labels.APCmd
+	case COM:
+		return labels.ComCmd
+	case NAV:
+		return labels.NavCmd
+	case XPDR:
+		return labels.XpdrCmd
 	}
 	return 0
 }
 
-// Name is how a system is shown: "GPS 1", "AP 1".
-func Name(fn string, n int) string { return strings.ToUpper(fn) + " " + strconv.Itoa(n) }
+// MaxAge is how long a unit may go without sending its command label and
+// stay in its system. Navigators and flight control systems send several
+// times a second; the others twice a second.
+func MaxAge(fn string) time.Duration {
+	switch fn {
+	case GPS, AP:
+		return time.Second
+	}
+	return 3 * time.Second
+}
+
+// WasPrimary reads the primary flag of a unit's command record: the unit
+// was its system's primary when the gateway last said. A gateway that
+// starts takes that unit, so the primary survives a gateway failover.
+func WasPrimary(fn string, rec []byte) bool {
+	switch fn {
+	case GPS:
+		return labels.DecodeNavSolution(rec).Primary
+	case AP:
+		return labels.DecodeServoCmd(rec).Primary
+	case APC:
+		return labels.DecodeAPCmd(rec).Flags&labels.SysPrimary != 0
+	case COM, NAV:
+		return labels.DecodeRadioCmd(rec).Flags&labels.SysPrimary != 0
+	case XPDR:
+		return labels.DecodeXpdrCmd(rec).Flags&labels.SysPrimary != 0
+	}
+	return false
+}
+
+// Name is how a system is shown: "GPS 1", "COM 2", "AP 1 controls".
+func Name(fn string, n int) string {
+	if fn == APC {
+		return "AP " + strconv.Itoa(n) + " controls"
+	}
+	return strings.ToUpper(fn) + " " + strconv.Itoa(n)
+}
 
 // Key is a system's key in the avsys object: "gps.1".
 func Key(fn string, n int) string { return fn + "." + strconv.Itoa(n) }
@@ -214,8 +283,21 @@ func AircraftSystem(d bus.Directory, fn string, n int) (Aircraft, bool) {
 // Number returns the system of a function a panel is on: the cockpit
 // profile's choice, else system 1.
 func Number(prof cockpit.Profile, p bus.PanelInfo, fn string) int {
-	if n := prof.SystemOf(p.Name(), fn); n > 0 {
+	return NumberOf(prof, p.Name(), fn)
+}
+
+// NumberOf is Number for a panel by name. A COM or NAV unit with no system
+// set is on the radio the profile's older radio binding gives it, so saved
+// profiles keep their meaning.
+func NumberOf(prof cockpit.Profile, panel, fn string) int {
+	if n := prof.SystemOf(panel, fn); n > 0 {
 		return n
+	}
+	switch fn {
+	case COM:
+		return prof.ComIndex(panel)
+	case NAV:
+		return prof.NavIndex(panel)
 	}
 	return 1
 }

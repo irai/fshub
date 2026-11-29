@@ -127,9 +127,25 @@ func Records(in link.Input) (labels.NavSolutionRec, labels.GPSSteeringRec) {
 	return ns, gs
 }
 
-// Publish sends a navigator's solution and steering.
+// latches remembers, per navigator port, whether it is its GPS system's
+// primary (the primary flag in NAV_SOLUTION).
+var latches sync.Map // bus.Port -> *avsys.PrimaryLatch
+
+func gpsPrimary(port bus.Port) bool {
+	l, ok := latches.Load(port)
+	if !ok {
+		avsys.Watch(port) // so this instance fetches the gateway's choice
+		l, _ = latches.LoadOrStore(port, &avsys.PrimaryLatch{})
+	}
+	return l.(*avsys.PrimaryLatch).Update(port, avsys.GPS)
+}
+
+// Publish sends a navigator's solution and steering. The navigator never
+// knows whether it drives the aircraft; it only says whether it was its GPS
+// system's primary when the gateway last said, so a new gateway keeps it.
 func Publish(port bus.Port, in link.Input) {
 	ns, gs := Records(in)
+	ns.Primary = gpsPrimary(port)
 	st := bus.Normal
 	if !in.Valid {
 		st = bus.NoComputedData

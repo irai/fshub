@@ -185,6 +185,10 @@ type NavSolutionRec struct {
 	GPDevFt       float32 // positive above the path
 	GPFullScaleFt float32
 	GPAngleDeg    float32
+	// Primary, added in protocol 1.5: the navigator was its GPS system's
+	// primary when the gateway last said (panels/avsys). A new gateway
+	// keeps that unit as the primary.
+	Primary bool
 }
 
 func (v NavSolutionRec) Append(b []byte) []byte {
@@ -207,6 +211,7 @@ func (v NavSolutionRec) Append(b []byte) []byte {
 	w.F32(v.GPDevFt)
 	w.F32(v.GPFullScaleFt)
 	w.F32(v.GPAngleDeg)
+	w.Bool(v.Primary)
 	return w.B
 }
 
@@ -220,6 +225,7 @@ func DecodeNavSolution(b []byte) (v NavSolutionRec) {
 	v.OBSAnnun, v.Phase = r.Str(), r.Str()
 	v.GPValid = r.Bool()
 	v.GPDevFt, v.GPFullScaleFt, v.GPAngleDeg = r.F32(), r.F32(), r.F32()
+	v.Primary = r.Bool()
 	return v
 }
 
