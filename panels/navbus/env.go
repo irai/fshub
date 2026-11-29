@@ -61,6 +61,11 @@ type EnvOptions struct {
 	// navigators take procedures from it whenever the simulator gives them
 	// none: X-Plane gives fshub no procedures over UDP.
 	XPlaneCIFP string
+	// XPlaneAirspace is the OpenAir airspace file of an X-Plane install
+	// (navdb.XPlaneAirspaceFile), used when Airspace is empty. Neither
+	// simulator gives fshub airspace, so without a file the navigators draw
+	// none. Unlike Airspace, a file that fails to load is only logged.
+	XPlaneAirspace string
 }
 
 // LoadEnv loads navigation data. With no data dir it uses the built-in
@@ -115,6 +120,17 @@ func LoadEnv(o EnvOptions, log *slog.Logger) (*Env, error) {
 			return nil, err
 		}
 		e.Airspace = as
+	} else if o.XPlaneAirspace != "" {
+		start := time.Now()
+		as, err := airspace.LoadFile(o.XPlaneAirspace)
+		if err != nil {
+			// navigators still work, without airspace
+			log.Warn("fshub: X-Plane airspace", "error", err)
+		} else {
+			e.Airspace = as
+			log.Info("fshub: X-Plane airspace loaded", "file", o.XPlaneAirspace, "airspaces", as.Len(),
+				"took", time.Since(start).Round(time.Millisecond))
+		}
 	}
 	if o.WaypointCache != "" && e.SimProcs {
 		c, err := navdb.OpenWaypointCache(o.WaypointCache, navdb.CacheSize)
@@ -155,6 +171,8 @@ var cacheRefreshPause = time.Second
 //
 //   - adds the simulator's world airport list (FacAirportList, MSFS 2024)
 //     to the database as partial airports, so any of them can be spelled;
+//   - adds the simulator's world waypoint list (FacWaypointList, MSFS 2024)
+//     as intersections, so its enroute fixes can be entered and are drawn;
 //   - fetches every waypoint in the waypoint cache again, so an AIRAC update
 //     in the simulator reaches the cache.
 //
@@ -176,17 +194,20 @@ func (e *Env) SyncSim(ctx context.Context, port bus.Port) {
 			e.refreshing = false
 			e.refreshMu.Unlock()
 		}()
-		var listDone, cacheDone bus.Addr // the sim panel each was last done with
+		var listDone, fixDone, cacheDone bus.Addr // the sim panel each was last done with
 		var cacheTried time.Time
 		tk := time.NewTicker(simSyncCheck)
 		defer tk.Stop()
 		for {
 			addr := procsAddr(port)
 			if addr == 0 {
-				listDone, cacheDone = 0, 0 // the simulator went away: again when it is back
+				listDone, fixDone, cacheDone = 0, 0, 0 // the simulator went away: again when it is back
 			}
 			if addr != 0 && addr != listDone && e.loadAirportList(ctx, port, addr) {
 				listDone = addr
+			}
+			if addr != 0 && addr != fixDone && e.loadWaypointList(ctx, port, addr) {
+				fixDone = addr
 			}
 			if addr != 0 && addr != cacheDone && e.Cache != nil && time.Since(cacheTried) >= cacheRetry {
 				cacheTried = time.Now()
@@ -235,13 +256,52 @@ func (e *Env) loadAirportList(ctx context.Context, port bus.Port, sim bus.Addr) 
 	return true
 }
 
+// loadWaypointList fetches the simulator's world waypoint list from the sim
+// panel and adds its fixes to the database. Like loadAirportList it reports
+// false while the list is not there yet, and then for good with a simulator
+// that has none (X-Plane, MSFS 2020, the demo aircraft): the sim panel
+// advertises CapWaypointList only when it can serve one.
+func (e *Env) loadWaypointList(ctx context.Context, port bus.Port, sim bus.Addr) bool {
+	if p, ok := port.Directory().Get(sim); !ok || p.Desc == nil || !p.Desc.HasCap(CapWaypointList) {
+		return false
+	}
+	cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	obj, err := port.Objects().Fetch(cctx, sim, FacWaypointList, FacSchema)
+	if err != nil {
+		return false
+	}
+	list, err := DecodeWaypointList(obj.Data)
+	if err != nil {
+		slog.Warn("navbus: simulator waypoint list", "error", err)
+		return true // a bad list is not fetched again from this sim panel
+	}
+	ws := make([]*navdb.Waypoint, len(list))
+	for i, a := range list {
+		ws[i] = &navdb.Waypoint{Ident: a.Ident, Region: a.Region, Pos: geo.LatLon{Lat: a.Lat, Lon: a.Lon},
+			Source: navdb.SourceSimulator, MagVar: math.NaN()}
+	}
+	n := e.DB.AddFixes(ws)
+	slog.Info("navbus: simulator waypoint list", "waypoints", len(list), "added", n)
+	return true
+}
+
 // DecodeAirportList decodes the FacAirportList object.
 func DecodeAirportList(b []byte) ([]facility.ListAirport, error) {
+	var list []facility.ListAirport
+	return list, decodeList(b, &list)
+}
+
+// DecodeWaypointList decodes the FacWaypointList object.
+func DecodeWaypointList(b []byte) ([]facility.ListWaypoint, error) {
+	var list []facility.ListWaypoint
+	return list, decodeList(b, &list)
+}
+
+func decodeList(b []byte, v any) error {
 	zr, err := gzip.NewReader(bytes.NewReader(b))
 	if err != nil {
-		return nil, err
+		return err
 	}
-	var list []facility.ListAirport
-	err = json.NewDecoder(zr).Decode(&list)
-	return list, err
+	return json.NewDecoder(zr).Decode(v)
 }

@@ -168,6 +168,16 @@ type ListAirport struct {
 	ElevFt float64 `json:"e"`
 }
 
+// ListWaypoint is one waypoint (intersection) of a simulator's whole
+// waypoint list: ident, ICAO region and position, which is all a navigator
+// needs to show and fly to it.
+type ListWaypoint struct {
+	Ident  string  `json:"i"`
+	Region string  `json:"r,omitempty"`
+	Lat    float64 `json:"a"`
+	Lon    float64 `json:"o"`
+}
+
 // Source is a simulator connector that answers facility requests.
 // Simulator handlers implement it when they can; the sim panel finds it by
 // type assertion and advertises capability CapProcs.
@@ -180,4 +190,12 @@ type Source interface {
 // (capability CapAirportList).
 type Lister interface {
 	AllAirports(timeout time.Duration) ([]ListAirport, error)
+}
+
+// WaypointLister is a simulator connector that lists every waypoint it has
+// (capability CapWaypointList). The simulator's facility records give
+// airports and navaids by ident but no enroute fixes, so without this list
+// a navigator knows only the fixes of the open or X-Plane data.
+type WaypointLister interface {
+	AllWaypoints(timeout time.Duration) ([]ListWaypoint, error)
 }

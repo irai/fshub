@@ -20,6 +20,7 @@ import (
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/msfs"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/simconnect"
 	"github.com/irai/fshub/xplane"
 )
@@ -276,9 +277,10 @@ func (p *Panel) Descriptor() bus.Descriptor {
 // Capabilities the sim panel advertises only when its simulator has the
 // service, so panels gate features on them, never on the simulator's name.
 const (
-	CapTraffic     = "sim.traffic"      // TRAFFIC from the simulator
-	CapCalc        = "sim.calc"         // SIM_CALC runs (MSFS with the bridge)
-	CapAirportList = "nav.airport_list" // the facility object with every airport
+	CapTraffic      = "sim.traffic"          // TRAFFIC from the simulator
+	CapCalc         = "sim.calc"             // SIM_CALC runs (MSFS with the bridge)
+	CapAirportList  = "nav.airport_list"     // the facility object with every airport
+	CapWaypointList = navbus.CapWaypointList // the facility object with every waypoint
 )
 
 // SimDescriber is an Extension whose description depends on what the

@@ -50,6 +50,29 @@ func serveAirportList(ctx context.Context, l AirportLister, port bus.Port) {
 	slog.Info("sim: simulator airport list", "airports", len(list), "bytes", buf.Len(), "took", time.Since(start).Round(time.Millisecond))
 }
 
+// serveWaypointList puts the simulator's world waypoint list on the bus as
+// the object navbus.FacWaypointList (gzipped JSON), once per connection, so
+// navigators on any host have the enroute fixes of the simulator's AIRAC
+// cycle. It is kept in memory only, like the other facility objects.
+func serveWaypointList(ctx context.Context, l facility.WaypointLister, port bus.Port) {
+	start := time.Now()
+	list, err := l.AllWaypoints(2 * time.Minute)
+	if err != nil {
+		slog.Warn("sim: simulator waypoint list", "error", err)
+		return
+	}
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	if err := json.NewEncoder(zw).Encode(list); err != nil || zw.Close() != nil {
+		return
+	}
+	if ctx.Err() != nil {
+		return
+	}
+	port.Objects().Put(navbus.FacWaypointList, navbus.FacSchema, buf.Bytes())
+	slog.Info("sim: simulator waypoint list", "waypoints", len(list), "bytes", buf.Len(), "took", time.Since(start).Round(time.Millisecond))
+}
+
 // Describe implements Extension.
 func (Procs) Describe(d *bus.Descriptor) {
 	d.Accepts = append(d.Accepts, labels.CmdProcFetch)
@@ -69,12 +92,23 @@ func (Procs) DescribeSim(p *Panel, d *bus.Descriptor) {
 	if _, ok := p.Sim.(facility.Lister); ok {
 		d.Caps = append(d.Caps, CapAirportList)
 	}
+	if _, ok := p.Sim.(facility.WaypointLister); ok {
+		d.Caps = append(d.Caps, CapWaypointList)
+	}
 }
 
 // Run implements Extension.
 func (Procs) Run(ctx context.Context, p *Panel, port bus.Port) {
 	if l, ok := p.Sim.(AirportLister); ok {
-		go serveAirportList(ctx, l, port)
+		go func() {
+			serveAirportList(ctx, l, port)
+			// one list at a time: each opens its own connection to the simulator
+			if wl, ok := p.Sim.(facility.WaypointLister); ok {
+				serveWaypointList(ctx, wl, port)
+			}
+		}()
+	} else if wl, ok := p.Sim.(facility.WaypointLister); ok {
+		go serveWaypointList(ctx, wl, port)
 	}
 	src, ok := p.Sim.(facility.Source)
 	port.Serve(labels.CmdProcFetch, func(c bus.Cmd) bus.Result {

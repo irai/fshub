@@ -26,7 +26,7 @@ func TestCapabilitiesFollowTheSimulator(t *testing.T) {
 		return out
 	}
 	full := caps(simtest.New())
-	for _, c := range []string{navbus.CapProcs, CapAirportList, CapTraffic} {
+	for _, c := range []string{navbus.CapProcs, CapAirportList, CapWaypointList, CapTraffic} {
 		if !full[c] {
 			t.Errorf("fake simulator lacks %s: %v", c, full)
 		}
@@ -35,7 +35,7 @@ func TestCapabilitiesFollowTheSimulator(t *testing.T) {
 		t.Error("fake simulator claims calculator code")
 	}
 	none := caps(&bare{})
-	for _, c := range []string{navbus.CapProcs, CapAirportList, CapTraffic, CapCalc} {
+	for _, c := range []string{navbus.CapProcs, CapAirportList, CapWaypointList, CapTraffic, CapCalc} {
 		if none[c] {
 			t.Errorf("bare simulator claims %s", c)
 		}

@@ -40,6 +40,16 @@ func TestXPlaneFixFile(t *testing.T) {
 	if got := xplaneFixFile([]string{settings}); got != custom {
 		t.Fatalf("custom data: %q", got)
 	}
+	// the airspace file X-Plane ships is found the same way
+	air := filepath.Join("airspaces", "airspace.txt")
+	if got := xplaneFile([]string{settings}, air); got != "" {
+		t.Fatalf("X-Plane without airspace: %q", got)
+	}
+	airDef := filepath.Join(root, "Resources", "default data", air)
+	write(airDef)
+	if got := xplaneFile([]string{settings}, air); got != airDef {
+		t.Fatalf("airspace in default data: %q", got)
+	}
 
 	db := Demo()
 	if err := LoadXPlaneFixFile(db, custom); err != nil {

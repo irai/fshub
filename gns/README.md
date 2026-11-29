@@ -278,6 +278,15 @@ Every navigator adds the airports its data lacks as partial airports, so
 Spell'N'Find and the GTN keypad complete any airport the simulator has.
 The list is kept in memory only. MSFS 2020 has no such call; X-Plane and
 the demo aircraft have no list.
+After the airport list, the gateway reads the simulator's world waypoint
+list the same way (`SimConnect_RequestAllFacilities` with the waypoint
+type: ident, region and position) and puts it on the bus (object
+`fac/waypoints`, capability `nav.waypoint_list`). Every navigator adds each
+waypoint as an intersection unless it already has a fix or navaid of that
+ident within 1 NM. This is how enroute fixes newer than the X-Plane data
+(GORPU, DAMID) reach the navigators. It is kept in memory only. The
+magnetic variation in the list is not used: its sign convention has not
+been checked against the simulator.
 
 An airport ident the waypoint data lacks (YBTH on the demo data, or an
 airport missing from OurAirports), or a partial airport, is fetched the
@@ -368,6 +377,13 @@ from the trainer install is never read.
 
 Airspace comes from an OpenAir text file you supply with `-airspace <file>`
 (many national gliding/paragliding sites publish them). Nothing is shipped.
+Without `-airspace`, the `fshub` app reads the airspace file of the X-Plane
+installed on that host (`Resources\default data\airspaces\airspace.txt`,
+worldwide, about 24,000 airspaces, read in under a second), found the same
+way as `earth_fix.dat`. Like `earth_fix.dat`, it is licensed with X-Plane:
+it is read at run time and never copied or sent to another host. Neither
+simulator gives fshub airspace, so a host without X-Plane or a file shows
+none.
 AGL and surface limits are taken above the terrain elevation under the
 aircraft when `-terrain` tiles cover it (else as MSL), and flight levels as
 altitude at standard pressure. Unreadable lines are skipped and logged.
@@ -386,12 +402,16 @@ Kept outside the repo (nothing here is committed), e.g. under `C:\Users\User\gns
   with no `-data` folder (or one without `earth_fix.dat`) it reads the fixes
   of the X-Plane installed on that host at start-up (`Custom Data` first,
   then `Resources\default data`, found through X-Plane's
-  `x-plane_install_12.txt`). The simulator gives fshub airports but not
-  enroute fixes, so without X-Plane only the demo fixes are there.
+  `x-plane_install_12.txt`). X-Plane's cycle 2406 data lacks newer fixes
+  such as GORPU and DAMID; with MSFS 2024 these come from the simulator's
+  waypoint list (see "Procedures from MSFS").
 - `srtm\` â€” 3" SRTM tiles from viewfinderpanoramas.org (`dem3/SG56`, `SH56`,
   `SI55`, `SI56`, `SJ55`, `SJ56` zips, unzipped: SE Queensland, NSW, ACT, Victoria).
-- Airspace: no free Australian OpenAir source was found (openAIP downloads now
-  need an account; Airservices Australia data is a paid subscription).
+- Airspace: X-Plane 12's own `airspaces\airspace.txt` covers Australia (the
+  Sydney CTR and CTA steps, restricted areas). The `fshub` app reads it from
+  the local install. No other free Australian OpenAir source was found
+  (openAIP downloads need an account; Airservices Australia data is a paid
+  subscription).
 - Procedures: from MSFS with `-sim msfs` (see above); in the `fshub` app,
   from the local X-Plane's CIFP files (see above); none otherwise (the FAA
   CIFP is US only; Airservices publishes PDF charts).
