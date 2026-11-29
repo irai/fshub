@@ -53,6 +53,12 @@ const (
 	AFCSState     Label = 0x0490 // a flight control system's modes, references and flight director (garmin.gfc600)
 	ServoCmd      Label = 0x04A0 // attitude targets for the servos, from the engaged flight control system
 	ServoStatus   Label = 0x04B0 // what the servos on the gateway are doing
+	// What a unit of a system wants its system set to (panels/avsys). Every
+	// unit of the system sends it; the gateway takes the primary's.
+	ComCmd  Label = 0x0330 // a COM radio's active and standby frequency
+	NavCmd  Label = 0x0340 // a NAV radio's active and standby frequency
+	XpdrCmd Label = 0x0350 // the transponder's code and mode
+	APCmd   Label = 0x04C0 // autopilot controls: modes and references
 )
 
 // LabelInfo describes a label's send rules.
@@ -100,6 +106,12 @@ var Table = []LabelInfo{
 	// controls when it stops (panels/sim servo.go)
 	{ServoCmd, "SERVO_CMD", 1, 50, 10},
 	{ServoStatus, "SERVO_STATUS", 2, 20, 2},
+	// resent twice a second: a unit that stops for three seconds has left
+	// its system (panels/avsys MaxAge)
+	{ComCmd, "COM_CMD", 3, 10, 2},
+	{NavCmd, "NAV_CMD", 3, 10, 2},
+	{XpdrCmd, "XPDR_CMD", 3, 10, 2},
+	{APCmd, "AP_CMD", 3, 10, 2},
 }
 
 // Info returns the send rules for l. Unknown labels (from newer hosts) get
@@ -274,6 +286,10 @@ const (
 	StatusUnsupported uint8 = 2
 	StatusNoTarget    uint8 = 3
 	StatusBusy        uint8 = 4
+	// StatusRefused: the sender is a unit of the system the command writes
+	// to, and a unit reaches its system through its command label, not by
+	// writing to the simulator (panels/sim gate.go).
+	StatusRefused uint8 = 5
 )
 
 // TypeCode identifies a panel type.
@@ -406,6 +422,7 @@ var SimVars = []SimVar{
 	{60, "TRANSPONDER_IDENT"},
 	{61, "AP_AIRSPEED"},
 	{62, "COM_RADIO_STANDBY_SET"}, // value: kHz
+	{63, "NAV_RADIO_STANDBY_SET"}, // value: kHz
 }
 
 // SimVarByName returns the frozen number for an fs.Variable name.

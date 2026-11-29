@@ -180,6 +180,8 @@ func (fs *FS2020) setupEvents() error {
 		{Name: "NAV2_RADIO_WHOLE_DEC", DefineID: fs.simConnect.NewEventID()},
 		{Name: "NAV2_RADIO_WHOLE_INC", DefineID: fs.simConnect.NewEventID()},
 		{Name: "NAV2_RADIO_SWAP", DefineID: fs.simConnect.NewEventID()},
+		{Name: "NAV1_STBY_SET_HZ", DefineID: fs.simConnect.NewEventID()},
+		{Name: "NAV2_STBY_SET_HZ", DefineID: fs.simConnect.NewEventID()},
 
 		{Name: "XPNDR_1_DEC", DefineID: fs.simConnect.NewEventID()},
 		{Name: "XPNDR_1_INC", DefineID: fs.simConnect.NewEventID()},

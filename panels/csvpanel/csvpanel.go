@@ -20,6 +20,7 @@ import (
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/panel"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/sensor"
 )
 
@@ -47,6 +48,9 @@ type Adapter struct {
 	version string
 	done    chan struct{}
 	log     *slog.Logger
+	// ctl makes the panel a unit of the systems its variables reach
+	// (panels/avsys): a CSV panel can send any variable
+	ctl *avsys.Controls
 
 	mu    sync.Mutex
 	notif map[string]bool   // notifications the panel asked for
@@ -60,7 +64,7 @@ func New(p *panel.Panel) *Adapter {
 
 // NewConn wraps any Conn (tests).
 func NewConn(c Conn, name, proto, version string) *Adapter {
-	return &Adapter{conn: c, name: name, proto: proto, version: version, done: make(chan struct{}),
+	return &Adapter{conn: c, name: name, proto: proto, version: version, done: make(chan struct{}), ctl: avsys.NewControls("csvpanel", avsys.AllControls...),
 		log: slog.Default(), notif: map[string]bool{}, last: map[string]string{}}
 }
 
@@ -72,6 +76,7 @@ func (a *Adapter) Descriptor() bus.Descriptor {
 	d := bus.NewDescriptor(Type, bus.KindHardwareCSV)
 	d.Impl = a.name + " " + a.version + " (" + a.proto + ")"
 	d.Roles = []string{"csv:" + a.name}
+	a.ctl.Describe(&d)
 	return d
 }
 
@@ -100,6 +105,7 @@ func (a *Adapter) Run(ctx context.Context, port bus.Port) error {
 		<-ctx.Done()
 		a.conn.Close()
 	}()
+	a.ctl.Start(ctx, port)
 	go a.notifyLoop(ctx, port)
 	for {
 		msg, err := a.conn.ReadMsg()
@@ -123,6 +129,9 @@ func (a *Adapter) handle(ctx context.Context, port bus.Port, msg []string) {
 		if err != nil {
 			a.log.Error("csvpanel: bad message", "panel", a.name, "msg", msg, "error", err)
 			return
+		}
+		if a.ctl.Take(id, rec) {
+			return // a change to one of the panel's systems
 		}
 		go func() {
 			cctx, cancel := context.WithTimeout(ctx, 2*time.Second)

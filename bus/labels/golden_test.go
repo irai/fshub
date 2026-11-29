@@ -77,9 +77,18 @@ var golden = []struct {
 		return AFCSStateRec{AP: true, YD: true, FD: true, LatActive: "GPS", VertActive: "VS", VertArm1: "ALTS", VertArm2: "GP",
 			FDBank: 12, FDPitch: 3, SelAltFt: 6000, VSRefFPM: 700, IASRefKt: 100, PitchRefDeg: 5, Alert: "AP", AlertLevel: AlertWarning, Flash: true, Message: "ELE TRM UP", VertFlash: true}.Append(nil)
 	}, func(b []byte) any { return DecodeAFCSState(b) }},
+	{"com_cmd", func() []byte {
+		return RadioCmdRec{ActiveKHz: 118100, StandbyKHz: 121500, Ver: SysVersion{N: 7, Origin: 12}, Flags: SysPrimary}.Append(nil)
+	}, func(b []byte) any { return DecodeRadioCmd(b) }},
+	{"xpdr_cmd", func() []byte {
+		return XpdrCmdRec{Code: 1200, Mode: "xpdr_alt", Ident: 2, Ver: SysVersion{N: 3, Origin: 9}}.Append(nil)
+	}, func(b []byte) any { return DecodeXpdrCmd(b) }},
+	{"ap_cmd", func() []byte {
+		return APCmdRec{Modes: APModeMaster | APModeHDG | APModeALT, HeadingDeg: 270, AltitudeFt: 5000, VSFPM: -500, IASKt: 110, Ver: SysVersion{N: 4, Origin: 20}, Flags: SysPrimary}.Append(nil)
+	}, func(b []byte) any { return DecodeAPCmd(b) }},
 }
 
-const corpusVersion = "1.4"
+const corpusVersion = "1.5"
 
 func TestGoldenCorpus(t *testing.T) {
 	dir := filepath.Join("..", "testdata", corpusVersion)

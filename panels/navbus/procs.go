@@ -21,9 +21,14 @@ const (
 	// FacAirportList is the simulator's world airport list (gzipped JSON
 	// of []facility.ListAirport), for spelling idents.
 	FacAirportList = "fac/airports"
-	FacSchema      = 1 // JSON of the msfs facility structs
-	CapProcs       = "procs.sim"
-	NotFound       = "facility not found"
+	// FacWaypointList is the simulator's world waypoint list (gzipped JSON
+	// of []facility.ListWaypoint): the enroute fixes.
+	FacWaypointList = "fac/waypoints"
+	FacSchema       = 1 // JSON of the msfs facility structs
+	CapProcs        = "procs.sim"
+	// CapWaypointList: the sim panel serves FacWaypointList.
+	CapWaypointList = "nav.waypoint_list"
+	NotFound        = "facility not found"
 )
 
 // ProcSource is a simnav.Source that asks the sim panel over the bus, so a

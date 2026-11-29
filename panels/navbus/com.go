@@ -11,94 +11,67 @@ import (
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/cockpit"
 )
 
-// SimQueue sends SIM_* commands to the sim panel in order, on one
-// goroutine, without blocking the caller. A standby set followed by a
-// flip-flop (the GTN's 121.50 hold) reaches the simulator in that order.
+// SimQueue is a navigator's way to the simulator's radios, transponder and
+// other variables: the panel's avsys.Controls. A variable of a system the
+// navigator is a unit of (Functions) becomes a change to that system's
+// shared state, which reaches the simulator through the system's primary.
+// Any other variable goes to the sim panel as a SIM_* command, in order, on
+// one goroutine, without blocking the caller.
 type SimQueue struct {
 	// Name prefixes log messages ("gtn635").
 	Name string
+	// Functions are the functions the panel is a unit of (avsys.COM,
+	// avsys.XPDR). Set before the first use.
+	Functions []string
 
-	mu sync.Mutex
-	q  chan simCmd
+	once sync.Once
+	c    *avsys.Controls
 }
 
-type simCmd struct {
-	id  labels.Cmd
-	rec []byte
+// Controls returns the panel's controls.
+func (s *SimQueue) Controls() *avsys.Controls {
+	s.once.Do(func() { s.c = avsys.NewControls(s.Name, s.Functions...) })
+	return s.c
 }
+
+// Describe adds the roles and labels of the panel's units to its
+// descriptor.
+func (s *SimQueue) Describe(d *bus.Descriptor) { s.Controls().Describe(d) }
 
 // Start connects the queue to the bus; commands before Start are dropped.
-func (s *SimQueue) Start(ctx context.Context, port bus.Port) {
-	q := make(chan simCmd, 64)
-	s.mu.Lock()
-	s.q = q
-	s.mu.Unlock()
-	go func() {
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case m := <-q:
-				cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-				if _, err := port.Command(cctx, bus.ToRole("sim"), m.id, m.rec); err != nil {
-					slog.Error(s.Name+": simulator command", "cmd", labels.CmdName(m.id), "error", err)
-				}
-				cancel()
-			}
-		}
-	}()
-}
+func (s *SimQueue) Start(ctx context.Context, port bus.Port) { s.Controls().Start(ctx, port) }
 
-// Send queues a command.
-func (s *SimQueue) Send(id labels.Cmd, rec []byte) {
-	s.mu.Lock()
-	q := s.q
-	s.mu.Unlock()
-	if q == nil {
-		return
-	}
-	select {
-	case q <- simCmd{id, rec}:
-	default:
-		slog.Warn(s.Name+": simulator command queue full", "cmd", labels.CmdName(id))
-	}
-}
-
-func simVar(name string) uint16 { v, _ := labels.SimVarByName(name); return v }
+// Send queues a command for the sim panel.
+func (s *SimQueue) Send(id labels.Cmd, rec []byte) { s.Controls().Send(id, rec) }
 
 // Set sets simulator variable name (index 1) to v.
 func (s *SimQueue) Set(name string, v float32) { s.SetAt(name, 1, v) }
 
 // SetAt sets simulator variable name at index (COM 2: 2) to v.
-func (s *SimQueue) SetAt(name string, index int, v float32) {
-	s.Send(labels.CmdSimSet, labels.SimSetCmd{Var: simVar(name), Index: uint8(index), Value: v}.Append(nil))
-}
+func (s *SimQueue) SetAt(name string, index int, v float32) { s.Controls().Set(name, index, v) }
 
 // SetString sets a string simulator variable (index 1).
-func (s *SimQueue) SetString(name, v string) {
-	s.Send(labels.CmdSimSetString, labels.SimSetStringCmd{Var: simVar(name), Index: 1, Value: v}.Append(nil))
-}
+func (s *SimQueue) SetString(name, v string) { s.Controls().SetString(name, 1, v) }
 
 // Inc steps simulator variable name n times (negative: down).
 func (s *SimQueue) Inc(name string, n int) { s.IncAt(name, 1, n) }
 
-// IncAt steps simulator variable name at index n times (negative: down),
-// as one SIM_INC of n steps.
-func (s *SimQueue) IncAt(name string, index, n int) {
-	if n == 0 {
-		return
-	}
-	s.Send(labels.CmdSimInc, labels.SimSetCmd{Var: simVar(name), Index: uint8(index), Value: float32(n)}.Append(nil))
-}
+// IncAt steps simulator variable name at index n times (negative: down).
+func (s *SimQueue) IncAt(name string, index, n int) { s.Controls().Inc(name, index, n) }
 
-// COM1 drives a simulator COM radio for a navigator with a COM radio (GNC
-// 355, GTN 635): flip-flop and standby tuning go out on Sim, and Tick
-// reads the frequencies back from the ComNav label. Which radio is the
-// cockpit profile's (cockpit.Profile.ComIndex): COM 1 unless set, as in a
-// single installation; a second navigator is often wired to COM 2.
+// COM1 drives a COM radio for a navigator with one (GNC 355, GTN 635). The
+// navigator is a unit of a COM system (panels/avsys): COM 1 unless the
+// cockpit profile sets another, as in a single installation; a second
+// navigator is often wired to COM 2. Flip-flop and standby tuning change
+// the system's state, and Tick returns it, so every unit of the system
+// shows the same frequencies and the system's primary sets the simulator.
+//
+// With a gateway from before COM systems, or a SimQueue with no COM unit,
+// the changes go out as SIM_* commands and Tick reads the ComNav label.
 type COM1 struct {
 	Sim  *SimQueue
 	tune tuner
@@ -119,21 +92,28 @@ func (c *COM1) index() int {
 // Swap flip-flops the simulator's COM radio.
 func (c *COM1) Swap() { c.Sim.SetAt("COM_RADIO_STANDBY_SWAP", c.index(), 1) }
 
-// SetStandby tunes the simulator's COM standby: set directly
-// (COM_RADIO_STANDBY_SET, any channel spacing), with stepping as the
-// fallback for a gateway or simulator that does not take it.
+// SetStandby tunes the COM standby: set directly (COM_RADIO_STANDBY_SET,
+// any channel spacing). When the change goes out as a SIM_* command,
+// stepping is the fallback for a gateway or simulator that does not take
+// it.
 func (c *COM1) SetStandby(khz int) {
 	c.Sim.SetAt("COM_RADIO_STANDBY_SET", c.index(), float32(khz))
-	c.tune.setAfter(khz, time.Now().Add(tunerGrace))
+	if _, ok := c.Sim.Controls().Com(); !ok {
+		c.tune.setAfter(khz, time.Now().Add(tunerGrace))
+	}
 }
 
 // Tick reads the simulator's COM radio from the ComNav label, in kHz (0
 // unknown), and steps the standby towards a frequency the pilot set.
 func (c *COM1) Tick(port bus.Port) (active, standby int, ok bool) {
-	idx := cockpit.Current(port).ComIndex(port.Descriptor().Name())
+	idx := avsys.NumberOf(cockpit.Current(port), port.Descriptor().Name(), avsys.COM)
 	c.mu.Lock()
 	c.idx = idx
 	c.mu.Unlock()
+	if r, ok := c.Sim.Controls().Com(); ok {
+		// the system's state: what every unit of this COM system shows
+		return r.Active, r.Standby, r.Active != 0
+	}
 	s, ok := port.Latest(labels.ComNav, 0)
 	if !ok {
 		return 0, 0, false

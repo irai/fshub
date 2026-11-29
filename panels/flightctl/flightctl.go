@@ -29,6 +29,7 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sensor"
 )
@@ -63,6 +64,9 @@ const pendingFor = 1500 * time.Millisecond
 
 // Panel is the flight test panel. Its methods are safe for concurrent use.
 type Panel struct {
+	ctlOnce  sync.Once
+	controls *avsys.Controls // ctl()
+
 	mu     sync.Mutex
 	port   bus.Port
 	cmds   chan simCmd
@@ -100,6 +104,9 @@ func (p *Panel) Descriptor() bus.Descriptor {
 		labels.NavSolution, labels.NavReceiver}
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch, labels.CmdDrag}
 	d.Caps = []string{"screen.640x300"}
+	// its HDG, ALT and mode controls are the autopilot's controls: a unit
+	// of them (panels/avsys)
+	p.ctl().Describe(&d)
 	return d
 }
 
@@ -111,12 +118,17 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.mu.Unlock()
 	port.Subscribe(p.Descriptor().Subscribes...)
 	navbus.ServeInput(port, p)
+	ctl := p.ctl()
+	ctl.Start(ctx, port)
 	var lastErr time.Time
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case c := <-p.cmds:
+			if ctl.Take(c.id, c.rec) {
+				continue // a change to the autopilot controls' shared state
+			}
 			cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 			_, err := port.Command(cctx, bus.ToRole("sim"), c.id, c.rec)
 			cancel()
@@ -130,6 +142,12 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 
 // Handler serves the panel's browser page.
 func (p *Panel) Handler() http.Handler { return p.handle }
+
+// ctl returns the panel's units of the systems it controls.
+func (p *Panel) ctl() *avsys.Controls {
+	p.ctlOnce.Do(func() { p.controls = avsys.NewControls("flightctl", avsys.APC) })
+	return p.controls
+}
 
 // send queues a command for the sim panel. A full queue drops it: the
 // controls are moved by hand, so that only happens with no sim panel.

@@ -46,6 +46,10 @@ func (a *App) env() (*navbus.Env, error) {
 			// procedures when the simulator gives none (X-Plane)
 			o.XPlaneCIFP = navdb.XPlaneCIFPDir()
 		}
+		if o.Airspace == "" && o.XPlaneAirspace == "" {
+			// airspace boundaries: neither simulator gives them
+			o.XPlaneAirspace = navdb.XPlaneAirspaceFile()
+		}
 		if o.WaypointCache == "" {
 			if d, err := os.UserCacheDir(); err == nil {
 				// airports fetched from the simulator (AGENTS.md waypoint

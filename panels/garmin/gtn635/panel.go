@@ -21,6 +21,7 @@ import (
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gtn/unit"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/garmin/gtn625"
 	"github.com/irai/fshub/panels/navbus"
 )
@@ -78,7 +79,7 @@ func New(env *navbus.Env, key string) *Panel {
 			slog.Error("gtn635: stored flight plans", "error", err)
 		}
 	}
-	sim := &navbus.SimQueue{Name: "gtn635"}
+	sim := &navbus.SimQueue{Name: "gtn635", Functions: []string{avsys.COM, avsys.XPDR}}
 	p := &Panel{U: u, env: env, state: navbus.State{DB: env.DB}, sim: sim, com: &navbus.COM1{Sim: sim}}
 	p.xfill = &navbus.Crossfill{U: u, DB: env.DB, Procs: func() *navdb.ProcDB { return u.Procs }, Key: key}
 	p.leg = &navbus.SimLeg{U: u, DB: env.DB, Crossfill: p.xfill}
@@ -107,6 +108,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	d.Owns = append([]bus.ObjectSchema(nil), navbus.Owns...)
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch, labels.CmdDrag, labels.CmdMessage, labels.CmdEFBRouteOffer, labels.CmdEFBRouteRequest}
 	d.Caps = []string{"screen.600x266", "radio.com1"}
+	p.sim.Describe(&d) // a unit of a COM system (panels/avsys)
 	return d
 }
 
@@ -179,10 +181,7 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 		if s, ok := p.state.Read(port); ok {
 			u.Update(s)
 		}
-		if x, ok := port.Latest(labels.Xpdr, 0); ok {
-			r := labels.DecodeXpdr(x.Rec)
-			u.SetXPDR(r.Code, gtn625.XPDRMode(r.State))
-		}
+		gtn625.FeedXPDR(port, p.sim, u)
 		gtn625.FeedTraffic(port, u)
 		if a, s, ok := p.com.Tick(port); ok {
 			u.SetCOM(a, s)

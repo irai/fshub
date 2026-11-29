@@ -30,14 +30,19 @@ type FakeSim struct {
 	// Airports answer AirportFacility (the simulator's navigation
 	// database); an ident not in the map is not found.
 	Airports map[string]*facility.Airport
+	// Waypoints is the world waypoint list (facility.WaypointLister).
+	Waypoints []facility.ListWaypoint
 	// Stats is what LinkStats reports (fs.LinkStatsReporter).
 	Stats fs.LinkStats
 	// Demand is the last rate set for each data group (fs.DemandSetter).
 	Demand map[string]float64
 	// Title is the aircraft title (fs.AircraftTitler).
 	Title string
-	stop   chan struct{}
-	once   sync.Once
+	// Systems is what AircraftSystems reports (fs.SystemsReporter); zero is
+	// two COM, two NAV and one transponder.
+	Systems fs.AircraftSystems
+	stop    chan struct{}
+	once    sync.Once
 }
 
 // New returns a fake parked near Sydney.
@@ -80,6 +85,16 @@ func (f *FakeSim) AircraftTitle() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.Title
+}
+
+// AircraftSystems implements fs.SystemsReporter.
+func (f *FakeSim) AircraftSystems() fs.AircraftSystems {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Systems == (fs.AircraftSystems{}) {
+		return fs.AircraftSystems{COM: 2, NAV: 2, XPDR: 1}
+	}
+	return f.Systems
 }
 
 // SetDemand implements fs.DemandSetter.
@@ -136,6 +151,13 @@ func (f *FakeSim) AllAirports(time.Duration) ([]facility.ListAirport, error) {
 		out = append(out, facility.ListAirport{Ident: id, Region: a.Region, Lat: a.Lat, Lon: a.Lon, ElevFt: a.ElevFt})
 	}
 	return out, nil
+}
+
+// AllWaypoints is the world waypoint list (MSFS 2024): Waypoints.
+func (f *FakeSim) AllWaypoints(time.Duration) ([]facility.ListWaypoint, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]facility.ListWaypoint(nil), f.Waypoints...), nil
 }
 
 // NavaidFacility implements simnav.Source: the fake has no navaids.

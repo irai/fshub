@@ -155,8 +155,11 @@ func (m Message) ToRecvFacilityDataEnd() uint32 {
 	return binary.LittleEndian.Uint32(m[12:16])
 }
 
-// FACILITY_LIST_TYPE_AIRPORT is SIMCONNECT_FACILITY_LIST_TYPE_AIRPORT.
-const FACILITY_LIST_TYPE_AIRPORT = 0
+// SIMCONNECT_FACILITY_LIST_TYPE values.
+const (
+	FACILITY_LIST_TYPE_AIRPORT  = 0
+	FACILITY_LIST_TYPE_WAYPOINT = 1
+)
 
 // FacilityListAirport is one SIMCONNECT_DATA_FACILITY_AIRPORT.
 type FacilityListAirport struct {
@@ -182,6 +185,22 @@ type RecvAirportList struct {
 // entry more than the count, so the size is taken as 36 whenever the
 // packet holds that many bytes.
 func (m Message) ToRecvAirportList() (RecvAirportList, error) {
+	return m.toFacilityList(0)
+}
+
+// ToRecvWaypointList decodes a RECV_WAYPOINT_LIST message into the same
+// form. A SIMCONNECT_DATA_FACILITY_WAYPOINT is an airport entry followed by
+// a float magnetic variation (40 bytes with MSFS 2024's protocol, 37
+// before), which is left out: its sign convention has not been checked
+// against the simulator, and navigators model magnetic variation anyway.
+// Airports holds the waypoints, with AltitudeM as the simulator gives it.
+func (m Message) ToRecvWaypointList() (RecvAirportList, error) {
+	return m.toFacilityList(4)
+}
+
+// toFacilityList decodes a facility list whose entries are an airport entry
+// and extra more bytes.
+func (m Message) toFacilityList(extra int) (RecvAirportList, error) {
 	const hdr = 28
 	if len(m) < hdr {
 		return RecvAirportList{}, ErrInvalidMessage
@@ -195,14 +214,14 @@ func (m Message) ToRecvAirportList() (RecvAirportList, error) {
 	if n == 0 {
 		return l, nil
 	}
-	size := 36
+	size := 36 + extra
 	if len(m)-hdr < n*size {
-		size = 33
+		size = 33 + extra
 	}
 	if len(m)-hdr < n*size {
-		return l, fmt.Errorf("simconnect: airport list of %d entries in %d bytes: %w", n, len(m)-hdr, ErrInvalidMessage)
+		return l, fmt.Errorf("simconnect: facility list of %d entries in %d bytes: %w", n, len(m)-hdr, ErrInvalidMessage)
 	}
-	identLen := size - 3 - 24
+	identLen := size - extra - 3 - 24
 	for i := 0; i < n; i++ {
 		e := m[hdr+i*size : hdr+(i+1)*size]
 		f := func(o int) float64 { return math.Float64frombits(binary.LittleEndian.Uint64(e[o : o+8])) }

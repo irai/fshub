@@ -27,6 +27,7 @@ import (
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/navbus"
 )
 
@@ -59,6 +60,9 @@ func init() {
 
 // Panel is a GDU 1210. Its methods are safe for concurrent use.
 type Panel struct {
+	ctlOnce  sync.Once
+	controls *avsys.Controls // ctl()
+
 	mu    sync.Mutex
 	port  bus.Port
 	ctx   context.Context
@@ -120,22 +124,22 @@ type settings struct {
 	// TAWS-B / SVT
 	svtHorizon, svtSigns, tawsInh bool
 	// PFD Setup (PG 3-6)
-	clockOn         bool
-	timeFmt         int     // timeUTC, time12, time24
-	localOff        float64 // hours from UTC
-	dalt            bool    // the temperature field shows density altitude
-	tempRef         int     // tempSAT, tempTAT, tempISA
-	tempF           bool    // °F
-	menuTimeout     int     // seconds
-	baroSync        bool
-	windOn          bool
-	cdiPreview      bool
-	aglOn           bool
-	rollInd         bool
-	baroAlert       bool
-	transAlt        float64 // feet
-	gmeterOn        bool
-	gGauge          bool // G-meter style Gauge (else Digital)
+	clockOn     bool
+	timeFmt     int     // timeUTC, time12, time24
+	localOff    float64 // hours from UTC
+	dalt        bool    // the temperature field shows density altitude
+	tempRef     int     // tempSAT, tempTAT, tempISA
+	tempF       bool    // °F
+	menuTimeout int     // seconds
+	baroSync    bool
+	windOn      bool
+	cdiPreview  bool
+	aglOn       bool
+	rollInd     bool
+	baroAlert   bool
+	transAlt    float64 // feet
+	gmeterOn    bool
+	gGauge      bool // G-meter style Gauge (else Digital)
 
 	prevPage string // the MFD page Back returns to
 
@@ -182,7 +186,7 @@ var defaultSettings = func() settings {
 		bearing1: "GPS1", bearing2: "GPS2",
 		hsiTopo: true, hsiTraffic: true, hsiObst: true,
 		svtSigns: true,
-		clockOn: true, timeFmt: timeUTC, menuTimeout: 30, windOn: true, cdiPreview: true, aglOn: true,
+		clockOn:  true, timeFmt: timeUTC, menuTimeout: 30, windOn: true, cdiPreview: true, aglOn: true,
 		baroAlert: true, transAlt: 18000, gmeterOn: true,
 		mapTopo: true, mapAirspace: true, mapRunways: true, mapTraffic: true,
 		terrPlan: false,
@@ -223,6 +227,9 @@ func (p *Panel) Descriptor() bus.Descriptor {
 		labels.AFCSState}
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch, labels.CmdDrag}
 	d.Caps = []string{"screen.1280x800"}
+	// the PFD's heading, altitude, vertical speed and airspeed selections
+	// are the autopilot's controls: a unit of them (panels/avsys)
+	p.ctl().Describe(&d)
 	return d
 }
 
@@ -234,6 +241,8 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.mu.Unlock()
 	port.Subscribe(p.Descriptor().Subscribes...)
 	navbus.ServeInput(port, p)
+	ctl := p.ctl()
+	ctl.Start(ctx, port)
 	navbus.WatchPlans(port, func(owner bus.Addr, sp nav.SharedPlan) {
 		p.mu.Lock()
 		p.plans[owner] = sp
@@ -245,6 +254,9 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 		case <-ctx.Done():
 			return nil
 		case c := <-p.cmds:
+			if c.to.Role == "sim" && ctl.Take(c.id, c.rec) {
+				continue // a change to the autopilot controls' shared state
+			}
 			cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 			_, err := port.Command(cctx, c.to, c.id, c.rec)
 			cancel()
@@ -254,6 +266,12 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 			}
 		}
 	}
+}
+
+// ctl returns the display's units of the systems it controls.
+func (p *Panel) ctl() *avsys.Controls {
+	p.ctlOnce.Do(func() { p.controls = avsys.NewControls("gdu1210", avsys.APC) })
+	return p.controls
 }
 
 // send queues a command. A full queue drops it: controls are moved by

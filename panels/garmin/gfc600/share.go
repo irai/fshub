@@ -82,12 +82,11 @@ func (a *AFCS) LoadSettings(s Settings) {
 type share struct {
 	a *AFCS
 
-	mu      sync.Mutex
-	port    bus.Port
-	last    Settings
-	have    bool
-	mine    bus.Version // version of our last put
-	applied bus.Version // newest version loaded from another unit
+	mu   sync.Mutex
+	port bus.Port
+	last Settings
+	have bool
+	ver  avsys.ObjectShare // the shared-state rules (panels/avsys)
 }
 
 func (s *share) start(port bus.Port) {
@@ -116,12 +115,7 @@ func (s *share) tick() {
 	s.last = cur
 	s.mu.Unlock()
 	b, _ := json.Marshal(cur)
-	port.Objects().Put(ObjSettings, SettingsSchema, b)
-	if o, ok := port.Objects().Own(ObjSettings); ok {
-		s.mu.Lock()
-		s.mine = o.Version
-		s.mu.Unlock()
-	}
+	s.ver.Put(port, ObjSettings, SettingsSchema, b)
 }
 
 // sameSystem reports whether the panel at a is a flight control system on
@@ -140,9 +134,8 @@ func (s *share) sameSystem(port bus.Port, a bus.Addr) bool {
 func (s *share) remote(o bus.Object) {
 	s.mu.Lock()
 	port := s.port
-	newer := o.Version.Newer(s.mine) && o.Version.Newer(s.applied)
 	s.mu.Unlock()
-	if port == nil || !newer || !s.sameSystem(port, o.Owner) {
+	if port == nil || !s.ver.Newer(o.Version) || !s.sameSystem(port, o.Owner) {
 		return
 	}
 	var set Settings
@@ -150,13 +143,9 @@ func (s *share) remote(o bus.Object) {
 		slog.Error("gfc: shared settings", "error", err)
 		return
 	}
-	s.mu.Lock()
-	if !o.Version.Newer(s.applied) || !o.Version.Newer(s.mine) {
-		s.mu.Unlock()
+	if !s.ver.Adopt(o.Version) {
 		return
 	}
-	s.applied = o.Version
-	s.mu.Unlock()
 	s.a.LoadSettings(set)
 	// what we now have is the other unit's: don't send it back
 	now := s.a.Settings()

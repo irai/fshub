@@ -20,6 +20,9 @@ import (
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/msfs"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/avsys"
+	"github.com/irai/fshub/panels/cockpit"
+	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/simconnect"
 	"github.com/irai/fshub/xplane"
 )
@@ -151,7 +154,7 @@ func RealSimRunning() bool {
 
 // DefaultExtensions are the gateway services every sim panel runs.
 func DefaultExtensions() []Extension {
-	return []Extension{Coupler{}, Procs{}, EFB{}, Calc{}, Systems{}, Instructor{}, Servo{}, AFCSDisplay{}, Avsys{}}
+	return []Extension{Coupler{}, Procs{}, EFB{}, Calc{}, Systems{}, Instructor{}, Servo{}, AFCSDisplay{}, Avsys{}, Actuators{}}
 }
 
 // Extension adds behaviour to the sim panel: more commands, labels or
@@ -169,6 +172,9 @@ type Panel struct {
 	done   chan struct{}
 	closed atomic.Bool
 	exts   []Extension
+	// actuators: the Actuators extension runs, so units of its systems
+	// may not write those systems' variables directly (bypass)
+	actuators bool
 	// standIn: the simulator is the demo aircraft, which gives way to a
 	// real simulator on any instance (bus.StandIn)
 	standIn bool
@@ -245,7 +251,12 @@ func New(sim fs.FlightSimulatorInterface) *Panel {
 func (p *Panel) StandIn() bool { return p.standIn }
 
 // AddExtension adds an extension before the panel joins the bus.
-func (p *Panel) AddExtension(e Extension) { p.exts = append(p.exts, e) }
+func (p *Panel) AddExtension(e Extension) {
+	p.exts = append(p.exts, e)
+	if _, ok := e.(Actuators); ok {
+		p.actuators = true
+	}
+}
 
 // Descriptor implements bus.Panel.
 func (p *Panel) Descriptor() bus.Descriptor {
@@ -276,9 +287,10 @@ func (p *Panel) Descriptor() bus.Descriptor {
 // Capabilities the sim panel advertises only when its simulator has the
 // service, so panels gate features on them, never on the simulator's name.
 const (
-	CapTraffic     = "sim.traffic"      // TRAFFIC from the simulator
-	CapCalc        = "sim.calc"         // SIM_CALC runs (MSFS with the bridge)
-	CapAirportList = "nav.airport_list" // the facility object with every airport
+	CapTraffic      = "sim.traffic"          // TRAFFIC from the simulator
+	CapCalc         = "sim.calc"             // SIM_CALC runs (MSFS with the bridge)
+	CapAirportList  = "nav.airport_list"     // the facility object with every airport
+	CapWaypointList = navbus.CapWaypointList // the facility object with every waypoint
 )
 
 // SimDescriber is an Extension whose description depends on what the
@@ -310,9 +322,22 @@ func (p *Panel) Close() error {
 
 // Run implements bus.Panel.
 func (p *Panel) Run(ctx context.Context, port bus.Port) error {
-	port.Serve(labels.CmdSimSet, p.simSet)
-	port.Serve(labels.CmdSimInc, p.simInc)
-	port.Serve(labels.CmdSimSetString, p.simSetString)
+	// a unit of a system reaches it through its command label: refused here
+	gate := func(fn func(bus.Cmd) bus.Result, index func(bus.Cmd) (uint16, uint8)) func(bus.Cmd) bus.Result {
+		return func(c bus.Cmd) bus.Result {
+			if num, idx := index(c); p.bypass(port, c.From, num, idx) {
+				return bus.Result{Status: labels.StatusRefused}
+			}
+			return fn(c)
+		}
+	}
+	setIndex := func(c bus.Cmd) (uint16, uint8) { s := labels.DecodeSimSet(c.Rec); return s.Var, s.Index }
+	port.Serve(labels.CmdSimSet, gate(p.simSet, setIndex))
+	port.Serve(labels.CmdSimInc, gate(p.simInc, setIndex))
+	port.Serve(labels.CmdSimSetString, gate(p.simSetString, func(c bus.Cmd) (uint16, uint8) {
+		s := labels.DecodeSimSetString(c.Rec)
+		return s.Var, s.Index
+	}))
 	for _, e := range p.exts {
 		go e.Run(ctx, p, port)
 	}
@@ -507,6 +532,51 @@ func (p *Panel) publishSlow(port bus.Port) {
 			port.Publish(labels.Traffic, bus.Normal, []byte{}, fsconv.ToTraffic(ts, ci.Latitude, ci.Longitude)...)
 		}
 	}
+}
+
+// bypass reports whether a SIM_* command is a unit writing its own
+// system's variable to the simulator directly. A unit changes its system
+// through its command label, so that every unit of the system sees the
+// change and only the primary's reaches the simulator (panels/avsys); a
+// direct write would go round both. The command is refused only when:
+//
+//   - the variable belongs to a function (COM, NAV, XPDR, the autopilot's
+//     controls) the sender is a unit of;
+//   - the gateway runs that system for the aircraft;
+//   - for a radio, the index names the sender's own system. Index 0 is
+//     "the radio the audio panel has selected", and another system's radio
+//     is not the sender's: both are the pilot's hand in the simulator.
+//
+// A panel that is no unit of the function (a switch box, a panel from
+// before systems) is the pilot's hand too: its write goes through, and the
+// units follow the simulator's read-back.
+func (p *Panel) bypass(port bus.Port, from bus.Addr, num uint16, index uint8) bool {
+	name, ok := labels.SimVarName(num)
+	if !ok {
+		return false
+	}
+	fn, ok := avsys.VarFunction(name)
+	if !ok {
+		return false
+	}
+	sender, ok := port.Directory().Get(from)
+	if !ok || !sender.HasRole(avsys.Role(fn)) {
+		return false
+	}
+	n := avsys.Number(cockpit.Current(port), sender, fn)
+	if (fn == avsys.COM || fn == avsys.NAV) && int(index) != n {
+		return false
+	}
+	// only where this sim panel runs the system's actuator
+	if !p.actuators {
+		return false
+	}
+	for _, s := range aircraftSystems(p.Sim) {
+		if s.Fn == fn && s.N == n {
+			return true
+		}
+	}
+	return false
 }
 
 func variable(num uint16) (fs.Variable, bool) {

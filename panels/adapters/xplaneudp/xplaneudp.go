@@ -27,6 +27,7 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/sensor"
 )
 
@@ -116,12 +117,15 @@ var Datarefs = map[string]reader{
 	"sim/cockpit/autopilot/vertical_velocity":                     apState(func(r labels.APStateRec) float32 { return float32(r.VerticalHoldLock) }),
 }
 
-// SimAction is a SIM_SET or SIM_INC of a sim variable.
+// SimAction is a SIM_SET or SIM_INC of a sim variable. Toggle is a key
+// press of an autopilot mode: on if it is off, off if it is on, as X-Plane's
+// mode commands are.
 type SimAction struct {
-	Inc   bool
-	Var   string
-	Index uint8
-	Value float32
+	Inc    bool
+	Toggle bool
+	Var    string
+	Index  uint8
+	Value  float32
 }
 
 // Writes maps writable datarefs (DREF) to sim variables; the DREF value is
@@ -146,11 +150,11 @@ var Commands = map[string]SimAction{
 	"sim/autopilot/altitude_up":             {Inc: true, Var: "AP_ALTITUDE", Value: 1},
 	"sim/autopilot/altitude_down":           {Inc: true, Var: "AP_ALTITUDE", Value: -1},
 	"sim/autopilot/servos_on":               {Var: "AP_MASTER", Value: 1},
-	"sim/autopilot/servos_toggle":           {Var: "AP_MASTER", Value: 1}, // X-Plane has no servos_off
-	"sim/autopilot/heading":                 {Var: "AP_HEADING_HOLD", Value: 1},
-	"sim/autopilot/NAV":                     {Var: "AP_NAV_HOLD", Value: 1},
-	"sim/autopilot/approach":                {Var: "AP_APPROACH_HOLD", Value: 1},
-	"sim/autopilot/altitude_hold":           {Var: "AP_ALTITUDE_HOLD", Value: 1},
+	"sim/autopilot/servos_toggle":           {Toggle: true, Var: "AP_MASTER", Value: 1}, // X-Plane has no servos_off
+	"sim/autopilot/heading":                 {Toggle: true, Var: "AP_HEADING_HOLD", Value: 1},
+	"sim/autopilot/NAV":                     {Toggle: true, Var: "AP_NAV_HOLD", Value: 1},
+	"sim/autopilot/approach":                {Toggle: true, Var: "AP_APPROACH_HOLD", Value: 1},
+	"sim/autopilot/altitude_hold":           {Toggle: true, Var: "AP_ALTITUDE_HOLD", Value: 1},
 	"sim/lights/landing_lights_on":          {Var: "LANDING_LIGHTS", Value: 1},
 	"sim/lights/landing_lights_off":         {Var: "LANDING_LIGHTS", Value: 0},
 	"sim/lights/beacon_lights_on":           {Var: "BEACON_LIGHTS", Value: 1},
@@ -168,6 +172,10 @@ type Panel struct {
 	mu   sync.Mutex
 	subs map[string]map[int32]*sub // client -> index -> subscription
 	conn *net.UDPConn
+	// ctl makes the facade a unit of the systems its writes reach
+	// (panels/avsys): a tool that tunes COM 1 through it tunes COM 1's
+	// shared state, like any other radio head
+	ctl *avsys.Controls
 }
 
 type sub struct {
@@ -181,8 +189,11 @@ func New(addr string) *Panel {
 	if addr == "" {
 		addr = ":49000"
 	}
-	return &Panel{addr: addr, log: slog.Default(), subs: map[string]map[int32]*sub{}}
+	return &Panel{addr: addr, log: slog.Default(), subs: map[string]map[int32]*sub{}, ctl: avsys.NewControls("xplaneudp", avsys.AllControls...)}
 }
+
+// Controls returns the facade's units of the systems its writes reach.
+func (p *Panel) Controls() *avsys.Controls { return p.ctl }
 
 // Addr returns the bound address (after Run started).
 func (p *Panel) Addr() net.Addr {
@@ -200,6 +211,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	d.Impl = "fshub x-plane udp facade"
 	d.Roles = []string{"xplane-udp"}
 	d.Subscribes = []labels.Label{labels.GPSPosition, labels.Attitude, labels.AirData, labels.ComNav, labels.APState}
+	p.ctl.Describe(&d)
 	return d
 }
 
@@ -220,6 +232,7 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	if err != nil {
 		return err // X-Plane itself is probably on this host
 	}
+	p.ctl.Start(ctx, port)
 	p.mu.Lock()
 	p.conn = c
 	p.mu.Unlock()
@@ -281,14 +294,22 @@ func (p *Panel) do(ctx context.Context, port bus.Port, a SimAction) {
 	if !ok {
 		return
 	}
+	if a.Toggle {
+		p.ctl.Toggle(a.Var, int(a.Index))
+		return
+	}
 	id := labels.CmdSimSet
 	if a.Inc {
 		id = labels.CmdSimInc
 	}
+	rec := labels.SimSetCmd{Var: num, Index: a.Index, Value: a.Value}.Append(nil)
+	if p.ctl.Take(id, rec) {
+		return // a change to one of the facade's systems
+	}
 	go func() {
 		cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
-		if _, err := port.Command(cctx, bus.ToRole("sim"), id, labels.SimSetCmd{Var: num, Index: a.Index, Value: a.Value}.Append(nil)); err != nil {
+		if _, err := port.Command(cctx, bus.ToRole("sim"), id, rec); err != nil {
 			p.log.Error("xplaneudp: simulator command", "var", a.Var, "error", err)
 		}
 	}()

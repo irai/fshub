@@ -24,6 +24,7 @@ import (
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/unit"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/navbus"
 )
@@ -53,6 +54,8 @@ type Panel struct {
 	h     http.Handler
 	xfill *navbus.Crossfill
 	leg   *navbus.SimLeg
+	// ctl: the unit's radios, as units of their systems (panels/avsys)
+	ctl *avsys.Controls
 
 	mu   sync.Mutex
 	port bus.Port
@@ -87,6 +90,7 @@ func New(env *navbus.Env, key string) *Panel {
 	p := &Panel{U: u, env: env, state: navbus.State{DB: env.DB}}
 	p.xfill = &navbus.Crossfill{U: u, DB: env.DB, Procs: func() *navdb.ProcDB { return u.Procs }, Key: key}
 	p.leg = &navbus.SimLeg{U: u, DB: env.DB, Crossfill: p.xfill}
+	p.ctl = avsys.NewControls("gns530", avsys.COM, avsys.NAV)
 	p.h = Handler(u, p.radio, nil)
 	return p
 }
@@ -103,8 +107,12 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	// keys.gns530: it takes the GNS 530 key and knob names (unit.Key), so a
 	// hardware bezel such as a RealSimGear GNS530 can drive it.
 	d.Caps = []string{"screen.320x234", "radio.com1", "radio.nav1", "keys.gns530"}
+	p.ctl.Describe(&d)
 	return d
 }
+
+// Controls returns the unit's radios as units of their systems.
+func (p *Panel) Controls() *avsys.Controls { return p.ctl }
 
 // Draw implements bus.Screen.
 func (p *Panel) Draw() image.Image { return p.U.Draw() }
@@ -176,33 +184,31 @@ func (p *Panel) radios() (com, nav int) {
 		return 1, 1
 	}
 	prof, name := cockpit.Current(port), port.Descriptor().Name()
-	return prof.ComIndex(name), prof.NavIndex(name)
+	return avsys.NumberOf(prof, name, avsys.COM), avsys.NumberOf(prof, name, avsys.NAV)
 }
 
-// radio tunes the unit's COM or NAV radio in the simulator: one SIM_INC of
-// n steps (the sim panel sends one event per step), or a swap.
+// radio tunes the unit's COM or NAV radio: n steps of the standby, or a
+// swap. The radio is a unit of its COM or NAV system (p.ctl), so the change
+// shows on every unit of that system and its primary sets the simulator.
 func (p *Panel) radio(com bool, k unit.Knob, n int, flip bool) {
-	num := func(name string) uint16 { v, _ := labels.SimVarByName(name); return v }
 	comIdx, navIdx := p.radios()
-	idx := uint8(navIdx)
+	idx := navIdx
 	if com {
-		idx = uint8(comIdx)
+		idx = comIdx
 	}
 	if flip {
 		v := "NAV_RADIO_STANDBY_SWAP"
 		if com {
 			v = "COM_RADIO_STANDBY_SWAP"
 		}
-		p.sim(labels.CmdSimSet, labels.SimSetCmd{Var: num(v), Index: idx, Value: 1}.Append(nil))
+		p.ctl.Set(v, idx, 1)
 		return
 	}
 	v := map[[2]bool]string{
 		{true, true}: "COM_RADIO_FREQ_WHOLE", {true, false}: "COM_RADIO_FREQ_FRACT",
 		{false, true}: "NAV_RADIO_FREQ_WHOLE", {false, false}: "NAV_RADIO_FREQ_FRACT",
 	}[[2]bool{com, k == unit.LeftOuter}]
-	if n != 0 {
-		p.sim(labels.CmdSimInc, labels.SimSetCmd{Var: num(v), Index: idx, Value: float32(n)}.Append(nil))
-	}
+	p.ctl.Inc(v, idx, n)
 }
 
 // drivesHSI reports whether this navigator is the coupler's nav source. With
@@ -249,6 +255,7 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 		p.env.SyncSim(ctx, port)
 	}
 	p.xfill.Start(port)
+	p.ctl.Start(ctx, port)
 	navbus.ServeEFB(ctx, port, u, func(id string) {
 		if u.Procs != nil {
 			u.Procs.Prefetch(id)
@@ -298,7 +305,16 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 						navA, navS = r.Nav2A, r.Nav2S
 					}
 				}
-				u.SetRadios(parseKHz(comA), parseKHz(comS), parseKHz(navA), parseKHz(navS))
+				ca, cs, na, ns := parseKHz(comA), parseKHz(comS), parseKHz(navA), parseKHz(navS)
+				// what the unit's COM and NAV systems have: the same on
+				// every unit of them
+				if r, ok := p.ctl.Com(); ok && r.Active != 0 {
+					ca, cs = r.Active, r.Standby
+				}
+				if r, ok := p.ctl.Nav(); ok && r.Active != 0 {
+					na, ns = r.Active, r.Standby
+				}
+				u.SetRadios(ca, cs, na, ns)
 			}
 			u.Update(s)
 		}

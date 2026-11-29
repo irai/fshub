@@ -140,16 +140,20 @@ func testRemoteGNSRadiosAndCDI(t *testing.T) {
 		_, port, ok := r.ins[2].Panel("screen")
 		return ok && port != nil && port.Addr() != 0
 	})
-	time.Sleep(200 * time.Millisecond)
+	waitFor(t, "the GNS has COM 1's frequencies", 5*time.Second, func() bool {
+		c, ok := gns.Controls().Com()
+		return ok && c.Standby == 121500
+	})
 	gns.Knob("LeftInner", 2) // two clicks of the small COM knob
-	waitFor(t, "two COM fraction increments", 3*time.Second, func() bool {
-		n := 0
+	waitFor(t, "the COM standby two channels up", 5*time.Second, func() bool {
+		// the GNS is a unit of COM 1: two 25 kHz steps from 121.500 are one
+		// change to the system's standby, which the gateway sets
 		for _, s := range r.sim.SetsCopy() {
-			if s == "inc COM_RADIO_FREQ_FRACT 1 1" {
-				n++
+			if s == "set COM_RADIO_STANDBY_SET 1 121550" {
+				return true
 			}
 		}
-		return n == 2
+		return false
 	})
 	gns.Key("ENT", false) // power-up pages: database, then self-test
 	gns.Key("ENT", false)

@@ -93,8 +93,14 @@ func TestXPlaneFacade(t *testing.T) {
 			}
 		}
 	}
+	// the facade is a unit of COM 1: the flip is a change to COM 1's state,
+	// which the gateway carries out
+	waitFor(t, "the facade has COM 1's frequencies", 5*time.Second, func() bool {
+		com, ok := xp.Controls().Com()
+		return ok && com.Active == 118100
+	})
 	c.Write(append([]byte("CMND\x00"), "sim/radios/com1_standy_flip"...))
-	waitFor(t, "COM flip in the sim", 3*time.Second, hasSet(r, "set COM_RADIO_STANDBY_SWAP 1 1"))
+	waitFor(t, "COM flip in the sim", 6*time.Second, hasSet(r, "set COM_RADIO_STANDBY_SWAP 1 1"))
 }
 
 // MobiFlight: the board answers info and config; a button press and a fast
@@ -133,21 +139,21 @@ func testMobiFlightBoard(t *testing.T) {
 			case mobiflight.CmdGetConfig:
 				boardSide.Write(mobiflight.Encode(mobiflight.CmdInfo, "1.5.Btn AP:8.2.3.0.HDG:"))
 				boardSide.Write(mobiflight.Encode(mobiflight.CmdButtonChange, "Btn AP", "0"))
-				boardSide.Write(mobiflight.Encode(mobiflight.CmdEncoderChange, "HDG", "1"))
 			}
 		}
 	}()
-	waitFor(t, "AP master from the button", 4*time.Second, hasSet(r, "set AP_MASTER 0 1"))
-	// a fast turn left is 10 steps: ten events in the simulator
-	waitFor(t, "heading bug from the encoder", 3*time.Second, func() bool {
-		n := 0
-		for _, s := range r.sim.SetsCopy() {
-			if s == "inc HEADING_BUG 0 -1" {
-				n++
-			}
-		}
-		return n == 10
+	// the board is a unit of AP 1's controls: the button asks for the
+	// autopilot on, and the gateway presses the aircraft's key
+	waitFor(t, "AP master from the button", 6*time.Second, hasSet(r, "set AP_MASTER 0 1"))
+	// a fast turn left is 10 steps from the aircraft's heading bug (0):
+	// one new bug, set once
+	waitFor(t, "the board has the autopilot's references", 5*time.Second, func() bool {
+		_, ok := b.Controls().APC()
+		return ok
 	})
+	time.Sleep(time.Second)
+	boardSide.Write(mobiflight.Encode(mobiflight.CmdEncoderChange, "HDG", "1"))
+	waitFor(t, "heading bug from the encoder", 5*time.Second, hasSet(r, "set HEADING_BUG 0 350"))
 	if d := b.Devices(); len(d) != 2 {
 		t.Fatalf("devices %+v", d)
 	}
@@ -202,8 +208,14 @@ func testRealSimGearBezel(t *testing.T) {
 		return n
 	}
 
+	waitFor(t, "the GNS has COM 1's frequencies", 5*time.Second, func() bool {
+		c, ok := gns.Controls().Com()
+		return ok && c.Standby == 121500
+	})
 	send("ENC_COM_INNER_UP", "ENC_COM_INNER_UP")
-	waitFor(t, "two COM fraction increments", 3*time.Second, func() bool { return count("inc COM_RADIO_FREQ_FRACT 1 1") == 2 })
+	// the GNS is a unit of COM 1: two 25 kHz steps from 121.500 end as one
+	// standby frequency, which the gateway sets
+	waitFor(t, "the COM standby two channels up", 5*time.Second, func() bool { return count("set COM_RADIO_STANDBY_SET 1 121550") >= 1 })
 
 	// long press: the hold action only (121.500), no COM swap
 	send("BTN_COM_FF=1")

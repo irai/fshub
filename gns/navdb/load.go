@@ -164,9 +164,23 @@ func xplaneRoots(dirs []string) []string {
 }
 
 func xplaneFixFile(dirs []string) string {
+	return xplaneFile(dirs, "earth_fix.dat")
+}
+
+// XPlaneAirspaceFile returns the OpenAir airspace file of the X-Plane
+// installed on this computer (airspaces/airspace.txt, worldwide), or ""
+// when there is none. Like earth_fix.dat, Custom Data is preferred and the
+// file is read at run time only, never copied: it is licensed with X-Plane.
+func XPlaneAirspaceFile() string {
+	return xplaneFile(xplaneSettingsDirs(), filepath.Join("airspaces", "airspace.txt"))
+}
+
+// xplaneFile returns rel under Custom Data, then under Resources/default
+// data, of the first X-Plane install that has it.
+func xplaneFile(dirs []string, rel string) string {
 	for _, root := range xplaneRoots(dirs) {
-		for _, p := range []string{filepath.Join(root, "Custom Data", "earth_fix.dat"),
-			filepath.Join(root, "Resources", "default data", "earth_fix.dat")} {
+		for _, p := range []string{filepath.Join(root, "Custom Data", rel),
+			filepath.Join(root, "Resources", "default data", rel)} {
 			if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
 				return p
 			}

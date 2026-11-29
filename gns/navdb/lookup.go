@@ -124,6 +124,33 @@ func (db *DB) AddPartial(ws []*Waypoint) int {
 	return n
 }
 
+// AddFixes adds the waypoints of the simulator's world waypoint list as
+// intersections, and returns how many it added. A waypoint the database
+// already has within 1 NM under the same ident is kept as it is: a fix of
+// the X-Plane data, or a VOR or NDB (the simulator lists navaids among its
+// waypoints too), so each shows once.
+func (db *DB) AddFixes(ws []*Waypoint) int {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	n := 0
+next:
+	for _, w := range ws {
+		w.Ident = strings.ToUpper(strings.TrimSpace(w.Ident))
+		if w.Ident == "" {
+			continue
+		}
+		w.Kind = Intersection
+		for _, x := range db.byIdent[w.Ident] {
+			if x.Kind != Airport && geo.Distance(x.Pos, w.Pos) < 1 {
+				continue next
+			}
+		}
+		db.add(w)
+		n++
+	}
+	return n
+}
+
 // addOnce adds w unless the database has a waypoint of the same ident and
 // kind within 1 NM, and returns the database's waypoint.
 func (db *DB) addOnce(w *Waypoint) *Waypoint {

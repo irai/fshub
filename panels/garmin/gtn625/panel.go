@@ -20,6 +20,7 @@ import (
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gtn/unit"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/navbus"
 )
 
@@ -48,6 +49,9 @@ type Panel struct {
 	h     http.Handler
 	xfill *navbus.Crossfill
 	leg   *navbus.SimLeg
+	// sim: the unit's way to the simulator; it makes the XPDR page a unit
+	// of the transponder system (panels/avsys)
+	sim *navbus.SimQueue
 }
 
 // New creates the panel; key names its stored flight plan file.
@@ -70,7 +74,7 @@ func New(env *navbus.Env, key string) *Panel {
 			slog.Error("gtn625: stored flight plans", "error", err)
 		}
 	}
-	p := &Panel{U: u, env: env, state: navbus.State{DB: env.DB}}
+	p := &Panel{U: u, env: env, state: navbus.State{DB: env.DB}, sim: &navbus.SimQueue{Name: "gtn625", Functions: []string{avsys.XPDR}}}
 	p.xfill = &navbus.Crossfill{U: u, DB: env.DB, Procs: func() *navdb.ProcDB { return u.Procs }, Key: key}
 	p.leg = &navbus.SimLeg{U: u, DB: env.DB, Crossfill: p.xfill}
 	p.h = Handler(u, nil)
@@ -97,6 +101,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	d.Owns = append([]bus.ObjectSchema(nil), navbus.Owns...)
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch, labels.CmdDrag, labels.CmdMessage, labels.CmdEFBRouteOffer, labels.CmdEFBRouteRequest}
 	d.Caps = []string{"screen.600x266"}
+	p.sim.Describe(&d)
 	return d
 }
 
@@ -142,8 +147,27 @@ var xpdrModes = map[string]string{
 // XPDRMode is the XPDR window's mode for a simulator transponder state.
 func XPDRMode(state string) string { return xpdrModes[state] }
 
-// XPDRControl sends the XPDR page's changes to the simulator through sim
-// (shared with the GTN 635 panel).
+// FeedXPDR gives the unit the transponder to show: the state of the XPDR
+// system the panel is a unit of, which every unit of it shows, else the
+// simulator's read-back (shared with the GTN 635 panel).
+func FeedXPDR(port bus.Port, sim *navbus.SimQueue, u *unit.Unit) {
+	if x, ok := sim.Controls().Xpdr(); ok && x.Mode != "" {
+		code := strconv.Itoa(x.Code)
+		for len(code) < 4 {
+			code = "0" + code
+		}
+		u.SetXPDR(code, xpdrModes[x.Mode])
+		return
+	}
+	if x, ok := port.Latest(labels.Xpdr, 0); ok {
+		r := labels.DecodeXpdr(x.Rec)
+		u.SetXPDR(r.Code, xpdrModes[r.State])
+	}
+}
+
+// XPDRControl sends the XPDR page's changes through sim, which makes them
+// changes to the transponder system's state (shared with the GTN 635
+// panel).
 func XPDRControl(sim *navbus.SimQueue) unit.XPDRControl {
 	return unit.XPDRControl{
 		Code: func(code string) {
@@ -172,9 +196,8 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 			u.Procs.Prefetch(id)
 		}
 	})
-	sim := &navbus.SimQueue{Name: "gtn625"}
-	sim.Start(ctx, port)
-	u.SetXPDRControl(XPDRControl(sim))
+	p.sim.Start(ctx, port)
+	u.SetXPDRControl(XPDRControl(p.sim))
 	navbus.ServeInput(port, p)
 	port.Serve(labels.CmdMessage, func(c bus.Cmd) bus.Result {
 		u.AddMessage(labels.DecodeText(c.Rec).Text)
@@ -191,10 +214,7 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 		if s, ok := p.state.Read(port); ok {
 			u.Update(s)
 		}
-		if x, ok := port.Latest(labels.Xpdr, 0); ok {
-			r := labels.DecodeXpdr(x.Rec)
-			u.SetXPDR(r.Code, xpdrModes[r.State])
-		}
+		FeedXPDR(port, p.sim, u)
 		FeedTraffic(port, u)
 		p.xfill.Tick()
 		p.leg.Tick(port)

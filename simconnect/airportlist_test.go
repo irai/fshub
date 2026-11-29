@@ -9,7 +9,13 @@ import (
 // airportListMsg builds a RECV_AIRPORT_LIST packet with identLen-character
 // idents and extra empty entry slots at the end.
 func airportListMsg(identLen, extra int, ids ...string) Message {
-	size := identLen + 3 + 24
+	return facilityListMsg(identLen, 0, extra, ids...)
+}
+
+// facilityListMsg is airportListMsg with tail bytes after each entry (4 for
+// a waypoint's magnetic variation).
+func facilityListMsg(identLen, tail, extra int, ids ...string) Message {
+	size := identLen + 3 + 24 + tail
 	m := make([]byte, 28+(len(ids)+extra)*size)
 	binary.LittleEndian.PutUint32(m[0:], uint32(len(m)))
 	binary.LittleEndian.PutUint32(m[8:], uint32(RECV_AIRPORT_LIST))
@@ -52,5 +58,24 @@ func TestToRecvAirportList(t *testing.T) {
 	binary.LittleEndian.PutUint32(short[16:], 5)
 	if _, err := short.ToRecvAirportList(); err == nil {
 		t.Fatal("a count larger than the packet was accepted")
+	}
+}
+
+// TestToRecvWaypointList: waypoint entries are airport entries with a
+// 4-byte magnetic variation after them.
+func TestToRecvWaypointList(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		identLen, extra int
+	}{{"SunRise", 9, 1}, {"SunRise exact", 9, 0}, {"KittyHawk", 6, 0}} {
+		m := facilityListMsg(tc.identLen, 4, tc.extra, "GORPU", "DAMID")
+		l, err := m.ToRecvWaypointList()
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if len(l.Airports) != 2 || l.Airports[0].Ident != "GORPU" || l.Airports[1].Ident != "DAMID" ||
+			l.Airports[0].Region != "YM" || l.Airports[1].Lat != -33.40944 || l.Airports[1].Lon != 149.65194 {
+			t.Fatalf("%s: %+v", tc.name, l.Airports)
+		}
 	}
 }
