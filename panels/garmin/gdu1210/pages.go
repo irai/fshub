@@ -206,4 +206,11 @@ func drawLeanAssist(c *gfx.Canvas, st state) {
 		d := st.eng[0].egtF - st.lean.peak
 		c.Text(x, k.Min.Y+22, "ΔPEAK "+strconv.Itoa(int(math.Round(d)))+"°F", cyan, body)
 	}
+	if st.leanTxt != "" {
+		// a lean assist alert: the delta, black on white, for 5 s (PG 9-39)
+		w := gfx.TextW(st.leanTxt, body) + 12
+		r := image.Rect(x, k.Min.Y-34, x+w, k.Min.Y-34+gfx.LineH(body)+4)
+		c.Fill(r, white)
+		c.Text(r.Min.X+6, r.Min.Y+2, st.leanTxt, black, body)
+	}
 }

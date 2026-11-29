@@ -65,6 +65,11 @@ type state struct {
 	terrain   func(geo.LatLon) (ft float64, ok bool) // terrain height, or nil
 
 	navSources   int     // navigators on the bus (bearing pointer GPS2 needs two)
+	// engine pages (engmenu.go)
+	fuel                  fuelView
+	hobbs, flightH, tachH float64
+	advTrig, advAck       [nAdv]bool
+	leanTxt               string
 	gMin, gMax   float64 // the G-meter's attained extremes
 	gSeen        bool
 	stallKt      float64 // stall speed now, from the angle of attack; 0 when unknown
@@ -311,6 +316,7 @@ func (p *Panel) snapshot() state {
 
 	st.tas, st.terrainLevel = taCount(st), terrainAlert(st)
 	p.mu.Lock()
+	p.updateEngine(&st)
 	p.aural.observe(st, st.tas, st.terrainLevel)
 	p.mu.Unlock()
 	return st

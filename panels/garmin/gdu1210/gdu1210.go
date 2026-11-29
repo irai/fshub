@@ -82,6 +82,7 @@ type Panel struct {
 	// the G-meter's attained extremes since power-up or Reset Min/Max
 	gMin, gMax float64
 	gSeen      bool
+	engc       engineComp // fuel computer, hours, advisories (engmenu.go)
 	webState
 }
 
@@ -148,6 +149,21 @@ type settings struct {
 	// terrain page (Terrain Menu)
 	terrArc, terrPlan, terrLegend bool
 
+	// engine page menus (engmenu.go)
+	fcScroll, advScroll  int
+	advOn                [nAdv]bool
+	advVal               [nAdv]float64
+	leanAlertOn          [2]bool
+	leanAlertDeg         [2]float64 // degrees from peak; 0 unset
+	leanAlertLOP         [2]bool    // lean of peak, else rich of peak
+	ffPeak               bool
+	fuelSync, acWeight   bool // Sync From Gauges offered; Aircraft Weight on
+	fullCap, tabCap, zfw float64
+	mkp, mkpText         string // the open MFD keypad and its text
+	mkpFresh             bool
+	mconfirm             string // an open confirmation: "lean"
+	advList              bool   // the engine advisory list is open
+
 	// control menus and the keypad (ctlmenu.go)
 	ctl     string // the open control menu: HDG, ALT, IAS, VS, BARO, CRS
 	kp      string // the function the keypad enters, or ""
@@ -169,7 +185,11 @@ var defaultSettings = func() settings {
 		clockOn: true, timeFmt: timeUTC, menuTimeout: 30, windOn: true, cdiPreview: true, aglOn: true,
 		baroAlert: true, transAlt: 18000, gmeterOn: true,
 		mapTopo: true, mapAirspace: true, mapRunways: true, mapTraffic: true,
-		terrPlan: false}
+		terrPlan: false,
+		ffPeak:   true, fuelSync: true, acWeight: true}
+	for i, it := range advItems {
+		s.advVal[i] = it.def
+	}
 	for i, it := range setupItems {
 		s.setupOn[i], s.setupVal[i] = it.def, it.vdef()
 	}

@@ -208,6 +208,7 @@ func setupIdx(l string) int {
 var (
 	siNorthUpAbove = setupIdx("North Up\nAbove")
 	siTrackVector  = setupIdx("Track Vector")
+	siFuelRing     = setupIdx("Fuel Range\nRing")
 	siAltArc       = setupIdx("Selected ALT Range Arc")
 	siAirspaces    = setupIdx("Airspaces")
 	siAirports     = setupIdx("Airports")
@@ -232,7 +233,7 @@ func tabItems(tab int) []int {
 // are kept but change nothing, and are drawn grey.
 func setupLive(i int) bool {
 	switch i {
-	case siNorthUpAbove, siTrackVector, siAltArc, siAirspaces, siAirports, siVORs, siNDBs, siIntersection, siTraffic:
+	case siNorthUpAbove, siTrackVector, siFuelRing, siAltArc, siAirspaces, siAirports, siVORs, siNDBs, siIntersection, siTraffic:
 		return true
 	}
 	return false
@@ -419,6 +420,12 @@ func (p *Panel) mfdScroll(n int, st state) {
 		p.scrollList(true, n*max(1, listRows(l.box)-1), st)
 		return
 	}
+	if first, total, rows, set, ok := engScroll(st); ok {
+		// the engine tables move a page less one row (trainer)
+		v := max(0, min(total-rows, first+n*max(1, rows-1)))
+		p.toggle(func(s *settings) { set(s, v) })
+		return
+	}
 	if st.mm.menu != "mapsetup" {
 		return
 	}
@@ -426,11 +433,23 @@ func (p *Panel) mfdScroll(n int, st state) {
 	p.toggle(func(s *settings) { s.setupScroll = max(0, min(last, s.setupScroll+n*(setupRows-1))) })
 }
 
+// hasScroll reports whether the open MFD menu or list has Up and Down
+// keys.
+func hasScroll(st state) bool {
+	if l := mfdLists[st.mm.list]; l != nil {
+		return len(l.opts(st)) > listRows(l.box)
+	}
+	_, _, _, _, ok := engScroll(st)
+	return ok || st.mm.menu == "mapsetup"
+}
+
 // canScroll reports whether Up (n < 0) or Down (n > 0) does anything.
 func canScroll(st state, n int) bool {
 	first, total, rows := st.setupScroll, len(tabItems(st.setupTab)), setupRows
 	if l := mfdLists[st.mm.list]; l != nil {
 		first, total, rows = st.mm.scroll, len(l.opts(st)), listRows(l.box)
+	} else if f, t, r, _, ok := engScroll(st); ok {
+		first, total, rows = f, t, r
 	} else if st.mm.menu != "mapsetup" {
 		return false
 	}
@@ -534,6 +553,7 @@ func init() {
 				p.toggle(func(s *settings) { s.setupVal[st.setupList] = i })
 			}},
 	}
+	addEngineMenus()
 }
 
 // pageHasMenu reports whether page has a Menu key, and whether it is
