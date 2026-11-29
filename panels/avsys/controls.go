@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"math"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -234,7 +235,9 @@ func (c *Controls) Take(id labels.Cmd, rec []byte) bool {
 // press.
 func (c *Controls) Toggle(name string, index int) {
 	if bit, ok := apModeVars[name]; ok && managed(c.apc, 0) {
-		c.apc.Edit(func(a APCtl) APCtl { a.Modes ^= bit; return a })
+		if c.apc.Known() {
+			c.apc.Edit(func(a APCtl) APCtl { a.Modes ^= bit; return a })
+		}
 		return
 	}
 	c.Set(name, index, 1)
@@ -242,15 +245,37 @@ func (c *Controls) Toggle(name string, index int) {
 
 // managed reports whether a unit takes a variable with this index: the
 // panel has the unit, the gateway runs systems for its function, and the
-// index is the unit's system (0 is "this panel's radio"). A panel that
-// writes another system's radio writes it directly, as the pilot's hand
-// would in the simulator.
+// index is the unit's system or 0 ("the panel's own", for functions whose
+// variables carry no system number).
 func managed[T State[T]](u *Unit[T], index int) bool {
 	if u == nil || u.getPort() == nil || u.Direct() {
 		return false
 	}
 	return index == 0 || index == u.System()
 }
+
+// FunctionsOf returns the functions whose variables appear in names, in
+// the order of Functions: what a panel that writes those variables is a
+// unit of.
+func FunctionsOf(names ...string) []string {
+	has := map[string]bool{}
+	for _, n := range names {
+		if fn, ok := VarFunction(strings.ToUpper(strings.TrimSpace(n))); ok {
+			has[fn] = true
+		}
+	}
+	var out []string
+	for _, fn := range Functions {
+		if has[fn] {
+			out = append(out, fn)
+		}
+	}
+	return out
+}
+
+// AllControls are the functions a panel that can write any simulator
+// variable (CSV hardware, the X-Plane UDP facade) is a unit of.
+var AllControls = []string{APC, COM, NAV, XPDR}
 
 // apModeVars are the autopilot mode variables and their control bits.
 var apModeVars = map[string]uint16{
@@ -285,11 +310,11 @@ func (c *Controls) set(name string, index int, v float32) bool {
 	val := int(math.Round(float64(v)))
 	switch name {
 	case "COM_RADIO_STANDBY_SWAP":
-		return editRadio(c.com, index, func(r Radio) Radio { r.Active, r.Standby = r.Standby, r.Active; return r })
+		return stepRadio(c.com, index, func(r Radio) Radio { r.Active, r.Standby = r.Standby, r.Active; return r })
 	case "COM_RADIO_STANDBY_SET":
 		return editRadio(c.com, index, func(r Radio) Radio { r.Standby = val; return r })
 	case "NAV_RADIO_STANDBY_SWAP":
-		return editRadio(c.nav, index, func(r Radio) Radio { r.Active, r.Standby = r.Standby, r.Active; return r })
+		return stepRadio(c.nav, index, func(r Radio) Radio { r.Active, r.Standby = r.Standby, r.Active; return r })
 	case "NAV_RADIO_STANDBY_SET":
 		return editRadio(c.nav, index, func(r Radio) Radio { r.Standby = val; return r })
 	case "TRANSPONDER":
@@ -342,23 +367,28 @@ const (
 func (c *Controls) inc(name string, index, n int) bool {
 	switch name {
 	case "COM_RADIO_FREQ_WHOLE":
-		return editRadio(c.com, index, func(r Radio) Radio { r.Standby = ComStep(r.Standby, n, true); return r })
+		return stepRadio(c.com, index, func(r Radio) Radio { r.Standby = ComStep(r.Standby, n, true); return r })
 	case "COM_RADIO_FREQ_FRACT":
-		return editRadio(c.com, index, func(r Radio) Radio { r.Standby = ComStep(r.Standby, n, false); return r })
+		return stepRadio(c.com, index, func(r Radio) Radio { r.Standby = ComStep(r.Standby, n, false); return r })
 	case "NAV_RADIO_FREQ_WHOLE":
-		return editRadio(c.nav, index, func(r Radio) Radio { r.Standby = NavStep(r.Standby, n, true); return r })
+		return stepRadio(c.nav, index, func(r Radio) Radio { r.Standby = NavStep(r.Standby, n, true); return r })
 	case "NAV_RADIO_FREQ_FRACT":
-		return editRadio(c.nav, index, func(r Radio) Radio { r.Standby = NavStep(r.Standby, n, false); return r })
+		return stepRadio(c.nav, index, func(r Radio) Radio { r.Standby = NavStep(r.Standby, n, false); return r })
 	case "TRANSPONDER_DIGIT_1", "TRANSPONDER_DIGIT_2", "TRANSPONDER_DIGIT_3", "TRANSPONDER_DIGIT_4":
 		if !managed(c.xpdr, index) {
 			return false
 		}
 		digit, _ := strconv.Atoi(name[len(name)-1:])
-		c.xpdr.Edit(func(x Xpdr) Xpdr { x.Code = StepDigit(x.Code, digit, n); return x })
+		if c.xpdr.Known() {
+			c.xpdr.Edit(func(x Xpdr) Xpdr { x.Code = StepDigit(x.Code, digit, n); return x })
+		}
 		return true
 	}
 	if !managed(c.apc, 0) {
 		return false
+	}
+	if _, ok := VarFunction(name); ok && !c.apc.Known() {
+		return true // a step from a reference not known yet: dropped
 	}
 	switch name {
 	case "HEADING_BUG":
@@ -375,11 +405,28 @@ func (c *Controls) inc(name string, index, n int) bool {
 	return true
 }
 
+// editRadio changes a radio unit's state. The index must name the unit's
+// own system: with index 0 the simulators take "the radio the audio panel
+// has selected", and a radio of another system is not this unit's. Both go
+// to the simulator as the pilot's hand would there, and the units follow
+// the read-back.
 func editRadio(u *Unit[Radio], index int, f func(Radio) Radio) bool {
-	if !managed(u, index) {
+	if index == 0 || !managed(u, index) {
 		return false
 	}
 	u.Edit(f)
+	return true
+}
+
+// stepRadio is editRadio for a change relative to the radio's state (a
+// step, a swap): dropped until the unit has that state.
+func stepRadio(u *Unit[Radio], index int, f func(Radio) Radio) bool {
+	if index == 0 || !managed(u, index) {
+		return false
+	}
+	if u.Known() {
+		u.Edit(f)
+	}
 	return true
 }
 

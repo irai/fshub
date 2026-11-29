@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/cockpit"
+	"github.com/irai/fshub/panels/csvpanel"
 	"github.com/irai/fshub/panels/garmin/gfc600"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/simtest"
@@ -456,6 +458,90 @@ func testAPControlsWithAFlightControlSystem(t *testing.T) {
 		t.Fatalf("the aircraft's own autopilot was written with a flight control system flying: %v", r.sim.SetsCopy())
 	}
 }
+
+// A unit reaches its system through its command label. Writing its own
+// system's variable straight to the simulator would go round the primary,
+// so the sim panel refuses it. A panel that is no unit of the function, and
+// a write to another system's radio, are the pilot's hand in the simulator:
+// they go through, and the units follow the read-back.
+func TestUnitMayNotBypassItsSystem(t *testing.T) { synctest.Test(t, testUnitMayNotBypassItsSystem) }
+
+func testUnitMayNotBypassItsSystem(t *testing.T) {
+	r := newRig(t, 2)
+	unit := addUnits(r.ins[1], "unit", avsys.COM)
+	other := addUnits(r.ins[1], "other") // no functions: a switch box
+	waitFor(t, "the unit is COM 1's primary", 10*time.Second, func() bool { return primary(unit.port, avsys.COM, 1) == unit.port.Addr() })
+	num, _ := labels.SimVarByName("COM_RADIO_STANDBY_SET")
+	send := func(port bus.Port, index uint8, khz float32) uint8 {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		res, _ := port.Command(ctx, bus.ToRole("sim"), labels.CmdSimSet, labels.SimSetCmd{Var: num, Index: index, Value: khz}.Append(nil))
+		return res.Status
+	}
+	if st := send(unit.port, 1, 122800); st != labels.StatusRefused {
+		t.Fatalf("a COM 1 unit writing COM 1 directly: status %d, want refused", st)
+	}
+	if n := countSets(r.sim, "set COM_RADIO_STANDBY_SET"); n != 0 {
+		t.Fatalf("the refused write reached the simulator: %v", r.sim.SetsCopy())
+	}
+	if st := send(unit.port, 2, 123400); st != labels.StatusOK {
+		t.Fatalf("a COM 1 unit writing COM 2: status %d, want ok", st)
+	}
+	if st := send(other.port, 1, 124500); st != labels.StatusOK {
+		t.Fatalf("a panel that is no COM unit writing COM 1: status %d, want ok", st)
+	}
+	waitFor(t, "both direct writes in the simulator", 3*time.Second, func() bool {
+		return countSets(r.sim, "set COM_RADIO_STANDBY_SET 2 123400") == 1 && countSets(r.sim, "set COM_RADIO_STANDBY_SET 1 124500") == 1
+	})
+}
+
+// A CSV hardware panel is a unit of the systems its variables reach: its
+// set and inc lines change the system's state, which another unit shows and
+// the primary takes to the simulator. A variable of no system (a light)
+// still goes to the simulator as a command.
+func TestCSVPanelIsAUnit(t *testing.T) { synctest.Test(t, testCSVPanelIsAUnit) }
+
+func testCSVPanelIsAUnit(t *testing.T) {
+	r := newRig(t, 3)
+	radio := simple.NewRadio()
+	r.ins[1].AddPanel("radio", radio)
+	waitFor(t, "the radio panel is COM 1's primary", 10*time.Second, func() bool {
+		return radio.Port() != nil && radio.Port().Addr() != 0 && primary(radio.Port(), avsys.COM, 1) == radio.Port().Addr()
+	})
+	conn := &csvConn{in: make(chan []string, 8), closed: make(chan struct{})}
+	r.ins[2].AddPanel("csv", csvpanel.NewConn(conn, "RadioPico", "1", "1.0"))
+	waitFor(t, "the CSV panel is a COM unit on the bus", 5*time.Second, func() bool {
+		return len(avsys.Units(r.ins[0].Directory(), cockpit.Profile{}, avsys.COM, 1)) == 2
+	})
+	time.Sleep(2 * time.Second) // it has COM 1's frequencies by now
+	conn.in <- []string{"inc_n", "COM_RADIO_FREQ_FRACT", "1", "1"}
+	conn.in <- []string{"set_n", "LANDING_LIGHTS", "0", "1"}
+	waitFor(t, "the radio panel shows the Pico's standby", 3*time.Second, func() bool { return comOf(radio).Standby == 121525 })
+	waitFor(t, "the gateway sets the standby and the light", 3*time.Second, func() bool {
+		return countSets(r.sim, "set COM_RADIO_STANDBY_SET 1 121525") == 1 && countSets(r.sim, "set LANDING_LIGHTS 0 1") == 1
+	})
+	if n := countSets(r.sim, "inc COM_RADIO_FREQ_FRACT"); n != 0 {
+		t.Fatalf("the CSV panel wrote the COM radio directly: %v", r.sim.SetsCopy())
+	}
+}
+
+// csvConn is a CSV panel connection fed from the test.
+type csvConn struct {
+	in     chan []string
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (c *csvConn) ReadMsg() ([]string, error) {
+	select {
+	case m := <-c.in:
+		return m, nil
+	case <-c.closed:
+		return nil, io.EOF
+	}
+}
+func (c *csvConn) WriteMsg([]string) error { return nil }
+func (c *csvConn) Close() error            { c.once.Do(func() { close(c.closed) }); return nil }
 
 // freshSim connects to a new fake simulator each time, as an instance that
 // lost a claim and closed its connection does when it tries again.

@@ -29,6 +29,7 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/simcalc"
 )
 
@@ -220,6 +221,9 @@ type Board struct {
 	rw      io.ReadWriteCloser
 	mapping Mapping
 	log     *slog.Logger
+	// ctl makes the board a unit of the systems its mapping writes to
+	// (panels/avsys)
+	ctl *avsys.Controls
 
 	done    chan struct{}
 	once    sync.Once
@@ -231,7 +235,19 @@ type Board struct {
 
 // NewBoard wraps an open serial connection to a board.
 func NewBoard(port string, rw io.ReadWriteCloser, m Mapping) *Board {
-	return &Board{port: port, rw: rw, mapping: m, log: slog.Default(), done: make(chan struct{})}
+	var vars []string
+	for _, b := range m.Buttons {
+		for _, a := range []*Action{b.Press, b.Release} {
+			if a != nil {
+				vars = append(vars, a.Set, a.Inc)
+			}
+		}
+	}
+	for _, e := range m.Encoders {
+		vars = append(vars, e.Inc)
+	}
+	return &Board{port: port, rw: rw, mapping: m, log: slog.Default(), done: make(chan struct{}),
+		ctl: avsys.NewControls("mobiflight", avsys.FunctionsOf(vars...)...)}
 }
 
 // Descriptor implements bus.Panel.
@@ -241,6 +257,7 @@ func (b *Board) Descriptor() bus.Descriptor {
 	d.Impl = "MobiFlight " + b.name + " " + b.serial + " on " + b.port
 	b.mu.Unlock()
 	d.Roles = []string{"mobiflight"}
+	b.ctl.Describe(&d)
 	return d
 }
 
@@ -255,6 +272,7 @@ func (b *Board) Devices() []Device {
 func (b *Board) Run(ctx context.Context, port bus.Port) error {
 	defer b.once.Do(func() { close(b.done) })
 	go func() { <-ctx.Done(); b.rw.Close() }()
+	b.ctl.Start(ctx, port)
 	b.rw.Write(append(Encode(CmdGetInfo), Encode(CmdGetConfig)...))
 	r := NewReader(b.rw)
 	gotInfo := false
@@ -386,14 +404,21 @@ func (b *Board) send(ctx context.Context, port bus.Port, a Action) {
 		b.log.Error("mobiflight: unknown sim variable in mapping", "var", name)
 		return
 	}
+	rec := labels.SimSetCmd{Var: num, Index: a.Index, Value: a.Value}.Append(nil)
+	if b.ctl.Take(id, rec) {
+		return // a change to one of the board's systems
+	}
 	go func() {
 		cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
-		if _, err := port.Command(cctx, bus.ToRole("sim"), id, labels.SimSetCmd{Var: num, Index: a.Index, Value: a.Value}.Append(nil)); err != nil {
+		if _, err := port.Command(cctx, bus.ToRole("sim"), id, rec); err != nil {
 			b.log.Error("mobiflight: simulator command", "var", name, "error", err)
 		}
 	}()
 }
+
+// Controls returns the board's units of the systems its mapping writes to.
+func (b *Board) Controls() *avsys.Controls { return b.ctl }
 
 // Closed is closed when the board's connection ends (unplugged).
 func (b *Board) Closed() <-chan struct{} { return b.done }

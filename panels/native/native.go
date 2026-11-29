@@ -19,6 +19,7 @@ import (
 	"github.com/irai/fshub/bus/codec"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/firmware/fsbuspico"
+	"github.com/irai/fshub/panels/avsys"
 )
 
 // IsNative reports whether an identify protocol string is native fsbus.
@@ -38,6 +39,7 @@ type Proxy struct {
 	pending map[uint32]chan uint8
 	req     uint32
 	early   [][]byte // frames read while waiting for the descriptor
+	ctl     *avsys.Controls // the panel's units of the systems it controls
 }
 
 // Open reads the panel's descriptor from the link (sent right after the
@@ -143,6 +145,20 @@ func (p *Proxy) Run(ctx context.Context, port bus.Port) error {
 			}
 		}()
 	}
+	// a panel whose descriptor lists a function's role is a unit of that
+	// function's system (panels/avsys): its SIM_* commands for the
+	// system's variables become changes to the system's shared state
+	var fns []string
+	for _, fn := range avsys.AllControls {
+		if p.desc.HasRole(avsys.Role(fn)) {
+			fns = append(fns, fn)
+		}
+	}
+	ctl := avsys.NewControls("native", fns...)
+	ctl.Start(ctx, port)
+	p.mu.Lock()
+	p.ctl = ctl
+	p.mu.Unlock()
 	// commands to the panel
 	for _, id := range p.desc.Accepts {
 		id := id
@@ -191,10 +207,18 @@ func (p *Proxy) handle(ctx context.Context, port bus.Port, b []byte) {
 			}
 			id := labels.Cmd(f.Label)
 			rec = append([]byte(nil), rec...)
+			p.mu.Lock()
+			ctl := p.ctl
+			p.mu.Unlock()
 			go func() {
 				cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 				defer cancel()
-				res, _ := port.Command(cctx, sel, id, rec)
+				var res bus.Result
+				if sel.Role == "sim" && ctl != nil && ctl.Take(id, rec) {
+					res = bus.OK
+				} else {
+					res, _ = port.Command(cctx, sel, id, rec)
+				}
 				w := codec.Writer{}
 				w.U32(req)
 				w.U8(res.Status)

@@ -31,6 +31,7 @@ type Unit[T State[T]] struct {
 	mu      sync.Mutex
 	port    bus.Port
 	primary bool // latched from the avsys object
+	known   bool // the unit has its system's state (Known)
 }
 
 // NewComUnit, NewNavUnit, NewXpdrUnit and NewAPCUnit make a unit of each
@@ -109,6 +110,18 @@ func (u *Unit[T]) Direct() bool {
 	return true
 }
 
+// Known reports whether the unit has its system's state yet: the
+// simulator's read-back has arrived, or another unit's copy, or the system
+// is one the aircraft does not have, whose state lives in its units only. A
+// change relative to the state (a knob step, a swap, a mode key) made
+// before that would start from nothing, so Controls drops it, as it drops
+// everything before Start.
+func (u *Unit[T]) Known() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.known
+}
+
 // State returns the unit's copy of its system's state.
 func (u *Unit[T]) State() T {
 	s, _ := u.shared.Get()
@@ -139,6 +152,7 @@ func (u *Unit[T]) Tick(now time.Time) {
 	}
 	prof, d := cockpit.Current(port), port.Directory()
 	me, n := port.Addr(), u.System()
+	known := false
 	for _, p := range d.ByRole(Role(u.fn)) {
 		if p.Addr == me || Number(prof, p, u.fn) != n {
 			continue
@@ -148,10 +162,18 @@ func (u *Unit[T]) Tick(now time.Time) {
 			continue
 		}
 		st, v := u.decode(s.Rec)
-		u.shared.Remote(st, v, now)
+		known = u.shared.Remote(st, v, now) || known
 	}
 	if rb, ok := u.readback(port, n); ok {
 		u.shared.Follow(rb, now)
+		known = true
+	} else if _, ok := AircraftSystem(d, u.fn, n); !ok && !u.Direct() {
+		known = true // a system inside fshub only
+	}
+	if known {
+		u.mu.Lock()
+		u.known = true
+		u.mu.Unlock()
 	}
 	// remember being the primary while the gateway is away or has not
 	// chosen yet, so the next gateway keeps this unit
