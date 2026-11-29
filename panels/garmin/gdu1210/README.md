@@ -36,6 +36,7 @@ the display and drive it.
 | `eis.go`, `profiles.go` | The engine strip and the aircraft profiles. |
 | `input.go`, `ctlmenu.go` | Knobs, keys, touches, and the control menus with their keypad. |
 | `menus.go`, `pfdmenu.go`, `mfdmenu.go` | The menu system (keys with on/off bars and values, frames, pick lists, pages), the PFD menu tree and the MFD page menus with Map Setup. |
+| `engmenu.go` | The Engine Menu's pages: the fuel computer, engine hours, zero fuel weight, engine advisories, lean assist alerts, the MFD keypad and the fuel range rings. |
 | `web.go`, `index.html` | The browser page with the bezel and knobs. |
 
 ## Inputs
@@ -125,6 +126,14 @@ demo aircraft, and recorded in `checks/`.
     menu timeout, map orientation (north, track, heading up, North Up
     Above), track vector, range-to-altitude arc, and which airports,
     VORs, NDBs, intersections and traffic the map shows.
+13. **Engine Menu pages.** A fuel computer (PG 9-83): the pilot's
+    estimate of the fuel on board (or Sync From Gauges) less what the fuel
+    flow burns, with range, endurance, fuel and endurance at the flight
+    plan's destination, efficiency and weights; its Setup. Hobbs, flight
+    and tach hours. Zero fuel weight. Engine advisories with their limits,
+    raised by an Advisory key at the MFD's foot. Lean assist alerts (rich
+    or lean of peak). Fuel range rings on the map (yellow at the
+    endurance range, dashed green at the reserve).
 
 ## What differs from the real unit
 
@@ -164,8 +173,16 @@ demo aircraft, and recorded in `checks/`.
 - **Menus**: keys for things fshub has no data or drawing for are grey
   but keep their setting: Airways, Charts, Radar and NEXRAD overlays,
   NEXRAD/Stormscope/Obstacles on the HSI map, Test TAWS, most Land and
-  Weather items of Map Setup, its Settings keys, and the Engine Menu's
-  keys. Map views 1 to 3 share one set of settings; Customize is grey.
+  Weather items of Map Setup, its Settings keys, and on the Engine
+  Temperature Menu Reset Normalize, Display Detail, Lean Source and FF
+  Peak (fshub has one EGT and CHT and no normalized view). Calibrate
+  FFLOW, the Full and Tab preset keys, zero fuel weight presets and the
+  EGT DIFF advisory are not built.
+- **Engine data** starts at zero on each start: fshub keeps no fuel
+  computer, hours or advisory acknowledgements on disk. Tach hours count
+  real time at the top of the RPM green arc. The advisory list's layout
+  is our own (the trainer had none active to show), and the Reset Lean
+  question's wording follows PG 9-40. Map views 1 to 3 share one set of settings; Customize is grey.
   Map Detail and Wx Datalink are kept but change nothing. The menus have
   no icons. TEMP COMP minimums work as BARO. The G-meter Gauge style is
   kept but the digital readout is drawn (the split layout's style).
@@ -175,8 +192,7 @@ demo aircraft, and recorded in `checks/`.
 - **Pick lists** are the trainer's, choice for choice: each Map Setup
   range list has its own span (NDBs 1 to 50 NM, Heliports 500 FT to
   800 NM...), and Up and Down move a list three rows. TEMP Units and the
-  G-meter Style are toggles, as on the trainer. The Fuel Reserve Time is
-  kept, but fshub draws no fuel range ring.
+  G-meter Style are toggles, as on the trainer.
 - **Control menus** have SYNC, STD BARO, MINS SYNC (the altitude bug to
   the minimums; grey with no minimums set) and the value. On GPS the
   Course menu shows the automatic course and a VOR1 PRESET key, and the

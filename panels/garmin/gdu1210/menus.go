@@ -113,8 +113,8 @@ func listRow(box image.Rectangle, i int) image.Rectangle {
 
 // Colours of the menus (trainer).
 var (
-	menuBgTop = color.RGBA{0x1c, 0x1e, 0x22, 0xfa}
-	menuBgBot = color.RGBA{0x02, 0x02, 0x03, 0xfa}
+	menuBgTop = color.RGBA{0x1c, 0x1e, 0x22, 0xff} // opaque, as on the trainer
+	menuBgBot = color.RGBA{0x02, 0x02, 0x03, 0xff}
 	menuRim   = color.RGBA{0x4a, 0x4e, 0x56, 0xff}
 	frameCol  = color.RGBA{0x8a, 0x90, 0x98, 0xff}
 	barOff    = color.RGBA{0x50, 0x52, 0x58, 0xff}
@@ -247,7 +247,7 @@ func numeric(s string) bool {
 
 func isUnit(s string) bool {
 	switch s {
-	case "KT", "FT", "SEC", "NM", "IN", "MIN", "LB":
+	case "KT", "FT", "SEC", "NM", "IN", "MIN", "LB", "GAL", "°F", "V", "°F/MIN", "NM/GAL":
 		return true
 	}
 	return false
@@ -357,6 +357,9 @@ func (p *Panel) openMenu(mfd bool, id string) {
 			ppage = n.page
 		}
 		*n = menuNav{menu: id, ppage: ppage}
+		if mfd { // a table opens at its top (trainer)
+			s.fcScroll, s.advScroll = 0, 0
+		}
 	})
 }
 

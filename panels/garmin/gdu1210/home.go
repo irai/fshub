@@ -103,6 +103,12 @@ func keySymbol(c *gfx.Canvas, label string, x, y float64) {
 		c.ThickLine(xi-10, yi+4, xi+14, yi+4, 3, sym)
 		c.ThickLine(xi+14, yi+4, xi+14, yi-8, 3, sym)
 		tri(c, x-18, y+4, x-8, y-4, x-8, y+12, sym)
+	case "Cancel": // a cross
+		c.ThickLine(xi-10, yi-10, xi+10, yi+10, 3, sym)
+		c.ThickLine(xi-10, yi+10, xi+10, yi-10, 3, sym)
+	case "Setup": // a spanner of our own
+		c.ThickLine(xi-10, yi+10, xi+5, yi-5, 4, sym)
+		c.Ring(xi+7, yi-7, 6, 3, sym)
 	case "Up", "Down":
 		d := 1.0
 		if label == "Down" {
@@ -195,8 +201,22 @@ func tileSymbol(c *gfx.Canvas, t homeTile, x, y float64) {
 // and a list that scrolls has Up and Down at the right (trainer).
 func drawPageKeys(c *gfx.Canvas, st state) {
 	c.Fill(keyStrip, color.RGBA{0x10, 0x12, 0x16, 0xff})
-	drawKey(c, backKey, "Back", white)
+	back := "Back"
+	if st.mkp != "" || st.mconfirm != "" {
+		back = "Cancel" // a keypad or a confirmation (trainer)
+	}
+	drawKey(c, backKey, back, white)
 	drawKey(c, homeKey, "Home", white)
+	if st.mkp != "" {
+		if st.mkp == "EST" {
+			drawKey(c, setupKey, "Setup", white)
+		}
+		drawKey(c, enterKey, "Enter", white)
+		return
+	}
+	if st.mconfirm != "" {
+		return
+	}
 	if st.mm.menu == "" {
 		if shown, ok := pageHasMenu(st.mfdPage); shown {
 			col := color.Color(white)
@@ -207,7 +227,10 @@ func drawPageKeys(c *gfx.Canvas, st state) {
 		}
 		return
 	}
-	if st.mm.menu == "mapsetup" || (mfdLists[st.mm.list] != nil && len(mfdLists[st.mm.list].opts(st)) > listRows(mfdLists[st.mm.list].box)) {
+	if st.mm.menu == "fuelcomp" && st.mm.list == "" {
+		drawKey(c, setupKey, "Setup", white) // Fuel Computer Setup (trainer)
+	}
+	if hasScroll(st) {
 		for _, k := range []struct {
 			r     image.Rectangle
 			label string
@@ -221,7 +244,6 @@ func drawPageKeys(c *gfx.Canvas, st state) {
 		}
 	}
 }
-
 // drawPageTitle draws the title box at the top right of a map page.
 func drawPageTitle(c *gfx.Canvas, top int, title string) {
 	w := gfx.TextW(title, mid) + 24
@@ -238,6 +260,14 @@ func (p *Panel) touchMFD(pt image.Point, st state) bool {
 		return false
 	}
 	page := st.mfdPage
+	if active, _ := anyAdvisory(st); active && pt.In(advKey) {
+		p.touchAdvisoryKey(st)
+		return true
+	}
+	if st.advList && pt.In(engPanel) {
+		p.toggle(func(s *settings) { s.advList = false })
+		return true
+	}
 	if page == pageHome {
 		for _, t := range homeTiles {
 			if pt.In(t.r) && t.page != "" {
@@ -247,8 +277,21 @@ func (p *Panel) touchMFD(pt image.Point, st state) bool {
 		return true
 	}
 	switch {
+	case st.mkp != "":
+		if pt.In(homeKey) {
+			p.setPage(pageHome)
+		} else {
+			p.touchMKeypad(pt, st)
+		}
+		return true
+	case st.mconfirm != "":
+		p.touchConfirm(pt)
+		return true
 	case pt.In(backKey):
 		p.back()
+		return true
+	case st.mm.menu == "fuelcomp" && pt.In(setupKey):
+		p.openMenu(true, "fuelsetup")
 		return true
 	case pt.In(homeKey):
 		p.setPage(pageHome)
@@ -281,6 +324,7 @@ func (p *Panel) setPage(page string) {
 		p.set.prevPage, p.set.mfdPage = p.set.mfdPage, page
 	}
 	p.set.mm = menuNav{}
+	p.set.mkp, p.set.mconfirm, p.set.advList = "", "", false
 }
 
 // back closes an MFD pick list or goes up a menu, else returns to the page

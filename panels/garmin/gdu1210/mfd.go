@@ -41,6 +41,7 @@ func drawMFD(c *gfx.Canvas, st state) {
 		drawSXMPage(c, st)
 	case pageHome:
 		drawHomePage(c, st)
+		drawAdvisoryKey(c, st)
 		return
 	default:
 		drawMapPage(c, st)
@@ -53,6 +54,13 @@ func drawMFD(c *gfx.Canvas, st state) {
 	}
 	drawPageKeys(c, st)
 	drawMFDMenus(c, st)
+	switch {
+	case st.mkp != "":
+		drawMKeypad(c, st)
+	case st.mconfirm != "":
+		drawConfirm(c, st)
+	}
+	drawAdvisoryKey(c, st)
 }
 
 // mapNorth reports whether the map is north up: chosen, or above the
@@ -129,6 +137,9 @@ func drawMapPage(c *gfx.Canvas, st state) {
 	}
 	if !terr && st.mapTraffic && st.setupOn[siTraffic] && st.rangeNM <= st.setupRange(siTraffic) {
 		v.traffic(st, alt)
+	}
+	if !terr && st.setupOn[siFuelRing] {
+		v.fuelRangeRing(st)
 	}
 	if !terr && st.setupOn[siTrackVector] {
 		v.trackVector(st, st.setupValue(siTrackVector))
@@ -332,29 +343,20 @@ func drawEngPage(c *gfx.Canvas, st state) {
 		hbar(c, image.Rect(b.Min.X+20, y, b.Max.X-20, y+56), r.name, r.g, r.v, r.dp, flashOn(st.now))
 		y += 62
 	}
-	// fuel totals: endurance and range at the present fuel flow and
-	// ground speed
+	// the fuel computer's values, as the trainer's page shows them (PG
+	// 9-83): two columns of three
 	y += 6
 	c.HLine(b.Min.X+20, b.Max.X-20, y-4, darkGrey)
-	total, endur, rng := "---", "--:--", "---"
-	if st.afrOK {
-		t := 0.0
-		for _, tk := range pr.tanks {
-			t += tankGal(st.afr, tk.which)
-		}
-		total = strconv.FormatFloat(t, 'f', 1, 64) + " GAL"
-		if !math.IsNaN(e.ffGPH) && e.ffGPH > 0.5 {
-			h := t / e.ffGPH
-			endur = fmt.Sprintf("%d:%02d", int(h), int(math.Mod(h*60, 60)))
-			if st.gpsOK {
-				rng = strconv.Itoa(int(h*float64(st.gps.GSKt))) + " NM"
-			}
-		}
-	}
-	for i, kv := range [][2]string{{"Fuel Total", total}, {"Endurance", endur}, {"Range", rng}} {
-		yy := y + i*26
-		c.Text(b.Min.X+20, yy, kv[0], white, body)
-		c.TextR(b.Max.X-20, yy, kv[1], white, body)
+	f := st.fuel
+	half := (b.Dx() - 40) / 2
+	for i, kv := range [][2]string{
+		{"EST Fuel Remaining", galText(f.est)}, {"Fuel Used", galText(f.used)}, {"Range", numText(f.rangeNM, "NM")},
+		{"Endurance", hoursText(f.endurH)}, {"Fuel at DEST", galText(f.atDest)}, {"Endur. at DEST", hoursText(f.endurDest)},
+	} {
+		x0 := b.Min.X + 20 + (i/3)*(half+10)
+		yy := y + (i%3)*26
+		c.Text(x0, yy, kv[0], white, body)
+		c.TextR(x0+half-10, yy, kv[1], white, body)
 	}
 	drawLeanAssist(c, st)
 }
