@@ -128,3 +128,54 @@ func TestSBASProvidersOff(t *testing.T) {
 		t.Fatal("an integrity report invented from the SBAS setting")
 	}
 }
+
+// TestRAIMPredictionFollowsReceiver: Compute RAIM takes the receiver's
+// state. RAIM does not need SBAS, so SBAS lost still predicts it
+// available; with no horizontal bound it is not. The result is the one
+// computed: a failure set afterwards needs a new Compute RAIM.
+func TestRAIMPredictionFollowsReceiver(t *testing.T) {
+	healthy := nav.Integrity{Known: true, SBAS: true, HPLm: 8, VPLm: 12}
+	lost := nav.Integrity{Known: true, HPLm: 99999, VPLm: 99999}
+	for _, c := range []struct {
+		name string
+		in   nav.Integrity
+		want string
+		warn bool
+	}{
+		{"not reported", nav.Integrity{}, "RAIM Available", false},
+		{"healthy", healthy, "RAIM Available", false},
+		{"sbas", nav.Integrity{Known: true, HPLm: 250, VPLm: 99999}, "RAIM Available", false},
+		{"integrity", lost, "RAIM Not Available", true},
+	} {
+		for _, model := range []string{"gnc", "gtn635", "gtn625"} {
+			u := map[string]func(*testing.T) *Unit{"gnc": newGNC, "gtn635": newGTN635, "gtn625": newTestUnit}[model](t)
+			now := time.Now()
+			u.now = func() time.Time { return now }
+			feedIntegrity(t, u, c.in)
+			p := newRAIMPage(u)
+			p.wpt = u.DB.Find("YSSY", geo.LatLon{})[0]
+			if model == "gnc" {
+				u.push(p)
+			} else {
+				u.push(gtnRAIMPage{p})
+			}
+			if st, _ := p.status(u); st != "____" {
+				t.Fatalf("%s %s before computing: %q", model, c.name, st)
+			}
+			p.compute(u)
+			if st, _ := p.status(u); st != "Computing" {
+				t.Fatalf("%s %s: %q, want Computing", model, c.name, st)
+			}
+			now = now.Add(3 * time.Second)
+			if st, warn := p.status(u); st != c.want || warn != c.warn {
+				t.Errorf("%s %s: %q warn %v, want %q %v", model, c.name, st, warn, c.want, c.warn)
+			}
+			shot(t, u, model+"-raim-"+safeName(c.name))
+			// a later failure does not change a computed result
+			feedIntegrity(t, u, lost)
+			if st, _ := p.status(u); st != c.want {
+				t.Errorf("%s %s after a later failure: %q", model, c.name, st)
+			}
+		}
+	}
+}

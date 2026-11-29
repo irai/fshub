@@ -642,16 +642,13 @@ func (p gtnRAIMPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.FillRound(gr, 6, black)
 	frameGroup(c, gr, "RAIM Status")
 	u.drawKey(c, image.Rect(293, 88, 462, 150), &softKey{label: "Compute RAIM", disabled: p.wpt == nil,
-		fn: func() { p.computed = u.now() }})
-	st := "____"
-	switch {
-	case p.wpt == nil || p.computed.IsZero():
-	case u.now().Sub(p.computed) < 2*time.Second:
-		st = "Computing"
-	default:
-		st = "RAIM Available"
+		fn: func() { p.compute(u) }})
+	st, warn := p.status(u)
+	col := white
+	if warn {
+		col = yellow
 	}
-	c.TextC(gr.Min.X+gr.Dx()/2, 172, st, white, gfx.Body)
+	c.TextC(gr.Min.X+gr.Dx()/2, 172, st, col, gfx.Body)
 }
 
 // checklistsPage: checklists are loaded from the data card (PG 14.8);

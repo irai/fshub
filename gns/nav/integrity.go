@@ -72,6 +72,13 @@ func (in Integrity) Accuracy() (hM float64, hOK bool, vM float64, vOK bool) {
 	return in.HPLm / 3, in.HPLm < NoBoundM, in.VPLm / 3, in.VPLm < NoBoundM
 }
 
+// RAIM reports whether the receiver can monitor its own integrity well
+// enough for a non-precision approach: a horizontal bound within 0.3 NM.
+// It does not need SBAS. A unit's RAIM prediction uses it: fshub has no
+// satellite almanac, so the prediction is the receiver's state when it is
+// computed. With no report it is true, as before integrity was reported.
+func (in Integrity) RAIM() bool { return !in.Known || in.HPLm <= halApproach }
+
 // Alarm limits, metres.
 const (
 	halLPV      = 40.0

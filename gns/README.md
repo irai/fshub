@@ -177,7 +177,7 @@ Implemented:
   "Review Airspace?" from the map pointer (ENT on an open area inside an
   airspace: information, frequency to COM standby).
 - AUX: Flight Planning (fuel, trip, density alt / TAS / winds), Utility
-  (departure time, flight timer, odometer, max speed), Setup 1 (CDI scale,
+  (departure time, flight timer, odometer, max speed, RAIM Prediction), Setup 1 (CDI scale,
   ILS CDI Capture Auto/Manual, arrival alarm, airspace alarms per type and
   altitude buffer, UTC/local time), Setup 2 (map orientation, nearest
   criteria, SBAS Selection).

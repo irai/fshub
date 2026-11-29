@@ -70,6 +70,32 @@ pages. The SBAS Providers settings changed nothing.
 - fshub does not know which SBAS provider covers the aircraft, so SBAS is
   lost only when all four are off. On the real unit turning off the one
   in view is enough.
-- RAIM Prediction still always says available.
+- RAIM Prediction is not a prediction for the waypoint and time: fshub has
+  no satellite almanac. See below.
+
+## RAIM Prediction (added the same day)
+
+Applies to the GTN 625, GTN 635 and GNC 355.
+
+- **Compute RAIM takes the receiver's state then.** "RAIM Available"
+  unless the receiver has no horizontal bound within 0.3 NM, which is the
+  instructor's "GPS: integrity lost" failure: then "RAIM Not Available" in
+  yellow.
+- **SBAS lost still predicts RAIM available.** RAIM is the receiver's own
+  check and does not need SBAS.
+- **The result is the one computed.** A failure set afterwards needs a new
+  Compute RAIM.
+- The waypoint, date and time are entered as before but do not change the
+  result. "RAIM Not Available" is the wording as I recall it from the
+  guide; the yellow is fshub's own.
+- Evidence: `go test ./gtn/unit -run RAIM`; looked at the rendered pages
+  of the GTN 635 and the GNC with integrity lost.
+
+| Behaviour | Source | Test |
+|---|---|---|
+| Computing, then the result | PG 4-13 (GNC), PG 14 (GTN) | `TestGNCRAIM`, `TestRAIMPredictionFollowsReceiver` |
+| Healthy, SBAS lost, or no report: RAIM Available | fshub | `TestRAIMPredictionFollowsReceiver` |
+| Integrity lost: RAIM Not Available | fshub | `TestRAIMPredictionFollowsReceiver` |
+| A later failure does not change a computed result | fshub | `TestRAIMPredictionFollowsReceiver` |
 - The stand-alone `cmd/gtn` has no integrity report, so its pages show
   "3D Nav", dashes and "No SBAS data".

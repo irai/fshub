@@ -428,13 +428,62 @@ func (p *auxPlanningPage) drawDalt(u *Unit, c *gfx.Canvas, x, y int, sel func(in
 
 // ---- AUX 2: Utility ----
 
-type auxUtilityPage struct{}
+// The page ends with RAIM Prediction (500W PG section 9, Utility): the
+// destination, the time of arrival there and "Compute RAIM?". fshub has no
+// satellite almanac, so the prediction is the receiver's state when it is
+// computed (nav.Integrity.RAIM): available unless the receiver has no
+// horizontal bound good for an approach, which is the instructor's "GPS:
+// integrity lost" failure. RAIM does not need SBAS.
+type auxUtilityPage struct {
+	raimAt    time.Time // when Compute RAIM? was entered, zero none
+	raimWpt   string    // the waypoint it was computed for
+	raimAvail bool      // the result, taken then
+}
 
 func (p *auxUtilityPage) title() string               { return "UTILITY" }
-func (p *auxUtilityPage) cursorOn(u *Unit) bool       { return false }
+func (p *auxUtilityPage) cursorOn(u *Unit) bool       { return true } // on Compute RAIM?
 func (p *auxUtilityPage) turn(u *Unit, k Knob, n int) {}
 
+// raimDest is the waypoint of the prediction and the time of arrival
+// there: the destination of the plan or the Direct-To waypoint.
+func (p *auxUtilityPage) raimDest(u *Unit) (string, time.Time) {
+	var w *navdb.Waypoint
+	if fp := u.Nav.Plan(); fp != nil && len(fp.Waypoints) > 0 {
+		w = fp.Waypoints[len(fp.Waypoints)-1]
+	} else if d := u.Nav.DirectTarget(); d != nil {
+		w = d
+	}
+	if w == nil {
+		return "", time.Time{}
+	}
+	eta := u.state.Time
+	if u.state.Valid && u.state.GSKt > 35 && !eta.IsZero() {
+		eta = eta.Add(time.Duration(geo.Distance(u.state.Pos, w.Pos) / u.state.GSKt * float64(time.Hour)))
+	}
+	return w.Ident, eta
+}
+
+// raimStatus is the result line, and whether it is a warning.
+func (p *auxUtilityPage) raimStatus(u *Unit, now time.Time) (string, bool) {
+	id, _ := p.raimDest(u)
+	switch {
+	case id == "" || p.raimAt.IsZero() || p.raimWpt != id:
+		return "", false
+	case now.Sub(p.raimAt) < 2*time.Second:
+		return "COMPUTING", false
+	case p.raimAvail:
+		return "RAIM AVAILABLE", false
+	}
+	return "RAIM NOT AVAILABLE", true
+}
+
 func (p *auxUtilityPage) key(u *Unit, k Key) bool {
+	if k == KeyENT && u.cursor {
+		if id, _ := p.raimDest(u); id != "" {
+			p.raimAt, p.raimWpt, p.raimAvail = time.Now(), id, u.state.Integrity.RAIM()
+		}
+		return true
+	}
 	if k != KeyMENU {
 		return false
 	}
@@ -465,6 +514,27 @@ func (p *auxUtilityPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		c.Text(x, y, l[0], gfx.Cyan, 1)
 		c.Text(x+130, y, l[1], gfx.Green, 1)
 		y += gfx.CharH + 3
+	}
+	y += 5
+	c.Text(x, y, "RAIM PREDICTION", gfx.White, 1)
+	y += gfx.CharH + 2
+	id, eta := p.raimDest(u)
+	wpt := "_____"
+	if id != "" {
+		wpt = id
+	}
+	c.Text(x, y, "WAYPOINT", gfx.Cyan, 1)
+	c.Text(x+130, y, wpt, gfx.Green, 1)
+	y += gfx.CharH + 1
+	c.Text(x, y, "ARRIVAL", gfx.Cyan, 1)
+	c.Text(x+130, y, u.fmtClock(eta), gfx.Green, 1)
+	y += gfx.CharH + 3
+	field(c, x, y, "Compute RAIM?", u.cursor)
+	y += gfx.CharH + 3
+	if st, warn := p.raimStatus(u, time.Now()); warn {
+		c.TextOn(x, y, st, gfx.Black, gfx.Yellow, 1)
+	} else {
+		c.Text(x, y, st, gfx.Green, 1)
 	}
 }
 

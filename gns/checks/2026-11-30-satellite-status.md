@@ -64,3 +64,30 @@ instructor's GPS failures downgraded an approach and raised INTEG
   only when all four are off.
 - The stand-alone `cmd/gns` has no integrity report: the page shows
   "3D NAV" and dashes.
+
+## RAIM Prediction (added the same day)
+
+- 500W PG section 9 (Utility, RAIM Prediction: waypoint, arrival date and
+  time, "Compute RAIM?", then "RAIM Available" or "RAIM Not Available"),
+  from memory of the guide.
+- **AUX Utility ends with RAIM Prediction**: the destination (the plan's
+  last waypoint or the Direct-To waypoint), the time of arrival there, and
+  "Compute RAIM?" under the cursor. ENT computes.
+- **The result is the receiver's state then**: "RAIM AVAILABLE" unless the
+  receiver has no horizontal bound within 0.3 NM (the instructor's "GPS:
+  integrity lost"), then "RAIM NOT AVAILABLE" on yellow. SBAS lost still
+  predicts RAIM available: RAIM does not need SBAS.
+- Evidence: `go test ./gns/unit -run RAIMPrediction`; looked at the
+  rendered page with integrity lost.
+
+| Behaviour | Source | Test |
+|---|---|---|
+| No destination: nothing to compute | fshub | `TestRAIMPrediction` |
+| ENT: COMPUTING, then the result | PG section 9 | `TestRAIMPrediction` |
+| Healthy, SBAS lost, or no report: available; integrity lost: not | fshub | `TestRAIMPrediction` |
+| A later failure does not change a computed result | fshub | `TestRAIMPrediction` |
+
+Differs: it is not a prediction for the place and time (no satellite
+almanac). The waypoint and arrival time cannot be edited: they are the
+destination and its ETA. On the real unit RAIM Prediction is a page of its
+own reached from Utility.

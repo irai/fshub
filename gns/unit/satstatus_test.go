@@ -118,3 +118,47 @@ func TestSBASSelection(t *testing.T) {
 		t.Fatal("an integrity report invented from the SBAS setting")
 	}
 }
+
+// TestRAIMPrediction: AUX Utility, cursor on Compute RAIM?, ENT. The
+// prediction is the receiver's state then: RAIM does not need SBAS, so
+// SBAS lost still predicts it available; with no horizontal bound it is
+// not. A failure set afterwards needs a new ENT.
+func TestRAIMPrediction(t *testing.T) {
+	lost := nav.Integrity{Known: true, HPLm: 99999, VPLm: 99999}
+	for _, c := range []struct {
+		name string
+		in   nav.Integrity
+		want string
+		warn bool
+	}{
+		{"not reported", nav.Integrity{}, "RAIM AVAILABLE", false},
+		{"healthy", nav.Integrity{Known: true, SBAS: true, HPLm: 8, VPLm: 12}, "RAIM AVAILABLE", false},
+		{"sbas", nav.Integrity{Known: true, HPLm: 250, VPLm: 99999}, "RAIM AVAILABLE", false},
+		{"integrity", lost, "RAIM NOT AVAILABLE", true},
+	} {
+		u := newTestUnit(t)
+		feedIntegrity(u, c.in)
+		openPage(t, u, "AUX", "UTILITY")
+		p := u.groups[GroupAUX][1].(*auxUtilityPage)
+		u.Press(KeyRightPush)
+		u.Press(KeyENT) // no destination: nothing to compute
+		if st, _ := p.raimStatus(u, time.Now()); st != "" || !p.raimAt.IsZero() {
+			t.Fatalf("%s: computed with no waypoint: %q", c.name, st)
+		}
+		u.Nav.DirectTo(u.DB.Find("YSSY", geo.LatLon{})[0])
+		u.Press(KeyENT)
+		if st, _ := p.raimStatus(u, p.raimAt.Add(time.Second)); st != "COMPUTING" {
+			t.Fatalf("%s: %q, want COMPUTING", c.name, st)
+		}
+		later := p.raimAt.Add(3 * time.Second)
+		if st, warn := p.raimStatus(u, later); st != c.want || warn != c.warn {
+			t.Errorf("%s: %q warn %v, want %q %v", c.name, st, warn, c.want, c.warn)
+		}
+		feedIntegrity(u, lost)
+		if st, _ := p.raimStatus(u, later); st != c.want {
+			t.Errorf("%s after a later failure: %q", c.name, st)
+		}
+		p.raimAt = p.raimAt.Add(-3 * time.Second) // past Computing, for the picture
+		saveShot(t, u, "gns-raim-"+strings.ReplaceAll(c.name, " ", "-"))
+	}
+}

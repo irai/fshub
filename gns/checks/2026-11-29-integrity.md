@@ -77,8 +77,9 @@ always an LPV, with its glidepath, whatever the receiver could assure.
 
 - The protection levels are fixed numbers per state, not computed from
   satellites. There is no satellite geometry, no outage that comes and
-  goes, and no RAIM prediction tied to it: the RAIM Prediction page still
-  always says available.
+  goes. Since 2026-11-30 RAIM Prediction gives the receiver's state when
+  it is computed (`2026-11-30-satellite-status.md`); it is not a
+  prediction for a place and time.
 - The wording of the loss of integrity message is from memory of the GTN
   guide and has not been checked. "Approach downgraded - Use LNAV minima"
   and "Abort Approach - Loss of Navigation" are as the 500W guide prints

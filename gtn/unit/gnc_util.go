@@ -462,13 +462,36 @@ func (p *vcalcPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 
 // ---- RAIM Prediction (PG 4-12, 4-13) ----
 //
-// fshub's GPS is the simulator's, which has no satellite outages, so a
-// prediction always finds RAIM available once computed.
+// fshub has no satellite almanac, so it cannot predict an outage at a place
+// and time. The prediction is the receiver's state when Compute RAIM is
+// touched (nav.Integrity.RAIM): available unless the receiver has no
+// horizontal bound good for an approach, which is the instructor's "GPS:
+// integrity lost" failure. RAIM does not need SBAS, so SBAS lost still
+// predicts RAIM available.
 
 type raimPage struct {
 	wpt      *navdb.Waypoint
 	when     time.Time // arrival, UTC
 	computed time.Time // when Compute RAIM was touched, zero none
+	avail    bool      // the result, taken when Compute RAIM was touched
+}
+
+// compute starts a prediction.
+func (p *raimPage) compute(u *Unit) {
+	p.computed, p.avail = u.now(), u.state.Integrity.RAIM()
+}
+
+// status is the RAIM Status text and whether it is a warning.
+func (p *raimPage) status(u *Unit) (string, bool) {
+	switch {
+	case p.wpt == nil || p.computed.IsZero():
+		return "____", false
+	case u.now().Sub(p.computed) < 2*time.Second:
+		return "Computing", false
+	case p.avail:
+		return "RAIM Available", false
+	}
+	return "RAIM Not Available", true
 }
 
 func newRAIMPage(u *Unit) *raimPage {
@@ -514,16 +537,16 @@ func (p *raimPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	gr := image.Rect(140, 80, 410, 168)
 	group(c, gr, "RAIM Status")
 	u.drawKey(c, image.Rect(gr.Min.X+8, gr.Min.Y+12, gr.Min.X+128, gr.Max.Y-8), &softKey{label: "Compute\nRAIM", disabled: p.wpt == nil,
-		fn: func() { p.computed = u.now() }})
-	st := "____"
-	switch {
-	case p.wpt == nil || p.computed.IsZero():
-	case u.now().Sub(p.computed) < 2*time.Second:
-		st = "Computing"
-	default:
-		st = "RAIM Available"
+		fn: func() { p.compute(u) }})
+	st, warn := p.status(u)
+	col := white
+	if warn {
+		col = yellow
 	}
-	drawCaption(c, image.Rect(gr.Min.X+130, gr.Min.Y+12, gr.Max.X-4, gr.Max.Y-8), st, white, gfx.Body)
+	if warn {
+		st = "RAIM Not\nAvailable" // too long for one line beside the key
+	}
+	drawCaption(c, image.Rect(gr.Min.X+130, gr.Min.Y+12, gr.Max.X-4, gr.Max.Y-8), st, col, gfx.Body)
 }
 
 // ---- Logs (PG 2-73) ----
