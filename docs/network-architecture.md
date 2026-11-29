@@ -1327,6 +1327,8 @@ above:
   MSFS's EFB.
 - Step 5: the sim panel advertises `procs.sim` only with a
   `facility.Source`, `nav.airport_list` only with a `facility.Lister`,
+  `nav.waypoint_list` (object `fac/waypoints`, the enroute fixes) only
+  with a `facility.WaypointLister`,
   `sim.calc` only when the simulator runs calculator code, and
   `sim.traffic` only with a traffic source.
 - **Step 6 not done.** An X-Plane facility provider needs parsers for
@@ -1633,7 +1635,8 @@ Not done yet:
   The GFC always replaces it. Driving the sim autopilot's modes from the
   GFC is the next step, per mode or per unit (undecided).
 - COM and NAV radios stay on the profile's radio binding
-  (`navbus/com.go`), not on systems.
+  (`navbus/com.go`), not on systems. "Systems for every function" below
+  is the design for them.
 - A unit that is not active still sees `SERVO_STATUS` of the servos it
   does not drive.
 - A gateway from before avsys takes `SERVO_CMD` from any GFC, so two GFCs
@@ -1644,6 +1647,160 @@ Tests: `panels/avsys` (capabilities, system numbers),
 failover in flight, a restarted unit queuing behind with the system's
 settings, a unit on AP 2 kept apart). Check record:
 `gtn/checks/2026-11-28-systems.md`.
+
+#### Systems for every function, with shared state (2026-11-29)
+
+Status: **proposed, not built.** It extends "Avionics systems" above from
+GPS and AP to the radios and the transponder, and gives every system one
+rule for keeping its units the same. It comes from a review of the code
+as built.
+
+What the review found:
+
+- The gateway picks a primary for navigators (`NAV_SOLUTION`) and for
+  fshub's own autopilot (`SERVO_CMD`) only.
+- `SIM_SET`, `SIM_INC` and `SIM_SET_STRING` run for any sender
+  (`panels/sim/sim.go` `simSet`). Two radio panels, or two navigators with
+  a COM radio, both write to COM 1.
+- `fshub.ap` switches the simulator's autopilot on while the GFC 600
+  switches it off to fly with the servos. The servos then let go.
+- The aircraft's systems are fixed at GPS 1 and AP 1 for every simulator
+  (`panels/sim/avsys.go` `aircraftSystems`).
+
+**Systems.** Each of these is its own system, with its own primary and its
+own actuator in the sim panel: GPS 1, AP 1, COM 1, COM 2, NAV 1, NAV 2,
+XPDR 1. More are added the same way. The simulator handler reports which
+ones the aircraft has, through an optional `fs` interface, and the sim
+panel lists them as `sys:` capabilities as it does now. A system the
+aircraft does not have runs inside fshub only.
+
+**Membership.** Nothing is assigned automatically. Every unit is on
+system 1 of its function unless the cockpit profile moves it (a `systems`
+entry, as now). The profile's `radios` entries are read as the COM and NAV
+system of a panel that has no `systems` entry for them, so saved profiles
+keep their meaning.
+
+**A panel is a set of units.** A panel with several functions is one unit
+of each: a GTN 635 is a GPS unit and a COM unit; a GNS 530 is a GPS, a COM
+and a NAV unit. Each function has its own role in the descriptor
+(`nav-source`, `afcs`, `com`, `nav`, `xpdr`), its own system number and its
+own primary. A GTN 635 can be the primary of COM 1 and not of GPS 1.
+
+**The primary is the first unit in.** A unit is in while it sends its
+function's command label. The first one in is the primary and stays so
+while it keeps sending. When it stops, the next one in takes over, and a
+unit that comes back joins the back of the queue. This is the arbiter's
+rule today. There is no command to take the primary on purpose; switch the
+primary off.
+
+A gateway holds none of this. So that a new gateway keeps the same
+primary, a unit that sees itself as primary in the `avsys` object sets a
+"was primary" bit in its command label, and a gateway that starts with
+several units sending takes the one with the bit.
+
+**One command label per function.** A unit says what it wants in a label
+it resends about once a second and on every change:
+
+| Function | Label | Carries |
+|---|---|---|
+| GPS | `NAV_SOLUTION` (as now) | the navigator's solution |
+| AP, fshub's own | `SERVO_CMD` (as now) | bank, pitch, axes |
+| AP, the simulator's | `AP_CMD` (new) | modes and references |
+| COM | `COM_CMD` (new) | active and standby frequency |
+| NAV | `NAV_CMD` (new) | active and standby frequency, OBS |
+| XPDR | `XPDR_CMD` (new) | code, mode, ident count |
+
+The new labels and their numbers are appended to the registry when they
+are built, with a new protocol minor and corpus.
+
+**The actuator multiplexes.** Each of the aircraft's systems has an
+actuator, a sim panel extension like `Servo` and `Coupler`. It reads the
+command label of the system's primary only and ignores the others. Units
+never know whether they drive the aircraft. Only the sim panel writes to
+the simulator, as before.
+
+**Shared state.** The units of one system show the same thing. A command
+label carries the system's state and a version: a counter, then the
+address of the unit where the change was made (the ordering `fpl` uses).
+A change on any unit reaches the simulator through the primary:
+
+1. The pilot sets the COM standby on the second panel of COM 1. That unit
+   changes its state and raises the version.
+2. Every other unit of COM 1, the primary included, sees a newer version
+   and adopts the state.
+3. The actuator sees the primary's version move and writes to the
+   simulator.
+4. The simulator's read-back (`COM_NAV`) confirms the value on every
+   panel.
+
+A swap is a new state with the two frequencies exchanged. A momentary
+action with no state (transponder ident) is a count of presses in the
+record, and the actuator acts on the difference, so a lost or repeated
+frame never acts twice.
+
+**Rules that stop loops.** All five hold for every function:
+
+1. Only a pilot action, or a change made in the simulator, raises the
+   version. Receiving a state never does.
+2. A unit adopts only a strictly newer version. It ignores an equal or
+   older one, so sending a copy again starts nothing.
+3. The actuator writes only when the primary's version changes and the
+   value differs from the simulator's. It never holds a value against the
+   simulator.
+4. The actuator ignores its own echo: after a write it waits a settle
+   time, then compares within a tolerance (8.33 kHz channel rounding).
+5. A unit that joins adopts the system's state. It does not push its
+   start-up values.
+
+A change made in the simulator's own cockpit follows rule 1: the actuator
+sees a value it did not write and publishes it with a new version, and the
+units adopt it. When the simulator refuses a value, the same path makes
+the simulator's value win, and it settles in one round.
+
+Two edits to one system at the same moment: the higher version wins and
+the other edit is lost, as with `fpl` today.
+
+**Flight plan and autopilot settings.** Navigators on one GPS system
+already share `fpl`, and GFCs on one AP system already share
+`afcs.settings`, by the same rules. They stay objects, because a plan does
+not fit a signal.
+
+**One helper.** The rules live in one place, `panels/avsys`, used once per
+function. A panel gives it two callbacks: "the pilot changed this" and
+"apply this state". The helper owns the versions, the sending and the
+adopting, so a panel cannot break rules 1, 2 and 5. `fpl` and
+`afcs.settings` move onto it.
+
+**Writes that bypass a system.** Once a function has an actuator, the sim
+panel refuses `SIM_SET`, `SIM_INC` and `SIM_SET_STRING` on that
+function's variables, with a new ack status. Switches, lights and other
+variables that belong to no system stay on plain `SIM_SET`. The adapters
+for legacy hardware (CSV, MobiFlight, RealSimGear) send the function's
+command label for their panel, so that panel is a unit like any other.
+
+**The autopilot.** `fshub.ap` becomes a unit of AP 1 that works with the
+simulator's own autopilot (`sync`, `AP_CMD`). The GFC 600 replaces it
+(`replace`, `SERVO_CMD`). While a `replace` unit is the primary, the
+`AP_CMD` actuator does nothing.
+
+Build order, each step leaving something working:
+
+1. The helper in `panels/avsys`, with `fpl` and `afcs.settings` moved
+   onto it. No change in behaviour; the existing tests must still pass.
+2. COM: the label, the actuator, `navbus/com.go`, `fshub.radio`, the
+   GNS 530's COM. `navbus/com.go` already keeps a target and converges on
+   it, so it is the smallest first case.
+3. NAV and XPDR.
+4. The aircraft's systems from the simulator handler; COM 2 and NAV 2.
+5. `AP_CMD` and `fshub.ap`.
+6. The adapters, then the refusal of bypassing writes.
+
+Tests, on the in-process bus with `panels/sim/simtest`: two units on one
+system (first in drives; an edit on the second reaches the simulator once
+and shows on both); the primary switched off; a gateway failover keeping
+the primary; a change made in the simulator; a value the simulator
+refuses; a panel that is the primary of one function and not of another;
+a count of simulator writes that stays flat when nothing changes.
 
 ### Testing with MSFS
 

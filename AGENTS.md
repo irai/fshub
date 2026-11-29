@@ -174,6 +174,36 @@ with them now:
 - Adding a panel type touches only its own package, one registry line and
   the registry tables.
 
+### Systems and primaries
+
+When several panels do the same job, the gateway decides whose input
+reaches the simulator. This is built for GPS and AP (`panels/avsys`,
+`panels/sim/avsys.go`) and designed for COM, NAV and XPDR
+(`docs/network-architecture.md`, "Systems for every function"). New code
+follows these rules now:
+
+- Each function has numbered **systems** (GPS 1, AP 1, COM 1, COM 2,
+  NAV 1, NAV 2). A panel with several functions is a unit of each (a
+  GTN 635 is a GPS unit and a COM unit), with its own system number and
+  its own primary per function.
+- **Nothing is assigned automatically.** A unit is on system 1 unless the
+  cockpit profile moves it. No panel hard-codes a radio or system index.
+- **The primary is the first unit in**, and it stays the primary while it
+  keeps sending. Don't add another election rule.
+- **Units always send and never check whether they are the primary.** The
+  sim panel's actuator for a system takes the primary's input and ignores
+  the rest. A new function gets a command label and an actuator; it does
+  not get `SIM_SET` calls from panels.
+- **Units of one system show the same state.** The state carries a
+  version. Only a pilot action, or a change made in the simulator, raises
+  it. A unit adopts only a strictly newer version, and adopting never
+  raises it. A unit that joins adopts; it does not push its start-up
+  values. Use the shared helper, not a new copy of these rules.
+- **An actuator writes on a change, never continuously**, and ignores its
+  own echo from the simulator.
+- **It works with no setup.** A second panel of a kind must work the
+  moment it starts, as a unit of system 1.
+
 ## Code conventions
 
 - **Logging**: `log/slog` with a lowercase package prefix on the message and
