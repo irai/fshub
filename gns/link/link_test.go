@@ -73,7 +73,7 @@ func TestCourseThrottleAndDeadband(t *testing.T) {
 	c.Update(in) // unchanged: deadband
 	in.Sol.DTKMag = 90.4
 	*tm = tm.Add(time.Second)
-	c.Update(in) // still inside 1Â°
+	c.Update(in) // still inside 1°
 	if len(sim.sets) != 1 {
 		t.Fatalf("sets %v", sim.sets)
 	}

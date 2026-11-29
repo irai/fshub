@@ -14,10 +14,10 @@ package all
 // FSHUB_XP_RUNS picks the approaches (default "gtn,gns,ils"): RNAV 16R at
 // YSSY on the GTN, the same on the GNS, and the ILS 16R on VLOC. Each run
 // starts 1.5 NM right of the final course, 4 NM before the IF, at 3000 ft,
-// heading 30Â° toward the course: HDG and ALT, then APR arms the approach,
+// heading 30° toward the course: HDG and ALT, then APR arms the approach,
 // the lateral mode captures, then GS or GP captures and the GFC flies down
 // the path to 700 ft. A watchdog puts the aircraft back at 5000 ft and
-// gives it to the simulator's autopilot past 35Â° of bank, 15Â° of pitch,
+// gives it to the simulator's autopilot past 35° of bank, 15° of pitch,
 // under 75 kt or under 500 ft.
 
 import (
@@ -233,7 +233,7 @@ func flyApproaches(t *testing.T, env *navbus.Env, port bus.Port, gfc *gfc600.Pan
 			gfc.Key("DISC", false)
 			time.Sleep(500 * time.Millisecond)
 			gfc.Key("DISC", false) // and the FD's modes off with the alert acknowledged
-			// 4 NM before the IF, 1.5 NM right of the course, 30Â° toward it
+			// 4 NM before the IF, 1.5 NM right of the course, 30° toward it
 			start := geo.Destination(geo.Destination(ifFix.Pos, crsTrue+180, 4), crsTrue+90, 1.5)
 			// right of the course is west for a southerly course: turn left
 			if geo.Norm180(geo.Bearing(ifFix.Pos, start)-crsTrue) < 0 {
@@ -332,7 +332,7 @@ func flyApproaches(t *testing.T, env *navbus.Env, port bus.Port, gfc *gfc600.Pan
 						in.IAS, in.Alt, in.VS, n.Dev, n.VDevFt, n.VFullFt, n.VOK, s.Message)
 				}
 				if !vertAt.IsZero() && in.Alt < elev+700 {
-					t.Logf("%s: at %.0f ft. After capture (+40 s lateral, +20 s vertical): largest CDI %.2f of full scale, largest path error %.0f ft, largest bank %.1fÂ°",
+					t.Logf("%s: at %.0f ft. After capture (+40 s lateral, +20 s vertical): largest CDI %.2f of full scale, largest path error %.0f ft, largest bank %.1f°",
 						run, in.Alt, maxXTK, maxVDev, maxBank)
 					if maxXTK > 0.5 {
 						t.Errorf("CDI reached %.2f of full scale on final", maxXTK)

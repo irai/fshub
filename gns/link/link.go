@@ -96,7 +96,7 @@ const (
 	checkDone
 )
 
-// Auto check parameters: a test course 90Â° off the heading with 1 NM of
+// Auto check parameters: a test course 90° off the heading with 1 NM of
 // cross-track; the simulator passes if it reports that course on the GPS
 // and the HSI needle moves.
 const (

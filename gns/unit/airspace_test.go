@@ -25,7 +25,7 @@ func airspaceUnit(t *testing.T) *Unit {
 	return u
 }
 
-// fly moves south towards the TEST CTR north edge (34Â°00'S) from distNM
+// fly moves south towards the TEST CTR north edge (34°00'S) from distNM
 // north of it, at 120 kt and 1500 ft, one Update per 0.6 NM.
 func flyAirspace(u *Unit, fromNM, toNM float64) {
 	edge := geo.LatLon{Lat: -34, Lon: 150.92}

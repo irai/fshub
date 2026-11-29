@@ -399,7 +399,7 @@ func (p *auxPlanningPage) drawDalt(u *Unit, c *gfx.Canvas, x, y int, sel func(in
 		{"INDICATED ALT", fmt.Sprintf("%.0fft", p.dIndAlt)},
 		{"BARO", fmt.Sprintf("%.2fin", p.dBaro)},
 		{"CAS", fmt.Sprintf("%.0fkt", p.dCAS)},
-		{"TAT", fmt.Sprintf("%.0fÂ°C", p.dTAT)},
+		{"TAT", fmt.Sprintf("%.0f°C", p.dTAT)},
 		{"HDG", fmtDeg(p.dHDG)},
 	}
 	for i, l := range in {
@@ -420,7 +420,7 @@ func (p *auxPlanningPage) drawDalt(u *Unit, c *gfx.Canvas, x, y int, sel func(in
 		dir, spd := windFrom(tas, p.dHDG, u.sol.GSKt, u.sol.TRKMag)
 		c.Text(x+120, y, fmt.Sprintf("%s %.0fkt", fmtDeg(dir), spd), gfx.Green, 1)
 	} else {
-		c.Text(x+120, y, "___Â° __kt", gfx.Green, 1)
+		c.Text(x+120, y, "___° __kt", gfx.Green, 1)
 	}
 }
 
