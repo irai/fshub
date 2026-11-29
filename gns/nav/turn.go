@@ -314,10 +314,16 @@ func (e *Engine) rolloutTurn(gs float64) *turnGeom {
 // waypoint and later plan waypoints) as polylines, for drawing on the maps.
 func (e *Engine) TurnArcs() [][]geo.LatLon {
 	s := e.last
-	if e.plan == nil || !e.planNav || s.GSKt < 30 {
-		return nil
-	}
 	var out [][]geo.LatLon
+	if e.dturn != nil && e.direct == e.dturn.wp {
+		// the turn onto the direct-to course, from the aircraft
+		if pts := e.dturn.points(s.Pos, 16); pts != nil {
+			out = append(out, pts)
+		}
+	}
+	if e.plan == nil || !e.planNav || s.GSKt < 30 {
+		return out
+	}
 	for i := e.activeIdx; i+1 < len(e.plan.Waypoints); i++ {
 		var prev geo.LatLon
 		if i == e.activeIdx {

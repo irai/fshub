@@ -220,6 +220,7 @@ type Engine struct {
 
 	direct       *navdb.Waypoint // direct-to target, nil if none
 	directOrigin geo.LatLon
+	dturn        *directTurn // the turn onto the direct-to course, while it is flown
 
 	ptk       float64   // parallel track offset, NM right (offset.go)
 	obs       bool      // OBS mode (course selected by pilot)
@@ -427,6 +428,11 @@ func (e *Engine) DirectTo(w *navdb.Waypoint) {
 	}
 	e.direct = w
 	e.directOrigin = e.last.Pos
+	// tracking away from the waypoint: the course starts where the turn
+	// onto it can end, and roll steering flies the turn (directturn.go)
+	if e.dturn = newDirectTurn(e.last, w); e.dturn != nil {
+		e.directOrigin = e.dturn.end
+	}
 	e.passedEnd = false
 	e.obs = false
 	e.susp = false
@@ -482,6 +488,7 @@ func (e *Engine) DirectToCourse(w *navdb.Waypoint, crsTrue float64) {
 		o = geo.Destination(w.Pos, back, dist)
 	}
 	e.directOrigin = o
+	e.dturn = nil // the pilot chose the course: no arc onto another
 }
 
 // CancelDirect removes direct-to navigation, resuming the plan if any
@@ -721,6 +728,7 @@ func (e *Engine) Update(s State) Solution {
 	} else if sol.OBSAnnun == "SUSP" {
 		sol.OBSAnnun = ""
 	}
+	e.steerDirectTurn(s, &sol)
 	sol.SteerMag = toMag(sol.steerTrue, s.MagVar)
 	if !sol.steerXTK {
 		sol.SteerXTKNM = sol.XTKNM

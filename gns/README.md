@@ -193,6 +193,9 @@ Implemented:
   fly-by turn anticipation (15Â° bank, at most one minute of lead, "now"
   4 s before the arc), "Next DTK" alerts at fly-over fixes and arc ends,
   arrival alerts; Cancel Direct-To resumes the plan on the closest leg.
+  A Direct-To pressed while tracking away from the waypoint starts its
+  course where the turn onto it can end, and roll steering flies the turn
+  (fshub's own; gns/checks/2026-11-29-direct-to-turn.md).
   Distances are on the WGS-84 ellipsoid, as the trainer shows them
   (gns/checks/2026-11-24-turns-and-distances.md).
 - VNAV page (target altitude, offset, profile, VSR, messages) and VSR/FLOW fields.
