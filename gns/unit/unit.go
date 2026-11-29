@@ -202,7 +202,7 @@ func New(db *navdb.DB) *Unit {
 		menuMemo:  map[any]string{},
 	}
 	u.defaultNav = newDefaultNavPage()
-	u.groups[GroupNAV] = []page{u.defaultNav, newMapPage(), &navcomPage{}, &terrainPage{}}
+	u.groups[GroupNAV] = []page{u.defaultNav, newMapPage(), &navcomPage{}, &terrainPage{}, &satStatusPage{}}
 	u.groups[GroupWPT] = []page{
 		&aptInfoPage{}, &aptRunwayPage{}, &aptFreqPage{},
 		&aptProcPage{kind: navdb.Approach}, &aptProcPage{kind: navdb.Arrival}, &aptProcPage{kind: navdb.Departure},
@@ -229,6 +229,7 @@ func (u *Unit) Update(s nav.State) {
 }
 
 func (u *Unit) update(s nav.State) {
+	s.Integrity = u.receiver(s.Integrity) // SBAS Selection all off: no SBAS
 	u.state = s
 	u.sol = u.Nav.Update(s)
 	u.msgs = append(u.msgs, u.Nav.TakeMessages()...) // approach downgraded, loss of integrity

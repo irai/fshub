@@ -1,6 +1,7 @@
 package unit
 
 import (
+	"image"
 	"testing"
 	"time"
 
@@ -60,6 +61,25 @@ func TestGPSStatusShowsFailures(t *testing.T) {
 			t.Errorf("GNC %s: %+v, want %+v", c.name, got, c.want)
 		}
 		shot(t, g, "gnc-gps-status-"+safeName(c.name))
+		touchIn(g, gncGeom.slotMenu) // SBAS
+		if g.Page() != "SBAS Providers" {
+			t.Fatalf("GNC SBAS key opened %q", g.Page())
+		}
+		shot(t, g, "gnc-sbas-"+safeName(c.name))
+
+		// the GTN 625 has the 635's pages
+		k := newTestUnit(t)
+		feedIntegrity(t, k, c.in)
+		if got := k.fix(); got != c.want {
+			t.Errorf("GTN 625 %s: %+v, want %+v", c.name, got, c.want)
+		}
+		k.push(&gtnGPSStatusPage{})
+		shot(t, k, "gtn625-gps-status-"+safeName(c.name))
+		k.Touch(centre(slotMenu))
+		if k.Page() != "SBAS Providers" {
+			t.Fatalf("GTN 625 SBAS key opened %q", k.Page())
+		}
+		shot(t, k, "gtn625-sbas-"+safeName(c.name))
 	}
 
 	// no position: acquiring
@@ -84,11 +104,23 @@ func TestSBASProvidersOff(t *testing.T) {
 	u.gsys.sbasOff = [4]bool{true, true, true, true}
 	feedIntegrity(t, u, healthy)
 	in, f := u.state.Integrity, u.fix()
-	if in.SBAS || in.VPLm < fixNoBound || in.HPLm != 8 {
+	if in.SBAS || in.VPLm < nav.NoBoundM || in.HPLm != 8 {
 		t.Fatalf("all providers off: %+v", in)
 	}
 	if f.solution != "3D Nav" || f.sbas != "SBAS off: all providers disabled" || f.vfom != "___ FT" {
 		t.Fatalf("all providers off: %+v", f)
+	}
+	// the GNC's SBAS page turns the same providers off
+	g := newGNC(t)
+	feedIntegrity(t, g, healthy)
+	g.push(&gncSBASPage{})
+	for _, pt := range []image.Point{{185, 36}, {371, 36}, {185, 100}, {371, 100}} {
+		g.DrawScaled(1) // lays out the keys
+		g.Touch(pt.X, pt.Y)
+	}
+	feedIntegrity(t, g, healthy)
+	if g.gsys.sbasOff != [4]bool{true, true, true, true} || g.state.Integrity.SBAS {
+		t.Fatalf("GNC providers off: %v, SBAS %v", g.gsys.sbasOff, g.state.Integrity.SBAS)
 	}
 	// with no report from the receiver the setting changes nothing
 	feedIntegrity(t, u, nav.Integrity{})

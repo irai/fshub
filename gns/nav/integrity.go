@@ -44,6 +44,34 @@ type Integrity struct {
 	VPLm  float64 // vertical protection level, metres
 }
 
+// NoBoundM is the protection level, in metres, from which the receiver has
+// no bound at all (the GPS sensor panel sends 99999).
+const NoBoundM = 50000.0
+
+// WithoutSBAS returns the report as a unit sees it with SBAS turned off by
+// the pilot: no SBAS corrections and no vertical bound. A report that is
+// not Known is returned unchanged.
+func (in Integrity) WithoutSBAS() Integrity {
+	if !in.Known {
+		return in
+	}
+	in.SBAS = false
+	in.VPLm = 2 * NoBoundM
+	return in
+}
+
+// Accuracy returns the horizontal and vertical accuracy figures a status
+// page shows (HFOM and VFOM), in metres, and whether each exists. They are
+// fshub's own: a third of the protection level, which is about the ratio
+// between a 95% accuracy and an integrity bound. There is none without a
+// bound, or without a report.
+func (in Integrity) Accuracy() (hM float64, hOK bool, vM float64, vOK bool) {
+	if !in.Known {
+		return 0, false, 0, false
+	}
+	return in.HPLm / 3, in.HPLm < NoBoundM, in.VPLm / 3, in.VPLm < NoBoundM
+}
+
 // Alarm limits, metres.
 const (
 	halLPV      = 40.0

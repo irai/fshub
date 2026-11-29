@@ -47,6 +47,8 @@ type setupSettings struct {
 	airBufferFt float64                    // altitude buffer (default 200 ft)
 
 	ilsManual bool // CDI / Alarms "ILS CDI Capture": Manual (factory default Auto)
+
+	sbasOff [4]bool // AUX Setup 2 SBAS Selection: providers turned off (sbasNames)
 }
 
 // updateTrip accumulates the Utility page statistics; called from Update.
@@ -599,6 +601,12 @@ func (p *setupPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 
 type setup2Page struct{ f int }
 
+// Setup 2 fields: 0 to 4 as drawn, then one per SBAS provider.
+const (
+	setup2FieldSBAS = 5
+	setup2Fields    = setup2FieldSBAS + len(sbasNames)
+)
+
 func (p *setup2Page) title() string { return "SETUP 2" }
 func (p *setup2Page) cursorOn(u *Unit) bool {
 	p.f = 0
@@ -606,7 +614,7 @@ func (p *setup2Page) cursorOn(u *Unit) bool {
 }
 func (p *setup2Page) key(u *Unit, k Key) bool {
 	if k == KeyENT && u.cursor {
-		p.f = clamp(p.f+1, 0, 4)
+		p.f = clamp(p.f+1, 0, setup2Fields-1)
 		return true
 	}
 	return false
@@ -614,7 +622,12 @@ func (p *setup2Page) key(u *Unit, k Key) bool {
 
 func (p *setup2Page) turn(u *Unit, k Knob, n int) {
 	if k == RightOuter {
-		p.f = clamp(p.f+n, 0, 4)
+		p.f = clamp(p.f+n, 0, setup2Fields-1)
+		return
+	}
+	if p.f >= setup2FieldSBAS {
+		// SBAS Selection: takes effect at the next position (Unit.receiver)
+		u.setup.sbasOff[p.f-setup2FieldSBAS] = !u.setup.sbasOff[p.f-setup2FieldSBAS]
 		return
 	}
 	switch p.f {
@@ -665,6 +678,18 @@ func (p *setup2Page) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	}
 	c.Text(x, y, "HSI COURSE", gfx.Cyan, 1)
 	field(c, x+130, y, hsi, sel(4))
+	y += gfx.CharH + 8
+	c.Text(x, y, "SBAS SELECTION", gfx.White, 1)
+	y += gfx.CharH + 2
+	for i, name := range sbasNames {
+		cx := x + (i%2)*116
+		c.Text(cx, y, name, gfx.Cyan, 1)
+		field(c, cx+60, y, onOff(!u.setup.sbasOff[i]), sel(setup2FieldSBAS+i))
+		if i%2 == 1 {
+			y += gfx.CharH + 1
+		}
+	}
+	y -= gfx.CharH + 1
 	if u.setup.simOut == link.Auto && u.linkStatus != "" {
 		y += gfx.CharH + 3
 		c.Text(x, y, strings.ToUpper(u.linkStatus), gfx.Green, gfx.Small)

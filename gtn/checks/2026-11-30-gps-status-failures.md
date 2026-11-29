@@ -1,8 +1,8 @@
 # Check record: GPS Status and SBAS pages show the GPS failures (2026-11-30)
 
 Applies to the GTN 625 and 635 (System - GPS Status, SBAS Providers) and
-the GNC 355 (GPS Status). The GNS 530 has no satellite status page in
-fshub.
+the GNC 355 (GPS Status, SBAS Providers). The GNS 530's Satellite Status
+page is in `gns/checks/2026-11-30-satellite-status.md`.
 
 ## Sources
 
@@ -30,6 +30,9 @@ pages. The SBAS Providers settings changed nothing.
   available", "SBAS off: all providers disabled" or "GPS integrity lost".
 - **SBAS Providers** has a line under the keys: "SBAS in use" in green, or
   why not in yellow. The keys are a little shorter to make room.
+- **The GNC 355 has an SBAS key** on GPS Status, opening its own SBAS
+  Providers page: the four providers and the same line. The key is as I
+  recall the GNC guide; it was not checked against the guide or trainer.
 - **Every SBAS provider off** takes SBAS away from the unit's own
   navigation: no differential solution and no vertical bound, so an LPV
   downgrades at the check before the FAF.
@@ -39,7 +42,7 @@ pages. The SBAS Providers settings changed nothing.
 - `go test ./gtn/unit -run "GPSStatus|SBASProviders"`.
 - Looked at the rendered pages (`GTN_SCREENSHOTS`) for the four receiver
   states on the GTN 635 and the GNC 355: healthy, not reported, SBAS lost,
-  integrity lost.
+  integrity lost; and the SBAS Providers pages of the GTN 625 and the GNC.
 - Not run with the instructor station on a live bus, and not in a
   simulator. `TestGPSIntegrityOnTheBus` covers the failure reaching the
   navigator's state.
@@ -50,6 +53,8 @@ pages. The SBAS Providers settings changed nothing.
 | SBAS lost: 3D Nav, VFOM dashed, "SBAS not available" | fshub | `TestGPSStatusShowsFailures` |
 | Integrity lost: accuracy dashed, "GPS integrity lost" | fshub | `TestGPSStatusShowsFailures` |
 | No report from the receiver: as before, "No SBAS data" | compatibility | `TestGPSStatusShowsFailures` |
+| The GTN 625 has the same pages and figures as the 635 | shared code | `TestGPSStatusShowsFailures` |
+| GNC: SBAS key on GPS Status opens SBAS Providers; its keys turn providers off | GNC guide, from memory | `TestGPSStatusShowsFailures`, `TestSBASProvidersOff` |
 | All providers off: no SBAS, no vertical bound | PG 15.2.2 | `TestSBASProvidersOff` |
 | One provider still on, or no report: nothing changes | fshub | `TestSBASProvidersOff` |
 

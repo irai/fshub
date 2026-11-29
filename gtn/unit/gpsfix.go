@@ -12,14 +12,8 @@ import (
 // SBAS is in use and the protection levels (nav.Integrity), and the
 // instructor can fail either. The pages show that report: the solution
 // (PG 15.2: a differential solution is one with SBAS corrections), and the
-// accuracy fields. The accuracy figures are fshub's own: a third of the
-// protection level, which is about the ratio between a 95% accuracy and an
-// integrity bound. There is still no satellite data, so the sky view and
-// the signal graph stay empty.
-
-// fixNoBound is the protection level, in metres, from which the receiver
-// has no bound at all (the GPS sensor panel sends 99999).
-const fixNoBound = 50000
+// accuracy fields (nav.Integrity.Accuracy, fshub's own figures). There is
+// still no satellite data, so the sky view and the signal graph stay empty.
 
 // gpsFix is the receiver's state as the pages show it.
 type gpsFix struct {
@@ -35,12 +29,10 @@ type gpsFix struct {
 // (PG 15.2.2). fshub does not know which provider covers the aircraft, so
 // turning off some of them changes nothing.
 func (u *Unit) receiver(in nav.Integrity) nav.Integrity {
-	if !in.Known || !u.sbasAllOff() {
+	if !u.sbasAllOff() {
 		return in
 	}
-	in.SBAS = false
-	in.VPLm = 2 * fixNoBound // no vertical bound without SBAS
-	return in
+	return in.WithoutSBAS()
 }
 
 func (u *Unit) sbasAllOff() bool {
@@ -63,14 +55,15 @@ func (u *Unit) fix() gpsFix {
 	if !in.Known {
 		return f // an older gateway, or the stand-alone front end
 	}
-	if in.HPLm < fixNoBound {
-		f.epu = fmt.Sprintf("%.2f NM", max(0.01, in.HPLm/3/1852)) // the field's smallest figure
-		f.hfom = fmt.Sprintf("%.0f FT", in.HPLm/3/0.3048)
+	h, hOK, v, vOK := in.Accuracy()
+	if hOK {
+		f.epu = fmt.Sprintf("%.2f NM", max(0.01, h/1852)) // the field's smallest figure
+		f.hfom = fmt.Sprintf("%.0f FT", h/0.3048)
 	} else {
 		f.note = "GPS integrity lost"
 	}
-	if in.VPLm < fixNoBound {
-		f.vfom = fmt.Sprintf("%.0f FT", in.VPLm/3/0.3048)
+	if vOK {
+		f.vfom = fmt.Sprintf("%.0f FT", v/0.3048)
 	}
 	switch {
 	case in.SBAS:

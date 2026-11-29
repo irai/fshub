@@ -155,7 +155,8 @@ Implemented:
   CLR declutter, fly-by turn arcs), NAVCOM, TERRAIN (track up, 360°/120°
   views, 1–100 NM on RNG, red within 100 ft below / yellow 100–1000 ft below
   the GPS altitude, "ftG" altitude, aviation data on CLR, MENU Inhibit/Enable
-  Terrain, "TERRAIN NOT AVAILABLE").
+  Terrain, "TERRAIN NOT AVAILABLE"), Satellite Status (receiver status,
+  EPU, HFOM, VFOM from the GPS sensor's integrity report; no satellites).
 - Terrain annunciator (left column): Ter N/A (no data, no fix or outside the
   tiles), Ter INHB, TERRAIN (yellow caution / red warning) from a simplified
   forward look-ahead: terrain within the phase clearance (ENR 700 ft, TERM
@@ -179,7 +180,7 @@ Implemented:
   (departure time, flight timer, odometer, max speed), Setup 1 (CDI scale,
   ILS CDI Capture Auto/Manual, arrival alarm, airspace alarms per type and
   altitude buffer, UTC/local time), Setup 2 (map orientation, nearest
-  criteria).
+  criteria, SBAS Selection).
 - FPL: active plan (WAYPOINT INFORMATION pop-up entry, activate leg, invert,
   store, delete, procedure headers and IA/FA/MA tags) and a 19-plan catalog
   saved to disk (create, edit, activate, invert & activate, copy, delete).
@@ -255,7 +256,7 @@ Implemented:
 Not yet: obstacles (FAA Digital Obstacle File), terrain pop-up alerts, PDA
 and the potential-impact-point symbol, Ter Test / TER FAIL annunciations,
 Copernicus GeoTIFF tiles, nearest center/FSS (not in OpenAir data),
-satellite status page, base map, the 430W screen layout, the "Bad geometry"
+satellites on the Satellite Status page, base map, the 430W screen layout, the "Bad geometry"
 check for parallel track beyond the active leg. Value entry on AUX/VNAV uses
 knob increments rather than digit-by-digit entry. Which leg becomes active
 after editing the plan in flight (closest leg or same index) is unconfirmed;

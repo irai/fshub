@@ -596,8 +596,38 @@ func (p *sysStatusPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 
 type gpsStatusPage struct{}
 
-func (p *gpsStatusPage) title() string        { return "GPS Status" }
-func (p *gpsStatusPage) keys(*Unit) frameKeys { return frameKeys{} }
+func (p *gpsStatusPage) title() string { return "GPS Status" }
+
+// keys: SBAS opens the SBAS providers.
+func (p *gpsStatusPage) keys(u *Unit) frameKeys {
+	return frameKeys{menu: &softKey{label: "SBAS", icon: iconRAIM, fn: func() { u.push(&gncSBASPage{}) }}}
+}
+
+// gncSBASPage turns the SBAS providers on and off on the GNC, and says
+// whether SBAS is in use (the line under the keys is fshub's own). The
+// settings are the GTN's (sbasPage): with every provider off the unit
+// navigates without SBAS (Unit.receiver).
+type gncSBASPage struct{}
+
+func (p *gncSBASPage) title() string        { return "SBAS Providers" }
+func (p *gncSBASPage) keys(*Unit) frameKeys { return frameKeys{} }
+
+func (p *gncSBASPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
+	c.Fill(r, black)
+	for i, name := range sbasNames {
+		x, y := 100+(i%2)*186, 8+(i/2)*64
+		u.toggleKey(c, image.Rect(x, y, x+170, y+56), name, !u.gsys.sbasOff[i], true, func() { u.gsys.sbasOff[i] = !u.gsys.sbasOff[i] })
+	}
+	fix := u.fix()
+	col := yellow
+	switch {
+	case fix.sbasOK:
+		col = green
+	case !u.state.Valid || !u.state.Integrity.Known:
+		col = dim
+	}
+	c.TextC(278, 144, fix.sbas, col, gfx.Body)
+}
 
 // draw shows what the GPS sensor gives: the solution, position, accuracy
 // and phase of flight, and what has failed (gpsfix.go). There is no
