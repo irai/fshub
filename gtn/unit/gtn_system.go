@@ -222,9 +222,9 @@ func (p *gtnGPSStatusPage) keys(u *Unit) frameKeys {
 	return frameKeys{menu: &softKey{label: "SBAS", icon: iconRAIM, fn: func() { u.push(&sbasPage{}) }}}
 }
 
-// draw shows what the simulator's GPS gives: the solution, position and
-// phase of flight. The simulators report no satellites, so the sky view and
-// signal bars are empty and the accuracy fields dashed.
+// draw shows what the GPS sensor gives: the solution, position, accuracy
+// and phase of flight, and what has failed (gpsfix.go). There is no
+// satellite data, so the sky view and signal bars are empty.
 func (p *gtnGPSStatusPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	fillSlate(c, r)
 	drawTitle(c, r, iconRAIM, "System - GPS Status")
@@ -235,13 +235,10 @@ func (p *gtnGPSStatusPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.Ring(cx, cy, 28, 1, white)
 	c.TextC(sky.Min.X+10, sky.Min.Y+4, "N", white, gfx.Label)
 	c.TextC(cx, cy+33, "No satellites", dim, gfx.Label)
-	sol := "Acquiring"
-	if u.state.Valid {
-		sol = "3D Nav"
-	}
+	fix := u.fix()
 	x := 206
 	c.Text(x, 32, "GPS Solution", label, gfx.Body)
-	c.Text(x, 50, sol, white, gfx.Ident)
+	c.Text(x, 50, fix.solution, white, gfx.Ident)
 	c.Text(x, 84, "Position", label, gfx.Body)
 	if u.state.Valid {
 		c.Text(x, 104, fmtLat(u.state.Pos.Lat), white, gfx.Body)
@@ -250,7 +247,7 @@ func (p *gtnGPSStatusPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		c.Text(x, 104, "__°__.__'", white, gfx.Body)
 	}
 	c.VLine(340, 32, 152, keyRim)
-	for i, f := range [][2]string{{"EPU", "__._ NM"}, {"HDOP", "_._"}, {"VFOM", "___ FT"}, {"HFOM", "___ FT"}} {
+	for i, f := range [][2]string{{"EPU", fix.epu}, {"HDOP", "_._"}, {"VFOM", fix.vfom}, {"HFOM", fix.hfom}} {
 		fx, fy := 348+(i%2)*74, 30+(i/2)*46
 		c.Text(fx, fy, f[0], label, gfx.Body)
 		c.Text(fx, fy+20, f[1], white, gfx.Body)
@@ -264,14 +261,18 @@ func (p *gtnGPSStatusPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	gr := image.Rect(74, 164, 474, 244)
 	c.FillRound(gr, 5, black)
 	c.TextC(gr.Min.X+gr.Dx()/2, gr.Min.Y+28, "Simulator GPS: no signal data", dim, gfx.Label)
+	if fix.note != "" {
+		c.TextC(gr.Min.X+gr.Dx()/2, gr.Min.Y+50, fix.note, yellow, gfx.Body)
+	}
 }
 
 // sbasNames are the SBAS providers (PG 15.2.2; trainer: WAAS, EGNOS, MSAS
 // and GAGAN, all on).
 var sbasNames = [4]string{"WAAS", "EGNOS", "MSAS", "GAGAN"}
 
-// sbasPage turns SBAS providers on and off. The simulator's GPS has no
-// SBAS, so the setting is kept but changes nothing.
+// sbasPage turns SBAS providers on and off, and says whether SBAS is in
+// use (the line under the keys is fshub's own). With every provider off the
+// unit navigates without SBAS (Unit.receiver).
 type sbasPage struct{ top int }
 
 func (p *sbasPage) title() string { return "SBAS Providers" }
@@ -293,9 +294,18 @@ func (p *sbasPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.RoundRect(frame, 5, 1, keyRim)
 	for i := 0; i < 3; i++ {
 		n := p.top + i
-		kr := image.Rect(160, 34+i*70, 390, 96+i*70)
+		kr := image.Rect(160, 34+i*60, 390, 88+i*60)
 		u.toggleKey(c, kr, sbasNames[n], !u.gsys.sbasOff[n], true, func() { u.gsys.sbasOff[n] = !u.gsys.sbasOff[n] })
 	}
+	fix := u.fix()
+	col := yellow
+	switch {
+	case fix.sbasOK:
+		col = green
+	case !u.state.Valid || !u.state.Integrity.Known:
+		col = dim
+	}
+	c.TextC(frame.Min.X+frame.Dx()/2, 216, fix.sbas, col, gfx.Body)
 	scrollBar(c, image.Rect(frame.Max.X-8, frame.Min.Y+8, frame.Max.X-5, frame.Max.Y-8), p.top, 3, len(sbasNames))
 }
 

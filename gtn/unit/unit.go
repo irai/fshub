@@ -275,6 +275,7 @@ func (u *Unit) Model() Model { return u.model }
 // Update feeds a new aircraft state (call about once per second or faster).
 func (u *Unit) Update(s nav.State) {
 	u.mu.Lock()
+	s.Integrity = u.receiver(s.Integrity) // SBAS providers all off: no SBAS
 	u.state = s
 	u.sol = u.Nav.Update(s)
 	u.msgs = append(u.msgs, u.Nav.TakeMessages()...) // approach downgraded, loss of integrity

@@ -88,8 +88,8 @@ always an LPV, with its glidepath, whatever the receiver could assure.
   differently (acknowledging a message to get the CDI back). Here every
   downgrade is to LNAV, as the 500W guide describes, and nothing needs
   acknowledging.
-- The GPS Status and SBAS pages still show a healthy receiver whatever
-  the failures.
+- The GPS Status and SBAS pages show the failures since 2026-11-30
+  (`gtn/checks/2026-11-30-gps-status-failures.md`).
 - The GDU 1210 reads the navigator's mode and glidepath, so it follows a
   downgrade, but it has no "NO GP" text and was not looked at.
 - A failure set on the gateway is lost if the gateway moves to another

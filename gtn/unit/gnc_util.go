@@ -599,9 +599,9 @@ type gpsStatusPage struct{}
 func (p *gpsStatusPage) title() string        { return "GPS Status" }
 func (p *gpsStatusPage) keys(*Unit) frameKeys { return frameKeys{} }
 
-// draw shows what the simulator's GPS gives: the solution, position and
-// phase of flight. The simulators report no satellites, so the sky view and
-// signal bars are empty and the accuracy fields dashed.
+// draw shows what the GPS sensor gives: the solution, position, accuracy
+// and phase of flight, and what has failed (gpsfix.go). There is no
+// satellite data, so the sky view and signal bars are empty.
 func (p *gpsStatusPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.Fill(r, black)
 	// sky view: horizon and 45° circles, north up
@@ -610,13 +610,10 @@ func (p *gpsStatusPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.Ring(cx, cy, 20, 1, white)
 	c.Text(cx-38, cy-42, "N", white, gfx.Label)
 	c.TextC(cx, cy+48, "No satellite data", dim, gfx.Label)
-	sol := "Acquiring"
-	if u.state.Valid {
-		sol = "3D Nav"
-	}
+	fix := u.fix()
 	x := 180
 	c.Text(x, 2, "GPS Solution", label, gfx.Body)
-	c.Text(x, 20, sol, white, gfx.Ident)
+	c.Text(x, 20, fix.solution, white, gfx.Ident)
 	c.Text(x, 48, "Position", label, gfx.Body)
 	if u.state.Valid {
 		c.Text(x, 66, fmtLat(u.state.Pos.Lat), white, gfx.Body)
@@ -625,7 +622,7 @@ func (p *gpsStatusPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		c.Text(x, 66, "__°__.__'", white, gfx.Body)
 	}
 	c.VLine(332, 6, 100, keyRim)
-	for i, f := range [][2]string{{"EPU", "__._ NM"}, {"HDOP", "_._"}, {"VFOM", "___ FT"}, {"HFOM", "___ FT"}} {
+	for i, f := range [][2]string{{"EPU", fix.epu}, {"HDOP", "_._"}, {"VFOM", fix.vfom}, {"HFOM", fix.hfom}} {
 		fx, fy := 342+(i%2)*70, 2+(i/2)*36
 		c.Text(fx, fy, f[0], label, gfx.Label)
 		c.Text(fx, fy+15, f[1], white, gfx.Label)
@@ -643,6 +640,9 @@ func (p *gpsStatusPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		c.HLine(gr.Min.X+1, gr.Max.X-2, gr.Min.Y+i*gr.Dy()/4, colorRGBA(40, 44, 50))
 	}
 	c.TextC(gr.Min.X+gr.Dx()/2, gr.Min.Y+gr.Dy()/2-8, "Simulator GPS: no signal data", dim, gfx.Label)
+	if fix.note != "" {
+		c.TextC(gr.Min.X+gr.Dx()/2, gr.Min.Y+gr.Dy()/2+8, fix.note, yellow, gfx.Body)
+	}
 }
 
 type gdlStatusPage struct{ sub int } // 0 none, 1 FIS-B WX status, 2 traffic applications
