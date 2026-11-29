@@ -212,8 +212,12 @@ Implemented:
   (SUSP) and HF (one circuit) holds with "Hold direct/parallel/teardrop".
 - Approach mode: LPV / L/VNAV / LP / LNAV+V / LNAV from the data (SBAS path
   point or the simulator's LPV, LNAV/VNAV and LP flags, coded vertical
-  angle), CDI 1.0 NM tightening over the last 2 NM to the lesser of 0.3 NM
-  and 2Â° at the FAF, then 2Â° down to 350 ft; VTF 2Â° (max 1 NM); "Arriving at
+  angle), CDI 1.0 NM tightening over the last 2 NM to the final segment's
+  scale at the FAF. On the final segment LNAV and LNAV+V are the lesser of
+  0.3 NM and 2°, down to 350 ft; LPV, LP and L/VNAV narrow at 2° to the
+  350 ft course width exactly at the threshold, as a localizer does
+  (L/VNAV at most 0.3 NM; gns/checks/2026-11-29-final-approach-scale.md);
+  VTF the same from activation (max 1 NM); "Arriving at
   waypoint" and SUSP/FROM at the MAP, OBS starts the missed approach (MAPR,
   0.3 NM). DPRT (0.3 NM) on a departure procedure within 30 NM of the
   departure airport.
