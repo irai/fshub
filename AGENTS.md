@@ -61,7 +61,7 @@ Don't say "node" or "server". Use the terms above.
 | `hardware/` | 3D-printable hardware (CadQuery script and STL). |
 | `docs/` | Cross-cutting design docs. |
 | `bus/` | fsbus: the instance (discovery, election, signals, commands, objects), transports (`udpnet`, in-process `memnet`), `bus dump`. `bus/codec` and `bus/labels` are TinyGo-safe and shared with Pico firmware; `bus/labels/registry.lock` and `bus/testdata/` guard compatibility. |
-| `panels/` | One package per panel type, registered in `panels/all`: `sim` (the gateway's sim panel and coupler; `sim/demo` is the demo aircraft used when no simulator runs), `garmin/gtn625`, `garmin/gtn635` and `garmin/gnc355` (the GTN 635 and GNC 355 models of `gtn/unit`), `garmin/gns530`, `garmin/gdu1210` (a TXi GDU 1210 PFD/MFD/EIS display; see its README), `garmin/gfc600` (fshub's own autopilot, flying through the controls with the servos on the sim panel, `sim/servo.go`; see its README), `gdu`, `simple` (radio, AP, audio), `instructor`, `flightctl` (flight test panel for flying by hand), `csvpanel` (legacy CSV hardware), `native` (TinyGo Picos), `navdata`, `adapters/*`. `navbus` is the shared navigator glue (including COM 1 tuning, `com.go`); `simcalc` lets any panel run MSFS calculator code (L-vars, H-events) through the sim panel. `face` draws a panel's bezel (keys, knobs) in Go for a window or a Pi's screen; a panel type with a bezel registers its face from its own `face.go`. |
+| `panels/` | One package per panel type, registered in `panels/all`: `sim` (the gateway's sim panel and coupler; `sim/demo` is the demo aircraft used when no simulator runs), `garmin/gtn625`, `garmin/gtn635` and `garmin/gnc355` (the GTN 635 and GNC 355 models of `gtn/unit`), `garmin/gns530`, `garmin/gdu1210` (a TXi GDU 1210 PFD/MFD/EIS display; see its README), `garmin/gfc600` (fshub's own autopilot, flying through the controls with the servos on the sim panel, `sim/servo.go`; see its README), `gdu`, `simple` (radio, AP, audio), `instructor`, `flightctl` (flight test panel for flying by hand), `csvpanel` (legacy CSV hardware), `native` (TinyGo Picos), `navdata`, `adapters/*`. `navbus` is the shared navigator glue (including COM tuning, `com.go`); `avsys` is the numbered systems (GPS 1, COM 2, AP 1): which unit is the primary, and the shared state of a system's units (`Controls` is what a panel uses); `simcalc` lets any panel run MSFS calculator code (L-vars, H-events) through the sim panel. `face` draws a panel's bezel (keys, knobs) in Go for a window or a Pi's screen; a panel type with a bezel registers its face from its own `face.go`. |
 | `app/`, `display/` | The fshub app (panels, web server on :8600, Pi screen, Windows panel windows) and the display devices: the Linux framebuffer with touch, and Win32 windows with the mouse as touch. |
 | `firmware/` | TinyGo Pico library (`fsbuspico`) and an example panel. |
 | `install/` | Windows install script, Pi systemd unit, cross-build script. |
@@ -177,33 +177,44 @@ with them now:
 ### Systems and primaries
 
 When several panels do the same job, the gateway decides whose input
-reaches the simulator. This is built for GPS and AP (`panels/avsys`,
-`panels/sim/avsys.go`) and designed for COM, NAV and XPDR
-(`docs/network-architecture.md`, "Systems for every function"). New code
-follows these rules now:
+reaches the simulator, and the panels stay the same. This is built for
+every function (`panels/avsys`, `panels/sim/avsys.go`,
+`panels/sim/actuators.go`); the design is "Systems for every function" in
+`docs/network-architecture.md`. These rules must hold:
 
-- Each function has numbered **systems** (GPS 1, AP 1, COM 1, COM 2,
-  NAV 1, NAV 2). A panel with several functions is a unit of each (a
-  GTN 635 is a GPS unit and a COM unit), with its own system number and
-  its own primary per function.
+- Each function has numbered **systems**: GPS 1, AP 1 and its controls,
+  COM 1, COM 2, NAV 1, NAV 2, XPDR 1. A panel with several functions is a
+  unit of each (a GTN 635 is a GPS, a COM and an XPDR unit), with its own
+  system number and its own primary per function.
 - **Nothing is assigned automatically.** A unit is on system 1 unless the
-  cockpit profile moves it. No panel hard-codes a radio or system index.
+  cockpit profile moves it. No panel hard-codes a radio or system index:
+  ask `avsys.NumberOf` or `Controls.System`.
 - **The primary is the first unit in**, and it stays the primary while it
-  keeps sending. Don't add another election rule.
+  keeps sending. Don't add another election rule or a take-over command.
 - **Units always send and never check whether they are the primary.** The
   sim panel's actuator for a system takes the primary's input and ignores
-  the rest. A new function gets a command label and an actuator; it does
-  not get `SIM_SET` calls from panels.
-- **Units of one system show the same state.** The state carries a
-  version. Only a pilot action, or a change made in the simulator, raises
-  it. A unit adopts only a strictly newer version, and adopting never
-  raises it. A unit that joins adopts; it does not push its start-up
-  values. Use the shared helper, not a new copy of these rules.
-- **An actuator writes on a change, never continuously**, and ignores its
-  own echo from the simulator.
+  the rest.
+- **A panel changes a system through `avsys.Controls`**, never with a
+  SIM_* command of its own. Call `Set`, `Inc`, `SetString` or `Toggle`,
+  or hand a raw command to `Take`. The sim panel refuses a unit that
+  writes its own system's variable directly (`REFUSED`). A new function
+  gets a command label, a state type and an actuator; a new variable of
+  an existing function goes in `avsys.VarFunction`.
+- **Units of one system show the same state.** Don't write these rules
+  again; use `avsys.Shared` (a state in a label) or `avsys.ObjectShare`
+  (a state in an object):
+  1. only a pilot action raises the version;
+  2. a unit adopts only a strictly newer version, and adopting never
+     raises it;
+  3. an actuator writes on a new version only, the fields it changed,
+     and of those only what the simulator does not already have;
+  4. a unit follows the simulator's read-back, except fields it just
+     changed, held for the settle time;
+  5. a unit that joins adopts; its start-up state is never adopted.
 - **It works with no setup.** A second panel of a kind must work the
   moment it starts, as a unit of system 1.
-
+- Test a change here on the in-process bus (`panels/all/systems_test.go`):
+  count the simulator's writes, and check they stop.
 ## Code conventions
 
 - **Logging**: `log/slog` with a lowercase package prefix on the message and

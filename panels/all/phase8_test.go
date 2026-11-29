@@ -42,7 +42,9 @@ func isRed(c interface{ RGBA() (r, g, b, a uint32) }) bool {
 
 // The GDU, AP controller, radio and instructor station working together:
 // the instructor fails the sim's attitude and the GDU shows a red X.
-func TestDisplaysControllersAndInstructor(t *testing.T) { synctest.Test(t, testDisplaysControllersAndInstructor) }
+func TestDisplaysControllersAndInstructor(t *testing.T) {
+	synctest.Test(t, testDisplaysControllersAndInstructor)
+}
 
 func testDisplaysControllersAndInstructor(t *testing.T) {
 	r := newRig(t, 3)

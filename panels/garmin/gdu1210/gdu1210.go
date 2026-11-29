@@ -124,22 +124,22 @@ type settings struct {
 	// TAWS-B / SVT
 	svtHorizon, svtSigns, tawsInh bool
 	// PFD Setup (PG 3-6)
-	clockOn         bool
-	timeFmt         int     // timeUTC, time12, time24
-	localOff        float64 // hours from UTC
-	dalt            bool    // the temperature field shows density altitude
-	tempRef         int     // tempSAT, tempTAT, tempISA
-	tempF           bool    // °F
-	menuTimeout     int     // seconds
-	baroSync        bool
-	windOn          bool
-	cdiPreview      bool
-	aglOn           bool
-	rollInd         bool
-	baroAlert       bool
-	transAlt        float64 // feet
-	gmeterOn        bool
-	gGauge          bool // G-meter style Gauge (else Digital)
+	clockOn     bool
+	timeFmt     int     // timeUTC, time12, time24
+	localOff    float64 // hours from UTC
+	dalt        bool    // the temperature field shows density altitude
+	tempRef     int     // tempSAT, tempTAT, tempISA
+	tempF       bool    // °F
+	menuTimeout int     // seconds
+	baroSync    bool
+	windOn      bool
+	cdiPreview  bool
+	aglOn       bool
+	rollInd     bool
+	baroAlert   bool
+	transAlt    float64 // feet
+	gmeterOn    bool
+	gGauge      bool // G-meter style Gauge (else Digital)
 
 	prevPage string // the MFD page Back returns to
 
@@ -186,7 +186,7 @@ var defaultSettings = func() settings {
 		bearing1: "GPS1", bearing2: "GPS2",
 		hsiTopo: true, hsiTraffic: true, hsiObst: true,
 		svtSigns: true,
-		clockOn: true, timeFmt: timeUTC, menuTimeout: 30, windOn: true, cdiPreview: true, aglOn: true,
+		clockOn:  true, timeFmt: timeUTC, menuTimeout: 30, windOn: true, cdiPreview: true, aglOn: true,
 		baroAlert: true, transAlt: 18000, gmeterOn: true,
 		mapTopo: true, mapAirspace: true, mapRunways: true, mapTraffic: true,
 		terrPlan: false,

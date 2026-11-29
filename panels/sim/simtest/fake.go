@@ -41,8 +41,8 @@ type FakeSim struct {
 	// Systems is what AircraftSystems reports (fs.SystemsReporter); zero is
 	// two COM, two NAV and one transponder.
 	Systems fs.AircraftSystems
-	stop  chan struct{}
-	once  sync.Once
+	stop    chan struct{}
+	once    sync.Once
 }
 
 // New returns a fake parked near Sydney.

@@ -21,8 +21,8 @@ import (
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gtn/unit"
 	"github.com/irai/fshub/panels"
-	"github.com/irai/fshub/panels/garmin/gtn625"
 	"github.com/irai/fshub/panels/avsys"
+	"github.com/irai/fshub/panels/garmin/gtn625"
 	"github.com/irai/fshub/panels/navbus"
 )
 

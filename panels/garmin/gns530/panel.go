@@ -24,8 +24,8 @@ import (
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/unit"
 	"github.com/irai/fshub/panels"
-	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/avsys"
+	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/navbus"
 )
 

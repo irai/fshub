@@ -38,7 +38,7 @@ type Proxy struct {
 	mu      sync.Mutex
 	pending map[uint32]chan uint8
 	req     uint32
-	early   [][]byte // frames read while waiting for the descriptor
+	early   [][]byte        // frames read while waiting for the descriptor
 	ctl     *avsys.Controls // the panel's units of the systems it controls
 }
 

@@ -100,12 +100,12 @@ type Sim struct {
 	gpsOut    fs.GPSOutput
 	xpdr      string
 	xpdrState string
-	idents    int // transponder idents asked for
+	idents    int          // transponder idents asked for
 	com, nav  [2]demoRadio // COM 1, COM 2, NAV 1, NAV 2
-	ai        []*aiPlane // demo traffic (traffic.go)
-	fuel      [2]float64 // main tanks, gallons
-	baro      float64    // altimeter setting, hPa
-	fail      failures   // instructor failures (instructor.go)
+	ai        []*aiPlane   // demo traffic (traffic.go)
+	fuel      [2]float64   // main tanks, gallons
+	baro      float64      // altimeter setting, hPa
+	fail      failures     // instructor failures (instructor.go)
 	last      time.Time
 
 	// flight controls (controls.go)
@@ -499,7 +499,9 @@ func radioAt(r *[2]demoRadio, index uint32) *demoRadio {
 
 // AircraftSystems implements fs.SystemsReporter: two COM and two NAV radios
 // and one transponder.
-func (s *Sim) AircraftSystems() fs.AircraftSystems { return fs.AircraftSystems{COM: 2, NAV: 2, XPDR: 1} }
+func (s *Sim) AircraftSystems() fs.AircraftSystems {
+	return fs.AircraftSystems{COM: 2, NAV: 2, XPDR: 1}
+}
 
 // SetGPSOutput implements fs.GPSDriver.
 func (s *Sim) SetGPSOutput(o fs.GPSOutput) error {

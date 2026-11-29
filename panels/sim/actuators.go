@@ -41,7 +41,6 @@ func (Actuators) Describe(d *bus.Descriptor) {
 	d.Caps = append(d.Caps, "actuators")
 }
 
-
 // Run implements Extension.
 func (Actuators) Run(ctx context.Context, p *Panel, port bus.Port) {
 	port.Subscribe(labels.ComCmd, labels.NavCmd, labels.XpdrCmd, labels.APCmd)
