@@ -61,6 +61,7 @@ type Panel struct {
 // so a GTN 625 and a GTN 635 running together do not overwrite each other's).
 func New(env *navbus.Env, key string) *Panel {
 	u := unit.NewModel(env.DB, unit.GTN635)
+	u.ShowStartup() // power up: databases, then the self-test (PG 1.4)
 	u.Procs = env.CIFP
 	if env.Terrain != nil {
 		u.SetTerrain(env.Terrain)

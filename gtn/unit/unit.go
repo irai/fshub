@@ -388,15 +388,17 @@ func (u *Unit) Press(k Key) {
 		u.after()
 		return
 	}
-	switch k {
-	case KeyHome:
+	switch {
+	case (k == KeyHome || k == KeyDirect) && u.onStartup():
+		// PG 1.4.1: functions wait for the databases to be verified
+	case k == KeyHome:
 		u.stack = []page{u.home}
 		if hp, ok := u.home.(*homePage); ok {
 			hp.row = 0 // trainer: HOME shows the top of the Home page, even from Home
 		}
-	case KeyDirect:
+	case k == KeyDirect:
 		u.direct()
-	case KeyPush:
+	case k == KeyPush:
 		if p, ok := u.top().(pusher); ok {
 			p.push(u)
 		}
@@ -428,7 +430,9 @@ func (u *Unit) Hold(k Key) {
 		return
 	}
 	u.mu.Lock()
-	u.showFromHome(&dnavPage{}) // guide 1.3.2.3
+	if !u.onStartup() {
+		u.showFromHome(&dnavPage{}) // guide 1.3.2.3
+	}
 	u.mu.Unlock()
 	u.after()
 }

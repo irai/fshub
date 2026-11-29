@@ -149,6 +149,9 @@ func (u *Unit) drawLeft(c *gfx.Canvas, fk frameKeys) {
 	if fk.menu != nil {
 		u.drawKey(c, slotMenu, fk.menu)
 	}
+	if u.onStartup() {
+		return // trainer: no MSG or Back key on the start-up screens
+	}
 	msg := &softKey{label: "MSG", icon: iconMsg, disabled: len(u.msgs) == 0, fn: func() {
 		u.msgSeen = len(u.msgs)
 		if _, ok := u.top().(*msgPage); !ok {
@@ -246,6 +249,9 @@ func (u *Unit) drawBar(c *gfx.Canvas, fk frameKeys) {
 	cell := func(i int, s string, col color.Color) {
 		x := (barCells[i] + barCells[i+1]) / 2
 		c.TextC(x, barRect.Min.Y+3, s, col, gfx.Body)
+	}
+	if u.onStartup() {
+		cell = func(int, string, color.Color) {} // trainer: no annunciations yet
 	}
 	if u.state.Valid {
 		mode := string(u.sol.Mode)

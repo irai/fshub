@@ -189,7 +189,7 @@ func (p *gtnDBPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	type section struct{ name, l, v string }
 	secs := []section{{"Navigation Database", "Waypoints:", fmt.Sprintf("%d", u.DB.Len())}}
 	if u.Procs != nil {
-		secs = append(secs, section{"Procedure Database", "Airports:", fmt.Sprintf("%d", u.Procs.Len())})
+		secs = append(secs, section{"Procedure Database", "Airports:", u.procsInfo()})
 	}
 	if u.terrain != nil {
 		secs = append(secs, section{"Terrain Database", "Source:", "Tiles as you fly"})

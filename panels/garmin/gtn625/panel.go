@@ -53,6 +53,7 @@ type Panel struct {
 // New creates the panel; key names its stored flight plan file.
 func New(env *navbus.Env, key string) *Panel {
 	u := unit.New(env.DB)
+	u.ShowStartup() // power up: databases, then the self-test (PG 1.4)
 	u.Procs = env.CIFP
 	if env.Terrain != nil {
 		u.SetTerrain(env.Terrain)

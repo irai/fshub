@@ -301,3 +301,42 @@ func TestGTNTerrainMenuKeys(t *testing.T) {
 		t.Fatal("Back did not close the menu")
 	}
 }
+
+// TestGTNStartup: the start-up screens (PG 1.4): databases, Continue, the
+// Instrument Panel Self-Test with fuel, Continue, Home. HOME and Direct-To
+// wait until then.
+func TestGTNStartup(t *testing.T) {
+	u := newGTN635(t)
+	u.ShowStartup()
+	if u.Page() != "Start-Up Databases" {
+		t.Fatalf("starts on %q", u.Page())
+	}
+	shot(t, u, "gtn635-startup-db")
+	u.Press(KeyHome)
+	u.Press(KeyDirect)
+	u.Hold(KeyHome)
+	if u.Page() != "Start-Up Databases" {
+		t.Fatalf("HOME / Direct-To left the start-up screen: %q", u.Page())
+	}
+	u.Touch(centre(rightKeys)) // Continue
+	if u.Page() != "Instrument Panel Self-Test" {
+		t.Fatalf("after Continue: %q", u.Page())
+	}
+	u.Touch(170, 150) // Fuel on Board
+	typeNum(u, "40")
+	u.Touch(centre(rightKeys)) // Enter
+	if u.trip.fob != 40 || u.Page() != "Instrument Panel Self-Test" {
+		t.Fatalf("fuel on board %.0f, on %q", u.trip.fob, u.Page())
+	}
+	shot(t, u, "gtn635-startup-test")
+	u.Touch(centre(rightKeys)) // Continue
+	if u.Page() != "Home" {
+		t.Fatalf("after Continue: %q", u.Page())
+	}
+	// the GNC 355 has no start-up screens here
+	g := NewModel(u.DB, GNC355)
+	g.ShowStartup()
+	if g.onStartup() {
+		t.Fatal("GNC 355 shows the GTN start-up screens")
+	}
+}
