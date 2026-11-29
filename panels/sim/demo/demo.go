@@ -97,8 +97,8 @@ type Sim struct {
 	gpsOut    fs.GPSOutput
 	xpdr      string
 	xpdrState string
-	comA      int // COM 1 active and standby, kHz
-	comS      int
+	idents    int // transponder idents asked for
+	com, nav  [2]demoRadio // COM 1, COM 2, NAV 1, NAV 2
 	ai        []*aiPlane // demo traffic (traffic.go)
 	fuel      [2]float64 // main tanks, gallons
 	baro      float64    // altimeter setting, hPa
@@ -125,7 +125,9 @@ func New(o Options) *Sim {
 		o.IASKt = 120
 	}
 	s := &Sim{magVarAt: o.MagVar, pos: o.Start, ias: o.IASKt, iasT: o.IASKt, alt: o.AltFt, altT: o.AltFt,
-		altHold: true, navGPS: true, xpdr: "1200", xpdrState: fs.TransponderStateStby, comA: 118100, comS: 121500, stop: make(chan struct{})}
+		altHold: true, navGPS: true, xpdr: "1200", xpdrState: fs.TransponderStateStby, stop: make(chan struct{})}
+	s.com = [2]demoRadio{{118100, 121500}, {124000, 121500}}
+	s.nav = [2]demoRadio{{110000, 113000}, {112100, 114700}}
 	s.ai = newAI(o.Start, o.AltFt)
 	s.fuel = [2]float64{demoFuelGal, demoFuelGal}
 	s.baro = 1013
@@ -473,10 +475,28 @@ func (s *Sim) GetRadio() fs.Radio {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	khz := func(k int) string { return fmt.Sprintf("%d.%03d", k/1000, k%1000) }
-	return fs.Radio{ComName: "COM1", Com1ActiveFreq: khz(s.comA), Com1StandbyFreq: khz(s.comS), Com2ActiveFreq: "124.000",
-		Com2StandbyFreq: "121.500", NavName: "NAV1", Nav1ActiveFreq: "110.000", Nav1StandbyFreq: "113.000",
+	return fs.Radio{ComName: "COM1", Com1ActiveFreq: khz(s.com[0].a), Com1StandbyFreq: khz(s.com[0].s),
+		Com2ActiveFreq: khz(s.com[1].a), Com2StandbyFreq: khz(s.com[1].s),
+		NavName: "NAV1", Nav1ActiveFreq: khz(s.nav[0].a), Nav1StandbyFreq: khz(s.nav[0].s),
+		Nav2ActiveFreq: khz(s.nav[1].a), Nav2StandbyFreq: khz(s.nav[1].s),
 		Transponder: s.xpdr, TransponderState: s.xpdrState}
 }
+
+// demoRadio is a radio's active and standby frequency, kHz.
+type demoRadio struct{ a, s int }
+
+// radioAt picks radio 1 or 2 of a pair by a SIM_SET index (2 is the second;
+// anything else the first).
+func radioAt(r *[2]demoRadio, index uint32) *demoRadio {
+	if index == 2 {
+		return &r[1]
+	}
+	return &r[0]
+}
+
+// AircraftSystems implements fs.SystemsReporter: two COM and two NAV radios
+// and one transponder.
+func (s *Sim) AircraftSystems() fs.AircraftSystems { return fs.AircraftSystems{COM: 2, NAV: 2, XPDR: 1} }
 
 // SetGPSOutput implements fs.GPSDriver.
 func (s *Sim) SetGPSOutput(o fs.GPSOutput) error {
@@ -539,9 +559,17 @@ func (s *Sim) FSSet(v fs.Variable, index uint32, value float32) error {
 	case fs.BaroSettingMB:
 		s.baro = math.Max(900, math.Min(1100, val))
 	case fs.ComRadioStandbySwap:
-		s.comA, s.comS = s.comS, s.comA
+		r := radioAt(&s.com, index)
+		r.a, r.s = r.s, r.a
 	case fs.ComRadioStandbySet:
-		s.comS = int(value + 0.5)
+		radioAt(&s.com, index).s = int(value + 0.5)
+	case fs.NavRadioStandbySwap:
+		r := radioAt(&s.nav, index)
+		r.a, r.s = r.s, r.a
+	case fs.NavRadioStandbySet:
+		radioAt(&s.nav, index).s = int(value + 0.5)
+	case fs.TransponderIdent:
+		s.idents++
 	case fs.Transponder:
 		c := strconv.Itoa(int(value))
 		for len(c) < 4 {
@@ -585,9 +613,11 @@ func (s *Sim) FSInc(v fs.Variable, index uint32, value float32) error {
 	case fs.PressureAltitude:
 		s.baro = math.Max(900, math.Min(1100, s.baro+val))
 	case fs.ComRadioFreqWhole:
-		s.comS = comStep(s.comS, int(value), true)
+		r := radioAt(&s.com, index)
+		r.s = comStep(r.s, int(value), true)
 	case fs.ComRadioFreqFract:
-		s.comS = comStep(s.comS, int(value), false)
+		r := radioAt(&s.com, index)
+		r.s = comStep(r.s, int(value), false)
 	}
 	return nil
 }
@@ -603,6 +633,13 @@ func comStep(khz, n int, whole bool) int {
 		k = (((k/25+n)%40 + 40) % 40) * 25
 	}
 	return m*1000 + k
+}
+
+// Idents returns how many times the transponder was told to ident.
+func (s *Sim) Idents() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.idents
 }
 
 // FSSetString implements fs.FlightSimulatorInterface (the transponder mode).

@@ -82,6 +82,21 @@ type DatarefIO interface {
 	RunCommand(name string) error
 }
 
+// AircraftSystems counts the devices of the aircraft that fshub's panels
+// can be units of (panels/avsys): how many COM and NAV radios and
+// transponders it has. A panel on a system past the count (COM 2 on an
+// aircraft with one COM) works inside fshub only.
+type AircraftSystems struct {
+	COM, NAV, XPDR int
+}
+
+// SystemsReporter is a simulator handler that knows its aircraft's systems.
+// Without it the gateway takes two COM radios, two NAV radios and one
+// transponder, which is what the simulators' variables reach.
+type SystemsReporter interface {
+	AircraftSystems() AircraftSystems
+}
+
 type FlightSimulatorInterface interface {
 	Close() error
 	Name() string

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/simtest"
@@ -200,6 +201,96 @@ func testPrimarySurvivesGatewayFailover(t *testing.T) {
 	waitFor(t, "the new gateway has a COM 1 primary", 10*time.Second, func() bool { return primary(second.Port(), avsys.COM, 1) != 0 })
 	if p := primary(second.Port(), avsys.COM, 1); p != addr2 {
 		t.Fatalf("after the failover COM 1's primary is %d, want the unit that was the primary (%d)", p, addr2)
+	}
+}
+
+// unitPanel is a panel that is nothing but units of some systems: a bezel
+// with a radio head and a transponder, say.
+type unitPanel struct {
+	short string
+	ctl   *avsys.Controls
+	ready chan bus.Port
+	port  bus.Port
+}
+
+func newUnitPanel(fns ...string) *unitPanel {
+	return &unitPanel{ctl: avsys.NewControls("test", fns...), ready: make(chan bus.Port, 1)}
+}
+
+func (u *unitPanel) Descriptor() bus.Descriptor {
+	d := bus.NewDescriptor("fshub.switches", bus.KindSoftware)
+	u.ctl.Describe(&d)
+	return d
+}
+
+func (u *unitPanel) Run(ctx context.Context, port bus.Port) error {
+	u.ctl.Start(ctx, port)
+	u.ready <- port
+	<-ctx.Done()
+	return nil
+}
+
+// addUnits adds a unit panel and waits until it runs.
+func addUnits(in *bus.Instance, key string, fns ...string) *unitPanel {
+	u := newUnitPanel(fns...)
+	in.AddPanel(key, u)
+	u.port = <-u.ready
+	return u
+}
+
+// NAV and the transponder work as COM does. A panel with several functions
+// is a unit of each, with its own primary per function: here the second
+// panel is behind the first on COM 1 and is the primary of XPDR 1.
+func TestNavAndXpdrSystems(t *testing.T) { synctest.Test(t, testNavAndXpdrSystems) }
+
+func testNavAndXpdrSystems(t *testing.T) {
+	ins, _, plane := demoRig(t, 3)
+	a := addUnits(ins[1], "a", avsys.COM, avsys.NAV)
+	waitFor(t, "the first panel is the primary of COM 1 and NAV 1", 10*time.Second, func() bool {
+		return plane() != nil && primary(a.port, avsys.COM, 1) == a.port.Addr() && primary(a.port, avsys.NAV, 1) == a.port.Addr()
+	})
+	b := addUnits(ins[2], "b", avsys.COM, avsys.NAV, avsys.XPDR)
+	waitFor(t, "the second panel is the primary of XPDR 1 only", 10*time.Second, func() bool {
+		return primary(b.port, avsys.XPDR, 1) == b.port.Addr() && primary(b.port, avsys.COM, 1) == a.port.Addr()
+	})
+	c := addUnits(ins[1], "c", avsys.XPDR)
+	waitFor(t, "every unit has its system's state", 5*time.Second, func() bool {
+		n, _ := b.ctl.Nav()
+		x, _ := c.ctl.Xpdr()
+		return n.Standby == 113000 && x.Mode == fs.TransponderStateStby && x.Code == 1200
+	})
+
+	// NAV: a swap on one panel and a step on the other
+	a.ctl.Set("NAV_RADIO_STANDBY_SWAP", 1, 1)
+	waitFor(t, "the other panel shows the NAV swap", 3*time.Second, func() bool { n, _ := b.ctl.Nav(); return n.Active == 113000 })
+	b.ctl.Inc("NAV_RADIO_FREQ_FRACT", 1, 1)
+	waitFor(t, "the aircraft's NAV 1 follows", 5*time.Second, func() bool {
+		r := plane().GetRadio()
+		n, _ := a.ctl.Nav()
+		return r.Nav1ActiveFreq == "113.000" && r.Nav1StandbyFreq == "110.050" && n == avsys.Radio{Active: 113000, Standby: 110050}
+	})
+
+	// transponder: code and mode from the unit that is not the primary,
+	// ident from the primary
+	c.ctl.Set("TRANSPONDER", 1, 4321)
+	c.ctl.SetString("TRANSPONDER_STATE", 1, fs.TransponderStateAlt)
+	waitFor(t, "the aircraft's transponder follows", 5*time.Second, func() bool {
+		r := plane().GetRadio()
+		x, _ := b.ctl.Xpdr()
+		return r.Transponder == "4321" && r.TransponderState == fs.TransponderStateAlt && x.Code == 4321 && x.Mode == fs.TransponderStateAlt
+	})
+	c.ctl.Inc("TRANSPONDER_DIGIT_1", 1, 3) // the ones digit: 4321 -> 4324
+	waitFor(t, "the other panel shows the stepped code", 3*time.Second, func() bool { x, _ := b.ctl.Xpdr(); return x.Code == 4324 })
+	b.ctl.Set("TRANSPONDER_IDENT", 1, 1)
+	waitFor(t, "one ident and the stepped code", 5*time.Second, func() bool {
+		return plane().Idents() == 1 && plane().GetRadio().Transponder == "4324"
+	})
+	time.Sleep(avsys.SettleTime + 2*time.Second)
+	if n := plane().Idents(); n != 1 {
+		t.Fatalf("%d idents, want 1: every unit carries the count but only the primary's is acted on", n)
+	}
+	if x, _ := c.ctl.Xpdr(); x.Code != 4324 || x.Mode != fs.TransponderStateAlt {
+		t.Fatalf("after settling the transponder shows %+v", x)
 	}
 }
 

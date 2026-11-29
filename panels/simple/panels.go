@@ -54,6 +54,21 @@ func khzText(khz, decimals int) string {
 // cockpit profile sets another).
 func comIndex(p *Panel) int { return max(1, p.Ctl.System(avsys.COM)) }
 
+// navIndex is the NAV system the radio panel is a unit of.
+func navIndex(p *Panel) int { return max(1, p.Ctl.System(avsys.NAV)) }
+
+// navFreqs returns the radio's NAV frequencies, as comFreqs does for COM.
+func navFreqs(p *Panel) (active, standby string) {
+	if r, ok := p.Ctl.Nav(); ok && r.Active != 0 {
+		return khzText(r.Active, 2), khzText(r.Standby, 2)
+	}
+	r := comNav(p)
+	if navIndex(p) == 2 {
+		return r.Nav2A, r.Nav2S
+	}
+	return r.Nav1A, r.Nav1S
+}
+
 // comFreqs returns the radio's COM frequencies: its COM system's state,
 // which every unit of the system shows, else the simulator's read-back.
 func comFreqs(p *Panel) (active, standby string) {
@@ -69,39 +84,39 @@ func comFreqs(p *Panel) (active, standby string) {
 
 // NewRadio is a COM and NAV radio: frequencies, swap buttons, and
 // whole/fraction knobs for the standby frequency ("ComWhole", "ComFract",
-// "NavWhole", "NavFract"). It is a unit of a COM system (panels/avsys):
-// COM 1 unless the cockpit profile sets another. A second radio panel on
-// the same system shows the same frequencies, and tuning either tunes both.
+// "NavWhole", "NavFract"). It is a unit of a COM system and of a NAV system
+// (panels/avsys): COM 1 and NAV 1 unless the cockpit profile sets others. A
+// second radio panel on the same system shows the same frequencies, and
+// tuning either tunes both.
 func NewRadio() *Panel {
 	d := bus.NewDescriptor("fshub.radio", bus.KindSoftware)
 	d.Impl = "fshub radio"
 	d.Roles = []string{"radio"}
 	d.Subscribes = []labels.Label{labels.ComNav}
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch}
-	ctl := avsys.NewControls("radio", avsys.COM)
+	ctl := avsys.NewControls("radio", avsys.COM, avsys.NAV)
 	ctl.Describe(&d)
 	g := Grid(image.Rect(380, 20, 460, 220), 1, 2, 20)
 	p := &Panel{Desc: d, W: 480, H: 240, Ctl: ctl}
 	p.Buttons = []Button{
 		{R: g[0], Name: "COMSWAP", Label: "<->", Press: func(p *Panel) { p.SetVar("COM_RADIO_STANDBY_SWAP", uint8(comIndex(p)), 1) }},
-		{R: g[1], Name: "NAVSWAP", Label: "<->", Press: func(p *Panel) { p.SetVar("NAV_RADIO_STANDBY_SWAP", 1, 1) }},
+		{R: g[1], Name: "NAVSWAP", Label: "<->", Press: func(p *Panel) { p.SetVar("NAV_RADIO_STANDBY_SWAP", uint8(navIndex(p)), 1) }},
 	}
 	p.Texts = []Text{
 		{X: 20, Y: 18, Size: gfx.Label, Align: -1, Color: Dim, Get: func(p *Panel) string { return "COM" + strconv.Itoa(comIndex(p)) }},
 		{X: 20, Y: 48, Size: gfx.Value, Align: -1, Color: Green, Get: func(p *Panel) string { a, _ := comFreqs(p); return dash(a) }},
 		{X: 360, Y: 48, Size: gfx.Value, Align: 1, Color: Cyan, Get: func(p *Panel) string { _, s := comFreqs(p); return dash(s) }},
-		{X: 20, Y: 128, Size: gfx.Label, Align: -1, Color: Dim, Get: func(*Panel) string { return "NAV1" }},
-		{X: 20, Y: 158, Size: gfx.Value, Align: -1, Color: Green, Get: func(p *Panel) string { return dash(comNav(p).Nav1A) }},
-		{X: 360, Y: 158, Size: gfx.Value, Align: 1, Color: Cyan, Get: func(p *Panel) string { return dash(comNav(p).Nav1S) }},
+		{X: 20, Y: 128, Size: gfx.Label, Align: -1, Color: Dim, Get: func(p *Panel) string { return "NAV" + strconv.Itoa(navIndex(p)) }},
+		{X: 20, Y: 158, Size: gfx.Value, Align: -1, Color: Green, Get: func(p *Panel) string { a, _ := navFreqs(p); return dash(a) }},
+		{X: 360, Y: 158, Size: gfx.Value, Align: 1, Color: Cyan, Get: func(p *Panel) string { _, s := navFreqs(p); return dash(s) }},
 	}
 	// one SIM_INC of n steps: the sim panel sends one event per step
 	step := func(name string, index func(*Panel) int) func(p *Panel, n int) {
 		return func(p *Panel, n int) { p.IncVar(name, uint8(index(p)), float32(n)) }
 	}
-	one := func(*Panel) int { return 1 }
 	p.Knobs = map[string]func(*Panel, int){
 		"ComWhole": step("COM_RADIO_FREQ_WHOLE", comIndex), "ComFract": step("COM_RADIO_FREQ_FRACT", comIndex),
-		"NavWhole": step("NAV_RADIO_FREQ_WHOLE", one), "NavFract": step("NAV_RADIO_FREQ_FRACT", one),
+		"NavWhole": step("NAV_RADIO_FREQ_WHOLE", navIndex), "NavFract": step("NAV_RADIO_FREQ_FRACT", navIndex),
 	}
 	return p
 }

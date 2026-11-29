@@ -46,6 +46,8 @@ func aircraftSystems(h fs.FlightSimulatorInterface) []avsys.Aircraft {
 	// device its settings and reads its state back
 	sync := []avsys.Mode{avsys.Sync}
 	out = append(out, avsys.Aircraft{Fn: avsys.COM, N: 1, Modes: sync})
+	out = append(out, avsys.Aircraft{Fn: avsys.NAV, N: 1, Modes: sync})
+	out = append(out, avsys.Aircraft{Fn: avsys.XPDR, N: 1, Modes: sync})
 	return out
 }
 

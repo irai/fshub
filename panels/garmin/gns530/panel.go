@@ -90,7 +90,7 @@ func New(env *navbus.Env, key string) *Panel {
 	p := &Panel{U: u, env: env, state: navbus.State{DB: env.DB}}
 	p.xfill = &navbus.Crossfill{U: u, DB: env.DB, Procs: func() *navdb.ProcDB { return u.Procs }, Key: key}
 	p.leg = &navbus.SimLeg{U: u, DB: env.DB, Crossfill: p.xfill}
-	p.ctl = avsys.NewControls("gns530", avsys.COM)
+	p.ctl = avsys.NewControls("gns530", avsys.COM, avsys.NAV)
 	p.h = Handler(u, p.radio, nil)
 	return p
 }
