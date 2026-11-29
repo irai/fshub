@@ -1881,6 +1881,22 @@ Not done, or not checked:
 - The audio panel's microphone selection (`COM_RADIO_ACTIVE_TOGGLE`),
   the baro setting and the OBS belong to no system.
 
+#### Protocol minor 1.6 (GPS integrity)
+
+Added so a navigator can downgrade an approach it can no longer assure
+(`gns/nav/integrity.go`, `gns/checks/2026-11-29-integrity.md`); corpus
+`bus/testdata/1.6/`:
+
+- `GPS_POSITION` grows `Integrity` (flags: reported, SBAS in use) and
+  the horizontal and vertical protection levels in metres. An older sender
+  leaves the flags zero, and readers then do not monitor integrity.
+- `SimFailureNames` grows `GPS_SBAS` and `GPS_INTEGRITY`. They are
+  failures of the gateway's GPS sensor panel, not of the simulator, so the
+  sim panel offers them on every simulator (capabilities
+  `sim.failure.gps_sbas` and `sim.failure.gps_integrity`) and keeps them
+  itself. They are lost when the gateway moves, as the simulator's own
+  failures are.
+
 ### Testing with MSFS
 
 **Automated, with MSFS running** (`go test -tags integration ./...`):

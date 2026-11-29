@@ -198,6 +198,10 @@ var SimFailureNames = []SysName{
 	{3, "PITOT"},  // pitot tube blocked
 	{4, "STATIC"}, // static port blocked
 	{5, "ELECTRICAL"},
+	// failures of the GPS receiver the gateway's GPS sensor panel reports,
+	// for integrity training: the simulators have no such failure
+	{6, "GPS_SBAS"},      // SBAS lost: no LPV, LP or vertical guidance
+	{7, "GPS_INTEGRITY"}, // integrity lost: the position can't be assured
 }
 
 // SimFailureByName returns a failure's number.

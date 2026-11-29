@@ -36,6 +36,10 @@ type State struct {
 	// they are flown in SUSP and the pilot sequences them with OBS.
 	BaroValid bool
 	BaroAltFt float64
+
+	// Integrity is the GPS receiver's own bound on its position error
+	// (integrity.go). The zero value is "not reported": no monitoring.
+	Integrity Integrity
 }
 
 // CDIScale is the manual CDI scale setting (AUX page).
@@ -204,6 +208,12 @@ type Solution struct {
 	// LNAV+V) in approach mode, GPDevFt is the aircraft's height above the
 	// final approach path (from State.AltFt), GPFullScaleFt the
 	// deviation's full scale and GPAngleDeg the path angle (glidepath).
+	// LOI: the GPS position's integrity is not assured for the phase of
+	// flight. Downgraded: the approach was downgraded to LNAV for want of
+	// integrity (integrity.go).
+	LOI        bool
+	Downgraded bool
+
 	GPValid       bool
 	GPDevFt       float64
 	GPFullScaleFt float64
@@ -221,6 +231,12 @@ type Engine struct {
 	direct       *navdb.Waypoint // direct-to target, nil if none
 	directOrigin geo.LatLon
 	dturn        *directTurn // the turn onto the direct-to course, while it is flown
+
+	// integrity monitoring (integrity.go)
+	aprDown  bool     // the approach was downgraded to LNAV
+	aprAbort bool     // the approach was aborted: terminal limits
+	loi      bool     // integrity is lost for the phase of flight
+	msgs     []string // messages posted, until TakeMessages
 
 	ptk       float64   // parallel track offset, NM right (offset.go)
 	obs       bool      // OBS mode (course selected by pilot)
@@ -265,6 +281,7 @@ func New() *Engine { return &Engine{seenIdx: -2} }
 // resetProc clears per-activation procedure state.
 func (e *Engine) resetProc() {
 	e.vtf, e.aprMode, e.atMAP = false, false, false
+	e.aprDown, e.aprAbort = false, false // a new approach is checked again
 }
 
 // Plan returns the active flight plan (nil if none). Callers may edit it and
@@ -774,6 +791,7 @@ func (e *Engine) Update(s State) Solution {
 		sol.CDIScaleNM = full
 	}
 	sol.CDI = math.Max(-1, math.Min(1, -sol.XTKNM/sol.CDIScaleNM))
+	e.monitorIntegrity(s, &sol)
 	e.glidepath(s, &sol, solIdx)
 	return sol
 }

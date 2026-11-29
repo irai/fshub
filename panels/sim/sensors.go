@@ -90,6 +90,70 @@ func (s *Sensor) Run(ctx context.Context, port bus.Port) error {
 	}
 }
 
+// GPS receiver failures the instructor can set (SIM_FAILURE). The
+// simulators have no such failures: the receiver is this sensor panel, so
+// the sim panel keeps them. Like the simulator's own failures they are
+// lost when the gateway moves.
+const (
+	FailGPSSBAS      = "GPS_SBAS"      // SBAS corrections lost
+	FailGPSIntegrity = "GPS_INTEGRITY" // the position's integrity is lost
+)
+
+// Protection levels the GPS sensor reports, metres. A healthy SBAS
+// receiver is well inside the LPV limits (40 m, 50 m). Without SBAS the
+// receiver's own integrity check (RAIM) bounds the horizontal error well
+// enough for LNAV (0.3 NM) and gives no vertical bound. With integrity
+// lost nothing is bounded.
+const (
+	hplSBAS, vplSBAS = 8, 12
+	hplRAIM          = 250
+	noBound          = 99999
+)
+
+// SetGPSFailure fails or restores a GPS receiver failure. It reports false
+// for a name that is not one.
+func (p *Panel) SetGPSFailure(name string, failed bool) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	switch name {
+	case FailGPSSBAS:
+		p.gpsNoSBAS = failed
+	case FailGPSIntegrity:
+		p.gpsNoIntegrity = failed
+	default:
+		return false
+	}
+	return true
+}
+
+// gpsFailures lists the GPS receiver failures in effect.
+func (p *Panel) gpsFailures() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var out []string
+	if p.gpsNoSBAS {
+		out = append(out, FailGPSSBAS)
+	}
+	if p.gpsNoIntegrity {
+		out = append(out, FailGPSIntegrity)
+	}
+	return out
+}
+
+// gpsIntegrity is what the GPS sensor reports about its own position
+// (labels.GPSPositionRec).
+func (p *Panel) gpsIntegrity() (flags uint8, hpl, vpl float32) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	switch {
+	case p.gpsNoIntegrity:
+		return labels.GPSIntegrityKnown, noBound, noBound
+	case p.gpsNoSBAS:
+		return labels.GPSIntegrityKnown, hplRAIM, noBound
+	}
+	return labels.GPSIntegrityKnown | labels.GPSIntegritySBAS, hplSBAS, vplSBAS
+}
+
 // sampleMs is when the simulator sent the core data, or now.
 func (s *Sensor) sampleMs() uint64 {
 	if st, ok := s.p.Sim.(fs.SampleTimer); ok {
@@ -117,6 +181,7 @@ func (s *Sensor) publish(port bus.Port) {
 		gs, trk := s.p.Track()
 		r := fsconv.ToGPSPosition(ci, gs, trk, fix)
 		r.SampleMs = ms
+		r.Integrity, r.HPLm, r.VPLm = s.p.gpsIntegrity()
 		port.Publish(labels.GPSPosition, st, r.Append(nil))
 	case labels.AirData:
 		r := fsconv.ToAirData(ci, h.GetWeather())

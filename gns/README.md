@@ -219,7 +219,12 @@ Implemented:
   (L/VNAV at most 0.3 NM; gns/checks/2026-11-29-final-approach-scale.md);
   VTF the same from activation (max 1 NM); "Arriving at
   waypoint" and SUSP/FROM at the MAP, OBS starts the missed approach (MAPR,
-  0.3 NM). DPRT (0.3 NM) on a departure procedure within 30 NM of the
+  0.3 NM). From sixty seconds before the FAF the level of service is
+  checked against the GPS receiver's integrity: without it an LPV, LP,
+  L/VNAV or LNAV+V becomes LNAV ("Approach downgraded - Use LNAV minima",
+  no glidepath), and without even LNAV's the approach is aborted; INTEG
+  when integrity is lost en route (gns/checks/2026-11-29-integrity.md).
+  DPRT (0.3 NM) on a departure procedure within 30 NM of the
   departure airport.
 - ILS CDI capture: on an activated ILS/LOC/LDA/SDF approach with the
   localizer tuned, the CDI switches to VLOC within 1.2 NM of the final course

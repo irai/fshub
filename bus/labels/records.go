@@ -24,7 +24,19 @@ type GPSPositionRec struct {
 	// Only differences between samples of one producer mean anything:
 	// hosts' clocks differ. Displays use it to interpolate smoothly.
 	SampleMs uint64
+	// Integrity, added in protocol 1.6: what the receiver says about its
+	// own position. Flags are GPSIntegrity* bits; without GPSIntegrityKnown
+	// (an older sender) readers do not monitor integrity. HPLm and VPLm are
+	// the horizontal and vertical protection levels in metres.
+	Integrity  uint8
+	HPLm, VPLm float32
 }
+
+// GPSPositionRec.Integrity bits. Never reuse a bit.
+const (
+	GPSIntegrityKnown uint8 = 1 << 0 // the sender reports integrity
+	GPSIntegritySBAS  uint8 = 1 << 1 // SBAS corrections are in use
+)
 
 func (v GPSPositionRec) Append(b []byte) []byte {
 	w := codec.Writer{B: b}
@@ -35,6 +47,9 @@ func (v GPSPositionRec) Append(b []byte) []byte {
 	w.F32(v.TrackTrue)
 	w.Bool(v.Fix)
 	w.U64(v.SampleMs)
+	w.U8(v.Integrity)
+	w.F32(v.HPLm)
+	w.F32(v.VPLm)
 	return w.B
 }
 
@@ -44,6 +59,8 @@ func DecodeGPSPosition(b []byte) (v GPSPositionRec) {
 	v.AltFt, v.GSKt, v.TrackTrue = r.F32(), r.F32(), r.F32()
 	v.Fix = r.Bool()
 	v.SampleMs = r.U64()
+	v.Integrity = r.U8()
+	v.HPLm, v.VPLm = r.F32(), r.F32()
 	return v
 }
 

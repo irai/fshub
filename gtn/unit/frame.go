@@ -258,7 +258,16 @@ func (u *Unit) drawBar(c *gfx.Canvas, fk frameKeys) {
 		if mode == "" {
 			mode = "ENR"
 		}
-		cell(1, mode, green)
+		// LOI in yellow: the position's integrity is not assured for the
+		// phase of flight; a downgraded approach shows its level in yellow
+		switch {
+		case u.sol.LOI:
+			cell(1, "LOI", yellow)
+		case u.sol.Downgraded:
+			cell(1, mode, yellow)
+		default:
+			cell(1, mode, green)
+		}
 	}
 	cell(3, "GPS", magenta) // CDI source: the 625 navigates by GPS only
 	// terrain alert annunciation (first cell)

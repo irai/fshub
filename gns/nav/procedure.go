@@ -522,6 +522,7 @@ func (e *Engine) ActivateVTF() bool {
 	e.planNav = true
 	e.activeIdx = faf
 	e.obs, e.susp, e.passedEnd, e.atMAP = false, false, false, false
+	e.aprDown, e.aprAbort = false, false // a new approach is checked again
 	e.vtf = true
 	e.aprActivations++
 	return true
@@ -910,7 +911,12 @@ func (e *Engine) approachScale(s State, sol *Solution, idx int) (Mode, float64, 
 	for i := idx + 1; i <= mapIdx; i++ {
 		dThr += e.plan.LegDistance(i)
 	}
-	mode := e.approachAnnun(l.Proc)
+	// the level of service the receiver's integrity allows
+	mode, ok := e.monitorApproach(s, sol, e.approachAnnun(l.Proc), idx, faf)
+	if !ok {
+		e.aprMode = false
+		return "", 0, false
+	}
 	final := func(d float64) float64 { return finalScaleNM(mode, d) }
 	var full float64
 	switch {

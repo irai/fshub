@@ -63,7 +63,11 @@ func (s *State) Read(port bus.Port) (nav.State, bool) {
 		alt = float64(labels.DecodeAirData(ad.Rec).AltIndFt)
 	}
 	return nav.State{Valid: true, Pos: p, GSKt: float64(pos.GSKt), TrackTrue: float64(pos.TrackTrue),
-		MagVar: s.magVar, AltFt: alt, Time: time.Now().UTC()}, true
+		MagVar: s.magVar, AltFt: alt, Time: time.Now().UTC(),
+		// what the receiver says of its own position: the navigator
+		// downgrades an approach it can no longer assure (gns/nav integrity.go)
+		Integrity: nav.Integrity{Known: pos.Integrity&labels.GPSIntegrityKnown != 0, SBAS: pos.Integrity&labels.GPSIntegritySBAS != 0,
+			HPLm: float64(pos.HPLm), VPLm: float64(pos.VPLm)}}, true
 }
 
 // HeadingMag returns the simulator's heading indicator.

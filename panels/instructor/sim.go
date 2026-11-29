@@ -35,6 +35,8 @@ var failureRows = []struct {
 	{"PITOT", "Pitot tube blocked"},
 	{"STATIC", "Static port blocked"},
 	{"ELECTRICAL", "Electrical system"},
+	{"GPS_SBAS", "GPS: SBAS lost (approach downgrades)"},
+	{"GPS_INTEGRITY", "GPS: integrity lost"},
 }
 
 // simPanel finds the sim panel, or false when no simulator is connected.

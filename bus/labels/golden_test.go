@@ -18,7 +18,8 @@ var golden = []struct {
 	decode func([]byte) any
 }{
 	{"gps_position", func() []byte {
-		return GPSPositionRec{Lat: -33.9244, Lon: 150.9883, AltFt: 3500, GSKt: 120, TrackTrue: 110, Fix: true, SampleMs: 1795000000123}.Append(nil)
+		return GPSPositionRec{Lat: -33.9244, Lon: 150.9883, AltFt: 3500, GSKt: 120, TrackTrue: 110, Fix: true, SampleMs: 1795000000123,
+			Integrity: GPSIntegrityKnown | GPSIntegritySBAS, HPLm: 8, VPLm: 12}.Append(nil)
 	}, func(b []byte) any { return DecodeGPSPosition(b) }},
 	{"attitude", func() []byte {
 		return AttitudeRec{Pitch: 2.5, Roll: -10, HeadingMag: 95, HeadingTrue: 107, TurnRate: 1.5, TurnCoordinator: -0.2, SampleMs: 1795000000123}.Append(nil)
@@ -88,7 +89,7 @@ var golden = []struct {
 	}, func(b []byte) any { return DecodeAPCmd(b) }},
 }
 
-const corpusVersion = "1.5"
+const corpusVersion = "1.6"
 
 func TestGoldenCorpus(t *testing.T) {
 	dir := filepath.Join("..", "testdata", corpusVersion)

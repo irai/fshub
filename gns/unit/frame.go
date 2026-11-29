@@ -102,7 +102,9 @@ func (u *Unit) drawLeft(c *gfx.Canvas) {
 	c.HLine(1, leftW-2, y+row-1, gfx.Cyan)
 	c.TextC(leftW/2, y+row, string(u.sol.Mode), gfx.Green, gfx.Normal)
 	c.HLine(1, leftW-2, y+2*row-1, gfx.Cyan)
-	if !u.state.Valid {
+	// INTEG: no position, or its integrity is not assured for the phase of
+	// flight (gns/nav integrity.go)
+	if !u.state.Valid || u.sol.LOI {
 		c.TextOn(leftW/2-gfx.TextW("INTEG", gfx.Normal)/2, y+2*row, "INTEG", gfx.Black, gfx.Yellow, gfx.Normal)
 	}
 }

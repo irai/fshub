@@ -277,6 +277,7 @@ func (u *Unit) Update(s nav.State) {
 	u.mu.Lock()
 	u.state = s
 	u.sol = u.Nav.Update(s)
+	u.msgs = append(u.msgs, u.Nav.TakeMessages()...) // approach downgraded, loss of integrity
 	if s.Valid && (time.Since(u.nearestAt) > time.Second || geo.Distance(s.Pos, u.nearestPos) > 0.5) {
 		u.nearestAt, u.nearestPos = time.Now(), s.Pos
 		for _, k := range []navdb.Kind{navdb.Airport, navdb.VOR, navdb.NDB, navdb.Intersection, navdb.User} {

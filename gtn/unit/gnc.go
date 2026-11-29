@@ -716,7 +716,15 @@ func (u *Unit) gncBar(c *gfx.Canvas, p page, fk frameKeys) {
 		if mode == "" {
 			mode = "ENR"
 		}
-		cell(1, mode, green)
+		// as the GTN's bar (frame.go): LOI, or a downgraded approach, in yellow
+		switch {
+		case u.sol.LOI:
+			cell(1, "LOI", yellow)
+		case u.sol.Downgraded:
+			cell(1, mode, yellow)
+		default:
+			cell(1, mode, green)
+		}
 	}
 	if a := u.terr.alert; a != terrNone {
 		bg := colorT(yellow)

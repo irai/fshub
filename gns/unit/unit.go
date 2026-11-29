@@ -231,6 +231,7 @@ func (u *Unit) Update(s nav.State) {
 func (u *Unit) update(s nav.State) {
 	u.state = s
 	u.sol = u.Nav.Update(s)
+	u.msgs = append(u.msgs, u.Nav.TakeMessages()...) // approach downgraded, loss of integrity
 	u.approachCDI()
 	u.vnavMessages()
 	u.updateTrip(s)

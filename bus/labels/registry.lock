@@ -165,3 +165,5 @@ failure 2 VACUUM
 failure 3 PITOT
 failure 4 STATIC
 failure 5 ELECTRICAL
+failure 6 GPS_SBAS
+failure 7 GPS_INTEGRITY

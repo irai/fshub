@@ -183,6 +183,8 @@ type Panel struct {
 	prev    geo.LatLon
 	prevT   time.Time
 	gs, trk float64
+	// GPS receiver failures set by the instructor (sensors.go)
+	gpsNoSBAS, gpsNoIntegrity bool
 
 	wqOnce sync.Once
 	wq     *writeQueue // write coalescing (writes.go)

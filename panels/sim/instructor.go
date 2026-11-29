@@ -38,13 +38,17 @@ func (Instructor) DescribeSim(p *Panel, d *bus.Descriptor) {
 		d.Accepts = append(d.Accepts, labels.CmdSimPosition)
 		d.Caps = append(d.Caps, CapPosition)
 	}
+	// the GPS receiver's failures are the gateway's own, whatever the
+	// simulator (sensors.go)
+	d.Accepts = append(d.Accepts, labels.CmdSimFailure)
+	d.Publishes = append(d.Publishes, bus.LabelRate{Label: labels.SimFailures, MaxHz: labels.Info(labels.SimFailures).MaxHz})
+	names := []string{FailGPSSBAS, FailGPSIntegrity}
 	if f, ok := p.Sim.(fs.FailureSetter); ok {
-		d.Accepts = append(d.Accepts, labels.CmdSimFailure)
-		d.Publishes = append(d.Publishes, bus.LabelRate{Label: labels.SimFailures, MaxHz: labels.Info(labels.SimFailures).MaxHz})
-		for _, name := range f.Failures() {
-			if _, ok := labels.SimFailureByName(name); ok {
-				d.Caps = append(d.Caps, CapFailurePrefix+strings.ToLower(name))
-			}
+		names = append(f.Failures(), names...)
+	}
+	for _, name := range names {
+		if _, ok := labels.SimFailureByName(name); ok {
+			d.Caps = append(d.Caps, CapFailurePrefix+strings.ToLower(name))
 		}
 	}
 }
@@ -54,13 +58,10 @@ func (Instructor) Run(ctx context.Context, p *Panel, port bus.Port) {
 	if pos, ok := p.Sim.(fs.Positioner); ok {
 		port.Serve(labels.CmdSimPosition, func(c bus.Cmd) bus.Result { return simPosition(pos, c) })
 	}
-	f, ok := p.Sim.(fs.FailureSetter)
-	if !ok {
-		return
-	}
+	f, _ := p.Sim.(fs.FailureSetter) // nil: only the GPS receiver's failures
 	changed := make(chan struct{}, 1)
 	port.Serve(labels.CmdSimFailure, func(c bus.Cmd) bus.Result {
-		r := simFailure(f, c)
+		r := simFailure(p, f, c)
 		select {
 		case changed <- struct{}{}:
 		default:
@@ -70,7 +71,7 @@ func (Instructor) Run(ctx context.Context, p *Panel, port bus.Port) {
 	tk := time.NewTicker(failuresEvery)
 	defer tk.Stop()
 	for {
-		publishFailures(f, port)
+		publishFailures(p, f, port)
 		select {
 		case <-ctx.Done():
 			return
@@ -97,10 +98,13 @@ func simPosition(pos fs.Positioner, c bus.Cmd) bus.Result {
 	return bus.OK
 }
 
-func simFailure(f fs.FailureSetter, c bus.Cmd) bus.Result {
+func simFailure(p *Panel, f fs.FailureSetter, c bus.Cmd) bus.Result {
 	m := labels.DecodeSimFailure(c.Rec)
 	name, ok := labels.SimFailureNameOf(m.Failure)
-	if !ok || !supports(f, name) {
+	if ok && p.SetGPSFailure(name, m.Failed) {
+		return bus.OK
+	}
+	if !ok || f == nil || !supports(f, name) {
 		return bus.Result{Status: labels.StatusUnsupported}
 	}
 	k := fs.FailureKey{Name: name}
@@ -125,11 +129,18 @@ func supports(f fs.FailureSetter, name string) bool {
 	return false
 }
 
-func publishFailures(f fs.FailureSetter, port bus.Port) {
+func publishFailures(p *Panel, f fs.FailureSetter, port bus.Port) {
 	var rec labels.SimFailuresRec
-	for _, k := range f.ActiveFailures() {
-		if num, ok := labels.SimFailureByName(k.Name); ok {
-			rec.Active = append(rec.Active, labels.SimFailureCmd{Failure: num, Index: uint8(k.Index), Failed: true})
+	if f != nil {
+		for _, k := range f.ActiveFailures() {
+			if num, ok := labels.SimFailureByName(k.Name); ok {
+				rec.Active = append(rec.Active, labels.SimFailureCmd{Failure: num, Index: uint8(k.Index), Failed: true})
+			}
+		}
+	}
+	for _, name := range p.gpsFailures() {
+		if num, ok := labels.SimFailureByName(name); ok {
+			rec.Active = append(rec.Active, labels.SimFailureCmd{Failure: num, Failed: true})
 		}
 	}
 	port.Publish(labels.SimFailures, bus.Normal, rec.Append(nil))
