@@ -1,4 +1,4 @@
-# gns â€” clean-room GNS 530W/430W-style navigator in Go
+# gns — clean-room GNS 530W/430W-style navigator in Go
 
 This package is a **clean-room** reimplementation of the behaviour of a
 Garmin GNS 530W / 430W style GPS/NAV/COM unit, written in Go so it runs on any
@@ -64,7 +64,7 @@ AUX > Setup 2 > SIMULATOR OUTPUT:
 
 - **AP COUPLING**: `Auto` (recommended) tests the simulator GPS at the start
   of each flight and whenever the aircraft changes: after 5 s it writes a
-  test course (heading + 90Â°, 1 NM right) for 2 s, reads back the sim's GPS
+  test course (heading + 90°, 1 NM right) for 2 s, reads back the sim's GPS
   DTK and HSI needle, removes the test and restores the HSI source. If the
   aircraft shows the course it uses `GPS override`, otherwise `Course only`;
   the result shows under the setting. Many MSFS 2024 aircraft run their own
@@ -92,7 +92,7 @@ README). The `fshub` app installs it into MSFS 2024 at startup. Once the
 bridge connects, the FPL page MENU gains "Activate EFB FPL?". These are our
 additions: the real 530W has no EFB link.
 
-- **EFB â†’ GNS:** pressing "Send Route To Avionics" on the EFB opens an EFB
+- **EFB → GNS:** pressing "Send Route To Avionics" on the EFB opens an EFB
   FLIGHT PLAN window ("Activate flight plan?"). If another menu is open, the
   "EFB flight plan received" message is queued and FPL MENU > "Activate EFB
   FPL?" opens the window instead. Airports and fixes come from `-data` (the
@@ -104,7 +104,7 @@ additions: the real 530W has no EFB link.
   so. The EFB's current route is also offered when the bridge connects, but
   only while the GNS has no flight plan. A route equal to the active plan is
   ignored.
-- **GNS â†’ EFB:** pressing "Sync Route From Avionics" on the EFB sends the
+- **GNS → EFB:** pressing "Sync Route From Avionics" on the EFB sends the
   active flight plan at once, with no prompt, so getting a plan into the
   aircraft's avionics takes only the two EFB buttons ("Sync Route From
   Avionics", then "Send Route To Avionics"). MSFS has no way to push a route
@@ -152,8 +152,8 @@ in a 10 kt crosswind. Live MSFS 2024 results: gns/checks/2026-11-22-sim-output.m
 Implemented:
 - Power-up: database page and instrument panel self-test (ENT, ENT), then Map.
 - NAV: Default NAV (5 configurable fields, boxed CDI), Map (north/track up,
-  CLR declutter, fly-by turn arcs), NAVCOM, TERRAIN (track up, 360Â°/120Â°
-  views, 1â€“100 NM on RNG, red within 100 ft below / yellow 100â€“1000 ft below
+  CLR declutter, fly-by turn arcs), NAVCOM, TERRAIN (track up, 360°/120°
+  views, 1–100 NM on RNG, red within 100 ft below / yellow 100–1000 ft below
   the GPS altitude, "ftG" altitude, aviation data on CLR, MENU Inhibit/Enable
   Terrain, "TERRAIN NOT AVAILABLE").
 - Terrain annunciator (left column): Ter N/A (no data, no fix or outside the
@@ -185,12 +185,12 @@ Implemented:
   saved to disk (create, edit, activate, invert & activate, copy, delete).
 - FPL menu Closest Point of FPL? (reference waypoint, BRG/DIST to the closest
   point along the plan, Load? adds a user waypoint named from the reference;
-  "Invalid closest pt of FPL") and Parallel Track? (1â€“99 NM left/right on
+  "Invalid closest pt of FPL") and Parallel Track? (1–99 NM left/right on
   TF/DF legs outside the approach, "-P" on the legs, GPS-PTK, magenta offset
   line with the original in white, "PTK end in xx sec" the offset distance
   before the last leg it can be flown on, Cancel?).
 - Direct-To, OBS/SUSP (OBS course from the sim's HSI), CDI scaling ENR/TERM,
-  fly-by turn anticipation (15Â° bank, at most one minute of lead, "now"
+  fly-by turn anticipation (15° bank, at most one minute of lead, "now"
   4 s before the arc), "Next DTK" alerts at fly-over fixes and arc ends,
   arrival alerts; Cancel Direct-To resumes the plan on the closest leg.
   A Direct-To pressed while tracking away from the waypoint starts its
@@ -230,10 +230,10 @@ Implemented:
   frequency from the simulator (CIFP: matched by the sim receiver's ident).
 - Holds and procedure turns: CDI on the inbound course (as the guide says),
   roll-steering output (`Solution.SteerMag` / `SteerXTKNM`) around the whole
-  racetrack (standard rate or 25Â° bank) and through the procedure turn; hold
+  racetrack (standard rate or 25° bank) and through the procedure turn; hold
   timer on the Default NAV page, reset abeam the fix outbound and when turning
   inbound.
-- CDI scale ramps between 2.0 and 1.0 NM over the mile 30â€“31 NM from the
+- CDI scale ramps between 2.0 and 1.0 NM over the mile 30–31 NM from the
   departure/destination airport; on-unit OBS course page (Default NAV MENU
   "Set OBS Course?" while in OBS mode; layout ours).
 - Map: MENU Setup Map? (orientation North/Track/DTK up, auto zoom, aviation
@@ -404,10 +404,10 @@ altitude at standard pressure. Unreadable lines are skipped and logged.
 
 Kept outside the repo (nothing here is committed), e.g. under `C:\Users\User\gns-data`:
 
-- `ourairports\` â€” `airports.csv`, `navaids.csv`, `runways.csv`,
+- `ourairports\` — `airports.csv`, `navaids.csv`, `runways.csv`,
   `airport-frequencies.csv` from https://davidmegginson.github.io/ourairports-data/
   (public domain; worldwide, ~2,800 Australian airports incl. helipads).
-- `ourairports\earth_fix.dat` â€” copied from your own X-Plane 12 install
+- `ourairports\earth_fix.dat` — copied from your own X-Plane 12 install
   (`Resources\default data\earth_fix.dat`) for named waypoints (~11,000 YM/YB
   fixes). It is Navigraph/Jeppesen-sourced data licensed with X-Plane: use it
   locally, never commit or redistribute it. The `fshub` app needs no copy:
@@ -417,7 +417,7 @@ Kept outside the repo (nothing here is committed), e.g. under `C:\Users\User\gns
   `x-plane_install_12.txt`). X-Plane's cycle 2406 data lacks newer fixes
   such as GORPU and DAMID; with MSFS 2024 these come from the simulator's
   waypoint list (see "Procedures from MSFS").
-- `srtm\` â€” 3" SRTM tiles from viewfinderpanoramas.org (`dem3/SG56`, `SH56`,
+- `srtm\` — 3" SRTM tiles from viewfinderpanoramas.org (`dem3/SG56`, `SH56`,
   `SI55`, `SI56`, `SJ55`, `SJ56` zips, unzipped: SE Queensland, NSW, ACT, Victoria).
 - Airspace: X-Plane 12's own `airspaces\airspace.txt` covers Australia (the
   Sydney CTR and CTA steps, restricted areas). The `fshub` app reads it from
