@@ -12,33 +12,36 @@ import (
 
 // ---- System (pilot's guide section 15) ----
 
+// sysTiles are the GTN 625's System tiles; the GTN 635's are sys635Tiles.
 var sysTiles = []tile{
-	{"System\nStatus", iconSystem, nil},
-	{"GPS\nStatus", iconRAIM, nil},
+	{"System\nStatus", iconSystem, func(*Unit) page { return &gtnSysStatusPage{} }, false},
+	{"GPS\nStatus", iconRAIM, func(*Unit) page { return &gtnGPSStatusPage{} }, false},
 	// the simulator is the unit's external equipment: its output settings
-	{"External\nLRUs", iconLogs, func(*Unit) page { return &simOutPage{} }},
-	{"Setup", iconSystem, func(*Unit) page { return &setupPage{} }},
-	{"Alerts", iconNotam, nil},
-	{"User\nFields", iconMenu, func(*Unit) page { return &userFieldsPage{} }},
-	{"Units", iconDALT, nil},
-	{"Audio", iconFreq, nil},
-	{"Backlight", iconClean, nil},
-	{"Connext\nSetup", iconFreq, nil},
+	{"External\nLRUs", iconLogs, func(*Unit) page { return &simOutPage{} }, false},
+	{"Setup", iconSystem, func(*Unit) page { return &setupPage{} }, false},
+	{"Alerts", iconNotam, func(*Unit) page { return &gtnAlertsPage{} }, false},
+	{"User\nFields", iconMenu, func(*Unit) page { return &userFieldsPage{} }, false},
+	{"Units", iconDALT, func(*Unit) page { return &gtnUnitsPage{} }, false},
+	{"Audio", iconFreq, func(*Unit) page { return &gtnAudioPage{} }, false},
+	{"Backlight", iconClean, func(*Unit) page { return &gtnBacklightPage{} }, false},
+	{"Connext\nSetup", iconFreq, nil, false},
 }
 
 type sysMenu struct{ tilePage }
 
 func (p *sysMenu) title() string { return "System" }
 
-func (p *sysMenu) keys(u *Unit) frameKeys { return frameKeys{right: p.upDown(u, len(sysTiles))} }
+func (p *sysMenu) keys(u *Unit) frameKeys {
+	return frameKeys{right: p.upDown(u, len(u.systemTiles()))}
+}
 
-func (p *sysMenu) knob(u *Unit, k Knob, n int)    { p.scroll(n, len(sysTiles)) }
-func (p *sysMenu) drag(u *Unit, x, y, dx, dy int) { p.dragTiles(dy, len(sysTiles)) }
+func (p *sysMenu) knob(u *Unit, k Knob, n int)    { p.scroll(n, len(u.systemTiles())) }
+func (p *sysMenu) drag(u *Unit, x, y, dx, dy int) { p.dragTiles(dy, len(u.systemTiles())) }
 
 func (p *sysMenu) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	fillSlate(c, r)
 	drawTitle(c, r, iconSystem, "System")
-	p.drawTiles(u, c, r, sysTiles)
+	p.drawTiles(u, c, r, u.systemTiles())
 }
 
 // ---- settings ----
@@ -149,9 +152,40 @@ var (
 	setupRow2  = [2]image.Rectangle{image.Rect(127, 162, 240, 225), image.Rect(303, 162, 416, 225)}
 )
 
+// GTN 635 Setup geometry (trainer): CDI, Date / Time and Keyboard on the
+// first row; Nearest Airport, COM and Crossfill on the second.
+var (
+	setup635Tiles = [4]image.Rectangle{image.Rect(92, 28, 204, 123), image.Rect(218, 28, 330, 123), image.Rect(92, 140, 204, 235), image.Rect(218, 140, 330, 235)}
+	setup635Kbd   = image.Rect(344, 46, 456, 106)
+	setup635Xfill = image.Rect(344, 152, 456, 206)
+)
+
 func (p *setupPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	fillSlate(c, r)
 	drawTitle(c, r, iconSystem, "System - Setup")
+	kb := "QWERTY"
+	if u.setup.abcKeys {
+		kb = "ABC"
+	}
+	if u.model == GTN635 {
+		opens := []struct {
+			s  string
+			ic icon
+			pg func() page
+		}{
+			{"CDI", iconDNav, func() page { return &setupCDIPage{} }},
+			{"Date / Time", iconTimer, func() page { return &setupTimePage{} }},
+			{"Nearest\nAirport", iconNearest, func() page { return &setupNearestPage{} }},
+			{"COM", iconFreq, func() page { return &setupCOMPage{} }},
+		}
+		for i, o := range opens {
+			pg := o.pg
+			u.drawKey(c, setup635Tiles[i], &softKey{label: o.s, icon: o.ic, fn: func() { u.push(pg()) }})
+		}
+		u.valueKey(c, setup635Kbd, "Keyboard", kb, "", true, func() { u.setup.abcKeys = !u.setup.abcKeys })
+		u.toggleKey(c, setup635Xfill, "Crossfill", false, false, nil)
+		return
+	}
 	opens := []struct {
 		s  string
 		ic icon
@@ -167,10 +201,6 @@ func (p *setupPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	}
 	// crossfill needs a second GTN
 	u.toggleKey(c, setupRow2[0], "Crossfill", false, false, nil)
-	kb := "QWERTY"
-	if u.setup.abcKeys {
-		kb = "ABC"
-	}
 	u.valueKey(c, setupRow2[1], "Keyboard", kb, "", true, func() { u.setup.abcKeys = !u.setup.abcKeys })
 }
 

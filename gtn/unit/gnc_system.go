@@ -111,24 +111,16 @@ func gncAlertGroup(c airspace.Class) int {
 	return gncAlertOther
 }
 
-// airAlertOn reports whether a message is given for the airspace: always on
-// the GTN, by the Airspace Alerts settings on the GNC.
+// airAlertOn reports whether a message is given for the airspace, by the
+// Airspace Alerts settings (GNC PG 2-57, GTN PG 15.5.3).
 func (u *Unit) airAlertOn(a *airspace.Airspace) bool {
-	if u.model != GNC355 {
-		return true
-	}
 	g := gncAlertGroup(a.Class)
 	return g < 0 || u.gnc.airAlert[g]
 }
 
-// airBufferFt widens airspace vertical limits for alerts: 200 ft, or the
-// GNC's Alt Buffer.
-func (u *Unit) airBufferFt() float64 {
-	if u.model != GNC355 {
-		return 200
-	}
-	return float64(u.gnc.airBuffer)
-}
+// airBufferFt widens airspace vertical limits for alerts: the Alt Buffer
+// (200 ft unless changed).
+func (u *Unit) airBufferFt() float64 { return float64(u.gnc.airBuffer) }
 
 type airAlertsPage struct{}
 

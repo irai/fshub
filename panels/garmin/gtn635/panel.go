@@ -61,6 +61,7 @@ type Panel struct {
 // so a GTN 625 and a GTN 635 running together do not overwrite each other's).
 func New(env *navbus.Env, key string) *Panel {
 	u := unit.NewModel(env.DB, unit.GTN635)
+	u.ShowStartup() // power up: databases, then the self-test (PG 1.4)
 	u.Procs = env.CIFP
 	if env.Terrain != nil {
 		u.SetTerrain(env.Terrain)
@@ -101,7 +102,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	d := bus.NewDescriptor(Type, bus.KindSoftware)
 	d.Impl = "fshub gtn635"
 	d.Roles = []string{navbus.RoleNavigator, navbus.RoleNavSource, navbus.RoleCrossfill}
-	d.Subscribes = []labels.Label{labels.GPSPosition, labels.AirData, labels.Attitude, labels.SimInfo, labels.Xpdr, labels.ComNav, labels.CDISource, labels.SimGPSLeg}
+	d.Subscribes = []labels.Label{labels.GPSPosition, labels.AirData, labels.Attitude, labels.SimInfo, labels.Xpdr, labels.ComNav, labels.CDISource, labels.SimGPSLeg, labels.Traffic}
 	d.Publishes = []bus.LabelRate{{Label: labels.NavSolution, MaxHz: 5}, {Label: labels.GPSSteering, MaxHz: 10}, {Label: labels.VertSolution, MaxHz: 2}}
 	d.Owns = append([]bus.ObjectSchema(nil), navbus.Owns...)
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch, labels.CmdDrag, labels.CmdMessage, labels.CmdEFBRouteOffer, labels.CmdEFBRouteRequest}
@@ -182,6 +183,7 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 			r := labels.DecodeXpdr(x.Rec)
 			u.SetXPDR(r.Code, gtn625.XPDRMode(r.State))
 		}
+		gtn625.FeedTraffic(port, u)
 		if a, s, ok := p.com.Tick(port); ok {
 			u.SetCOM(a, s)
 		}

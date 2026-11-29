@@ -145,6 +145,7 @@ type Unit struct {
 	fisb  map[string]bool // GNC 355 FIS-B products shown
 	vcalc vcalcSettings   // GNC 355 VCALC
 	units unitSettings    // display units (units.go)
+	gsys  gtnSysSettings  // GTN System settings (gtn_system.go)
 
 	DB  *navdb.DB
 	Nav *nav.Engine
@@ -251,6 +252,13 @@ func NewModel(db *navdb.DB, m Model) *Unit {
 	}
 	u.updateTimers(u.now()) // power on
 	u.home = &homePage{}
+	for i := range u.gnc.airAlert {
+		u.gnc.airAlert[i] = true // trainer: all airspace alerts on
+	}
+	u.gnc.airBuffer = 200 // trainer
+	if m != GNC355 {
+		u.trfc.rng, u.trfc.vecDur = 3, 3 // GTN trainer: 24 NM, 5 minute vectors
+	}
 	switch m {
 	case GNC355:
 		u.initGNC()
@@ -281,6 +289,7 @@ func (u *Unit) Update(s nav.State) {
 		u.updateAirspace()
 	}
 	u.updateTerrainAlert()
+	u.updateArrival()
 	u.vnavMessages()
 	if u.model == GNC355 {
 		u.vcalcMessages()
@@ -379,12 +388,17 @@ func (u *Unit) Press(k Key) {
 		u.after()
 		return
 	}
-	switch k {
-	case KeyHome:
+	switch {
+	case (k == KeyHome || k == KeyDirect) && u.onStartup():
+		// PG 1.4.1: functions wait for the databases to be verified
+	case k == KeyHome:
 		u.stack = []page{u.home}
-	case KeyDirect:
+		if hp, ok := u.home.(*homePage); ok {
+			hp.row = 0 // trainer: HOME shows the top of the Home page, even from Home
+		}
+	case k == KeyDirect:
 		u.direct()
-	case KeyPush:
+	case k == KeyPush:
 		if p, ok := u.top().(pusher); ok {
 			p.push(u)
 		}
@@ -416,7 +430,9 @@ func (u *Unit) Hold(k Key) {
 		return
 	}
 	u.mu.Lock()
-	u.showFromHome(&dnavPage{}) // guide 1.3.2.3
+	if !u.onStartup() {
+		u.showFromHome(&dnavPage{}) // guide 1.3.2.3
+	}
 	u.mu.Unlock()
 	u.after()
 }
