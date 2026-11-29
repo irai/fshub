@@ -98,8 +98,7 @@ type Crossfill struct {
 	port     bus.Port
 	last     nav.SharedPlan
 	have     bool
-	mine     bus.Version // version of our last Put
-	applied  bus.Version // newest version loaded from a partner
+	ver      avsys.ObjectShare // the shared-state rules (panels/avsys)
 	disabled bool
 	view     nav.SharedPlan // last ObjFPLView put
 	viewPut  bool
@@ -195,12 +194,7 @@ func (c *Crossfill) Tick() {
 	c.last, c.have = sp, true
 	c.mu.Unlock()
 	b, _ := json.Marshal(sp)
-	port.Objects().Put(ObjFPL, FPLSchema2, b)
-	if o, ok := port.Objects().Own(ObjFPL); ok {
-		c.mu.Lock()
-		c.mine = o.Version
-		c.mu.Unlock()
-	}
+	c.ver.Put(port, ObjFPL, FPLSchema2, b)
 }
 
 // Adopt takes the navigator's current plan as the baseline, so the next
@@ -238,9 +232,8 @@ func (c *Crossfill) partner(a bus.Addr) (ok, sameSystem bool) {
 func (c *Crossfill) remote(o bus.Object) {
 	c.mu.Lock()
 	port := c.port
-	newer := o.Version.Newer(c.mine) && o.Version.Newer(c.applied)
 	c.mu.Unlock()
-	if port == nil || !newer {
+	if port == nil || !c.ver.Newer(o.Version) {
 		return
 	}
 	partner, sameSystem := c.partner(o.Owner)
@@ -257,13 +250,9 @@ func (c *Crossfill) remote(o bus.Object) {
 		procs = c.Procs()
 	}
 	r := nav.Resolve(sp, c.DB, procs) // may wait for procedures: no lock held
-	c.mu.Lock()
-	if !o.Version.Newer(c.applied) || !o.Version.Newer(c.mine) {
-		c.mu.Unlock()
+	if !c.ver.Adopt(o.Version) {
 		return
 	}
-	c.applied = o.Version
-	c.mu.Unlock()
 	c.U.LoadSharedPlan(r)
 	// what we now show is the partner's plan: don't send it back
 	now := c.U.SharedPlan().WithoutLegs()
