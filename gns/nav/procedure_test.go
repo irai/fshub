@@ -341,9 +341,11 @@ func TestVectorsToFinal(t *testing.T) {
 }
 
 // TestGlidepath: the RNAV 36 (LPV) gives a vertical deviation from the 3°
-// path through RW36 at 2050 ft in approach mode, angular full scale capped
-// at 150 ft; the VOR 36 (no vertical guidance) and the transition before
-// approach mode give none.
+// path through RW36 at 2050 ft in approach mode. Full scale is a quarter of
+// the path angle (0.75°) from where the path meets the ground, 954 ft
+// behind the threshold for a 50 ft crossing height, never under 49 ft
+// (15 m) on an LPV. The VOR 36 (no vertical guidance) and the transition
+// before approach mode give none.
 func TestGlidepath(t *testing.T) {
 	ap := kxmp(t)
 	rnav := findProc(t, ap.Approaches, "RNAV 36")
@@ -361,7 +363,14 @@ func TestGlidepath(t *testing.T) {
 		t.Fatalf("glidepath before the approach is active: %+v", s)
 	}
 	e.ActivateVTF()
-	for _, c := range []struct{ nm, above, fs float64 }{{6, 100, 150}, {3, -40, 150}, {1, 0, 6076.12 * math.Tan(0.7*math.Pi/180)}} {
+	quarter := math.Tan(0.75 * math.Pi / 180)
+	origin := 50 / math.Tan(3*math.Pi/180)
+	for _, c := range []struct{ nm, above, fs float64 }{
+		{6, 100, (6*6076.12 + origin) * quarter}, // 490 ft
+		{3, -40, (3*6076.12 + origin) * quarter}, // 251 ft
+		{1, 0, (1*6076.12 + origin) * quarter},   // 92 ft
+		{0.3, 0, 49},                             // the LPV's lower limit
+	} {
 		s := at(e, c.nm, path(c.nm)+c.above)
 		if !s.GPValid || math.Abs(s.GPDevFt-c.above) > 15 || math.Abs(s.GPFullScaleFt-c.fs) > 2 || s.GPAngleDeg != 3 {
 			t.Errorf("%.0f NM, %+.0f ft: valid %v dev %.0f fs %.0f angle %v", c.nm, c.above, s.GPValid, s.GPDevFt, s.GPFullScaleFt, s.GPAngleDeg)
@@ -373,6 +382,35 @@ func TestGlidepath(t *testing.T) {
 	vor.ActivateVTF()
 	if s := at(vor, 3, 3000); s.GPValid {
 		t.Errorf("VOR 36 gives a glidepath: mode %s", s.Mode)
+	}
+}
+
+// TestGlidepathFullScale: the limits of the glidepath's full-scale
+// deflection, as a Garmin pilot's guide gives them (190-03123-01, Glidepath
+// - GPS Source): never over 492 ft (150 m); never under 49 ft (15 m) on an
+// LPV or 148 ft (45 m) on LNAV/VNAV and LNAV+V. Between them it is a quarter
+// of the path angle, so a steeper path has a wider scale.
+func TestGlidepathFullScale(t *testing.T) {
+	const nm = 6076.12
+	for _, c := range []struct {
+		mode  Mode
+		d     float64 // NM before the threshold
+		angle float64
+		want  float64
+	}{
+		{ModeLPV, 20, 3, 492},
+		{ModeLVNAV, 20, 3, 492},
+		{ModeLPV, 0, 3, 49},
+		{ModeLPV, 0.5, 3, 52.3}, // still angular half a mile out
+		{ModeLVNAV, 0.5, 3, 148},
+		{ModeLNAVV, 1, 3, 148},
+		{ModeLVNAV, 3, 3, 251.1},
+		{ModeLPV, 3, 3, 251.1},
+		{ModeLPV, 3, 4, 330.7},
+	} {
+		if got := gpFullScaleFt(c.mode, c.d*nm, c.angle, 50); math.Abs(got-c.want) > 0.5 {
+			t.Errorf("%s %v NM on a %v° path: full scale %.1f ft, want %.1f", c.mode, c.d, c.angle, got, c.want)
+		}
 	}
 }
 

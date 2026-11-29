@@ -927,17 +927,46 @@ func (e *Engine) approachScale(s State, sol *Solution, idx int) (Mode, float64, 
 	return e.approachAnnun(l.Proc), full, true
 }
 
-// Glidepath full scale: angular (±0.7°, as a glideslope) between these
-// limits. The guides give no number for the GPS glidepath's scale; this is
-// fshub's choice.
+// Glidepath full scale, as a certified SBAS receiver scales it. Full-scale
+// deflection is angular with an upper and a lower limit:
+//
+//   - angular: a quarter of the glidepath angle either side of the path
+//     (±0.75° on a 3° path), measured from where the path meets the ground,
+//     the threshold crossing height behind the threshold. This is the scale
+//     RTCA DO-229D defines, as EASA's AMC 20-27 clarification quotes it
+//     ("a Full Scale Deviation of ±0.25 x glide path angle");
+//   - never more than ±492 ft (150 m);
+//   - never less than ±49 ft (15 m) on an LPV, or ±148 ft (45 m) on
+//     LNAV/VNAV and LNAV+V. The limits are from a Garmin pilot's guide
+//     (190-03123-01 Rev B, "Glidepath - GPS Source").
+//
+// So an LPV's scale tightens all the way down to about 0.6 NM from the
+// threshold, as an ILS glideslope does, while an LNAV/VNAV's stops
+// tightening at about 1.9 NM.
 const (
-	gpAngularFSD = 0.7   // degrees
-	gpMaxFSFt    = 150.0 // feet
-	gpMinFSFt    = 40.0
+	gpAngularFraction = 0.25  // of the glidepath angle
+	gpMaxFSFt         = 492.0 // 150 m
+	gpMinFSFtLPV      = 49.0  // 15 m
+	gpMinFSFtBaro     = 148.0 // 45 m: LNAV/VNAV and LNAV+V
 	// gpTCHFt is the threshold crossing height used when the runway leg
-	// gives no altitude.
+	// gives no altitude or the threshold's elevation is not known.
 	gpTCHFt = 50.0
 )
+
+// gpFullScaleFt is the glidepath's full-scale deflection in feet, dFt along
+// the path before the threshold on a path of angle degrees that crosses the
+// threshold tchFt above it.
+func gpFullScaleFt(mode Mode, dFt, angle, tchFt float64) float64 {
+	rad := angle * math.Pi / 180
+	// the angle is measured from where the path meets the ground
+	origin := dFt + tchFt/math.Tan(rad)
+	fs := origin * math.Tan(gpAngularFraction*rad)
+	lo := gpMinFSFtBaro
+	if mode == ModeLPV {
+		lo = gpMinFSFtLPV
+	}
+	return math.Max(lo, math.Min(gpMaxFSFt, fs))
+}
 
 // glidepath sets the solution's vertical deviation from the final approach
 // path, on an approach with vertical guidance (LPV, L/VNAV, LNAV+V) in
@@ -966,10 +995,12 @@ func (e *Engine) glidepath(s State, sol *Solution, idx int) {
 	if angle == 0 || angle > 10 || mapLeg == nil {
 		return
 	}
-	mapAlt := mapLeg.Src.Alt1
+	mapAlt, tch := mapLeg.Src.Alt1, gpTCHFt
+	w := e.plan.Waypoints[mapIdx]
 	if mapAlt == 0 {
-		w := e.plan.Waypoints[mapIdx]
 		mapAlt = w.ElevFt + gpTCHFt
+	} else if h := mapAlt - w.ElevFt; w.ElevFt != 0 && h >= 20 && h <= 100 {
+		tch = h // the coded crossing height above a threshold of known elevation
 	}
 	// along-path distance to the MAP, as for the CDI scale
 	d := sol.DISNM
@@ -988,5 +1019,5 @@ func (e *Engine) glidepath(s State, sol *Solution, idx int) {
 	sol.GPValid = true
 	sol.GPDevFt = s.AltFt - path
 	sol.GPAngleDeg = angle
-	sol.GPFullScaleFt = math.Max(gpMinFSFt, math.Min(gpMaxFSFt, dFt*math.Tan(gpAngularFSD*math.Pi/180)))
+	sol.GPFullScaleFt = gpFullScaleFt(sol.Mode, dFt, angle, tch)
 }

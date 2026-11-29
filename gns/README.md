@@ -338,8 +338,13 @@ On an approach with vertical guidance (LPV, L/VNAV, LNAV+V), once approach
 mode is active, the engine works out the aircraft's height above the final
 approach path: the coded vertical angle through the MAP at its altitude
 (the threshold crossing height above the threshold, or 50 ft above the
-airport when the data gives none). The full scale is ±0.7°, between 40 and
-150 ft; the guides give no number for it, so this is fshub's choice. The
+airport when the data gives none). The full scale is angular, as a certified
+SBAS receiver's: a quarter of the path angle either side of the path
+(±0.75° on a 3° path, RTCA DO-229D as EASA's AMC 20-27 clarification quotes
+it), from where the path meets the ground, never over 492 ft (150 m) and
+never under 49 ft (15 m) on an LPV or 148 ft (45 m) on L/VNAV and LNAV+V
+(the limits a Garmin pilot's guide gives, 190-03123-01 "Glidepath - GPS
+Source"; gns/checks/2026-11-29-glidepath-scale.md). The
 GTN, GNC and GNS send it in `NAV_SOLUTION` (`GPValid`, `GPDevFt`,
 `GPFullScaleFt`, `GPAngleDeg`) for the GFC 600's GP mode.
 
