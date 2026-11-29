@@ -338,6 +338,13 @@ func fs2020SetComStandby(h *FS2020, index uint32, value float32) error {
 	return h.transmitClientEvent(h.simEvents[ev], uint32(value+0.5)*1000)
 }
 
+// AircraftSystems implements fs.SystemsReporter: the radios MSFS's events
+// reach (COM1 and COM2, NAV1 and NAV2) and its one transponder. An aircraft
+// with a single COM ignores the COM2 events.
+func (h *FS2020) AircraftSystems() fs.AircraftSystems {
+	return fs.AircraftSystems{COM: 2, NAV: 2, XPDR: 1}
+}
+
 // fs2020SetNavStandby sets a NAV standby frequency directly (value in kHz,
 // index 2 for NAV2). Not yet checked against a running simulator.
 func fs2020SetNavStandby(h *FS2020, index uint32, value float32) error {

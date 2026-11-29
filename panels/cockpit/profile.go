@@ -282,6 +282,20 @@ func (p *Profile) Apply(e Edit) error {
 		} else {
 			p.Systems = replace(p.Systems, match, System{Panel: e.Panel, Function: e.Function, N: e.System})
 		}
+		// a COM or NAV unit with no system set falls back to the older
+		// radio binding (panels/avsys NumberOf): setting its system
+		// replaces that binding
+		for i := range p.Radios {
+			if p.Radios[i].Panel != e.Panel {
+				continue
+			}
+			switch e.Function {
+			case "com":
+				p.Radios[i].Com = 0
+			case "nav":
+				p.Radios[i].Nav = 0
+			}
+		}
 	default:
 		return ErrEdit
 	}

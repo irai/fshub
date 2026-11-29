@@ -38,6 +38,9 @@ type FakeSim struct {
 	Demand map[string]float64
 	// Title is the aircraft title (fs.AircraftTitler).
 	Title string
+	// Systems is what AircraftSystems reports (fs.SystemsReporter); zero is
+	// two COM, two NAV and one transponder.
+	Systems fs.AircraftSystems
 	stop  chan struct{}
 	once  sync.Once
 }
@@ -82,6 +85,16 @@ func (f *FakeSim) AircraftTitle() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.Title
+}
+
+// AircraftSystems implements fs.SystemsReporter.
+func (f *FakeSim) AircraftSystems() fs.AircraftSystems {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Systems == (fs.AircraftSystems{}) {
+		return fs.AircraftSystems{COM: 2, NAV: 2, XPDR: 1}
+	}
+	return f.Systems
 }
 
 // SetDemand implements fs.DemandSetter.

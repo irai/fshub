@@ -102,18 +102,9 @@ func (a *App) cockpitSection(w http.ResponseWriter) {
 		fmt.Fprintf(w, "<tr><td>Nav source, HSI 1</td><td>%s</td></tr>", btns)
 	}
 
+	// the systems, radios included: a panel with a COM radio is a unit of
+	// a COM system, moved between COM 1 and COM 2 like any other unit
 	a.systemRows(w, dir, prof, active)
-
-	// radios: navigators with a COM radio
-	for _, p := range dir.List() {
-		if p.Desc == nil || !p.Desc.HasCap("radio.com1") {
-			continue
-		}
-		com := prof.ComIndex(p.Name())
-		fmt.Fprintf(w, "<tr><td>%s tunes</td><td>%s %s</td></tr>", html.EscapeString(p.Name()),
-			editButton("COM 1", com == 1, cockpit.Edit{Op: "radio", Panel: p.Name(), Com: 1, Nav: prof.NavIndex(p.Name())}),
-			editButton("COM 2", com == 2, cockpit.Edit{Op: "radio", Panel: p.Name(), Com: 2, Nav: prof.NavIndex(p.Name())}))
-	}
 
 	// sensors: only where the cockpit has more than one of a kind
 	for _, role := range []string{sensor.RoleGPS, sensor.RoleADC, sensor.RoleAHRS} {
@@ -181,7 +172,7 @@ func (a *App) systemRows(w http.ResponseWriter, dir bus.Directory, prof cockpit.
 			for _, u := range avsys.Units(dir, prof, fn, n) {
 				name := html.EscapeString(u.Name())
 				if active[avsys.Key(fn, n)] == u.Addr {
-					name = "<b>" + name + "</b> (active)"
+					name = "<b>" + name + "</b> (primary)"
 				}
 				names = append(names, name)
 			}

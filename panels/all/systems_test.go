@@ -13,6 +13,7 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/panels/avsys"
+	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/simtest"
 	"github.com/irai/fshub/panels/simple"
@@ -291,6 +292,73 @@ func testNavAndXpdrSystems(t *testing.T) {
 	}
 	if x, _ := c.ctl.Xpdr(); x.Code != 4324 || x.Mode != fs.TransponderStateAlt {
 		t.Fatalf("after settling the transponder shows %+v", x)
+	}
+}
+
+// Independent systems. A unit moved to COM 2 in the cockpit profile has its
+// own primary and tunes the aircraft's COM 2, and COM 1 is untouched. A
+// unit on a system the aircraft does not have (COM 2 on an aircraft with
+// one COM radio) shares its state with the other units of that system and
+// never reaches the simulator.
+func TestIndependentComSystems(t *testing.T) { synctest.Test(t, testIndependentComSystems) }
+
+func testIndependentComSystems(t *testing.T) {
+	r := newRig(t, 3)
+	cps := withCockpit(r)
+	r.sim.Update(func(f *simtest.FakeSim) { f.Rad.Com2ActiveFreq, f.Rad.Com2StandbyFreq = "127.000", "119.200" })
+	a := addUnits(r.ins[1], "a", avsys.COM)
+	b := addUnits(r.ins[2], "b", avsys.COM)
+	waitFor(t, "both on COM 1, the first the primary", 10*time.Second, func() bool {
+		return primary(b.port, avsys.COM, 1) == a.port.Addr() && a.ctl.System(avsys.COM) == 1 && b.ctl.System(avsys.COM) == 1
+	})
+	nameB := b.port.Descriptor().Name()
+	waitFor(t, "edit accepted", 3*time.Second, func() bool {
+		return cps[1].Edit(cockpit.Edit{Op: "system", Panel: nameB, Function: avsys.COM, System: 2}) == nil
+	})
+	waitFor(t, "the second panel is COM 2's primary and shows COM 2", 10*time.Second, func() bool {
+		c, _ := b.ctl.Com()
+		return primary(a.port, avsys.COM, 2) == b.port.Addr() && primary(a.port, avsys.COM, 1) == a.port.Addr() && c == avsys.Radio{Active: 127000, Standby: 119200}
+	})
+	b.ctl.Set("COM_RADIO_STANDBY_SET", 2, 122800)
+	waitFor(t, "the gateway sets COM 2", 3*time.Second, func() bool { return countSets(r.sim, "set COM_RADIO_STANDBY_SET 2 122800") == 1 })
+	time.Sleep(time.Second)
+	if c, _ := a.ctl.Com(); c.Standby != 121500 {
+		t.Fatalf("COM 1 took COM 2's change: %+v", c)
+	}
+	if n := countSets(r.sim, "set COM_RADIO_STANDBY_SET 1 "); n != 0 {
+		t.Fatalf("COM 2's change was written to COM 1: %v", r.sim.SetsCopy())
+	}
+}
+
+func TestSystemTheAircraftLacks(t *testing.T) { synctest.Test(t, testSystemTheAircraftLacks) }
+
+func testSystemTheAircraftLacks(t *testing.T) {
+	r := newRig(t, 3)
+	r.sim.Update(func(f *simtest.FakeSim) { f.Systems = fs.AircraftSystems{COM: 1, NAV: 1, XPDR: 1} })
+	cps := withCockpit(r)
+	a := addUnits(r.ins[1], "a", avsys.COM)
+	b := addUnits(r.ins[2], "b", avsys.COM)
+	for _, u := range []*unitPanel{a, b} {
+		name := u.port.Descriptor().Name()
+		waitFor(t, "edit accepted", 3*time.Second, func() bool {
+			return cps[1].Edit(cockpit.Edit{Op: "system", Panel: name, Function: avsys.COM, System: 2}) == nil
+		})
+	}
+	waitFor(t, "both on COM 2", 5*time.Second, func() bool { return a.ctl.System(avsys.COM) == 2 && b.ctl.System(avsys.COM) == 2 })
+	if _, ok := avsys.AircraftSystem(a.port.Directory(), avsys.COM, 2); ok {
+		t.Fatal("the gateway lists a COM 2 the aircraft does not have")
+	}
+	a.ctl.Set("COM_RADIO_STANDBY_SET", 2, 122800)
+	waitFor(t, "the other unit of COM 2 shows it", 3*time.Second, func() bool { c, _ := b.ctl.Com(); return c.Standby == 122800 })
+	time.Sleep(avsys.SettleTime + 2*time.Second)
+	if c, _ := b.ctl.Com(); c.Standby != 122800 {
+		t.Fatalf("a system inside fshub lost its state: %+v", c)
+	}
+	if n := countSets(r.sim, "set COM_RADIO_"); n != 0 {
+		t.Fatalf("a system the aircraft lacks wrote to the simulator: %v", r.sim.SetsCopy())
+	}
+	if p := primary(a.port, avsys.COM, 2); p != 0 {
+		t.Fatalf("the gateway chose a primary (%d) for a system the aircraft lacks", p)
 	}
 }
 

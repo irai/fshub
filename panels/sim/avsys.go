@@ -31,7 +31,9 @@ var electGrace = 1500 * time.Millisecond
 //     course (gns/link) on every simulator;
 //   - AP 1, replaced when the servos can fly (fs.FlightControls), and
 //     synced when the aircraft has an autopilot of its own (every
-//     simulator but the demo aircraft, fs.AutopilotDisplay).
+//     simulator but the demo aircraft, fs.AutopilotDisplay);
+//   - the COM and NAV radios and the transponder the handler says the
+//     aircraft has (fs.SystemsReporter), synced by the actuators.
 func aircraftSystems(h fs.FlightSimulatorInterface) []avsys.Aircraft {
 	out := []avsys.Aircraft{{Fn: avsys.GPS, N: 1, Modes: []avsys.Mode{avsys.Replace}}}
 	ap := avsys.Aircraft{Fn: avsys.AP, N: 1}
@@ -44,10 +46,21 @@ func aircraftSystems(h fs.FlightSimulatorInterface) []avsys.Aircraft {
 	out = append(out, ap)
 	// the systems the actuators drive (actuators.go): fshub sends the
 	// device its settings and reads its state back
+	// the handler says how many of each the aircraft has; without that,
+	// what the simulators' variables reach
+	n := fs.AircraftSystems{COM: 2, NAV: 2, XPDR: 1}
+	if r, ok := h.(fs.SystemsReporter); ok {
+		n = r.AircraftSystems()
+	}
 	sync := []avsys.Mode{avsys.Sync}
-	out = append(out, avsys.Aircraft{Fn: avsys.COM, N: 1, Modes: sync})
-	out = append(out, avsys.Aircraft{Fn: avsys.NAV, N: 1, Modes: sync})
-	out = append(out, avsys.Aircraft{Fn: avsys.XPDR, N: 1, Modes: sync})
+	for _, f := range []struct {
+		fn    string
+		count int
+	}{{avsys.COM, n.COM}, {avsys.NAV, n.NAV}, {avsys.XPDR, n.XPDR}} {
+		for i := 1; i <= f.count; i++ {
+			out = append(out, avsys.Aircraft{Fn: f.fn, N: i, Modes: sync})
+		}
+	}
 	return out
 }
 

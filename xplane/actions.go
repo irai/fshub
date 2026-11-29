@@ -345,6 +345,13 @@ func xplaneNav1Nav2Toggle(h *XPlane12, index uint32, value float32) error {
 	return h.sendCMND("sim/GPS/g1000n1_nav12")
 }
 
+// AircraftSystems implements fs.SystemsReporter: the radios X-Plane's
+// datarefs and commands reach (COM1 and COM2, NAV1 and NAV2) and its one
+// transponder.
+func (h *XPlane12) AircraftSystems() fs.AircraftSystems {
+	return fs.AircraftSystems{COM: 2, NAV: 2, XPDR: 1}
+}
+
 // xplaneNavStandbySet writes a NAV standby frequency (value in kHz). The
 // dataref holds the frequency in units of 10 kHz (11030 is 110.30 MHz), as
 // it is read. Not yet checked against a running simulator.
