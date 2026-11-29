@@ -96,20 +96,21 @@ func testDisplaysControllersAndInstructor(t *testing.T) {
 	waitFor(t, "attitude restored", 3*time.Second, attitudeShown)
 
 	// autopilot controller: NAV pressed, HDG knob turned
-	waitFor(t, "AP controller ready", 3*time.Second, func() bool { return apc.Port() != nil && apc.Port().Addr() != 0 })
+	// it is a unit of AP 1's controls: it shows the aircraft's heading bug
+	waitFor(t, "AP controller shows the heading bug", 5*time.Second, func() bool {
+		c, ok := apc.Ctl.APC()
+		return ok && c.Heading == 220 && c.Modes&labels.APModeHDG != 0
+	})
 	apc.Key("NAV", false)
 	apc.Knob("HDG", 3)
-	// three detents are three steps (one event each in the simulator)
-	waitFor(t, "AP commands in the sim", 3*time.Second, func() bool {
-		var nav bool
-		hdg := 0
+	// the gateway presses NAV and sets the bug three degrees on
+	waitFor(t, "AP commands in the sim", 5*time.Second, func() bool {
+		var nav, hdg bool
 		for _, s := range r.sim.SetsCopy() {
 			nav = nav || s == "set AP_NAV_HOLD 0 1"
-			if s == "inc HEADING_BUG 0 1" {
-				hdg++
-			}
+			hdg = hdg || s == "set HEADING_BUG 0 223"
 		}
-		return nav && hdg == 3
+		return nav && hdg
 	})
 	// radio: COM swap, once the radio has its COM system's frequencies
 	waitFor(t, "the radio shows COM 1", 5*time.Second, func() bool {

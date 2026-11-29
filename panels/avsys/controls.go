@@ -194,6 +194,40 @@ func (c *Controls) SetString(name string, index int, v string) {
 	c.Send(labels.CmdSimSetString, labels.SimSetStringCmd{Var: simVar(name), Index: uint8(index), Value: v}.Append(nil))
 }
 
+// Take hands Controls a SIM_SET, SIM_INC or SIM_SET_STRING command the
+// panel was about to send. It reports whether a unit took it: the variable
+// belongs to one of the panel's systems and became a change to that
+// system's state. When it reports false the panel sends the command itself.
+// This is how a panel or an adapter that builds raw commands (CSV hardware,
+// MobiFlight boards) becomes a proper unit.
+func (c *Controls) Take(id labels.Cmd, rec []byte) bool {
+	switch id {
+	case labels.CmdSimSet:
+		s := labels.DecodeSimSet(rec)
+		name, ok := labels.SimVarName(s.Var)
+		return ok && c.set(name, int(s.Index), s.Value)
+	case labels.CmdSimInc:
+		s := labels.DecodeSimSet(rec)
+		name, ok := labels.SimVarName(s.Var)
+		n := int(math.Round(float64(s.Value)))
+		switch {
+		case n == 0 && s.Value > 0:
+			n = 1
+		case n == 0 && s.Value < 0:
+			n = -1
+		}
+		return ok && n != 0 && c.inc(name, int(s.Index), n)
+	case labels.CmdSimSetString:
+		s := labels.DecodeSimSetString(rec)
+		name, ok := labels.SimVarName(s.Var)
+		if ok && name == "TRANSPONDER_STATE" && managed(c.xpdr, int(s.Index)) {
+			c.xpdr.Edit(func(x Xpdr) Xpdr { x.Mode = s.Value; return x })
+			return true
+		}
+	}
+	return false
+}
+
 // Toggle presses an autopilot mode key: the mode goes on if it is off and
 // off if it is on. For a variable that is not an autopilot mode of one of
 // the panel's systems it is Set with 1, which the simulators take as a

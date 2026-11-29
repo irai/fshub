@@ -11,9 +11,11 @@ import (
 	"time"
 
 	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/cockpit"
+	"github.com/irai/fshub/panels/garmin/gfc600"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/simtest"
 	"github.com/irai/fshub/panels/simple"
@@ -359,6 +361,99 @@ func testSystemTheAircraftLacks(t *testing.T) {
 	}
 	if p := primary(a.port, avsys.COM, 2); p != 0 {
 		t.Fatalf("the gateway chose a primary (%d) for a system the aircraft lacks", p)
+	}
+}
+
+func apcOf(p *simple.Panel) avsys.APCtl {
+	c, _ := p.Ctl.APC()
+	return c
+}
+
+// Two autopilot controllers on AP 1's controls, with the demo aircraft's own
+// autopilot. A key on either shows on both and reaches the aircraft once;
+// the heading bug and selected altitude are shared the same way.
+func TestAPControlsOnTheDemoAircraft(t *testing.T) { synctest.Test(t, testAPControlsOnTheDemoAircraft) }
+
+func testAPControlsOnTheDemoAircraft(t *testing.T) {
+	ins, _, plane := demoRig(t, 3)
+	a, b := simple.NewAP(), simple.NewAP()
+	ins[1].AddPanel("ap", a)
+	ins[2].AddPanel("ap", b)
+	waitFor(t, "both controllers show the aircraft's autopilot", 10*time.Second, func() bool {
+		if plane() == nil || a.Port() == nil || b.Port() == nil || primary(a.Port(), avsys.APC, 1) == 0 {
+			return false
+		}
+		// the demo starts holding its altitude: master, ALT and its
+		// flight director
+		want := labels.APModeMaster | labels.APModeALT | labels.APModeFD
+		return apcOf(a).Modes == want && apcOf(b).Modes == want && apcOf(a).Heading == 90 && apcOf(b).Altitude == 3500
+	})
+	b.Key("HDG", false)
+	waitFor(t, "HDG on the aircraft and on both controllers", 5*time.Second, func() bool {
+		return plane().GetAutopilot().HeadingHold && apcOf(a).Modes&labels.APModeHDG != 0 && apcOf(b).Modes&labels.APModeHDG != 0
+	})
+	a.Knob("HDG", 25)
+	a.Knob("ALT", 5)
+	waitFor(t, "the bug and the selected altitude on the aircraft and the other controller", 5*time.Second, func() bool {
+		ap := plane().GetAutopilot()
+		return ap.HeadingLock == 115 && ap.AltitudeTarget == 4000 && apcOf(b).Heading == 115 && apcOf(b).Altitude == 4000
+	})
+	// the first controller has the second's HDG by now: AP off on it
+	a.Key("AP", false)
+	waitFor(t, "the autopilot off everywhere", 5*time.Second, func() bool {
+		return !plane().GetAutopilot().Master && apcOf(a).Modes == 0 && apcOf(b).Modes == 0
+	})
+	b.Key("AP", false)
+	waitFor(t, "the autopilot back on, holding altitude", 5*time.Second, func() bool {
+		ap := plane().GetAutopilot()
+		return ap.Master && ap.AltitudeHold && apcOf(a).Modes&labels.APModeMaster != 0
+	})
+	time.Sleep(avsys.SettleTime + 2*time.Second)
+	if ap := plane().GetAutopilot(); !ap.Master || ap.HeadingHold || apcOf(a) != apcOf(b) {
+		t.Fatalf("after settling: aircraft %+v, controllers %+v %+v", ap, apcOf(a), apcOf(b))
+	}
+}
+
+// A control head with a flight control system on its AP system: the GFC is
+// the autopilot. A key on the head is a key on the GFC, the head shows the
+// GFC's modes, and the aircraft's own autopilot is left alone, so the two
+// never fight. The heading bug is the aircraft's whoever flies.
+func TestAPControlsWithAFlightControlSystem(t *testing.T) {
+	synctest.Test(t, testAPControlsWithAFlightControlSystem)
+}
+
+func testAPControlsWithAFlightControlSystem(t *testing.T) {
+	r := newRig(t, 3)
+	r.sim.Update(func(f *simtest.FakeSim) { f.AP = fs.Autopilot{HeadingLock: 220, AltitudeTarget: 5000} })
+	gfc := gfc600.NewPanel(gfc600.DefaultConfig())
+	r.ins[1].AddPanel("gfc", gfc)
+	head := simple.NewAP()
+	r.ins[2].AddPanel("ap", head)
+	waitFor(t, "the GFC flies AP 1 and the head controls it", 10*time.Second, func() bool {
+		if head.Port() == nil {
+			return false
+		}
+		_, afcs := avsys.ActiveAFCS(head.Port(), 1)
+		return afcs && primary(head.Port(), avsys.APC, 1) == head.Port().Addr() && apcOf(head).Heading == 220
+	})
+	time.Sleep(time.Second)
+	head.Key("HDG", false)
+	waitFor(t, "HDG on the GFC and lit on the head", 5*time.Second, func() bool {
+		return gfc.State().LatActive == "HDG" && apcOf(head).Modes&labels.APModeHDG != 0
+	})
+	head.Knob("HDG", 10)
+	waitFor(t, "the gateway sets the aircraft's heading bug", 5*time.Second, func() bool {
+		return countSets(r.sim, "set HEADING_BUG 0 230") == 1
+	})
+	// a key on the GFC shows on the head
+	gfc.Key("HDG", false) // HDG off: ROL
+	waitFor(t, "HDG off on the head", 5*time.Second, func() bool { return apcOf(head).Modes&labels.APModeHDG == 0 })
+	time.Sleep(avsys.SettleTime + 2*time.Second)
+	if gfc.State().LatActive == "HDG" {
+		t.Fatal("the head turned HDG back on: a loop between the head and the GFC")
+	}
+	if n := countSets(r.sim, "set AP_"); n != 0 {
+		t.Fatalf("the aircraft's own autopilot was written with a flight control system flying: %v", r.sim.SetsCopy())
 	}
 }
 

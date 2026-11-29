@@ -27,6 +27,7 @@ import (
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/navbus"
 )
 
@@ -59,6 +60,9 @@ func init() {
 
 // Panel is a GDU 1210. Its methods are safe for concurrent use.
 type Panel struct {
+	ctlOnce  sync.Once
+	controls *avsys.Controls // ctl()
+
 	mu    sync.Mutex
 	port  bus.Port
 	ctx   context.Context
@@ -223,6 +227,9 @@ func (p *Panel) Descriptor() bus.Descriptor {
 		labels.AFCSState}
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch, labels.CmdDrag}
 	d.Caps = []string{"screen.1280x800"}
+	// the PFD's heading, altitude, vertical speed and airspeed selections
+	// are the autopilot's controls: a unit of them (panels/avsys)
+	p.ctl().Describe(&d)
 	return d
 }
 
@@ -234,6 +241,8 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.mu.Unlock()
 	port.Subscribe(p.Descriptor().Subscribes...)
 	navbus.ServeInput(port, p)
+	ctl := p.ctl()
+	ctl.Start(ctx, port)
 	navbus.WatchPlans(port, func(owner bus.Addr, sp nav.SharedPlan) {
 		p.mu.Lock()
 		p.plans[owner] = sp
@@ -245,6 +254,9 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 		case <-ctx.Done():
 			return nil
 		case c := <-p.cmds:
+			if c.to.Role == "sim" && ctl.Take(c.id, c.rec) {
+				continue // a change to the autopilot controls' shared state
+			}
 			cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 			_, err := port.Command(cctx, c.to, c.id, c.rec)
 			cancel()
@@ -254,6 +266,12 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 			}
 		}
 	}
+}
+
+// ctl returns the display's units of the systems it controls.
+func (p *Panel) ctl() *avsys.Controls {
+	p.ctlOnce.Do(func() { p.controls = avsys.NewControls("gdu1210", avsys.APC) })
+	return p.controls
 }
 
 // send queues a command. A full queue drops it: controls are moved by

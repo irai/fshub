@@ -12,11 +12,14 @@
 // aircraft reports its state in AP_STATE (fs.AutopilotDisplay). The heading
 // bug, selected altitude, VS and speed are kept as the panels set them.
 //
-// For testing without an autopilot, the AP_* mode variables steer a test
-// pilot instead, like the control panel of a Garmin trainer (the flight
-// test panel, panels/flightctl): HDG flies the heading bug, NAV flies the
-// GPS output written by the coupler, ALT flies to the selected altitude.
-// With no mode the wings stay level. AP_STATE shows the test pilot's modes
+// With no flight control system, the AP_* mode variables steer a test
+// pilot instead, like the control panel of a Garmin trainer: HDG flies the
+// heading bug, NAV flies the GPS output written by the coupler, ALT flies
+// to the selected altitude, and AP on with no mode holds the present
+// altitude. With no mode the wings stay level. The gateway sets these
+// variables from the controls of AP 1 (panels/avsys): an autopilot
+// controller or the flight test panel, so those work on the demo aircraft
+// as they do on a simulator's own autopilot. AP_STATE shows the test pilot's modes
 // only while no flight control system is running, and the test pilot never
 // counts as an autopilot that fights the servos. When the servos take the
 // controls, the test pilot lets go.
@@ -531,8 +534,13 @@ func (s *Sim) FSSet(v fs.Variable, index uint32, value float32) error {
 	case fs.AutopilotAltitude:
 		s.altT = math.Max(0, math.Min(maxAltFt, val))
 	case fs.AutopilotMaster:
-		if !on {
+		switch {
+		case !on:
 			s.hdgHold, s.navHold, s.altHold = false, false, false
+		case !s.hdgHold && !s.navHold && !s.altHold:
+			// engaged with no mode: it holds the present altitude, wings
+			// level, as an autopilot that engages in its default modes
+			s.altHold, s.altT = true, math.Round(s.alt/altStepFt)*altStepFt
 		}
 	case fs.AutopilotHeadingHold:
 		s.hdgHold = on

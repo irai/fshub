@@ -29,6 +29,7 @@ import (
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/avsys"
+	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sensor"
 )
@@ -62,6 +63,7 @@ type Panel struct {
 	out   Output
 	share *share // settings shared with the GFCs on the same AP system
 	latch avsys.PrimaryLatch
+	heads avsys.Follower[avsys.APCtl] // the AP system's control heads
 }
 
 // NewPanel returns a GFC 600 panel.
@@ -74,9 +76,9 @@ func NewPanel(cfg Config) *Panel {
 func (p *Panel) Descriptor() bus.Descriptor {
 	d := bus.NewDescriptor(Type, bus.KindSoftware)
 	d.Impl = "fshub GFC 600"
-	d.Roles = []string{Role, "ap-controller"}
+	d.Roles = []string{Role}
 	d.Subscribes = []labels.Label{labels.Attitude, labels.AirData, labels.APState, labels.CDISource,
-		labels.NavSolution, labels.GPSSteering, labels.NavReceiver, labels.ComNav, labels.ServoStatus, labels.GPSPosition}
+		labels.NavSolution, labels.GPSSteering, labels.NavReceiver, labels.ComNav, labels.ServoStatus, labels.GPSPosition, labels.APCmd}
 	d.Publishes = []bus.LabelRate{
 		{Label: labels.ServoCmd, MaxHz: labels.Info(labels.ServoCmd).MaxHz},
 		{Label: labels.AFCSState, MaxHz: labels.Info(labels.AFCSState).MaxHz},
@@ -115,6 +117,7 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 // not know whether it drives the aircraft: every unit always sends, and
 // the gateway takes the active unit's SERVO_CMD (panels/avsys).
 func (p *Panel) step(port bus.Port, now time.Time) {
+	p.takeControls(port, now)
 	out := p.A.Step(readInputs(port, now))
 	p.share.tick()
 	// whether this unit was AP n's primary when the gateway last said: a
@@ -125,6 +128,40 @@ func (p *Panel) step(port bus.Port, now time.Time) {
 	p.mu.Unlock()
 	port.Publish(labels.ServoCmd, bus.Normal, out.Servo.Append(nil))
 	port.Publish(labels.AFCSState, bus.Normal, out.State.Append(nil))
+}
+
+// headKeys are the GMC 605 keys for the modes an autopilot control head
+// asks for (AP_CMD). IAS is the GFC's flight level change.
+var headKeys = []struct {
+	bit uint16
+	key string
+}{
+	{labels.APModeMaster, "AP"}, {labels.APModeFD, "FD"}, {labels.APModeHDG, "HDG"}, {labels.APModeNAV, "NAV"},
+	{labels.APModeAPR, "APR"}, {labels.APModeALT, "ALT"}, {labels.APModeVS, "VS"}, {labels.APModeFLC, "IAS"},
+}
+
+// takeControls presses the keys the AP system's control heads ask for. The
+// heads (an autopilot controller, a hardware AP panel) are units of the
+// controls of AP n (panels/avsys); while a flight control system flies
+// AP n, it is their autopilot. Only AP n's active unit takes them, and the
+// other GFCs get the result through the shared settings. Like the gateway's
+// actuators it acts once per change: on the modes a new version moved, and
+// of those only the ones it does not already have.
+func (p *Panel) takeControls(port bus.Port, now time.Time) {
+	n := avsys.NumberOf(cockpit.Current(port), port.Descriptor().Name(), avsys.AP)
+	if a, ok := avsys.ActiveUnit(port, avsys.AP, n); !ok || a != port.Addr() {
+		return
+	}
+	mine := avsys.AFCSModes(p.State())
+	old, cur, ok := p.heads.Next(port, avsys.APC, n, now, avsys.DecodeAPCtl, avsys.APCtl{Modes: mine})
+	if !ok {
+		return
+	}
+	for _, k := range headKeys {
+		if (old.Modes^cur.Modes)&k.bit != 0 && (cur.Modes^mine)&k.bit != 0 {
+			p.A.Press(k.key)
+		}
+	}
 }
 
 // State is the latest AFCS_STATE.

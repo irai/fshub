@@ -44,6 +44,10 @@ func aircraftSystems(h fs.FlightSimulatorInterface) []avsys.Aircraft {
 		ap.Modes = append(ap.Modes, avsys.Sync)
 	}
 	out = append(out, ap)
+	// AP 1's controls: the mode keys and references of whatever flies AP 1
+	// (actuators.go). Every simulator takes them: the demo aircraft's
+	// test pilot flies the modes the mode variables select.
+	out = append(out, avsys.Aircraft{Fn: avsys.APC, N: 1, Modes: []avsys.Mode{avsys.Sync}})
 	// the systems the actuators drive (actuators.go): fshub sends the
 	// device its settings and reads its state back
 	// the handler says how many of each the aircraft has; without that,

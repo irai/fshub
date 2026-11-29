@@ -171,6 +171,48 @@ func (u *Unit[T]) publish(port bus.Port) {
 	port.Publish(Command(u.fn), bus.Normal, u.encode(s, v, primary))
 }
 
+// Follower is the consumer's side of a system: an actuator on the gateway,
+// or a flight control system taking its control heads' modes. It follows
+// the system's primary and reports each change once (rule 3): when the
+// primary's version moves past the last one acted on.
+type Follower[T State[T]] struct {
+	have bool
+	last T
+	ver  Version
+}
+
+// Seen reports whether the follower has seen a state from a primary yet.
+func (f *Follower[T]) Seen() bool { return f.have }
+
+// Next reports a change to act on: the system's primary sent a version
+// newer than the last one acted on. old is the state of that last version.
+// For the first version seen, old is own, the consumer's own state: a
+// gateway that has just started compares with the simulator itself, so a
+// change made while there was no gateway still arrives and one already
+// made is not made again. A unit nobody has changed (version zero) only
+// follows, and is never acted on.
+func (f *Follower[T]) Next(port bus.Port, fn string, n int, now time.Time, decode func([]byte) (T, Version), own T) (old, cur T, ok bool) {
+	src, ok := ActiveUnit(port, fn, n)
+	if !ok {
+		return old, cur, false
+	}
+	sig, ok := port.Latest(Command(fn), src)
+	if !ok || sig.Status != bus.Normal || now.Sub(sig.At) > MaxAge(fn) {
+		return old, cur, false
+	}
+	st, v := decode(sig.Rec)
+	if !f.have {
+		f.have, f.last, f.ver = true, st, v
+		return own, st, !v.IsZero()
+	}
+	if !v.Newer(f.ver) {
+		return old, cur, false
+	}
+	old = f.last
+	f.last, f.ver = st, v
+	return old, st, true
+}
+
 // PrimaryLatch remembers whether a unit that sends its own command label
 // (a navigator, a flight control system) is its system's primary, for the
 // primary flag in that label. It keeps the last answer while the gateway is

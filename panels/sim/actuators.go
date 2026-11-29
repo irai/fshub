@@ -3,11 +3,13 @@ package sim
 import (
 	"context"
 	"log/slog"
+	"math"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/bus/fsconv"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/panels/avsys"
@@ -39,45 +41,14 @@ func (Actuators) Describe(d *bus.Descriptor) {
 	d.Caps = append(d.Caps, "actuators")
 }
 
-// follower tracks the primary's state of one system.
-type follower[T avsys.State[T]] struct {
-	have bool
-	last T
-	ver  avsys.Version
-}
-
-// next reports a change to act on: the system's primary sent a version
-// newer than the last one acted on. old is the state of that last version,
-// or the simulator's own state (sim) for the first version seen.
-func (f *follower[T]) next(port bus.Port, fn string, n int, now time.Time, decode func([]byte) (T, avsys.Version), sim T) (old, cur T, ok bool) {
-	src, ok := avsys.ActiveUnit(port, fn, n)
-	if !ok {
-		return old, cur, false
-	}
-	sig, ok := port.Latest(avsys.Command(fn), src)
-	if !ok || sig.Status != bus.Normal || now.Sub(sig.At) > avsys.MaxAge(fn) {
-		return old, cur, false
-	}
-	st, v := decode(sig.Rec)
-	if !f.have {
-		f.have, f.last, f.ver = true, st, v
-		// a unit nobody has changed only follows the simulator
-		return sim, st, !v.IsZero()
-	}
-	if !v.Newer(f.ver) {
-		return old, cur, false
-	}
-	old = f.last
-	f.last, f.ver = st, v
-	return old, st, true
-}
 
 // Run implements Extension.
 func (Actuators) Run(ctx context.Context, p *Panel, port bus.Port) {
 	port.Subscribe(labels.ComCmd, labels.NavCmd, labels.XpdrCmd, labels.APCmd)
 	systems := aircraftSystems(p.Sim)
-	radios := map[string]*follower[avsys.Radio]{}
-	xpdrs := map[string]*follower[avsys.Xpdr]{}
+	radios := map[string]*avsys.Follower[avsys.Radio]{}
+	xpdrs := map[string]*avsys.Follower[avsys.Xpdr]{}
+	apcs := map[string]*avsys.Follower[avsys.APCtl]{}
 	var lastErr time.Time
 	report := func(err error) {
 		if err != nil && time.Since(lastErr) > 10*time.Second {
@@ -98,26 +69,26 @@ func (Actuators) Run(ctx context.Context, p *Panel, port bus.Port) {
 				case avsys.COM, avsys.NAV:
 					f := radios[key]
 					if f == nil {
-						f = &follower[avsys.Radio]{}
+						f = &avsys.Follower[avsys.Radio]{}
 						radios[key] = f
 					}
 					sim, swap, set := simCom(p.Sim.GetRadio(), s.N), fs.ComRadioStandbySwap, fs.ComRadioStandbySet
 					if s.Fn == avsys.NAV {
 						sim, swap, set = simNav(p.Sim.GetRadio(), s.N), fs.NavRadioStandbySwap, fs.NavRadioStandbySet
 					}
-					if old, cur, ok := f.next(port, s.Fn, s.N, now, avsys.DecodeRadio, sim); ok {
+					if old, cur, ok := f.Next(port, s.Fn, s.N, now, avsys.DecodeRadio, sim); ok {
 						report(setRadio(p.Sim, uint32(s.N), old, cur, sim, swap, set))
 					}
 				case avsys.XPDR:
 					f := xpdrs[key]
 					if f == nil {
-						f = &follower[avsys.Xpdr]{}
+						f = &avsys.Follower[avsys.Xpdr]{}
 						xpdrs[key] = f
 					}
 					sim := simXpdr(p.Sim.GetRadio())
 					// the simulator does not report the ident count: the
 					// first version seen is compared with itself there
-					if !f.have {
+					if !f.Seen() {
 						if src, ok := avsys.ActiveUnit(port, s.Fn, s.N); ok {
 							if sig, ok := port.Latest(labels.XpdrCmd, src); ok {
 								st, _ := avsys.DecodeXpdr(sig.Rec)
@@ -125,8 +96,22 @@ func (Actuators) Run(ctx context.Context, p *Panel, port bus.Port) {
 							}
 						}
 					}
-					if old, cur, ok := f.next(port, s.Fn, s.N, now, avsys.DecodeXpdr, sim); ok {
+					if old, cur, ok := f.Next(port, s.Fn, s.N, now, avsys.DecodeXpdr, sim); ok {
 						report(setXpdr(p.Sim, uint32(s.N), old, cur, sim))
+					}
+				case avsys.APC:
+					f := apcs[key]
+					if f == nil {
+						f = &avsys.Follower[avsys.APCtl]{}
+						apcs[key] = f
+					}
+					sim := simAPC(p.Sim.GetAutopilot())
+					if old, cur, ok := f.Next(port, s.Fn, s.N, now, avsys.DecodeAPCtl, sim); ok {
+						// while a flight control system flies AP n, the
+						// mode keys are its own (it takes them from the
+						// same label): the aircraft's autopilot stays off
+						_, afcs := avsys.ActiveAFCS(port, s.N)
+						report(setAPC(p.Sim, old, cur, sim, !afcs))
 					}
 				}
 			}
@@ -176,6 +161,63 @@ func setXpdr(h fs.FlightSimulatorInterface, n uint32, old, cur, sim avsys.Xpdr) 
 	}
 	if cur.Ident != old.Ident {
 		return h.FSSet(fs.TransponderIdent, n, 1)
+	}
+	return nil
+}
+
+// simAPC is the aircraft's own autopilot as control state.
+func simAPC(a fs.Autopilot) avsys.APCtl {
+	r := fsconv.ToAPState(a)
+	return avsys.APCtl{Modes: avsys.APStateModes(r), Heading: int(r.HeadingLock) % 360, Altitude: int(r.AltitudeTarget),
+		VS: int(r.VerticalHoldLock), IAS: int(math.Round(float64(r.AirspeedTarget)))}
+}
+
+// apModeVars are the simulator variables of the autopilot's mode keys, the
+// master first.
+var apModeVars = []struct {
+	bit uint16
+	v   fs.Variable
+}{
+	{labels.APModeMaster, fs.AutopilotMaster}, {labels.APModeFD, fs.AutopilotFlightDir}, {labels.APModeHDG, fs.AutopilotHeadingHold},
+	{labels.APModeNAV, fs.AutopilotNavHold}, {labels.APModeAPR, fs.AutopilotApproachHold}, {labels.APModeALT, fs.AutopilotAltitudeHold},
+	{labels.APModeVS, fs.AutopilotVerticalSpeedHold}, {labels.APModeFLC, fs.AutopilotFLC},
+}
+
+// setAPC makes the aircraft follow a change of its autopilot controls from
+// old to cur. A mode the change moved is written when the aircraft's
+// autopilot (sim) does not already have it: the simulators' mode events are
+// key presses, which toggle, so writing a mode the aircraft has would turn
+// it off. With modes false only the references are written: the heading
+// bug, the selected altitude, vertical speed and airspeed are the
+// aircraft's whoever flies it.
+func setAPC(h fs.FlightSimulatorInterface, old, cur, sim avsys.APCtl, modes bool) error {
+	if modes {
+		for _, m := range apModeVars {
+			if (old.Modes^cur.Modes)&m.bit == 0 || (cur.Modes^sim.Modes)&m.bit == 0 {
+				continue
+			}
+			v := float32(0)
+			if cur.Modes&m.bit != 0 {
+				v = 1
+			}
+			if err := h.FSSet(m.v, 0, v); err != nil {
+				return err
+			}
+		}
+	}
+	for _, r := range []struct {
+		old, cur, sim int
+		v             fs.Variable
+	}{
+		{old.Heading, cur.Heading, sim.Heading, fs.InstrumentHeadingBug}, {old.Altitude, cur.Altitude, sim.Altitude, fs.AutopilotAltitude},
+		{old.VS, cur.VS, sim.VS, fs.AutopilotVerticalSpeed}, {old.IAS, cur.IAS, sim.IAS, fs.AutopilotAirspeed},
+	} {
+		if r.cur == r.old || r.cur == r.sim {
+			continue
+		}
+		if err := h.FSSet(r.v, 0, float32(r.cur)); err != nil {
+			return err
+		}
 	}
 	return nil
 }

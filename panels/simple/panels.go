@@ -121,47 +121,60 @@ func NewRadio() *Panel {
 	return p
 }
 
-// NewAP is an autopilot controller: mode buttons lit from AP_STATE, and
-// "HDG", "ALT" and "VS" knobs.
+// apCtl is what the autopilot controller shows: the state of the autopilot
+// controls of its AP system, which every unit of them shows, else the
+// simulator's read-back.
+func apCtl(p *Panel) avsys.APCtl {
+	if c, ok := p.Ctl.APC(); ok {
+		return c
+	}
+	a := ap(p)
+	return avsys.APCtl{Modes: avsys.APStateModes(a), Heading: int(a.HeadingLock), Altitude: int(a.AltitudeTarget), VS: int(a.VerticalHoldLock)}
+}
+
+// NewAP is an autopilot controller: lit mode buttons, and "HDG", "ALT" and
+// "VS" knobs. It is a unit of the controls of an AP system (panels/avsys;
+// AP 1 unless the cockpit profile sets another): a second controller shows
+// the same modes and references, and a key on either reaches the autopilot
+// once. The autopilot is the flight control system on that AP system (a
+// GFC 600) when there is one, else the aircraft's own.
 func NewAP() *Panel {
 	d := bus.NewDescriptor("fshub.ap", bus.KindSoftware)
 	d.Impl = "fshub autopilot controller"
-	d.Roles = []string{"ap-controller"}
-	d.Subscribes = []labels.Label{labels.APState}
+	d.Subscribes = []labels.Label{labels.APState, labels.AFCSState}
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch}
+	ctl := avsys.NewControls("ap", avsys.APC)
+	ctl.Describe(&d)
 	g := Grid(image.Rect(10, 70, 590, 190), 7, 1, 8)
-	toggle := func(v string, on func(labels.APStateRec) bool) func(*Panel) {
-		return func(p *Panel) {
-			val := float32(1)
-			if on(ap(p)) {
-				val = 0
-			}
-			p.SetVar(v, 0, val)
-		}
-	}
-	lit := func(on func(labels.APStateRec) bool) func(*Panel) bool {
-		return func(p *Panel) bool { return on(ap(p)) }
-	}
 	modes := []struct {
 		name, v string
-		on      func(labels.APStateRec) bool
+		bit     uint16
 	}{
-		{"AP", "AP_MASTER", func(a labels.APStateRec) bool { return a.Master }},
-		{"HDG", "AP_HEADING_HOLD", func(a labels.APStateRec) bool { return a.HeadingHold }},
-		{"NAV", "AP_NAV_HOLD", func(a labels.APStateRec) bool { return a.NavHold }},
-		{"APR", "AP_APPROACH_HOLD", func(a labels.APStateRec) bool { return a.ApproachHold }},
-		{"ALT", "AP_ALTITUDE_HOLD", func(a labels.APStateRec) bool { return a.AltitudeHold }},
-		{"VS", "AP_VERTICAL_SPEED_HOLD", func(a labels.APStateRec) bool { return a.VsHold }},
-		{"FLC", "AP_FLC_HOLD", func(a labels.APStateRec) bool { return a.FLC }},
+		{"AP", "AP_MASTER", labels.APModeMaster},
+		{"HDG", "AP_HEADING_HOLD", labels.APModeHDG},
+		{"NAV", "AP_NAV_HOLD", labels.APModeNAV},
+		{"APR", "AP_APPROACH_HOLD", labels.APModeAPR},
+		{"ALT", "AP_ALTITUDE_HOLD", labels.APModeALT},
+		{"VS", "AP_VERTICAL_SPEED_HOLD", labels.APModeVS},
+		{"FLC", "AP_FLC_HOLD", labels.APModeFLC},
 	}
-	p := &Panel{Desc: d, W: 600, H: 200}
+	p := &Panel{Desc: d, W: 600, H: 200, Ctl: ctl}
 	for i, m := range modes {
-		p.Buttons = append(p.Buttons, Button{R: g[i], Name: m.name, Label: m.name, Lit: lit(m.on), Press: toggle(m.v, m.on)})
+		p.Buttons = append(p.Buttons, Button{R: g[i], Name: m.name, Label: m.name,
+			Lit: func(p *Panel) bool { return apCtl(p).Modes&m.bit != 0 },
+			// a key press: on if the mode is off, off if it is on
+			Press: func(p *Panel) {
+				v := float32(1)
+				if apCtl(p).Modes&m.bit != 0 {
+					v = 0
+				}
+				p.SetVar(m.v, 0, v)
+			}})
 	}
 	p.Texts = []Text{
-		{X: 100, Y: 14, Size: gfx.Value, Color: Cyan, Get: func(p *Panel) string { return "HDG " + pad3(int(ap(p).HeadingLock)) }},
-		{X: 300, Y: 14, Size: gfx.Value, Color: Cyan, Get: func(p *Panel) string { return "ALT " + strconv.Itoa(int(ap(p).AltitudeTarget)) }},
-		{X: 500, Y: 14, Size: gfx.Value, Color: Cyan, Get: func(p *Panel) string { return "VS " + strconv.Itoa(int(ap(p).VerticalHoldLock)) }},
+		{X: 100, Y: 14, Size: gfx.Value, Color: Cyan, Get: func(p *Panel) string { return "HDG " + pad3(apCtl(p).Heading) }},
+		{X: 300, Y: 14, Size: gfx.Value, Color: Cyan, Get: func(p *Panel) string { return "ALT " + strconv.Itoa(apCtl(p).Altitude) }},
+		{X: 500, Y: 14, Size: gfx.Value, Color: Cyan, Get: func(p *Panel) string { return "VS " + strconv.Itoa(apCtl(p).VS) }},
 	}
 	inc := func(v string) func(*Panel, int) {
 		return func(p *Panel, n int) { p.IncVar(v, 0, float32(n)) }
