@@ -224,8 +224,10 @@ func TestFlyRNAVApproach(t *testing.T) {
 	if aprAt < 0 || aprAt < 2 {
 		t.Errorf("approach mode started %.2f NM before the FAF; want before the 2 NM tightening", aprAt)
 	}
-	// 1 NM out: halfway between 1.0 and the FAF value (2° at 5 NM = 0.175 NM).
-	atFAF := 5 * math.Tan(2*math.Pi/180)
+	// 1 NM out: halfway between 1.0 and the FAF value. On an LPV that is the
+	// 350 ft course width at the threshold plus 2° over the 5 NM final:
+	// 0.232 NM.
+	atFAF := minFSDNM + 5*math.Tan(2*math.Pi/180)
 	if want := atFAF + (1-atFAF)/2; math.Abs(fsdAt1NM-want) > 0.03 {
 		t.Errorf("FSD 1 NM before FAF = %.3f, want %.3f", fsdAt1NM, want)
 	}
@@ -311,7 +313,7 @@ func TestVectorsToFinal(t *testing.T) {
 	// 2° angular from the threshold (~0.54 NM full scale here).
 	dThr := sol.DISNM + 5
 	if sol.FromIdent != "VTF" || sol.ToIdent != "FAFIX" || sol.Mode != ModeLPV || sol.CDI != -1 ||
-		math.Abs(sol.CDIScaleNM-dThr*math.Tan(2*math.Pi/180)) > 0.01 {
+		math.Abs(sol.CDIScaleNM-(minFSDNM+dThr*math.Tan(2*math.Pi/180))) > 0.01 {
 		t.Fatalf("VTF: %s>%s mode %s fsd %.2f cdi %.2f", sol.FromIdent, sol.ToIdent, sol.Mode, sol.CDIScaleNM, sol.CDI)
 	}
 	// Further out the scale is capped at 1.0 NM.
@@ -382,6 +384,46 @@ func TestGlidepath(t *testing.T) {
 	vor.ActivateVTF()
 	if s := at(vor, 3, 3000); s.GPValid {
 		t.Errorf("VOR 36 gives a glidepath: mode %s", s.Mode)
+	}
+}
+
+// TestFinalScale: the CDI's full scale on the final segment, by level of
+// service, as a Garmin pilot's guide draws it (190-03123-01, CDI Scaling).
+// LPV and LP narrow at 2° to the 350 ft course width exactly at the
+// threshold, with no 0.3 NM limit. LNAV and LNAV+V are the smaller of
+// 0.3 NM and the angle, and reach 350 ft before the threshold. LNAV/VNAV
+// has the LPV's shape, held to 0.3 NM.
+func TestFinalScale(t *testing.T) {
+	const ft = 1 / 6076.12
+	tan := math.Tan(2 * math.Pi / 180)
+	for _, c := range []struct {
+		mode Mode
+		d    float64 // NM before the threshold
+		want float64
+	}{
+		{ModeLPV, 0, 350 * ft},
+		{ModeLPV, -0.2, 350 * ft}, // alongside the runway
+		{ModeLPV, 1, 350*ft + tan},
+		{ModeLPV, 5, 350*ft + 5*tan},
+		{ModeLPV, 10, 350*ft + 10*tan}, // 0.407 NM: no 0.3 NM limit
+		{ModeLPV, 40, 1.0},
+		{ModeLP, 5, 350*ft + 5*tan},
+		{ModeLVNAV, 5, 350*ft + 5*tan},
+		{ModeLVNAV, 10, 0.3},
+		{ModeLNAV, 0, 350 * ft},
+		{ModeLNAV, 1, 350 * ft}, // 2° is under 350 ft inside 1.65 NM
+		{ModeLNAV, 5, 5 * tan},
+		{ModeLNAV, 10, 0.3},
+		{ModeLNAVV, 5, 5 * tan},
+	} {
+		if got := finalScaleNM(c.mode, c.d); math.Abs(got-c.want) > 0.0005 {
+			t.Errorf("%s %v NM before the threshold: full scale %.4f NM, want %.4f", c.mode, c.d, got, c.want)
+		}
+	}
+	// the two nominal values give 0.3 NM at 6.9 NM: the "more than seven
+	// nautical miles" of the 2011 bulletin about this scale
+	if d := (0.3 - 350*ft) / tan; math.Abs(d-6.94) > 0.02 {
+		t.Errorf("0.3 NM at %.2f NM from the threshold, want 6.94", d)
 	}
 }
 

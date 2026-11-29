@@ -857,9 +857,11 @@ func (e *Engine) approachAnnun(p *navdb.Procedure) Mode {
 //
 //   - Approach mode starts when the FAF is the TO waypoint and the track is
 //     within 45° of the final course; over the last 2 NM to the FAF the scale
-//     tightens from 1.0 NM to the lesser of 0.3 NM and 2° at the FAF.
-//   - After the FAF it continues to tighten (2° angular) to 350 ft at the MAP.
-//   - Vectors-to-final gives 2° angular from activation (max 1 NM, min 350 ft).
+//     tightens from 1.0 NM to the final segment's scale at the FAF.
+//   - After the FAF it follows the final segment's scale (finalScaleNM),
+//     whose shape depends on the level of service.
+//   - Vectors-to-final gives the final segment's scale from activation
+//     (max 1 NM).
 //   - The missed approach is MAPR, 0.3 NM.
 func (e *Engine) approachScale(s State, sol *Solution, idx int) (Mode, float64, bool) {
 	// idx is the active index the solution was computed for (before any
@@ -908,23 +910,65 @@ func (e *Engine) approachScale(s State, sol *Solution, idx int) (Mode, float64, 
 	for i := idx + 1; i <= mapIdx; i++ {
 		dThr += e.plan.LegDistance(i)
 	}
-	tan := math.Tan(angularFSD * math.Pi / 180)
-	ang := math.Max(dThr*tan, minFSDNM)
+	mode := e.approachAnnun(l.Proc)
+	final := func(d float64) float64 { return finalScaleNM(mode, d) }
 	var full float64
 	switch {
 	case e.vtf:
-		full = math.Min(ang, 1.0)
+		full = math.Min(final(dThr), 1.0)
+		if !localizerLike(mode) {
+			// as before: the angle alone, out to the terminal scale
+			full = math.Min(math.Max(dThr*math.Tan(angularFSD*math.Pi/180), minFSDNM), 1.0)
+		}
 	case idx == faf:
-		atFAF := math.Min(0.3, math.Max((dThr-sol.DISNM)*tan, minFSDNM))
+		atFAF := final(dThr - sol.DISNM)
 		if d := sol.DISNM; d >= 2 {
 			full = 1.0
 		} else {
 			full = atFAF + (1.0-atFAF)*d/2
 		}
 	default:
-		full = math.Min(ang, 0.3)
+		full = final(dThr)
 	}
-	return e.approachAnnun(l.Proc), full, true
+	return mode, full, true
+}
+
+// localizerLike reports whether an approach's lateral guidance is scaled
+// like a localizer: the levels of service with a final approach segment
+// defined to the runway (LPV, LP, LNAV/VNAV).
+func localizerLike(m Mode) bool { return m == ModeLPV || m == ModeLP || m == ModeLVNAV }
+
+// finalScaleNM is the CDI's full-scale deflection on the final approach
+// segment, dNM along the path before the threshold (the MAP). A Garmin
+// pilot's guide draws two shapes (190-03123-01 Rev B, "Course Deviation
+// Indicator (CDI) Scaling", the figures for each group of service levels):
+//
+//   - LNAV, LNAV+V: the smaller of 0.3 NM and an angle, down to 350 ft,
+//     which it reaches before the threshold and then holds;
+//   - LNAV/VNAV, LP, LPV: an angle "based on database information" all the
+//     way, narrowing to the course width exactly at the landing threshold,
+//     as a localizer does. There is no 0.3 NM limit: the scale at the FAF
+//     is whatever the angle gives there.
+//
+// The second is the certified SBAS shape: the angle's apex is beyond the
+// far end of the runway, so the scale is still closing at the threshold.
+// fshub's data has no final approach segment data block, so it uses the
+// nominal values: a course width of 350 ft (106.75 m) and 2°. Those two
+// give 0.3 NM at 6.9 NM from the threshold, which is the "more than seven
+// nautical miles" from FAF to MAP of the 2011 bulletin about this scale
+// (EASA SIB CE-11-16). As that bulletin was about LNAV/VNAV going past the
+// 0.3 NM its minima allow, LNAV/VNAV is held to 0.3 NM here; LPV and LP
+// are not, and stop only at the terminal scale.
+func finalScaleNM(mode Mode, dNM float64) float64 {
+	tan := math.Tan(angularFSD * math.Pi / 180)
+	if !localizerLike(mode) {
+		return math.Min(math.Max(dNM*tan, minFSDNM), 0.3)
+	}
+	full := minFSDNM + math.Max(dNM, 0)*tan
+	if mode == ModeLVNAV {
+		return math.Min(full, 0.3)
+	}
+	return math.Min(full, 1.0)
 }
 
 // Glidepath full scale, as a certified SBAS receiver scales it. Full-scale
