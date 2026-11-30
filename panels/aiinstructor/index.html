@@ -1,0 +1,102 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flight instructor</title>
+<style>
+body{font:15px system-ui,sans-serif;margin:16px;background:#111;color:#ddd;max-width:980px}
+h1{font-size:20px;margin:0 0 12px}h2{font-size:16px;margin:18px 0 6px}
+button,select{font:inherit;background:#222;color:#ddd;border:1px solid #555;padding:5px 12px;border-radius:4px}
+button.main{background:#1d4d2b;border-color:#3a8a50}
+.muted{color:#999}.card{background:#1a1a1a;border:1px solid #333;border-radius:6px;padding:10px 14px;margin:10px 0}
+.lesson{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.bar{display:flex;gap:18px;flex-wrap:wrap;color:#9ab}.bar b{color:#ddd;font-weight:600}
+.step{font-size:18px;font-weight:600}.do{margin:8px 0}
+.calls{margin:8px 0;padding:0;list-style:none}.calls li,.feed li{padding:3px 0}
+.who{display:inline-block;min-width:92px;font-weight:600}
+.you .who{color:#7cc4ff}.atc .who{color:#ffd166}.instructor .who{color:#8be08b}
+.targets span{display:inline-block;background:#223;border:1px solid #446;border-radius:12px;padding:2px 10px;margin:2px 6px 2px 0}
+.finding{background:#3a2a10;border-left:4px solid #fb3;padding:6px 10px;margin:6px 0;font-weight:600}
+.finding.urgent{background:#4a1515;border-color:#f55;color:#fff}
+.feed{list-style:none;padding:0;margin:0;max-height:340px;overflow:auto}
+.feed .t{color:#777;margin-right:8px;font-variant-numeric:tabular-nums}
+.feed li.find{color:#fc6}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.note{color:#fb3}
+</style>
+</head>
+<body>
+<h1>Flight instructor</h1>
+<div id="acft" class="bar"></div>
+<div id="notes"></div>
+<div id="run"></div>
+<div id="pick"></div>
+<h2>Feed</h2>
+<label class="muted"><input type="checkbox" id="speak"> Speak the instructor and ATC (this browser's voice)</label>
+<ul id="feed" class="feed"></ul>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const names={you:'You',atc:'ATC',instructor:'Instructor'};
+let spoken=-1, shownSeq=-1;
+async function post(path,body){await fetch(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body||''});refresh()}
+function line(c){return `<li class="${esc(c.who)}"><span class="who">${names[c.who]||esc(c.who)}</span>${esc(c.text)}</li>`}
+function say(ev){
+  if(!$('speak').checked||!window.speechSynthesis||ev.who==='you')return;
+  const u=new SpeechSynthesisUtterance(ev.text);
+  // ATC a little higher and faster, so the two are told apart by ear
+  if(ev.who==='atc'){u.pitch=1.3;u.rate=1.1}else{u.pitch=0.9}
+  speechSynthesis.speak(u);
+}
+function render(v){
+  const a=v.acft;
+  $('acft').innerHTML=!v.bus?'<span>Joining the bus...</span>':!a.valid?'<span class="note">No aircraft data: start the simulator.</span>':
+    `<span>Altitude <b>${Math.round(a.altFt)} ft</b></span><span>IAS <b>${Math.round(a.iasKt)} kt</b></span>`+
+    `<span>COM 1 <b>${esc(a.com1||'-')}</b></span><span>Squawk <b>${esc(a.squawk||'-')}</b></span><span>Flight plans seen <b>${a.plans}</b></span>`;
+  $('notes').innerHTML=(v.notes||[]).map(n=>`<p class="note">Lesson file not used: ${esc(n)}</p>`).join('');
+  const r=v.run;
+  if(r){
+    let h=`<div class="card"><div class="muted">${esc(r.lesson)} · part ${r.partN} of ${r.parts}: ${esc(r.part)} · step ${r.stepN} of ${r.steps}</div>`;
+    if(r.done){
+      const n=Object.entries(r.raised||{}).map(([k,c])=>`${esc(k)}: ${c}`).join(', ');
+      h+=`<div class="step">Lesson complete</div><p>Corrections given: ${n||'none'}.</p>`;
+    }else{
+      h+=`<div class="step">${esc(r.step)}</div>`;
+      (r.findings||[]).forEach(f=>{h+=`<div class="finding${f.urgent?' urgent':''}">${esc(f.text)}</div>`});
+      if(r.do)h+=`<div class="do">${esc(r.do)}</div>`;
+      if(r.calls)h+=`<ul class="calls">${r.calls.map(line).join('')}</ul>`;
+      if(r.targets)h+=`<div class="targets">${r.targets.map(t=>`<span>${esc(t)}</span>`).join('')}</div>`;
+      if(r.missing)h+=`<p class="note">Not found: ${esc(r.missing.join(', '))}. Add it to your flight plan so the track can be checked.</p>`;
+      h+=`<p class="muted">This step ends when ${esc(r.ends)}.</p>`;
+    }
+    h+=`<div class="row">${r.done?'':'<button class="main" onclick="post(\'next\')">Next</button>'}<button onclick="post('back')">Back</button><button onclick="post('stop')">Stop lesson</button></div></div>`;
+    $('run').innerHTML=h;$('pick').innerHTML='';
+  }else{
+    $('run').innerHTML='';
+    let h='<h2>Choose a lesson</h2>';
+    (v.lessons||[]).forEach((l,i)=>{
+      h+=`<div class="card lesson"><div><b>${esc(l.title)}</b><div class="muted">${esc(l.summary||'')}</div></div><div>`+
+        `<select id="part${i}">${l.parts.map(p=>`<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('')}</select> `+
+        `<button class="main" onclick="post('start','lesson=${encodeURIComponent(l.id)}&part='+encodeURIComponent(document.getElementById('part${i}').value))">Start</button></div></div>`;
+    });
+    if(!(v.lessons||[]).length)h+='<p class="muted">No lessons.</p>';
+    h+=`<p class="muted">Your own lessons go in ${esc(v.dir||'the lessons folder')}. <button onclick="post('reload')">Read lesson files again</button></p>`;
+    // keep the part the student picked while the page refreshes
+    const keep=[...document.querySelectorAll('#pick select')].map(s=>s.value);
+    $('pick').innerHTML=h;
+    document.querySelectorAll('#pick select').forEach((s,i)=>{if(keep[i])s.value=keep[i]});
+  }
+  if(v.seq!==shownSeq){
+    const feed=v.feed||[];
+    $('feed').innerHTML=feed.slice().reverse().map(e=>`<li class="${esc(e.who)}${e.kind?' find':''}"><span class="t">${new Date(e.at).toLocaleTimeString()}</span><span class="who">${names[e.who]||esc(e.who)}</span>${esc(e.text)}</li>`).join('');
+    // speak only what arrived since the last refresh, never the backlog
+    if(spoken>=0){const fresh=Math.min(v.seq-spoken,feed.length);feed.slice(feed.length-fresh).forEach(say)}
+    spoken=shownSeq=v.seq;
+  }
+}
+async function refresh(){try{render(await (await fetch('state.json')).json())}catch(e){}}
+refresh();setInterval(refresh,1000);
+</script>
+</body>
+</html>
