@@ -95,7 +95,7 @@ func flightInstructorFollowsTheDemo(t *testing.T) {
 	})
 
 	// heading east, away from a leg to the south-west
-	waitFor(t, "a track finding", 3*time.Minute, func() bool { return strings.Contains(feed(), "of track. Turn ") })
+	waitFor(t, "a track finding", 3*time.Minute, func() bool { return strings.Contains(feed(), "of your planned track. Turn ") })
 	v := cfi.Snapshot()
 	if len(v.Run.Findings) != 1 || v.Run.Findings[0].Kind != aiinstructor.KindTrack || v.Run.Raised[aiinstructor.KindAltitude] != 0 {
 		t.Fatalf("findings %+v, raised %v\n%s", v.Run.Findings, v.Run.Raised, feed())

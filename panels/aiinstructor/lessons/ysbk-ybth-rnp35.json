@@ -5,10 +5,10 @@
   "callsign": "Victor India Quebec",
   "squawk": "3241",
   "frequencies": {
-    "ground": {"name": "Bankstown Ground"},
-    "tower": {"name": "Bankstown Tower"},
-    "approach": {"name": "Bankstown Approach", "mhz": "125.800"},
-    "departures": {"name": "Sydney Departures", "mhz": "118.400"},
+    "ground": {"name": "Bankstown Ground", "control": true},
+    "tower": {"name": "Bankstown Tower", "control": true},
+    "approach": {"name": "Bankstown Approach", "mhz": "125.800", "control": true},
+    "departures": {"name": "Sydney Departures", "mhz": "118.400", "control": true},
     "centre": {"name": "Melbourne Centre", "mhz": "135.250"},
     "ctaf": {"name": "Bathurst CTAF"}
   },
@@ -81,7 +81,7 @@
         {
           "id": "climb-1500",
           "title": "Climb via the SID",
-          "do": "Fly the MECKO ONE departure. Climb to 3000.",
+          "do": "You are cleared via the MECKO ONE departure to 3000.",
           "com": "tower",
           "squawk": true,
           "alt_ft": 3000,
@@ -115,7 +115,6 @@
         {
           "id": "departures",
           "title": "Sydney Departures",
-          "do": "Climb to 4000 when cleared.",
           "com": "departures",
           "alt_ft": 4000,
           "calls": [
@@ -128,7 +127,6 @@
         {
           "id": "direct-kadam",
           "title": "Direct KADAM",
-          "do": "Select direct KADAM on the navigator and track to it. Maintain 4000.",
           "com": "departures",
           "alt_ft": 4000,
           "to": "KADAM",
@@ -153,7 +151,7 @@
         {
           "id": "centre",
           "title": "Melbourne Centre",
-          "do": "Track direct to BTHSG.",
+          "do": "You are outside controlled airspace now: fly the flight plan, direct to BTHSG.",
           "com": "centre",
           "to": "BTHSG",
           "calls": [

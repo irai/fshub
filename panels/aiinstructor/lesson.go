@@ -43,6 +43,23 @@ type Lesson struct {
 type Frequency struct {
 	Name string `json:"name"`
 	MHz  string `json:"mhz,omitempty"`
+	// Control: the unit gives a control service (ground, tower, approach,
+	// departures), so on its frequency the pilot flies what ATC cleared.
+	// Without it (a centre giving traffic information, a CTAF) the pilot
+	// flies the flight plan.
+	Control bool `json:"control,omitempty"`
+}
+
+// Authority is what the aircraft is held to in a step: "cleared" when the
+// step is on a controlling unit's frequency, else "planned". On an IFR
+// flight ATC tells the pilot what to do, and the instructor holds the pilot
+// to it; outside controlled airspace the instructor holds the pilot to the
+// flight plan.
+func (l *Lesson) Authority(s *Step) string {
+	if l.Frequencies[s.Com].Control {
+		return "cleared"
+	}
+	return "planned"
 }
 
 // Point is a position in degrees.

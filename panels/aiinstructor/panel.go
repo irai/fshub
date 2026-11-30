@@ -376,7 +376,7 @@ func (p *Panel) Snapshot() View {
 func targets(l *Lesson, s *Step) []string {
 	var out []string
 	if s.AltFt > 0 {
-		out = append(out, "Altitude "+feet(s.AltFt))
+		out = append(out, upper1(l.Authority(s))+" level "+feet(s.AltFt))
 	}
 	if s.MinAltFt > 0 {
 		out = append(out, "Not below "+feet(s.MinAltFt))
@@ -386,7 +386,7 @@ func targets(l *Lesson, s *Step) []string {
 		if s.From != "" {
 			from = s.From
 		}
-		out = append(out, "Track "+from+" to "+s.To)
+		out = append(out, upper1(l.Authority(s))+" track "+from+" to "+s.To)
 	}
 	if f, ok := l.Frequencies[s.Com]; ok {
 		if f.MHz != "" {
@@ -440,4 +440,12 @@ func (p *Panel) Handler() http.Handler {
 	post("/back", func(*http.Request) error { p.Back(); return nil })
 	post("/reload", func(*http.Request) error { p.Reload(); return nil })
 	return mux
+}
+
+// upper1 capitalises the first letter of an ASCII word.
+func upper1(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }

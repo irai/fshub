@@ -10,6 +10,22 @@ would:
   altitude, goes below a minimum, is on the wrong frequency or has the wrong
   squawk.
 
+## Who says what
+
+These are IFR lessons, so the two voices have different jobs:
+
+- **ATC tells the pilot what to do.** Levels, tracks, frequencies and the
+  squawk reach the student as ATC calls in the lesson's `calls`, as they
+  would on the radio.
+- **The instructor corrects.** It holds the pilot to what ATC cleared, and
+  outside controlled airspace to the flight plan, and it says which: "your
+  cleared level" on the frequency of a unit marked `"control": true`,
+  "your planned level" elsewhere. Its briefing (`do`) is for what ATC does
+  not say: the set-up, technique, and flying outside controlled airspace.
+
+So a lesson puts an instruction in an ATC call, and gives the step the
+matching `alt_ft`, `to` or `com` for the instructor to check.
+
 It is separate from the instructor station (`panels/instructor`), which
 moves the aircraft and fails systems.
 
@@ -50,14 +66,13 @@ an edited file without a restart.
   "title": "Bankstown to Camden",
   "callsign": "Victor India Quebec",
   "squawk": "3241",
-  "frequencies": {"dep": {"name": "Sydney Departures", "mhz": "118.400"}},
+  "frequencies": {"dep": {"name": "Sydney Departures", "mhz": "118.400", "control": true}},
   "tolerances": {"alt_ft": 100, "track_nm": 1},
   "parts": [{
     "id": "outbound", "title": "Outbound",
     "steps": [{
       "id": "direct", "title": "Direct Camden",
-      "do": "Track direct to Camden at 3000.",
-      "calls": [{"who": "atc", "text": "{callsign}, cleared direct Camden."}],
+      "calls": [{"who": "atc", "text": "{callsign}, cleared direct Camden, maintain 3000."}],
       "to": "YSCN", "alt_ft": 3000, "com": "dep", "squawk": true,
       "until": {"within_nm": 5, "of": "YSCN"}
     }]

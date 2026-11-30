@@ -36,7 +36,7 @@ func testLesson(t *testing.T, steps ...Step) *Lesson {
 		}
 	}
 	l := &Lesson{ID: "t", Title: "Test", Callsign: "Victor India Quebec", Squawk: "3241",
-		Frequencies: map[string]Frequency{"dep": {Name: "Sydney Departures", MHz: "118.400"}, "ctaf": {Name: "Bathurst CTAF"}},
+		Frequencies: map[string]Frequency{"dep": {Name: "Sydney Departures", MHz: "118.400", Control: true}, "ctaf": {Name: "Bathurst CTAF"}},
 		Parts:       []Part{{ID: "p", Title: "Part", Steps: steps}}}
 	if err := l.check(); err != nil {
 		t.Fatal(err)
@@ -106,7 +106,7 @@ func TestAltitude(t *testing.T) {
 	if ev = f.fly(3, nil); said(ev, KindAltitude, "") {
 		t.Fatalf("said before the deviation lasted:\n%s", texts(ev))
 	}
-	if ev = f.fly(5, nil); !said(ev, KindAltitude, "210 ft low. Climb to 4000 ft.") {
+	if ev = f.fly(5, nil); !said(ev, KindAltitude, "210 ft low. Climb to your planned level, 4000 ft.") {
 		t.Fatalf("no altitude finding:\n%s", texts(ev))
 	}
 	if got := f.m.Findings(); len(got) != 1 || got[0].Kind != KindAltitude {
@@ -133,13 +133,13 @@ func TestAltitude(t *testing.T) {
 func TestAltitudeBustAndWrongWay(t *testing.T) {
 	f := newFlight(t, testLesson(t, Step{AltFt: 3000}), State{Pos: ptA, AltFt: 2000})
 	ev := f.fly(40, func(st *State) { st.AltFt, st.VSFPM = st.AltFt+40, 800 }) // through 3000 without levelling
-	if !said(ev, KindAltitude, "climbed through 3000 ft. Descend to 3000 ft.") {
+	if !said(ev, KindAltitude, "climbed through your planned level, 3000 ft. Descend to 3000 ft.") {
 		t.Fatalf("no finding for the bust:\n%s", texts(ev))
 	}
 
 	f = newFlight(t, testLesson(t, Step{AltFt: 3000}), State{Pos: ptA, AltFt: 2000})
 	ev = f.fly(20, func(st *State) { st.AltFt, st.VSFPM = st.AltFt-5, -300 })
-	if !said(ev, KindAltitude, "Climb to 3000 ft.") {
+	if !said(ev, KindAltitude, "Climb to your planned level, 3000 ft.") {
 		t.Fatalf("no finding for descending away from the cleared altitude:\n%s", texts(ev))
 	}
 
@@ -148,8 +148,19 @@ func TestAltitudeBustAndWrongWay(t *testing.T) {
 	if ev = f.fly(14, nil); said(ev, KindAltitude, "") {
 		t.Fatalf("said before the student had time to start the climb:\n%s", texts(ev))
 	}
-	if ev = f.fly(3, nil); !said(ev, KindAltitude, "Climb to 4000 ft.") {
+	if ev = f.fly(3, nil); !said(ev, KindAltitude, "Climb to your planned level, 4000 ft.") {
 		t.Fatalf("no finding for levelling off short of the cleared altitude:\n%s", texts(ev))
+	}
+}
+
+// On a controlling unit's frequency the instructor holds the pilot to the
+// clearance, and says so.
+func TestClearedNotPlanned(t *testing.T) {
+	f := newFlight(t, testLesson(t, Step{Com: "dep", AltFt: 4000, From: "AAA", To: "BBB"}),
+		State{Pos: geo.Destination(geo.Destination(ptA, 0, 20), 90, 2), AltFt: 3500, Com1: "118.400"})
+	ev := f.fly(20, nil)
+	if !said(ev, KindAltitude, "Climb to your cleared level, 4000 ft.") || !said(ev, KindTrack, "right of your cleared track") {
+		t.Fatalf("findings do not cite the clearance:\n%s", texts(ev))
 	}
 }
 
@@ -178,7 +189,7 @@ func TestTrack(t *testing.T) {
 		t.Fatalf("said before the deviation lasted:\n%s", texts(ev))
 	}
 	// track 000 true, cut 30 left = 330 true, variation 12 east = 318, to the nearest 5
-	if ev := f.fly(5, nil); !said(ev, KindTrack, "2.0 miles right of track. Turn left heading 320 to intercept.") {
+	if ev := f.fly(5, nil); !said(ev, KindTrack, "2.0 miles right of your planned track. Turn left heading 320 to intercept.") {
 		t.Fatalf("wrong track finding:\n%s", texts(ev))
 	}
 	f.st.Pos = geo.Destination(ptA, 0, 22)
@@ -189,7 +200,7 @@ func TestTrack(t *testing.T) {
 	// well left of track: a 45 degree cut to the right
 	west := geo.Destination(geo.Destination(ptA, 0, 20), 270, 4)
 	f = newFlight(t, l, State{Pos: west})
-	if ev := f.fly(12, nil); !said(ev, KindTrack, "4.0 miles left of track. Turn right heading 045 to intercept.") {
+	if ev := f.fly(12, nil); !said(ev, KindTrack, "4.0 miles left of your planned track. Turn right heading 045 to intercept.") {
 		t.Fatalf("wrong track finding:\n%s", texts(ev))
 	}
 }
@@ -201,7 +212,7 @@ func TestTrackDirectAndStepTolerance(t *testing.T) {
 	f := newFlight(t, testLesson(t, Step{To: "BBB", TrackNM: 0.3}), State{Pos: start})
 	f.fly(2, nil)
 	f.st.Pos = geo.Destination(geo.Destination(start, 0, 5), 270, 0.5)
-	if ev := f.fly(12, nil); !said(ev, KindTrack, "0.5 miles left of track") {
+	if ev := f.fly(12, nil); !said(ev, KindTrack, "0.5 miles left of your planned track") {
 		t.Fatalf("no finding at 0.5 NM with a 0.3 NM tolerance:\n%s", texts(ev))
 	}
 }

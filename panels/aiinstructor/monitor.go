@@ -261,6 +261,10 @@ func (m *Monitor) check(now time.Time, st State, s *Step) []Event {
 		out = append(out, Event{At: now, Who: WhoInstructor, Kind: kind, Text: f.f.Text})
 	}
 
+	// In controlled airspace the pilot flies what ATC cleared; outside it,
+	// the flight plan. The instructor says which the aircraft has left.
+	auth := m.L.Authority(s)
+
 	// below a minimum: at once
 	set(KindMinimum, s.MinAltFt > 0 && st.AltFt < s.MinAltFt, 0, true, func() string {
 		return fmt.Sprintf("Below the minimum altitude. Climb immediately to %s.", feet(s.MinAltFt))
@@ -276,7 +280,7 @@ func (m *Monitor) check(now time.Time, st State, s *Step) []Event {
 			m.captured = m.captured || math.Abs(st.VSFPM) <= levelFPM
 		case m.captured:
 			altOn = true
-			altText = fmt.Sprintf("Altitude. %s %s. %s to %s.", feet(roundTo(math.Abs(err), 10)), highLow(err), climbDescend(err), feet(s.AltFt))
+			altText = fmt.Sprintf("Altitude. %s %s. %s to your %s level, %s.", feet(roundTo(math.Abs(err), 10)), highLow(err), climbDescend(err), auth, feet(s.AltFt))
 		case (m.startAlt < s.AltFt) == (err > 0):
 			// through the level it was climbing or descending to
 			altOn = true
@@ -284,11 +288,11 @@ func (m *Monitor) check(now time.Time, st State, s *Step) []Event {
 			if err < 0 {
 				through = "descended"
 			}
-			altText = fmt.Sprintf("You have %s through %s. %s to %s.", through, feet(s.AltFt), climbDescend(err), feet(s.AltFt))
+			altText = fmt.Sprintf("You have %s through your %s level, %s. %s to %s.", through, auth, feet(s.AltFt), climbDescend(err), feet(s.AltFt))
 		case (err < 0 && st.VSFPM < progressFPM) || (err > 0 && st.VSFPM > -progressFPM):
 			// not on the way to it: level short of it, or going the other way
 			altOn, altHoldFor = true, noProgress
-			altText = fmt.Sprintf("%s to %s.", climbDescend(err), feet(s.AltFt))
+			altText = fmt.Sprintf("%s to your %s level, %s.", climbDescend(err), auth, feet(s.AltFt))
 		}
 	}
 	set(KindAltitude, altOn, altHoldFor, false, func() string { return altText })
@@ -326,7 +330,7 @@ func (m *Monitor) check(now time.Time, st State, s *Step) []Event {
 		if xtk > 0 {
 			side, turn = "right", "left"
 		}
-		return fmt.Sprintf("You are %.1f miles %s of track. Turn %s heading %03.0f to intercept.", math.Abs(xtk), side, turn, roundTo(hdg, 5))
+		return fmt.Sprintf("You are %.1f miles %s of your %s track. Turn %s heading %03.0f to intercept.", math.Abs(xtk), side, auth, turn, roundTo(hdg, 5))
 	})
 
 	// the frequency and the squawk, once the student has had time
