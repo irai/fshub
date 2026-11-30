@@ -344,7 +344,7 @@ behaves the same in one process, on another Pi, or on a Pico.
 **The gateway becomes a panel.** The sim panel publishes the sensor labels,
 serves `SIM_SET`, `SIM_INC`, `SIM_SET_STRING`, `SIM_CALC`,
 `SIM_CALC_WATCH`, `NAV_SOURCE_SELECT`, `PROC_FETCH`, the EFB commands and
-the instructor's `SIM_POSITION` and `SIM_FAILURE`, and owns the coupler. Winning the election
+the instructor's `SIM_POSITION`, `SIM_PAUSE` and `SIM_FAILURE`, and owns the coupler. Winning the election
 means "start the sim panel here"; losing it means "stop it". The election
 logic and the sim logic stay separate.
 
@@ -593,7 +593,8 @@ commands to give them an ack:
 | `KNOB` | knob (large/small), steps | a hardware bezel | Coalesced as above. |
 | `PANEL_SETUP` | unit number, crossfill on/off, nav source default | a panel's own setup page, or the instructor | Replaces config files. |
 | `FAIL` | target panel, label or "all", status (Failure Warning / No Computed Data / Normal) | instructor | Failure training. |
-| `SIM_POSITION` | latitude, longitude, altitude, true heading, airspeed (0 = keep) | instructor | Moves the user aircraft, in flight. The sim panel accepts it only when its simulator can (`fs.Positioner`, capability `sim.position`). |
+| `SIM_POSITION` | latitude, longitude, altitude, true heading, airspeed (0 = keep) | instructor | Moves the user aircraft, in flight. The sim panel accepts it only when its simulator can (`fs.Positioner`, capability `sim.position`), and refuses a move that would leave the aircraft below 50 kt: an airspeed under that, or "keep" while the aircraft is slower. |
+| `SIM_PAUSE` | paused or resumed | instructor | Pauses the simulator. Capability `sim.pause` (`fs.Pauser`); `SIM_INFO` `Paused` shows the state. |
 | `SIM_FAILURE` | failure number (`SimFailureNames`), engine number, failed or restored | instructor | Fails a system in the simulator itself, unlike `FAIL`, which flags a panel's labels. Capability `sim.failure.<name>` per failure the simulator supports (`fs.FailureSetter`); the sim panel then publishes `SIM_FAILURES`, the failures in effect. |
 
 **Not commands:**
@@ -1896,6 +1897,28 @@ Added so a navigator can downgrade an approach it can no longer assure
   `sim.failure.gps_sbas` and `sim.failure.gps_integrity`) and keeps them
   itself. They are lost when the gateway moves, as the simulator's own
   failures are.
+
+#### Protocol minor 1.7 (pause)
+
+Added so the instructor can pause the simulator beside moving the
+aircraft; corpus `bus/testdata/1.7/`:
+
+- Command `SIM_PAUSE` (0x0008): paused or resumed. The sim panel serves it
+  when its simulator can (`fs.Pauser`, capability `sim.pause`), and then
+  sets `Paused` in `SIM_INFO`, which no sender filled before.
+- Handlers: the demo aircraft (its clock stops); MSFS (`PAUSE_SET`, state
+  from the `Pause` system event); X-Plane (`pause_on` and `pause_off`,
+  state from `sim/time/paused`).
+- A move (`SIM_POSITION`) now also sets the heading indicator to the
+  compass: MSFS sends `HEADING_GYRO_SET`, X-Plane zeroes the
+  `dg_drift_*` datarefs. Before, a directional gyro kept the heading it had
+  before the move (seen in the FS2024 PA28: 111° out).
+- The sim panel refuses a `SIM_POSITION` that would leave the aircraft
+  below 50 kt in the air. A move of an aircraft MSFS held at 0 kt, with
+  "keep the airspeed", stalled it at 23,600 ft.
+- Checked live on FS2024 on 2026-12-01 (`msfs/instructor_live_test.go`):
+  pause and resume, and the heading indicator after a 90° turn. The
+  X-Plane handlers are covered only by building so far.
 
 ### Testing with MSFS
 

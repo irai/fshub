@@ -7,16 +7,21 @@ import (
 	"log/slog"
 	"math"
 	"sync"
+	"time"
 
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/simconnect"
 )
 
-// Instructor controls (fs.Positioner, fs.FailureSetter).
+// Instructor controls (fs.Positioner, fs.Pauser, fs.FailureSetter).
 //
 // Repositioning writes the "Initial Position" datum (MSFS SDK,
 // SimConnect_SetDataOnSimObject and SIMCONNECT_DATA_INITPOSITION), which
-// moves the user aircraft as the simulator's own slew-and-place does.
+// moves the user aircraft as the simulator's own slew-and-place does, then
+// sets the heading indicator to the compass (HEADING_GYRO_SET).
+//
+// Pausing sends PAUSE_SET; the Pause system event says whether the
+// simulator is paused.
 //
 // Failures use the SDK's failure events (TOGGLE_ENGINE1_FAILURE,
 // TOGGLE_VACUUM_FAILURE, TOGGLE_PITOT_BLOCKAGE,
@@ -28,6 +33,7 @@ import (
 
 var _ fs.Positioner = &FS2020{}
 var _ fs.FailureSetter = &FS2020{}
+var _ fs.Pauser = &FS2020{}
 
 // initPosAirspeedKeep is INITPOSITION_AIRSPEED_KEEP: keep the current
 // airspeed.
@@ -92,8 +98,74 @@ func (s *FS2020) SetPosition(p fs.Position) error {
 		return errors.Join(ErrSimconnect, err)
 	}
 	slog.Info("msfs: aircraft repositioned", "lat", p.Lat, "lon", p.Lon, "alt", p.AltFt, "hdg", p.HeadingTrue, "ias", p.IASKt)
+	// The heading indicator is a gyro: it keeps the heading it had before
+	// the move, so after a turn to a new heading it is out by the change
+	// (seen 2026-12-01 in the FS2024 PA28: GYRO DRIFT ERROR -111°, the DG
+	// on 060° with the compass on 171°). Set it to the compass, as the
+	// pilot would. The move takes effect on a later frame, so wait for it.
+	for _, d := range gyroSetAfter {
+		time.AfterFunc(d, func() {
+			if err := s.instructorEvent(gyroSetEvent, 0); err != nil {
+				slog.Error("msfs: heading indicator", "error", err)
+			}
+		})
+	}
 	return nil
 }
+
+// gyroSetEvent sets the heading indicator to the compass (zero drift).
+const gyroSetEvent = "HEADING_GYRO_SET"
+
+// gyroSetAfter is when, after a move, the heading indicator is set: once
+// the simulator has placed the aircraft, and again in case that took
+// longer.
+var gyroSetAfter = []time.Duration{500 * time.Millisecond, 2 * time.Second}
+
+// instructorEvent sends an event, mapping it on first use.
+func (s *FS2020) instructorEvent(name string, value uint32) error {
+	if s.shutdown {
+		return ErrSimconnect
+	}
+	s.instructor.mu.Lock()
+	defer s.instructor.mu.Unlock()
+	return s.instructorEventLocked(name, value)
+}
+
+// instructorEventLocked is instructorEvent with the instructor lock held.
+func (s *FS2020) instructorEventLocked(name string, value uint32) error {
+	if s.simConnect == nil {
+		return ErrSimconnect
+	}
+	in := &s.instructor
+	if in.events == nil {
+		in.events = map[string]*simEvent{}
+	}
+	e := in.events[name]
+	if e == nil {
+		e = &simEvent{Name: name, DefineID: s.simConnect.NewEventID()}
+		if err := s.simConnect.MapClientEventToSimEvent(e.DefineID, e.Name); err != nil {
+			return errors.Join(ErrSimconnect, err)
+		}
+		in.events[name] = e
+	}
+	return s.transmitClientEvent(e, value)
+}
+
+// SetPaused implements fs.Pauser with PAUSE_SET (1 pauses, 0 resumes).
+func (s *FS2020) SetPaused(paused bool) error {
+	v := uint32(0)
+	if paused {
+		v = 1
+	}
+	if err := s.instructorEvent("PAUSE_SET", v); err != nil {
+		return err
+	}
+	slog.Info("msfs: pause", "paused", paused)
+	return nil
+}
+
+// Paused implements fs.Pauser, from the simulator's Pause event.
+func (s *FS2020) Paused() bool { return s.paused.Load() }
 
 // Failures implements fs.FailureSetter.
 func (s *FS2020) Failures() []string {
@@ -124,18 +196,7 @@ func (s *FS2020) SetFailure(k fs.FailureKey, failed bool) error {
 	if in.active[k] == failed {
 		return nil
 	}
-	if in.events == nil {
-		in.events = map[string]*simEvent{}
-	}
-	e := in.events[name]
-	if e == nil {
-		e = &simEvent{Name: name, DefineID: s.simConnect.NewEventID()}
-		if err := s.simConnect.MapClientEventToSimEvent(e.DefineID, e.Name); err != nil {
-			return errors.Join(ErrSimconnect, err)
-		}
-		in.events[name] = e
-	}
-	if err := s.transmitClientEvent(e, 0); err != nil {
+	if err := s.instructorEventLocked(name, 0); err != nil {
 		return err
 	}
 	if failed {

@@ -54,11 +54,17 @@ func TestInstructorPositionAndFailures(t *testing.T) {
 	}
 	ios := instructor.New(env)
 	ins[1].AddPanel("ios", ios)
-	srv := httptest.NewServer(ios.Handler())
+	// served as the app serves it, under /panel/<key>/ with the prefix
+	// stripped, so a form that sends the browser to the cockpit page
+	// instead of back here shows
+	const base = "/panel/instructor-1"
+	mux := http.NewServeMux()
+	mux.Handle(base+"/", http.StripPrefix(base, ios.Handler()))
+	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	page := func() string {
-		r, err := http.Get(srv.URL + "/")
+		r, err := http.Get(srv.URL + base + "/")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -67,13 +73,18 @@ func TestInstructorPositionAndFailures(t *testing.T) {
 		return string(b)
 	}
 	post := func(path string, v url.Values) {
-		r, err := noRedirect.PostForm(srv.URL+path, v)
+		r, err := noRedirect.PostForm(srv.URL+base+path, v)
 		if err != nil {
 			t.Fatal(err)
 		}
 		r.Body.Close()
 		if r.StatusCode != http.StatusSeeOther {
 			t.Fatalf("POST %s: %s", path, r.Status)
+		}
+		// the browser comes back to the station's page, not the cockpit page
+		loc, err := r.Request.URL.Parse(r.Header.Get("Location"))
+		if err != nil || loc.Path != base+"/" {
+			t.Fatalf("POST %s: sent back to %q, want %s/", path, r.Header.Get("Location"), base)
 		}
 	}
 
@@ -96,6 +107,19 @@ func TestInstructorPositionAndFailures(t *testing.T) {
 	if p := page(); !strings.Contains(p, "Aircraft moved") {
 		t.Fatalf("no confirmation:\n%s", p)
 	}
+	// the form keeps what was sent, not the aircraft's new state
+	sent := []string{`name=ident size=7 placeholder="YSBK" value="yscn"`, `name=brg size=4 value="90"`,
+		`name=dist size=4 value="10"`, `name=alt size=6 value="4500"`, `name=ias size=4 value="100"`}
+	keeps := func(when string) {
+		t.Helper()
+		p := page()
+		for _, s := range sent {
+			if !strings.Contains(p, s) {
+				t.Fatalf("%s: the form lost %s:\n%s", when, s, p)
+			}
+		}
+	}
+	keeps("after the move")
 	ci := plane.GetCoreInstruments()
 	pos := geo.LatLon{Lat: ci.Latitude, Lon: ci.Longitude}
 	if d := geo.Distance(pos, yscn.Pos); math.Abs(d-10) > 0.3 {
@@ -116,6 +140,16 @@ func TestInstructorPositionAndFailures(t *testing.T) {
 	post("/position", url.Values{"ident": {"QQQQQ"}, "alt": {"4500"}})
 	if p := page(); !strings.Contains(p, "QQQQQ not found") {
 		t.Fatalf("no error for an unknown waypoint:\n%s", p)
+	}
+
+	// too slow to fly: refused, with the reason, and the aircraft stays
+	before := plane.GetCoreInstruments()
+	post("/position", url.Values{"lat": {"-33.5"}, "lon": {"151.0"}, "alt": {"4500"}, "ias": {"20"}})
+	if p := page(); !strings.Contains(p, "Not moved: airspeed 20 kt is too slow to fly") {
+		t.Fatalf("no refusal for 20 kt:\n%s", p)
+	}
+	if ci := plane.GetCoreInstruments(); geo.Distance(geo.LatLon{Lat: ci.Latitude, Lon: ci.Longitude}, geo.LatLon{Lat: before.Latitude, Lon: before.Longitude}) > 1 {
+		t.Errorf("moved at 20 kt")
 	}
 
 	// fail the engine: the gateway publishes it, the page shows it, the
@@ -141,4 +175,34 @@ func TestInstructorPositionAndFailures(t *testing.T) {
 	if p := page(); !strings.Contains(p, "no engine 2") {
 		t.Fatalf("no error for engine 2:\n%s", p)
 	}
+
+	// pause: SIM_INFO says so, the page offers Resume, the aircraft stops
+	if p := page(); !strings.Contains(p, `formaction="pause" name=paused value=true`) {
+		t.Fatalf("no pause button beside Move aircraft:\n%s", p)
+	}
+	// the pause button is in the position form, so it sends the fields too
+	post("/position", url.Values{"ident": {"yscn"}, "brg": {"90"}, "dist": {"10"}, "alt": {"4500"}, "ias": {"100"}})
+	post("/pause", url.Values{"paused": {"true"}, "ident": {"yscn"}, "brg": {"90"}, "dist": {"10"}, "lat": {""}, "lon": {""},
+		"alt": {"4500"}, "hdg": {""}, "ias": {"100"}})
+	waitFor(t, "SIM_INFO paused", 3*time.Second, func() bool {
+		s, ok := ins[1].Latest(labels.SimInfo, 0)
+		return ok && labels.DecodeSimInfo(s.Rec).Paused
+	})
+	if p := page(); !strings.Contains(p, "Resume simulator") || !strings.Contains(p, "Simulator paused.") {
+		t.Fatalf("page does not show the pause:\n%s", p)
+	}
+	keeps("after pausing")
+	ci = plane.GetCoreInstruments()
+	time.Sleep(300 * time.Millisecond)
+	if c2 := plane.GetCoreInstruments(); c2.Latitude != ci.Latitude || c2.Longitude != ci.Longitude {
+		t.Errorf("the aircraft moved while paused")
+	}
+	post("/pause", url.Values{"paused": {"false"}})
+	waitFor(t, "SIM_INFO resumed", 3*time.Second, func() bool {
+		s, ok := ins[1].Latest(labels.SimInfo, 0)
+		return ok && !labels.DecodeSimInfo(s.Rec).Paused
+	})
+	waitFor(t, "the aircraft flies again", 3*time.Second, func() bool {
+		return plane.GetCoreInstruments().Latitude != ci.Latitude
+	})
 }

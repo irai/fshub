@@ -5,8 +5,8 @@
 // Receivers show the failure as they would a real one (red X, flags).
 //
 // While a simulator is connected the page also moves the aircraft
-// (SIM_POSITION) and fails its systems in the simulator (SIM_FAILURE):
-// see sim.go.
+// (SIM_POSITION), pauses the simulator (SIM_PAUSE) and fails its systems
+// in the simulator (SIM_FAILURE): see sim.go.
 package instructor
 
 import (
@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"sync"
@@ -45,6 +46,10 @@ type Panel struct {
 	ctx    context.Context
 	failed map[[2]uint16]uint8 // {addr, label} -> status we set
 	msg    string              // shown once at the top of the page
+	// moveForm is what the position form last sent (moving or pausing),
+	// shown again in the form so the instructor can repeat or adjust a
+	// move. Nil until the first send: the form then shows the aircraft.
+	moveForm url.Values
 }
 
 // New returns an instructor station. env may be nil: the aircraft can then
@@ -116,9 +121,10 @@ func (p *Panel) Handler() http.Handler {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
-		http.Redirect(w, r, "./", http.StatusSeeOther)
+		backToPage(w)
 	})
 	mux.HandleFunc("/position", p.handlePosition)
+	mux.HandleFunc("/pause", p.handlePause)
 	mux.HandleFunc("/simfail", p.handleSimFail)
 	return mux
 }

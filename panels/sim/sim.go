@@ -504,6 +504,9 @@ func (p *Panel) publishSlow(port bus.Port) {
 	w := h.GetWeather()
 	si := fsconv.ToSimInfo(ci, w, h.GetFlight(), h.Name(), h.IsFlying())
 	si.EFB = efbUp.Load()
+	if pz, ok := h.(fs.Pauser); ok {
+		si.Paused = pz.Paused()
+	}
 	if lr, ok := p.LinkRates(); ok {
 		si.SimRxHz, si.SimTxHz = float32(lr.RxHz), float32(lr.TxHz)
 	}

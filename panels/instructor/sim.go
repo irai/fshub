@@ -7,6 +7,7 @@ import (
 	"html"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -18,8 +19,8 @@ import (
 	"github.com/irai/fshub/panels/navbus"
 )
 
-// The simulator controls: move the aircraft (SIM_POSITION) and fail its
-// systems (SIM_FAILURE). They show only while a sim panel is on the bus
+// The simulator controls: move the aircraft (SIM_POSITION), pause the
+// simulator (SIM_PAUSE) and fail its systems (SIM_FAILURE). They show only while a sim panel is on the bus
 // whose simulator can do them (its capabilities), so only when a simulator
 // (or the demo aircraft) is connected.
 
@@ -68,6 +69,7 @@ type aircraftNow struct {
 	altFt, iasKt   float64
 	hdgMag, magVar float64
 	engines        int
+	paused         bool
 	failures       labels.SimFailuresRec
 }
 
@@ -88,7 +90,8 @@ func (p *Panel) now(port bus.Port) aircraftNow {
 		a.hdgMag = float64(labels.DecodeAttitude(s.Rec).HeadingMag)
 	}
 	if s, ok := port.Latest(labels.SimInfo, 0); ok {
-		a.magVar = float64(labels.DecodeSimInfo(s.Rec).MagVar)
+		si := labels.DecodeSimInfo(s.Rec)
+		a.magVar, a.paused = float64(si.MagVar), si.Paused
 	}
 	a.engines = 1
 	if s, ok := port.Latest(labels.Engines, 0); ok && len(s.Items()) > 0 {
@@ -114,36 +117,62 @@ func (p *Panel) magVarAt(pos geo.LatLon, fallback float64) float64 {
 func (p *Panel) simSection(w http.ResponseWriter, port bus.Port) {
 	sp, ok := simPanel(port)
 	canPos := ok && hasCap(sp, navbus.CapSimPosition)
+	canPause := ok && hasCap(sp, navbus.CapSimPause)
 	var fails []string
 	for _, f := range failureRows {
 		if ok && hasCap(sp, navbus.CapSimFailurePrefix+strings.ToLower(f.name)) {
 			fails = append(fails, f.name)
 		}
 	}
-	if !canPos && len(fails) == 0 {
+	if !canPos && !canPause && len(fails) == 0 {
 		fmt.Fprint(w, `<h2>Aircraft</h2><p class=muted>Aircraft position and failures are available when a simulator is connected.</p>`)
 		return
 	}
 	a := p.now(port)
 	fmt.Fprintf(w, `<h2>Aircraft <small>%s</small></h2>`, html.EscapeString(sp.Desc.Impl))
+	// the pause button sits beside Move aircraft, or alone without it
+	pause := ""
+	if canPause {
+		pause = `<button formaction="pause" name=paused value=true>Pause simulator</button>`
+		if a.paused {
+			pause = `<button formaction="pause" name=paused value=false>Resume simulator</button> <span class=fail>PAUSED</span>`
+		}
+	}
+	if !canPos && canPause {
+		fmt.Fprintf(w, `<form method=post action="pause">%s</form>`, pause)
+	}
 	if canPos {
 		f := func(v float64, prec int) string { return strconv.FormatFloat(v, 'f', prec, 64) }
-		lat, lon, alt, hdg, ias := "", "", "", "", ""
+		// the aircraft's state, until the form is first sent; after that
+		// what the instructor sent, so a move can be repeated or adjusted
+		v := url.Values{"brg": {"0"}, "dist": {"0"}}
+		hdgNow := ""
 		if a.ok {
-			lat, lon, alt, hdg, ias = f(a.pos.Lat, 5), f(a.pos.Lon, 5), f(math.Round(a.altFt/100)*100, 0), f(geo.Norm360(math.Round(a.hdgMag)), 0), f(math.Round(a.iasKt), 0)
+			v.Set("lat", f(a.pos.Lat, 5))
+			v.Set("lon", f(a.pos.Lon, 5))
+			v.Set("alt", f(math.Round(a.altFt/100)*100, 0))
+			v.Set("ias", f(math.Round(a.iasKt), 0))
+			hdgNow = f(geo.Norm360(math.Round(a.hdgMag)), 0)
 		}
+		p.mu.Lock()
+		if p.moveForm != nil {
+			v = p.moveForm
+		}
+		p.mu.Unlock()
+		e := func(name string) string { return html.EscapeString(v.Get(name)) }
 		fmt.Fprintf(w, `<h3>Position</h3><form method=post action="position" class=pos>
 <p class=muted>Place the aircraft from a waypoint (bearing and distance from it), or at a latitude and longitude when no waypoint is given.
 With no heading it flies toward the waypoint, or keeps its heading.</p>
-<label>Waypoint <input name=ident size=7 placeholder="YSBK"></label>
-<label>Bearing from it °M <input name=brg size=4 value="0"></label>
-<label>Distance NM <input name=dist size=4 value="0"></label><br>
+<label>Waypoint <input name=ident size=7 placeholder="YSBK" value="%s"></label>
+<label>Bearing from it °M <input name=brg size=4 value="%s"></label>
+<label>Distance NM <input name=dist size=4 value="%s"></label><br>
 <label>Latitude <input name=lat size=10 value="%s"></label>
 <label>Longitude <input name=lon size=10 value="%s"></label><br>
 <label>Altitude ft <input name=alt size=6 value="%s"></label>
-<label>Heading °M <input name=hdg size=4 placeholder="%s"></label>
+<label>Heading °M <input name=hdg size=4 placeholder="%s" value="%s"></label>
 <label>Airspeed kt <input name=ias size=4 value="%s"></label>
-<button>Move aircraft</button></form>`, lat, lon, alt, hdg, ias)
+<button>Move aircraft</button> %s</form>`, e("ident"), e("brg"), e("dist"), e("lat"), e("lon"), e("alt"),
+			html.EscapeString(hdgNow), e("hdg"), e("ias"), pause)
 	}
 	if len(fails) > 0 {
 		fmt.Fprint(w, `<h3>Failures</h3><table><tr><th>System</th><th>State</th><th></th></tr>`)
@@ -303,6 +332,7 @@ func (p *Panel) handlePosition(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, bus.ErrNotReady.Error(), http.StatusServiceUnavailable)
 		return
 	}
+	p.keepMoveForm(r)
 	q := PositionRequest{Ident: strings.TrimSpace(r.FormValue("ident")), BrgMag: num(r, "brg"), DistNM: num(r, "dist"),
 		Lat: num(r, "lat"), Lon: num(r, "lon"), AltFt: num(r, "alt"), HdgMag: num(r, "hdg"), IASKt: num(r, "ias")}
 	if math.IsNaN(q.BrgMag) {
@@ -325,7 +355,55 @@ func (p *Panel) handlePosition(w http.ResponseWriter, r *http.Request) {
 		// show the new position on the page that follows
 		p.waitFor(port, func(a aircraftNow) bool { return a.ok && geo.Distance(a.pos, to) < 1 })
 	}
-	http.Redirect(w, r, "./", http.StatusSeeOther)
+	backToPage(w)
+}
+
+func (p *Panel) handlePause(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	p.keepMoveForm(r)
+	paused := r.FormValue("paused") == "true"
+	err := p.simCommand(labels.CmdSimPause, labels.SimPauseCmd{Paused: paused}.Append(nil))
+	switch {
+	case err != nil:
+		p.flash("Not changed: " + err.Error())
+	case paused:
+		p.flash("Simulator paused.")
+	default:
+		p.flash("Simulator resumed.")
+	}
+	if err == nil {
+		p.mu.Lock()
+		port := p.port
+		p.mu.Unlock()
+		p.waitFor(port, func(a aircraftNow) bool { return a.paused == paused })
+	}
+	backToPage(w)
+}
+
+// moveFields are the position form's inputs.
+var moveFields = []string{"ident", "brg", "dist", "lat", "lon", "alt", "hdg", "ias"}
+
+// keepMoveForm remembers what the position form sent, to show it again.
+// The pause button is in the same form, so a pause sends it too; a form
+// without the fields (the pause button alone) leaves it as it was.
+func (p *Panel) keepMoveForm(r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		return
+	}
+	v, any := url.Values{}, false
+	for _, k := range moveFields {
+		v.Set(k, r.PostForm.Get(k))
+		any = any || r.PostForm.Has(k)
+	}
+	if !any {
+		return
+	}
+	p.mu.Lock()
+	p.moveForm = v
+	p.mu.Unlock()
 }
 
 // settle is how long a handler waits for the bus to show what it changed.
@@ -368,7 +446,17 @@ func (p *Panel) handleSimFail(w http.ResponseWriter, r *http.Request) {
 		p.mu.Unlock()
 		p.waitFor(port, func(a aircraftNow) bool { return a.failures.Has(uint16(f), uint8(idx)) == failed })
 	}
-	http.Redirect(w, r, "./", http.StatusSeeOther)
+	backToPage(w)
+}
+
+// backToPage sends the browser back to the station's page after a form.
+// The Location stays relative: the app serves the panel under
+// /panel/<key>/ with that prefix stripped, so http.Redirect, which makes
+// it absolute from the stripped path, would send the browser to "/", the
+// cockpit page.
+func backToPage(w http.ResponseWriter) {
+	w.Header().Set("Location", "./")
+	w.WriteHeader(http.StatusSeeOther)
 }
 
 // flash sets the message shown once at the top of the page.

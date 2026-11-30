@@ -786,6 +786,24 @@ func DecodeSimPosition(b []byte) (v SimPositionCmd) {
 	return v
 }
 
+// SimPauseCmd is SIM_PAUSE: pause or resume the simulator. SIM_INFO
+// Paused shows the state.
+type SimPauseCmd struct {
+	Paused bool // false resumes it
+}
+
+func (v SimPauseCmd) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.Bool(v.Paused)
+	return w.B
+}
+
+func DecodeSimPause(b []byte) (v SimPauseCmd) {
+	r := codec.NewReader(b)
+	v.Paused = r.Bool()
+	return v
+}
+
 // SimFailureCmd is SIM_FAILURE: fail or restore one simulated system.
 type SimFailureCmd struct {
 	Failure uint16 // SimFailureNames number

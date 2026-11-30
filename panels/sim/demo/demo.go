@@ -106,6 +106,7 @@ type Sim struct {
 	fuel      [2]float64   // main tanks, gallons
 	baro      float64      // altimeter setting, hPa
 	fail      failures     // instructor failures (instructor.go)
+	paused    bool         // the clock stands still (instructor.go)
 	last      time.Time
 
 	// flight controls (controls.go)
@@ -169,8 +170,9 @@ func (s *Sim) tick(now time.Time) {
 	s.mu.Lock()
 	last := s.last
 	s.last = now
+	paused := s.paused
 	s.mu.Unlock()
-	if !last.IsZero() {
+	if !last.IsZero() && !paused {
 		s.Step(now.Sub(last))
 	}
 }

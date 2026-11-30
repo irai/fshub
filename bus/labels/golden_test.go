@@ -87,9 +87,11 @@ var golden = []struct {
 	{"ap_cmd", func() []byte {
 		return APCmdRec{Modes: APModeMaster | APModeHDG | APModeALT, HeadingDeg: 270, AltitudeFt: 5000, VSFPM: -500, IASKt: 110, Ver: SysVersion{N: 4, Origin: 20}, Flags: SysPrimary}.Append(nil)
 	}, func(b []byte) any { return DecodeAPCmd(b) }},
+	{"sim_pause", func() []byte { return SimPauseCmd{Paused: true}.Append(nil) },
+		func(b []byte) any { return DecodeSimPause(b) }},
 }
 
-const corpusVersion = "1.6"
+const corpusVersion = "1.7"
 
 func TestGoldenCorpus(t *testing.T) {
 	dir := filepath.Join("..", "testdata", corpusVersion)

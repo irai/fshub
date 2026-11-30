@@ -58,6 +58,7 @@ type XPlane12 struct {
 	coreAt           atomic.Int64 // Unix ms of the last DATA packet (fs.SampleTimer)
 	watches          xpWatches    // aircraft profile datarefs (datarefio.go)
 	failures         xpFailures   // instructor failures (instructor.go)
+	paused           atomic.Bool  // sim/time/paused (instructor.go)
 	ctl              xpControls   // fshub's autopilot servos (controls.go)
 }
 
@@ -455,7 +456,7 @@ func (h *XPlane12) processRREF(b []byte) {
 	for i := 0; i < n; i++ {
 		id := int32(simconnect.ToUint32(b[i*8:]))
 		value := math.Float32frombits(simconnect.ToUint32(b[i*8+4:]))
-		if h.controlsValue(id, value) || h.engineValue(id, value) || h.apValue(id, value) || h.failureValue(id, value) {
+		if h.controlsValue(id, value) || h.engineValue(id, value) || h.apValue(id, value) || h.failureValue(id, value) || h.pausedValue(id, value) {
 			continue
 		}
 		if h.watched(id, value) {

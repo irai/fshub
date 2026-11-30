@@ -12,13 +12,16 @@ import (
 	"github.com/irai/fshub/fs"
 )
 
-// Instructor controls (fs.Positioner, fs.FailureSetter).
+// Instructor controls (fs.Positioner, fs.Pauser, fs.FailureSetter).
 //
 // Repositioning sends a VEHX message ("Exchanging Data with X-Plane":
 // place aircraft p at a latitude, longitude, elevation and attitude),
 // clears the flight model override VEHX turns on, then sets the velocity
 // datarefs so the aircraft flies on along the new heading at the speed
-// asked for.
+// asked for, and the directional gyros' drift to zero.
+//
+// Pausing sends the pause_on and pause_off commands; sim/time/paused says
+// whether X-Plane is paused.
 //
 // Failures write the failure datarefs (sim/operation/failures/rel_*):
 // 6 fails the system now, 0 makes it always work. The datarefs are also
@@ -27,6 +30,7 @@ import (
 
 var _ fs.Positioner = &XPlane12{}
 var _ fs.FailureSetter = &XPlane12{}
+var _ fs.Pauser = &XPlane12{}
 
 var xplaneVEHX = []byte{'V', 'E', 'H', 'X', 0x00}
 
@@ -58,8 +62,21 @@ var failureRefs = map[int32]fs.FailureKey{
 	varFailElec.id:   {Name: fs.FailElectrical},
 }
 
+// varPaused says whether X-Plane is paused; it is changed with the
+// sim/operation/pause_on and pause_off commands.
+var varPaused = dataRef{id: newDataRefID(), freq: 2, name: "sim/time/paused"}
+
+// dgDriftRefs are the differences between the aircraft's heading and each
+// kind of directional gyro.
+var dgDriftRefs = []string{
+	"sim/cockpit/gyros/dg_drift_vac_deg",
+	"sim/cockpit/gyros/dg_drift_vac2_deg",
+	"sim/cockpit/gyros/dg_drift_ele_deg",
+	"sim/cockpit/gyros/dg_drift_ele2_deg",
+}
+
 func init() {
-	aircraftDataRefs = append(aircraftDataRefs, varFailVacuum, varFailPitot, varFailStatic, varFailElec)
+	aircraftDataRefs = append(aircraftDataRefs, varPaused, varFailVacuum, varFailPitot, varFailStatic, varFailElec)
 	for i, d := range varFailEngine {
 		aircraftDataRefs = append(aircraftDataRefs, d)
 		failureRefs[d.id] = fs.FailureKey{Name: fs.FailEngine, Index: i + 1}
@@ -218,6 +235,42 @@ func (h *XPlane12) SetPosition(p fs.Position) error {
 			return err
 		}
 	}
+	// A directional gyro keeps the heading it had before the move; set it
+	// to the compass, as the pilot would (as on MSFS, msfs/instructor.go).
+	for _, ref := range dgDriftRefs {
+		if err := h.sendDREF(ref, 0); err != nil {
+			return err
+		}
+	}
 	slog.Info("xplane: aircraft repositioned", "lat", p.Lat, "lon", p.Lon, "alt", p.AltFt, "hdg", p.HeadingTrue, "ias", p.IASKt)
 	return nil
 }
+
+// pausedValue stores sim/time/paused; false if id is not it.
+func (h *XPlane12) pausedValue(id int32, value float32) bool {
+	if id != varPaused.id {
+		return false
+	}
+	h.paused.Store(value >= 1)
+	return true
+}
+
+// SetPaused implements fs.Pauser.
+func (h *XPlane12) SetPaused(paused bool) error {
+	if h.conn == nil {
+		return ErrNotRunning
+	}
+	cmd := "sim/operation/pause_off"
+	if paused {
+		cmd = "sim/operation/pause_on"
+	}
+	if err := h.sendCMND(cmd); err != nil {
+		return err
+	}
+	h.paused.Store(paused) // show it at once; the next RREF confirms it
+	slog.Info("xplane: pause", "paused", paused)
+	return nil
+}
+
+// Paused implements fs.Pauser.
+func (h *XPlane12) Paused() bool { return h.paused.Load() }

@@ -137,6 +137,7 @@ const (
 	CmdSimCalcWatch     Cmd = 0x0005 // the sender's whole set of calculator watches (a lease)
 	CmdSimPosition      Cmd = 0x0006 // move the user aircraft (instructor)
 	CmdSimFailure       Cmd = 0x0007 // fail or restore a simulated aircraft system (instructor)
+	CmdSimPause         Cmd = 0x0008 // pause or resume the simulator (instructor)
 	CmdNavSourceSelect  Cmd = 0x0010
 	CmdProcFetch        Cmd = 0x0011
 	CmdEFBRouteResponse Cmd = 0x0012
@@ -186,6 +187,7 @@ var Commands = []CmdInfo{
 	{CmdSysInc, "SYS_INC"},
 	{CmdSimPosition, "SIM_POSITION"},
 	{CmdSimFailure, "SIM_FAILURE"},
+	{CmdSimPause, "SIM_PAUSE"},
 }
 
 // SimFailureNames lists the failures the simulator can be told to inject

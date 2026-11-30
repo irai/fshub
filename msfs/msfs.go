@@ -40,7 +40,7 @@ type FS2020 struct {
 	radioNav2             msfs2020Radio
 	loadedFlightName      string // sim flight file name (MainMenu detection)
 	running               bool
-	paused                bool
+	paused                atomic.Bool // the Pause system event
 	notification          *fs.Notification
 	coreInstrumentsVarsId uint32
 	aircraftVarsID        uint32
@@ -234,7 +234,7 @@ func (h *FS2020) IsFlying() bool {
 	if h.loadedFlightName == "" || strings.Contains(h.loadedFlightName, "MainMenu.FLT") {
 		return false
 	}
-	return h.running && !h.paused
+	return h.running && !h.paused.Load()
 }
 
 // setAircraft is a utility functino to fix incorrect variables in the simulator.
@@ -472,11 +472,11 @@ func (s *FS2020) processEvent(msg simconnect.Message) error {
 	case "Pause":
 		if evt.Data == 1 {
 			slog.Debug("Flight paused")
-			s.paused = true
+			s.paused.Store(true)
 		} else {
 			slog.Debug("Flight unpaused")
 			s.running = true
-			s.paused = false
+			s.paused.Store(false)
 		}
 
 	default:

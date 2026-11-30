@@ -10,7 +10,7 @@ import (
 	"github.com/irai/fshub/gns/geo"
 )
 
-// Instructor controls (fs.Positioner, fs.FailureSetter), so the instructor
+// Instructor controls (fs.Positioner, fs.Pauser, fs.FailureSetter), so the instructor
 // station can be tried with no simulator. The failures act on what the
 // demo reports, roughly as the real failure would:
 //
@@ -24,6 +24,7 @@ import (
 
 var _ fs.Positioner = (*Sim)(nil)
 var _ fs.FailureSetter = (*Sim)(nil)
+var _ fs.Pauser = (*Sim)(nil)
 
 // Engine-out glide.
 const (
@@ -58,6 +59,21 @@ func (s *Sim) SetPosition(p fs.Position) error {
 	s.roll = 0
 	s.trk, s.gs = s.velocity()
 	return nil
+}
+
+// SetPaused implements fs.Pauser: while paused the aircraft does not move.
+func (s *Sim) SetPaused(paused bool) error {
+	s.mu.Lock()
+	s.paused = paused
+	s.mu.Unlock()
+	return nil
+}
+
+// Paused implements fs.Pauser.
+func (s *Sim) Paused() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.paused
 }
 
 // Failures implements fs.FailureSetter.

@@ -2,6 +2,7 @@ package sim
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -13,9 +14,10 @@ import (
 )
 
 // Instructor serves the instructor's simulator controls: SIM_POSITION moves
-// the user aircraft and SIM_FAILURE fails or restores a system, with
+// the user aircraft, SIM_PAUSE pauses and resumes the simulator, and
+// SIM_FAILURE fails or restores a system, with
 // SIM_FAILURES publishing what is failed. Each is offered only when the
-// simulator handler can do it (fs.Positioner, fs.FailureSetter), and
+// simulator handler can do it (fs.Positioner, fs.Pauser, fs.FailureSetter), and
 // advertised as a capability, so the instructor station shows only the
 // controls that work.
 type Instructor struct{}
@@ -23,6 +25,7 @@ type Instructor struct{}
 // Capabilities of the instructor service.
 const (
 	CapPosition      = navbus.CapSimPosition
+	CapPause         = navbus.CapSimPause
 	CapFailurePrefix = navbus.CapSimFailurePrefix
 )
 
@@ -37,6 +40,10 @@ func (Instructor) DescribeSim(p *Panel, d *bus.Descriptor) {
 	if _, ok := p.Sim.(fs.Positioner); ok {
 		d.Accepts = append(d.Accepts, labels.CmdSimPosition)
 		d.Caps = append(d.Caps, CapPosition)
+	}
+	if _, ok := p.Sim.(fs.Pauser); ok {
+		d.Accepts = append(d.Accepts, labels.CmdSimPause)
+		d.Caps = append(d.Caps, CapPause)
 	}
 	// the GPS receiver's failures are the gateway's own, whatever the
 	// simulator (sensors.go)
@@ -56,7 +63,17 @@ func (Instructor) DescribeSim(p *Panel, d *bus.Descriptor) {
 // Run implements Extension.
 func (Instructor) Run(ctx context.Context, p *Panel, port bus.Port) {
 	if pos, ok := p.Sim.(fs.Positioner); ok {
-		port.Serve(labels.CmdSimPosition, func(c bus.Cmd) bus.Result { return simPosition(pos, c) })
+		port.Serve(labels.CmdSimPosition, func(c bus.Cmd) bus.Result {
+			return simPosition(pos, c, p.Sim.GetCoreInstruments().IAS)
+		})
+	}
+	if pz, ok := p.Sim.(fs.Pauser); ok {
+		port.Serve(labels.CmdSimPause, func(c bus.Cmd) bus.Result {
+			if err := pz.SetPaused(labels.DecodeSimPause(c.Rec).Paused); err != nil {
+				return fail(err)
+			}
+			return bus.OK
+		})
 	}
 	f, _ := p.Sim.(fs.FailureSetter) // nil: only the GPS receiver's failures
 	changed := make(chan struct{}, 1)
@@ -83,12 +100,26 @@ func (Instructor) Run(ctx context.Context, p *Panel, port bus.Port) {
 	}
 }
 
-func simPosition(pos fs.Positioner, c bus.Cmd) bus.Result {
+// minMoveIASKt is the lowest airspeed a move leaves the aircraft at. A
+// move puts it in the air, so a slower one stalls it: on 2026-12-01 a move
+// of an aircraft MSFS held at 0 kt, keeping that airspeed, left it at
+// 0 kt at 23,600 ft, and it stalled.
+const minMoveIASKt = 50
+
+// simPosition moves the aircraft. iasNow is the simulator's airspeed,
+// which an IASKt of 0 keeps.
+func simPosition(pos fs.Positioner, c bus.Cmd, iasNow float64) bus.Result {
 	m := labels.DecodeSimPosition(c.Rec)
 	if math.IsNaN(m.Lat) || math.IsNaN(m.Lon) || math.Abs(m.Lat) > 90 || math.Abs(m.Lon) > 180 ||
 		math.IsNaN(float64(m.AltFt)) || m.AltFt < -1500 || m.AltFt > 60000 ||
 		math.IsNaN(float64(m.HeadingTrue)) || math.IsNaN(float64(m.IASKt)) || m.IASKt < 0 || m.IASKt > 600 {
 		return bus.Result{Status: labels.StatusError, Rec: []byte("position out of range")}
+	}
+	switch {
+	case m.IASKt > 0 && m.IASKt < minMoveIASKt:
+		return bus.Result{Status: labels.StatusError, Rec: []byte(fmt.Sprintf("airspeed %.0f kt is too slow to fly: give at least %d kt", m.IASKt, minMoveIASKt))}
+	case m.IASKt == 0 && !(iasNow >= minMoveIASKt):
+		return bus.Result{Status: labels.StatusError, Rec: []byte(fmt.Sprintf("the aircraft is at %.0f kt, too slow to keep: give an airspeed of at least %d kt", iasNow, minMoveIASKt))}
 	}
 	err := pos.SetPosition(fs.Position{Lat: m.Lat, Lon: m.Lon, AltFt: float64(m.AltFt),
 		HeadingTrue: math.Mod(float64(m.HeadingTrue)+360, 360), IASKt: float64(m.IASKt)})

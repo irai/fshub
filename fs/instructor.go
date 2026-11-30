@@ -19,6 +19,14 @@ type Positioner interface {
 	SetPosition(p Position) error
 }
 
+// Pauser is implemented by simulator handlers that can pause and resume
+// the simulator.
+type Pauser interface {
+	SetPaused(paused bool) error
+	// Paused reports whether the simulator is paused.
+	Paused() bool
+}
+
 // Failure names, as in the bus registry (bus/labels SimFailureNames).
 const (
 	FailEngine     = "ENGINE" // index: engine number, from 1
