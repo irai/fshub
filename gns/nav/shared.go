@@ -33,6 +33,21 @@ type SharedPlan struct {
 	// them out.
 	Legs      []SharedWaypoint `json:"legs,omitempty"`
 	ActiveLeg int              `json:"activeLeg,omitempty"`
+
+	// Guidance on the plan, shared with the plan so that every navigator
+	// of a GPS system flies the same after the last pilot input on any of
+	// them: OBS mode and its course, suspended sequencing, the parallel
+	// track offset, the CDI scale and an approach activated with vectors
+	// to final. They travel with the plan, not on their own, because
+	// loading a plan resets them: one version keeps them together. An fshub
+	// addition: real units crossfill the plan only. Older senders leave
+	// them out, and older readers ignore them.
+	OBS       bool    `json:"obs,omitempty"`
+	OBSCourse float64 `json:"obsCourse,omitempty"` // magnetic, in OBS mode
+	Susp      bool    `json:"susp,omitempty"`
+	PTK       float64 `json:"ptk,omitempty"`      // NM, positive right
+	CDIScale  int     `json:"cdiScale,omitempty"` // CDIScale
+	VTF       bool    `json:"vtf,omitempty"`
 }
 
 // WithoutLegs returns sp without the display-only Legs and ActiveLeg: what
@@ -69,9 +84,13 @@ func shareWpt(w *navdb.Waypoint) SharedWaypoint {
 	return SharedWaypoint{Ident: w.Ident, Kind: w.Kind.String(), Lat: w.Pos.Lat, Lon: w.Pos.Lon}
 }
 
-// Share returns the engine's active plan and direct-to as a SharedPlan.
+// Share returns the engine's active plan, direct-to and guidance as a
+// SharedPlan.
 func (e *Engine) Share() SharedPlan {
-	var sp SharedPlan
+	sp := SharedPlan{CDIScale: int(e.CDIScale), Susp: e.susp, PTK: e.ptk, OBS: e.obs}
+	if e.obs {
+		sp.OBSCourse = e.obsCourse
+	}
 	if e.direct != nil {
 		// also a direct-to a plan waypoint: its course starts at the
 		// present position, not at the previous plan waypoint
@@ -101,6 +120,7 @@ func (e *Engine) Share() SharedPlan {
 		sp.Active = fp.Waypoints[e.activeIdx].Ident
 		sp.ActiveLeg = e.activeIdx
 	}
+	sp.VTF = e.vtf && e.direct == nil
 	return sp
 }
 
@@ -116,6 +136,13 @@ type ResolvedPlan struct {
 	// present position.
 	DirectFrom geo.LatLon
 	Missing    []string // procedures not found
+	// the guidance shared with the plan (SharedPlan)
+	OBS       bool
+	OBSCourse float64
+	Susp      bool
+	PTK       float64
+	CDIScale  CDIScale
+	VTF       bool
 }
 
 // ResolveWaypoint finds a shared waypoint in db (same ident and kind within
@@ -143,7 +170,13 @@ func resolveWaypoint(db *navdb.DB, procs *navdb.ProcDB, s SharedWaypoint) *navdb
 
 // Resolve matches sp to db and procs (procs may be nil).
 func Resolve(sp SharedPlan, db *navdb.DB, procs *navdb.ProcDB) ResolvedPlan {
-	var r ResolvedPlan
+	r := ResolvedPlan{OBS: sp.OBS, OBSCourse: sp.OBSCourse, Susp: sp.Susp, PTK: sp.PTK, VTF: sp.VTF}
+	if sp.CDIScale >= int(CDIAuto) && sp.CDIScale <= int(CDI2_0) {
+		r.CDIScale = CDIScale(sp.CDIScale) // a scale this version does not know stays Auto
+	}
+	if math.Abs(sp.PTK) > MaxPTKNM {
+		r.PTK = 0
+	}
 	if len(sp.Waypoints) > 0 {
 		r.Plan = &FlightPlan{Comment: sp.Comment}
 		for _, s := range sp.Waypoints {
@@ -215,6 +248,16 @@ func (e *Engine) Load(r ResolvedPlan) {
 			e.directOrigin = r.DirectFrom
 		}
 	}
+	// the guidance last, as loading the plan reset it
+	// (vectors to final: the flag only, which shapes the leg into the FAF
+	// and the approach scaling; the active leg came with the plan, and
+	// ActivateVTF would move it back to the FAF)
+	e.CDIScale = r.CDIScale
+	e.vtf = r.VTF && r.Direct == nil && e.plan != nil && e.plan.Procedure(navdb.Approach) != nil
+	e.obs, e.susp, e.ptk = r.OBS, r.Susp, r.PTK
+	if r.OBS {
+		e.obsCourse = geo.Norm360(r.OBSCourse)
+	}
 }
 
 // DropLeading removes the first en route waypoints of a plan with the given
@@ -264,6 +307,9 @@ func (e *Engine) DropLeading(ws []SharedWaypoint, comment string) (removed, wait
 // Equal reports whether two shared plans are the same.
 func (a SharedPlan) Equal(b SharedPlan) bool {
 	if a.Comment != b.Comment || a.Active != b.Active || len(a.Waypoints) != len(b.Waypoints) || len(a.Procs) != len(b.Procs) {
+		return false
+	}
+	if a.OBS != b.OBS || a.OBSCourse != b.OBSCourse || a.Susp != b.Susp || a.PTK != b.PTK || a.CDIScale != b.CDIScale || a.VTF != b.VTF {
 		return false
 	}
 	if (a.Direct == nil) != (b.Direct == nil) || a.Direct != nil && *a.Direct != *b.Direct {

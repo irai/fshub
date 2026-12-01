@@ -174,8 +174,11 @@ type Unit struct {
 	msgs       []string     // system messages
 	msgSeen    int          // messages already viewed
 	linkMode   link.Mode    // simulator output mode
-	linkStatus string       // simulator output Auto result
-	pending    []func()     // calls made after the lock is released
+	// noHSICourse: a GNS on the same GPS system turned the HSI course off
+	// (the GTN has no such setting; it is on by default)
+	noHSICourse bool
+	linkStatus  string   // simulator output Auto result
+	pending     []func() // calls made after the lock is released
 
 	wptSel map[navdb.Kind]*navdb.Waypoint // last waypoint viewed per Waypoint Info type
 
@@ -325,7 +328,23 @@ func (u *Unit) Do(f func(e *nav.Engine)) {
 func (u *Unit) LinkInput(headingMag float64) link.Input {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return link.Input{Sol: u.sol, Valid: u.state.Valid, HeadingMag: headingMag, Mode: u.linkMode, HSICourse: true}
+	return link.Input{Sol: u.sol, Valid: u.state.Valid, HeadingMag: headingMag, Mode: u.linkMode, HSICourse: !u.noHSICourse}
+}
+
+// LinkSettings returns the simulator output settings, which the navigators
+// of a GPS system share.
+func (u *Unit) LinkSettings() link.Settings {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return link.Settings{Mode: u.linkMode, HSICourse: !u.noHSICourse}
+}
+
+// LoadLinkSettings takes another navigator's simulator output settings. The
+// GTN has no HSI course setting of its own; it keeps a GNS's.
+func (u *Unit) LoadLinkSettings(s link.Settings) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.linkMode, u.noHSICourse = s.Mode, !s.HSICourse
 }
 
 // SetLinkStatus records the simulator output's Auto result.

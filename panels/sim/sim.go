@@ -520,8 +520,13 @@ func (p *Panel) publishSlow(port bus.Port) {
 	port.Publish(labels.LandingGear, bus.Normal, fsconv.ToLandingGear(h.GetLandingGear()).Append(nil))
 	rec, legs := fsconv.ToSimFlightPlan(h.GetFlightPlan())
 	port.Publish(labels.SimFlightPlan, bus.Normal, rec.Append(nil), legs...)
+	// a hidden leg (fshub overrides the sim GPS) is not sent: readers keep
+	// the leg they have, where an invalid leg would mean the sim plan was
+	// removed (navbus.SimLeg)
 	if r, ok := h.(fs.GPSLegReporter); ok {
-		port.Publish(labels.SimGPSLeg, bus.Normal, fsconv.ToSimGPSLeg(r.GPSLeg()).Append(nil))
+		if leg := r.GPSLeg(); !leg.Hidden {
+			port.Publish(labels.SimGPSLeg, bus.Normal, fsconv.ToSimGPSLeg(leg).Append(nil))
+		}
 	}
 	// airframe: only once the handler has values, so the label stays
 	// absent (dashes on engine displays) for simulators without them

@@ -52,6 +52,21 @@ func (u *Unit) LinkInput(headingMag float64) link.Input {
 	}
 }
 
+// LinkSettings returns the simulator output settings (AUX Setup 2), which
+// the navigators of a GPS system share.
+func (u *Unit) LinkSettings() link.Settings {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return link.Settings{Mode: u.setup.simOut, HSICourse: u.setup.hsiCourse}
+}
+
+// LoadLinkSettings takes another navigator's simulator output settings.
+func (u *Unit) LoadLinkSettings(s link.Settings) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.setup.simOut, u.setup.hsiCourse = s.Mode, s.HSICourse
+}
+
 // drawStation fills the station window: the simulator's tuned station
 // (ident, radial from it, DME), else the database VOR on the frequency.
 func (u *Unit) drawStation(c *gfx.Canvas) {

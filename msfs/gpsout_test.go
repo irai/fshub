@@ -25,3 +25,18 @@ func TestEncodeGPSOutput(t *testing.T) {
 		t.Fatal("GPS OVERRIDDEN must be written first")
 	}
 }
+
+// While fshub overrides the sim GPS the sim's leg is hidden, not gone: an
+// empty leg would make the navigators drop the leg they fly.
+func TestGPSLegHiddenWhileOverridden(t *testing.T) {
+	s := &FS2020{}
+	leg := fs.GPSLeg{Valid: true, NextLat: -34, NextLon: 151}
+	s.gpsLeg.Store(leg)
+	if got := s.GPSLeg(); got != leg {
+		t.Fatalf("not overridden: %+v, want %+v", got, leg)
+	}
+	s.gpsOverrideOn.Store(true)
+	if got := s.GPSLeg(); !got.Hidden || got.Valid {
+		t.Fatalf("overridden: %+v, want hidden", got)
+	}
+}

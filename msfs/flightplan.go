@@ -69,11 +69,14 @@ func varsToGPSLeg(b []byte) fs.GPSLeg {
 }
 
 // GPSLeg implements fs.GPSLegReporter. While fshub overrides the sim GPS
-// (AP coupling), the sim's GPS variables are fshub's own output, so there
-// is no sim leg to report.
+// (AP coupling), the sim's GPS variables are fshub's own output, so the
+// sim's leg can't be read: it is Hidden, not gone. Reporting it as no leg
+// made the navigators drop the leg they were flying, the coupler then let
+// go, the leg came back, and so on (user report 2026-12-01: no CDI
+// deviation in MSFS).
 func (s *FS2020) GPSLeg() fs.GPSLeg {
 	if s.gpsOverrideOn.Load() {
-		return fs.GPSLeg{}
+		return fs.GPSLeg{Hidden: true}
 	}
 	l, _ := s.gpsLeg.Load().(fs.GPSLeg)
 	return l

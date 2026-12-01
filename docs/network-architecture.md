@@ -1620,8 +1620,21 @@ protocol minor.
   it never drives the aircraft's GPS or autopilot by itself.
 - **The units of a system share its state**, so any of them can be
   active. Navigators on one GPS system always share the active plan
-  (`fpl`). Crossfill's mode and the per-unit crossfill off now apply only
-  between different GPS systems. GFCs on one AP system share engagement,
+  (`fpl`), and with it the guidance a plan load resets: OBS mode and
+  course, SUSP, parallel track, CDI scale and vectors-to-final (fshub
+  additions, 2026-12-01). They also share the simulator output mode and
+  HSI course setting (object `gps.link`). So the last pilot input on any
+  unit sets the system: the plan on one, a direct-to on another. A
+  version that changed only the guidance is flagged `guidanceOnly`, and
+  other GPS systems skip it. Crossfill's mode and the per-unit crossfill
+  off now apply only between different GPS systems, and between systems
+  only the plan crosses.
+- **The sim's leg while coupled.** While the coupler overrides the
+  simulator's GPS, the sim's own leg can't be read (`fs.GPSLeg.Hidden`),
+  and the gateway sends no `SIM_GPS_LEG`. The bus keeps sending the last
+  one, so the navigators that follow the sim's leg keep it, and one that
+  starts takes it. Sending it as "no leg" made them drop the leg, the
+  coupler let go, and the CDI showed nothing (user report, 2026-12-01). GFCs on one AP system share engagement,
   modes and references through each unit's object `afcs.settings`
   (Lamport versions, newest wins, like `fpl`). A key on any GFC shows on
   all. Each still works out its own flight director from the same

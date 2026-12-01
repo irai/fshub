@@ -46,11 +46,16 @@ type GroundVelocityReporter interface {
 // FROM and TO waypoint positions (degrees). The MSFS 2024 avionics publish
 // only these positions, not the waypoint list or names. HasPrev is false
 // on a direct-to.
+//
+// Hidden means the leg can't be read now, which is not the same as no leg:
+// while fshub overrides the simulator's GPS, its GPS variables are fshub's
+// own output. Readers then keep the leg they last had.
 type GPSLeg struct {
 	Valid            bool
 	HasPrev          bool
 	PrevLat, PrevLon float64
 	NextLat, NextLon float64
+	Hidden           bool
 }
 
 // GPSLegReporter is implemented by simulator handlers that can read the

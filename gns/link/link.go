@@ -45,6 +45,17 @@ func (m Mode) Next(n int) Mode {
 	return Mode(((int(m)+n)%int(modeCount) + int(modeCount)) % int(modeCount))
 }
 
+// Settings are a navigator's simulator output settings. The navigators of
+// one GPS system share them (panels/navbus), so the simulator gets the same
+// whichever unit the gateway couples to.
+type Settings struct {
+	Mode      Mode `json:"mode"`
+	HSICourse bool `json:"hsiCourse"`
+}
+
+// Valid reports whether s holds only values this version knows.
+func (s Settings) Valid() bool { return s.Mode >= Off && s.Mode < modeCount }
+
 // Sim is what the coupler needs from a simulator connection
 // (fs.FlightSimulatorInterface satisfies it).
 type Sim interface {

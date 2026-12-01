@@ -61,13 +61,14 @@ func (p *gncSetupPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	s := &u.setup
 	switch p.pane {
 	case 0:
-		cur := 0
+		cur, name := 0, u.Nav.CDIScale.String()
 		for i, sc := range cdiChoices {
 			if sc == u.Nav.CDIScale {
-				cur = i
+				cur, name = i, cdiNames[i]
 			}
 		}
-		u.valueKey(c, gsTop, "CDI Scale", cdiNames[cur], "", true, func() {
+		// a scale shared from a GNS (5.0 NM) shows as it is
+		u.valueKey(c, gsTop, "CDI Scale", name, "", true, func() {
 			u.push(&choicePage{heading: "CDI Scale", choices: cdiNames, sel: cur, set: func(i int) {
 				u.Nav.CDIScale = cdiChoices[i]
 				u.sol = u.Nav.Update(u.state)

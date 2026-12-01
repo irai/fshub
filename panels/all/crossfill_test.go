@@ -12,6 +12,7 @@ import (
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
+	gnsunit "github.com/irai/fshub/gns/unit"
 	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/garmin/gns530"
@@ -88,6 +89,29 @@ func testCrossfillGTNandGNS(t *testing.T) {
 	})
 	gtn.U.LoadSharedPlan(plan(env.DB, "YSBK", "YSCN"))
 	waitFor(t, "GNS on GPS 2 crossfills", 3*time.Second, func() bool { return idents(gns.U.SharedPlan()) == "YSBK YSCN" })
+
+	// between systems only the plan crosses: guidance set on GPS 1 (a CDI
+	// scale on the GTN) stays on GPS 1, and GPS 2's own (OBS on the GNS)
+	// stays on GPS 2
+	sp := gtn.U.SharedPlan()
+	sp.CDIScale = int(nav.CDI0_3)
+	gtn.U.LoadSharedPlan(nav.Resolve(sp, env.DB, nil))
+	waitFor(t, "the late GTN on GPS 1 takes the CDI scale", 3*time.Second, func() bool { return late.U.SharedPlan().CDIScale == int(nav.CDI0_3) })
+	gns.U.Press(gnsunit.KeyENT) // the power-up pages
+	gns.U.Press(gnsunit.KeyENT)
+	gns.U.Press(gnsunit.KeyOBS)
+	waitFor(t, "OBS on the GNS", 3*time.Second, func() bool { return gns.U.SharedPlan().OBS })
+	time.Sleep(500 * time.Millisecond)
+	if g := gns.U.SharedPlan(); g.CDIScale != int(nav.CDIAuto) || !g.OBS {
+		t.Errorf("GNS on GPS 2: CDI scale %d, OBS %v; want its own Auto, OBS on", g.CDIScale, g.OBS)
+	}
+	for name, u := range map[string]*gtn625.Panel{"GTN": gtn, "late GTN": late} {
+		if g := u.U.SharedPlan(); g.OBS || g.CDIScale != int(nav.CDI0_3) {
+			t.Errorf("%s on GPS 1: OBS %v, CDI scale %d; want OBS off, 0.3 NM", name, g.OBS, g.CDIScale)
+		}
+	}
+	gns.U.Press(gnsunit.KeyOBS)
+
 	if _, err := gtnPort.Command(context.Background(), bus.To(gnsPort.Addr()), labels.CmdPanelSetup, labels.PanelSetupCmd{Crossfill: 2}.Append(nil)); err != nil {
 		t.Fatal(err)
 	}

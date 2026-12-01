@@ -251,13 +251,15 @@ func (p *setupCDIPage) keys(*Unit) frameKeys { return frameKeys{} }
 func (p *setupCDIPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	fillSlate(c, r)
 	drawTitle(c, r, iconDNav, "System - Setup CDI")
-	cur := 0
+	cur, name := 0, u.Nav.CDIScale.String()
 	for i, s := range cdiChoices {
 		if s == u.Nav.CDIScale {
-			cur = i
+			cur, name = i, cdiNames[i]
 		}
 	}
-	u.optionKey(c, 64, "CDI Scale", cdiNames[cur], "", func() {
+	// a scale the GTN does not offer (5.0 NM, set on a GNS of the same GPS
+	// system, which shares it) shows as it is, not as Auto
+	u.optionKey(c, 64, "CDI Scale", name, "", func() {
 		u.push(&choicePage{heading: "CDI Scale", choices: cdiNames, sel: cur, set: func(i int) {
 			u.Nav.CDIScale = cdiChoices[i]
 			u.sol = u.Nav.Update(u.state)

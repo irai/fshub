@@ -4,6 +4,7 @@ package simtest
 
 import (
 	"fmt"
+	"math"
 	"sync"
 	"time"
 
@@ -41,8 +42,16 @@ type FakeSim struct {
 	// Systems is what AircraftSystems reports (fs.SystemsReporter); zero is
 	// two COM, two NAV and one transponder.
 	Systems fs.AircraftSystems
-	stop    chan struct{}
-	once    sync.Once
+	// MSFSGPS makes the GPS behave as MSFS's does under fshub's override
+	// (msfs/gpsout.go, msfs/flightplan.go): SetGPSOutput shows on the HSI
+	// (Nav), and the sim's own leg can't be read while it is overridden.
+	MSFSGPS bool
+	// Overridden is whether the GPS is overridden now; Releases counts
+	// ReleaseGPS calls.
+	Overridden bool
+	Releases   int
+	stop       chan struct{}
+	once       sync.Once
 }
 
 // New returns a fake parked near Sydney.
@@ -119,6 +128,9 @@ func (f *FakeSim) DemandOf(group string) (float64, bool) {
 func (f *FakeSim) GPSLeg() fs.GPSLeg {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.MSFSGPS && f.Overridden {
+		return fs.GPSLeg{Hidden: true} // as msfs GPSLeg: can't be read while overridden
+	}
 	return f.Leg
 }
 
@@ -202,10 +214,29 @@ func (f *FakeSim) FSSetString(v fs.Variable, i uint32, val string) error {
 func (f *FakeSim) SetGPSOutput(o fs.GPSOutput) error {
 	f.mu.Lock()
 	f.GPS = append(f.GPS, o)
+	if f.MSFSGPS {
+		f.Overridden = true
+		needle := 0.0
+		if o.CDIScaleNM > 0 {
+			needle = math.Max(-127, math.Min(127, -o.CrossTrackNM/o.CDIScaleNM*127))
+		}
+		f.Nav.Source, f.Nav.DesiredTrackMag, f.Nav.CdiNeedle, f.Nav.CdiValid = "GPS", o.DesiredTrackMag, int32(needle), o.Active
+	}
 	f.mu.Unlock()
 	return nil
 }
-func (f *FakeSim) ReleaseGPS() error { return nil }
+
+// ReleaseGPS implements fs.GPSDriver.
+func (f *FakeSim) ReleaseGPS() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Releases++
+	if f.MSFSGPS {
+		f.Overridden = false
+		f.Nav.CdiNeedle, f.Nav.CdiValid = 0, false
+	}
+	return nil
+}
 
 func (f *FakeSim) ListenAndServe() error { <-f.stop; return nil }
 func (f *FakeSim) Close() error          { f.once.Do(func() { close(f.stop) }); return nil }
