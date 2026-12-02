@@ -39,6 +39,11 @@ the display and drive it.
 | `engmenu.go` | The Engine Menu's pages: the fuel computer, engine hours, zero fuel weight, engine advisories, lean assist alerts, the MFD keypad and the fuel range rings. |
 | `web.go`, `index.html` | The browser page with the bezel and knobs. |
 
+The attitude display, the colours and type, the drawing helpers, TAS, the
+airspeed profiles, the sensor-bound bus reading and the NAV receiver view
+are shared with the GI 275D in `panels/garmin/efis`; the engine side of
+the profiles stays here (`profiles.go`).
+
 ## Inputs
 
 The unit has two dual concentric knobs (PG section 1). On the browser

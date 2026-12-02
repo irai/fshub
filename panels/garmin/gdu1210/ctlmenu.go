@@ -61,7 +61,7 @@ var kpSpecs = map[string]kpSpec{
 	"IAS":    {"IAS", "KT", 3, "", ""},
 	"VS":     {"VS", "FPM", 4, "+/-", "00"}, // trainer
 	"BARO":   {"BARO", "IN", 5, "", "."},    // trainer
-	"MINS":   {"MINS", "FT", 5, "+/-", ""}, // trainer
+	"MINS":   {"MINS", "FT", 5, "+/-", ""},  // trainer
 	// PFD menu values (pfdmenu.go)
 	"GLIDE":   {"Glide", "KT", 3, "", ""}, // trainer
 	"VR":      {"VR", "KT", 3, "", ""},

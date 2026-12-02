@@ -609,13 +609,13 @@ func TestProfiles(t *testing.T) {
 	}
 	for _, tt := range tests {
 		p := profileFor(tt.title)
-		if p.name != tt.want {
-			t.Errorf("%q: profile %s, want %s", tt.title, p.name, tt.want)
+		if p.Name != tt.want {
+			t.Errorf("%q: profile %s, want %s", tt.title, p.Name, tt.want)
 		}
-		if p.vso <= 0 || p.vso >= p.vs1 || p.vs1 >= p.vno || p.vno >= p.vne || len(p.tanks) == 0 || p.tankGal <= 0 {
-			t.Errorf("%s: inconsistent profile %+v", p.name, p)
+		if p.VSO <= 0 || p.VSO >= p.VS1 || p.VS1 >= p.VNO || p.VNO >= p.VNE || len(p.tanks) == 0 || p.tankGal <= 0 {
+			t.Errorf("%s: inconsistent profile %+v", p.Name, p)
 		}
-		savePNG(t, "gdu1210-profile-"+p.name+".png", func() image.Image {
+		savePNG(t, "gdu1210-profile-"+p.Name+".png", func() image.Image {
 			st := cruise()
 			st.profile = p
 			return draw(st)
@@ -634,8 +634,8 @@ func TestEngineUnits(t *testing.T) {
 	if e.oilPSI != 60 || e.ffGPH != 10 || !math.IsNaN(e.mapInHg) || !math.IsNaN(e.fuelPSI) {
 		t.Errorf("gauge positions: %+v", e)
 	}
-	if math.Abs(e.oilF-176) > 0.5 { // 80 °C
-		t.Errorf("oil temperature %.1f °F, want 176", e.oilF)
+	if math.Abs(e.oilF-176) > 0.5 { // 80 Â°C
+		t.Errorf("oil temperature %.1f Â°F, want 176", e.oilF)
 	}
 }
 
@@ -651,7 +651,7 @@ func TestTrueAirspeed(t *testing.T) {
 	for _, tt := range tests {
 		got := trueAirspeed(tt.ias, tt.alt, tt.baro, tt.oat)
 		if math.Abs(got-tt.want) > 1 {
-			t.Errorf("TAS(%v kt, %v ft, %v °C) = %.1f, want %.1f", tt.ias, tt.alt, tt.oat, got, tt.want)
+			t.Errorf("TAS(%v kt, %v ft, %v Â°C) = %.1f, want %.1f", tt.ias, tt.alt, tt.oat, got, tt.want)
 		}
 	}
 }
@@ -676,7 +676,7 @@ func TestVSIScale(t *testing.T) {
 func TestTrends(t *testing.T) {
 	var tr trends
 	t0 := time.Unix(0, 0)
-	// accelerating 1 kt/s and turning 3°/s through north
+	// accelerating 1 kt/s and turning 3Â°/s through north
 	for i := 0; i <= 40; i++ {
 		at := t0.Add(time.Duration(i) * 200 * time.Millisecond)
 		s := float64(i) * 0.2
@@ -686,7 +686,7 @@ func TestTrends(t *testing.T) {
 		t.Errorf("airspeed rate %.2f kt/s, want 1", tr.iasRate)
 	}
 	if math.Abs(tr.hdgRate-3) > 0.1 {
-		t.Errorf("turn rate %.2f °/s, want 3", tr.hdgRate)
+		t.Errorf("turn rate %.2f Â°/s, want 3", tr.hdgRate)
 	}
 }
 

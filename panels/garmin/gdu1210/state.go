@@ -10,8 +10,8 @@ import (
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/panels/garmin/efis"
 	"github.com/irai/fshub/panels/navbus"
-	"github.com/irai/fshub/panels/sensor"
 )
 
 // state is everything one frame draws, read from the bus once so the
@@ -64,18 +64,18 @@ type state struct {
 	airspace  *airspace.Set                          // the user's OpenAir airspace, or nil
 	terrain   func(geo.LatLon) (ft float64, ok bool) // terrain height, or nil
 
-	navSources   int     // navigators on the bus (bearing pointer GPS2 needs two)
+	navSources int // navigators on the bus (bearing pointer GPS2 needs two)
 	// engine pages (engmenu.go)
 	fuel                  fuelView
 	hobbs, flightH, tachH float64
 	advTrig, advAck       [nAdv]bool
 	leanTxt               string
-	gMin, gMax   float64 // the G-meter's attained extremes
-	gSeen        bool
-	stallKt      float64 // stall speed now, from the angle of attack; 0 when unknown
-	lean         leanState
-	tas          int // traffic advisories (alerts.go)
-	terrainLevel int // terrainNone, terrainCaution, terrainWarning
+	gMin, gMax            float64 // the G-meter's attained extremes
+	gSeen                 bool
+	stallKt               float64 // stall speed now, from the angle of attack; 0 when unknown
+	lean                  leanState
+	tas                   int // traffic advisories (alerts.go)
+	terrainLevel          int // terrainNone, terrainCaution, terrainWarning
 }
 
 // navView is what the HSI shows for the selected CDI source.
@@ -176,21 +176,13 @@ func (t *trends) update(now time.Time, ias, hdg float64) {
 	t.at, t.ias, t.hdg = now, ias, hdg
 }
 
+// latest reads a label from the bus: from the GPS, ADC or AHRS this
+// display reads when src is 0 (efis.Latest).
 func (p *Panel) latest(l labels.Label, src bus.Addr) (bus.Signal, bool) {
 	p.mu.Lock()
 	port := p.port
 	p.mu.Unlock()
-	if port == nil {
-		return bus.Signal{}, false
-	}
-	if src == 0 {
-		src = sensor.Source(port, l) // the GPS, ADC or AHRS this display reads
-	}
-	s, ok := port.Latest(l, src)
-	if !ok || s.Status == bus.FailureWarning || s.Status == bus.NoComputedData || time.Since(s.At) > navbus.MaxAge {
-		return bus.Signal{}, false
-	}
-	return s, true
+	return efis.Latest(port, l, src)
 }
 
 func (p *Panel) fresh(l labels.Label, src bus.Addr) ([]byte, bool) {
@@ -393,14 +385,13 @@ func (p *Panel) navView() navView {
 	if src.VLOC {
 		v.name = "VOR1"
 		if rec, ok := p.fresh(labels.NavReceiver, 0); ok {
-			n := labels.DecodeNavReceiver(rec)
-			v.crs, v.dev, v.valid = float64(n.ObsCourseMag), float64(n.CdiNeedle)/127, n.CdiValid
-			v.toFrom = map[string]uint8{"TO": labels.ToFromTo, "FROM": labels.ToFromFrom}[n.ToFrom]
-			v.ident, v.disNM, v.disOK = n.StationIdent, float64(n.DistanceNM), n.DistanceNM > 0
-			v.brg, v.brgOK = float64(n.BearingMag), n.BearingValid
-			if n.GlideslopeValid {
+			n := efis.VLOCFrom(labels.DecodeNavReceiver(rec))
+			v.crs, v.dev, v.valid, v.toFrom = n.Crs, n.Dev, n.Valid, n.ToFrom
+			v.ident, v.disNM, v.disOK = n.Ident, n.DisNM, n.DisOK
+			v.brg, v.brgOK = n.Brg, n.BrgOK
+			if n.LOC {
 				v.name = "LOC1"
-				v.gsOK, v.gsDev = true, float64(n.GlideslopeDev)/119
+				v.gsOK, v.gsDev = n.GSOK, n.GSDev
 			}
 		}
 		return v
@@ -454,53 +445,12 @@ func (p *Panel) activePlan(v navView) (nav.SharedPlan, bool) {
 	return nav.SharedPlan{}, false
 }
 
-// trueAirspeed is TAS from IAS (taken as CAS), indicated altitude, the
-// altimeter setting and the outside air temperature: IAS / sqrt(σ), with
-// the density ratio σ from the ISA pressure at the pressure altitude.
-func trueAirspeed(ias, altFt, baroMB, oatC float64) float64 {
-	if ias <= 0 {
-		return 0
-	}
-	if baroMB <= 0 {
-		baroMB = 1013.25
-	}
-	pa := altFt + (1013.25-baroMB)*27 // about 27 ft per hPa near sea level
-	pRatio := math.Pow(1-6.8756e-6*pa, 5.2559)
-	sigma := pRatio * 288.15 / (oatC + 273.15)
-	if sigma <= 0 {
-		return ias
-	}
-	return ias / math.Sqrt(sigma)
-}
-
-// normDeg normalises an angle to 0..360.
-func normDeg(d float64) float64 {
-	d = math.Mod(d, 360)
-	if d < 0 {
-		d += 360
-	}
-	return d
-}
-
-// normSigned normalises an angle to -180..180.
-func normSigned(d float64) float64 {
-	d = normDeg(d)
-	if d > 180 {
-		d -= 360
-	}
-	return d
-}
-
-// stallSpeed is the speed at which the wing would stall at the present
-// load factor, from the angle of attack (PG 3-29: the low-speed awareness
-// band "incorporates angle of attack information"). Lift goes with the
-// angle above zero lift times the speed squared, so the stall comes at
-// ias * sqrt((aoa - zero) / (stall - zero)). It is 0 when the sender has no
-// angle of attack, on the ground and at very low angles.
-func stallSpeed(ias float64, a labels.AirframeRec) float64 {
-	aoa, stall, zero := float64(a.AOADeg), float64(a.StallAOADeg), float64(a.ZeroLiftAOADeg)
-	if stall-zero < 2 || aoa-zero < 0.5 || ias < 40 {
-		return 0
-	}
-	return ias * math.Sqrt((aoa-zero)/(stall-zero))
-}
+// The air data maths is the shared one (panels/garmin/efis): TAS, angles
+// normalised to 0..360 and -180..180, and the stall speed at the present
+// load factor from the angle of attack (PG 3-29).
+var (
+	trueAirspeed = efis.TrueAirspeed
+	normDeg      = efis.NormDeg
+	normSigned   = efis.NormSigned
+	stallSpeed   = efis.StallSpeed
+)

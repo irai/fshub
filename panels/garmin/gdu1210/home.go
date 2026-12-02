@@ -244,6 +244,7 @@ func drawPageKeys(c *gfx.Canvas, st state) {
 		}
 	}
 }
+
 // drawPageTitle draws the title box at the top right of a map page.
 func drawPageTitle(c *gfx.Canvas, top int, title string) {
 	w := gfx.TextW(title, mid) + 24

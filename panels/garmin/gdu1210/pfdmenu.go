@@ -68,7 +68,7 @@ func vsSpeed(st state, i int) float64 {
 		return st.vsKt[i]
 	}
 	pr := st.profile
-	return [4]float64{pr.glide, pr.vr, pr.vx, pr.vy}[i]
+	return [4]float64{pr.Glide, pr.VR, pr.VX, pr.VY}[i]
 }
 
 // pfdMenuPanel is where every PFD menu is drawn: the lower left of the

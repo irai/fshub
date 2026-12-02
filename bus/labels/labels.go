@@ -337,6 +337,7 @@ var PanelTypes = []PanelType{
 	{0x0107, "garmin.gfc600", "GFC"},  // automatic flight control system: mode controller and flight director
 	// the flight instructor: runs a lesson and checks the flying
 	{0x0305, "fshub.aiinstructor", "AI"},
+	{0x0108, "garmin.gi275d", "GI"}, // standby ADI: attitude, airspeed, altitude, heading
 }
 
 // TypeByName returns the panel type with the given name.

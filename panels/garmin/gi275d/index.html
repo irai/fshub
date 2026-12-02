@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GI 275D</title>
+<style>
+  :root { --bg:#141518; --txt:#c9ccd1; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt);
+               font:12px/1.3 system-ui, sans-serif; overflow:hidden; }
+  #stage { position:absolute; left:50%; top:50%; width:600px; height:640px; transform-origin:0 0; }
+  #bezel { position:absolute; left:0; top:0; width:600px; height:640px; }
+  #bezel #knob { cursor:pointer; }
+  /* the screen (480 x 480, round): the server renders it at the displayed device-pixel size */
+  #scr { position:absolute; left:60px; top:40px; width:480px; height:480px; border-radius:50%;
+         touch-action:none; user-select:none; -webkit-user-drag:none; cursor:pointer; }
+  #hint { position:fixed; left:12px; bottom:12px; right:12px; color:#80848b; font-size:11px; }
+</style>
+</head>
+<body>
+<div id="stage">
+<svg id="bezel" viewBox="0 0 600 640" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2b2e"/><stop offset="1" stop-color="#18191b"/>
+    </linearGradient>
+    <radialGradient id="knobg" cx=".4" cy=".35" r=".7">
+      <stop offset="0" stop-color="#5a5d63"/><stop offset="1" stop-color="#1b1c1e"/>
+    </radialGradient>
+  </defs>
+  <rect x="2" y="2" width="596" height="636" rx="40" fill="url(#body)" stroke="#0c0c0d" stroke-width="3"/>
+  <circle cx="300" cy="280" r="246" fill="#000" stroke="#5c5f66" stroke-width="2"/>
+  <text x="300" y="582" fill="#ccc" font-size="22" font-weight="700" text-anchor="middle" font-family="system-ui, sans-serif">GI 275D</text>
+  <!-- dual knob: outer = Large, inner = Small, centre = push (hold 0.7 s: menu) -->
+  <g id="knob"><title>Click the left/right half to turn (outer ring Large, inner Small), the centre to push (hold for the menu); or use the wheel (Shift = Large)</title>
+    <circle cx="78" cy="572" r="46" fill="url(#knobg)" stroke="#0e0e10" stroke-width="2"/>
+    <circle cx="78" cy="572" r="28" fill="#2a2b2e" stroke="#0e0e10" stroke-width="2"/>
+    <circle cx="78" cy="572" r="11" fill="#3a3c40" stroke="#111" stroke-width="1"/>
+    <g fill="#6fb8ff" opacity=".85">
+      <path d="M36 572 l8 -7 v14 z"/><path d="M120 572 l-8 -7 v14 z"/>
+      <path d="M54 572 l6 -5 v10 z"/><path d="M102 572 l-6 -5 v10 z"/>
+    </g>
+  </g>
+</svg>
+<img id="scr" alt="GI 275D screen" draggable="false">
+</div>
+<div id="hint">Touch the screen to open the menu and pick its items · knob: click a half to turn (outer ring Large, inner Small), the centre to push (STD BARO), hold the centre for the menu, or use the wheel (Shift = Large) · keys: ←/→ Small knob, PgUp/PgDn Large knob, Enter = push, m = menu, Esc = Back</div>
+<script src="screen.js"></script>
+<script>
+const SW = 480, SH = 480, KX = 78, KY = 572, W = 600, H = 640;
+const stage = document.getElementById('stage');
+const scr = document.getElementById('scr');
+let busy = false, renderScale = 2, deviceW = 0;
+const post = (path) => fetch(path, {method: 'POST'}).then(refresh);
+
+function updateRenderScale() {
+  const w = scr.getBoundingClientRect().width * (window.devicePixelRatio || 1);
+  deviceW = Math.round(w);
+  renderScale = Math.max(2, Math.min(4, Math.ceil(w / SW - 0.05)));
+}
+
+function refresh() {
+  if (busy) return;
+  busy = true;
+  fetchScreen(scr, 'screen.png?s=' + renderScale + '&w=' + deviceW, () => { busy = false; });
+}
+
+function fit() {
+  const k = Math.min((innerWidth - 16) / W, (innerHeight - 40) / H);
+  stage.style.transform = `scale(${k}) translate(-50%, -50%)`;
+  updateRenderScale();
+  refresh();
+}
+
+// screen: a tap is a touch, a move of more than a few pixels is a drag
+function screenPt(e) {
+  const r = scr.getBoundingClientRect();
+  return [Math.round((e.clientX - r.left) / r.width * SW), Math.round((e.clientY - r.top) / r.height * SH)];
+}
+let down = null;
+scr.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  scr.setPointerCapture(e.pointerId);
+  const [x, y] = screenPt(e);
+  down = {x, y, lx: x, ly: y, dragging: false};
+});
+scr.addEventListener('pointermove', e => {
+  if (!down) return;
+  const [x, y] = screenPt(e);
+  if (!down.dragging && Math.hypot(x - down.x, y - down.y) > 6) down.dragging = true;
+  if (down.dragging && Math.hypot(x - down.lx, y - down.ly) > 30) {
+    post(`drag?x=${down.lx}&y=${down.ly}&dx=${x - down.lx}&dy=${y - down.ly}`);
+    down.lx = x; down.ly = y;
+  }
+});
+scr.addEventListener('pointerup', () => {
+  if (down && !down.dragging) post(`touch?x=${down.x}&y=${down.y}`);
+  down = null;
+});
+scr.addEventListener('pointercancel', () => { down = null; });
+
+// knob: the centre pushes; held for 0.7 s it opens or closes the menu
+const knob = document.getElementById('knob');
+function knobPt(e) {
+  const r = document.getElementById('bezel').getBoundingClientRect();
+  const k = r.width / W;
+  return [(e.clientX - r.left) / k - KX, (e.clientY - r.top) / k - KY];
+}
+let pushTimer = null;
+knob.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  const [dx, dy] = knobPt(e);
+  const d = Math.hypot(dx, dy);
+  if (d <= 11) {
+    pushTimer = setTimeout(() => { pushTimer = null; post('key?hold=1&name=PUSH'); }, 700);
+    return;
+  }
+  post(`knob?name=${d > 28 ? 'LARGE' : 'SMALL'}&n=${dx < 0 ? -1 : 1}`);
+});
+const pushEnd = (fire) => {
+  if (pushTimer) {
+    clearTimeout(pushTimer);
+    pushTimer = null;
+    if (fire) post('key?name=PUSH');
+  }
+};
+knob.addEventListener('pointerup', () => pushEnd(true));
+knob.addEventListener('pointerleave', () => pushEnd(false));
+knob.addEventListener('wheel', e => {
+  e.preventDefault();
+  const [dx, dy] = knobPt(e);
+  const large = e.shiftKey || Math.hypot(dx, dy) > 28;
+  post(`knob?name=${large ? 'LARGE' : 'SMALL'}&n=${e.deltaY > 0 ? -1 : 1}`);
+}, {passive: false});
+
+document.addEventListener('keydown', e => {
+  const map = {ArrowRight: 'knob?name=SMALL&n=1', ArrowUp: 'knob?name=SMALL&n=1',
+               ArrowLeft: 'knob?name=SMALL&n=-1', ArrowDown: 'knob?name=SMALL&n=-1',
+               PageDown: 'knob?name=LARGE&n=1', PageUp: 'knob?name=LARGE&n=-1',
+               Enter: 'key?name=PUSH', m: 'key?hold=1&name=PUSH', Escape: 'key?name=BACK'};
+  if (map[e.key]) { e.preventDefault(); post(map[e.key]); }
+});
+
+fit();
+addEventListener('resize', fit);
+setInterval(refresh, 200);
+</script>
+</body>
+</html>

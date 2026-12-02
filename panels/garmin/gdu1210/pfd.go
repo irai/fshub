@@ -9,6 +9,7 @@ import (
 
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/panels/garmin/efis"
 )
 
 // PFD geometry, in screen pixels. The PFD pane starts at the screen's
@@ -23,6 +24,10 @@ const (
 
 	hsiCX, hsiCY, hsiR = 247, 640, 186
 )
+
+// adi is the attitude display's geometry for the shared drawing: the
+// marks at their full size (K 1), the pitch labels in the value size.
+var adi = efis.ADI{CX: attCX, CY: attCY, PxPerDeg: pxPerDeg, RollR: rollR, K: 1, Font: mid}
 
 var (
 	spdTape   = image.Rect(2, 86, 98, 350)
@@ -88,22 +93,10 @@ func drawPFD(c *gfx.Canvas, st state) {
 // 3-18). The whole pane is the attitude background, as on the trainer.
 func drawAttitude(c *gfx.Canvas, st state) {
 	pitch, roll := float64(st.att.Pitch), float64(st.att.Roll)
-	sin, cos := math.Sincos(roll * math.Pi / 180)
-	// screen point at u pixels along the horizon direction and pitch
-	// angle d degrees above the horizon
-	pt := func(u, d float64) (float64, float64) {
-		o := (pitch - d) * pxPerDeg
-		return attCX + o*sin + u*cos, attCY + o*cos - u*sin
-	}
-	b := c.Bounds()
-	c.FillGrad(b, skyHigh, sky)
-	far := float64(b.Dx() + b.Dy())
-	ax, ay := pt(-far, 0)
-	bx, by := pt(far, 0)
-	c.FillPoly([][2]float64{{ax, ay}, {bx, by}, {bx + far*sin, by + far*cos}, {ax + far*sin, ay + far*cos}}, ground)
+	adi.SkyGround(c, pitch, roll)
 	drawSVT(c, st, pitch, roll)
 	drawSVTRunways(c, st, pitch, roll)
-	c.ThickLine(int(ax), int(ay), int(bx), int(by), 2, white)
+	adi.Horizon(c, pitch, roll)
 
 	// pitch scale: a line every 2.5°, 5° lines labelled (PG 3-18)
 	// clipped below the roll scale and above the HSI controls, as on the
@@ -112,55 +105,12 @@ func drawAttitude(c *gfx.Canvas, st state) {
 	if st.hsiMap {
 		ladBottom = ldiRect.Min.Y - 2 // above the deviation strip
 	}
-	lad := c.Sub(image.Rect(104, 84, 390, ladBottom))
-	for i := -36; i <= 36; i++ {
-		d := float64(i) * 2.5
-		if i == 0 || math.Abs(d-pitch) > 22 {
-			continue
-		}
-		half := 15.0
-		switch {
-		case i%4 == 0:
-			half = 50
-		case i%2 == 0:
-			half = 36
-		}
-		x0, y0 := pt(-half, d)
-		x1, y1 := pt(half, d)
-		lad.ThickLine(int(x0), int(y0), int(x1), int(y1), 2, white)
-		if i%2 == 0 {
-			s := strconv.Itoa(int(math.Abs(d)))
-			lx, ly := pt(-half-22, d)
-			rx, ry := pt(half+22, d)
-			lad.TextC(int(lx), int(ly)-gfx.LineH(mid)/2, s, white, mid)
-			lad.TextC(int(rx), int(ry)-gfx.LineH(mid)/2, s, white, mid)
-		}
-	}
+	adi.Ladder(c.Sub(image.Rect(104, 84, 390, ladBottom)), pitch, roll, 90, 22)
 
 	// roll scale, turning with the sky; its zero index stays over the
 	// horizon's "up" (PG 3-17)
+	adi.RollScale(c, roll, false, false)
 	scale := func(a, r float64) (float64, float64) { return polar(attCX, attCY, r, a-roll) }
-	for _, a := range []float64{-60, -30, -20, -10, 10, 20, 30, 60} {
-		l := 12.0
-		if math.Abs(a) == 30 || math.Abs(a) == 60 {
-			l = 22
-		}
-		x0, y0 := scale(a, rollR)
-		x1, y1 := scale(a, rollR+l)
-		c.ThickLine(int(x0), int(y0), int(x1), int(y1), 3, white)
-	}
-	for _, a := range []float64{-45, 45} {
-		x0, y0 := scale(a, rollR)
-		x1, y1 := scale(a-3, rollR+14)
-		x2, y2 := scale(a+3, rollR+14)
-		outline(c, [][2]float64{{x0, y0}, {x1, y1}, {x2, y2}}, 2, white)
-	}
-	{
-		x0, y0 := scale(0, rollR)
-		x1, y1 := scale(-4.5, rollR+24)
-		x2, y2 := scale(4.5, rollR+24)
-		tri(c, x0, y0, x1, y1, x2, y2, white)
-	}
 	// standard rate turn indicators: the bank for a 3°/s turn at this TAS,
 	// at most 30° (from 210 kt); removed below 60 kt TAS and on the ground
 	// (PG 3-17). They sit inside the roll scale's arc, as wedges pointing
@@ -176,27 +126,11 @@ func drawAttitude(c *gfx.Canvas, st state) {
 		}
 	}
 	// roll pointer, fixed, and the slip/skid bar under it (PG 3-18)
-	tri(c, attCX, attCY-rollR+2, attCX-11, attCY-rollR+20, attCX+11, attCY-rollR+20, white)
-	slip := math.Max(-1, math.Min(1, float64(st.att.TurnCoordinator)/6)) * 22
-	sx := float64(attCX) + slip
-	c.FillPoly([][2]float64{{sx - 12, attCY - rollR + 23}, {sx + 12, attCY - rollR + 23}, {sx + 14, attCY - rollR + 29}, {sx - 14, attCY - rollR + 29}}, white)
+	adi.RollPointer(c, roll, float64(st.att.TurnCoordinator), false, white)
 
 	drawFD(c, st)
 	drawFPM(c, st)
-	drawAircraftSymbol(c)
-}
-
-// drawAircraftSymbol draws the chevron symbol with its wing bars (PG 3-19).
-func drawAircraftSymbol(c *gfx.Canvas) {
-	x, y := float64(attCX), float64(attCY)
-	for _, s := range []float64{-1, 1} {
-		wing := [][2]float64{{x, y}, {x + s*68, y + 26}, {x + s*50, y + 26}, {x, y + 9}}
-		c.FillPoly(wing, symbol)
-		outline(c, wing, 1, black)
-		bar := [][2]float64{{x + s*85, y - 4}, {x + s*112, y - 4}, {x + s*112, y + 4}, {x + s*85, y + 4}, {x + s*80, y}}
-		c.FillPoly(bar, symbol)
-		outline(c, bar, 1, black)
-	}
+	adi.Chevron(c, symbol) // the aircraft symbol (PG 3-19)
 }
 
 // drawSpeedTape draws the airspeed tape (PG 3-26 to 3-31): the moving tape
@@ -216,15 +150,15 @@ func drawSpeedTape(c *gfx.Canvas, st state) {
 	}
 	// low-speed awareness: up to the stall speed from the angle of attack
 	// when the sender has one, else up to VSO (PG 3-29)
-	low := pr.vso
+	low := pr.VSO
 	if st.stallKt > 0 {
 		low = st.stallKt
 	}
-	strip(pr.vso, pr.vfe, 94, 98, white)
-	strip(pr.vs1, pr.vno, 90, 94, green)
-	strip(pr.vno, pr.vne, 90, 98, yellow)
+	strip(pr.VSO, pr.VFE, 94, 98, white)
+	strip(pr.VS1, pr.VNO, 90, 94, green)
+	strip(pr.VNO, pr.VNE, 90, 98, yellow)
 	strip(20, low, 90, 98, red) // over the arcs: it moves with the angle of attack
-	for k := pr.vne; k < pr.vne+400; k += 10 {
+	for k := pr.VNE; k < pr.VNE+400; k += 10 {
 		strip(k, k+5, 90, 98, red)
 		strip(k+5, k+10, 90, 98, white)
 	}
@@ -246,14 +180,14 @@ func drawSpeedTape(c *gfx.Canvas, st state) {
 	// readout: black pointer box with a rolling units digit; the box turns
 	// red above VNE (PG 3-31)
 	bg := black
-	if ias > pr.vne || (st.stallKt > 0 && ias < st.stallKt) { // and in the low-speed band (PG 3-31)
+	if ias > pr.VNE || (st.stallKt > 0 && ias < st.stallKt) { // and in the low-speed band (PG 3-31)
 		bg = color.RGBA{0xc0, 0x10, 0x10, 0xff}
 	}
 	box := [][2]float64{{4, cy - 24}, {74, cy - 24}, {74, cy - 34}, {94, cy - 34}, {94, cy - 8}, {101, cy}, {94, cy + 8}, {94, cy + 34}, {74, cy + 34}, {74, cy + 24}, {4, cy + 24}}
 	c.FillPoly(box, bg)
 	outline(c, box, 2, white)
 	col := white
-	if ias+st.iasTrend > pr.vne || (ias > 20 && ias+st.iasTrend < low) {
+	if ias+st.iasTrend > pr.VNE || (ias > 20 && ias+st.iasTrend < low) {
 		col = yellow
 	}
 	if ias < 20 {
@@ -290,18 +224,8 @@ func drawSpeedTape(c *gfx.Canvas, st state) {
 	c.TextC(selSpdBox.Min.X+selSpdBox.Dx()/2, selSpdBox.Min.Y+5, txt, cyan, mid)
 }
 
-// rollDigits draws a rolling counter column centred on x and on the
-// canvas's vertical centre: values are multiples of step, spacing pixels
-// apart, and v scrolls them (higher values above, as on a tape).
-func rollDigits(c *gfx.Canvas, x int, v, step float64, spacing int, label func(k int) string, col color.Color, size int) {
-	b := c.Bounds()
-	cy := float64(b.Min.Y+b.Dy()/2) - float64(gfx.LineH(size))/2
-	base := math.Floor(v / step)
-	for k := base - 2; k <= base+2; k++ {
-		y := cy - (k-v/step)*float64(spacing)
-		c.TextC(x, int(math.Round(y)), label(int(k)), col, size)
-	}
-}
+// rollDigits draws a rolling counter column (efis.RollDigits).
+var rollDigits = efis.RollDigits
 
 // drawAltTape draws the altimeter (PG 3-36 to 3-40): the moving tape, the
 // rolling readout with 20 ft digits, the selected altitude bug and box,
@@ -419,7 +343,7 @@ func vsiY(fpm, rng float64) float64 {
 // drawVSI draws the standard VSI (PG 3-47): the fixed scale right of the
 // altimeter, the pointer with the rate and the selected VS bug.
 func drawVSI(c *gfx.Canvas, st state) {
-	rng := st.profile.vsiRange
+	rng := st.profile.VSIRange
 	c.ShadeRound(vsiTape, fieldRad, tapeBg)
 	x := vsiTape.Min.X
 	for v := -rng; v <= rng; v += 500 {
