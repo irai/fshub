@@ -257,7 +257,7 @@ func (a *App) systemGrids(w http.ResponseWriter, dir bus.Directory, prof cockpit
 		var rows []gridRow
 		for _, u := range units {
 			cur := avsys.Number(prof, u, fn)
-			if passThrough(u) && cur == 1 && active[avsys.Key(fn, cur)] != u.Addr {
+			if passThrough(u) && cur == 1 {
 				continue
 			}
 			name := u.Name()
@@ -280,9 +280,11 @@ func (a *App) systemGrids(w http.ResponseWriter, dir bus.Directory, prof cockpit
 // outside fshub: a CSV panel, or an adapter that can write any variable
 // (the X-Plane UDP facade). They are units of every function, so they
 // would fill every grid, and moving one says little: it has no display or
-// state of its own. The grids leave them out while they are on system 1
-// and not the primary, and show them otherwise, so a profile that moved
-// one, or the aircraft following one, is still seen.
+// state of its own. The grids leave them out while they are on system 1,
+// and show one a profile has moved, so it can be moved back. They are left
+// out even as the primary: a unit sends its copy all the time, so an idle
+// adapter alone on a system is its primary, and it only relays the state
+// the system's other units share.
 func passThrough(p bus.PanelInfo) bool {
 	if p.Desc == nil {
 		return false

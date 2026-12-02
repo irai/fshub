@@ -1879,7 +1879,7 @@ Where it differs from the proposal:
   gateway.
 - **CSV panels and the X-Plane UDP facade** are units of every function,
   because they can write any variable. The cockpit setup page leaves
-  them out of its grids while they are on system 1 and not the primary:
+  them out of its grids while they are on system 1, even as the primary:
   they have no display or state of their own, and listed they filled
   every grid.
 
