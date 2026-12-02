@@ -8,6 +8,7 @@ import (
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/gns/geo"
+	"github.com/irai/fshub/panels/garmin/gfc600"
 	"github.com/irai/fshub/panels/sim/demo"
 )
 
@@ -193,6 +194,60 @@ func TestServoLetsGo(t *testing.T) {
 	r.fly(labels.ServoCmdRec{Engage: allAxes}, 200*time.Millisecond)
 	if st := r.sv.status(); st.Fault != labels.ServoSimAP || st.Engaged != 0 {
 		t.Fatalf("status %+v, want released for the simulator's autopilot", st)
+	}
+}
+
+// The GFC 600 holds an altitude through the servos at speed. With the
+// pitch gains cut by the dynamic pressure the attitude loop was weak above
+// 200 kt: in ALT the aircraft went up and down by hundreds of feet, and at
+// 260 kt the swing never died out.
+func TestServoAltitudeHoldAtSpeed(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		start, target float64 // IAS, kt
+	}{
+		{"fast", 260, 260},
+		{"accelerating", 120, 260},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newServoRig(t)
+			r.sim = demo.New(demo.Options{Start: geo.LatLon{Lat: -33.9, Lon: 151}, HeadingMag: 90, IASKt: c.start, AltFt: 5000})
+			a := gfc600.New(gfc600.DefaultConfig())
+			var cmd labels.ServoCmdRec
+			var ref, lo, hi float64
+			// the flight control system runs at half the servos' rate
+			step := func() {
+				cs, st, ci := r.state(), r.sv.status(), r.sim.GetCoreInstruments()
+				cmd = a.Step(gfc600.Inputs{Now: r.now, AttOK: true, Pitch: cs.PitchDeg, Bank: cs.BankDeg, Heading: ci.HeadingIndicator,
+					AirOK: true, IAS: cs.IASKt, TAS: cs.IASKt, Alt: ci.IndicatedAltitute, VS: cs.VSFPM,
+					Servo: gfc600.ServoInput{OK: true, Supported: true, Engaged: st.Engaged, Fault: st.Fault, Load: float64(st.ElevatorLoad)}}).Servo
+				r.fly(cmd, 2*servoRate)
+			}
+			flyFor := func(d time.Duration, each func(alt float64)) {
+				for end := r.now.Add(d); r.now.Before(end); {
+					step()
+					if each != nil {
+						each(r.sim.GetCoreInstruments().IndicatedAltitute - ref)
+					}
+				}
+			}
+			step()
+			a.Press("AP") // PIT and ROL: let the servos take the aircraft
+			flyFor(10*time.Second, nil)
+			a.Press("ALT")
+			ref = r.sim.GetCoreInstruments().IndicatedAltitute
+			r.sim.FSSet(fs.AutopilotAirspeed, 0, float32(c.target))
+			flyFor(60*time.Second, nil)
+			// a minute on, the altitude stays put
+			flyFor(60*time.Second, func(alt float64) { lo, hi = math.Min(lo, alt), math.Max(hi, alt) })
+			if lo < -20 || hi > 20 {
+				t.Errorf("altitude %+.0f..%+.0f ft from the reference, want within 20 ft", lo, hi)
+			}
+			if ias := r.state().IASKt; math.Abs(ias-c.target) > 5 {
+				t.Errorf("IAS %.0f, want %.0f", ias, c.target)
+			}
+			t.Logf("altitude %+.1f..%+.1f ft", lo, hi)
+		})
 	}
 }
 

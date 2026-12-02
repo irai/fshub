@@ -33,7 +33,8 @@ type Servo struct {
 }
 
 // ServoGains tunes the servos. Loop gains are for 120 KIAS and scale with
-// the dynamic pressure: surfaces work harder at low speed.
+// the dynamic pressure: surfaces work harder at low speed. Above RefIAS the
+// pitch gains scale less (see step).
 type ServoGains struct {
 	RefIAS float64 // speed the gains are for, kt
 
@@ -359,7 +360,19 @@ func (s *servoLoop) step(now time.Time, cmd labels.ServoCmdRec, cmdOK bool, cs f
 			}
 			in.UseTrim, in.Trim = true, s.trim
 		}
-		s.elev = hold(s.elev, clamp((g.PitchGain*err-g.PitchDamp*s.pitchRate)*q+s.pitchI, g.MaxSurface), g.SurfaceDeadband)
+		// above RefIAS the pitch gain stays at its reference and the damping
+		// falls with the speed only. The elevator's moment and the
+		// aircraft's pitch stiffness both grow with the dynamic pressure, so
+		// the angle of attack an elevator gives does not change with speed,
+		// while the damping the aircraft needs does (its short period gets
+		// faster with the speed). Cutting the pitch gain with the dynamic
+		// pressure left a weak attitude loop at speed: ALT went up and down
+		// by hundreds of feet above 200 kt on the demo aircraft.
+		qp, qd := q, q
+		if cs.IASKt > g.RefIAS {
+			qp, qd = 1, g.RefIAS/cs.IASKt
+		}
+		s.elev = hold(s.elev, clamp(g.PitchGain*err*qp-g.PitchDamp*s.pitchRate*qd+s.pitchI, g.MaxSurface), g.SurfaceDeadband)
 		in.UseElevator, in.Elevator = true, s.elev
 	}
 	if want&labels.AxisYaw != 0 {
