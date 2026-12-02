@@ -3,6 +3,7 @@ package gi275
 import (
 	"encoding/json"
 	"log/slog"
+	"slices"
 
 	"github.com/irai/fshub/bus"
 )
@@ -45,6 +46,7 @@ type profile struct {
 	DataFields [6]string      `json:"dataFields"`
 	VsOn       [nVspeeds]bool `json:"vspeedsOn"`
 	Sync       syncChoice     `json:"standbySync"`
+	ADICDI     string         `json:"adiCDI"`
 }
 
 // syncChoice is Standby SYNC: whether a standby unit shares the BARO
@@ -61,7 +63,7 @@ func profileOf(s settings) profile {
 		MapRange: s.mapRange, MapOrient: s.mapOrient, MapTraffic: s.mapTraffic, MapAirspc: s.mapAirspc,
 		MapTopo: s.mapTopo, MapRunways: s.mapRunways, TrfcRange: s.trfcRange, TrfcFilter: s.trfcFilter,
 		TerrRange: s.terrRange, TerrInh: s.terrInhibit, TerrLegend: s.terrLegend, DataFields: s.dataFields,
-		VsOn: s.vsOn, Sync: s.sync}
+		VsOn: s.vsOn, Sync: s.sync, ADICDI: s.adiCDI}
 }
 
 // apply sets the profile's settings on s.
@@ -72,6 +74,10 @@ func (pr profile) apply(s *settings) {
 	s.mapOrient, s.mapTraffic, s.mapAirspc, s.mapTopo, s.mapRunways = pr.MapOrient, pr.MapTraffic, pr.MapAirspc, pr.MapTopo, pr.MapRunways
 	s.trfcFilter, s.terrInhibit, s.terrLegend = pr.TrfcFilter, pr.TerrInh, pr.TerrLegend
 	s.dataFields, s.vsOn, s.sync = pr.DataFields, pr.VsOn, pr.Sync
+	s.adiCDI = ""
+	if slices.Contains(adiSources, pr.ADICDI) {
+		s.adiCDI = pr.ADICDI
+	}
 	// ranges only when saved: a profile from an older fshub keeps the
 	// defaults
 	for _, r := range []struct {

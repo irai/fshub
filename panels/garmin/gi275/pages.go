@@ -16,8 +16,10 @@ import (
 
 // Pages and configurations (GI 275 PG 1.4, Normal Operation). The Large
 // knob turns through the pages: clockwise to the right, counter-clockwise
-// to the left. The page bar at the top shows the page's name and where
-// it is in the ring for a few seconds after a turn.
+// to the left. The ring stops at the first and last pages; a turn past
+// them flashes a half circle at that side of the screen (trainer). The
+// page bar at the top shows the page's name and where it is in the ring
+// for a few seconds after a turn.
 
 // The pages fshub builds. The weather and Stormscope pages are left out.
 // The CHT/EGT page does not exist in a single CHT/EGT installation (PG
@@ -114,17 +116,54 @@ func (p *Panel) stepPage(st state, n int) {
 	if len(pages) == 0 {
 		return
 	}
-	next := st.page
+	next, stop := st.page, 0
 	switch {
 	case n <= -rapidTurn && slices.Contains(pages, pageADI):
 		next = pageADI
 	default:
-		i := max(0, slices.Index(pages, st.page))
-		next = pages[((i+n)%len(pages)+len(pages))%len(pages)]
+		// the ring stops at its ends: it does not wrap round
+		i := max(0, slices.Index(pages, st.page)) + n
+		switch {
+		case i < 0:
+			i, stop = 0, -1
+		case i >= len(pages):
+			i, stop = len(pages)-1, 1
+		}
+		next = pages[i]
 	}
 	p.mu.Lock()
-	p.set.page, p.set.pageAt, p.set.knob = next, p.now(), ""
+	now := p.now()
+	p.set.page, p.set.pageAt, p.set.knob = next, now, ""
+	if stop != 0 {
+		p.set.endAt, p.set.endSide = now, stop
+	}
 	p.mu.Unlock()
+}
+
+// endFor is how long the end-of-pages mark flashes after a turn past the
+// last page; endFlash is each flash's half period. The guide does not
+// give them.
+const (
+	endFor   = 1200 * time.Millisecond
+	endFlash = 200 * time.Millisecond
+)
+
+// drawPageEnd draws the end-of-pages mark: a flashing half circle at the
+// edge of the screen the Large knob turned towards. The turn was taken,
+// but there is no page beyond; the pilot turns the other way.
+func drawPageEnd(c *gfx.Canvas, st state) {
+	if st.endAt.IsZero() || st.endSide == 0 {
+		return
+	}
+	d := st.now.Sub(st.endAt)
+	if d < 0 || d >= endFor || (d/endFlash)%2 == 1 {
+		return
+	}
+	x := 4
+	if st.endSide > 0 {
+		x = W - 4
+	}
+	c.Disc(x, H/2, 34, white)
 }
 
 // goPage shows a page, from a touch (an alert banner, an engine gauge).
@@ -329,6 +368,38 @@ func (p *Panel) cycleCDI(st state) {
 	}
 	o := opts[next]
 	p.selectCDI(st, cdiChoice{ok: true, src: o.addr, vloc: o.vloc})
+}
+
+// adiSources are the ADI CDI's sources, NAV > CDI Source (PG 2-16): ""
+// is VOR1/LOC1.
+var adiSources = []string{"", "GPS1", "GPS2"}
+
+// cycleADICDI steps the ADI's CDI source by n through VOR1/LOC1, GPS1
+// and, with a second navigator on the bus, GPS2. It is the ADI's own
+// display choice: the HSI's CDI source, which couples the autopilot, is
+// left as it is.
+func (p *Panel) cycleADICDI(st state, n int) {
+	p.mu.Lock()
+	port := p.port
+	p.mu.Unlock()
+	opts := adiSources[:2]
+	if port != nil && len(navbus.NavSources(port.Directory())) >= 2 {
+		opts = adiSources
+	}
+	i := max(0, slices.Index(opts, st.adiCDI)) + n
+	next := opts[(i%len(opts)+len(opts))%len(opts)]
+	p.edit(func(s *settings) { s.adiCDI = next })
+}
+
+// gpsAddr is the navigator of a GPS source: GPS1 is navigator #1, GPS2
+// navigator #2 (navbus.NavSources). 0 when there is none.
+func gpsAddr(port bus.Port, src string) bus.Addr {
+	srcs := navbus.NavSources(port.Directory())
+	i := slices.Index(adiSources, src) - 1
+	if i < 0 || i >= len(srcs) {
+		return 0
+	}
+	return srcs[i].Addr
 }
 
 // button is a touch button on a page: its rectangle, what it shows and

@@ -161,6 +161,14 @@ type settings struct {
 	page   string    // the page shown (pages.go)
 	pageAt time.Time // when the Large knob last changed it: the page bar shows
 	knob   string    // what the Small knob sets, picked by a touch on a field or button
+	// endAt is when the Large knob last turned past the first (endSide
+	// -1) or last (+1) page: the end-of-pages mark flashes
+	endAt   time.Time
+	endSide int
+
+	// NAV > CDI Source: the ADI's CDI, "" for VOR1/LOC1, "GPS1" or "GPS2"
+	// (PG 2-16)
+	adiCDI string
 
 	brgSrc     [2]string // HSI Options > Bearing 1 and 2: "", "NAV1", "GPS1"
 	hsiRange   float64   // the HSI Map's range, NM

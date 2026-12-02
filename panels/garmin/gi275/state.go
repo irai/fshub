@@ -43,6 +43,8 @@ type state struct {
 	sol     labels.NavSolutionRec
 	solOK   bool
 	bearing [2]efis.Bearing
+	// adiGPS is the ADI's CDI source when it is a GPS (settings.adiCDI)
+	adiGPS  efis.Nav
 	plan    nav.SharedPlan
 	hasPlan bool
 
@@ -145,6 +147,13 @@ func (p *Panel) snapshot() state {
 		}
 		for i, src := range st.brgSrc {
 			st.bearing[i] = efis.ReadBearing(port, src, st.cdi)
+		}
+		if st.adiCDI != "" {
+			st.adiGPS = efis.Nav{OK: true, Name: st.adiCDI}
+			if addr := gpsAddr(port, st.adiCDI); addr != 0 {
+				st.adiGPS = efis.ReadNavSource(port, addr, false)
+				st.adiGPS.Name = st.adiCDI
+			}
 		}
 		if s, ok := efis.Latest(port, labels.Traffic, 0); ok {
 			st.traffic, st.trafficOK = efis.TrafficItems(s.Items()), true

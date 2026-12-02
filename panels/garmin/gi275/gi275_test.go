@@ -251,10 +251,61 @@ func TestNav(t *testing.T) {
 		t.Error("no NO GS")
 	}
 
+	// NAV > CDI Source GPS1: the navigator's deviation and glidepath in
+	// magenta, with no NO GS
+	st.adiCDI = "GPS1"
+	st.adiGPS = efis.Nav{OK: true, Name: "GPS1", Valid: true, Crs: 175, Dev: -0.4, ToFrom: labels.ToFromTo,
+		GSOK: true, GSDev: -0.5}
+	img = draw(st)
+	savePNG(t, "gi275-adi-gps1.png", img)
+	if !near(img, image.Pt(cx-26, l.cdiY), 2, isMagenta) {
+		t.Error("GPS1: no magenta deviation bar left of centre")
+	}
+	if !near(img, image.Pt(l.vdiX, l.cy+28), 3, isMagenta) {
+		t.Error("GPS1: no magenta glidepath diamond")
+	}
+	if near(img, image.Pt(l.vdiX, l.cy), 8, isYellow) {
+		t.Error("GPS1: NO GS shown")
+	}
+	st.adiGPS = efis.Nav{OK: true, Name: "GPS1"} // no navigator: the bar is removed
+	img = draw(st)
+	if near(img, image.Pt(cx-26, l.cdiY), 4, isMagenta) || near(img, image.Pt(l.vdiX, l.cy), 8, isYellow) {
+		t.Error("GPS1 without a navigator: deviation or NO GS shown")
+	}
+	st.adiCDI = ""
+
 	st.crsDevs = false
 	img = draw(st)
 	if near(img, image.Pt(cx-32, l.cdiY), 6, isGreen) || near(img, image.Pt(l.vdiX, l.cy), 8, isYellow) {
 		t.Error("course deviations shown with CRS DEVS off")
+	}
+}
+
+// NAV > CDI Source steps VOR1/LOC1 and GPS1 with a push or the knob, and
+// the choice is kept in the crew profile (PG 2-16).
+func TestADICDISource(t *testing.T) {
+	p := New()
+	p.setMenu("nav")
+	p.Knob("LARGE", 1) // CDI Source
+	p.Key("PUSH", false)
+	if p.set.adiCDI != "GPS1" {
+		t.Fatalf("push: source %q, want GPS1", p.set.adiCDI)
+	}
+	if v := pages["nav"][1].value(p.snapshot()); v != "GPS1" {
+		t.Errorf("menu shows %q", v)
+	}
+	p.Knob("SMALL", 1) // no second navigator: back to VOR1
+	if p.set.adiCDI != "" {
+		t.Errorf("knob: source %q, want VOR1", p.set.adiCDI)
+	}
+	p.Knob("SMALL", -1)
+	if p.set.adiCDI != "GPS1" {
+		t.Errorf("knob back: source %q, want GPS1", p.set.adiCDI)
+	}
+	var s settings
+	profileOf(p.set).apply(&s)
+	if s.adiCDI != "GPS1" {
+		t.Errorf("profile keeps %q", s.adiCDI)
 	}
 }
 

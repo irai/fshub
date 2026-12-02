@@ -84,7 +84,7 @@ the ADI page on any unit that has it.
 
 | Input | Does |
 |---|---|
-| Knob `LARGE` | The page: clockwise right, counter-clockwise left, wrapping round. The page bar shows the page's name and a dot for each page for 3 s. A rapid counter-clockwise turn: the ADI page. In the menu: the selection. |
+| Knob `LARGE` | The page: clockwise right, counter-clockwise left. The ring stops at the first and last pages; a turn past them flashes a white half circle at that side of the screen for 1.2 s, and the pilot turns the other way. The page bar shows the page's name and a dot for each page for 3 s. A rapid counter-clockwise turn: the ADI page. In the menu: the selection. |
 | Knob `SMALL` | The field or button last touched on the page, which stays highlighted; else the page's own: BARO on the ADI (1 hPa a detent), the heading bug on the HSI, the course on the CDI, the range on the maps (clockwise zooms in). In the menu: the selected value, else the selection. |
 | Key `PUSH` | Sync the Small knob's function: STD BARO and back, the heading bug to the heading, the selected altitude to the altitude (to 100 ft), the course to the VOR; on the Map, back over the aircraft. In the menu: the selected item. |
 | Key `PUSH`, held | Open or close the menu. The browser page and the face send it after 0.7 s. |
@@ -123,7 +123,7 @@ Standby SYNC, Crew Profile), Messages. The pages' options:
 
 | Page | Options |
 |---|---|
-| ADI | Misc. Field; NAV Options (CRS, CDI Source, CRS DEVS, CRS Select, Mode); Airspeeds (All On, All Off, Glide, Vx, Vy, Vr, Restore Defaults); Minimums (Alt Min Bug, Alt Min Source, Alt Min Value); ADI ACFT Symbol; Overlay. |
+| ADI | Misc. Field; NAV Options (CRS, CDI Source: VOR1/LOC1, GPS1 and, with a second navigator, GPS2, CRS DEVS, CRS Select, Mode); Airspeeds (All On, All Off, Glide, Vx, Vy, Vr, Restore Defaults); Minimums (Alt Min Bug, Alt Min Source, Alt Min Value); ADI ACFT Symbol; Overlay. |
 | HSI | Bearing 1, Bearing 2: Off, NAV1, GPS1, GPS2. |
 | CDI | CDI Source. |
 | HSI Map | Traffic, Terrain. |

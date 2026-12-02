@@ -126,6 +126,7 @@ func render(c *gfx.Canvas, st state) {
 		drawButtons(c, st)
 		drawAlert(c, st)
 		drawPageBar(c, st)
+		drawPageEnd(c, st)
 	}
 	if st.menu.page != "" && !unusual {
 		drawMenu(c, st)
@@ -515,59 +516,76 @@ func drawVSI(c *gfx.Canvas, st state, l layout) {
 	efis.Outline(c, [][2]float64{{x + 1, py}, {x + 14, py - 7}, {x + 14, py + 7}}, 1, black)
 }
 
-// drawCDI draws the course deviation of the NAV receiver across the foot
-// of the attitude display, in green (PG 2-16, 2-17): two dots each side,
-// the source and, with CRS Select on, the selected course. A localizer
-// shows "ILS", or "BC" on the back course, whose deviation is reversed.
-func drawCDI(c *gfx.Canvas, st state, l layout) {
-	y := l.cdiY
-	name := "VOR1"
+// adiCourse is what the ADI's CDI shows: its source's name, colour,
+// course and deviation. VOR1/LOC1 is the NAV receiver, in green; a GPS is
+// that navigator's NAV_SOLUTION, in magenta (NAV > CDI Source, PG 2-16).
+func (st state) adiCourse() (name string, col color.Color, crs float64, crsOK, valid bool, dev float64, toFrom uint8) {
+	if st.settings.adiCDI != "" {
+		g := st.adiGPS
+		return st.settings.adiCDI, magenta, g.Crs, g.Valid, g.Valid, g.Dev, g.ToFrom
+	}
+	name = "VOR1"
+	dev = st.nav.Dev
 	if st.nav.LOC {
 		name = "ILS"
 		if st.backCrs {
-			name = "BC"
+			name, dev = "BC", -dev
 		}
 	}
+	return name, green, st.nav.Crs, st.navOK, st.nav.Valid, dev, st.nav.ToFrom
+}
+
+// drawCDI draws the course deviation of the ADI's CDI source across the
+// foot of the attitude display (PG 2-16, 2-17): two dots each side, the
+// source and, with CRS Select on, the selected course. A localizer shows
+// "ILS", or "BC" on the back course, whose deviation is reversed.
+func drawCDI(c *gfx.Canvas, st state, l layout) {
+	y := l.cdiY
+	name, col, crs, crsOK, valid, dev, toFrom := st.adiCourse()
 	bg := image.Rect(cx-80, y-11, cx+80, y+11)
 	c.ShadeRound(bg, 5, tapeBg)
 	for _, d := range []int{-2, -1, 1, 2} {
 		c.Ring(cx+d*32, y, 4, 2, white)
 	}
 	c.ThickLine(cx, y-9, cx, y+9, 2, white)
-	c.TextR(bg.Min.X-4, y-gfx.LineH(body)/2, name, green, body)
-	if st.crsSelect && st.navOK {
-		c.Text(bg.Max.X+4, y-gfx.LineH(body)/2, efis.Deg3(st.nav.Crs), green, body)
+	c.TextR(bg.Min.X-4, y-gfx.LineH(body)/2, name, col, body)
+	if st.crsSelect && crsOK {
+		c.Text(bg.Max.X+4, y-gfx.LineH(body)/2, efis.Deg3(crs), col, body)
 	}
-	if !st.nav.Valid {
+	if !valid {
 		return // no deviation: the bar is removed
-	}
-	dev := st.nav.Dev
-	if st.nav.LOC && st.backCrs {
-		dev = -dev
 	}
 	dx := math.Max(-1, math.Min(1, dev)) * 64
 	x := float64(cx) + dx
-	c.FillPoly([][2]float64{{x - 4, float64(y) - 9}, {x + 4, float64(y) - 9}, {x + 4, float64(y) + 9}, {x - 4, float64(y) + 9}}, green)
+	c.FillPoly([][2]float64{{x - 4, float64(y) - 9}, {x + 4, float64(y) - 9}, {x + 4, float64(y) + 9}, {x - 4, float64(y) + 9}}, col)
 	// to/from: a small triangle at the bar's top
-	switch st.nav.ToFrom {
+	switch toFrom {
 	case labels.ToFromTo:
-		efis.Tri(c, x-6, float64(y)-10, x+6, float64(y)-10, x, float64(y)-17, green)
+		efis.Tri(c, x-6, float64(y)-10, x+6, float64(y)-10, x, float64(y)-17, col)
 	case labels.ToFromFrom:
-		efis.Tri(c, x-6, float64(y)+10, x+6, float64(y)+10, x, float64(y)+17, green)
+		efis.Tri(c, x-6, float64(y)+10, x+6, float64(y)+10, x, float64(y)+17, col)
 	}
 }
 
 // drawVDI draws the glideslope left of the altimeter on a localizer, in
 // green; "NO GS" without a valid glideslope (PG 2-17). It is not shown on
-// the back course.
+// the back course. On a GPS source it is the navigator's glidepath or
+// VNAV path in magenta, shown only while the navigator gives one.
 func drawVDI(c *gfx.Canvas, st state, l layout) {
-	if !st.nav.LOC || st.backCrs {
-		return
-	}
 	x, cy := l.vdiX, l.cy
 	r := image.Rect(x-8, cy-66, x+8, cy+66)
+	gsOK, gsDev, col := st.nav.GSOK, st.nav.GSDev, color.Color(green)
+	switch {
+	case st.settings.adiCDI != "":
+		if !st.adiGPS.GSOK {
+			return
+		}
+		gsOK, gsDev, col = true, st.adiGPS.GSDev, magenta
+	case !st.nav.LOC || st.backCrs:
+		return
+	}
 	c.ShadeRound(r, 5, tapeBg)
-	if !st.nav.GSOK {
+	if !gsOK {
 		c.TextC(x, cy-gfx.LineH(small)/2, "NO", yellow, small)
 		c.TextC(x, cy+2, "GS", yellow, small)
 		return
@@ -576,9 +594,9 @@ func drawVDI(c *gfx.Canvas, st state, l layout) {
 		c.Ring(x, cy+d*28, 4, 2, white)
 	}
 	c.ThickLine(x-7, cy, x+7, cy, 2, white)
-	yy := float64(cy) - math.Max(-1, math.Min(1, st.nav.GSDev))*56
+	yy := float64(cy) - math.Max(-1, math.Min(1, gsDev))*56
 	xf := float64(x)
-	c.FillPoly([][2]float64{{xf, yy - 9}, {xf + 7, yy}, {xf, yy + 9}, {xf - 7, yy}}, green)
+	c.FillPoly([][2]float64{{xf, yy - 9}, {xf + 7, yy}, {xf, yy + 9}, {xf - 7, yy}}, col)
 }
 
 // drawMisc draws the misc field at the lower left of the attitude display

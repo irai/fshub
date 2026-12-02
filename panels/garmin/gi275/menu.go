@@ -121,13 +121,18 @@ func init() {
 				}
 				return efis.Deg3(st.nav.Crs)
 			}, adj: func(p *Panel, st state, n int) { p.turnCourse(st, n) }, off: func(st state) bool { return !st.navOK }},
-			// fshub reads one NAV receiver: VOR1/LOC1 only
+			// VOR1/LOC1, GPS1 and, with a second navigator, GPS2 (PG
+			// 2-16); fshub reads one NAV receiver, so there is no VOR2
 			{label: "CDI Source", value: func(st state) string {
-				if st.nav.LOC {
+				switch {
+				case st.adiCDI != "":
+					return st.adiCDI
+				case st.nav.LOC:
 					return "LOC1"
 				}
 				return "VOR1"
-			}, off: func(state) bool { return true }},
+			}, act: func(p *Panel, st state) { p.cycleADICDI(st, 1) },
+				adj: func(p *Panel, st state, n int) { p.cycleADICDI(st, n) }},
 			{label: "CRS DEVS", value: func(st state) string { return onOff(st.crsDevs) },
 				act: func(p *Panel, _ state) { p.edit(func(s *settings) { s.crsDevs = !s.crsDevs }) }},
 			{label: "CRS Select", value: func(st state) string { return onOff(st.crsSelect) },

@@ -12,26 +12,53 @@ import (
 	"github.com/irai/fshub/panels/garmin/efis"
 )
 
-// The Large knob turns through the pages and wraps; a rapid
+// The Large knob turns through the pages and stops at the ends, where a
+// further turn flashes the end-of-pages mark on that side; a rapid
 // counter-clockwise turn goes to the ADI; a primary ADI has the ADI only
-// (GI 275 PG 1.4).
+// (GI 275 PG 1.4, trainer).
 func TestPageRing(t *testing.T) {
 	p := New()
 	if p.set.page != pageADI {
 		t.Fatalf("first page %q, want ADI", p.set.page)
 	}
+	last := allPages[len(allPages)-1]
 	steps := []struct {
 		n    int
 		want string
-	}{{1, allPages[1]}, {1, allPages[2]}, {-1, allPages[1]}, {-1, pageADI}, {-1, pageFuel}, {-1, pageEIS}, {-2, pageMap}, {-3, pageADI}}
+		end  int // the end-of-pages side the turn flashes, 0 for none
+	}{{1, allPages[1], 0}, {1, allPages[2], 0}, {-1, allPages[1], 0}, {-1, pageADI, 0}, {-1, pageADI, -1},
+		{len(allPages) - 1, last, 0}, {1, last, 1}, {2, last, 1}, {-1, allPages[len(allPages)-2], 0},
+		{-2, allPages[len(allPages)-4], 0}, {-3, pageADI, 0}}
 	for _, s := range steps {
+		p.mu.Lock()
+		p.set.endAt, p.set.endSide = time.Time{}, 0
+		p.mu.Unlock()
 		p.Knob("LARGE", s.n)
 		if p.set.page != s.want {
 			t.Fatalf("turn %d: page %q, want %q", s.n, p.set.page, s.want)
 		}
+		if p.set.endSide != s.end || (s.end != 0) == p.set.endAt.IsZero() {
+			t.Fatalf("turn %d to %q: end side %d at %v, want %d", s.n, s.want, p.set.endSide, p.set.endAt, s.end)
+		}
 	}
 	if p.set.pageAt.IsZero() {
 		t.Error("the page bar's time is not set")
+	}
+
+	// the mark flashes at the side turned towards, then goes
+	st := cruise()
+	st.page, st.endAt, st.endSide = last, st.now, 1
+	img := draw(st)
+	if !near(img, image.Pt(W-20, H/2), 6, isWhite) {
+		t.Error("no end-of-pages mark at the right")
+	}
+	if near(img, image.Pt(20, H/2), 6, isWhite) {
+		t.Error("end-of-pages mark at the left")
+	}
+	savePNG(t, "gi275-page-end.png", img)
+	st.now = st.endAt.Add(endFor)
+	if near(draw(st), image.Pt(W-20, H/2), 6, isWhite) {
+		t.Error("the end-of-pages mark stays")
 	}
 
 	pr := NewWith(installFrom(map[string]string{"unit": "primary"}))
