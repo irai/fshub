@@ -191,7 +191,7 @@ func (a *App) cockpitSection(w http.ResponseWriter) {
 	}
 	fmt.Fprint(w, "</table>")
 
-	fmt.Fprint(w, `<p class=muted>Each grid below is one job. A row is a panel and a column is a system: the filled circle is the panel's system, and a click on an empty one moves it. Panels on one system show the same state, and the primary, the first one in, is the one the aircraft follows. A column marked "aircraft" drives that system in the simulator; "fshub only" links panels without touching the aircraft.</p>`)
+	fmt.Fprint(w, `<p class=muted>Each grid below is one job. A row is a panel and a column is a system: the filled circle is the panel's system, and a click on an empty one moves it. Panels on one system show the same state, and the primary, the first one in, is the one the aircraft follows. A column marked "aircraft" drives that system in the simulator; "fshub only" links panels without touching the aircraft. Pass-through adapters (CSV panels, the X-Plane UDP facade) are not listed: they stay on system 1.</p>`)
 	a.systemGrids(w, dir, prof, active)
 	a.sensorGrids(w, dir, prof)
 }
@@ -257,6 +257,9 @@ func (a *App) systemGrids(w http.ResponseWriter, dir bus.Directory, prof cockpit
 		var rows []gridRow
 		for _, u := range units {
 			cur := avsys.Number(prof, u, fn)
+			if passThrough(u) && cur == 1 && active[avsys.Key(fn, cur)] != u.Addr {
+				continue
+			}
 			name := u.Name()
 			rows = append(rows, gridRow{
 				name:    modelName(u),
@@ -267,8 +270,35 @@ func (a *App) systemGrids(w http.ResponseWriter, dir bus.Directory, prof cockpit
 				},
 			})
 		}
-		writeGrid(w, functionTitles[fn], cols, rows)
+		if len(rows) > 0 {
+			writeGrid(w, functionTitles[fn], cols, rows)
+		}
 	}
+}
+
+// passThrough reports whether a panel only passes writes through from
+// outside fshub: a CSV panel, or an adapter that can write any variable
+// (the X-Plane UDP facade). They are units of every function, so they
+// would fill every grid, and moving one says little: it has no display or
+// state of its own. The grids leave them out while they are on system 1
+// and not the primary, and show them otherwise, so a profile that moved
+// one, or the aircraft following one, is still seen.
+func passThrough(p bus.PanelInfo) bool {
+	if p.Desc == nil {
+		return false
+	}
+	switch p.Desc.Kind {
+	case bus.KindHardwareCSV:
+		return true
+	case bus.KindAdapter:
+		for _, fn := range avsys.AllControls {
+			if !p.HasRole(avsys.Role(fn)) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // sensorTitles are the sensor grids' headings.

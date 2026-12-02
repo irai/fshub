@@ -1702,7 +1702,7 @@ only: its units share their state and nothing reaches the simulator.
 
 **Membership.** Nothing is assigned automatically. Every unit is on
 system 1 of its function unless the cockpit profile moves it (a `systems`
-entry; the "is" rows of the cockpit setup page). The profile's older
+entry; a function's grid on the cockpit setup page). The profile's older
 `radios` entries are read as the COM and NAV system of a panel that has no
 `systems` entry for them, so saved profiles keep their meaning. Setting a
 unit's COM or NAV system replaces that binding.
@@ -1878,8 +1878,10 @@ Where it differs from the proposal:
   The stepping fallback of `navbus/com.go` is used only with an older
   gateway.
 - **CSV panels and the X-Plane UDP facade** are units of every function,
-  because they can write any variable. A switch panel so shows as a unit
-  of COM 1 on the cockpit setup page.
+  because they can write any variable. The cockpit setup page leaves
+  them out of its grids while they are on system 1 and not the primary:
+  they have no display or state of their own, and listed they filled
+  every grid.
 
 Not done, or not checked:
 

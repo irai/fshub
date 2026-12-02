@@ -11,6 +11,7 @@ import (
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/navbus"
 )
@@ -66,6 +67,29 @@ func TestModelName(t *testing.T) {
 	} {
 		if got := modelName(bus.PanelInfo{TypeCode: c.code, Short: c.short, Unit: 2}); got != c.want {
 			t.Errorf("%#x %s: got %s, want %s", c.code, c.short, got, c.want)
+		}
+	}
+}
+
+// Pass-through adapters are told apart by kind and roles, not by type.
+func TestPassThrough(t *testing.T) {
+	all := []string{}
+	for _, fn := range avsys.AllControls {
+		all = append(all, avsys.Role(fn))
+	}
+	for _, c := range []struct {
+		name string
+		desc *bus.Descriptor
+		want bool
+	}{
+		{"no descriptor yet", nil, false},
+		{"CSV panel", &bus.Descriptor{Kind: bus.KindHardwareCSV}, true},
+		{"X-Plane UDP facade", &bus.Descriptor{Kind: bus.KindAdapter, Roles: all}, true},
+		{"MobiFlight COM board", &bus.Descriptor{Kind: bus.KindAdapter, Roles: []string{avsys.Role(avsys.COM)}}, false},
+		{"software panel", &bus.Descriptor{Kind: bus.KindSoftware, Roles: all}, false},
+	} {
+		if got := passThrough(bus.PanelInfo{Desc: c.desc}); got != c.want {
+			t.Errorf("%s: got %v", c.name, got)
 		}
 	}
 }
