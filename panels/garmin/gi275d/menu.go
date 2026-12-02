@@ -22,8 +22,9 @@ import (
 //	                 selected item
 //	Key  PUSH (hold) open or close the menu (PG 1-2)
 //	Key  BACK        the menu's Back button
-//	Touch            a menu item, its arrows, or Back; on the attitude
-//	                 display, opens the menu
+//	Touch            a menu item, its arrows, or Back; on a field of the
+//	                 flight instruments, the page that sets it (touch.go);
+//	                 elsewhere, opens the menu
 //	Drag             up or down: the menu's selection
 //
 // At an extreme attitude the menu and touches are unavailable (PG 2-20).
@@ -32,6 +33,11 @@ import (
 type menuState struct {
 	page string
 	sel  int
+	// root is the page a touch on its field opened: Back there closes
+	// the menu
+	root string
+	// entry is the digits typed on the BARO page
+	entry string
 }
 
 // item is a menu row.
@@ -50,11 +56,11 @@ var pages map[string][]item
 
 // titles are the pages' titles.
 var titles = map[string]string{"main": "Menu", "nav": "NAV", "backlight": "Backlight", "system": "System",
-	"units": "Units", "info": "Info", "battery": "Battery", "messages": "Messages"}
+	"units": "Units", "info": "Info", "battery": "Battery", "messages": "Messages", "misc": "Misc. Field", "baro": "BARO"}
 
 // parents are where Back goes from a page.
 var parents = map[string]string{"main": "", "nav": "main", "backlight": "main", "system": "main",
-	"messages": "main", "units": "system", "info": "system", "battery": "system"}
+	"messages": "main", "units": "system", "info": "system", "battery": "system", "misc": "main", "baro": ""}
 
 func onOff(b bool) string {
 	if b {
@@ -71,12 +77,7 @@ func init() {
 					return "Off"
 				}
 				return st.misc
-			}, act: func(p *Panel, _ state) {
-				p.edit(func(s *settings) {
-					next := map[string]string{"TAS": "GS", "GS": "OAT", "OAT": "", "": "TAS"}
-					s.misc = next[s.misc]
-				})
-			}},
+			}, open: "misc"},
 			{label: "NAV", open: "nav"},
 			{label: "Backlight", open: "backlight"},
 			{label: "System", open: "system"},
@@ -169,6 +170,7 @@ func init() {
 			}
 			return st.msgs
 		}}},
+		"misc": miscItems(),
 	}
 }
 
@@ -186,12 +188,28 @@ func (p *Panel) setMenu(page string) {
 	p.mu.Unlock()
 }
 
-// back is the Back button: the page above, or the menu closed.
+// back is the Back button: the page above, or the menu closed. From the
+// page a touch on its field opened it goes back to the instruments.
 func (p *Panel) back() {
 	p.mu.Lock()
-	page := p.menu.page
+	m := p.menu
 	p.mu.Unlock()
-	p.setMenu(parents[page])
+	switch {
+	case m.page == m.root:
+		p.setMenu("")
+	default:
+		up := parents[m.page]
+		p.setMenu(up)
+		p.mu.Lock()
+		p.menu.root = m.root
+		// the row that opened the page stays selected
+		for i, it := range pages[up] {
+			if it.open == m.page {
+				p.menu.sel = i
+			}
+		}
+		p.mu.Unlock()
+	}
 }
 
 // moveSel moves the menu's selection by n rows, within the page.
@@ -238,6 +256,8 @@ func (p *Panel) Key(name string, hold bool) {
 		} else {
 			p.setMenu("main")
 		}
+	case name == "PUSH" && st.menu.page == "baro":
+		p.enterBaro(st)
 	case name == "PUSH" && st.menu.page != "":
 		if it, ok := st.selected(); ok {
 			p.activate(it, st)
@@ -260,9 +280,12 @@ func (p *Panel) Knob(name string, n int) {
 	if st.unusual() {
 		return
 	}
-	if st.menu.page == "" {
+	if st.menu.page == "" || st.menu.page == "baro" {
 		if name == "SMALL" {
 			p.turnBaro(st, n)
+			p.mu.Lock()
+			p.menu.entry = "" // the knob's setting replaces what was typed
+			p.mu.Unlock()
 		}
 		return
 	}
@@ -299,9 +322,19 @@ func (p *Panel) Touch(x, y int) {
 	}
 	pt := image.Pt(x, y)
 	if st.menu.page == "" {
-		// the menu opens from the knob (PG 1-2); fshub also opens it on a
-		// touch of the screen
-		p.setMenu("main")
+		// the menu opens from the knob (PG 1-2); fshub also opens it, or
+		// the page of the field touched, on a touch of the screen
+		page, field := fieldPage(st, pt)
+		switch {
+		case !field:
+			p.setMenu("main")
+		case page != "":
+			p.openField(page, st)
+		}
+		return
+	}
+	if st.menu.page == "baro" {
+		p.touchBaro(st, pt)
 		return
 	}
 	if pt.In(backKey) {
@@ -390,6 +423,10 @@ func (p *Panel) turnCourse(st state, n int) {
 // drawMenu draws the open menu page over the display: its title, its rows
 // with their values, and the Back button.
 func drawMenu(c *gfx.Canvas, st state) {
+	if st.menu.page == "baro" {
+		drawBaroPage(c, st)
+		return
+	}
 	c.Shade(c.Bounds(), color.RGBA{0, 0, 0, 0xe0})
 	c.TextC(cx, 40, titles[st.menu.page], white, efis.Mid)
 	items := pages[st.menu.page]

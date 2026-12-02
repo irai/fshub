@@ -51,8 +51,19 @@ as before.
 | Key `PUSH` | STD BARO, and back to the setting before it (PG 2-13). In the menu: the selected item. |
 | Key `PUSH`, held | Open or close the menu (PG 1-2). The browser page and the face send it after 0.7 s. |
 | Key `BACK` | The menu's Back button. |
-| Touch | A menu item, its ◀ ▶ arrows, or Back. On the flight instruments it opens the menu. |
+| Touch | A menu item, its ◀ ▶ arrows, or Back. On a field of the flight instruments, the page that sets it (below); elsewhere, the menu. |
 | Drag | Up or down: the menu's selection. |
+
+A touch on a field opens its page, and Back there goes straight back to
+the instruments (`touch.go`):
+
+| Field | Page |
+|---|---|
+| BARO setting | BARO: a keypad to type the setting (29.92 as `2992`, or 3 to 4 digits in hPa), BKSP, STD, Enter and Back. The Small knob still turns the setting; a push enters what is typed. |
+| Misc field | Misc. Field: TAS, GS, OAT or Off. |
+| MSG | Messages. |
+| CDI or VDI | NAV. |
+| Altitude tape or overlay | Units. |
 
 At an extreme attitude the knob, the push and touches do nothing (PG
 2-20).
@@ -119,8 +130,9 @@ The real unit's installer settings are panel options (`installFrom`):
   resolution.
 - **The menu's look** (rows with values, ◀ ▶ arrows, Back at the foot) is
   our own. The guide names the items but shows no layout in its text.
-  A touch on the flight instruments opens the menu; the guide only
-  says the knob does.
+- **Touch** is fshub's own: the guide says all operations are done with
+  the knobs (PG 1-2). A touch on a field opens the page that sets it,
+  and the BARO keypad and the Misc. Field page are fshub's.
 - **Baro** steps 1 hPa a detent, also in inHg: the simulators report the
   setting in whole hectopascals.
 - **NAV 2** is not available: fshub reads one NAV receiver, so CDI Source

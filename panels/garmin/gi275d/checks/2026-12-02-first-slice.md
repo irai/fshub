@@ -55,6 +55,15 @@
 | Beyond +30°/-20° pitch or 38° bank: baro, metric altitude and VDI declutter; menu and buttons unavailable | PG 2-20 | `TestUnusualAttitude` |
 | GPS INOP, NAV INOP, AHRS no GPS messages | PG 3-23, 3-24 | `TestMessageIndicator` |
 
+## Touch on the fields (fshub's own)
+
+The guide has the unit worked by the knobs only (PG 1-2), so these have
+no source. `TestTouchFields`, `TestBaroEntry`; run in the browser on the
+demo aircraft: a touch on the BARO setting opened the keypad, 3 0 1 2 and
+Enter set 30.12 in, read back from the simulator; touches on the misc
+field and the CDI opened Misc. Field and NAV, and Back went back to the
+instruments.
+
 ## What differs or is not done
 
 See README.md, "What differs from the real unit". In short: the layout

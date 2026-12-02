@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"io"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -306,9 +307,13 @@ func TestMenu(t *testing.T) {
 	if p.menu.page != "main" {
 		t.Errorf("Back: page %q", p.menu.page)
 	}
-	p.Touch(cx, rowRect(0).Min.Y+10) // Misc. Field: TAS -> GS
-	if p.set.misc != "GS" {
-		t.Errorf("misc %q, want GS", p.set.misc)
+	p.Touch(cx, rowRect(0).Min.Y+10) // Misc. Field
+	if p.menu.page != "misc" || p.menu.sel != 0 {
+		t.Fatalf("Misc. Field: page %q, selection %d", p.menu.page, p.menu.sel)
+	}
+	p.Touch(cx, rowRect(1).Min.Y+10) // GS, and back to the menu
+	if p.set.misc != "GS" || p.menu.page != "main" {
+		t.Errorf("misc %q on page %q, want GS on main", p.set.misc, p.menu.page)
 	}
 	p.Touch(cx, rowRect(2).Min.Y+10) // Backlight
 	p.Touch(menuX1-5, rowRect(0).Min.Y+10)
@@ -324,6 +329,124 @@ func TestMenu(t *testing.T) {
 	p.Touch(cx, cx)
 	if p.menu.page != "main" {
 		t.Errorf("a touch did not open the menu: %q", p.menu.page)
+	}
+}
+
+// A touch on a field opens the page that sets it, and Back there goes
+// back to the instruments.
+func TestTouchFields(t *testing.T) { synctest.Test(t, testTouchFields) }
+
+// newLevel is a display on the bus, reading a fake simulator in level
+// flight.
+func newLevel(t *testing.T) *Panel {
+	r := newRig(t)
+	p := New()
+	r.ins[1].AddPanel("gi", p)
+	waitFor(t, "the display sees the simulator", 5*time.Second, func() bool {
+		st := p.snapshot()
+		return st.attOK && st.airOK
+	})
+	return p
+}
+
+func testTouchFields(t *testing.T) {
+	l := layoutFor(defaultInstall)
+	mid := func(r image.Rectangle) (int, int) { return r.Min.X + r.Dx()/2, r.Min.Y + r.Dy()/2 }
+	bx, by := mid(l.baro)
+	mx, my := mid(l.misc)
+	gx, gy := mid(l.msg)
+	ox, oy := mid(l.overlay)
+	tests := []struct {
+		name string
+		x, y int
+		want string
+	}{
+		{"baro", bx, by, "baro"},
+		{"misc", mx, my, "misc"},
+		{"msg", gx, gy, "messages"},
+		{"CDI", cx, l.cdiY, "nav"},
+		{"overlay", ox, oy, "units"},
+		{"attitude", cx, l.cy - 60, "main"},
+	}
+	for _, tt := range tests {
+		p := newLevel(t)
+		p.Touch(tt.x, tt.y)
+		if p.menu.page != tt.want {
+			t.Errorf("%s: page %q, want %q", tt.name, p.menu.page, tt.want)
+			continue
+		}
+		p.Key("BACK", false)
+		if tt.want != "main" && p.menu.page != "" {
+			t.Errorf("%s: Back went to %q, not the instruments", tt.name, p.menu.page)
+		}
+	}
+	// a page opened from a field goes on to its own pages and back
+	p := newLevel(t)
+	p.Touch(mx, my)
+	p.Touch(cx, rowRect(2).Min.Y+10) // OAT
+	if p.set.misc != "OAT" || p.menu.page != "" {
+		t.Errorf("misc %q, page %q: want OAT and the instruments", p.set.misc, p.menu.page)
+	}
+}
+
+// The BARO page takes a setting typed on its keypad, in inches or
+// hectopascals, and STD.
+func TestBaroEntry(t *testing.T) { synctest.Test(t, testBaroEntry) }
+
+func testBaroEntry(t *testing.T) {
+	l := layoutFor(defaultInstall)
+	bx, by := l.baro.Min.X+l.baro.Dx()/2, l.baro.Min.Y+l.baro.Dy()/2
+	press := func(p *Panel, keys ...string) {
+		for _, s := range keys {
+			if s == "Enter" {
+				p.Touch(baroEnter.Min.X+10, baroEnter.Min.Y+10)
+				continue
+			}
+			for _, k := range baroKeys {
+				if k.label == s {
+					p.Touch(k.r.Min.X+10, k.r.Min.Y+10)
+				}
+			}
+		}
+	}
+	p := newLevel(t)
+	p.Touch(bx, by)
+	press(p, "3", "0", "1", "5", "BKSP", "2")
+	if p.menu.entry != "3012" {
+		t.Fatalf("typed %q, want 3012", p.menu.entry)
+	}
+	if s := entryText(p.menu.entry[:3], false); s != "30.1_" {
+		t.Errorf("entry shown %q", s)
+	}
+	press(p, "Enter")
+	if v := p.pendingOr("BARO", 0); math.Abs(v-30.12/0.02953) > 0.1 || p.menu.page != "" {
+		t.Errorf("30.12 in: set %.2f hPa, page %q", v, p.menu.page)
+	}
+	// out of range: not taken, the page stays
+	p.Touch(bx, by)
+	press(p, "2", "5", "0", "0", "Enter")
+	if p.menu.page != "baro" {
+		t.Errorf("25.00 in taken: page %q", p.menu.page)
+	}
+	press(p, "STD")
+	if !p.set.std || p.pendingOr("BARO", 0) != 1013.25 || p.menu.page != "" {
+		t.Errorf("STD: std %v, page %q", p.set.std, p.menu.page)
+	}
+	// hectopascals, and a push enters
+	p = newLevel(t)
+	p.set.hPa = true
+	p.Touch(bx, by)
+	press(p, "9", "9", "8")
+	p.Key("PUSH", false)
+	if p.pendingOr("BARO", 0) != 998 || p.menu.page != "" {
+		t.Errorf("998 hPa: set %v, page %q", p.pendingOr("BARO", 0), p.menu.page)
+	}
+	// the knob turns the setting and clears what was typed
+	p.Touch(bx, by)
+	press(p, "1")
+	p.Knob("SMALL", 1)
+	if p.menu.entry != "" || p.menu.page != "baro" {
+		t.Errorf("knob: entry %q, page %q", p.menu.entry, p.menu.page)
 	}
 }
 
@@ -458,7 +581,7 @@ func testOnTheBus(t *testing.T) {
 	}
 	savePNG(t, "gi275d-bus.png", p.Draw())
 
-	p.Knob("SMALL", 2) // 1011 hPa
+	p.Knob("SMALL", 2)   // 1011 hPa
 	p.Key("PUSH", false) // STD BARO
 	// NAV > CRS, one degree right of the receiver's course
 	p.Key("PUSH", true)
