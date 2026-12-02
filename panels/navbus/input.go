@@ -28,6 +28,13 @@ func ServeInput(port bus.Port, in bus.Input) {
 		in.Drag(int(k.X), int(k.Y), int(k.DX), int(k.DY))
 		return bus.OK
 	})
+	if h, ok := in.(bus.Holder); ok {
+		port.Serve(labels.CmdTouchHold, func(c bus.Cmd) bus.Result {
+			k := labels.DecodePointer(c.Rec)
+			h.TouchHold(int(k.X), int(k.Y))
+			return bus.OK
+		})
+	}
 }
 
 // LinkStatus is what the gateway's coupler says about this navigator: its

@@ -67,7 +67,12 @@ type Panel struct {
 	held  bool                // the press became a long press
 	timer *time.Timer         // long press or repeat
 	gen   int                 // bumped on each press, so a stale timer does nothing
+	at    image.Point         // where a touch on the screen went down, panel pixels
 }
+
+// holdSlop is how far a finger may wander, in panel pixels, and still be a
+// touch and hold rather than a drag.
+const holdSlop = 6
 
 // New returns p shown inside f. It draws p once to learn its screen size.
 func New(p bus.Panel, f Face) *Panel {
@@ -269,6 +274,11 @@ func (w *Panel) Touch(x, y int) {
 		w.timer = time.AfterFunc(time.Duration(h.hold)*time.Millisecond, func() { w.longPress(gen) })
 	case h.kind == hitRing && w.F.Knobs[h.i].Repeat:
 		w.timer = time.AfterFunc(repeatDelay, func() { w.repeat(gen) })
+	case h.kind == hitScreen:
+		w.at = image.Pt(x-w.scr.Min.X, y-w.scr.Min.Y)
+		if _, ok := in.(bus.Holder); ok {
+			w.timer = time.AfterFunc(bus.TouchHoldTime, func() { w.touchHold(gen) })
+		}
 	}
 	w.mu.Unlock()
 	switch h.kind {
@@ -295,6 +305,36 @@ func (w *Panel) longPress(gen int) {
 	w.mu.Unlock()
 	if in := w.input(); in != nil {
 		in.Key(name, true)
+	}
+}
+
+// touchHold fires the touch and hold of a finger still down on the screen
+// where it went down.
+func (w *Panel) touchHold(gen int) {
+	w.mu.Lock()
+	if gen != w.gen || w.act.kind != hitScreen {
+		w.mu.Unlock()
+		return
+	}
+	w.held = true
+	at := w.at
+	w.mu.Unlock()
+	if h, ok := w.input().(bus.Holder); ok {
+		h.TouchHold(at.X, at.Y)
+	}
+}
+
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+// TouchHold implements bus.Holder by passing it on.
+func (w *Panel) TouchHold(x, y int) {
+	if h, ok := w.input().(bus.Holder); ok {
+		h.TouchHold(x, y)
 	}
 }
 
@@ -325,6 +365,10 @@ func (w *Panel) stopLocked() {
 func (w *Panel) Drag(x, y, dx, dy int) {
 	w.mu.Lock()
 	onScreen := w.act.kind == hitScreen
+	p := image.Pt(x-w.scr.Min.X, y-w.scr.Min.Y)
+	if onScreen && (abs(p.X-w.at.X) > holdSlop || abs(p.Y-w.at.Y) > holdSlop) {
+		w.stopLocked() // a drag, not a touch and hold
+	}
 	w.mu.Unlock()
 	if in := w.input(); in != nil && onScreen {
 		in.Drag(x-w.scr.Min.X, y-w.scr.Min.Y, dx, dy)

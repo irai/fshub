@@ -8,7 +8,6 @@ import (
 	"image/png"
 	"io"
 	"log/slog"
-	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -351,13 +350,57 @@ func TestMenu(t *testing.T) {
 		t.Errorf("held push did not close the menu: %q", p.menu.page)
 	}
 	p.Touch(cx, cx)
-	if p.menu.page != "main" {
-		t.Errorf("a touch did not open the menu: %q", p.menu.page)
+	if p.menu.page != "" {
+		t.Errorf("a touch on the attitude opened the menu: %q", p.menu.page)
+	}
+	// a touch and hold of Back closes the menu (PG p. 9)
+	p.Key("PUSH", true)
+	p.Key("PUSH", false)
+	p.TouchHold(backKey.Min.X+5, backKey.Min.Y+5)
+	if p.menu.page != "" {
+		t.Errorf("held Back: page %q", p.menu.page)
 	}
 }
 
-// A touch on a field opens the page that sets it, and Back there goes
-// back to the instruments.
+// A primary ADI has the half-screen menu: tiles scrolled side to side
+// under the instruments, the generic Options button, and a touch off the
+// menu closes it (PG p. 9, 10, 39).
+func TestHalfMenu(t *testing.T) {
+	p := NewWith(installFrom(map[string]string{"unit": "primary"}))
+	p.Key("PUSH", true)
+	st := p.snapshot()
+	if !st.halfMenu() {
+		t.Fatal("a primary ADI has the full-screen menu")
+	}
+	if got := pages["main"][0].labelNow(st); got != "Options" {
+		t.Errorf("first item %q, want Options", got)
+	}
+	if got := pages["main"][0].labelNow(p.snapshot()); New().snapshot().halfMenu() || got != "Options" {
+		t.Errorf("standby unit with the half-screen menu")
+	}
+	if got := pages["main"][0].labelNow(New().snapshot()); got != "ADI Options" {
+		t.Errorf("standby's first item %q, want ADI Options", got)
+	}
+	r := tileRect(1)
+	p.Touch(r.Min.X+r.Dx()/2, r.Min.Y+10) // Backlight
+	if p.menu.page != "backlight" {
+		t.Fatalf("tile touch: page %q", p.menu.page)
+	}
+	p.Touch(halfBack.Min.X+5, halfBack.Min.Y+5)
+	p.Drag(cx, 300, -60, 0) // swipe left: the next tile
+	if p.menu.sel != 2 {
+		t.Errorf("swipe left: selection %d, want 2", p.menu.sel)
+	}
+	savePNG(t, "gi275-half-menu.png", draw(p.snapshot()))
+	p.Touch(cx, 100) // the attitude, above the menu
+	if p.menu.page != "" {
+		t.Errorf("a touch off the menu left it open: %q", p.menu.page)
+	}
+}
+
+// A touch on an ADI field gives it the Small knob, and it stays
+// highlighted; a touch and hold syncs it. Other touches on the page do
+// nothing (PG p. 43, 44, 46).
 func TestTouchFields(t *testing.T) { synctest.Test(t, testTouchFields) }
 
 // newLevel is a display on the bus, reading a fake simulator in level
@@ -376,101 +419,42 @@ func newLevel(t *testing.T) *Panel {
 func testTouchFields(t *testing.T) {
 	l := layoutFor(defaultInstall)
 	mid := func(r image.Rectangle) (int, int) { return r.Min.X + r.Dx()/2, r.Min.Y + r.Dy()/2 }
-	bx, by := mid(l.baro)
-	mx, my := mid(l.misc)
-	gx, gy := mid(l.msg)
-	ox, oy := mid(l.overlay)
-	tests := []struct {
+	p := newLevel(t)
+	if p.snapshot().knobFn() != knobBaro {
+		t.Fatal("the ADI's knob is not on BARO")
+	}
+	for _, tt := range []struct {
 		name string
-		x, y int
-		want string
-	}{
-		{"baro", bx, by, "baro"},
-		{"misc", mx, my, "misc"},
-		{"msg", gx, gy, "messages"},
-		{"CDI", cx, l.cdiY, "nav"},
-		{"overlay", ox, oy, "units"},
-		{"attitude", cx, l.cy - 60, "main"},
-	}
-	for _, tt := range tests {
-		p := newLevel(t)
-		p.Touch(tt.x, tt.y)
-		if p.menu.page != tt.want {
-			t.Errorf("%s: page %q, want %q", tt.name, p.menu.page, tt.want)
-			continue
-		}
-		p.Key("BACK", false)
-		if tt.want != "main" && p.menu.page != "" {
-			t.Errorf("%s: Back went to %q, not the instruments", tt.name, p.menu.page)
+		r    image.Rectangle
+	}{{"misc", l.misc}, {"msg", l.msg}, {"overlay", l.overlay}, {"attitude", image.Rect(cx, l.cy-60, cx+1, l.cy-59)}} {
+		p.Touch(mid(tt.r))
+		if st := p.snapshot(); st.menu.page != "" || st.knob != "" {
+			t.Errorf("%s: menu %q, knob %q; want nothing", tt.name, st.menu.page, st.knob)
 		}
 	}
-	// a page opened from a field goes on to its own pages and back
-	p := newLevel(t)
-	p.Touch(mx, my)
-	p.Touch(cx, rowRect(2).Min.Y+10) // OAT
-	if p.set.misc != "OAT" || p.menu.page != "" {
-		t.Errorf("misc %q, page %q: want OAT and the instruments", p.set.misc, p.menu.page)
+	waitFor(t, "the autopilot's state", 5*time.Second, func() bool { return p.snapshot().apOK })
+	p.Touch(mid(l.selAlt))
+	if p.snapshot().knobFn() != knobAlt {
+		t.Fatalf("Selected Altitude touch: knob %q", p.snapshot().knobFn())
 	}
-}
-
-// The BARO page takes a setting typed on its keypad, in inches or
-// hectopascals, and STD.
-func TestBaroEntry(t *testing.T) { synctest.Test(t, testBaroEntry) }
-
-func testBaroEntry(t *testing.T) {
-	l := layoutFor(defaultInstall)
-	bx, by := l.baro.Min.X+l.baro.Dx()/2, l.baro.Min.Y+l.baro.Dy()/2
-	press := func(p *Panel, keys ...string) {
-		for _, s := range keys {
-			if s == "Enter" {
-				p.Touch(baroEnter.Min.X+10, baroEnter.Min.Y+10)
-				continue
-			}
-			for _, k := range baroKeys {
-				if k.label == s {
-					p.Touch(k.r.Min.X+10, k.r.Min.Y+10)
-				}
-			}
-		}
+	time.Sleep(time.Minute) // the selection stays
+	if p.snapshot().knobFn() != knobAlt {
+		t.Error("the Selected Altitude lost the knob")
 	}
-	p := newLevel(t)
+	p.Touch(mid(l.hdgField))
+	if p.snapshot().knobFn() != knobHdg {
+		t.Errorf("Heading touch: knob %q", p.snapshot().knobFn())
+	}
+	// a touch and hold of BARO toggles STD BARO
+	bx, by := mid(l.baro)
 	p.Touch(bx, by)
-	press(p, "3", "0", "1", "5", "BKSP", "2")
-	if p.menu.entry != "3012" {
-		t.Fatalf("typed %q, want 3012", p.menu.entry)
+	p.TouchHold(bx, by)
+	if !p.set.std || p.pendingOr("BARO", 0) != 1013.25 {
+		t.Errorf("BARO held: std %v, setting %v", p.set.std, p.pendingOr("BARO", 0))
 	}
-	if s := entryText(p.menu.entry[:3], false); s != "30.1_" {
-		t.Errorf("entry shown %q", s)
-	}
-	press(p, "Enter")
-	if v := p.pendingOr("BARO", 0); math.Abs(v-30.12/0.02953) > 0.1 || p.menu.page != "" {
-		t.Errorf("30.12 in: set %.2f hPa, page %q", v, p.menu.page)
-	}
-	// out of range: not taken, the page stays
-	p.Touch(bx, by)
-	press(p, "2", "5", "0", "0", "Enter")
-	if p.menu.page != "baro" {
-		t.Errorf("25.00 in taken: page %q", p.menu.page)
-	}
-	press(p, "STD")
-	if !p.set.std || p.pendingOr("BARO", 0) != 1013.25 || p.menu.page != "" {
-		t.Errorf("STD: std %v, page %q", p.set.std, p.menu.page)
-	}
-	// hectopascals, and a push enters
-	p = newLevel(t)
-	p.set.hPa = true
-	p.Touch(bx, by)
-	press(p, "9", "9", "8")
-	p.Key("PUSH", false)
-	if p.pendingOr("BARO", 0) != 998 || p.menu.page != "" {
-		t.Errorf("998 hPa: set %v, page %q", p.pendingOr("BARO", 0), p.menu.page)
-	}
-	// the knob turns the setting and clears what was typed
-	p.Touch(bx, by)
-	press(p, "1")
 	p.Knob("SMALL", 1)
-	if p.menu.entry != "" || p.menu.page != "baro" {
-		t.Errorf("knob: entry %q, page %q", p.menu.entry, p.menu.page)
+	if p.set.std {
+		t.Error("turning the setting left STD BARO on")
 	}
 }
 

@@ -17,23 +17,25 @@ import (
 //	Knob LARGE       the page: clockwise right, counter-clockwise left; a
 //	                 rapid counter-clockwise turn goes to the ADI page; in
 //	                 the menu, the selection
-//	Knob SMALL       what the page's touch button picked, else the page's
-//	                 own: the altimeter setting on the ADI (1 hPa a
-//	                 detent), the heading bug on the HSI, the course on the
-//	                 CDI, the range on the maps (pages.go); in the menu,
-//	                 the selected value, else the selection
+//	Knob SMALL       the field or button last touched on the page, else
+//	                 the page's own: the altimeter setting on the ADI (1
+//	                 hPa a detent), the heading bug on the HSI, the course
+//	                 on the CDI, the range on the maps (pages.go); in the
+//	                 menu, the selected value, else the selection
 //	Key  PUSH        sync the Small knob's function: STD BARO, the heading
 //	                 bug to the heading, the altitude, the course; in the
 //	                 menu, the selected item
 //	Key  PUSH (hold) open or close the menu
 //	Key  BACK        the menu's Back button
-//	Touch            a page's buttons, a field (touch.go), a menu item, its
-//	                 arrows, or Back
+//	Touch            a page's buttons, an ADI field (touch.go), a menu
+//	                 item, its arrows, or Back; above the half-screen
+//	                 menu, closes it
+//	TouchHold        a field or button: its sync; Back: closes the menu
 //	Drag             up from the foot of the screen: the menu; on the
-//	                 Map page, pans; in the menu, up or down: the selection
+//	                 Map page, pans; in the menu, the selection
 //
 // At an extreme attitude the ADI's menu and touches are unavailable (PG
-// 2-20).
+// p. 65).
 
 // menuState is the open menu page ("" when closed) and its selection.
 type menuState struct {
@@ -42,20 +44,19 @@ type menuState struct {
 	// root is the page a touch on its field opened: Back there closes
 	// the menu
 	root string
-	// entry is the digits typed on the BARO page
-	entry string
 }
 
 // item is a menu row.
 type item struct {
-	label string
-	value func(st state) string           // shown at the right; nil for none
-	open  string                          // a page this item opens
-	opens func(st state) string           // or the page it opens now
-	act   func(p *Panel, st state)        // a push or a touch
-	adj   func(p *Panel, st state, n int) // the Small knob or the arrows
-	off   func(st state) bool             // greyed out: not available
-	lines func(st state) []string         // a page of text instead of items
+	label   string
+	labelOf func(st state) string           // or the label now
+	value   func(st state) string           // shown at the right; nil for none
+	open    string                          // a page this item opens
+	opens   func(st state) string           // or the page it opens now
+	act     func(p *Panel, st state)        // a push or a touch
+	adj     func(p *Panel, st state, n int) // the Small knob or the arrows
+	off     func(st state) bool             // greyed out: not available
+	lines   func(st state) []string         // a page of text instead of items
 }
 
 // pages are the menu tree (PG 1-2 to 1-6, 2-10, 2-12, 2-15 to 2-17).
@@ -63,11 +64,19 @@ var pages map[string][]item
 
 // titles are the pages' titles.
 var titles = map[string]string{"main": "Menu", "nav": "NAV Options", "backlight": "Backlight", "system": "System",
-	"units": "Units", "info": "Info", "battery": "Battery", "messages": "Messages", "misc": "Misc. Field", "baro": "BARO"}
+	"units": "Units", "info": "Info", "battery": "Battery", "messages": "Messages", "misc": "Misc. Field"}
 
 // parents are where Back goes from a page.
 var parents = map[string]string{"main": "", "nav": optPage(pageADI), "backlight": "main", "system": "main",
-	"messages": "main", "units": "system", "info": "system", "battery": "system", "misc": optPage(pageADI), "baro": ""}
+	"messages": "main", "units": "system", "info": "system", "battery": "system", "misc": optPage(pageADI)}
+
+// label is the item's label now.
+func (it item) labelNow(st state) string {
+	if it.labelOf != nil {
+		return it.labelOf(st)
+	}
+	return it.label
+}
 
 // optPage is the name of a page's options page in the menu.
 func optPage(page string) string { return "opt:" + page }
@@ -82,9 +91,15 @@ func onOff(b bool) string {
 func init() {
 	pages = map[string][]item{
 		"main": {
-			// the page's own options, as the full-screen menu of a standby
-			// ADI / MFD has them (GI 275 PG 2.1)
-			{label: "Page Options", opens: func(st state) string {
+			// the page's own options: the page-specific Options button of
+			// the full-screen menu ("ADI Options"), or the generic Options
+			// button of a primary unit's half-screen menu (GI 275 PG p. 39)
+			{labelOf: func(st state) string {
+				if st.halfMenu() {
+					return "Options"
+				}
+				return st.shown() + " Options"
+			}, opens: func(st state) string {
 				if _, ok := pages[optPage(st.shown())]; ok {
 					return optPage(st.shown())
 				}
@@ -257,8 +272,6 @@ func (p *Panel) Key(name string, hold bool) {
 		} else {
 			p.setMenu("main")
 		}
-	case name == "PUSH" && st.menu.page == "baro":
-		p.enterBaro(st)
 	case name == "PUSH" && st.menu.page != "":
 		if it, ok := st.selected(); ok {
 			p.activate(it, st)
@@ -288,14 +301,6 @@ func (p *Panel) Knob(name string, n int) {
 	case st.menu.page == "" && name == "SMALL":
 		p.turn(st, n)
 		return
-	case st.menu.page == "baro":
-		if name == "SMALL" {
-			p.turnBaro(st, n)
-			p.mu.Lock()
-			p.menu.entry = "" // the knob's setting replaces what was typed
-			p.mu.Unlock()
-		}
-		return
 	}
 	if name == "SMALL" {
 		if it, ok := st.selected(); ok && it.adj != nil && (it.off == nil || !it.off(st)) {
@@ -306,7 +311,9 @@ func (p *Panel) Knob(name string, n int) {
 	p.moveSel(n)
 }
 
-// Menu geometry, inside the round screen.
+// Menu geometry, inside the round screen. The full-screen menu has rows
+// that scroll up and down; the half-screen menu of a primary ADI or HSI
+// has tiles that scroll side to side in the lower half (PG p. 10).
 var (
 	menuRow0  = 82 // the first row's top
 	menuRowH  = 46
@@ -315,56 +322,118 @@ var (
 	backKey   = image.Rect(cx-70, 398, cx+70, 440)
 	arrowLeft = 250 // the adjust arrows of a row with a value to turn
 	arrowW    = 34
+
+	halfTop    = 236 // the half-screen menu's top
+	halfTile0  = 74  // the first tile's left
+	halfTileW  = 108
+	halfTileY  = image.Rect(0, 276, 0, 340) // the tiles' top and bottom
+	halfLeft   = image.Rect(30, 286, 70, 330)
+	halfRight  = image.Rect(410, 286, 450, 330)
+	halfBack   = image.Rect(cx-60, 352, cx+60, 392)
+	halfArrowW = 26 // the adjust arrows inside a tile
 )
+
+// halfCols is how many tiles the half-screen menu shows.
+const halfCols = 3
+
+// halfMenu reports whether the unit has the half-screen menu: a primary
+// ADI or HSI (PG p. 39).
+func (st state) halfMenu() bool {
+	return st.in.unit == unitPrimaryADI || st.in.unit == unitPrimaryHSI
+}
 
 func rowRect(i int) image.Rectangle {
 	y := menuRow0 + i*menuRowH
 	return image.Rect(menuX0, y, menuX1, y+menuRowH-6)
 }
 
+func tileRect(i int) image.Rectangle {
+	x := halfTile0 + i*halfTileW
+	return image.Rect(x, halfTileY.Min.Y, x+halfTileW-6, halfTileY.Max.Y)
+}
+
 // menuRows is how many rows fit above the Back button.
 const menuRows = 6
 
-// firstRow is the first row shown: a long page scrolls with its
+// shownRows is how many items the menu shows at once.
+func (st state) shownRows() int {
+	if st.halfMenu() {
+		return halfCols
+	}
+	return menuRows
+}
+
+// firstRow is the first item shown: a long page scrolls with its
 // selection.
-func (m menuState) firstRow() int {
-	n := len(pages[m.page])
-	return max(0, min(m.sel-menuRows+1, n-menuRows))
+func (st state) firstRow() int {
+	n, rows := len(pages[st.menu.page]), st.shownRows()
+	return max(0, min(st.menu.sel-rows+1, n-rows))
+}
+
+// itemRect is where the item shown in place i is.
+func (st state) itemRect(i int) image.Rectangle {
+	if st.halfMenu() {
+		return tileRect(i)
+	}
+	return rowRect(i)
+}
+
+// backRect is the menu's Back button.
+func (st state) backRect() image.Rectangle {
+	if st.halfMenu() {
+		return halfBack
+	}
+	return backKey
 }
 
 // Touch implements bus.Input.
 func (p *Panel) Touch(x, y int) {
 	st := p.snapshot()
 	if st.shown() == pageADI && st.unusual() {
-		return // touches are unavailable at extreme attitudes (PG 2-20)
+		return // touches are unavailable at extreme attitudes (PG p. 65)
 	}
 	pt := image.Pt(x, y)
 	if st.menu.page == "" {
 		p.touchPage(st, pt)
 		return
 	}
-	if st.menu.page == "baro" {
-		p.touchBaro(st, pt)
+	switch {
+	case st.halfMenu() && y < halfTop:
+		p.setMenu("") // a touch off the half-screen menu closes it (PG p. 9)
 		return
-	}
-	if pt.In(backKey) {
+	case pt.In(st.backRect()):
 		p.back()
 		return
+	case st.halfMenu() && pt.In(halfLeft):
+		p.moveSel(-1)
+		return
+	case st.halfMenu() && pt.In(halfRight):
+		p.moveSel(1)
+		return
 	}
-	first := st.menu.firstRow()
+	first, rows := st.firstRow(), st.shownRows()
 	for i, it := range pages[st.menu.page] {
-		if it.lines != nil || i < first || i >= first+menuRows || !pt.In(rowRect(i-first)) {
+		r := st.itemRect(i - first)
+		if it.lines != nil || i < first || i >= first+rows || !pt.In(r) {
 			continue
 		}
 		p.mu.Lock()
 		p.menu.sel = i
 		p.mu.Unlock()
 		if it.adj != nil {
+			lo, hi := arrowLeft, menuX1-arrowW
+			if st.halfMenu() {
+				lo, hi = r.Min.X, r.Max.X-halfArrowW
+			}
+			aw := arrowW
+			if st.halfMenu() {
+				aw = halfArrowW
+			}
 			switch {
 			case it.off != nil && it.off(st):
-			case x >= arrowLeft && x < arrowLeft+arrowW:
+			case x >= lo && x < lo+aw:
 				it.adj(p, st, -1)
-			case x >= menuX1-arrowW:
+			case x >= hi:
 				it.adj(p, st, 1)
 			}
 			return
@@ -386,14 +455,8 @@ func (p *Panel) touchPage(st state, pt image.Point) {
 	}
 	switch st.shown() {
 	case pageADI:
-		// a field opens the page that sets it; elsewhere the menu, as
-		// fshub has no swipe on every screen
-		page, field := fieldPage(st, pt)
-		switch {
-		case !field:
-			p.setMenu("main")
-		case page != "":
-			p.openField(page, st)
+		if f := adiField(st, pt); f != "" {
+			p.pick(f)
 		}
 	case pageData:
 		for i := range st.dataFields {
@@ -403,10 +466,8 @@ func (p *Panel) touchPage(st state, pt image.Point) {
 				p.mu.Unlock()
 			}
 		}
-	case pageEIS, pageCHTEGT, pageFuel:
+	case pageEIS, pageFuel:
 		p.touchEngine(st, pt)
-	case pageMap, pageTraffic, pageTerrain, pageHSIMap:
-		p.pick(st, knobRange) // a touch on the map: the knob sets the range
 	}
 }
 
@@ -429,6 +490,17 @@ func (p *Panel) Drag(x, y, dx, dy int) {
 		}
 		return
 	}
+	if st.halfMenu() {
+		// the half-screen menu scrolls side to side (PG p. 10)
+		if math.Abs(float64(dx)) >= 30 && math.Abs(float64(dx)) > math.Abs(float64(dy)) {
+			if dx > 0 {
+				p.moveSel(-1)
+			} else {
+				p.moveSel(1)
+			}
+		}
+		return
+	}
 	if math.Abs(float64(dy)) < 30 || math.Abs(float64(dy)) < math.Abs(float64(dx)) {
 		return
 	}
@@ -439,8 +511,8 @@ func (p *Panel) Drag(x, y, dx, dy int) {
 	}
 }
 
-// turnBaro steps the altimeter setting, 1 hPa a detent: the simulators
-// report it in whole hectopascals. Turning leaves STD BARO.
+// turnBaro steps the altimeter setting, 1 hPa a detent: the bus carries
+// it in whole hectopascals. Turning leaves STD BARO.
 func (p *Panel) turnBaro(st state, n int) {
 	if !st.airOK || st.gsl() {
 		return // the setting is disabled on GSL altitude (PG 2-19)
@@ -486,14 +558,14 @@ func (p *Panel) turnCourse(st state, n int) {
 // drawMenu draws the open menu page over the display: its title, its rows
 // with their values, and the Back button.
 func drawMenu(c *gfx.Canvas, st state) {
-	if st.menu.page == "baro" {
-		drawBaroPage(c, st)
+	if st.halfMenu() {
+		drawHalfMenu(c, st)
 		return
 	}
 	c.Shade(c.Bounds(), color.RGBA{0, 0, 0, 0xe0})
 	c.TextC(cx, 40, titles[st.menu.page], white, efis.Mid)
 	items := pages[st.menu.page]
-	first := st.menu.firstRow()
+	first := st.firstRow()
 	for i, it := range items {
 		if it.lines != nil {
 			for j, s := range it.lines(st) {
@@ -517,7 +589,7 @@ func drawMenu(c *gfx.Canvas, st state) {
 			fg, vc = grey, grey
 		}
 		ty := r.Min.Y + (r.Dy()-gfx.LineH(efis.Body))/2
-		c.Text(r.Min.X+12, ty, it.label, fg, efis.Body)
+		c.Text(r.Min.X+12, ty, it.labelNow(st), fg, efis.Body)
 		v := ""
 		if it.value != nil {
 			v = it.value(st)
@@ -539,7 +611,71 @@ func drawMenu(c *gfx.Canvas, st state) {
 			c.TextR(r.Max.X-12, ty, v, vc, efis.Body)
 		}
 	}
-	c.FillRoundGrad(backKey, 6, color.RGBA{0x34, 0x44, 0x56, 0xff}, color.RGBA{0x0d, 0x11, 0x15, 0xff})
-	c.RoundRect(backKey, 6, 1, color.RGBA{0x62, 0x6f, 0x7b, 0xff})
-	c.TextC(cx, backKey.Min.Y+(backKey.Dy()-gfx.LineH(efis.Body))/2, "Back", white, efis.Body)
+	drawKey(c, backKey, "Back")
+}
+
+// drawKey draws a menu button.
+func drawKey(c *gfx.Canvas, r image.Rectangle, s string) {
+	c.FillRoundGrad(r, 6, color.RGBA{0x34, 0x44, 0x56, 0xff}, color.RGBA{0x0d, 0x11, 0x15, 0xff})
+	c.RoundRect(r, 6, 1, color.RGBA{0x62, 0x6f, 0x7b, 0xff})
+	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+(r.Dy()-gfx.LineH(efis.Body))/2, s, white, efis.Body)
+}
+
+// drawHalfMenu draws the half-screen menu of a primary ADI or HSI over
+// the lower half of the display: the page's title, its items as tiles
+// that scroll side to side, the scroll arrows and Back (PG p. 9, 10).
+// The instruments stay in view above it.
+func drawHalfMenu(c *gfx.Canvas, st state) {
+	c.Shade(image.Rect(0, halfTop, W, H), color.RGBA{0, 0, 0, 0xf0})
+	c.ThickLine(0, halfTop, W, halfTop, 1, grey)
+	c.TextC(cx, halfTop+8, titles[st.menu.page], white, efis.Body)
+	items := pages[st.menu.page]
+	first := st.firstRow()
+	for i, it := range items {
+		if it.lines != nil {
+			for j, s := range it.lines(st) {
+				c.TextC(cx, halfTileY.Min.Y+j*24, s, white, efis.Body)
+			}
+			continue
+		}
+		if i < first || i >= first+halfCols {
+			continue
+		}
+		r := tileRect(i - first)
+		off := it.off != nil && it.off(st)
+		c.FillRoundGrad(r, 6, color.RGBA{0x34, 0x44, 0x56, 0xff}, color.RGBA{0x0d, 0x11, 0x15, 0xff})
+		if i == st.menu.sel {
+			c.RoundRect(r, 6, 2, cyan)
+		} else {
+			c.RoundRect(r, 6, 1, color.RGBA{0x62, 0x6f, 0x7b, 0xff})
+		}
+		fg, vc := color.Color(white), color.Color(cyan)
+		if off {
+			fg, vc = grey, grey
+		}
+		mx := r.Min.X + r.Dx()/2
+		c.TextC(mx, r.Min.Y+6, it.labelNow(st), fg, small)
+		v := ""
+		if it.value != nil {
+			v = it.value(st)
+		}
+		c.TextC(mx, r.Max.Y-gfx.LineH(efis.Body)-6, v, vc, efis.Body)
+		if it.adj != nil {
+			my := float64(r.Max.Y - 16)
+			lx, rx := float64(r.Min.X+10), float64(r.Max.X-10)
+			efis.Tri(c, lx-5, my, lx+4, my-6, lx+4, my+6, fg)
+			efis.Tri(c, rx+5, my, rx-4, my-6, rx-4, my+6, fg)
+		}
+	}
+	// the scroll arrows, while there is more to either side
+	my := float64(halfLeft.Min.Y + halfLeft.Dy()/2)
+	if first > 0 {
+		x := float64(halfLeft.Min.X + halfLeft.Dx()/2)
+		efis.Tri(c, x-9, my, x+7, my-12, x+7, my+12, white)
+	}
+	if first+halfCols < len(items) {
+		x := float64(halfRight.Min.X + halfRight.Dx()/2)
+		efis.Tri(c, x+9, my, x-7, my-12, x-7, my+12, white)
+	}
+	drawKey(c, halfBack, "Back")
 }

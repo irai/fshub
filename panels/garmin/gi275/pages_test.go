@@ -23,7 +23,7 @@ func TestPageRing(t *testing.T) {
 	steps := []struct {
 		n    int
 		want string
-	}{{1, allPages[1]}, {1, allPages[2]}, {-1, allPages[1]}, {-1, pageADI}, {-1, pageFuel}, {-2, pageEIS}, {-3, pageADI}}
+	}{{1, allPages[1]}, {1, allPages[2]}, {-1, allPages[1]}, {-1, pageADI}, {-1, pageFuel}, {-1, pageEIS}, {-2, pageMap}, {-3, pageADI}}
 	for _, s := range steps {
 		p.Knob("LARGE", s.n)
 		if p.set.page != s.want {
@@ -67,26 +67,21 @@ func TestKnobFunction(t *testing.T) {
 			t.Errorf("%s: knob %q, want %q", page, got, want)
 		}
 	}
-	st.page, st.knob, st.knobAt = pageADI, knobAlt, st.now
+	st.page, st.knob = pageADI, knobAlt
 	if st.knobFn() != knobAlt {
-		t.Error("the ALT button did not take the knob")
-	}
-	st.now = st.now.Add(knobFor)
-	if st.knobFn() != knobBaro {
-		t.Error("the knob did not return to BARO")
+		t.Error("the Selected Altitude did not take the knob")
 	}
 
-	// a touch on a button picks it, a second touch gives the knob back
+	// a touch on a button picks it, and a page change gives the knob back
 	p := New()
-	l := layoutFor(defaultInstall)
-	at := func(r image.Rectangle) (int, int) { return r.Min.X + r.Dx()/2, r.Min.Y + r.Dy()/2 }
-	p.Touch(at(l.altBug))
-	if p.set.knob != knobAlt || p.menu.page != "" {
-		t.Fatalf("ALT touch: knob %q, menu %q", p.set.knob, p.menu.page)
+	p.goPage(pageHSI)
+	p.Touch(footRight.Min.X+10, footRight.Min.Y+10)
+	if p.set.knob != knobCrs || p.menu.page != "" {
+		t.Fatalf("CRS touch: knob %q, menu %q", p.set.knob, p.menu.page)
 	}
-	p.Touch(at(l.altBug))
-	if p.set.knob != "" {
-		t.Errorf("second ALT touch: knob %q", p.set.knob)
+	p.Touch(footRight.Min.X+10, footRight.Min.Y+10)
+	if p.set.knob != knobCrs {
+		t.Errorf("second CRS touch: knob %q", p.set.knob)
 	}
 	p.goPage(pageMap)
 	r0 := p.set.mapRange

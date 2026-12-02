@@ -149,6 +149,7 @@ const (
 	CmdKnob             Cmd = 0x0031
 	CmdTouch            Cmd = 0x0032
 	CmdDrag             Cmd = 0x0033
+	CmdTouchHold        Cmd = 0x0034 // a touch held in place (after its TOUCH)
 	CmdPanelSetup       Cmd = 0x0040
 	CmdCockpitEdit      Cmd = 0x0041 // one change to the cockpit profile (panels/cockpit)
 	CmdFail             Cmd = 0x0050
@@ -188,6 +189,7 @@ var Commands = []CmdInfo{
 	{CmdSimPosition, "SIM_POSITION"},
 	{CmdSimFailure, "SIM_FAILURE"},
 	{CmdSimPause, "SIM_PAUSE"},
+	{CmdTouchHold, "TOUCH_HOLD"},
 }
 
 // SimFailureNames lists the failures the simulator can be told to inject

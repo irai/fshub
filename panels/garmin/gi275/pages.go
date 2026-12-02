@@ -20,9 +20,9 @@ import (
 // to the left. The page bar at the top shows the page's name and where
 // it is in the ring for a few seconds after a turn.
 
-// The pages fshub builds. The weather, Stormscope, radar altimeter and
-// transponder pages need equipment no simulator reports, so they are not
-// built.
+// The pages fshub builds. The weather and Stormscope pages are left out.
+// The CHT/EGT page does not exist in a single CHT/EGT installation (PG
+// p. 82), which is what one EGT and one CHT per engine is.
 const (
 	pageADI     = "ADI"
 	pageHSI     = "HSI"
@@ -33,13 +33,13 @@ const (
 	pageTerrain = "Terrain"
 	pageData    = "MFD Data"
 	pageEIS     = "Main EIS"
-	pageCHTEGT  = "CHT/EGT"
 	pageFuel    = "Fuel"
 )
 
-// allPages are a standby ADI / MFD's pages, in the guide's order.
+// allPages are a standby ADI / MFD's pages, in the guide's order (PG
+// p. 12).
 var allPages = []string{pageADI, pageCDI, pageHSI, pageHSIMap, pageTraffic, pageTerrain, pageMap, pageData,
-	pageEIS, pageCHTEGT, pageFuel}
+	pageEIS, pageFuel}
 
 // Unit configurations.
 const (
@@ -173,19 +173,15 @@ const (
 	knobBaro  = "BARO"
 	knobHdg   = "HDG"
 	knobAlt   = "ALT"
-	knobSpd   = "SPD"
 	knobCrs   = "CRS"
 	knobRange = "RANGE"
 )
 
-// knobFor is how long a touch button keeps the Small knob. The guide
-// does not give it; ten seconds, then the page's own use returns.
-const knobFor = 10 * time.Second
-
-// knob is what the Small knob sets now: the function a touch button
-// picked, or the page's own.
+// knobFn is what the Small knob sets now: the field or button last
+// touched on this page, which stays highlighted, or the page's own (PG
+// p. 46: "touch the HDG Button if it is not already highlighted").
 func (st state) knobFn() string {
-	if st.knob != "" && st.now.Sub(st.knobAt) < knobFor {
+	if st.knob != "" {
 		return st.knob
 	}
 	switch st.shown() {
@@ -201,44 +197,27 @@ func (st state) knobFn() string {
 	return ""
 }
 
-// pick gives the Small knob to f, as a touch on its button does. A touch
-// on the button that has it gives it back.
-func (p *Panel) pick(st state, f string) {
+// pick gives the Small knob to f, as a touch on its field or button
+// does.
+func (p *Panel) pick(f string) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	if st.knobFn() == f && st.knob == f {
-		p.set.knob = ""
-		return
-	}
-	p.set.knob, p.set.knobAt = f, p.now()
+	p.set.knob = f
+	p.mu.Unlock()
 }
+
+// speedMode reports whether the autopilot holds an airspeed, when the
+// airspeed reference shows (PG p. 244).
+func (st state) speedMode() bool { return st.apOK && (st.ap.FLC || st.ap.AirspeedHold) }
 
 // turn is a turn of the Small knob with the menu closed.
 func (p *Panel) turn(st state, n int) {
-	f := st.knobFn()
-	if f != "" && f == st.knob {
-		p.mu.Lock()
-		p.set.knobAt = p.now() // a turn keeps the knob
-		p.mu.Unlock()
-	}
-	switch f {
+	switch st.knobFn() {
 	case knobBaro:
 		p.turnBaro(st, n)
-		p.mu.Lock()
-		p.menu.entry = "" // the knob's setting replaces what was typed
-		p.mu.Unlock()
 	case knobHdg:
 		p.simInc("HEADING_BUG", 0, float64(n))
 	case knobAlt:
 		p.simInc("AP_ALTITUDE", 0, float64(n)) // 100 ft per detent
-	case knobSpd:
-		cur := st.selIAS
-		if cur <= 0 && st.airOK {
-			cur = math.Round(float64(st.air.IAS))
-		}
-		v := math.Max(0, cur+float64(n))
-		p.setPending("IAS", v)
-		p.simSet("AP_AIRSPEED", 0, v)
 	case knobCrs:
 		p.turnCRS(st, n)
 	case knobRange:
@@ -246,9 +225,10 @@ func (p *Panel) turn(st state, n int) {
 	}
 }
 
-// push is a push of the Small knob with the menu closed: the function
-// syncs. HDG to the heading, ALT to the altitude, SPD to the airspeed,
-// CRS centres the needle on a VOR, BARO switches STD BARO.
+// push is a push of the Small knob with the menu closed, or a touch and
+// hold of the field or button: the function syncs. HDG to the heading,
+// ALT to the altitude, CRS centres the needle on a VOR, BARO switches STD
+// BARO; on a map, back over the aircraft.
 func (p *Panel) push(st state) {
 	switch st.knobFn() {
 	case knobBaro:
@@ -260,12 +240,6 @@ func (p *Panel) push(st state) {
 	case knobAlt:
 		if st.airOK {
 			p.simSet("AP_ALTITUDE", 0, math.Round(float64(st.air.AltIndFt)/100)*100)
-		}
-	case knobSpd:
-		if st.airOK {
-			v := math.Round(float64(st.air.IAS))
-			p.setPending("IAS", v)
-			p.simSet("AP_AIRSPEED", 0, v)
 		}
 	case knobCrs:
 		if st.cdi.OK && st.cdi.VLOC && st.cdi.BrgOK {
@@ -410,30 +384,7 @@ var (
 
 // pageButtons are the touch buttons of the page shown.
 func pageButtons(st state) []button {
-	l := layoutFor(st.in)
 	switch st.shown() {
-	case pageADI:
-		if st.unusual() {
-			return nil
-		}
-		bs := []button{
-			{r: l.spdBug, label: "SPD", value: func(st state) (string, color.Color) {
-				if st.selIAS <= 0 {
-					return "---", cyan
-				}
-				return efis.Itoa(st.selIAS, 1), cyan
-			}, knob: knobSpd},
-			{r: l.altBug, label: "ALT", value: func(st state) (string, color.Color) {
-				if !st.apOK {
-					return "-----", cyan
-				}
-				return efis.Itoa(float64(st.ap.AltitudeTarget), 1), cyan
-			}, knob: knobAlt},
-		}
-		if st.in.heading {
-			bs = append(bs, button{r: l.hdgBug, label: "HDG", value: hdgValue, knob: knobHdg})
-		}
-		return bs
 	case pageHSI, pageHSIMap:
 		return []button{hdgButton, cdiButton, crsButton}
 	case pageCDI:
@@ -458,7 +409,7 @@ func drawButtons(c *gfx.Canvas, st state) {
 			v, col = b.value(st)
 		}
 		c.FillRound(b.r, 5, color.RGBA{0x10, 0x14, 0x1a, 0xe8})
-		if b.knob != "" && b.knob == f && (st.knob == f || st.shown() != pageADI) {
+		if b.knob != "" && b.knob == f {
 			c.RoundRect(b.r, 5, 2, cyan)
 		} else {
 			c.RoundRect(b.r, 5, 1, color.RGBA{0x62, 0x6f, 0x7b, 0xff})
@@ -485,11 +436,44 @@ func (p *Panel) touchButtons(st state, pt image.Point) bool {
 		case b.tap != nil:
 			b.tap(p, st)
 		case b.knob != "":
-			p.pick(st, b.knob)
+			p.pick(b.knob)
 		}
 		return true
 	}
 	return false
+}
+
+// knobAt is the knob function of the field or button at pt with the menu
+// closed, or "".
+func (st state) knobAt(pt image.Point) string {
+	if st.shown() == pageADI {
+		return adiField(st, pt)
+	}
+	for _, b := range pageButtons(st) {
+		if pt.In(b.r.Inset(-4)) {
+			return b.knob
+		}
+	}
+	return ""
+}
+
+// TouchHold implements bus.Holder: a touch and hold (PG p. 7). On a
+// field or button with a knob function it syncs, as a push after a touch
+// does (the touch that came first picked it); on the menu's Back button
+// it closes the menu.
+func (p *Panel) TouchHold(x, y int) {
+	st := p.snapshot()
+	pt := image.Pt(x, y)
+	if st.menu.page != "" {
+		if pt.In(st.backRect()) {
+			p.setMenu("")
+		}
+		return
+	}
+	if f := st.knobAt(pt); f != "" {
+		p.pick(f)
+		p.push(p.snapshot())
+	}
 }
 
 // drawPageBar draws the page bar after a page change: the page's name

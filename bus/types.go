@@ -63,7 +63,16 @@ type (
 		Touch(x, y int)
 		Drag(x, y, dx, dy int)
 	}
+	// Holder is an Input whose screen tells a touch held in place from a
+	// tap (a touch and hold). TouchHold comes after the Touch at the same
+	// point, while the finger is still down and has not moved.
+	Holder interface {
+		TouchHold(x, y int)
+	}
 )
+
+// TouchHoldTime is how long a touch stays in place to be a touch and hold.
+const TouchHoldTime = 700 * time.Millisecond
 
 // Kind says how a panel is implemented.
 type Kind uint8

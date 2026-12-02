@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -213,6 +214,16 @@ func (m *Mirror) Knob(name string, n int) {
 // Touch implements bus.Input.
 func (m *Mirror) Touch(x, y int) {
 	m.send(labels.CmdTouch, labels.PointerCmd{X: int16(x), Y: int16(y)}.Append(nil))
+}
+
+// TouchHold implements bus.Holder. It is sent only to a panel that
+// accepts it: to others a hold is the touch already sent.
+func (m *Mirror) TouchHold(x, y int) {
+	pi, _, ok := m.target()
+	if !ok || pi.Desc == nil || !slices.Contains(pi.Desc.Accepts, labels.CmdTouchHold) {
+		return
+	}
+	m.send(labels.CmdTouchHold, labels.PointerCmd{X: int16(x), Y: int16(y)}.Append(nil))
 }
 
 // Drag implements bus.Input.

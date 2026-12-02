@@ -48,6 +48,11 @@ func (p *Panel) newHandler() http.Handler {
 			p.Touch(v[0], v[1])
 		}
 	}))
+	mux.HandleFunc("/hold", post(func(r *http.Request) {
+		if v, ok := ints(r, "x", "y"); ok {
+			p.TouchHold(v[0], v[1])
+		}
+	}))
 	mux.HandleFunc("/drag", post(func(r *http.Request) {
 		if v, ok := ints(r, "x", "y", "dx", "dy"); ok {
 			p.Drag(v[0], v[1], v[2], v[3])

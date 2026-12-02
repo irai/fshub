@@ -3,8 +3,8 @@
 A GI 275-style electronic flight instrument: a round 3.125" touch screen
 with one dual concentric knob in the lower left corner. In its default
 configuration, the standby ADI / MFD, the Large knob turns through its
-pages: ADI, CDI, HSI, HSI Map, Traffic, Terrain, Map, MFD Data, Main EIS,
-CHT/EGT and Fuel. Each page has touch buttons that pick what the Small
+pages: ADI, CDI, HSI, HSI Map, Traffic, Terrain, Map, MFD Data, Main EIS
+and Fuel. Each page has touch fields or buttons that pick what the Small
 knob sets, and its own options in the menu. Other configurations make it
 the primary ADI or an HSI, so an aircraft with two of them (a primary ADI
 and a standby beside it) has two panels, `GI#1` and `GI#2`, each with its
@@ -14,12 +14,15 @@ Sources (clean-room rules, see `gns/README.md`):
 
 - GI 275 Pilot's Guide, 190-02246-01 Rev. T ("GI 275 PG"): section 1
   (configurations, pages, controls, menus, keypad, reversionary
-  operation), 2 (flight instruments: ADI, CDI, HSI, HSI Map), 3 (Map, MFD
-  Data), 4 (terrain and traffic) and 8 (EIS). Its figures were not used.
+  operation), 2 (flight instruments: ADI, CDI, HSI, HSI Map), 3 (EIS), 4
+  (Map, MFD Data) and 5 (terrain and traffic). Its figures were not used.
+  "PG p. N" in the code is the guide's printed page number.
 - The ADI was first built from the GI 275D guide (190-03060-00 Rev. C,
-  software 3.40). Its page numbers are the "PG x-y" references in
-  `draw.go`, `menu.go` and `touch.go`; the GI 275 guide describes the same
-  ADI.
+  software 3.40). Its page numbers are the "PG x-y" references left in
+  `draw.go`; the GI 275 guide describes the same ADI.
+- The aim is the real unit's behaviour: where the guide says how a
+  control works, the panel does that, and nothing of fshub's own is added
+  to the controls. What fshub cannot do is listed under "What differs".
 - No trainer was observed: Garmin has no PC trainer for the GI 275.
 
 The panel reads labels, sends `SIM_SET` for the altimeter setting and NAV
@@ -54,7 +57,7 @@ pixel as before.
 | `draw.go` | The ADI page: attitude, tapes and bugs, VSI, CDI and VDI, misc field, message indicator, heading card; the render dispatch and round mask. |
 | `views.go` | The other pages. |
 | `menu.go`, `options.go` | The knob, the push, touches, drags, the menu tree and each page's options. |
-| `touch.go` | The ADI's fields and the BARO keypad. |
+| `touch.go` | The ADI's touch fields. |
 | `face.go`, `web.go`, `index.html` | The bezel for a window or a Pi, and the browser page. |
 
 ## Configurations
@@ -82,40 +85,41 @@ the ADI page on any unit that has it.
 | Input | Does |
 |---|---|
 | Knob `LARGE` | The page: clockwise right, counter-clockwise left, wrapping round. The page bar shows the page's name and a dot for each page for 3 s. A rapid counter-clockwise turn: the ADI page. In the menu: the selection. |
-| Knob `SMALL` | What the last touched button picked, for 10 s after the last turn; else the page's own: BARO on the ADI (1 hPa a detent), the heading bug on the HSI, the course on the CDI, the range on the maps (clockwise zooms in). In the menu: the selected value, else the selection. |
-| Key `PUSH` | Sync the Small knob's function: STD BARO and back, the heading bug to the heading, the selected altitude to the altitude (to 100 ft), the airspeed bug to the airspeed, the course to the VOR; on the Map, back over the aircraft. In the menu: the selected item. |
+| Knob `SMALL` | The field or button last touched on the page, which stays highlighted; else the page's own: BARO on the ADI (1 hPa a detent), the heading bug on the HSI, the course on the CDI, the range on the maps (clockwise zooms in). In the menu: the selected value, else the selection. |
+| Key `PUSH` | Sync the Small knob's function: STD BARO and back, the heading bug to the heading, the selected altitude to the altitude (to 100 ft), the course to the VOR; on the Map, back over the aircraft. In the menu: the selected item. |
 | Key `PUSH`, held | Open or close the menu. The browser page and the face send it after 0.7 s. |
 | Key `BACK` | The menu's Back button. |
-| Touch | A page's button; an alert banner (to its page); on the ADI a field (below) or the menu; on MFD Data a field's list; on the engine pages a gauge's page; on a map, the range for the knob. In the menu: an item, its ◀ ▶ arrows, or Back. |
-| Drag | Up from the foot of the screen: the menu. On the Map page: pans. In the menu, up or down: the selection. |
+| Touch | A page's field or button; an alert banner (to its page); on MFD Data a field's list; on an EIS page, RPM or MAP to Main EIS and the fuel to Fuel. In the menu: an item, its ◀ ▶ arrows, or Back; on the half-screen menu, its scroll arrows, and a touch above it closes it. |
+| Touch and hold | On a field or button, the sync (as a push after a touch); on the menu's Back, the menu closes (PG p. 7, 9). Held still for 0.7 s on the browser page and the face; `TOUCH_HOLD` on the bus. |
+| Drag | Up from the foot of the screen: the menu. On the Map page: pans. In the full-screen menu, up or down: the selection; in the half-screen menu, side to side. |
 
-Touch buttons:
+Touch fields and buttons (PG p. 43 to 52):
 
-| Page | Buttons |
+| Page | Fields and buttons |
 |---|---|
-| ADI | SPD (airspeed bug) upper left, ALT (selected altitude) upper right, HDG lower left (4-1 only). |
+| ADI | The Barometric Pressure Datafield below the altimeter, the Selected Altitude field above it, the Heading Datafield below the airspeed indicator (4-1 only). |
 | HSI, HSI Map | HDG, CDI (next source: each navigator's GPS, then VLOC), CRS. |
 | CDI | CDI, CRS. |
 | Map, Traffic, Terrain | Range. |
 
-On the ADI a touch on a field opens its page, and Back there goes straight
-back (`touch.go`):
-
-| Field | Page |
-|---|---|
-| BARO setting | BARO: a keypad to type the setting (29.92 as `2992`, or 3 to 4 digits in hPa), BKSP, STD, Enter and Back. The Small knob still turns the setting; a push enters what is typed. |
-| Misc field | Misc. Field: TAS, GS, OAT or Off. |
-| MSG | Messages. |
-| CDI or VDI | NAV Options. |
-| Altitude tape or overlay | Units. |
+The airspeed reference shows above the airspeed indicator, with its bug
+on the tape, while the autopilot holds an airspeed (PG p. 244). It is set
+on the autopilot, not on the GI 275.
 
 At an extreme attitude the ADI's knob, push and touches do nothing (PG
-2-20).
+p. 65).
 
 ## Menu
 
-Page Options (the page's own), Backlight, System (Units, Info, Battery),
-Messages. The pages' options:
+A swipe up from the foot of the screen or a push and hold of the Small
+knob opens it (PG p. 9). A standby unit has the full-screen menu, its
+rows scrolled up and down, and the page's options under "ADI Options",
+"HSI Options" and so on. A primary ADI or HSI has the half-screen menu
+under the instruments, its tiles scrolled side to side, and the page's
+options under the generic "Options" (PG p. 10, 39).
+
+Options, Backlight, System (Units, Info, Battery), Messages. The pages'
+options:
 
 | Page | Options |
 |---|---|
@@ -178,11 +182,12 @@ The real unit's installer settings are panel options (`installFrom`):
 - **MFD Data**: the destination and six fields: Active WPT, BRG, DIS, DIS
   to DEST, DTK, ETA, ETE, GS, GSL, OAT, TAS, TKE, TRK, XTK, Time, Fuel
   Flow.
-- **Main EIS**: RPM and MAP dials (RPM alone with a fixed-pitch
-  propeller), oil pressure and temperature, fuel flow and EGT bars, the
-  fuel in each tank. Ranges come from the aircraft's engine profile.
-- **CHT/EGT**: EGT and CHT bars against their scales.
-- **Fuel**: fuel remaining from the tanks, flow, fuel used (counted every
+- **Main EIS** (PG p. 76 to 78), as a single CHT/EGT installation: RPM
+  and MAP dials (RPM alone with a fixed-pitch propeller), oil pressure
+  and temperature, fuel pressure, fuel flow, CHT and EGT strip gauges,
+  the fuel in each tank. Ranges come from the aircraft's engine profile.
+  There is no CHT/EGT page in this installation (PG p. 82).
+- **Fuel**: RPM and MAP, fuel remaining from the tanks, flow, fuel used (counted every
   second from the flow), endurance, range and economy at the present
   ground speed, and the tank bars.
 - **Messages** (PG 1-3, 3-23, 3-24): GPS INOP, AHRS no GPS and NAV INOP,
@@ -195,28 +200,21 @@ The real unit's installer settings are panel options (`installFrom`):
   real unit.
 - **The screen** is drawn on 480 x 480 pixels: the guide gives no
   resolution.
-- **The menu** is the full-screen one on every configuration. A primary
-  ADI or HSI has a half-screen menu scrolled side to side on the real
-  unit.
-- **Touch and hold** is not there: the bus has no held touch, so the
-  syncs that the guide puts on a touch and hold of a button are on a push
-  of the Small knob. A touch anywhere on the ADI also opens the menu, and
-  the BARO keypad and the Misc. Field page are fshub's.
 - **Timings** the guide does not give are ours: the page bar shows for
-  3 s, a touch button keeps the knob for 10 s.
+  3 s; a touch and hold is 0.7 s.
 - **Ranges** of the traffic page (2, 6, 12, 24 NM) and the terrain page
   (1 to 100 NM) are ours; the guide does not list them.
 - **Reversion** is triggered by the primary ADI leaving the bus, not by
   its sensor faults, and there is no reversionary switch.
-- **CHT/EGT** shows one pair of bars: the simulators report one EGT and
-  one CHT per engine. No lean assist, no Aux EIS, Aux Fuel or Flight
-  Summary pages.
-- **Not built:** the weather pages (SXM, FIS-B), Stormscope, radar
-  altimeter and transponder pages (no simulator reports them); Direct-To
-  and waypoint information from the map (the navigators own the flight
-  plan); map features touched for their banner; Vspeed bugs and
-  minimums; the startup screen; Mach; the backup battery; and remembering
-  the pilot's settings across restarts.
+- **Pinch and stretch** on the maps: fshub's inputs have one finger, so
+  the range is on the Small knob only.
+- **Not built:** the weather pages and Stormscope (left out on purpose);
+  the radar altimeter and transponder pages; the Aux EIS and Flight
+  Summary pages and the EIS start-up screen; Direct-To and waypoint
+  information from the map; map features touched for their banner;
+  Vspeed bugs, minimums, altitude alerting and the trend vectors; SYNC
+  Control; Mach; the backup battery; and the crew profile that keeps the
+  pilot's settings across restarts.
 - **Baro** steps 1 hPa a detent, also in inHg: the simulators report the
   setting in whole hectopascals.
 - **NAV 2** is not available on the ADI's CDI: it reads one NAV receiver.

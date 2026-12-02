@@ -908,7 +908,8 @@ func DecodeText(b []byte) (v TextCmd) {
 	return v
 }
 
-// PointerCmd is KNOB (Name, N), TOUCH (X, Y) and DRAG (X, Y, DX, DY).
+// PointerCmd is KNOB (Name, N), TOUCH and TOUCH_HOLD (X, Y) and DRAG (X,
+// Y, DX, DY).
 type PointerCmd struct {
 	Name         string
 	N            int16

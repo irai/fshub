@@ -47,9 +47,10 @@ type layout struct {
 	hdgBox   image.Rectangle // the heading readout
 	cardC    image.Point     // the compass card's centre
 	cardR    float64
-	// the touch buttons: the airspeed bug upper left, the selected
-	// altitude upper right, the heading bug lower left (4-1 only)
-	spdBug, altBug, hdgBug image.Rectangle
+	// the Selected Altitude field above the altimeter, the airspeed
+	// reference above the airspeed indicator, the Heading Datafield below
+	// the airspeed indicator (4-1 only)
+	selAlt, spdRef, hdgField image.Rectangle
 }
 
 func layoutFor(in install) layout {
@@ -69,14 +70,15 @@ func layoutFor(in install) layout {
 		vdiX:    352,
 		misc:    image.Rect(104, cy+110, 214, cy+134),
 		msg:     image.Rect(282, cy+110, 340, cy+134),
-		spdBug:  image.Rect(88, cy-148, 166, cy-122),
-		altBug:  image.Rect(314, cy-148, 392, cy-122),
+		// above the tapes, moved in to stay inside the round screen
+		spdRef:   image.Rect(88, cy-146, 152, cy-122),
+		selAlt:   image.Rect(316, cy-146, 392, cy-122),
+		hdgField: image.Rect(36, cy+122, 102, cy+146),
 	}
 	if in.heading {
 		l.hdgBox = image.Rect(cx-36, cy+150, cx+36, cy+178)
 		l.cardR = 190
 		l.cardC = image.Pt(cx, l.hdgBox.Max.Y+6+int(l.cardR))
-		l.hdgBug = image.Rect(60, cy+146, 136, cy+176)
 	}
 	return l
 }
@@ -114,8 +116,6 @@ func render(c *gfx.Canvas, st state) {
 		drawDataPage(c, st)
 	case pageEIS:
 		drawEISPage(c, st)
-	case pageCHTEGT:
-		drawCHTEGTPage(c, st)
 	case pageFuel:
 		drawFuelPage(c, st)
 	default:
@@ -160,10 +160,34 @@ func drawADIPage(c *gfx.Canvas, st state) {
 		}
 		drawMisc(c, st, l)
 		drawMsg(c, st, l)
+		if st.apOK {
+			// the Selected Altitude above the altimeter (PG p. 43)
+			drawField(c, l.selAlt, altText(st), cyan, st.knobFn() == knobAlt)
+		}
 		if st.in.heading {
 			drawHeading(c, st, l)
+			v, _ := hdgValue(st)
+			drawField(c, l.hdgField, v, cyan, st.knobFn() == knobHdg)
 		}
 	}
+}
+
+// altText is the selected altitude in the altimeter's unit.
+func altText(st state) string {
+	if st.metres {
+		return strconv.Itoa(int(math.Round(float64(st.ap.AltitudeTarget)*metres.k))) + "M"
+	}
+	return strconv.Itoa(int(st.ap.AltitudeTarget)) + "FT"
+}
+
+// drawField draws a touch field: its value on a dark ground, with a cyan
+// rim while it has the Small knob.
+func drawField(c *gfx.Canvas, r image.Rectangle, v string, col color.Color, sel bool) {
+	c.ShadeRound(r, 5, tapeBg)
+	if sel {
+		c.RoundRect(r, 5, 2, cyan)
+	}
+	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+(r.Dy()-gfx.LineH(body))/2, v, col, body)
 }
 
 // maskRound blacks out everything outside the round screen.
@@ -281,9 +305,13 @@ func drawSpeed(c *gfx.Canvas, st state, l layout) {
 			t.ThickLine(x-14, yy, x-8, yy, 2, white)
 		}
 	}
-	// the airspeed bug: a cyan notch at the selected speed, parked at the
-	// tape's end when off it
-	if st.selIAS > 0 {
+	// the airspeed reference: a cyan bug at the autopilot's selected speed
+	// while it holds an airspeed, parked at the tape's end when off it,
+	// and the speed above the indicator (PG p. 244)
+	if st.selIAS > 0 && st.speedMode() {
+		c.ShadeRound(l.spdRef, 5, tapeBg)
+		c.TextC(l.spdRef.Min.X+l.spdRef.Dx()/2, l.spdRef.Min.Y+(l.spdRef.Dy()-gfx.LineH(body))/2,
+			efis.Itoa(st.selIAS, 1)+"KT", cyan, body)
 		yy := float64(max(r.Min.Y+6, min(r.Max.Y-6, y(st.selIAS))))
 		xr := float64(x)
 		c.FillPoly([][2]float64{{xr - 10, yy - 7}, {xr, yy - 7}, {xr, yy + 7}, {xr - 10, yy + 7}, {xr - 4, yy}}, cyan)
@@ -362,8 +390,8 @@ func drawAltitude(c *gfx.Canvas, st state, l layout, unusual bool) {
 	}
 	// the selected altitude bug: a cyan notch on the tape's left edge,
 	// parked at the end when off it
-	if st.apOK && !st.metres {
-		yy := float64(max(r.Min.Y+6, min(r.Max.Y-6, y(float64(st.ap.AltitudeTarget)))))
+	if st.apOK {
+		yy := float64(max(r.Min.Y+6, min(r.Max.Y-6, y(float64(st.ap.AltitudeTarget)*u.k))))
 		xl := float64(r.Min.X)
 		c.FillPoly([][2]float64{{xl, yy - 7}, {xl + 10, yy - 7}, {xl + 4, yy}, {xl + 10, yy + 7}, {xl, yy + 7}}, cyan)
 	}
@@ -414,6 +442,9 @@ func drawAltitude(c *gfx.Canvas, st state, l layout, unusual bool) {
 func drawBaro(c *gfx.Canvas, st state, l layout) {
 	b := l.baro
 	c.ShadeRound(b, 5, tapeBg)
+	if st.knobFn() == knobBaro && !st.gsl() {
+		c.RoundRect(b, 5, 2, cyan)
+	}
 	mid := b.Min.X + b.Dx()/2
 	ty := b.Min.Y + (b.Dy()-gfx.LineH(body))/2
 	switch {

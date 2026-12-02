@@ -58,6 +58,7 @@ cmd 0x0061 SYS_INC
 cmd 0x0006 SIM_POSITION
 cmd 0x0007 SIM_FAILURE
 cmd 0x0008 SIM_PAUSE
+cmd 0x0034 TOUCH_HOLD
 type 0x0001 fshub.sim SIM
 type 0x0101 garmin.gns530 GNS
 type 0x0102 garmin.gtn625 GTN

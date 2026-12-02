@@ -2,14 +2,14 @@
 // the standby ADI / MFD configuration: a round 3.125" touch screen with
 // one dual concentric knob. The Large knob turns through its pages: ADI,
 // HSI, CDI, HSI Map, Map, Traffic, Terrain, MFD Data and the engine pages
-// (Main EIS, CHT/EGT, Fuel). Touch buttons on each page pick what the
+// (Main EIS, Fuel). Touch fields and buttons on each page pick what the
 // Small knob sets; the menu opens with a push and hold of the knob or a
 // swipe up from the foot of the screen.
 //
-// The behaviour follows the GI 275 Pilot's Guide (190-02246-01). The ADI
-// was first built from the GI 275D guide (190-03060-00), whose page
-// numbers the "PG x-y" references in draw.go, menu.go and touch.go cite;
-// the other pages cite the GI 275 guide by section. It is a clean-room
+// The behaviour follows the GI 275 Pilot's Guide (190-02246-01), cited as
+// "PG p. N" by its printed page numbers, or by section. The ADI was first
+// built from the GI 275D guide (190-03060-00), whose page numbers the "PG
+// x-y" references left in draw.go cite. It is a clean-room
 // panel: everything is drawn with our own simple shapes and the Go fonts;
 // nothing is copied from the guides' figures or from Garmin's software
 // (gns/README.md). The attitude display, the HSI, the map, the traffic
@@ -154,8 +154,7 @@ type settings struct {
 
 	page   string    // the page shown (pages.go)
 	pageAt time.Time // when the Large knob last changed it: the page bar shows
-	knob   string    // what the Small knob sets, picked by a touch button
-	knobAt time.Time
+	knob   string    // what the Small knob sets, picked by a touch on a field or button
 
 	brgSrc     [2]string // HSI Options > Bearing 1 and 2: "", "NAV1", "GPS1"
 	hsiRange   float64   // the HSI Map's range, NM

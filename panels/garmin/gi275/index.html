@@ -45,7 +45,7 @@
 </svg>
 <img id="scr" alt="GI 275 screen" draggable="false">
 </div>
-<div id="hint">Large knob (outer ring, PgUp/PgDn, Shift+wheel): the page · Small knob (inner ring, ←/→, wheel): what the touched button picked · centre: push to sync, hold for the menu (m) · touch the buttons; drag up from the foot for the menu, drag the map to pan · Enter = push, Esc = Back</div>
+<div id="hint">Large knob (outer ring, PgUp/PgDn, Shift+wheel): the page · Small knob (inner ring, ←/→, wheel): what the touched button picked · centre: push to sync, hold for the menu (m) · touch a field or button to give it the Small knob, touch and hold to sync; drag up from the foot for the menu, drag the map to pan · Enter = push, Esc = Back</div>
 <script src="screen.js"></script>
 <script>
 const SW = 480, SH = 480, KX = 78, KY = 572, W = 600, H = 640;
@@ -73,7 +73,9 @@ function fit() {
   refresh();
 }
 
-// screen: a tap is a touch, a move of more than a few pixels is a drag
+// screen: a tap is a touch, a move of more than a few pixels is a drag,
+// and a finger kept still for 0.7 s is a touch and hold (the touch, then
+// the hold)
 function screenPt(e) {
   const r = scr.getBoundingClientRect();
   return [Math.round((e.clientX - r.left) / r.width * SW), Math.round((e.clientY - r.top) / r.height * SH)];
@@ -83,22 +85,29 @@ scr.addEventListener('pointerdown', e => {
   e.preventDefault();
   scr.setPointerCapture(e.pointerId);
   const [x, y] = screenPt(e);
-  down = {x, y, lx: x, ly: y, dragging: false};
+  down = {x, y, lx: x, ly: y, dragging: false, held: false};
+  const d = down;
+  d.timer = setTimeout(() => {
+    if (down !== d || d.dragging) return;
+    d.held = true;
+    fetch(`touch?x=${x}&y=${y}`, {method: 'POST'}).then(() => post(`hold?x=${x}&y=${y}`));
+  }, 700);
 });
 scr.addEventListener('pointermove', e => {
   if (!down) return;
   const [x, y] = screenPt(e);
-  if (!down.dragging && Math.hypot(x - down.x, y - down.y) > 6) down.dragging = true;
+  if (!down.dragging && Math.hypot(x - down.x, y - down.y) > 6) { down.dragging = true; clearTimeout(down.timer); }
   if (down.dragging && Math.hypot(x - down.lx, y - down.ly) > 30) {
     post(`drag?x=${down.lx}&y=${down.ly}&dx=${x - down.lx}&dy=${y - down.ly}`);
     down.lx = x; down.ly = y;
   }
 });
 scr.addEventListener('pointerup', () => {
-  if (down && !down.dragging) post(`touch?x=${down.x}&y=${down.y}`);
+  if (down) clearTimeout(down.timer);
+  if (down && !down.dragging && !down.held) post(`touch?x=${down.x}&y=${down.y}`);
   down = null;
 });
-scr.addEventListener('pointercancel', () => { down = null; });
+scr.addEventListener('pointercancel', () => { if (down) clearTimeout(down.timer); down = null; });
 
 // knob: the centre pushes; held for 0.7 s it opens or closes the menu
 const knob = document.getElementById('knob');

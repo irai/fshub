@@ -540,14 +540,16 @@ func drawDataPage(c *gfx.Canvas, st state) {
 	}
 }
 
-// The engine pages (GI 275 PG section 8, EIS): RPM and manifold pressure
-// at the top of each, the gauges of the shared EIS below. A touch on the
-// CHT/EGT bars or the fuel opens their pages; on RPM or MAP the main
-// page.
+// The engine pages (GI 275 PG section 3, EIS): RPM and manifold pressure
+// at the top of each, fuel quantity at the foot. The simulators report
+// one CHT and one EGT per engine, so the unit is set up as the guide's
+// single CHT/EGT installation: CHT and EGT are strip gauges on the Main
+// EIS page and there is no CHT/EGT page (PG p. 77, 78, 82). A touch on
+// the fuel opens the Fuel page; on RPM or MAP the Main EIS page (PG
+// p. 76).
 var (
-	eisTop   = image.Rect(60, 40, W-60, 200)   // the RPM and MAP dials
-	eisTemps = image.Rect(60, 340, W-60, 394)  // the EGT bar
-	eisFuel  = image.Rect(60, 394, W-60, H-20) // the tank line
+	eisTop  = image.Rect(60, 40, W-60, 200)   // the RPM and MAP dials
+	eisFuel = image.Rect(60, 372, W-60, H-20) // the fuel quantity
 )
 
 // drawEngineTop draws the RPM and MAP dials, or the RPM alone with a
@@ -563,26 +565,32 @@ func drawEngineTop(c *gfx.Canvas, st state) {
 	}
 }
 
-// drawEISPage draws the 'Main EIS' page: RPM and MAP, oil pressure and
-// temperature, fuel flow, EGT and the fuel in each tank.
+// drawEISPage draws the 'Main EIS' page of a single CHT/EGT installation
+// (PG p. 78): RPM and MAP, oil pressure and temperature, fuel pressure,
+// fuel flow, CHT and EGT as strip gauges, and the fuel in each tank.
 func drawEISPage(c *gfx.Canvas, st state) {
 	c.Fill(c.Bounds(), efis.EISPanel)
 	drawEngineTop(c, st)
 	fl := st.now.UnixMilli()%1000 < 500
 	pr, e := st.engPr, st.eng
-	x0, x1 := 74, W-74
-	y := 206
-	for _, g := range []struct {
+	type strip struct {
 		name string
 		g    efis.Gauge
 		v    float64
 		dp   int
-	}{{"Oil PSI", pr.OilPSI, e.OilPSI, 0}, {"Oil °F", pr.OilF, e.OilF, 0}, {"FF GPH", pr.FFRange, e.FFGPH, 1},
-		{"EGT °F", pr.EGT, e.EGTF, 0}} {
-		efis.HBar(c, image.Rect(x0, y, x1, y+44), g.name, g.g, g.v, g.dp, fl)
-		y += 46
 	}
-	drawTankLine(c, st, 400)
+	cols := [2][]strip{
+		{{"Oil PSI", pr.OilPSI, e.OilPSI, 0}, {"Oil °F", pr.OilF, e.OilF, 0}, {"Fuel PSI", pr.FuelPSI, e.FuelPSI, 0}},
+		{{"FF GPH", pr.FFRange, e.FFGPH, 1}, {"CHT °F", pr.CHT, e.CHTF, 0}, {"EGT °F", pr.EGT, e.EGTF, 0}},
+	}
+	for i, col := range cols {
+		x0 := 70 + i*176
+		for j, s := range col {
+			y := 206 + j*52
+			efis.HBar(c, image.Rect(x0, y, x0+164, y+44), s.name, s.g, s.v, s.dp, fl)
+		}
+	}
+	drawTankLine(c, st, 392)
 	if !st.engOK {
 		efis.FailX(c, image.Rect(70, 50, W-70, 360), "ENGINE")
 	}
@@ -599,41 +607,6 @@ func drawTankLine(c *gfx.Canvas, st state, y int) {
 		s += "  " + t.Label + " " + v
 	}
 	c.TextC(cx, y, s, white, small)
-}
-
-// drawCHTEGTPage draws the 'CHT/EGT' page: EGT (cyan) and CHT (green) as
-// bars against their scales, with the values. The simulators report one
-// EGT and one CHT per engine, so there is one pair of bars, not one per
-// cylinder.
-func drawCHTEGTPage(c *gfx.Canvas, st state) {
-	c.Fill(c.Bounds(), efis.EISPanel)
-	c.TextC(cx, 40, "CHT/EGT", white, mid)
-	rpm := "RPM " + efis.ValueText(st.eng.RPM, 0)
-	if st.engPr.HasMAP {
-		rpm += "   MAP " + efis.ValueText(st.eng.MAPInHg, 1)
-	}
-	c.TextC(cx, 72, rpm, white, body)
-	bar := func(x int, name string, g efis.Gauge, v float64, col color.Color) {
-		r := image.Rect(x-26, 110, x+26, 350)
-		c.Fill(r, color.RGBA{0x18, 0x1c, 0x22, 0xff})
-		c.Rect(r, grey)
-		if !math.IsNaN(v) {
-			f := math.Max(0, math.Min(1, (v-g.Min)/(g.Max-g.Min)))
-			top := r.Max.Y - int(f*float64(r.Dy()))
-			bc := col
-			if b := efis.BandColour(g, v); b == red || b == yellow {
-				bc = b
-			}
-			c.Fill(image.Rect(r.Min.X+2, top, r.Max.X-2, r.Max.Y-1), bc)
-		}
-		c.TextC(x, r.Max.Y+6, name, col, body)
-		c.TextC(x, r.Max.Y+28, efis.ValueText(v, 0)+"°F", white, mid)
-	}
-	bar(cx-70, "EGT", st.engPr.EGT, st.eng.EGTF, cyan)
-	bar(cx+70, "CHT", st.engPr.CHT, st.eng.CHTF, green)
-	if !st.engOK {
-		efis.FailX(c, image.Rect(120, 100, W-120, 400), "ENGINE")
-	}
 }
 
 // fuelView is the Fuel page's numbers: the fuel on board from the tanks,
@@ -668,11 +641,16 @@ func fuelFrom(st state) fuelView {
 	return f
 }
 
-// drawFuelPage draws the 'Fuel' page: fuel remaining, flow, used,
-// endurance, range and economy, with the tank bars.
+// drawFuelPage draws the 'Fuel' page: RPM and MAP at the top, as on every
+// EIS page, then fuel remaining, flow, used, endurance, range and
+// economy, with the tank bars.
 func drawFuelPage(c *gfx.Canvas, st state) {
 	c.Fill(c.Bounds(), efis.EISPanel)
-	c.TextC(cx, 40, "Fuel", white, mid)
+	rpm := "RPM " + efis.ValueText(st.eng.RPM, 0)
+	if st.engPr.HasMAP {
+		rpm += "   MAP " + efis.ValueText(st.eng.MAPInHg, 1)
+	}
+	c.TextC(cx, 40, rpm, white, body)
 	f := fuelFrom(st)
 	gal := func(v float64, ok bool) string {
 		if !ok {
@@ -696,14 +674,12 @@ func drawFuelPage(c *gfx.Canvas, st state) {
 	efis.FuelQty(c, image.Rect(110, 300, W-110, 410), st.engPr, st.afr, st.afrOK)
 }
 
-// touchEngine is a touch on an engine page: the gauges lead to their
-// pages.
+// touchEngine is a touch on an engine page (PG p. 76): the RPM or MAP
+// gauges lead to the Main EIS page, the fuel to the Fuel page.
 func (p *Panel) touchEngine(st state, pt image.Point) {
 	switch {
 	case pt.In(eisTop):
 		p.goPage(pageEIS)
-	case st.shown() == pageEIS && pt.In(eisTemps):
-		p.goPage(pageCHTEGT)
 	case st.shown() == pageEIS && pt.In(eisFuel):
 		p.goPage(pageFuel)
 	}
