@@ -11,6 +11,7 @@ import (
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/panels/garmin/efis"
 )
 
 // More MFD pages: CHRT and SXM (PG section 5), and lean assist on the
@@ -101,7 +102,7 @@ func drawChartPage(c *gfx.Canvas, st state) {
 			x0, y0 := polar(cx, cy, half, t+180)
 			x1, y1 := polar(cx, cy, half, t)
 			wid := int(math.Max(4, float64(max(r.WidthFt, 75))*pxPerFt))
-			col := runwayCol
+			col := efis.RunwayCol
 			if !r.Hard {
 				col = color.RGBA{0x8a, 0x7a, 0x5a, 0xff}
 			}
@@ -203,7 +204,7 @@ func drawLeanAssist(c *gfx.Canvas, st state) {
 	}
 	c.Text(x, k.Min.Y-2, "PEAK "+strconv.Itoa(int(math.Round(st.lean.peak)))+"°F", cyan, body)
 	if st.lean.peaked && st.engOK {
-		d := st.eng[0].egtF - st.lean.peak
+		d := st.eng[0].EGTF - st.lean.peak
 		c.Text(x, k.Min.Y+22, "ΔPEAK "+strconv.Itoa(int(math.Round(d)))+"°F", cyan, body)
 	}
 	if st.leanTxt != "" {

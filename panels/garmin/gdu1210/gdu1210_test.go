@@ -26,6 +26,7 @@ import (
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/panels/garmin/efis"
 	"github.com/irai/fshub/panels/sensor"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/demo"
@@ -46,7 +47,7 @@ func cruise() state {
 		simOK:    true,
 		ap:       labels.APStateRec{Master: true, HeadingHold: true, AltitudeHold: true, HeadingLock: 170, AltitudeLock: 5300, AltitudeTarget: 5300},
 		apOK:     true,
-		eng:      []engine{{rpm: 2340, mapInHg: math.NaN(), ffGPH: 10, egtF: 1380, chtF: math.NaN(), oilPSI: 60, oilF: 190, fuelPSI: math.NaN()}},
+		eng:      []engine{{RPM: 2340, MAPInHg: math.NaN(), FFGPH: 10, EGTF: 1380, CHTF: math.NaN(), OilPSI: 60, OilF: 190, FuelPSI: math.NaN()}},
 		engOK:    true,
 		afr:      labels.AirframeRec{LeftMainGal: 12, RightMainGal: 12, LeftAuxGal: 12, RightAuxGal: 3, BusVolts: 29.2, AltAmps: 11, BatAmps: 1, GLoad: 1},
 		afrOK:    true,
@@ -208,7 +209,7 @@ func TestPlanProcedureLegs(t *testing.T) {
 		st := cruise()
 		st.plan = sp
 		c := gfx.New(400, 400)
-		v := mapView{c: c, here: here, ac: image.Pt(200, 200), up: 0, pxPerNM: 10}
+		v := mapView{efis.MapView{C: c, Here: here, AC: image.Pt(200, 200), Up: 0, PxPerNM: 10}}
 		v.plan(st)
 		n := 0
 		for i := 0; i < len(c.Img.Pix); i += 4 {
@@ -566,7 +567,7 @@ func testTwoDisplays(t *testing.T) {
 	})
 	// engine data from the demo, in real units
 	st := b.snapshot()
-	if !st.engOK || math.IsNaN(st.eng[0].mapInHg) || !st.afrOK {
+	if !st.engOK || math.IsNaN(st.eng[0].MAPInHg) || !st.afrOK {
 		t.Errorf("engines %v (%+v), airframe %v", st.engOK, st.eng, st.afrOK)
 	}
 }
@@ -612,7 +613,7 @@ func TestProfiles(t *testing.T) {
 		if p.Name != tt.want {
 			t.Errorf("%q: profile %s, want %s", tt.title, p.Name, tt.want)
 		}
-		if p.VSO <= 0 || p.VSO >= p.VS1 || p.VS1 >= p.VNO || p.VNO >= p.VNE || len(p.tanks) == 0 || p.tankGal <= 0 {
+		if p.VSO <= 0 || p.VSO >= p.VS1 || p.VS1 >= p.VNO || p.VNO >= p.VNE || len(p.Tanks) == 0 || p.TankGal <= 0 {
 			t.Errorf("%s: inconsistent profile %+v", p.Name, p)
 		}
 		savePNG(t, "gdu1210-profile-"+p.Name+".png", func() image.Image {
@@ -627,15 +628,15 @@ func TestProfiles(t *testing.T) {
 // gauge positions older senders have.
 func TestEngineUnits(t *testing.T) {
 	e := engineFrom(labels.EngineRec{RPM: 2400, Units: true, ManifoldInHg: 24.5, FuelFlowGPH: 11, EGTF: 1400, CHTF: 350, OilPSI: 60, OilF: 190, FuelPSI: 20})
-	if e.mapInHg != 24.5 || e.ffGPH != 11 || e.oilF != 190 || e.fuelPSI != 20 {
+	if e.MAPInHg != 24.5 || e.FFGPH != 11 || e.OilF != 190 || e.FuelPSI != 20 {
 		t.Errorf("real units: %+v", e)
 	}
 	e = engineFrom(labels.EngineRec{RPM: 2400, OilPressure: 0.5, OilTemperature: 0.5, FuelFlow: 0.5, EGT: 0.9})
-	if e.oilPSI != 60 || e.ffGPH != 10 || !math.IsNaN(e.mapInHg) || !math.IsNaN(e.fuelPSI) {
+	if e.OilPSI != 60 || e.FFGPH != 10 || !math.IsNaN(e.MAPInHg) || !math.IsNaN(e.FuelPSI) {
 		t.Errorf("gauge positions: %+v", e)
 	}
-	if math.Abs(e.oilF-176) > 0.5 { // 80 Â°C
-		t.Errorf("oil temperature %.1f Â°F, want 176", e.oilF)
+	if math.Abs(e.OilF-176) > 0.5 { // 80 Â°C
+		t.Errorf("oil temperature %.1f Â°F, want 176", e.OilF)
 	}
 }
 

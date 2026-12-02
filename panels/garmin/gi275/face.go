@@ -1,4 +1,4 @@
-package gi275d
+package gi275
 
 import (
 	"image"
@@ -11,7 +11,7 @@ func init() {
 	face.Register(Type, Face)
 }
 
-// Face is the GI 275D bezel for a window or a Pi's screen, laid out as the
+// Face is the GI 275 bezel for a window or a Pi's screen, laid out as the
 // browser page (index.html, 600 x 640 units): the round screen in a square
 // bezel, with the dual concentric knob in the lower left corner (PG 1-2).
 // The push held for 0.7 s opens or closes the menu.
@@ -26,7 +26,7 @@ func Face() face.Face {
 				PushName: "PUSH", PushHoldMs: 700, WheelUp: 1, Repeat: true},
 		},
 		Text: []face.Text{
-			{X: 300, Y: 560, S: "GI 275D", Size: gfx.BoldIdent, Col: face.RGB(0xcc, 0xcc, 0xcc)},
+			{X: 300, Y: 560, S: "GI 275", Size: gfx.BoldIdent, Col: face.RGB(0xcc, 0xcc, 0xcc)},
 		},
 		Keyboard: map[string]face.Action{
 			"Up": {Knob: "SMALL", N: 1}, "Right": {Knob: "SMALL", N: 1},

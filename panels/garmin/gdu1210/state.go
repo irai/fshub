@@ -110,38 +110,8 @@ type navView struct {
 // vnavFullScaleFt is the VDI full scale for navigator VNAV.
 const vnavFullScaleFt = 500
 
-// engine is one engine in display units. Values the sender does not have
-// are NaN and show as dashes.
-type engine struct {
-	rpm                   float64
-	mapInHg               float64
-	ffGPH                 float64
-	egtF, chtF            float64
-	oilPSI, oilF, fuelPSI float64
-}
-
-// engineFrom converts an ENGINES item. With Units set it uses the real
-// units. Older senders only have 0..1 gauge positions for oil, fuel flow
-// and EGT over the MSFS binding's fixed ranges (msfs/vars.go), so those
-// are scaled back and the rest is unknown.
-func engineFrom(e labels.EngineRec) engine {
-	nan := math.NaN()
-	if e.Units {
-		return engine{rpm: float64(e.RPM), mapInHg: float64(e.ManifoldInHg), ffGPH: float64(e.FuelFlowGPH),
-			egtF: float64(e.EGTF), chtF: float64(e.CHTF), oilPSI: float64(e.OilPSI), oilF: float64(e.OilF),
-			fuelPSI: float64(e.FuelPSI)}
-	}
-	return engine{
-		rpm:     float64(e.RPM),
-		mapInHg: nan,
-		ffGPH:   float64(e.FuelFlow) * 20,     // 0..20 GPH
-		egtF:    float64(e.EGT)*2000 - 459.67, // 0..2000 °R
-		chtF:    nan,
-		oilPSI:  float64(e.OilPressure) * 120,               // 0..120 psi
-		oilF:    (40+float64(e.OilTemperature)*80)*9/5 + 32, // 40..120 °C
-		fuelPSI: nan,
-	}
-}
+// engineFrom converts an ENGINES item (efis.EngineFrom).
+var engineFrom = efis.EngineFrom
 
 // trends keeps the previous sample of the values the trend vectors are
 // computed from, and their smoothed rates.
@@ -269,7 +239,7 @@ func (p *Panel) snapshot() state {
 	st.gMin, st.gMax, st.gSeen = p.gMin, p.gMax, p.gSeen
 	port := p.port
 	if p.set.leanOn && st.engOK {
-		p.lean.update(st.eng[0].egtF)
+		p.lean.update(st.eng[0].EGTF)
 	}
 	st.lean = p.lean
 	env := p.env
@@ -324,111 +294,35 @@ type bearingView struct {
 	disOK bool
 }
 
-// bearingView reads a bearing pointer's source: NAV1 from the simulator's
-// NAV_RECEIVER (absent on a localizer, PG 3-74), GPS1 from the coupled
-// navigator, else the first one, GPS2 from the second navigator.
+// bearingView reads a bearing pointer's source (efis.ReadBearing; NAV1
+// is absent on a localizer, PG 3-74).
 func (p *Panel) bearingView(src string, cdi navView) bearingView {
-	b := bearingView{src: src}
-	switch src {
-	case "GPS2":
-		p.mu.Lock()
-		port := p.port
-		p.mu.Unlock()
-		if port == nil {
-			break
-		}
-		srcs := navbus.NavSources(port.Directory())
-		if len(srcs) < 2 {
-			break
-		}
-		if rec, ok := p.fresh(labels.NavSolution, srcs[1].Addr); ok {
-			n := labels.DecodeNavSolution(rec)
-			b.ok = n.Valid && n.Active
-			b.brg, b.ident, b.disNM, b.disOK = float64(n.BRGMag), n.ToIdent, float64(n.DISNM), true
-		}
-		return b
-	case "NAV1":
-		if rec, ok := p.fresh(labels.NavReceiver, 0); ok {
-			n := labels.DecodeNavReceiver(rec)
-			b.ok = n.BearingValid && !n.GlideslopeValid && n.Source != "GPS"
-			b.brg, b.ident, b.disNM, b.disOK = float64(n.BearingMag), n.StationIdent, float64(n.DistanceNM), n.DistanceNM > 0
-		}
-	case "GPS", "GPS1":
-		addr := cdi.srcAddr
-		if !cdi.ok || cdi.vloc || addr == 0 {
-			p.mu.Lock()
-			port := p.port
-			p.mu.Unlock()
-			if port != nil {
-				if srcs := navbus.NavSources(port.Directory()); len(srcs) > 0 {
-					addr = srcs[0].Addr
-				}
-			}
-		}
-		if rec, ok := p.fresh(labels.NavSolution, addr); ok && addr != 0 {
-			n := labels.DecodeNavSolution(rec)
-			b.ok = n.Valid && n.Active
-			b.brg, b.ident, b.disNM, b.disOK = float64(n.BRGMag), n.ToIdent, float64(n.DISNM), true
-		}
-	}
-	return b
+	p.mu.Lock()
+	port := p.port
+	p.mu.Unlock()
+	b := efis.ReadBearing(port, src, efis.Nav{OK: cdi.ok, VLOC: cdi.vloc, Src: cdi.srcAddr})
+	return bearingView{src: b.Src, ok: b.OK, brg: b.Brg, ident: b.Ident, disNM: b.DisNM, disOK: b.DisOK}
 }
 
-// navView reads the selected CDI source: the coupled navigator's
-// NAV_SOLUTION on GPS, the simulator's NAV_RECEIVER on VLOC.
+// navView reads the selected CDI source (efis.ReadNav): the coupled
+// navigator's NAV_SOLUTION on GPS, the simulator's NAV_RECEIVER on VLOC.
+// On an approach the GPS glidepath is the magenta diamond (PG section 3);
+// with navigator VNAV the VDI has the V source (PG 3-24).
 func (p *Panel) navView() navView {
-	src, ok := p.cdiSource()
-	if !ok {
+	p.mu.Lock()
+	port := p.port
+	p.mu.Unlock()
+	if port == nil {
 		return navView{}
 	}
-	v := navView{ok: true, vloc: src.VLOC, srcAddr: bus.Addr(src.Src)}
-	if src.VLOC {
-		v.name = "VOR1"
-		if rec, ok := p.fresh(labels.NavReceiver, 0); ok {
-			n := efis.VLOCFrom(labels.DecodeNavReceiver(rec))
-			v.crs, v.dev, v.valid, v.toFrom = n.Crs, n.Dev, n.Valid, n.ToFrom
-			v.ident, v.disNM, v.disOK = n.Ident, n.DisNM, n.DisOK
-			v.brg, v.brgOK = n.Brg, n.BrgOK
-			if n.LOC {
-				v.name = "LOC1"
-				v.gsOK, v.gsDev = n.GSOK, n.GSDev
-			}
-		}
-		return v
+	n := efis.ReadNav(port)
+	return navView{
+		ok: n.OK, vloc: n.VLOC, name: n.Name, valid: n.Valid, crs: n.Crs, dev: n.Dev,
+		toFrom: n.ToFrom, ident: n.Ident, disNM: n.DisNM, disOK: n.DisOK, phase: n.Phase,
+		obs: n.OBS, gsOK: n.GSOK, gsDev: n.GSDev, srcAddr: n.Src, brg: n.Brg, brgOK: n.BrgOK,
+		preset: n.Preset, presetOK: n.PresetOK, vnavOK: n.VNAVOK, vsrFPM: n.VSRFPM,
+		vnavTargetFt: n.VNAVTargetFt,
 	}
-	v.name = "GPS1"
-	if rec, ok := p.fresh(labels.NavReceiver, 0); ok {
-		v.preset, v.presetOK = float64(labels.DecodeNavReceiver(rec).ObsCourseMag), true
-	}
-	if rec, ok := p.fresh(labels.NavSolution, bus.Addr(src.Src)); ok {
-		n := labels.DecodeNavSolution(rec)
-		v.valid = n.Valid && n.Active
-		v.crs = float64(n.DTKMag)
-		if n.CDIScaleNM > 0 {
-			// right of course: XTK > 0, the needle goes left
-			v.dev = -float64(n.XTKNM / n.CDIScaleNM)
-		}
-		v.toFrom, v.ident, v.disNM, v.disOK = n.ToFrom, n.ToIdent, float64(n.DISNM), v.valid
-		v.phase, v.obs = n.Phase, n.OBSAnnun
-		if n.GPValid && n.GPFullScaleFt > 0 {
-			// the approach glidepath (magenta diamond, PG section 3):
-			// above the path the diamond is below centre
-			v.gsOK, v.gsDev = true, -float64(n.GPDevFt/n.GPFullScaleFt)
-			return v
-		}
-	}
-	if rec, ok := p.fresh(labels.VertSolution, bus.Addr(src.Src)); ok {
-		vs := labels.DecodeVertSolution(rec)
-		if vs.Valid {
-			// VNAV from the navigator (PG 3-24): the VDI with the V source,
-			// full scale ±500 ft (en route and arrival VNAV; above the path
-			// the diamond is below centre), the required vertical speed and
-			// the target altitude
-			v.gsOK, v.gsDev = true, -float64(vs.VDIFt)/vnavFullScaleFt
-			v.vnavOK, v.vsrFPM, v.vnavTargetFt = true, float64(vs.VSReqFPM), float64(vs.TargetAltFt)
-		}
-	}
-	return v
 }
 
 // activePlan is the flight plan of the coupled navigator, else the newest

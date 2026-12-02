@@ -84,7 +84,7 @@ type 0x0304 fshub.cockpit CKPT
 type 0x0106 garmin.gdu1210 GDU
 type 0x0107 garmin.gfc600 GFC
 type 0x0305 fshub.aiinstructor AI
-type 0x0108 garmin.gi275d GI
+type 0x0108 garmin.gi275 GI
 simvar 1 HEADING_BUG
 simvar 2 PRESSURE_ALTITUDE
 simvar 3 BARO_SETTING_MB

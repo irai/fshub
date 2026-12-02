@@ -9,6 +9,7 @@ import (
 
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/panels/garmin/efis"
 )
 
 // MFD pages, as the knob function bar names them (PG section 5); CHRT and
@@ -94,8 +95,8 @@ func drawMapPage(c *gfx.Canvas, st state) {
 	if mapNorth(st) || (st.mfdPage == pageTerr && !st.terrArc) {
 		ac.Y = mb.Min.Y + mb.Dy()/2
 	}
-	v := mapView{c: m, here: geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}, ac: ac, up: up,
-		pxPerNM: float64(ac.Y-mb.Min.Y-20) / st.rangeNM}
+	v := mapView{efis.MapView{C: m, Here: geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}, AC: ac, Up: up,
+		PxPerNM: float64(ac.Y-mb.Min.Y-20) / st.rangeNM}}
 	// the TERR page is the map with terrain shaded relative to the
 	// aircraft (PG section 8)
 	relative := st.mfdPage == pageTerr || st.mapTerrain
@@ -109,7 +110,7 @@ func drawMapPage(c *gfx.Canvas, st state) {
 		}
 		m.TextOn(mb.Min.X+mb.Dx()/2-gfx.TextW(s, body)/2, mb.Min.Y+8, s, yellow, mapBg, body)
 	}
-	rangeRing(m, ac, v.pxPerNM*st.rangeNM/2, st.rangeNM/2)
+	rangeRing(m, ac, v.PxPerNM*st.rangeNM/2, st.rangeNM/2)
 	terr := st.mfdPage == pageTerr
 	if !terr {
 		// overlays and Map Setup items (Aviation tab)
@@ -120,9 +121,9 @@ func drawMapPage(c *gfx.Canvas, st state) {
 			v.runways(st.db, st.rangeNM)
 		}
 		v.navaids(st.db, st.rangeNM, navFilter{
-			airports: st.setupOn[siAirports], vors: st.setupOn[siVORs],
-			ndbs: st.setupOn[siNDBs], ndbNM: st.setupRange(siNDBs),
-			ints: st.setupOn[siIntersection], intNM: st.setupRange(siIntersection),
+			Airports: st.setupOn[siAirports], VORs: st.setupOn[siVORs],
+			NDBs: st.setupOn[siNDBs], NDBNM: st.setupRange(siNDBs),
+			Ints: st.setupOn[siIntersection], IntNM: st.setupRange(siIntersection),
 		})
 	}
 	if !terr || st.terrPlan {
@@ -218,7 +219,7 @@ func drawTrafficPage(c *gfx.Canvas, st state) {
 	}
 	px := float64(mb.Dx()/2-20) / st.trfcRangeNM
 	up, orient := mapUp(st)
-	v := mapView{c: m, here: geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}, ac: ac, up: up, pxPerNM: px}
+	v := mapView{efis.MapView{C: m, Here: geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}, AC: ac, Up: up, PxPerNM: px}}
 	for _, r := range []float64{st.trfcRangeNM / 3, st.trfcRangeNM} {
 		rangeRing(m, ac, r*px, r)
 	}
@@ -315,28 +316,27 @@ func drawEngPage(c *gfx.Canvas, st state) {
 	if st.engOK {
 		e = st.eng[0]
 	}
-	cht := gauge{min: 100, max: 500, bands: []band{{100, 150, white}, {150, 435, green}, {435, 460, yellow}, {460, 463, red}}}
 	rows := []struct {
 		name string
 		g    gauge
 		v    float64
 		dp   int
 	}{
-		{"RPM", pr.rpmRange, e.rpm, 0},
-		{"Fuel Flow GPH", pr.ffRange, e.ffGPH, 1},
-		{"EGT °F", pr.egt, e.egtF, 0},
-		{"CHT °F", cht, e.chtF, 0},
-		{"Oil PSI", pr.oilPSI, e.oilPSI, 0},
-		{"Oil °F", pr.oilF, e.oilF, 0},
-		{"Fuel PSI", pr.fuelPSI, e.fuelPSI, 1},
+		{"RPM", pr.RPMRange, e.RPM, 0},
+		{"Fuel Flow GPH", pr.FFRange, e.FFGPH, 1},
+		{"EGT °F", pr.EGT, e.EGTF, 0},
+		{"CHT °F", pr.CHT, e.CHTF, 0},
+		{"Oil PSI", pr.OilPSI, e.OilPSI, 0},
+		{"Oil °F", pr.OilF, e.OilF, 0},
+		{"Fuel PSI", pr.FuelPSI, e.FuelPSI, 1},
 	}
-	if pr.hasMAP {
+	if pr.HasMAP {
 		rows = append([]struct {
 			name string
 			g    gauge
 			v    float64
 			dp   int
-		}{{"MAP IN", pr.mapRange, e.mapInHg, 1}}, rows...)
+		}{{"MAP IN", pr.MAPRange, e.MAPInHg, 1}}, rows...)
 	}
 	y := b.Min.Y + 44
 	for _, r := range rows {
@@ -363,8 +363,7 @@ func drawEngPage(c *gfx.Canvas, st state) {
 
 // unknownEngine is an engine with every reading unknown.
 func unknownEngine() engine {
-	n := math.NaN()
-	return engine{rpm: n, mapInHg: n, ffGPH: n, egtF: n, chtF: n, oilPSI: n, oilF: n, fuelPSI: n}
+	return efis.NoEngine()
 }
 
 // drawDataBar draws the MFD's navigation data bar.

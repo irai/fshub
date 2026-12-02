@@ -16,7 +16,7 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/panels/face"
 	"github.com/irai/fshub/panels/garmin/gdu1210"
-	"github.com/irai/fshub/panels/garmin/gi275d"
+	"github.com/irai/fshub/panels/garmin/gi275"
 	"github.com/irai/fshub/panels/garmin/gnc355"
 	"github.com/irai/fshub/panels/garmin/gns530"
 	"github.com/irai/fshub/panels/garmin/gtn625"
@@ -63,7 +63,7 @@ var faces = []struct {
 	w, h int
 }{
 	{gtn625.Type, 600, 266}, {gtn635.Type, 600, 266}, {gnc355.Type, 600, 195},
-	{gns530.Type, 320, 234}, {gdu1210.Type, 1280, 800}, {gi275d.Type, 480, 480},
+	{gns530.Type, 320, 234}, {gdu1210.Type, 1280, 800}, {gi275.Type, 480, 480},
 }
 
 // Every face is registered, and its parts are on the body and off the

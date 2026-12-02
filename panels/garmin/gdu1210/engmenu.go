@@ -11,6 +11,7 @@ import (
 
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/panels/garmin/efis"
 )
 
 // The Engine page's menu and its pages (PG 9-38 to 9-101), laid out as the
@@ -115,34 +116,34 @@ func (p *Panel) updateEngine(st *state) {
 	if st.engOK {
 		eng = st.eng[0]
 	}
-	if dt > 0 && !math.IsNaN(eng.ffGPH) && eng.ffGPH > 0 {
-		burn := eng.ffGPH * dt / 3600
+	if dt > 0 && !math.IsNaN(eng.FFGPH) && eng.FFGPH > 0 {
+		burn := eng.FFGPH * dt / 3600
 		e.est, e.used = math.Max(0, e.est-burn), e.used+burn
 	}
-	if dt > 0 && !math.IsNaN(eng.rpm) && eng.rpm > 100 {
+	if dt > 0 && !math.IsNaN(eng.RPM) && eng.RPM > 100 {
 		e.hobbs += dt / 3600
-		e.tach += dt / 3600 * eng.rpm / tachRPM(st.profile)
+		e.tach += dt / 3600 * eng.RPM / tachRPM(st.profile)
 		if st.airOK && st.air.IAS > 50 {
 			e.flight += dt / 3600
 		}
 	}
 	// CHT cooling rate, sampled every 10 s
-	if !math.IsNaN(eng.chtF) {
+	if !math.IsNaN(eng.CHTF) {
 		if e.chtAt.IsZero() {
-			e.chtPrev, e.chtAt = eng.chtF, now
+			e.chtPrev, e.chtAt = eng.CHTF, now
 		} else if m := now.Sub(e.chtAt).Minutes(); m >= 10.0/60 {
-			e.chtRate = (e.chtPrev - eng.chtF) / m
-			e.chtPrev, e.chtAt = eng.chtF, now
+			e.chtRate = (e.chtPrev - eng.CHTF) / m
+			e.chtPrev, e.chtAt = eng.CHTF, now
 		}
 	}
 	// lean assist alerts (PG 9-39): degrees below the peak on the rich or
 	// lean side, told apart by the fuel flow at the peak
-	if st.leanOn && !math.IsNaN(eng.egtF) {
-		if eng.egtF >= p.lean.peak-0.5 && !math.IsNaN(eng.ffGPH) {
-			e.peakFF = eng.ffGPH
+	if st.leanOn && !math.IsNaN(eng.EGTF) {
+		if eng.EGTF >= p.lean.peak-0.5 && !math.IsNaN(eng.FFGPH) {
+			e.peakFF = eng.FFGPH
 		}
-		delta := p.lean.peak - eng.egtF
-		rich := !math.IsNaN(eng.ffGPH) && eng.ffGPH > e.peakFF
+		delta := p.lean.peak - eng.EGTF
+		rich := !math.IsNaN(eng.FFGPH) && eng.FFGPH > e.peakFF
 		for i := 0; i < 2; i++ {
 			deg := p.set.leanAlertDeg[i]
 			switch {
@@ -181,9 +182,9 @@ func (p *Panel) updateEngine(st *state) {
 // green arc.
 func tachRPM(pr profile) float64 {
 	top := 0.0
-	for _, b := range pr.rpmRange.bands {
-		if b.col == green {
-			top = math.Max(top, b.to)
+	for _, b := range pr.RPMRange.Bands {
+		if b.Col == green {
+			top = math.Max(top, b.To)
 		}
 	}
 	if top <= 0 {
@@ -206,11 +207,11 @@ func advExceeded(st *state, e *engineComp, i int, limit float64) bool {
 	}
 	switch i {
 	case advHighCHT:
-		return gt(eng.chtF)
+		return gt(eng.CHTF)
 	case advLowOil:
-		return lt(eng.oilF)
+		return lt(eng.OilF)
 	case advHighOil:
-		return gt(eng.oilF)
+		return gt(eng.OilF)
 	case advLowBat:
 		return volts > 0 && lt(volts)
 	case advHighBat:
@@ -227,14 +228,14 @@ func fuelOf(st state, est, used float64) fuelView {
 	f := fuelView{est: est, used: used, total: n, rangeNM: n, endurH: n, atDest: n, endurDest: n, efficient: n, curWt: n, destWt: n}
 	if st.afrOK {
 		t := 0.0
-		for _, tk := range st.profile.tanks {
-			t += tankGal(st.afr, tk.which)
+		for _, tk := range st.profile.Tanks {
+			t += efis.TankGal(st.afr, tk.Which)
 		}
 		f.total = t
 	}
 	ff := n
 	if st.engOK {
-		ff = st.eng[0].ffGPH
+		ff = st.eng[0].FFGPH
 	}
 	gs := n
 	if st.gpsOK && st.gps.GSKt >= 30 {
@@ -892,12 +893,12 @@ func (v mapView) fuelRangeRing(st state) {
 	if math.IsNaN(f.rangeNM) || f.rangeNM <= 0 || !st.engOK {
 		return
 	}
-	ff := st.eng[0].ffGPH
+	ff := st.eng[0].FFGPH
 	gs := float64(st.gps.GSKt)
 	reserveH := st.setupValue(siFuelRing) / 3600
-	cx, cy := float64(v.ac.X), float64(v.ac.Y)
+	cx, cy := float64(v.AC.X), float64(v.AC.Y)
 	ring := func(nm float64, dash bool, col color.Color) {
-		r := nm * v.pxPerNM
+		r := nm * v.PxPerNM
 		step := 3.0
 		for a := 0.0; a < 360; a += step {
 			if dash && int(a/step)%4 >= 2 {
@@ -906,7 +907,7 @@ func (v mapView) fuelRangeRing(st state) {
 			x0, y0 := polar(cx, cy, r, a)
 			x1, y1 := polar(cx, cy, r, a+step)
 			if v.inside(x0, y0, 0) && v.inside(x1, y1, 0) {
-				v.c.ThickLine(int(x0), int(y0), int(x1), int(y1), 2, col)
+				v.C.ThickLine(int(x0), int(y0), int(x1), int(y1), 2, col)
 			}
 		}
 	}

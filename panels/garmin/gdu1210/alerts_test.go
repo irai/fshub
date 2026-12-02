@@ -7,15 +7,16 @@ import (
 
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/geo"
+	"github.com/irai/fshub/panels/garmin/efis"
 )
 
 func TestClassifyTraffic(t *testing.T) {
-	o := own{pos: geo.LatLon{Lat: -34, Lon: 151}, altFt: 3000, gsKt: 120, trkTrue: 0, airborne: true}
-	ahead := func(nm float64) (float64, float64) { p := geo.Destination(o.pos, 0, nm); return p.Lat, p.Lon }
+	o := efis.Own{Pos: geo.LatLon{Lat: -34, Lon: 151}, AltFt: 3000, GSKt: 120, TrkTrue: 0, Airborne: true}
+	ahead := func(nm float64) (float64, float64) { p := geo.Destination(o.Pos, 0, nm); return p.Lat, p.Lon }
 	tests := []struct {
 		name string
 		t    func() labels.TrafficRec
-		want threat
+		want efis.Threat
 	}{
 		{"head-on 2 NM, same level: 30 s at 240 kt closure", func() labels.TrafficRec {
 			lat, lon := ahead(1.9)
@@ -194,8 +195,8 @@ func TestNewPages(t *testing.T) {
 	}
 	st.mfdPage, st.leanOn = pageEng, true
 	st.lean = leanState{peak: 1420, peaked: true}
-	st.eng[0].egtF = 1395
-	st.eng[0].oilPSI = 200 // beyond the red line: flashes
+	st.eng[0].EGTF = 1395
+	st.eng[0].OilPSI = 200 // beyond the red line: flashes
 	savePNG(t, "gdu1210-page-ENG-lean.png", draw(st))
 
 	p := New()

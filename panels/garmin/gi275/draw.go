@@ -1,4 +1,4 @@
-package gi275d
+package gi275
 
 import (
 	"fmt"
@@ -47,6 +47,9 @@ type layout struct {
 	hdgBox   image.Rectangle // the heading readout
 	cardC    image.Point     // the compass card's centre
 	cardR    float64
+	// the touch buttons: the airspeed bug upper left, the selected
+	// altitude upper right, the heading bug lower left (4-1 only)
+	spdBug, altBug, hdgBug image.Rectangle
 }
 
 func layoutFor(in install) layout {
@@ -66,11 +69,14 @@ func layoutFor(in install) layout {
 		vdiX:    352,
 		misc:    image.Rect(104, cy+110, 214, cy+134),
 		msg:     image.Rect(282, cy+110, 340, cy+134),
+		spdBug:  image.Rect(88, cy-148, 166, cy-122),
+		altBug:  image.Rect(314, cy-148, 392, cy-122),
 	}
 	if in.heading {
 		l.hdgBox = image.Rect(cx-36, cy+150, cx+36, cy+178)
 		l.cardR = 190
 		l.cardC = image.Pt(cx, l.hdgBox.Max.Y+6+int(l.cardR))
+		l.hdgBug = image.Rect(60, cy+146, 136, cy+176)
 	}
 	return l
 }
@@ -88,8 +94,54 @@ func tapeRanges(vsi float64) (kt, ft float64) {
 	return 60, 500
 }
 
-// render draws a whole screen from a snapshot. Tests call it directly.
+// render draws a whole screen from a snapshot: the page shown, its touch
+// buttons, an alert, the page bar and the menu. Tests call it directly.
 func render(c *gfx.Canvas, st state) {
+	switch st.shown() {
+	case pageHSI:
+		drawHSIPage(c, st)
+	case pageCDI:
+		drawCDIPage(c, st)
+	case pageHSIMap:
+		drawHSIMapPage(c, st)
+	case pageMap:
+		drawMapPage(c, st)
+	case pageTraffic:
+		drawTrafficPage(c, st)
+	case pageTerrain:
+		drawTerrainPage(c, st)
+	case pageData:
+		drawDataPage(c, st)
+	case pageEIS:
+		drawEISPage(c, st)
+	case pageCHTEGT:
+		drawCHTEGTPage(c, st)
+	case pageFuel:
+		drawFuelPage(c, st)
+	default:
+		drawADIPage(c, st)
+	}
+	unusual := st.shown() == pageADI && st.unusual()
+	if !unusual {
+		drawButtons(c, st)
+		drawAlert(c, st)
+		drawPageBar(c, st)
+	}
+	if st.menu.page != "" && !unusual {
+		drawMenu(c, st)
+	}
+	if st.backlight < 0 {
+		// a darker display: the browser and the Pi have no backlight to turn
+		// down (PG 1-6)
+		c.Shade(c.Bounds(), color.RGBA{0, 0, 0, uint8(-st.backlight * 0x24)})
+	}
+	maskRound(c)
+}
+
+// drawADIPage draws the 'ADI' page: attitude, airspeed, altitude and
+// vertical speed, the CDI and VDI, the misc field, the messages and, in
+// the 4-1 configuration, the heading card.
+func drawADIPage(c *gfx.Canvas, st state) {
 	l := layoutFor(st.in)
 	unusual := st.unusual()
 	if st.attOK {
@@ -112,15 +164,6 @@ func render(c *gfx.Canvas, st state) {
 			drawHeading(c, st, l)
 		}
 	}
-	if st.menu.page != "" && !unusual {
-		drawMenu(c, st)
-	}
-	if st.backlight < 0 {
-		// a darker display: the browser and the Pi have no backlight to turn
-		// down (PG 1-6)
-		c.Shade(c.Bounds(), color.RGBA{0, 0, 0, uint8(-st.backlight * 0x24)})
-	}
-	maskRound(c)
 }
 
 // maskRound blacks out everything outside the round screen.
@@ -238,6 +281,13 @@ func drawSpeed(c *gfx.Canvas, st state, l layout) {
 			t.ThickLine(x-14, yy, x-8, yy, 2, white)
 		}
 	}
+	// the airspeed bug: a cyan notch at the selected speed, parked at the
+	// tape's end when off it
+	if st.selIAS > 0 {
+		yy := float64(max(r.Min.Y+6, min(r.Max.Y-6, y(st.selIAS))))
+		xr := float64(x)
+		c.FillPoly([][2]float64{{xr - 10, yy - 7}, {xr, yy - 7}, {xr, yy + 7}, {xr - 10, yy + 7}, {xr - 4, yy}}, cyan)
+	}
 	// the pointer: white text on black, white on red above VNE (PG 2-12)
 	bg := color.Color(black)
 	if ias > pr.VNE {
@@ -309,6 +359,13 @@ func drawAltitude(c *gfx.Canvas, st state, l layout, unusual bool) {
 		} else if st.in.minorTicks {
 			t.ThickLine(r.Min.X, yy, r.Min.X+6, yy, 2, white)
 		}
+	}
+	// the selected altitude bug: a cyan notch on the tape's left edge,
+	// parked at the end when off it
+	if st.apOK && !st.metres {
+		yy := float64(max(r.Min.Y+6, min(r.Max.Y-6, y(float64(st.ap.AltitudeTarget)))))
+		xl := float64(r.Min.X)
+		c.FillPoly([][2]float64{{xl, yy - 7}, {xl + 10, yy - 7}, {xl + 4, yy}, {xl + 10, yy + 7}, {xl, yy + 7}}, cyan)
 	}
 	// readout
 	x0, x1 := float64(r.Min.X+4), float64(r.Max.X-1)
@@ -563,6 +620,14 @@ func drawHeading(c *gfx.Canvas, st state, l layout) {
 			}
 			lx, ly := efis.Polar(ccx, ccy, l.cardR-26, a)
 			c.TextC(int(lx), int(ly)-gfx.LineH(body)/2, s, white, body)
+		}
+	}
+	// the heading bug: a cyan notch on the card's rim
+	if st.apOK {
+		if a := efis.NormSigned(float64(st.ap.HeadingLock) - hdg); math.Abs(a) <= 60 {
+			p := func(rr, da float64) [2]float64 { x, y := efis.Polar(ccx, ccy, rr, a+da); return [2]float64{x, y} }
+			r := l.cardR
+			c.FillPoly([][2]float64{p(r+2, -3), p(r+2, 3), p(r-9, 3), p(r-9, 1), p(r-4, 0), p(r-9, -1), p(r-9, -3)}, cyan)
 		}
 	}
 	// the lubber line and readout

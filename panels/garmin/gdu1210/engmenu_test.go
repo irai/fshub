@@ -183,7 +183,7 @@ func TestFuelComputer(t *testing.T) {
 func TestEngineAdvisory(t *testing.T) {
 	p := New()
 	st := cruise()
-	st.eng[0].chtF = 400
+	st.eng[0].CHTF = 400
 	p.set.advOn[advHighCHT] = true
 	st.settings = p.set
 	p.updateEngine(&st)
@@ -195,7 +195,7 @@ func TestEngineAdvisory(t *testing.T) {
 	if _, fresh := anyAdvisory(st); fresh || !p.set.advList {
 		t.Errorf("after the key: fresh %v list %v", fresh, p.set.advList)
 	}
-	st.eng[0].chtF = 350
+	st.eng[0].CHTF = 350
 	p.updateEngine(&st)
 	if active, _ := anyAdvisory(st); active {
 		t.Error("advisory still active at 350°F")

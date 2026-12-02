@@ -1,4 +1,4 @@
-package gi275d
+package gi275
 
 import (
 	"image"
@@ -10,24 +10,30 @@ import (
 	"github.com/irai/fshub/panels/garmin/efis"
 )
 
-// The GI 275D has one dual concentric knob in the lower left corner: a
-// Large (outer) and a Small (inner) knob; only the Small knob pushes (PG
-// 1-2, 1-3). The screen is a touch screen: the menu's items and its Back
-// button are touched. Inputs (bus.Input):
+// The GI 275 has one dual concentric knob in the lower left corner: a
+// Large (outer) and a Small (inner) knob; only the Small knob pushes. The
+// screen is a touch screen (GI 275 PG 1.3, Controls). Inputs (bus.Input):
 //
-//	Knob SMALL       the altimeter setting, 1 hPa a detent (PG 2-13); in the
-//	                 menu, the selected value, else the selection
-//	Knob LARGE       in the menu, the selection
-//	Key  PUSH        STD BARO on and off (PG 2-13); in the menu, the
-//	                 selected item
-//	Key  PUSH (hold) open or close the menu (PG 1-2)
+//	Knob LARGE       the page: clockwise right, counter-clockwise left; a
+//	                 rapid counter-clockwise turn goes to the ADI page; in
+//	                 the menu, the selection
+//	Knob SMALL       what the page's touch button picked, else the page's
+//	                 own: the altimeter setting on the ADI (1 hPa a
+//	                 detent), the heading bug on the HSI, the course on the
+//	                 CDI, the range on the maps (pages.go); in the menu,
+//	                 the selected value, else the selection
+//	Key  PUSH        sync the Small knob's function: STD BARO, the heading
+//	                 bug to the heading, the altitude, the course; in the
+//	                 menu, the selected item
+//	Key  PUSH (hold) open or close the menu
 //	Key  BACK        the menu's Back button
-//	Touch            a menu item, its arrows, or Back; on a field of the
-//	                 flight instruments, the page that sets it (touch.go);
-//	                 elsewhere, opens the menu
-//	Drag             up or down: the menu's selection
+//	Touch            a page's buttons, a field (touch.go), a menu item, its
+//	                 arrows, or Back
+//	Drag             up from the foot of the screen: the menu; on the
+//	                 Map page, pans; in the menu, up or down: the selection
 //
-// At an extreme attitude the menu and touches are unavailable (PG 2-20).
+// At an extreme attitude the ADI's menu and touches are unavailable (PG
+// 2-20).
 
 // menuState is the open menu page ("" when closed) and its selection.
 type menuState struct {
@@ -45,6 +51,7 @@ type item struct {
 	label string
 	value func(st state) string           // shown at the right; nil for none
 	open  string                          // a page this item opens
+	opens func(st state) string           // or the page it opens now
 	act   func(p *Panel, st state)        // a push or a touch
 	adj   func(p *Panel, st state, n int) // the Small knob or the arrows
 	off   func(st state) bool             // greyed out: not available
@@ -55,12 +62,15 @@ type item struct {
 var pages map[string][]item
 
 // titles are the pages' titles.
-var titles = map[string]string{"main": "Menu", "nav": "NAV", "backlight": "Backlight", "system": "System",
+var titles = map[string]string{"main": "Menu", "nav": "NAV Options", "backlight": "Backlight", "system": "System",
 	"units": "Units", "info": "Info", "battery": "Battery", "messages": "Messages", "misc": "Misc. Field", "baro": "BARO"}
 
 // parents are where Back goes from a page.
-var parents = map[string]string{"main": "", "nav": "main", "backlight": "main", "system": "main",
-	"messages": "main", "units": "system", "info": "system", "battery": "system", "misc": "main", "baro": ""}
+var parents = map[string]string{"main": "", "nav": optPage(pageADI), "backlight": "main", "system": "main",
+	"messages": "main", "units": "system", "info": "system", "battery": "system", "misc": optPage(pageADI), "baro": ""}
+
+// optPage is the name of a page's options page in the menu.
+func optPage(page string) string { return "opt:" + page }
 
 func onOff(b bool) string {
 	if b {
@@ -72,13 +82,14 @@ func onOff(b bool) string {
 func init() {
 	pages = map[string][]item{
 		"main": {
-			{label: "Misc. Field", value: func(st state) string {
-				if st.misc == "" {
-					return "Off"
+			// the page's own options, as the full-screen menu of a standby
+			// ADI / MFD has them (GI 275 PG 2.1)
+			{label: "Page Options", opens: func(st state) string {
+				if _, ok := pages[optPage(st.shown())]; ok {
+					return optPage(st.shown())
 				}
-				return st.misc
-			}, open: "misc"},
-			{label: "NAV", open: "nav"},
+				return ""
+			}, off: func(st state) bool { _, ok := pages[optPage(st.shown())]; return !ok }},
 			{label: "Backlight", open: "backlight"},
 			{label: "System", open: "system"},
 			{label: "Messages", open: "messages", value: func(st state) string {
@@ -125,22 +136,6 @@ func init() {
 		},
 		"system": {
 			{label: "Units", open: "units"},
-			{label: "Symbol", value: func(st state) string {
-				if st.standard {
-					return "Standard"
-				}
-				return "Chevron"
-			}, act: func(p *Panel, _ state) { p.edit(func(s *settings) { s.standard = !s.standard }) }},
-			// the overlay is in the unit the altimeter is not (PG 1-5)
-			{label: "Overlay", value: func(st state) string {
-				switch {
-				case !st.overlay:
-					return "Off"
-				case st.metres:
-					return "Feet"
-				}
-				return "Meters"
-			}, act: func(p *Panel, _ state) { p.edit(func(s *settings) { s.overlay = !s.overlay }) }},
 			{label: "Info", open: "info"},
 			{label: "Battery", open: "battery"},
 		},
@@ -159,7 +154,7 @@ func init() {
 			}, act: func(p *Panel, _ state) { p.edit(func(s *settings) { s.metres = !s.metres }) }},
 		},
 		"info": {{lines: func(state) []string {
-			return []string{"GI 275D", "fshub simulation", "Not for flight"}
+			return []string{"GI 275", "fshub simulation", "Not for flight"}
 		}}},
 		"battery": {{lines: func(state) []string {
 			return []string{"No backup battery", "in this simulation"}
@@ -172,6 +167,8 @@ func init() {
 		}}},
 		"misc": miscItems(),
 	}
+	optionPages()
+	dataPages()
 }
 
 // edit changes the pilot's settings.
@@ -238,6 +235,10 @@ func (p *Panel) activate(it item, st state) {
 	case it.off != nil && it.off(st):
 	case it.open != "":
 		p.setMenu(it.open)
+	case it.opens != nil:
+		if pg := it.opens(st); pg != "" {
+			p.setMenu(pg)
+		}
 	case it.act != nil:
 		it.act(p, st)
 	}
@@ -246,7 +247,7 @@ func (p *Panel) activate(it item, st state) {
 // Key implements bus.Input.
 func (p *Panel) Key(name string, hold bool) {
 	st := p.snapshot()
-	if st.unusual() {
+	if st.shown() == pageADI && st.unusual() {
 		return // button interactions are unavailable (PG 2-20)
 	}
 	switch {
@@ -265,7 +266,7 @@ func (p *Panel) Key(name string, hold bool) {
 			p.back() // a page of text
 		}
 	case name == "PUSH":
-		p.pushBaro(st)
+		p.push(st)
 	case name == "BACK" && st.menu.page != "":
 		p.back()
 	}
@@ -277,10 +278,17 @@ func (p *Panel) Knob(name string, n int) {
 		return
 	}
 	st := p.snapshot()
-	if st.unusual() {
+	if st.shown() == pageADI && st.unusual() {
 		return
 	}
-	if st.menu.page == "" || st.menu.page == "baro" {
+	switch {
+	case st.menu.page == "" && name == "LARGE":
+		p.stepPage(st, n)
+		return
+	case st.menu.page == "" && name == "SMALL":
+		p.turn(st, n)
+		return
+	case st.menu.page == "baro":
 		if name == "SMALL" {
 			p.turnBaro(st, n)
 			p.mu.Lock()
@@ -305,7 +313,7 @@ var (
 	menuX0    = 70
 	menuX1    = 410
 	backKey   = image.Rect(cx-70, 398, cx+70, 440)
-	arrowLeft = 300 // the adjust arrows of a row with a value to turn
+	arrowLeft = 250 // the adjust arrows of a row with a value to turn
 	arrowW    = 34
 )
 
@@ -314,23 +322,25 @@ func rowRect(i int) image.Rectangle {
 	return image.Rect(menuX0, y, menuX1, y+menuRowH-6)
 }
 
+// menuRows is how many rows fit above the Back button.
+const menuRows = 6
+
+// firstRow is the first row shown: a long page scrolls with its
+// selection.
+func (m menuState) firstRow() int {
+	n := len(pages[m.page])
+	return max(0, min(m.sel-menuRows+1, n-menuRows))
+}
+
 // Touch implements bus.Input.
 func (p *Panel) Touch(x, y int) {
 	st := p.snapshot()
-	if st.unusual() {
+	if st.shown() == pageADI && st.unusual() {
 		return // touches are unavailable at extreme attitudes (PG 2-20)
 	}
 	pt := image.Pt(x, y)
 	if st.menu.page == "" {
-		// the menu opens from the knob (PG 1-2); fshub also opens it, or
-		// the page of the field touched, on a touch of the screen
-		page, field := fieldPage(st, pt)
-		switch {
-		case !field:
-			p.setMenu("main")
-		case page != "":
-			p.openField(page, st)
-		}
+		p.touchPage(st, pt)
 		return
 	}
 	if st.menu.page == "baro" {
@@ -341,8 +351,9 @@ func (p *Panel) Touch(x, y int) {
 		p.back()
 		return
 	}
+	first := st.menu.firstRow()
 	for i, it := range pages[st.menu.page] {
-		if it.lines != nil || !pt.In(rowRect(i)) {
+		if it.lines != nil || i < first || i >= first+menuRows || !pt.In(rowRect(i-first)) {
 			continue
 		}
 		p.mu.Lock()
@@ -363,9 +374,61 @@ func (p *Panel) Touch(x, y int) {
 	}
 }
 
-// Drag implements bus.Input: an up or down swipe moves the menu's
-// selection.
+// touchPage is a touch with the menu closed: an alert, a page's button,
+// or what the page does with a touch.
+func (p *Panel) touchPage(st state, pt image.Point) {
+	if _, _, page, ok := st.alert(); ok && pt.In(alertBanner) {
+		p.goPage(page)
+		return
+	}
+	if p.touchButtons(st, pt) {
+		return
+	}
+	switch st.shown() {
+	case pageADI:
+		// a field opens the page that sets it; elsewhere the menu, as
+		// fshub has no swipe on every screen
+		page, field := fieldPage(st, pt)
+		switch {
+		case !field:
+			p.setMenu("main")
+		case page != "":
+			p.openField(page, st)
+		}
+	case pageData:
+		for i := range st.dataFields {
+			if pt.In(dataRect(i)) {
+				p.mu.Lock()
+				p.menu = menuState{page: dataPage(i), sel: max(0, indexOf(dataChoices, st.dataFields[i])), root: dataPage(i)}
+				p.mu.Unlock()
+			}
+		}
+	case pageEIS, pageCHTEGT, pageFuel:
+		p.touchEngine(st, pt)
+	case pageMap, pageTraffic, pageTerrain, pageHSIMap:
+		p.pick(st, knobRange) // a touch on the map: the knob sets the range
+	}
+}
+
+// swipeFoot is how near the foot of the screen a swipe up starts to open
+// the menu.
+const swipeFoot = 80
+
+// Drag implements bus.Input: a swipe up from the foot of the screen
+// opens the menu; on the Map page a drag pans; in the menu an up or down
+// swipe moves the selection.
 func (p *Panel) Drag(x, y, dx, dy int) {
+	st := p.snapshot()
+	if st.menu.page == "" {
+		switch {
+		case st.shown() == pageADI && st.unusual():
+		case y >= H-swipeFoot && dy <= -40 && math.Abs(float64(dy)) > math.Abs(float64(dx)):
+			p.setMenu("main")
+		case st.shown() == pageMap && st.gpsOK:
+			p.pan(st, dx, dy)
+		}
+		return
+	}
 	if math.Abs(float64(dy)) < 30 || math.Abs(float64(dy)) < math.Abs(float64(dx)) {
 		return
 	}
@@ -430,6 +493,7 @@ func drawMenu(c *gfx.Canvas, st state) {
 	c.Shade(c.Bounds(), color.RGBA{0, 0, 0, 0xe0})
 	c.TextC(cx, 40, titles[st.menu.page], white, efis.Mid)
 	items := pages[st.menu.page]
+	first := st.menu.firstRow()
 	for i, it := range items {
 		if it.lines != nil {
 			for j, s := range it.lines(st) {
@@ -437,7 +501,10 @@ func drawMenu(c *gfx.Canvas, st state) {
 			}
 			continue
 		}
-		r := rowRect(i)
+		if i < first || i >= first+menuRows {
+			continue
+		}
+		r := rowRect(i - first)
 		off := it.off != nil && it.off(st)
 		c.FillRoundGrad(r, 6, color.RGBA{0x34, 0x44, 0x56, 0xff}, color.RGBA{0x0d, 0x11, 0x15, 0xff})
 		if i == st.menu.sel {
@@ -463,7 +530,7 @@ func drawMenu(c *gfx.Canvas, st state) {
 			efis.Tri(c, lx-7, my, lx+6, my-8, lx+6, my+8, fg)
 			efis.Tri(c, rx+7, my, rx-6, my-8, rx-6, my+8, fg)
 			c.TextC((arrowLeft+arrowW+menuX1-arrowW)/2, ty, v, vc, efis.Body)
-		case it.open != "":
+		case it.open != "" || it.opens != nil:
 			c.TextR(r.Max.X-28, ty, v, vc, efis.Body)
 			my := float64(r.Min.Y + r.Dy()/2)
 			x := float64(r.Max.X - 14)

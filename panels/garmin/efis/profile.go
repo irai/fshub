@@ -4,7 +4,7 @@ import "strings"
 
 // Profile holds the installation settings a real instrument gets from its
 // configuration for the flight instruments: the airspeed markings, the
-// reference speeds and the VSI range (TXi PG 3-29, 3-32, 3-47; GI 275D PG
+// reference speeds and the VSI range (TXi PG 3-29, 3-32, 3-47; GI 275 PG
 // 2-11 to 2-14). ProfileFor picks one by the simulator's aircraft title,
 // with a high-performance single as the fallback. The numbers are the
 // usual published limits for each type, rounded; they are for the display

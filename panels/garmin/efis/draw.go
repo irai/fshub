@@ -3,8 +3,8 @@
 // (ADI), the air data maths, the aircraft profiles with their airspeed
 // markings, and reading the sensors and the NAV receiver from the bus.
 //
-// The GDU 1210 (panels/garmin/gdu1210) and the GI 275D
-// (panels/garmin/gi275d) are built on it. Each panel keeps its own layout,
+// The GDU 1210 (panels/garmin/gdu1210) and the GI 275
+// (panels/garmin/gi275) are built on it. Each panel keeps its own layout,
 // geometry and controls; this package draws what looks the same on both,
 // to the panel's scale. It is clean-room code (gns/README.md): the shapes
 // and colours follow the pilot's guides and what the trainers show, and
@@ -21,7 +21,7 @@ import (
 )
 
 // Colours. Garmin's glass displays use the usual code (TXi PG 3-27, 3-51;
-// GI 275D PG 2-16): cyan for pilot selections, magenta for GPS guidance
+// GI 275 PG 2-16): cyan for pilot selections, magenta for GPS guidance
 // and trends, green for VLOC and normal ranges, yellow for caution, red
 // for warnings and failures.
 var (
@@ -39,7 +39,7 @@ var (
 	Red      = color.RGBA{0xff, 0x20, 0x20, 0xff}
 	Symbol   = color.RGBA{0xf0, 0xe0, 0x20, 0xff} // aircraft symbol yellow
 	TapeBg   = color.RGBA{0x00, 0x00, 0x00, 0x99} // translucent: 60% black, as the TXi trainer's tapes
-	// ExceedRed is the readout's background above VNE (TXi PG 3-31, GI 275D
+	// ExceedRed is the readout's background above VNE (TXi PG 3-31, GI 275
 	// PG 2-12).
 	ExceedRed = color.RGBA{0xc0, 0x10, 0x10, 0xff}
 )
@@ -53,7 +53,7 @@ const (
 )
 
 // FailX draws the red X used for failed or missing data (TXi PG section
-// 10, GI 275D PG 2-19), with what failed in a black box at its centre.
+// 10, GI 275 PG 2-19), with what failed in a black box at its centre.
 func FailX(c *gfx.Canvas, r image.Rectangle, what string) {
 	c.ThickLine(r.Min.X, r.Min.Y, r.Max.X, r.Max.Y, 3, Red)
 	c.ThickLine(r.Min.X, r.Max.Y, r.Max.X, r.Min.Y, 3, Red)

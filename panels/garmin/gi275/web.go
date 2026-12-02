@@ -1,4 +1,4 @@
-package gi275d
+package gi275
 
 import (
 	_ "embed"

@@ -121,42 +121,16 @@ var (
 
 // profile holds the installation settings the real unit gets from its
 // configuration: the shared flight instrument profile, with the airspeed
-// markings and reference speeds (PG 3-29, 3-32), and the engine gauge
-// ranges (PG section 9). profileFor picks one by aircraft (profiles.go).
+// markings and reference speeds (PG 3-29, 3-32), and the shared engine
+// gauge ranges (PG section 9). profileFor picks one by aircraft.
 type profile struct {
 	efis.Profile
-	hasMAP                     bool // constant-speed propeller: a MAP gauge
-	mapRange, rpmRange         gauge
-	ffRange                    gauge
-	egt, oilPSI, oilF, fuelPSI gauge
-	tanks                      []tank
-	tankGal                    float64 // full scale of each tank bar
+	efis.EngineProfile
 }
 
-// gauge is an engine instrument's scale and its coloured ranges.
-type gauge struct {
-	min, max float64
-	bands    []band
-	ticks    float64 // major tick spacing
-}
-
-// band is a coloured range of a gauge.
-type band struct {
-	from, to float64
-	col      color.Color
-}
-
-// defaultEngine is the engine side of the default profile: a
-// high-performance single, like the trainer's aircraft.
-var defaultEngine = profile{
-	hasMAP:   true,
-	mapRange: gauge{min: 10, max: 35, ticks: 5, bands: []band{{15, 29.6, green}, {29.6, 30.1, red}}},
-	rpmRange: gauge{min: 0, max: 2800, ticks: 500, bands: []band{{1000, 2600, green}, {2600, 2700, red}}},
-	ffRange:  gauge{min: 0, max: 30, ticks: 5},
-	egt:      gauge{min: 1100, max: 1650, ticks: 50},
-	oilPSI:   gauge{min: 0, max: 110, bands: []band{{10, 12, red}, {12, 30, yellow}, {30, 60, green}, {60, 100, green}, {100, 102, red}}},
-	oilF:     gauge{min: 75, max: 250, bands: []band{{75, 100, white}, {100, 240, green}, {240, 243, red}}},
-	fuelPSI:  gauge{min: 0, max: 40, bands: []band{{3, 4, red}, {4, 12, yellow}, {12, 34, green}, {34, 35, red}}},
-	tanks:    []tank{{"AUX1", tankLeftAux}, {"MAIN", tankLeftMain}, {"MAIN", tankRightMain}, {"AUX2", tankRightAux}},
-	tankGal:  40,
-}
+// gauge, band and engine are the shared engine types (efis/engine.go).
+type (
+	gauge  = efis.Gauge
+	band   = efis.Band
+	engine = efis.Engine
+)

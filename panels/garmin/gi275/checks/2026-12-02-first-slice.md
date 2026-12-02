@@ -1,15 +1,15 @@
-# Check record: GI 275D first slice (2026-12-02)
+# Check record: GI 275 first slice (2026-12-02)
 
 ## Sources
 
-- GI 275D Pilot's Guide, 190-03060-00 Rev. C (December 2024, software
+- GI 275 Pilot's Guide, 190-03060-00 Rev. C (December 2024, software
   3.40): sections 1.1 to 1.6, 2.1 to 2.3, appendix A. Read as text; its
   figures could not be viewed, so nothing is laid out from them.
-- No trainer: Garmin has no PC trainer for the GI 275D.
+- No trainer: Garmin has no PC trainer for the GI 275.
 
 ## Evidence
 
-- `go test ./panels/garmin/gi275d/`: `TestAttitude`, `TestRoundScreen`,
+- `go test ./panels/garmin/gi275/`: `TestAttitude`, `TestRoundScreen`,
   `TestTapeRanges`, `TestFailures`, `TestUnusualAttitude`, `TestNav`,
   `TestInstallOptions`, `TestMenu`, `TestMenuScreens`,
   `TestMessageIndicator`, `TestScreens`, `TestOnTheBus` (the display on a

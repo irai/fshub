@@ -1,4 +1,4 @@
-package gi275d
+package gi275
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -163,7 +164,7 @@ func TestFailures(t *testing.T) {
 	st := cruise()
 	st.attOK = false
 	img := draw(st)
-	savePNG(t, "gi275d-ahrs-fail.png", img)
+	savePNG(t, "gi275-ahrs-fail.png", img)
 	if !near(img, image.Pt(150+45, l.cy-100+50), 3, isRed) {
 		t.Error("no red X over the attitude")
 	}
@@ -174,7 +175,7 @@ func TestFailures(t *testing.T) {
 	st = cruise()
 	st.airOK = false
 	img = draw(st)
-	savePNG(t, "gi275d-adc-fail-gsl.png", img)
+	savePNG(t, "gi275-adc-fail-gsl.png", img)
 	if !near(img, image.Pt(l.spd.Min.X+l.spd.Dx()/4, l.spd.Min.Y+l.spd.Dy()/4), 3, isRed) {
 		t.Error("no red X over the airspeed")
 	}
@@ -217,7 +218,7 @@ func TestUnusualAttitude(t *testing.T) {
 	}
 	st.att.Pitch = 55
 	img := draw(st)
-	savePNG(t, "gi275d-extreme-pitch.png", img)
+	savePNG(t, "gi275-extreme-pitch.png", img)
 	// the 60° chevron's tip, pointing down at the horizon, is just above
 	// the aircraft symbol
 	a := l.adi
@@ -240,7 +241,7 @@ func TestNav(t *testing.T) {
 
 	st.nav = efis.VLOC{Crs: 160, Dev: -0.5, Valid: true, LOC: true, GSOK: true, GSDev: 0.5}
 	img = draw(st)
-	savePNG(t, "gi275d-ils.png", img)
+	savePNG(t, "gi275-ils.png", img)
 	if !near(img, image.Pt(l.vdiX, l.cy-28), 3, isGreen) {
 		t.Error("no green glideslope diamond")
 	}
@@ -261,15 +262,33 @@ func TestNav(t *testing.T) {
 // Installation options from the panel's options.
 func TestInstallOptions(t *testing.T) {
 	in := installFrom(map[string]string{})
-	if in != defaultInstall {
+	if !reflect.DeepEqual(in, defaultInstall) {
 		t.Errorf("no options: %+v, want the default", in)
 	}
 	in = installFrom(map[string]string{"config": "3-1", "pointer": "sky", "symbol": "white", "vsi": "4000", "alive": "40",
 		"ticks": "off", "gsl": "off", "baro": "std", "extreme": "50", "rollarc": "off"})
 	want := install{heading: false, skyPointer: true, rollArc: false, symbolCol: "white", vsiRange: 4000, alive: 40,
-		minorTicks: false, gsl: false, stdPrev: false, upPitch: 50, downPitch: 30, fov: 20}
-	if in != want {
+		minorTicks: false, gsl: false, stdPrev: false, upPitch: 50, downPitch: 30, fov: 20, unit: unitStandby, pages: allPages}
+	if !reflect.DeepEqual(in, want) {
 		t.Errorf("options: %+v, want %+v", in, want)
+	}
+	// the configurations, and pages picked from them
+	for _, tt := range []struct {
+		opts  map[string]string
+		unit  string
+		pages []string
+	}{
+		{map[string]string{"unit": "primary"}, unitPrimaryADI, []string{pageADI}},
+		{map[string]string{"unit": "secondary"}, unitStandby, allPages},
+		{map[string]string{"unit": "primary-hsi"}, unitPrimaryHSI, []string{pageHSI, pageHSIMap}},
+		{map[string]string{"unit": "standby-hsi"}, unitStandbyHSI, []string{pageHSI, pageHSIMap, pageADI}},
+		{map[string]string{"pages": "map, adi,Fuel,weather"}, unitStandby, []string{pageMap, pageADI, pageFuel}},
+		{map[string]string{"unit": "primary-hsi", "pages": "map"}, unitPrimaryHSI, []string{pageHSI, pageHSIMap}},
+	} {
+		in := installFrom(tt.opts)
+		if in.unit != tt.unit || !reflect.DeepEqual(in.pages, tt.pages) {
+			t.Errorf("%v: unit %q pages %v, want %q %v", tt.opts, in.unit, in.pages, tt.unit, tt.pages)
+		}
 	}
 	in = installFrom(map[string]string{"vsi": "2500", "alive": "25"})
 	if in.vsiRange != 2000 || in.alive != 20 {
@@ -286,7 +305,11 @@ func TestMenu(t *testing.T) {
 	if p.menu.page != "main" {
 		t.Fatalf("held push: page %q", p.menu.page)
 	}
-	p.Knob("LARGE", 1) // NAV
+	p.Key("PUSH", false) // Page Options: the ADI's
+	if p.menu.page != optPage(pageADI) {
+		t.Fatalf("Page Options: page %q", p.menu.page)
+	}
+	p.Knob("LARGE", 1) // NAV Options
 	p.Key("PUSH", false)
 	if p.menu.page != "nav" {
 		t.Fatalf("NAV: page %q", p.menu.page)
@@ -304,18 +327,19 @@ func TestMenu(t *testing.T) {
 		t.Error("touching Mode did not select BC")
 	}
 	p.Touch(backKey.Min.X+5, backKey.Min.Y+5)
-	if p.menu.page != "main" {
+	if p.menu.page != optPage(pageADI) {
 		t.Errorf("Back: page %q", p.menu.page)
 	}
 	p.Touch(cx, rowRect(0).Min.Y+10) // Misc. Field
 	if p.menu.page != "misc" || p.menu.sel != 0 {
 		t.Fatalf("Misc. Field: page %q, selection %d", p.menu.page, p.menu.sel)
 	}
-	p.Touch(cx, rowRect(1).Min.Y+10) // GS, and back to the menu
-	if p.set.misc != "GS" || p.menu.page != "main" {
-		t.Errorf("misc %q on page %q, want GS on main", p.set.misc, p.menu.page)
+	p.Touch(cx, rowRect(1).Min.Y+10) // GS, and back to the options
+	if p.set.misc != "GS" || p.menu.page != optPage(pageADI) {
+		t.Errorf("misc %q on page %q, want GS on the ADI options", p.set.misc, p.menu.page)
 	}
-	p.Touch(cx, rowRect(2).Min.Y+10) // Backlight
+	p.Key("BACK", false)
+	p.Touch(cx, rowRect(1).Min.Y+10) // Backlight
 	p.Touch(menuX1-5, rowRect(0).Min.Y+10)
 	p.Knob("SMALL", -3)
 	if p.set.backlight != -2 {
@@ -457,7 +481,7 @@ func TestMenuScreens(t *testing.T) {
 		st.menu = menuState{page: page, sel: 1}
 		st.msgs = []string{"GPS INOP"}
 		img := draw(st)
-		savePNG(t, "gi275d-menu-"+page+".png", img)
+		savePNG(t, "gi275-menu-"+page+".png", img)
 		if !near(img, image.Pt(backKey.Min.X+4, backKey.Min.Y+20), 3, func(c color.RGBA) bool { return c.R > 0x20 }) {
 			t.Errorf("%s: no Back button", page)
 		}
@@ -483,27 +507,27 @@ func TestMessageIndicator(t *testing.T) {
 // The screens a pilot sees, saved when GI_SCREENSHOTS names a folder.
 func TestScreens(t *testing.T) {
 	st := cruise()
-	savePNG(t, "gi275d-cruise.png", draw(st))
+	savePNG(t, "gi275-cruise.png", draw(st))
 
 	st.att.Pitch, st.att.Roll, st.att.TurnCoordinator = 6, -22, 2
 	st.air.IAS, st.air.VSFPM = 95, 900
-	savePNG(t, "gi275d-climb-turn.png", draw(st))
+	savePNG(t, "gi275-climb-turn.png", draw(st))
 
 	st = cruise()
 	st.in = installFrom(map[string]string{"config": "3-1", "pointer": "sky", "symbol": "white"})
 	st.standard, st.metres, st.hPa, st.misc = true, true, true, "OAT"
 	st.att.Roll = 20
-	savePNG(t, "gi275d-3-1-metric.png", draw(st))
+	savePNG(t, "gi275-3-1-metric.png", draw(st))
 
 	st = cruise()
 	st.air.IAS = 210
 	st.std, st.baroMB = true, 1013
-	savePNG(t, "gi275d-vne-std.png", draw(st))
+	savePNG(t, "gi275-vne-std.png", draw(st))
 
 	st = cruise()
 	st.msgs, st.msgNew = []string{"NAV INOP"}, true
 	st.navOK, st.nav = false, efis.VLOC{}
-	savePNG(t, "gi275d-msg.png", draw(st))
+	savePNG(t, "gi275-msg.png", draw(st))
 }
 
 // rig is a gateway whose sim panel runs a fake simulator, and a second
@@ -579,12 +603,14 @@ func testOnTheBus(t *testing.T) {
 	if st.att.HeadingMag != 166 || st.baroMB != 1009 {
 		t.Errorf("snapshot: heading %v, baro %v", st.att.HeadingMag, st.baroMB)
 	}
-	savePNG(t, "gi275d-bus.png", p.Draw())
+	savePNG(t, "gi275-bus.png", p.Draw())
 
 	p.Knob("SMALL", 2)   // 1011 hPa
 	p.Key("PUSH", false) // STD BARO
-	// NAV > CRS, one degree right of the receiver's course
+	// Page Options > NAV Options > CRS, one degree right of the
+	// receiver's course
 	p.Key("PUSH", true)
+	p.Key("PUSH", false)
 	p.Knob("LARGE", 1)
 	p.Key("PUSH", false)
 	crs := efis.NormDeg(float64(int(p.snapshot().nav.Crs + 0.5)))

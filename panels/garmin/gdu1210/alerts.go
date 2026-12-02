@@ -1,12 +1,9 @@
 package gdu1210
 
 import (
-	"math"
 	"time"
 
-	"github.com/irai/fshub/bus/labels"
-	"github.com/irai/fshub/gns/geo"
-	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/panels/garmin/efis"
 )
 
 // Traffic and terrain alerting.
@@ -26,77 +23,21 @@ import (
 //     Inhibited on the ground and within 3 NM of an airport (the real
 //     unit reduces its clearances near the destination runway instead).
 
-type threat int
+// The rules are the shared ones (panels/garmin/efis, alerts.go).
 
 const (
-	threatOther threat = iota
-	threatProximate
-	threatTA
+	threatOther     = efis.ThreatOther
+	threatProximate = efis.ThreatProximate
+	threatTA        = efis.ThreatTA
 )
 
-// Traffic advisory thresholds.
-const (
-	taTauSec         = 30.0  // time to closest approach, horizontally and vertically
-	taDmodNM         = 0.55  // protected range: a TA however slow the closure
-	taZthrFt         = 800.0 // protected height
-	taMaxFt          = 1200.0
-	proxNM           = 6.0 // proximate: filled white diamond
-	proxFt           = 1200.0
-	trafficVSArrowFt = 500.0 // a climb or descent arrow beyond this rate
-)
+var classify = efis.Classify
 
-// own is what the alerting needs of the aircraft.
-type own struct {
-	pos      geo.LatLon
-	altFt    float64
-	vsFPM    float64
-	gsKt     float64
-	trkTrue  float64
-	airborne bool
-}
-
-func ownshipOf(st state) (own, bool) {
+func ownshipOf(st state) (efis.Own, bool) {
 	if !st.gpsOK || !st.airOK {
-		return own{}, false
+		return efis.Own{}, false
 	}
-	return own{
-		pos: geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}, altFt: float64(st.air.AltIndFt), vsFPM: float64(st.air.VSFPM),
-		gsKt: float64(st.gps.GSKt), trkTrue: float64(st.gps.TrackTrue), airborne: float64(st.air.IAS) > 40,
-	}, true
-}
-
-// classify rates one target.
-func classify(o own, t labels.TrafficRec) threat {
-	if t.OnGround {
-		return threatOther
-	}
-	// flat earth around the aircraft, NM and NM/s
-	cos := math.Cos(o.pos.Lat * math.Pi / 180)
-	rx, ry := (t.Lon-o.pos.Lon)*60*cos, (t.Lat-o.pos.Lat)*60
-	r := math.Hypot(rx, ry)
-	h := float64(t.AltFt) - o.altFt
-	vel := func(kt, trk float64) (float64, float64) {
-		a := trk * math.Pi / 180
-		return kt / 3600 * math.Sin(a), kt / 3600 * math.Cos(a)
-	}
-	ox, oy := vel(o.gsKt, o.trkTrue)
-	tx, ty := vel(float64(t.GSKt), float64(t.TrackTrue))
-	vx, vy := tx-ox, ty-oy
-	closure := 0.0 // NM/s, positive closing
-	if r > 0 {
-		closure = -(rx*vx + ry*vy) / r
-	}
-	hdot := (float64(t.VSFpm) - o.vsFPM) / 60 // ft/s, of the height difference
-	horiz := r <= taDmodNM || (closure > 0 && r/closure <= taTauSec)
-	vert := math.Abs(h) <= taZthrFt ||
-		(math.Abs(h) <= taMaxFt && h*hdot < 0 && math.Abs(h/hdot) <= taTauSec)
-	switch {
-	case o.airborne && horiz && vert:
-		return threatTA
-	case r <= proxNM && math.Abs(h) <= proxFt:
-		return threatProximate
-	}
-	return threatOther
+	return efis.OwnFrom(st.gps, st.air), true
 }
 
 // taCount is the number of traffic advisories.
@@ -105,58 +46,24 @@ func taCount(st state) int {
 	if !ok || !st.trafficOK {
 		return 0
 	}
-	n := 0
-	for _, t := range st.traffic {
-		if classify(o, t) == threatTA {
-			n++
-		}
-	}
-	return n
+	return efis.TACount(o, st.traffic)
 }
 
 // Terrain alert levels.
 const (
-	terrainNone = iota
-	terrainCaution
-	terrainWarning
+	terrainNone    = efis.TerrainNone
+	terrainCaution = efis.TerrainCaution
+	terrainWarning = efis.TerrainWarning
 )
 
-// FLTA parameters.
-const (
-	fltaLookSec     = 60.0
-	fltaWarnSec     = 30.0
-	fltaCautionFt   = 300.0
-	fltaStepSec     = 5.0
-	fltaInhibitNM   = 3.0
-	fltaMinGroundKt = 40.0
-)
-
-// terrainAlert projects the flight path and compares it with the terrain.
-// TAWS Inhibit (TAWS-B / SVT menu) stops it.
+// terrainAlert is forward-looking terrain alerting (PG 8-22). TAWS Inhibit
+// (TAWS-B / SVT menu) stops it.
 func terrainAlert(st state) int {
 	o, ok := ownshipOf(st)
-	if st.tawsInh || !ok || st.terrain == nil || !o.airborne || o.gsKt < fltaMinGroundKt {
+	if st.tawsInh || !ok {
 		return terrainNone
 	}
-	if st.db != nil && len(st.db.Nearest(o.pos, navdb.Airport, 1, fltaInhibitNM, nil)) > 0 {
-		return terrainNone
-	}
-	level := terrainNone
-	for s := 0.0; s <= fltaLookSec; s += fltaStepSec {
-		p := geo.Destination(o.pos, o.trkTrue, o.gsKt*s/3600)
-		ground, ok := st.terrain(p)
-		if !ok {
-			continue
-		}
-		clear := o.altFt + o.vsFPM*s/60 - ground
-		switch {
-		case clear <= 0 && s <= fltaWarnSec:
-			return terrainWarning
-		case clear < fltaCautionFt:
-			level = terrainCaution
-		}
-	}
-	return level
+	return efis.TerrainAlert(o, st.terrain, st.db)
 }
 
 // aural is one voice message or tone for the browser page to play.

@@ -41,7 +41,7 @@ the display and drive it.
 
 The attitude display, the colours and type, the drawing helpers, TAS, the
 airspeed profiles, the sensor-bound bus reading and the NAV receiver view
-are shared with the GI 275D in `panels/garmin/efis`; the engine side of
+are shared with the GI 275 in `panels/garmin/efis`; the engine side of
 the profiles stays here (`profiles.go`).
 
 ## Inputs

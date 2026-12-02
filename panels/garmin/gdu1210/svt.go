@@ -96,11 +96,6 @@ func svtRay(elev func(geo.LatLon) (float64, bool), here geo.LatLon, altFt, brg, 
 	return svtHaze, true // beyond the terrain drawn
 }
 
-func lerpRGBA(a, b color.RGBA, f float64) color.RGBA {
-	l := func(x, y uint8) uint8 { return uint8(float64(x) + (float64(y)-float64(x))*f) }
-	return color.RGBA{l(a.R, b.R), l(a.G, b.G), l(a.B, b.B), 0xff}
-}
-
 // svtPoint is the screen point of a direction az degrees right of the
 // heading and el degrees above the horizon, with the attitude display's
 // pitch and roll (as drawAttitude's pitch scale).

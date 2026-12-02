@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/panels/garmin/efis"
 )
 
 // Approach and autopilot detail: reference speed bugs, flight director
@@ -71,8 +72,8 @@ func drawFD(c *gfx.Canvas, st state) {
 // the source, ident and distance (PG 3-71, 3-72). They are not drawn with
 // the HSI map, and a pointer whose source has no bearing is absent.
 func drawBearingPointers(c *gfx.Canvas, st state, hdg float64) {
-	cx, cy, r := float64(hsiCX), float64(hsiCY), float64(hsiR)
-	col := color.RGBA{0x40, 0xd0, 0xf8, 0xff}
+	h := efis.HSI{C: c, CX: hsiCX, CY: hsiCY, R: hsiR}
+	col := efis.BearingCol
 	for i, b := range st.bearing {
 		if b.src == "" {
 			continue
@@ -93,22 +94,7 @@ func drawBearingPointers(c *gfx.Canvas, st state, hdg float64) {
 		if b.disOK {
 			c.Text(win.Min.X+5, win.Min.Y+38, strconv.FormatFloat(b.disNM, 'f', 1, 64)+"NM", col, body)
 		}
-		// pointer: head towards the station, tail opposite
-		a := b.brg - hdg
-		hx, hy := polar(cx, cy, r-24, a)
-		tx, ty := polar(cx, cy, r-24, a+180)
-		lx, ly := polar(cx, cy, r-42, a-6)
-		rx, ry := polar(cx, cy, r-42, a+6)
-		if i == 0 {
-			c.ThickLine(int(hx), int(hy), int(tx), int(ty), 2, col)
-		} else {
-			for _, off := range []float64{-4, 4} {
-				s, co := math.Sincos(a * math.Pi / 180)
-				dx, dy := off*co, off*s
-				c.ThickLine(int(hx+dx), int(hy+dy), int(tx+dx), int(ty+dy), 2, col)
-			}
-		}
-		outline(c, [][2]float64{{hx, hy}, {lx, ly}, {rx, ry}}, 2, col)
+		h.BearingPointer(i, efis.Bearing{Src: b.src, OK: b.ok, Brg: b.brg}, hdg)
 	}
 }
 

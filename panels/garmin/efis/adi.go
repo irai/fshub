@@ -10,7 +10,7 @@ import (
 
 // ADI is the geometry of an attitude display: the sky and ground, the
 // pitch scale, the roll scale and pointer with the slip/skid indicator,
-// and the aircraft symbol (TXi PG 3-17 to 3-19, GI 275D PG 2-9, 2-10).
+// and the aircraft symbol (TXi PG 3-17 to 3-19, GI 275 PG 2-9, 2-10).
 // The sizes of the marks are the GDU 1210's times K, so one drawing serves
 // every display.
 type ADI struct {
@@ -86,7 +86,7 @@ func (a ADI) Ladder(c *gfx.Canvas, pitch, roll, fine, window float64) {
 }
 
 // RollScale draws the roll scale: major ticks at 30° and 60°, minor ones
-// at 10° and 20°, hollow triangles at 45° and the zero index (GI 275D PG
+// at 10° and 20°, hollow triangles at 45° and the zero index (GI 275 PG
 // 2-9, TXi PG 3-17). With a fixed pointer the scale turns with the sky;
 // with a sky pointer (sky) the scale is fixed and the pointer turns.
 // arc also draws the roll arc line between the ±60° ticks.
@@ -125,7 +125,7 @@ func (a ADI) RollScale(c *gfx.Canvas, roll float64, sky, arc bool) {
 }
 
 // RollPointer draws the roll pointer and the slip/skid trapezoid under it
-// (GI 275D PG 2-9, TXi PG 3-18). turn is the turn coordinator's ball, ±6
+// (GI 275 PG 2-9, TXi PG 3-18). turn is the turn coordinator's ball, ±6
 // at full deflection. A sky pointer turns with the bank; a fixed one stays
 // at the top.
 func (a ADI) RollPointer(c *gfx.Canvas, roll, turn float64, sky bool, col color.Color) {
@@ -146,7 +146,7 @@ func (a ADI) RollPointer(c *gfx.Canvas, roll, turn float64, sky bool, col color.
 }
 
 // Chevron draws the chevron aircraft symbol with its wing bars (TXi PG
-// 3-19; GI 275D PG 2-10: "Chevron").
+// 3-19; GI 275 PG 2-10: "Chevron").
 func (a ADI) Chevron(c *gfx.Canvas, col color.Color) {
 	x, y := a.CX, a.CY
 	k := a.k
@@ -160,7 +160,7 @@ func (a ADI) Chevron(c *gfx.Canvas, col color.Color) {
 	}
 }
 
-// Standard draws the standard aircraft symbol (GI 275D PG 2-10): two
+// Standard draws the standard aircraft symbol (GI 275 PG 2-10): two
 // wing bars that bend down at the inner end, with a square dot between
 // them.
 func (a ADI) Standard(c *gfx.Canvas, col color.Color) {
