@@ -243,8 +243,10 @@ const MaxSystem = 9
 // maxSystems are the functions an aircraft has fewer systems of than
 // MaxSystem, by panels/avsys function name. An aircraft squawks one code:
 // it has one transponder system, and every transponder unit is on XPDR 1
-// (a second transponder is a standby unit of the same system).
-var maxSystems = map[string]int{"xpdr": 1}
+// (a second transponder is a standby unit of the same system). It flies
+// with one autopilot: every flight control system is on AP 1 and every
+// panel with autopilot controls drives AP 1.
+var maxSystems = map[string]int{"xpdr": 1, "ap": 1, "apc": 1}
 
 // MaxSystemOf is the highest system number of a function.
 func MaxSystemOf(fn string) int {

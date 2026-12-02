@@ -123,24 +123,10 @@ func testAvsysAPFailsOver(t *testing.T) {
 		t.Fatal("the restarted GFC#1 disengaged the autopilot")
 	}
 
-	// GFC#1 wired as AP 2: a separate autopilot, which the aircraft does
-	// not have. GFC#2's changes no longer reach it.
+	// an aircraft has one autopilot: GFC#1 can't be wired as an AP 2
 	_, portA, _ := ins[1].Panel("gfc")
-	nameA := portA.Descriptor().Name()
-	waitFor(t, "edit accepted", 3*time.Second, func() bool {
-		return cps[1].Edit(cockpit.Edit{Op: "system", Panel: nameA, Function: avsys.AP, System: 2}) == nil
-	})
-	waitFor(t, "the profile reaches every instance", 3*time.Second, func() bool {
-		return cps[1].Profile().SystemOf(nameA, avsys.AP) == 2 && cps[2].Profile().SystemOf(nameA, avsys.AP) == 2
-	})
-	gfcB.Key("HDG", false) // HDG off: ROL
-	waitFor(t, "GFC#2 in ROL", 3*time.Second, func() bool { return gfcB.State().LatActive == "ROL" })
-	time.Sleep(500 * time.Millisecond)
-	if s := gfcA2.State(); s.LatActive != "HDG" {
-		t.Fatalf("GFC#1 on AP 2 took AP 1's change: %+v", s)
-	}
-	if a := active(); a != addrB {
-		t.Fatalf("AP 1's active unit %d, want GFC#2 (%d)", a, addrB)
+	if err := cps[1].Edit(cockpit.Edit{Op: "system", Panel: portA.Descriptor().Name(), Function: avsys.AP, System: 2}); err == nil {
+		t.Fatal("moved a flight control system to AP 2")
 	}
 }
 

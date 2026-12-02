@@ -58,22 +58,29 @@ func TestNumber(t *testing.T) {
 	}
 }
 
-// An aircraft squawks one code: every transponder unit is on XPDR 1. An
-// edit can't move one, and an older profile that did is read as XPDR 1.
-func TestOneTransponderSystem(t *testing.T) {
-	if cockpit.MaxSystemOf(XPDR) != 1 {
-		t.Fatalf("cockpit's limit is not keyed by avsys.XPDR (%q)", XPDR)
-	}
-	var prof cockpit.Profile
-	if err := prof.Apply(cockpit.Edit{Op: "system", Panel: "GTN#2", Function: XPDR, System: 2}); err == nil {
-		t.Fatal("moved a transponder to XPDR 2")
-	}
-	old := cockpit.Profile{Systems: []cockpit.System{{Panel: "GTN#2", Function: XPDR, N: 2}, {Panel: "GTN#2", Function: COM, N: 2}}}
+// An aircraft squawks one code and flies with one autopilot: every
+// transponder unit is on XPDR 1, every flight control system on AP 1 and
+// every autopilot controller on AP 1 controls. An edit can't move one, and
+// an older profile that did is read as system 1.
+func TestOneSystemFunctions(t *testing.T) {
 	gtn2 := bus.PanelInfo{Short: "GTN", Unit: 2}
-	if n := Number(old, gtn2, XPDR); n != 1 {
-		t.Fatalf("an older profile's XPDR 2 read as %d", n)
+	for _, fn := range []string{XPDR, AP, APC} {
+		if cockpit.MaxSystemOf(fn) != 1 {
+			t.Fatalf("cockpit's limit is not keyed by avsys %q", fn)
+		}
+		var prof cockpit.Profile
+		if err := prof.Apply(cockpit.Edit{Op: "system", Panel: "GTN#2", Function: fn, System: 2}); err == nil {
+			t.Fatalf("moved a %s unit to system 2", fn)
+		}
+		old := cockpit.Profile{Systems: []cockpit.System{{Panel: "GTN#2", Function: fn, N: 2}, {Panel: "GTN#2", Function: COM, N: 2}}}
+		if n := Number(old, gtn2, fn); n != 1 {
+			t.Fatalf("an older profile's %s 2 read as %d", fn, n)
+		}
+		if n := Number(old, gtn2, COM); n != 2 {
+			t.Fatalf("COM lost its system: %d", n)
+		}
 	}
-	if n := Number(old, gtn2, COM); n != 2 {
-		t.Fatalf("COM lost its system: %d", n)
+	if cockpit.MaxSystemOf(GPS) == 1 || cockpit.MaxSystemOf(COM) == 1 || cockpit.MaxSystemOf(NAV) == 1 {
+		t.Fatal("GPS, COM and NAV must keep more than one system")
 	}
 }

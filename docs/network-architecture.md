@@ -1661,7 +1661,7 @@ Not done yet:
 Tests: `panels/avsys` (capabilities, system numbers),
 `panels/all/avsys_test.go` (AP 1 and GPS 1: first in, shared settings,
 failover in flight, a restarted unit queuing behind with the system's
-settings, a unit on AP 2 kept apart). Check record:
+settings, a move to AP 2 refused: see "one system each" below). Check record:
 `gtn/checks/2026-11-28-systems.md`.
 
 #### Systems for every function, with shared state (2026-11-29)
@@ -1707,11 +1707,13 @@ entry; a function's grid on the cockpit setup page). The profile's older
 `systems` entry for them, so saved profiles keep their meaning. Setting a
 unit's COM or NAV system replaces that binding.
 
-The transponder has one system. An aircraft squawks one code, so a second
-transponder panel is a standby unit of XPDR 1, never an XPDR 2. The
-profile refuses to move a transponder unit (`cockpit.MaxSystemOf`), an
-older profile's XPDR 2 entry is read as XPDR 1, and the setup page lists
-the transponders without a grid.
+The transponder, the autopilot computer and the autopilot controls have
+one system each. An aircraft squawks one code and flies with one
+autopilot, so a second transponder panel is a standby unit of XPDR 1, a
+second GFC 600 a standby computer of AP 1, and every panel with autopilot
+keys drives AP 1. The profile refuses to move such a unit
+(`cockpit.MaxSystemOf`), an older profile's entry for system 2 is read as
+system 1, and the setup page shows these functions as one-column grids.
 
 **A panel is a set of units.** A panel with several functions is one unit
 of each, with its own system number and its own primary per function:
@@ -1894,8 +1896,8 @@ Not done, or not checked:
 - No run with MSFS or X-Plane. `NAV_RADIO_STANDBY_SET` is new: the MSFS
   events (`NAV1_STBY_SET_HZ`, `NAV2_STBY_SET_HZ`) and the X-Plane dataref
   write have not been checked against a simulator.
-- No simulator handler reports a second GPS or a second autopilot, so
-  GPS 2 and AP 2 still run inside fshub only.
+- No simulator handler reports a second GPS, so GPS 2 still runs inside
+  fshub only. There is no AP 2: an aircraft has one autopilot.
 - The handlers report two COM and two NAV radios for every aircraft. An
   aircraft with one COM ignores the COM 2 writes.
 - A unit that is not the primary gets no sign of it on its screen. It
