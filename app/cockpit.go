@@ -19,6 +19,12 @@ import (
 
 // Cockpit setup: the cockpit profile (panels/cockpit) on each instance's
 // page. An edit made on any instance reaches every instance.
+//
+// Each function is one grid: a row per panel, a column per system. A
+// panel's dot is in the column of its system, and clicking another
+// column's circle moves it there. One grid per function keeps the page
+// short however many panels there are, and shows at a glance which panels
+// share a system.
 
 // cockpitPanel is this instance's cockpit panel, if it runs.
 func (a *App) cockpitPanel() (*cockpit.Panel, bool) {
@@ -30,8 +36,8 @@ func (a *App) cockpitPanel() (*cockpit.Panel, bool) {
 	return cp, ok
 }
 
-// editButton is a one-button form that posts an edit.
-func editButton(label string, on bool, e cockpit.Edit) string {
+// editQuery is the query string of a POST /cockpit for one edit.
+func editQuery(e cockpit.Edit) string {
 	v := url.Values{"op": {e.Op}}
 	if e.HSI > 0 {
 		v.Set("hsi", strconv.Itoa(e.HSI))
@@ -59,14 +65,78 @@ func editButton(label string, on bool, e cockpit.Edit) string {
 		v.Set("function", e.Function)
 		v.Set("system", strconv.Itoa(e.System))
 	}
+	return v.Encode()
+}
+
+// editForm is a one-button form that posts an edit. title is the
+// button's tooltip and accessible name, when the label alone does not say
+// what it does.
+func editForm(label, title string, e cockpit.Edit) string {
+	t := ""
+	if title != "" {
+		t = fmt.Sprintf(` title="%s" aria-label="%s"`, html.EscapeString(title), html.EscapeString(title))
+	}
+	return fmt.Sprintf(`<form method=post action="/cockpit?%s" style="display:inline"><button%s>%s</button></form>`,
+		html.EscapeString(editQuery(e)), t, html.EscapeString(label))
+}
+
+// editButton is a choice among several: the current one in bold, the
+// others as buttons.
+func editButton(label string, on bool, e cockpit.Edit) string {
 	if on {
 		return fmt.Sprintf(`<b>%s</b>`, html.EscapeString(label))
 	}
-	return fmt.Sprintf(`<form method=post action="/cockpit?%s" style="display:inline"><button>%s</button></form>`,
-		html.EscapeString(v.Encode()), html.EscapeString(label))
+	return editForm(label, "", e)
 }
 
-// cockpitSection shows the profile with buttons to change it.
+// gridCol is one column of a grid: a system, or a sensor unit.
+type gridCol struct {
+	title, note string
+}
+
+// gridRow is one panel in a grid: the column it is in, and the edit that
+// moves it to column i.
+type gridRow struct {
+	name    string
+	cur     int  // index into the columns
+	primary bool // the unit whose input reaches the simulator
+	move    func(i int) cockpit.Edit
+}
+
+// writeGrid writes one grid: a heading, then a row per panel with its dot
+// in its column and a circle in each other column to move it there.
+func writeGrid(w http.ResponseWriter, title string, cols []gridCol, rows []gridRow) {
+	fmt.Fprintf(w, "<h3>%s</h3><table class=grid><tr><th></th>", html.EscapeString(title))
+	for _, c := range cols {
+		fmt.Fprintf(w, "<th>%s", html.EscapeString(c.title))
+		if c.note != "" {
+			fmt.Fprintf(w, "<br><span class=muted>%s</span>", html.EscapeString(c.note))
+		}
+		fmt.Fprint(w, "</th>")
+	}
+	fmt.Fprint(w, "</tr>")
+	for _, r := range rows {
+		p := ""
+		if r.primary {
+			p = " <span class=muted>primary</span>"
+		}
+		fmt.Fprintf(w, "<tr><td>%s%s</td>", html.EscapeString(r.name), p)
+		for i, c := range cols {
+			if i == r.cur {
+				fmt.Fprintf(w, `<td><span class="dot on" title="%s is on %s"></span></td>`,
+					html.EscapeString(r.name), html.EscapeString(c.title))
+				continue
+			}
+			t := html.EscapeString("Move " + r.name + " to " + c.title)
+			fmt.Fprintf(w, `<td><form method=post action="/cockpit?%s" style="display:inline"><button title="%s" aria-label="%s"><span class=dot></span></button></form></td>`,
+				html.EscapeString(editQuery(r.move(i))), t, t)
+		}
+		fmt.Fprint(w, "</tr>")
+	}
+	fmt.Fprint(w, "</table>")
+}
+
+// cockpitSection shows the profile with controls to change it.
 func (a *App) cockpitSection(w http.ResponseWriter) {
 	cp, ok := a.cockpitPanel()
 	if !ok {
@@ -74,13 +144,7 @@ func (a *App) cockpitSection(w http.ResponseWriter) {
 	}
 	prof := cp.Profile()
 	dir := a.Instance.Directory()
-	fmt.Fprint(w, "<h2>Cockpit setup</h2><p class=muted>How the panels work together, as an aircraft's installation sets it. A change here reaches every instance and is kept across restarts.</p><table>")
-
-	// crossfill
-	g := prof.Group(navbus.Family)
-	fmt.Fprintf(w, "<tr><td>Navigators (crossfill)</td><td>%s %s</td></tr>",
-		editButton("share one flight plan", g.Mode == cockpit.Shared, cockpit.Edit{Op: "group", Group: navbus.Family, Mode: cockpit.Shared}),
-		editButton("independent", g.Mode == cockpit.Independent, cockpit.Edit{Op: "group", Group: navbus.Family, Mode: cockpit.Independent}))
+	fmt.Fprint(w, "<h2>Cockpit setup</h2><p class=muted>How the panels work together, as an aircraft's installation sets it. A change here reaches every instance and is kept across restarts.</p>")
 
 	port := cp.Port()
 	var active avsys.Active
@@ -89,62 +153,54 @@ func (a *App) cockpitSection(w http.ResponseWriter) {
 		active = avsys.ActiveUnits(port)
 	}
 
-	// nav source
-	srcs := navbus.NavSources(dir)
-	if len(srcs) > 0 {
+	// navigation: crossfill and the HSI's source
+	fmt.Fprint(w, "<h3>Navigation</h3><table>")
+	g := prof.Group(navbus.Family)
+	fmt.Fprintf(w, "<tr><td>Flight plan</td><td>%s %s</td></tr>",
+		editButton("shared by all navigators", g.Mode == cockpit.Shared, cockpit.Edit{Op: "group", Group: navbus.Family, Mode: cockpit.Shared}),
+		editButton("each navigator its own", g.Mode == cockpit.Independent, cockpit.Edit{Op: "group", Group: navbus.Family, Mode: cockpit.Independent}))
+	if srcs := navbus.NavSources(dir); len(srcs) > 0 {
 		cur, set := prof.NavSource(1)
 		gps1 := active[avsys.Key(avsys.GPS, 1)]
-		var btns string
+		var btns []string
 		for _, s := range srcs {
 			on := set && cur.Panel == s.Name() || !set && s.Addr == gps1
-			btns += editButton(s.Name(), on, cockpit.Edit{Op: "navsource", HSI: 1, Panel: s.Name()}) + " "
+			btns = append(btns, editButton(s.Name(), on, cockpit.Edit{Op: "navsource", HSI: 1, Panel: s.Name()}))
 		}
-		fmt.Fprintf(w, "<tr><td>Nav source, HSI 1</td><td>%s</td></tr>", btns)
-	}
-
-	// the systems, radios included: a panel with a COM radio is a unit of
-	// a COM system, moved between COM 1 and COM 2 like any other unit
-	a.systemRows(w, dir, prof, active)
-
-	// sensors: only where the cockpit has more than one of a kind
-	for _, role := range []string{sensor.RoleGPS, sensor.RoleADC, sensor.RoleAHRS} {
-		units := dir.ByRole(role)
-		if len(units) < 2 {
-			continue
-		}
-		sort.Slice(units, func(i, j int) bool { return units[i].Unit < units[j].Unit })
-		for _, p := range dir.List() {
-			if p.Desc == nil || p.Desc.Kind == bus.KindSim || p.HasRole(cockpit.Role) {
-				continue
-			}
-			cur := prof.SensorUnit(p.Name(), role)
-			if cur == 0 {
-				cur = 1
-			}
-			var btns string
-			for _, u := range units {
-				btns += editButton(u.Name(), cur == u.Unit, cockpit.Edit{Op: "sensor", Panel: p.Name(), Role: role, Unit: u.Unit}) + " "
-			}
-			fmt.Fprintf(w, "<tr><td>%s reads</td><td>%s</td></tr>", html.EscapeString(p.Name()), btns)
-		}
+		fmt.Fprintf(w, "<tr><td>HSI 1 shows</td><td>%s</td></tr>", strings.Join(btns, " "))
 	}
 	fmt.Fprint(w, "</table>")
+
+	fmt.Fprint(w, `<p class=muted>Each grid below is one job. A row is a panel and a column is a system: the filled circle is the panel's system, and a click on an empty one moves it. Panels on one system show the same state, and the primary, the first one in, is the one the aircraft follows. A column marked "aircraft" drives that system in the simulator; "fshub only" links panels without touching the aircraft.</p>`)
+	a.systemGrids(w, dir, prof, active)
+	a.sensorGrids(w, dir, prof)
 }
 
 // avsysWatch makes this instance fetch the gateway's avsys object once.
 var avsysWatch sync.Once
 
-// systemRows shows the numbered systems (panels/avsys): for each function,
-// its systems with their units and which unit is active, what each drives
-// in the aircraft, and buttons to move a unit to another system.
-func (a *App) systemRows(w http.ResponseWriter, dir bus.Directory, prof cockpit.Profile, active avsys.Active) {
+// functionTitles are the grids' headings.
+var functionTitles = map[string]string{
+	avsys.GPS:  "GPS navigators",
+	avsys.AP:   "Autopilot computers",
+	avsys.APC:  "Autopilot controls",
+	avsys.COM:  "COM radios",
+	avsys.NAV:  "NAV radios",
+	avsys.XPDR: "Transponders",
+}
+
+// systemGrids writes a grid for each function with units (panels/avsys):
+// its systems as columns, with what each drives in the aircraft, and its
+// units as rows.
+func (a *App) systemGrids(w http.ResponseWriter, dir bus.Directory, prof cockpit.Profile, active avsys.Active) {
 	for _, fn := range avsys.Functions {
 		units := dir.ByRole(avsys.Role(fn))
 		if len(units) == 0 {
 			continue
 		}
-		sort.Slice(units, func(i, j int) bool { return units[i].Addr < units[j].Addr })
-		// the systems in use, and the aircraft's
+		sort.Slice(units, func(i, j int) bool { return units[i].Name() < units[j].Name() })
+		// the systems in use and the aircraft's, and one spare to move a
+		// unit to
 		nums := map[int]bool{}
 		for _, u := range units {
 			nums[avsys.Number(prof, u, fn)] = true
@@ -159,40 +215,83 @@ func (a *App) systemRows(w http.ResponseWriter, dir bus.Directory, prof cockpit.
 			order = append(order, n)
 		}
 		sort.Ints(order)
-		for _, n := range order {
-			what := "not in the aircraft: works inside fshub only"
+		if spare := order[len(order)-1] + 1; spare <= cockpit.MaxSystem {
+			order = append(order, spare)
+		}
+		cols := make([]gridCol, len(order))
+		for i, n := range order {
+			title := avsys.Name(fn, n)
+			if fn == avsys.APC {
+				title = avsys.Name(avsys.AP, n) // the heading says controls
+			}
+			note := "fshub only"
 			if s, ok := avsys.AircraftSystem(dir, fn, n); ok {
 				var modes []string
 				for _, m := range s.Modes {
 					modes = append(modes, string(m))
 				}
-				what = "drives the aircraft's " + avsys.Name(fn, n) + " (" + strings.Join(modes, ", ") + ")"
+				note = "aircraft, " + strings.Join(modes, ", ")
 			}
-			var names []string
-			for _, u := range avsys.Units(dir, prof, fn, n) {
-				name := html.EscapeString(u.Name())
-				if active[avsys.Key(fn, n)] == u.Addr {
-					name = "<b>" + name + "</b> (primary)"
-				}
-				names = append(names, name)
-			}
-			if len(names) == 0 {
-				names = []string{"<span class=muted>no unit</span>"}
-			}
-			fmt.Fprintf(w, "<tr><td>%s</td><td>%s<br><span class=muted>%s</span></td></tr>",
-				html.EscapeString(avsys.Name(fn, n)), strings.Join(names, ", "), html.EscapeString(what))
+			cols[i] = gridCol{title: title, note: note}
 		}
-		// moving units: offer one more system than in use
-		top := order[len(order)-1] + 1
+		var rows []gridRow
 		for _, u := range units {
 			cur := avsys.Number(prof, u, fn)
-			var btns string
-			for n := 1; n <= min(top, cockpit.MaxSystem); n++ {
-				e := cockpit.Edit{Op: "system", Panel: u.Name(), Function: fn, System: n}
-				btns += editButton(avsys.Name(fn, n), cur == n, e) + " "
-			}
-			fmt.Fprintf(w, "<tr><td>%s is</td><td>%s</td></tr>", html.EscapeString(u.Name()), btns)
+			name := u.Name()
+			rows = append(rows, gridRow{
+				name:    name,
+				cur:     sort.SearchInts(order, cur),
+				primary: active[avsys.Key(fn, cur)] == u.Addr,
+				move: func(i int) cockpit.Edit {
+					return cockpit.Edit{Op: "system", Panel: name, Function: fn, System: order[i]}
+				},
+			})
 		}
+		writeGrid(w, functionTitles[fn], cols, rows)
+	}
+}
+
+// sensorTitles are the sensor grids' headings.
+var sensorTitles = map[string]string{
+	sensor.RoleGPS:  "GPS receivers",
+	sensor.RoleADC:  "Air data computers",
+	sensor.RoleAHRS: "Attitude sources (AHRS)",
+}
+
+// sensorGrids writes a grid for each kind of sensor the cockpit has more
+// than one of: which sensor each panel reads.
+func (a *App) sensorGrids(w http.ResponseWriter, dir bus.Directory, prof cockpit.Profile) {
+	for _, role := range []string{sensor.RoleGPS, sensor.RoleADC, sensor.RoleAHRS} {
+		units := dir.ByRole(role)
+		if len(units) < 2 {
+			continue
+		}
+		sort.Slice(units, func(i, j int) bool { return units[i].Unit < units[j].Unit })
+		cols := make([]gridCol, len(units))
+		for i, u := range units {
+			cols[i] = gridCol{title: u.Name()}
+		}
+		var rows []gridRow
+		for _, p := range dir.List() {
+			if p.Desc == nil || p.Desc.Kind == bus.KindSim || p.HasRole(cockpit.Role) {
+				continue
+			}
+			cur := prof.SensorUnit(p.Name(), role)
+			if cur == 0 {
+				cur = 1
+			}
+			idx := -1
+			for i, u := range units {
+				if u.Unit == cur {
+					idx = i
+				}
+			}
+			name := p.Name()
+			rows = append(rows, gridRow{name: name, cur: idx, move: func(i int) cockpit.Edit {
+				return cockpit.Edit{Op: "sensor", Panel: name, Role: role, Unit: units[i].Unit}
+			}})
+		}
+		writeGrid(w, sensorTitles[role]+": which one each panel reads", cols, rows)
 	}
 }
 

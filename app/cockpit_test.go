@@ -28,7 +28,7 @@ func TestCockpitSetup(t *testing.T) {
 	}
 	waitFor(t, "the GTN on the bus", func() bool { return len(navbus.NavSources(a.Instance.Directory())) == 1 })
 	page := get(t, h, "/").Body.String()
-	for _, want := range []string{"Cockpit setup", "share one flight plan", "Nav source, HSI 1", "GTN#1"} {
+	for _, want := range []string{"Cockpit setup", "shared by all navigators", "HSI 1 shows", "GPS navigators", "GTN#1"} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("cockpit page lacks %q:\n%s", want, page)
 		}

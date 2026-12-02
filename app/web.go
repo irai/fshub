@@ -386,7 +386,10 @@ func (a *App) enablePanel(w http.ResponseWriter, r *http.Request) {
 func pageHead(title string) string {
 	return `<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>` + title + `</title>
 <style>body{font:15px system-ui,sans-serif;margin:16px;background:#111;color:#ddd}a{color:#7cf}table{border-collapse:collapse}
-td,th{padding:4px 10px;border-bottom:1px solid #333;text-align:left}.muted{color:#888}.note{border-left:3px solid #fc6;padding:4px 10px;background:#221d10}button{font:inherit}</style></head><body>`
+td,th{padding:4px 10px;border-bottom:1px solid #333;text-align:left}.muted{color:#888}.note{border-left:3px solid #fc6;padding:4px 10px;background:#221d10}button{font:inherit}
+h3{margin:18px 0 6px;font-size:16px}.grid th,.grid td+td{text-align:center;min-width:6em}.grid th{font-weight:normal}
+.grid button{background:none;border:0;cursor:pointer;padding:4px}.dot{display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid #666;vertical-align:middle}
+.dot.on{background:#7cf;border-color:#7cf}.grid button:hover .dot{border-color:#7cf}</style></head><body>`
 }
 
 const genericScreen = `<!doctype html><html><head><meta charset=utf-8><title>panel</title>
