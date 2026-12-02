@@ -1,0 +1,200 @@
+package gi275
+
+import (
+	"image"
+	"image/color"
+	"math"
+	"testing"
+	"time"
+
+	"github.com/irai/fshub/panels/garmin/efis"
+)
+
+func isWhite(c color.RGBA) bool { return c.R > 0xe0 && c.G > 0xe0 && c.B > 0xe0 }
+
+// The trend vectors: magenta right of the speed strip and of the altitude
+// tape, absent while the value holds; the airspeed turns yellow when its
+// trend crosses Vne (PG pp. 41, 45).
+func TestTrendVectors(t *testing.T) {
+	l := layoutFor(defaultInstall)
+	st := cruise()
+	img := draw(st)
+	if near(img, image.Pt(l.spd.Max.X+3, l.cy-20), 2, isMagenta) || near(img, image.Pt(l.alt.Max.X-2, l.cy-40), 1, isMagenta) {
+		t.Error("trend vectors in steady flight")
+	}
+	st.iasTrend, st.altTrend = 10, 100
+	img = draw(st)
+	savePNG(t, "gi275-trends.png", img)
+	if !near(img, image.Pt(l.spd.Max.X+3, l.cy-30), 1, isMagenta) {
+		t.Error("no airspeed trend vector")
+	}
+	if !near(img, image.Pt(l.alt.Max.X-2, l.cy-35), 1, isMagenta) {
+		t.Error("no altitude trend vector")
+	}
+	st.air.IAS, st.iasTrend = 200, 6 // VNE 203
+	if c := iasColour(st, 200); c != yellow {
+		t.Errorf("airspeed trending past Vne: %v, want yellow", c)
+	}
+	st.iasTrend = 2
+	if c := iasColour(st, 200); c != white {
+		t.Errorf("airspeed short of Vne: %v, want white", c)
+	}
+}
+
+// Altitude alerting on the Selected Altitude field and bug (PG p. 60).
+func TestAltitudeAlertField(t *testing.T) {
+	l := layoutFor(defaultInstall)
+	st := cruise()
+	st.apOK = true
+	st.ap.AltitudeTarget = 6000
+	fieldBg := func(img *image.RGBA) color.RGBA { return img.RGBAAt(l.selAlt.Min.X+4, l.selAlt.Min.Y+l.selAlt.Dy()/2) }
+	if c := fieldBg(draw(st)); isWhite(c) {
+		t.Error("white box with no alert")
+	}
+	st.altAlert = efis.Alert1000
+	img := draw(st)
+	savePNG(t, "gi275-alert-1000.png", img)
+	if c := fieldBg(img); !isWhite(c) {
+		t.Errorf("within 1000 ft: field %v, want a white box", c)
+	}
+	st.altAlert = efis.AlertDeviate
+	st.ap.AltitudeTarget = 5300 + 300
+	img = draw(st)
+	savePNG(t, "gi275-alert-deviate.png", img)
+	if !near(img, image.Pt(l.selAlt.Min.X+l.selAlt.Dx()/2, l.selAlt.Min.Y+l.selAlt.Dy()/2), 8, isYellow) {
+		t.Error("deviating: no yellow selected altitude")
+	}
+	if !near(img, image.Pt(l.alt.Min.X+4, l.cy-int(300*float64(l.alt.Dy())/500)), 3, isYellow) {
+		t.Error("deviating: the altitude bug is not yellow")
+	}
+	// flashing: the text goes in the off half of each second
+	st.altFlash, st.now = true, time.Unix(0, 600e6)
+	if near(draw(st), image.Pt(l.selAlt.Min.X+l.selAlt.Dx()/2, l.selAlt.Min.Y+l.selAlt.Dy()/2), 8, isYellow) {
+		t.Error("flashing: text in the off phase")
+	}
+}
+
+// The alerting runs from the bus's altitude and selection.
+func TestAltitudeAlerting(t *testing.T) {
+	var a efis.AltAlert
+	t0 := time.Unix(0, 0)
+	a.Update(t0, 4000, 6000)
+	a.Update(t0.Add(time.Second), 5100, 6000)
+	if a.State != efis.Alert1000 || a.Active(t0.Add(2*time.Second)) != efis.Alert1000 {
+		t.Fatalf("within 1000 ft: %d", a.State)
+	}
+	if a.Active(t0.Add(7*time.Second)) != efis.AlertNone {
+		t.Error("the flash lasts more than five seconds")
+	}
+}
+
+// Vspeed bugs right of the airspeed tape, at their speeds (PG p. 42).
+func TestVspeedBugs(t *testing.T) {
+	l := layoutFor(defaultInstall)
+	st := cruise()
+	st.air.IAS = 95
+	for i, v := range vspeeds {
+		st.vs[i] = v.of(st.profile)
+	}
+	kp := float64(l.spd.Dy()) / 60
+	yAt := func(kt float64) int { return l.cy - int(math.Round((kt-95)*kp)) }
+	img := draw(st)
+	savePNG(t, "gi275-vspeeds.png", img)
+	for _, kt := range []float64{st.profile.VX, st.profile.VY, st.profile.Glide} {
+		if !near(img, image.Pt(l.spd.Max.X+14, yAt(kt)), 4, isWhite) {
+			t.Errorf("no bug at %v kt", kt)
+		}
+	}
+	st.vsOn = [nVspeeds]bool{}
+	if near(draw(st), image.Pt(l.spd.Max.X+14, yAt(st.profile.VX)), 4, isWhite) {
+		t.Error("bug shown with All Off")
+	}
+}
+
+// The minimum altitude bug: cyan, white within 100 ft, yellow at or below
+// (PG p. 61).
+func TestMinimumsBug(t *testing.T) {
+	l := layoutFor(defaultInstall)
+	st := cruise()
+	st.minOn = true
+	px := float64(l.alt.Dy()) / 500
+	for _, tt := range []struct {
+		min float64
+		is  func(color.RGBA) bool
+	}{{5300 - 200, isCyan}, {5300 - 60, isWhite}, {5300 + 150, isYellow}} {
+		st.minFt = tt.min
+		img := draw(st)
+		y := l.cy - int(math.Round((tt.min-5300)*px))
+		if !near(img, image.Pt(l.alt.Min.X+9, y), 2, tt.is) {
+			t.Errorf("minimums %v: wrong colour at the bug", tt.min)
+		}
+	}
+	savePNG(t, "gi275-minimums.png", draw(st))
+}
+
+// The standard rate turn pointers sit on the roll scale at the bank for a
+// 3°/s turn (PG p. 40); none below 60 kt TAS.
+func TestStandardRatePointers(t *testing.T) {
+	l := layoutFor(defaultInstall)
+	st := cruise()
+	bank, ok := efis.StandardRateBank(true, st.tasKt, float64(st.air.IAS))
+	if !ok || bank < 19 || bank > 22 {
+		t.Fatalf("bank %v at 140 kt TAS", bank)
+	}
+	x, y := efis.Polar(l.adi.CX, l.adi.CY, l.adi.RollR-5, bank)
+	if !near(draw(st), image.Pt(int(x), int(y)), 2, isWhite) {
+		t.Error("no standard rate pointer")
+	}
+	st.tasKt = 50
+	if near(draw(st), image.Pt(int(x), int(y)), 2, isWhite) {
+		t.Error("standard rate pointer below 60 kt")
+	}
+}
+
+// ADI Options > Airspeeds and Minimums (PG pp. 42, 61).
+func TestAirspeedsMenu(t *testing.T) {
+	p := New()
+	p.setMenu("airspeeds")
+	p.Key("PUSH", false) // All On
+	p.Knob("LARGE", 1)
+	p.Key("PUSH", false) // All Off
+	if p.set.vsOn != [nVspeeds]bool{} {
+		t.Fatalf("All Off: %v", p.set.vsOn)
+	}
+	p.Knob("LARGE", 1) // Glide
+	p.Key("PUSH", false)
+	if !p.set.vsOn[0] {
+		t.Error("Glide not on")
+	}
+	p.Knob("SMALL", 3)
+	if got := p.snapshot().vs[0]; got != efis.DefaultProfile.Glide+3 {
+		t.Errorf("Glide %v, want %v", got, efis.DefaultProfile.Glide+3)
+	}
+	// a touch on a row's right arrow adjusts; on the name, shows or hides
+	r := rowRect(3) // Vx
+	p.Touch(menuX1-5, r.Min.Y+10)
+	if got := p.snapshot().vs[1]; got != efis.DefaultProfile.VX+1 {
+		t.Errorf("Vx %v, want %v", got, efis.DefaultProfile.VX+1)
+	}
+	p.Touch(menuX0+20, r.Min.Y+10)
+	if !p.set.vsOn[1] {
+		t.Error("touch on Vx did not show it")
+	}
+	p.Knob("LARGE", 10) // Restore Defaults
+	p.Key("PUSH", false)
+	if p.set.vsKt != [nVspeeds]float64{} {
+		t.Errorf("Restore Defaults: %v", p.set.vsKt)
+	}
+	savePNG(t, "gi275-menu-airspeeds-set.png", draw(p.snapshot()))
+
+	p.setMenu("minimums")
+	p.Key("PUSH", false)
+	if !p.set.minOn {
+		t.Error("Alt Min Bug not on")
+	}
+	p.Knob("LARGE", 2)
+	p.Knob("SMALL", 5)
+	if p.set.minFt != 550 {
+		t.Errorf("minimums %v, want 550", p.set.minFt)
+	}
+}

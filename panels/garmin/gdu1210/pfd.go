@@ -676,12 +676,8 @@ func drawPFDKeys(c *gfx.Canvas, st state) {
 }
 
 // standardRateBank is the bank angle of a standard rate (3°/s) turn at the
-// present TAS, at most 30°, and whether the indicators show: a valid TAS of
-// 60 kt or more and the aircraft airborne (PG 3-17).
+// present TAS, and whether the indicators show (PG 3-17;
+// efis.StandardRateBank).
 func standardRateBank(st state) (float64, bool) {
-	if !st.airOK || st.tasKt < 60 || st.air.IAS < 40 {
-		return 0, false
-	}
-	b := math.Atan(st.tasKt*0.514444*(3*math.Pi/180)/9.80665) * 180 / math.Pi
-	return math.Min(30, b), true
+	return efis.StandardRateBank(st.airOK, st.tasKt, float64(st.air.IAS))
 }

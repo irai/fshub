@@ -265,9 +265,10 @@ func TestInstallOptions(t *testing.T) {
 		t.Errorf("no options: %+v, want the default", in)
 	}
 	in = installFrom(map[string]string{"config": "3-1", "pointer": "sky", "symbol": "white", "vsi": "4000", "alive": "40",
-		"ticks": "off", "gsl": "off", "baro": "std", "extreme": "50", "rollarc": "off"})
+		"ticks": "off", "gsl": "off", "baro": "std", "extreme": "50", "rollarc": "off", "trend": "10"})
 	want := install{heading: false, skyPointer: true, rollArc: false, symbolCol: "white", vsiRange: 4000, alive: 40,
-		minorTicks: false, gsl: false, stdPrev: false, upPitch: 50, downPitch: 30, fov: 20, unit: unitStandby, pages: allPages}
+		minorTicks: false, gsl: false, stdPrev: false, upPitch: 50, downPitch: 30, fov: 20, unit: unitStandby, pages: allPages,
+		trendSecs: 10}
 	if !reflect.DeepEqual(in, want) {
 		t.Errorf("options: %+v, want %+v", in, want)
 	}

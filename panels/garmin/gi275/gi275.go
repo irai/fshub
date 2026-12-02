@@ -84,11 +84,12 @@ type install struct {
 	fov        float64  // the pitch scale's 2.5° lines out to this pitch
 	unit       string   // the unit's configuration: unitStandby, unitPrimaryADI...
 	pages      []string // the pages the Large knob turns through, in order
+	trendSecs  float64  // the airspeed trend vector's look-ahead: 6 or 10 s (PG p. 41)
 }
 
 // defaultInstall is a 4-1 installation with the common choices.
 var defaultInstall = install{heading: true, rollArc: true, symbolCol: "yellow", vsiRange: 2000, alive: 20,
-	minorTicks: true, gsl: true, stdPrev: true, upPitch: 40, downPitch: 20, fov: 20, unit: unitStandby, pages: allPages}
+	minorTicks: true, gsl: true, stdPrev: true, upPitch: 40, downPitch: 20, fov: 20, unit: unitStandby, pages: allPages, trendSecs: 6}
 
 // installFrom reads the installation from panel options:
 //
@@ -110,6 +111,7 @@ var defaultInstall = install{heading: true, rollArc: true, symbolCol: "yellow", 
 //	                     with every page
 //	pages=ADI,HSI,Map    only these of the configuration's pages, in this
 //	                     order (names as in allPages, case ignored)
+//	trend=10             a 10 second airspeed trend vector (default 6)
 func installFrom(opts map[string]string) install {
 	in := defaultInstall
 	in.heading = opts["config"] != "3-1"
@@ -129,6 +131,9 @@ func installFrom(opts map[string]string) install {
 	in.stdPrev = opts["baro"] != "std"
 	if opts["extreme"] == "50" {
 		in.upPitch, in.downPitch = 50, 30
+	}
+	if opts["trend"] == "10" {
+		in.trendSecs = 10
 	}
 	in.unit = unitFrom(opts["unit"])
 	in.pages = unitPages(in.unit)
@@ -174,6 +179,13 @@ type settings struct {
 	terrInhibit bool    // Terrain Options > Inhibit: no terrain alerts
 	terrLegend  bool
 	dataFields  [6]string // the MFD Data page's fields
+
+	// ADI Options > Airspeeds and Minimums: crew settings that return to
+	// the defaults at a restart (PG pp. 42, 61)
+	vsOn  [nVspeeds]bool    // the Vspeed bugs shown
+	vsKt  [nVspeeds]float64 // the crew's Vspeeds; 0 for the configured value
+	minOn bool              // the minimum altitude bug
+	minFt float64           // its altitude, feet
 }
 
 // defaultSettings are a new unit's: TAS in the misc field, course
@@ -182,7 +194,7 @@ type settings struct {
 var defaultSettings = settings{misc: "TAS", crsDevs: true, crsSelect: true, overlay: true, prevBaro: 1013.25,
 	hsiRange: 10, hsiTraffic: true, mapRange: 10, mapOrient: orientNorth, mapTraffic: true, mapAirspc: true,
 	mapTopo: true, mapRunways: true, trfcRange: 6, trfcFilter: filterNormal, terrRange: 10,
-	dataFields: defaultDataFields}
+	dataFields: defaultDataFields, vsOn: [nVspeeds]bool{true, true, true, true}, minFt: 500}
 
 // Panel is a GI 275. Its methods are safe for concurrent use.
 type Panel struct {
@@ -197,7 +209,9 @@ type Panel struct {
 	ctlOnce  sync.Once
 	controls *avsys.Controls // ctl()
 	fuel     fuelCounter
-	primary  watchPrimary // a standby unit's watch on the primary ADI
+	primary  watchPrimary  // a standby unit's watch on the primary ADI
+	trend    efis.Trends   // the airspeed trend
+	alert    efis.AltAlert // selected altitude alerting
 	now      func() time.Time
 	set      settings
 	menu     menuState

@@ -113,38 +113,12 @@ const vnavFullScaleFt = 500
 // engineFrom converts an ENGINES item (efis.EngineFrom).
 var engineFrom = efis.EngineFrom
 
-// trends keeps the previous sample of the values the trend vectors are
-// computed from, and their smoothed rates.
-type trends struct {
-	at               time.Time
-	ias, hdg         float64
-	iasRate, hdgRate float64
-}
+// trends keeps the trend vectors' samples and rates (efis.Trends).
+type trends = efis.Trends
 
 // trendSeconds is the look-ahead of the trend vectors (PG 3-27, 3-36,
 // 3-51).
-const trendSeconds = 6
-
-// update folds a new sample into the smoothed rates. Samples closer than
-// 100 ms are skipped so two pages drawing at once don't produce spikes.
-func (t *trends) update(now time.Time, ias, hdg float64) {
-	if t.at.IsZero() {
-		t.at, t.ias, t.hdg = now, ias, hdg
-		return
-	}
-	dt := now.Sub(t.at).Seconds()
-	if dt < 0.1 {
-		return
-	}
-	if dt > 3 { // a gap: start again
-		t.at, t.ias, t.hdg, t.iasRate, t.hdgRate = now, ias, hdg, 0, 0
-		return
-	}
-	const k = 0.3 // low-pass weight of the new sample
-	t.iasRate += k * ((ias-t.ias)/dt - t.iasRate)
-	t.hdgRate += k * (normSigned(hdg-t.hdg)/dt - t.hdgRate)
-	t.at, t.ias, t.hdg = now, ias, hdg
-}
+const trendSeconds = efis.TrendSeconds
 
 // latest reads a label from the bus: from the GPS, ADC or AHRS this
 // display reads when src is 0 (efis.Latest).
@@ -218,14 +192,14 @@ func (p *Panel) snapshot() state {
 	}
 	p.mu.Lock()
 	if st.airOK && st.attOK {
-		p.trend.update(st.now, float64(st.air.IAS), float64(st.att.HeadingMag))
-		st.iasTrend = p.trend.iasRate * trendSeconds
-		st.turnRate = p.trend.hdgRate
-		st.hdgTrend = p.trend.hdgRate * trendSeconds
+		p.trend.Update(st.now, float64(st.air.IAS), float64(st.att.HeadingMag))
+		st.iasTrend = p.trend.IASRate * trendSeconds
+		st.turnRate = p.trend.HdgRate
+		st.hdgTrend = p.trend.HdgRate * trendSeconds
 	}
 	if st.airOK && st.apOK {
-		p.alert.update(st.now, float64(st.air.AltIndFt), float64(st.ap.AltitudeTarget))
-		st.altAlert = p.alert.active(st.now)
+		p.alert.Update(st.now, float64(st.air.AltIndFt), float64(st.ap.AltitudeTarget))
+		st.altAlert = p.alert.Active(st.now)
 	}
 	st.knob = p.knob
 	st.settings = p.set

@@ -60,6 +60,8 @@ func optionPages() {
 			return st.misc
 		}, open: "misc"},
 		item{label: "NAV Options", open: "nav"},
+		item{label: "Airspeeds", open: "airspeeds"},
+		item{label: "Minimums", open: "minimums"},
 		item{label: "ADI ACFT Symbol", value: func(st state) string {
 			if st.standard {
 				return "Standard"

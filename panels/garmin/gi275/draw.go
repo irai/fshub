@@ -162,7 +162,7 @@ func drawADIPage(c *gfx.Canvas, st state) {
 		drawMsg(c, st, l)
 		if st.apOK {
 			// the Selected Altitude above the altimeter (PG p. 43)
-			drawField(c, l.selAlt, altText(st), cyan, st.knobFn() == knobAlt)
+			drawSelAlt(c, st, l)
 		}
 		if st.in.heading {
 			drawHeading(c, st, l)
@@ -233,6 +233,7 @@ func drawAttitude(c *gfx.Canvas, st state, l layout) {
 		c.Fill(image.Rect(0, 0, W, 64), efis.Sky)
 	}
 	a.RollScale(c, roll, st.in.skyPointer, st.in.rollArc)
+	drawStandardRate(c, st, a)
 	a.RollPointer(c, roll, float64(st.att.TurnCoordinator), st.in.skyPointer, white)
 	col := color.Color(efis.Symbol)
 	if st.in.symbolCol == "white" {
@@ -305,6 +306,12 @@ func drawSpeed(c *gfx.Canvas, st state, l layout) {
 			t.ThickLine(x-14, yy, x-8, yy, 2, white)
 		}
 	}
+	// the trend vector right of the speed range strip, and the Vspeed
+	// bugs (PG pp. 41, 42)
+	if st.attOK {
+		trendBar(c.Sub(image.Rect(x, r.Min.Y, x+5, r.Max.Y)), x+1, x+5, l.cy, y(ias+st.iasTrend))
+	}
+	drawVspeedBugs(c, st, r, y)
 	// the airspeed reference: a cyan bug at the autopilot's selected speed
 	// while it holds an airspeed, parked at the tape's end when off it,
 	// and the speed above the indicator (PG p. 244)
@@ -316,7 +323,9 @@ func drawSpeed(c *gfx.Canvas, st state, l layout) {
 		xr := float64(x)
 		c.FillPoly([][2]float64{{xr - 10, yy - 7}, {xr, yy - 7}, {xr, yy + 7}, {xr - 10, yy + 7}, {xr - 4, yy}}, cyan)
 	}
-	// the pointer: white text on black, white on red above VNE (PG 2-12)
+	// the pointer: white text on black, white on red above VNE (PG 2-12),
+	// yellow text while the trend vector crosses VNE (PG p. 41)
+	fg := iasColour(st, ias)
 	bg := color.Color(black)
 	if ias > pr.VNE {
 		bg = efis.ExceedRed
@@ -331,10 +340,10 @@ func drawSpeed(c *gfx.Canvas, st state, l layout) {
 		return
 	}
 	if tens := int(ias) / 10; tens > 0 {
-		c.TextR(int(x1)-17, l.cy-gfx.LineH(mid)/2, strconv.Itoa(tens), white, mid)
+		c.TextR(int(x1)-17, l.cy-gfx.LineH(mid)/2, strconv.Itoa(tens), fg, mid)
 	}
 	roll := c.Sub(image.Rect(int(x1)-17, l.cy-25, int(x1), l.cy+25))
-	efis.RollDigits(roll, int(x1)-8, ias, 1, 20, func(k int) string { return strconv.Itoa(((k % 10) + 10) % 10) }, white, mid)
+	efis.RollDigits(roll, int(x1)-8, ias, 1, 20, func(k int) string { return strconv.Itoa(((k % 10) + 10) % 10) }, fg, mid)
 }
 
 // altUnit is the altitude tape's unit: feet, or metres (PG 1-5).
@@ -388,12 +397,21 @@ func drawAltitude(c *gfx.Canvas, st state, l layout, unusual bool) {
 			t.ThickLine(r.Min.X, yy, r.Min.X+6, yy, 2, white)
 		}
 	}
+	// the altitude trend vector right of the tape (PG p. 45)
+	if st.airOK {
+		trendBar(t, r.Max.X-4, r.Max.X, l.cy, y((altFt+st.altTrend)*u.k))
+	}
+	drawMinimums(c, st, r, altFt, y)
 	// the selected altitude bug: a cyan notch on the tape's left edge,
-	// parked at the end when off it
+	// parked at the end when off it; yellow while deviating (PG p. 60)
 	if st.apOK {
+		bug := color.Color(cyan)
+		if st.altAlert == efis.AlertDeviate {
+			bug = yellow
+		}
 		yy := float64(max(r.Min.Y+6, min(r.Max.Y-6, y(float64(st.ap.AltitudeTarget)*u.k))))
 		xl := float64(r.Min.X)
-		c.FillPoly([][2]float64{{xl, yy - 7}, {xl + 10, yy - 7}, {xl + 4, yy}, {xl + 10, yy + 7}, {xl, yy + 7}}, cyan)
+		c.FillPoly([][2]float64{{xl, yy - 7}, {xl + 10, yy - 7}, {xl + 4, yy}, {xl + 10, yy + 7}, {xl, yy + 7}}, bug)
 	}
 	// readout
 	x0, x1 := float64(r.Min.X+4), float64(r.Max.X-1)

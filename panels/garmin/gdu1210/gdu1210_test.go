@@ -316,16 +316,16 @@ func TestAltAlert(t *testing.T) {
 	}
 	for _, s := range steps {
 		now := t0.Add(time.Duration(s.sec) * time.Second)
-		a.update(now, s.alt, 6000)
-		if got := a.active(now); got != s.want {
+		a.Update(now, s.alt, 6000)
+		if got := a.Active(now); got != s.want {
 			t.Errorf("t=%ds alt %v: alert %d, want %d", s.sec, s.alt, got, s.want)
 		}
 	}
 	// a new selection resets the alerting: 750 ft below 7000 ft is
 	// approaching it
-	a.update(t0.Add(70*time.Second), 6250, 7000)
-	if a.reached || a.state != alert1000 {
-		t.Errorf("after a new selection: reached %v, state %d; want false, approaching", a.reached, a.state)
+	a.Update(t0.Add(70*time.Second), 6250, 7000)
+	if a.Reached || a.State != alert1000 {
+		t.Errorf("after a new selection: reached %v, state %d; want false, approaching", a.Reached, a.State)
 	}
 }
 
@@ -681,13 +681,13 @@ func TestTrends(t *testing.T) {
 	for i := 0; i <= 40; i++ {
 		at := t0.Add(time.Duration(i) * 200 * time.Millisecond)
 		s := float64(i) * 0.2
-		tr.update(at, 100+s, normDeg(350+3*s))
+		tr.Update(at, 100+s, normDeg(350+3*s))
 	}
-	if math.Abs(tr.iasRate-1) > 0.05 {
-		t.Errorf("airspeed rate %.2f kt/s, want 1", tr.iasRate)
+	if math.Abs(tr.IASRate-1) > 0.05 {
+		t.Errorf("airspeed rate %.2f kt/s, want 1", tr.IASRate)
 	}
-	if math.Abs(tr.hdgRate-3) > 0.1 {
-		t.Errorf("turn rate %.2f Â°/s, want 3", tr.hdgRate)
+	if math.Abs(tr.HdgRate-3) > 0.1 {
+		t.Errorf("turn rate %.2f Â°/s, want 3", tr.HdgRate)
 	}
 }
 

@@ -183,6 +183,7 @@ func init() {
 		"misc": miscItems(),
 	}
 	optionPages()
+	adiOptionPages()
 	dataPages()
 }
 
@@ -431,12 +432,15 @@ func (p *Panel) Touch(x, y int) {
 			}
 			switch {
 			case it.off != nil && it.off(st):
+				return
 			case x >= lo && x < lo+aw:
 				it.adj(p, st, -1)
+				return
 			case x >= hi:
 				it.adj(p, st, 1)
+				return
 			}
-			return
+			// off the arrows: what a touch on the row does, if anything
 		}
 		p.activate(it, st)
 		return

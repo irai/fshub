@@ -131,60 +131,17 @@ func drawMinimums(c *gfx.Canvas, st state, y func(ft float64) int) {
 	}
 }
 
-// altAlert follows the selected altitude alerting sequence (PG 3-40):
-// approaching (within 1000 ft), close (within 200 ft), and deviating more
-// than 200 ft after reaching it. Each alert lasts five seconds.
-type altAlert struct {
-	sel     float64
-	reached bool
-	state   int // alertNone...
-	since   time.Time
-}
+// altAlert follows the selected altitude alerting sequence (PG 3-40;
+// efis.AltAlert).
+type altAlert = efis.AltAlert
 
 // Selected altitude alert states.
 const (
-	alertNone = iota
-	alert1000
-	alert200
-	alertDeviate
+	alertNone    = efis.AlertNone
+	alert1000    = efis.Alert1000
+	alert200     = efis.Alert200
+	alertDeviate = efis.AlertDeviate
 )
-
-// alertSeconds is how long each alert shows.
-const alertSeconds = 5
-
-// update moves the alerting on for altitude alt and selection sel.
-func (a *altAlert) update(now time.Time, alt, sel float64) {
-	if sel != a.sel { // a new selection resets the alerting
-		*a = altAlert{sel: sel}
-	}
-	d := math.Abs(alt - sel)
-	next := a.state
-	switch {
-	case a.reached && d > 200:
-		next = alertDeviate
-	case d <= 200:
-		if !a.reached && a.state != alert200 {
-			next = alert200
-		}
-		if d <= 20 {
-			a.reached = true
-		}
-	case d <= 1000 && !a.reached && a.state == alertNone:
-		next = alert1000
-	}
-	if next != a.state {
-		a.state, a.since = next, now
-	}
-}
-
-// active is the alert showing now, or alertNone once its five seconds are
-// over.
-func (a altAlert) active(now time.Time) int {
-	if a.state == alertNone || now.Sub(a.since) > alertSeconds*time.Second {
-		return alertNone
-	}
-	return a.state
-}
 
 // flashOn is the phase of flashing text: on for half of each second.
 func flashOn(now time.Time) bool { return now.UnixMilli()%1000 < 500 }

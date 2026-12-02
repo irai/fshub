@@ -60,12 +60,18 @@ type state struct {
 	airspace *airspace.Set                          // the user's airspace, or nil
 	terrain  func(geo.LatLon) (ft float64, ok bool) // terrain height, or nil
 
-	tasKt   float64
-	baroMB  float64 // altimeter setting shown, hPa
-	selIAS  float64 // the airspeed bug, 0 when unset
-	profile efis.Profile
-	engPr   efis.EngineProfile
-	fuel    fuelCounter
+	tasKt  float64
+	baroMB float64 // altimeter setting shown, hPa
+	selIAS float64 // the airspeed bug, 0 when unset
+	// the trend vectors: the airspeed and altitude in the look-ahead time
+	// less the present ones (PG pp. 41, 45)
+	iasTrend, altTrend float64
+	altAlert           int  // the selected altitude alert state (efis.AlertNone...)
+	altFlash           bool // and its five seconds of flashing (PG p. 60)
+	vs                 [nVspeeds]float64
+	profile            efis.Profile
+	engPr              efis.EngineProfile
+	fuel               fuelCounter
 
 	// primaryLost: a standby unit lost the primary ADI and reverts to it
 	primaryLost bool
@@ -148,6 +154,24 @@ func (p *Panel) snapshot() state {
 	}
 	if st.airOK {
 		st.tasKt = efis.TrueAirspeed(float64(st.air.IAS), float64(st.air.AltIndFt), float64(st.air.BaroMB), float64(st.air.OATC))
+	}
+	for i, v := range vspeeds {
+		st.vs[i] = v.of(st.profile)
+		if st.vsKt[i] > 0 {
+			st.vs[i] = st.vsKt[i]
+		}
+	}
+	if st.airOK {
+		st.altTrend = float64(st.air.VSFPM) / 60 * efis.TrendSeconds
+		p.mu.Lock()
+		p.trend.Update(st.now, float64(st.air.IAS), float64(st.att.HeadingMag))
+		st.iasTrend = p.trend.IASRate * st.in.trendSecs
+		if st.apOK {
+			p.alert.Update(st.now, float64(st.air.AltIndFt), float64(st.ap.AltitudeTarget))
+			st.altAlert = p.alert.State
+			st.altFlash = p.alert.Active(st.now) != efis.AlertNone
+		}
+		p.mu.Unlock()
 	}
 	st.baroMB = p.pendingOr("BARO", float64(st.air.BaroMB))
 	st.nav.Crs = p.pendingOr("CRS", st.nav.Crs)

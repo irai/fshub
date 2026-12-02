@@ -123,7 +123,7 @@ options:
 
 | Page | Options |
 |---|---|
-| ADI | Misc. Field; NAV Options (CRS, CDI Source, CRS DEVS, CRS Select, Mode); ADI ACFT Symbol; Overlay. |
+| ADI | Misc. Field; NAV Options (CRS, CDI Source, CRS DEVS, CRS Select, Mode); Airspeeds (All On, All Off, Glide, Vx, Vy, Vr, Restore Defaults); Minimums (Alt Min Bug, Alt Min Source, Alt Min Value); ADI ACFT Symbol; Overlay. |
 | HSI | Bearing 1, Bearing 2: Off, NAV1, GPS1, GPS2. |
 | CDI | CDI Source. |
 | HSI Map | Traffic, Terrain. |
@@ -151,6 +151,7 @@ The real unit's installer settings are panel options (`installFrom`):
 | `gsl=off` | on | No GSL altitude when the ADC fails (PG 2-19). |
 | `baro=std` | previous | A push from STD BARO leaves 29.92 set (PG 2-13). |
 | `extreme=50` | 40/20 | Extreme pitch chevrons from 50° up and 30° down (PG 2-20). |
+| `trend=10` | 6 | The airspeed trend vector's look-ahead in seconds (PG p. 41). |
 
 ## What is built
 
@@ -158,6 +159,11 @@ The real unit's installer settings are panel options (`installFrom`):
   the selected altitude bug and the overlay, the setting in inHg or hPa
   and STD BARO, VSI, the heading card with its bug (4-1), the misc field,
   NAV 1's CDI and glideslope, the abnormal displays and the declutter.
+  The references and alerts (PG pp. 40 to 45, 60, 61): the airspeed and
+  altitude trend vectors, the airspeed yellow while its trend crosses
+  Vne, the Glide, Vx, Vy and Vr bugs, the minimum altitude bug, selected
+  altitude alerting on the field and the bug, and the standard rate turn
+  bank pointers.
 - **HSI**: the heading-up card with the heading readout, the heading bug,
   the track diamond, the turn rate band, the course pointer, deviation and
   TO/FROM of the CDI source (GPS magenta, VLOC green), the GPS phase and
@@ -212,11 +218,16 @@ The real unit's installer settings are panel options (`installFrom`):
   the radar altimeter and transponder pages; the Aux EIS and Flight
   Summary pages and the EIS start-up screen; Direct-To and waypoint
   information from the map; map features touched for their banner;
-  Vspeed bugs, minimums, altitude alerting and the trend vectors; SYNC
-  Control; Mach; the backup battery; and the crew profile that keeps the
+  the aural alerts (the altitude tone, "Minimums"); SYNC Control; Mach; the backup battery; and the crew profile that keeps the
   pilot's settings across restarts.
 - **Baro** steps 1 hPa a detent, also in inHg: the simulators report the
   setting in whole hectopascals.
+- **Minimums** are barometric only: fshub has no radio altimeter, so
+  Alt Min Source is grey. The value steps 10 ft.
+- **Vspeeds** are Glide, Vx, Vy and Vr from the aircraft profile; Vle,
+  Vmca and Vyse are not drawn. The bugs are shown at start-up.
+- **The 1000 ft alert's** white box stays until the 200 ft alert; the
+  guide says it becomes a white box but not for how long.
 - **NAV 2** is not available on the ADI's CDI: it reads one NAV receiver.
 - **Backlight** darkens the picture for a negative offset; a positive
   offset changes nothing.
