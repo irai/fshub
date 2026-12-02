@@ -389,8 +389,25 @@ func pageHead(title string) string {
 td,th{padding:4px 10px;border-bottom:1px solid #333;text-align:left}.muted{color:#888}.note{border-left:3px solid #fc6;padding:4px 10px;background:#221d10}button{font:inherit}
 h3{margin:18px 0 6px;font-size:16px}.grid th,.grid td+td{text-align:center;min-width:6em}.grid th{font-weight:normal}
 .grid button{background:none;border:0;cursor:pointer;padding:4px}.dot{display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid #666;vertical-align:middle}
-.dot.on{background:#7cf;border-color:#7cf}.grid button:hover .dot{border-color:#7cf}</style></head><body>`
+.dot.on{background:#7cf;border-color:#7cf}.grid button:hover .dot{border-color:#7cf}</style>` + keepScroll + `</head><body>`
 }
+
+// keepScroll keeps the page where it was when a button posts a change:
+// the server answers with a redirect to the page, which a browser would
+// show from the top. The position is kept for the page that sent the form
+// only, and only once.
+const keepScroll = `<script>
+addEventListener("submit", function () {
+  try { sessionStorage.setItem("fshub.scroll", JSON.stringify({p: location.pathname, y: scrollY})) } catch (e) {}
+}, true);
+addEventListener("DOMContentLoaded", function () {
+  try {
+    var s = JSON.parse(sessionStorage.getItem("fshub.scroll") || "null");
+    sessionStorage.removeItem("fshub.scroll");
+    if (s && s.p === location.pathname) scrollTo(0, s.y);
+  } catch (e) {}
+});
+</script>`
 
 const genericScreen = `<!doctype html><html><head><meta charset=utf-8><title>panel</title>
 <style>body{margin:0;background:#000}img{width:100vw;height:100vh;object-fit:contain}</style></head><body>
