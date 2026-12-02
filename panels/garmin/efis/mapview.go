@@ -474,27 +474,28 @@ const (
 
 var (
 	asBlue    = color.RGBA{0x40, 0x90, 0xff, 0xff}
-	asMagenta = color.RGBA{0xd0, 0x40, 0xd0, 0xff}
+	asCyan    = color.RGBA{0x00, 0xbe, 0xdc, 0xff}
 	RunwayCol = color.RGBA{0xd8, 0xd8, 0xd8, 0xff} // runways on a map
 )
 
 // airspaceStyle is the colour and dash of a class: Class B and TMA solid
-// blue, Class C and CTA solid magenta, Class D and CTR dashed blue,
-// restricted, prohibited and danger areas dotted blue, MOAs dotted
-// magenta (the usual chart conventions the units follow). Other classes
-// are not drawn.
+// blue, Class C and CTA solid cyan, Class D and CTR dashed blue,
+// restricted, prohibited and danger areas dotted blue, MOAs dotted cyan.
+// Other classes are not drawn. No class is magenta: magenta is the active
+// leg and the course, and a magenta boundary hides them (the GNS and GTN
+// use the same colours).
 func airspaceStyle(c airspace.Class) (col color.Color, dash float64, ok bool) {
 	switch c {
 	case airspace.ClassB, airspace.ClassTMA:
 		return asBlue, 0, true
 	case airspace.ClassC, airspace.ClassCTA:
-		return asMagenta, 0, true
+		return asCyan, 0, true
 	case airspace.ClassD, airspace.ClassCTR, airspace.ClassA:
 		return asBlue, 10, true
 	case airspace.ClassRestricted, airspace.ClassProhibited, airspace.ClassDanger:
 		return asBlue, 4, true
 	case airspace.ClassMOA:
-		return asMagenta, 4, true
+		return asCyan, 4, true
 	}
 	return nil, 0, false
 }

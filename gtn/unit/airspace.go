@@ -27,12 +27,15 @@ func (u *Unit) SetAirspace(s *airspace.Set) {
 
 // airspaceStyle is the boundary colour and whether it is dashed (the chart
 // convention: controlled airspace blue/cyan, special use red, other dashed).
+// No class is magenta: magenta is the active leg and the course, and a
+// magenta Class C or CTA boundary hides them (as on the GNS, Class C is
+// cyan).
 func airspaceStyle(c airspace.Class) (colorT, bool) {
 	switch c.AlarmGroup() {
 	case airspace.AlarmClassB:
 		return colorRGBA(60, 120, 255), false
 	case airspace.AlarmClassC:
-		return colorRGBA(190, 60, 220), false
+		return colorRGBA(0, 190, 220), false
 	case airspace.AlarmClassD:
 		return colorRGBA(60, 120, 255), true
 	case airspace.AlarmRestricted, airspace.AlarmProhibited:

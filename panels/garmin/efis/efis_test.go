@@ -6,8 +6,24 @@ import (
 	"testing"
 
 	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/gfx"
 )
+
+// TestAirspaceNotMagenta: no airspace boundary may look like the magenta
+// active leg or course line.
+func TestAirspaceNotMagenta(t *testing.T) {
+	for c := airspace.Class(0); c < 64; c++ {
+		col, _, ok := airspaceStyle(c)
+		if !ok {
+			continue
+		}
+		r, g, b, _ := col.RGBA()
+		if r > 0x8000 && b > 0x8000 && g < 0x6000 {
+			t.Errorf("class %v is magenta: %v", c, col)
+		}
+	}
+}
 
 func TestProfileFor(t *testing.T) {
 	tests := []struct{ title, want string }{
