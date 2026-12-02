@@ -184,6 +184,12 @@ func init() {
 	}
 	optionPages()
 	adiOptionPages()
+	syncPages()
+	pages["system"] = append(pages["system"], item{label: "Crew Profile", open: "crew"})
+	titles["crew"], parents["crew"] = "Crew Profile", "system"
+	pages["crew"] = []item{{lines: func(state) []string {
+		return []string{"Default (active)", "Changes are saved", "to the active profile"}
+	}}}
 	dataPages()
 }
 
@@ -191,6 +197,7 @@ func init() {
 func (p *Panel) edit(fn func(*settings)) {
 	p.mu.Lock()
 	fn(&p.set)
+	p.saveLocked()
 	p.mu.Unlock()
 }
 
@@ -523,8 +530,7 @@ func (p *Panel) turnBaro(st state, n int) {
 	}
 	v := math.Max(946, math.Min(1084, math.Round(st.baroMB)+float64(n)))
 	p.edit(func(s *settings) { s.std = false })
-	p.setPending("BARO", v)
-	p.simSet("BARO_SETTING_MB", 0, v)
+	p.setBaro(st, v)
 }
 
 // pushBaro is a push of the Small knob: STD BARO, and back to the setting
@@ -545,8 +551,7 @@ func (p *Panel) pushBaro(st state) {
 		p.set.prevBaro, p.set.std, v = st.baroMB, true, 1013.25
 	}
 	p.mu.Unlock()
-	p.setPending("BARO", v)
-	p.simSet("BARO_SETTING_MB", 0, v)
+	p.setBaro(st, v)
 }
 
 // turnCourse steps NAV 1's selected course (NAV > CRS, PG 2-16).

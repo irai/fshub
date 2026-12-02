@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/irai/fshub/bus"
-	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/panels/garmin/efis"
 	"github.com/irai/fshub/panels/navbus"
@@ -283,6 +282,7 @@ var (
 func (p *Panel) turnRange(st state, n int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	defer p.saveLocked()
 	s := &p.set
 	switch st.shown() {
 	case pageHSIMap:
@@ -328,7 +328,7 @@ func (p *Panel) cycleCDI(st state) {
 		}
 	}
 	o := opts[next]
-	p.send(bus.ToRole("sim"), labels.CmdNavSourceSelect, labels.NavSourceSelectCmd{HSI: 1, Src: uint8(o.addr), VLOC: o.vloc}.Append(nil))
+	p.selectCDI(st, cdiChoice{ok: true, src: o.addr, vloc: o.vloc})
 }
 
 // button is a touch button on a page: its rectangle, what it shows and

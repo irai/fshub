@@ -62,6 +62,7 @@ func init() {
 		New: func(cfg panels.Config) (bus.Panel, error) {
 			p := NewWith(installFrom(cfg.Options))
 			p.env, _ = cfg.Env.(*navbus.Env)
+			p.loadProfile(cfg.Store, cfg.Options["key"])
 			return p, nil
 		}})
 }
@@ -186,6 +187,20 @@ type settings struct {
 	vsKt  [nVspeeds]float64 // the crew's Vspeeds; 0 for the configured value
 	minOn bool              // the minimum altitude bug
 	minFt float64           // its altitude, feet
+
+	// System > Setup > SYNC Control > Standby SYNC (PG p. 55). With BARO
+	// off a standby unit keeps its own setting, ownBaro; with CDI Source
+	// off its own source, ownCDI.
+	sync    syncChoice
+	ownBaro float64
+	ownCDI  cdiChoice
+}
+
+// cdiChoice is a CDI source: a navigator, or NAV 1 when vloc.
+type cdiChoice struct {
+	ok   bool
+	src  bus.Addr
+	vloc bool
 }
 
 // defaultSettings are a new unit's: TAS in the misc field, course
@@ -194,7 +209,8 @@ type settings struct {
 var defaultSettings = settings{misc: "TAS", crsDevs: true, crsSelect: true, overlay: true, prevBaro: 1013.25,
 	hsiRange: 10, hsiTraffic: true, mapRange: 10, mapOrient: orientNorth, mapTraffic: true, mapAirspc: true,
 	mapTopo: true, mapRunways: true, trfcRange: 6, trfcFilter: filterNormal, terrRange: 10,
-	dataFields: defaultDataFields, vsOn: [nVspeeds]bool{true, true, true, true}, minFt: 500}
+	dataFields: defaultDataFields, vsOn: [nVspeeds]bool{true, true, true, true}, minFt: 500,
+	sync: syncChoice{Baro: true, CDI: true}}
 
 // Panel is a GI 275. Its methods are safe for concurrent use.
 type Panel struct {
@@ -221,6 +237,11 @@ type Panel struct {
 	// msgAck is the set of messages the pilot last saw on the Messages
 	// page; a different set flashes the indicator again (PG 1-3)
 	msgAck string
+	// the crew profile (profile.go): the instance's store, the panel's key
+	// in it, and the profile as last saved
+	store bus.Store
+	key   string
+	saved string
 	webState
 }
 

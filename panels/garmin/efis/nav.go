@@ -53,8 +53,19 @@ func ReadNav(port bus.Port) Nav {
 		return Nav{}
 	}
 	src := labels.DecodeCDISource(rec)
-	v := Nav{OK: true, VLOC: src.VLOC, Src: bus.Addr(src.Src)}
-	if src.VLOC {
+	return ReadNavSource(port, bus.Addr(src.Src), src.VLOC)
+}
+
+// ReadNavSource reads one CDI source whatever the selected one is: the
+// navigator at src, or NAV 1 when vloc. A display that keeps its own CDI
+// source (the GI 275's Standby SYNC off) reads its choice this way.
+func ReadNavSource(port bus.Port, srcAddr bus.Addr, vloc bool) Nav {
+	fresh := func(l labels.Label, src bus.Addr) ([]byte, bool) {
+		s, ok := Latest(port, l, src)
+		return s.Rec, ok
+	}
+	v := Nav{OK: true, VLOC: vloc, Src: srcAddr}
+	if vloc {
 		v.Name = "VOR1"
 		if rec, ok := fresh(labels.NavReceiver, 0); ok {
 			n := VLOCFrom(labels.DecodeNavReceiver(rec))

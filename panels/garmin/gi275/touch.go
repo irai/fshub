@@ -88,6 +88,5 @@ func (p *Panel) stdBaro(st state) {
 	p.mu.Lock()
 	p.set.prevBaro, p.set.std = st.baroMB, true
 	p.mu.Unlock()
-	p.setPending("BARO", 1013.25)
-	p.simSet("BARO_SETTING_MB", 0, 1013.25)
+	p.setBaro(st, 1013.25)
 }

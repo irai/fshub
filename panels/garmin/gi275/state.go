@@ -97,6 +97,15 @@ func (p *Panel) snapshot() state {
 	}
 	if rec, ok := fresh(labels.AirData); ok {
 		st.air, st.airOK = labels.DecodeAirData(rec), true
+		if st.standby() && !st.sync.Baro && st.ownBaro == 0 && st.air.BaroMB > 0 {
+			// BARO sync off since a restart: the setting now is the unit's own
+			st.ownBaro = float64(st.air.BaroMB)
+			p.edit(func(s *settings) { s.ownBaro = st.ownBaro })
+		}
+		if st.localBaro() {
+			// the altimeter on this unit's own setting (Standby SYNC)
+			st.air.AltIndFt = float32(rebaro(float64(st.air.AltIndFt), float64(st.air.BaroMB), st.ownBaro))
+		}
 	}
 	if rec, ok := fresh(labels.GPSPosition); ok {
 		st.gps = labels.DecodeGPSPosition(rec)
@@ -122,6 +131,13 @@ func (p *Panel) snapshot() state {
 	}
 	if port != nil {
 		st.cdi = efis.ReadNav(port)
+		if st.standby() && !st.sync.CDI && !st.ownCDI.ok && st.cdi.OK {
+			st.ownCDI = cdiChoice{ok: true, src: st.cdi.Src, vloc: st.cdi.VLOC}
+			p.edit(func(s *settings) { s.ownCDI = st.ownCDI })
+		}
+		if st.localCDI() {
+			st.cdi = efis.ReadNavSource(port, st.ownCDI.src, st.ownCDI.vloc)
+		}
 		if st.cdi.OK && !st.cdi.VLOC {
 			if rec, ok := efis.Fresh(port, labels.NavSolution, st.cdi.Src); ok {
 				st.sol, st.solOK = labels.DecodeNavSolution(rec), true
@@ -174,6 +190,9 @@ func (p *Panel) snapshot() state {
 		p.mu.Unlock()
 	}
 	st.baroMB = p.pendingOr("BARO", float64(st.air.BaroMB))
+	if st.localBaro() {
+		st.baroMB = st.ownBaro
+	}
 	st.nav.Crs = p.pendingOr("CRS", st.nav.Crs)
 	if st.cdi.VLOC {
 		st.cdi.Crs = p.pendingOr("CRS", st.cdi.Crs)

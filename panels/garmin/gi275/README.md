@@ -118,8 +118,8 @@ rows scrolled up and down, and the page's options under "ADI Options",
 under the instruments, its tiles scrolled side to side, and the page's
 options under the generic "Options" (PG p. 10, 39).
 
-Options, Backlight, System (Units, Info, Battery), Messages. The pages'
-options:
+Options, Backlight, System (Units, Info, Battery, Setup > SYNC Control >
+Standby SYNC, Crew Profile), Messages. The pages' options:
 
 | Page | Options |
 |---|---|
@@ -196,6 +196,10 @@ The real unit's installer settings are panel options (`installFrom`):
 - **Fuel**: RPM and MAP, fuel remaining from the tanks, flow, fuel used (counted every
   second from the flow), endurance, range and economy at the present
   ground speed, and the tank bars.
+- **Crew profile** (PG p. 20): every setting the crew changes is kept
+  and the unit starts with it, except the Vspeed values and minimums.
+- **Standby SYNC** (PG p. 55): on a standby unit, BARO and CDI Source
+  sharing can be turned off, giving the unit its own setting or source.
 - **Messages** (PG 1-3, 3-23, 3-24): GPS INOP, AHRS no GPS and NAV INOP,
   with the Message Alert Indicator.
 
@@ -218,10 +222,16 @@ The real unit's installer settings are panel options (`installFrom`):
   the radar altimeter and transponder pages; the Aux EIS and Flight
   Summary pages and the EIS start-up screen; Direct-To and waypoint
   information from the map; map features touched for their banner;
-  the aural alerts (the altitude tone, "Minimums"); SYNC Control; Mach; the backup battery; and the crew profile that keeps the
-  pilot's settings across restarts.
+  the aural alerts (the altitude tone, "Minimums"); Side SYNC; Mach;
+  the backup battery; and named crew profiles.
 - **Baro** steps 1 hPa a detent, also in inHg: the simulators report the
   setting in whole hectopascals.
+- **Crew profile**: the 'Default' profile only. It keeps the crew's
+  settings in the instance's store (`node.json`), per panel; New, Rename,
+  Activate, Copy, Delete, Import and Export are not built.
+- **Standby SYNC** with BARO off reads the altimeter on the unit's own
+  setting with the standard atmosphere; turned on again the unit takes
+  the system's setting (the guide does not say).
 - **Minimums** are barometric only: fshub has no radio altimeter, so
   Alt Min Source is grey. The value steps 10 ft.
 - **Vspeeds** are Glide, Vx, Vy and Vr from the aircraft profile; Vle,
