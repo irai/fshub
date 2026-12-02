@@ -85,12 +85,12 @@ func (a *App) screenPage(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// panelName is the name people see for a local panel (GTN#1), else its
-// key.
+// panelName is the name people see for a local panel (GTN625#1, see
+// modelName), else its key.
 func (a *App) panelName(key string, port bus.Port) string {
 	for _, p := range a.Instance.Directory().List() {
 		if p.Local && p.Addr == port.Addr() {
-			return p.Name()
+			return modelName(p)
 		}
 	}
 	return key

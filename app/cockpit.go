@@ -56,6 +56,25 @@ func modelName(p bus.PanelInfo) string {
 	return p.Name()
 }
 
+// namesOfType are the names (modelName) of the panels of a type running on
+// this instance, once the bus has numbered them.
+func (a *App) namesOfType(typ string) []string {
+	addrs := map[bus.Addr]bool{}
+	for _, k := range a.keysOfType(typ) {
+		if _, port, ok := a.Instance.Panel(k); ok && port.Addr() != 0 {
+			addrs[port.Addr()] = true
+		}
+	}
+	var out []string
+	for _, p := range a.Instance.Directory().List() {
+		if p.Local && addrs[p.Addr] {
+			out = append(out, modelName(p))
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // editQuery is the query string of a POST /cockpit for one edit.
 func editQuery(e cockpit.Edit) string {
 	v := url.Values{"op": {e.Op}}

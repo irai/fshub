@@ -254,7 +254,7 @@ func (a *App) mirrorSection(w http.ResponseWriter) {
 		}
 		for _, c := range p.Desc.Caps {
 			if strings.HasPrefix(c, "screen.") {
-				row(p.Name()+" on "+p.Host, p.Name())
+				row(modelName(p)+" on "+p.Host, p.Name())
 				break
 			}
 		}

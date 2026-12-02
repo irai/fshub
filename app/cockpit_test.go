@@ -30,10 +30,16 @@ func TestCockpitSetup(t *testing.T) {
 	}
 	waitFor(t, "the GTN on the bus", func() bool { return len(navbus.NavSources(a.Instance.Directory())) == 1 })
 	page := get(t, h, "/").Body.String()
-	for _, want := range []string{"Cockpit setup", "shared by all navigators", "HSI 1 shows", "GPS navigators", "GTN625#1"} {
+	for _, want := range []string{"Cockpit setup", "shared by all navigators", "HSI 1 shows", "GPS navigators", "GTN625#1",
+		"GTN 625 navigator</a> <b>GTN625#1</b>", // the panel list names the running panel
+		"<tr><td>GTN625#1</td>",                // and so does the bus list
+	} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("cockpit page lacks %q:\n%s", want, page)
 		}
+	}
+	if strings.Contains(page, "GTN#1") {
+		t.Fatalf("the page names the GTN by its bus name somewhere:\n%s", page)
 	}
 	waitFor(t, "cockpit panel running", func() bool {
 		rec := httptest.NewRecorder()

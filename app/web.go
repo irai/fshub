@@ -174,7 +174,7 @@ func (a *App) cockpitPage(w http.ResponseWriter, r *http.Request) {
 			state = " (joining)"
 		}
 		fmt.Fprintf(w, "<tr><td>%s%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>",
-			html.EscapeString(p.Name()), state, html.EscapeString(typ), html.EscapeString(p.Host), html.EscapeString(roles), link)
+			html.EscapeString(modelName(p)), state, html.EscapeString(typ), html.EscapeString(p.Host), html.EscapeString(roles), link)
 	}
 	fmt.Fprint(w, "</table>")
 	fmt.Fprint(w, "<h2>Instances</h2><table><tr><th>Host</th><th>App</th><th>Protocol</th><th>Role</th></tr>")
@@ -300,6 +300,12 @@ func (a *App) enableRow(w http.ResponseWriter, i panels.Info, running, wins bool
 	if i.Viewable() {
 		// opening a panel starts it if it is off
 		title = fmt.Sprintf(`<a href="/open/%s">%s</a>`, i.Type, title)
+	}
+	// the running panels' names, as the rest of the page shows them
+	if ids := a.namesOfType(i.Type); len(ids) > 0 {
+		title += " <b>" + html.EscapeString(strings.Join(ids, ", ")) + "</b>"
+	}
+	if i.Viewable() {
 		if wins {
 			title += fmt.Sprintf(` <a class=muted href="/open/%s?in=browser">in browser</a>`, i.Type)
 		}
