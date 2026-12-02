@@ -1,5 +1,5 @@
-// Package simple builds button-and-annunciator panels (radios, audio, the
-// autopilot controller): a list of touch buttons that light up, text read
+// Package simple builds button-and-annunciator panels (today the audio
+// panel): a list of touch buttons that light up, text read
 // from the bus, and named knobs. The same panel runs on a Pi touch screen,
 // in a browser, or behind a hardware bezel sending KEY/KNOB commands.
 package simple

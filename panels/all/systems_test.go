@@ -20,7 +20,6 @@ import (
 	"github.com/irai/fshub/panels/garmin/gfc600"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/simtest"
-	"github.com/irai/fshub/panels/simple"
 )
 
 // Systems for every function (docs/network-architecture.md): the units of
@@ -37,8 +36,8 @@ func countSets(f *simtest.FakeSim, prefix string) int {
 	return n
 }
 
-func comOf(p *simple.Panel) avsys.Radio {
-	r, _ := p.Ctl.Com()
+func comOf(p *unitPanel) avsys.Radio {
+	r, _ := p.ctl.Com()
 	return r
 }
 
@@ -47,7 +46,7 @@ func primary(port bus.Port, fn string, n int) bus.Addr {
 	return a
 }
 
-// Two radio panels on COM 1, on different instances. The first in is the
+// Two COM and NAV units on COM 1, on different instances. The first in is the
 // primary. Tuning the second shows on the first and reaches the simulator
 // once. The simulator here never takes the value, so both go back to what
 // it has, and nothing is written again: no loop.
@@ -55,24 +54,23 @@ func TestComSystemSharedState(t *testing.T) { synctest.Test(t, testComSystemShar
 
 func testComSystemSharedState(t *testing.T) {
 	r := newRig(t, 3)
-	a, b := simple.NewRadio(), simple.NewRadio()
-	r.ins[1].AddPanel("radio", a)
-	waitFor(t, "RADIO#1 is COM 1's primary", 10*time.Second, func() bool {
-		return a.Port() != nil && primary(a.Port(), avsys.COM, 1) == a.Port().Addr() && a.Port().Addr() != 0
+	a := addUnits(r.ins[1], "radio", avsys.COM, avsys.NAV)
+	waitFor(t, "unit 1 is COM 1's primary", 10*time.Second, func() bool {
+		return primary(a.port, avsys.COM, 1) == a.port.Addr() && a.port.Addr() != 0
 	})
-	r.ins[2].AddPanel("radio", b)
-	waitFor(t, "RADIO#2 has COM 1's frequencies", 5*time.Second, func() bool {
-		return b.Port() != nil && comOf(b) == avsys.Radio{Active: 118100, Standby: 121500}
+	b := addUnits(r.ins[2], "radio", avsys.COM, avsys.NAV)
+	waitFor(t, "unit 2 has COM 1's frequencies", 5*time.Second, func() bool {
+		return comOf(b) == avsys.Radio{Active: 118100, Standby: 121500}
 	})
 	time.Sleep(time.Second)
-	if p := primary(b.Port(), avsys.COM, 1); p != a.Port().Addr() {
-		t.Fatalf("COM 1's primary is %d, want the first in, RADIO#1 (%d)", p, a.Port().Addr())
+	if p := primary(b.port, avsys.COM, 1); p != a.port.Addr() {
+		t.Fatalf("COM 1's primary is %d, want the first in, unit 1 (%d)", p, a.port.Addr())
 	}
 
 	// tune the second panel: the first shows it, and the primary's label
 	// takes it to the simulator
-	b.Knob("ComFract", 2)
-	waitFor(t, "RADIO#1 shows RADIO#2's standby", 3*time.Second, func() bool { return comOf(a).Standby == 121550 })
+	b.ctl.Inc("COM_RADIO_FREQ_FRACT", 1, 2)
+	waitFor(t, "unit 1 shows unit 2's standby", 3*time.Second, func() bool { return comOf(a).Standby == 121550 })
 	waitFor(t, "the gateway sets the standby", 3*time.Second, func() bool {
 		return countSets(r.sim, "set COM_RADIO_STANDBY_SET 1 121550") == 1
 	})
@@ -98,8 +96,8 @@ func testComSystemSharedState(t *testing.T) {
 	}
 
 	// a swap on the first panel: one swap in the simulator
-	a.Key("COMSWAP", false)
-	waitFor(t, "RADIO#2 shows the swap", 3*time.Second, func() bool { return comOf(b).Active == 122800 })
+	a.ctl.Set("COM_RADIO_STANDBY_SWAP", 1, 1)
+	waitFor(t, "unit 2 shows the swap", 3*time.Second, func() bool { return comOf(b).Active == 122800 })
 	waitFor(t, "the gateway swaps", 3*time.Second, func() bool { return countSets(r.sim, "set COM_RADIO_STANDBY_SWAP 1 1") == 1 })
 	time.Sleep(avsys.SettleTime + 2*time.Second)
 	if n := countSets(r.sim, "set COM_RADIO_"); n != 2 {
@@ -108,11 +106,11 @@ func testComSystemSharedState(t *testing.T) {
 
 	// the primary is switched off: the second panel takes over and still
 	// reaches the simulator
-	addrB := b.Port().Addr()
+	addrB := b.port.Addr()
 	r.ins[1].RemovePanel("radio")
-	waitFor(t, "COM 1 fails over to RADIO#2", 8*time.Second, func() bool { return primary(b.Port(), avsys.COM, 1) == addrB })
-	b.Knob("ComWhole", 1)
-	waitFor(t, "the gateway sets RADIO#2's standby", 3*time.Second, func() bool {
+	waitFor(t, "COM 1 fails over to unit 2", 8*time.Second, func() bool { return primary(b.port, avsys.COM, 1) == addrB })
+	b.ctl.Inc("COM_RADIO_FREQ_WHOLE", 1, 1)
+	waitFor(t, "the gateway sets unit 2's standby", 3*time.Second, func() bool {
 		return countSets(r.sim, "set COM_RADIO_STANDBY_SET 1 123800") == 1
 	})
 }
@@ -124,19 +122,18 @@ func TestComSystemOnTheDemoAircraft(t *testing.T) { synctest.Test(t, testComSyst
 
 func testComSystemOnTheDemoAircraft(t *testing.T) {
 	ins, _, plane := demoRig(t, 3)
-	a, b := simple.NewRadio(), simple.NewRadio()
-	ins[1].AddPanel("radio", a)
-	ins[2].AddPanel("radio", b)
+	a := addUnits(ins[1], "radio", avsys.COM, avsys.NAV)
+	b := addUnits(ins[2], "radio", avsys.COM, avsys.NAV)
 	want := avsys.Radio{Active: 118100, Standby: 121500}
 	waitFor(t, "both panels have COM 1 and a primary", 10*time.Second, func() bool {
-		return plane() != nil && a.Port() != nil && b.Port() != nil && comOf(a) == want && comOf(b) == want && primary(a.Port(), avsys.COM, 1) != 0
+		return plane() != nil && comOf(a) == want && comOf(b) == want && primary(a.port, avsys.COM, 1) != 0
 	})
-	b.Knob("ComFract", -2)
-	b.Knob("ComWhole", 3)
+	b.ctl.Inc("COM_RADIO_FREQ_FRACT", 1, -2)
+	b.ctl.Inc("COM_RADIO_FREQ_WHOLE", 1, 3)
 	// a change made on A before it has B's would be a second change at the
 	// same moment, and the newer one would win
-	waitFor(t, "RADIO#1 shows RADIO#2's standby", 3*time.Second, func() bool { return comOf(a).Standby == 124450 })
-	a.Key("COMSWAP", false)
+	waitFor(t, "unit 1 shows unit 2's standby", 3*time.Second, func() bool { return comOf(a).Standby == 124450 })
+	a.ctl.Set("COM_RADIO_STANDBY_SWAP", 1, 1)
 	want = avsys.Radio{Active: 124450, Standby: 118100}
 	waitFor(t, "the aircraft and both panels agree", 5*time.Second, func() bool {
 		rad := plane().GetRadio()
@@ -171,25 +168,22 @@ func testPrimarySurvivesGatewayFailover(t *testing.T) {
 		go in.Run(ctx)
 		ins, stop = append(ins, in), append(stop, cancel)
 	}
-	// RADIO#1 first (the lower address), then RADIO#2; RADIO#1 is switched
-	// off, so RADIO#2 is the primary; RADIO#1 comes back behind it
-	first := simple.NewRadio()
-	ins[2].AddPanel("r1", first)
+	// unit 1 first (the lower address), then unit 2; unit 1 is switched
+	// off, so unit 2 is the primary; unit 1 comes back behind it
+	first := addUnits(ins[2], "r1", avsys.COM, avsys.NAV)
 	waitFor(t, "the first radio is the primary", 10*time.Second, func() bool {
-		return first.Port() != nil && first.Port().Addr() != 0 && primary(first.Port(), avsys.COM, 1) == first.Port().Addr()
+		return first.port.Addr() != 0 && primary(first.port, avsys.COM, 1) == first.port.Addr()
 	})
-	second := simple.NewRadio()
-	ins[2].AddPanel("r2", second)
-	waitFor(t, "the second radio is on the bus", 5*time.Second, func() bool { return second.Port() != nil && second.Port().Addr() != 0 })
-	addr2 := second.Port().Addr()
+	second := addUnits(ins[2], "r2", avsys.COM, avsys.NAV)
+	waitFor(t, "the second radio is on the bus", 5*time.Second, func() bool { return second.port.Addr() != 0 })
+	addr2 := second.port.Addr()
 	ins[2].RemovePanel("r1")
-	waitFor(t, "the second radio is the primary", 8*time.Second, func() bool { return primary(second.Port(), avsys.COM, 1) == addr2 })
-	back := simple.NewRadio()
-	ins[2].AddPanel("r1", back)
-	waitFor(t, "the first radio is back", 5*time.Second, func() bool { return back.Port() != nil && back.Port().Addr() != 0 })
+	waitFor(t, "the second radio is the primary", 8*time.Second, func() bool { return primary(second.port, avsys.COM, 1) == addr2 })
+	back := addUnits(ins[2], "r1", avsys.COM, avsys.NAV)
+	waitFor(t, "the first radio is back", 5*time.Second, func() bool { return back.port.Addr() != 0 })
 	time.Sleep(time.Second)
-	if back.Port().Addr() > addr2 {
-		t.Skipf("the restarted radio got address %d, above the primary's %d: the test needs it below", back.Port().Addr(), addr2)
+	if back.port.Addr() > addr2 {
+		t.Skipf("the restarted radio got address %d, above the primary's %d: the test needs it below", back.port.Addr(), addr2)
 	}
 	gateway := func() uint64 {
 		for _, p := range ins[2].Directory().ByRole("sim") {
@@ -203,8 +197,8 @@ func testPrimarySurvivesGatewayFailover(t *testing.T) {
 	}
 	stop[old-1]() // the gateway instance stops
 	waitFor(t, "another instance is the gateway", 15*time.Second, func() bool { g := gateway(); return g != 0 && g != old })
-	waitFor(t, "the new gateway has a COM 1 primary", 10*time.Second, func() bool { return primary(second.Port(), avsys.COM, 1) != 0 })
-	if p := primary(second.Port(), avsys.COM, 1); p != addr2 {
+	waitFor(t, "the new gateway has a COM 1 primary", 10*time.Second, func() bool { return primary(second.port, avsys.COM, 1) != 0 })
+	if p := primary(second.port, avsys.COM, 1); p != addr2 {
 		t.Fatalf("after the failover COM 1's primary is %d, want the unit that was the primary (%d)", p, addr2)
 	}
 }
@@ -366,23 +360,32 @@ func testSystemTheAircraftLacks(t *testing.T) {
 	}
 }
 
-func apcOf(p *simple.Panel) avsys.APCtl {
-	c, _ := p.Ctl.APC()
+func apcOf(p *unitPanel) avsys.APCtl {
+	c, _ := p.ctl.APC()
 	return c
 }
 
-// Two autopilot controllers on AP 1's controls, with the demo aircraft's own
-// autopilot. A key on either shows on both and reaches the aircraft once;
-// the heading bug and selected altitude are shared the same way.
+// apKey presses an autopilot mode key on a unit of AP controls: the mode on
+// if it is off, off if it is on, as a control head's key does.
+func apKey(p *unitPanel, v string, bit uint16) {
+	val := float32(1)
+	if apcOf(p).Modes&bit != 0 {
+		val = 0
+	}
+	p.ctl.Set(v, 0, val)
+}
+
+// Two units of AP 1's controls, with the demo aircraft's own autopilot. A
+// key on either shows on both and reaches the aircraft once; the heading
+// bug and selected altitude are shared the same way.
 func TestAPControlsOnTheDemoAircraft(t *testing.T) { synctest.Test(t, testAPControlsOnTheDemoAircraft) }
 
 func testAPControlsOnTheDemoAircraft(t *testing.T) {
 	ins, _, plane := demoRig(t, 3)
-	a, b := simple.NewAP(), simple.NewAP()
-	ins[1].AddPanel("ap", a)
-	ins[2].AddPanel("ap", b)
+	a := addUnits(ins[1], "ap", avsys.APC)
+	b := addUnits(ins[2], "ap", avsys.APC)
 	waitFor(t, "both controllers show the aircraft's autopilot", 10*time.Second, func() bool {
-		if plane() == nil || a.Port() == nil || b.Port() == nil || primary(a.Port(), avsys.APC, 1) == 0 {
+		if plane() == nil || primary(a.port, avsys.APC, 1) == 0 {
 			return false
 		}
 		// the demo starts holding its altitude: master, ALT and its
@@ -390,22 +393,22 @@ func testAPControlsOnTheDemoAircraft(t *testing.T) {
 		want := labels.APModeMaster | labels.APModeALT | labels.APModeFD
 		return apcOf(a).Modes == want && apcOf(b).Modes == want && apcOf(a).Heading == 90 && apcOf(b).Altitude == 3500
 	})
-	b.Key("HDG", false)
+	apKey(b, "AP_HEADING_HOLD", labels.APModeHDG)
 	waitFor(t, "HDG on the aircraft and on both controllers", 5*time.Second, func() bool {
 		return plane().GetAutopilot().HeadingHold && apcOf(a).Modes&labels.APModeHDG != 0 && apcOf(b).Modes&labels.APModeHDG != 0
 	})
-	a.Knob("HDG", 25)
-	a.Knob("ALT", 5)
+	a.ctl.Inc("HEADING_BUG", 0, 25)
+	a.ctl.Inc("AP_ALTITUDE", 0, 5)
 	waitFor(t, "the bug and the selected altitude on the aircraft and the other controller", 5*time.Second, func() bool {
 		ap := plane().GetAutopilot()
 		return ap.HeadingLock == 115 && ap.AltitudeTarget == 4000 && apcOf(b).Heading == 115 && apcOf(b).Altitude == 4000
 	})
 	// the first controller has the second's HDG by now: AP off on it
-	a.Key("AP", false)
+	apKey(a, "AP_MASTER", labels.APModeMaster)
 	waitFor(t, "the autopilot off everywhere", 5*time.Second, func() bool {
 		return !plane().GetAutopilot().Master && apcOf(a).Modes == 0 && apcOf(b).Modes == 0
 	})
-	b.Key("AP", false)
+	apKey(b, "AP_MASTER", labels.APModeMaster)
 	waitFor(t, "the autopilot back on, holding altitude", 5*time.Second, func() bool {
 		ap := plane().GetAutopilot()
 		return ap.Master && ap.AltitudeHold && apcOf(a).Modes&labels.APModeMaster != 0
@@ -429,21 +432,17 @@ func testAPControlsWithAFlightControlSystem(t *testing.T) {
 	r.sim.Update(func(f *simtest.FakeSim) { f.AP = fs.Autopilot{HeadingLock: 220, AltitudeTarget: 5000} })
 	gfc := gfc600.NewPanel(gfc600.DefaultConfig())
 	r.ins[1].AddPanel("gfc", gfc)
-	head := simple.NewAP()
-	r.ins[2].AddPanel("ap", head)
+	head := addUnits(r.ins[2], "ap", avsys.APC)
 	waitFor(t, "the GFC flies AP 1 and the head controls it", 10*time.Second, func() bool {
-		if head.Port() == nil {
-			return false
-		}
-		_, afcs := avsys.ActiveAFCS(head.Port(), 1)
-		return afcs && primary(head.Port(), avsys.APC, 1) == head.Port().Addr() && apcOf(head).Heading == 220
+		_, afcs := avsys.ActiveAFCS(head.port, 1)
+		return afcs && primary(head.port, avsys.APC, 1) == head.port.Addr() && apcOf(head).Heading == 220
 	})
 	time.Sleep(time.Second)
-	head.Key("HDG", false)
+	apKey(head, "AP_HEADING_HOLD", labels.APModeHDG)
 	waitFor(t, "HDG on the GFC and lit on the head", 5*time.Second, func() bool {
 		return gfc.State().LatActive == "HDG" && apcOf(head).Modes&labels.APModeHDG != 0
 	})
-	head.Knob("HDG", 10)
+	head.ctl.Inc("HEADING_BUG", 0, 10)
 	waitFor(t, "the gateway sets the aircraft's heading bug", 5*time.Second, func() bool {
 		return countSets(r.sim, "set HEADING_BUG 0 230") == 1
 	})
@@ -503,10 +502,9 @@ func TestCSVPanelIsAUnit(t *testing.T) { synctest.Test(t, testCSVPanelIsAUnit) }
 
 func testCSVPanelIsAUnit(t *testing.T) {
 	r := newRig(t, 3)
-	radio := simple.NewRadio()
-	r.ins[1].AddPanel("radio", radio)
+	radio := addUnits(r.ins[1], "radio", avsys.COM, avsys.NAV)
 	waitFor(t, "the radio panel is COM 1's primary", 10*time.Second, func() bool {
-		return radio.Port() != nil && radio.Port().Addr() != 0 && primary(radio.Port(), avsys.COM, 1) == radio.Port().Addr()
+		return radio.port.Addr() != 0 && primary(radio.port, avsys.COM, 1) == radio.port.Addr()
 	})
 	conn := &csvConn{in: make(chan []string, 8), closed: make(chan struct{})}
 	r.ins[2].AddPanel("csv", csvpanel.NewConn(conn, "RadioPico", "1", "1.0"))

@@ -20,7 +20,7 @@ same job, and how they stay the same.
 | 5 objects | `gns/nav/shared.go`, `panels/navbus/crossfill.go`, `panels/navdata` | Plan changes are detected by comparing a snapshot each update instead of a hook in every editing page. GTN and GNS share one crossfill group (`crossfill:garmin`). Nav data sharing covers the OurAirports CSVs only. |
 | 6 zero-config, Pi | `app`, `display`, `bus/fallback.go`, `install/` | Bare `fshub` runs the app. Old CSV panels are detected and work in it, so the pre-network hub command was removed. Install scripts are provided, not an SD image. |
 | 7 native USB | `firmware/fsbuspico`, `firmware/pico`, `panels/native` | A native Pico is recognised by its identify answer (protocol `fsbus-1.0`), not by frame magic. |
-| 8 more panels | `panels/gdu`, `panels/simple`, `panels/instructor` | |
+| 8 more panels | `panels/simple`, `panels/instructor` | The generic GDU (`garmin.gdu`), radio (`fshub.radio`) and autopilot controller (`fshub.ap`) were removed later: fshub trains real pilots, so those functions come from panels that model real units. Their type codes stay registered. The audio panel stays until a real one replaces it. |
 | 9 adapters | `panels/adapters/*` | EFB output, X-Plane UDP facade, MobiFlight host and FIX Gateway feed. No GDL 90 (no traffic source) and no X-Plane `BECN` beacon. |
 
 Tested in this repository: everything on the in-process bus (loss,
@@ -1725,8 +1725,7 @@ of each, with its own system number and its own primary per function:
 | GNC 355 | GPS, COM |
 | GNS 530 | GPS, COM, NAV |
 | GFC 600 | AP |
-| `fshub.radio` | COM, NAV |
-| `fshub.ap`, flight test panel, GDU 1210 | AP controls |
+| flight test panel, GDU 1210 | AP controls |
 | CSV panel, X-Plane UDP facade | AP controls, COM, NAV, XPDR |
 | MobiFlight board | the functions its mapping writes |
 | native Pico | the function roles in its descriptor |

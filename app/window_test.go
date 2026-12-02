@@ -18,8 +18,8 @@ func TestControlsSetting(t *testing.T) {
 	if !a.Controls("garmin.gtn625") {
 		t.Fatal("GTN 625 controls off by default")
 	}
-	if a.Controls("fshub.radio") {
-		t.Fatal("the radio has no bezel to show")
+	if a.Controls("fshub.audio") {
+		t.Fatal("the audio panel has no bezel to show")
 	}
 	post(t, h, "/controls?type=garmin.gtn625") // the tick cleared: no "on"
 	if a.Controls("garmin.gtn625") {
