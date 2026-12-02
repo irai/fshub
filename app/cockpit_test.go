@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/navbus"
 )
@@ -28,7 +29,7 @@ func TestCockpitSetup(t *testing.T) {
 	}
 	waitFor(t, "the GTN on the bus", func() bool { return len(navbus.NavSources(a.Instance.Directory())) == 1 })
 	page := get(t, h, "/").Body.String()
-	for _, want := range []string{"Cockpit setup", "shared by all navigators", "HSI 1 shows", "GPS navigators", "GTN#1"} {
+	for _, want := range []string{"Cockpit setup", "shared by all navigators", "HSI 1 shows", "GPS navigators", "GTN625#1"} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("cockpit page lacks %q:\n%s", want, page)
 		}
@@ -45,6 +46,27 @@ func TestCockpitSetup(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/cockpit?op=group&group=garmin&mode=sideways", nil))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("bad edit: %d", rec.Code)
+	}
+}
+
+// The setup page names a panel with its model where the type adds one.
+func TestModelName(t *testing.T) {
+	for _, c := range []struct {
+		code  labels.TypeCode
+		short string
+		want  string
+	}{
+		{0x0102, "GTN", "GTN625#2"},
+		{0x0105, "GTN", "GTN635#2"},
+		{0x0101, "GNS", "GNS530#2"},
+		{0x0103, "GDU", "GDU#2"},     // garmin.gdu: no model
+		{0x0205, "AP", "AP#2"},       // fshub.ap
+		{0x0402, "XPUDP", "XPUDP#2"}, // adapter.xplaneudp
+		{0xfff0, "HW", "HW#2"},       // not registered
+	} {
+		if got := modelName(bus.PanelInfo{TypeCode: c.code, Short: c.short, Unit: 2}); got != c.want {
+			t.Errorf("%#x %s: got %s, want %s", c.code, c.short, got, c.want)
+		}
 	}
 }
 

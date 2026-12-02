@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/navbus"
@@ -34,6 +35,25 @@ func (a *App) cockpitPanel() (*cockpit.Panel, bool) {
 	}
 	cp, ok := p.(*cockpit.Panel)
 	return cp, ok
+}
+
+// modelName is a panel's name with its model, so units of one numbering
+// tell apart: GTN625#2 for GTN#2 when it is a GTN 625, GTN635#3 for a
+// GTN 635. Where the type name adds nothing to the short name (fshub.ap
+// is AP#1, adapter.xplaneudp is XPUDP#1) it is the panel name. Only for
+// showing: the profile keeps the panel name.
+func modelName(p bus.PanelInfo) string {
+	for _, t := range labels.PanelTypes {
+		if t.Code != p.TypeCode {
+			continue
+		}
+		_, model, _ := strings.Cut(t.Name, ".")
+		if s := strings.ToLower(p.Short); len(model) > len(s) && strings.HasPrefix(model, s) {
+			return strings.ToUpper(model) + "#" + strconv.Itoa(p.Unit)
+		}
+		break
+	}
+	return p.Name()
 }
 
 // editQuery is the query string of a POST /cockpit for one edit.
@@ -165,7 +185,7 @@ func (a *App) cockpitSection(w http.ResponseWriter) {
 		var btns []string
 		for _, s := range srcs {
 			on := set && cur.Panel == s.Name() || !set && s.Addr == gps1
-			btns = append(btns, editButton(s.Name(), on, cockpit.Edit{Op: "navsource", HSI: 1, Panel: s.Name()}))
+			btns = append(btns, editButton(modelName(s), on, cockpit.Edit{Op: "navsource", HSI: 1, Panel: s.Name()}))
 		}
 		fmt.Fprintf(w, "<tr><td>HSI 1 shows</td><td>%s</td></tr>", strings.Join(btns, " "))
 	}
@@ -239,7 +259,7 @@ func (a *App) systemGrids(w http.ResponseWriter, dir bus.Directory, prof cockpit
 			cur := avsys.Number(prof, u, fn)
 			name := u.Name()
 			rows = append(rows, gridRow{
-				name:    name,
+				name:    modelName(u),
 				cur:     sort.SearchInts(order, cur),
 				primary: active[avsys.Key(fn, cur)] == u.Addr,
 				move: func(i int) cockpit.Edit {
@@ -269,7 +289,7 @@ func (a *App) sensorGrids(w http.ResponseWriter, dir bus.Directory, prof cockpit
 		sort.Slice(units, func(i, j int) bool { return units[i].Unit < units[j].Unit })
 		cols := make([]gridCol, len(units))
 		for i, u := range units {
-			cols[i] = gridCol{title: u.Name()}
+			cols[i] = gridCol{title: modelName(u)}
 		}
 		var rows []gridRow
 		for _, p := range dir.List() {
@@ -287,7 +307,7 @@ func (a *App) sensorGrids(w http.ResponseWriter, dir bus.Directory, prof cockpit
 				}
 			}
 			name := p.Name()
-			rows = append(rows, gridRow{name: name, cur: idx, move: func(i int) cockpit.Edit {
+			rows = append(rows, gridRow{name: modelName(p), cur: idx, move: func(i int) cockpit.Edit {
 				return cockpit.Edit{Op: "sensor", Panel: name, Role: role, Unit: units[i].Unit}
 			}})
 		}
