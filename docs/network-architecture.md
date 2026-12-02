@@ -1707,6 +1707,12 @@ entry; a function's grid on the cockpit setup page). The profile's older
 `systems` entry for them, so saved profiles keep their meaning. Setting a
 unit's COM or NAV system replaces that binding.
 
+The transponder has one system. An aircraft squawks one code, so a second
+transponder panel is a standby unit of XPDR 1, never an XPDR 2. The
+profile refuses to move a transponder unit (`cockpit.MaxSystemOf`), an
+older profile's XPDR 2 entry is read as XPDR 1, and the setup page lists
+the transponders without a grid.
+
 **A panel is a set of units.** A panel with several functions is one unit
 of each, with its own system number and its own primary per function:
 

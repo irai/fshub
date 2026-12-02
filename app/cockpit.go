@@ -219,6 +219,10 @@ func (a *App) systemGrids(w http.ResponseWriter, dir bus.Directory, prof cockpit
 			continue
 		}
 		sort.Slice(units, func(i, j int) bool { return units[i].Name() < units[j].Name() })
+		if cockpit.MaxSystemOf(fn) == 1 {
+			oneSystem(w, dir, fn, units, active)
+			continue
+		}
 		// the systems in use and the aircraft's, and one spare to move a
 		// unit to
 		nums := map[int]bool{}
@@ -274,6 +278,37 @@ func (a *App) systemGrids(w http.ResponseWriter, dir bus.Directory, prof cockpit
 			writeGrid(w, functionTitles[fn], cols, rows)
 		}
 	}
+}
+
+// oneSystem writes a function the aircraft has one system of (the
+// transponder): nothing to move, so no grid, only its units and what the
+// system drives. Pass-through adapters are left out, as in the grids.
+func oneSystem(w http.ResponseWriter, dir bus.Directory, fn string, units []bus.PanelInfo, active avsys.Active) {
+	var names []string
+	for _, u := range units {
+		if passThrough(u) {
+			continue
+		}
+		n := html.EscapeString(modelName(u))
+		if active[avsys.Key(fn, 1)] == u.Addr {
+			n += " <span class=muted>primary</span>"
+		}
+		names = append(names, n)
+	}
+	if len(names) == 0 {
+		return
+	}
+	what := "fshub only"
+	if s, ok := avsys.AircraftSystem(dir, fn, 1); ok {
+		var modes []string
+		for _, m := range s.Modes {
+			modes = append(modes, string(m))
+		}
+		what = "aircraft, " + strings.Join(modes, ", ")
+	}
+	fmt.Fprintf(w, "<h3>%s</h3><table><tr><td>%s<br><span class=muted>%s</span></td><td>%s</td></tr></table><p class=muted>An aircraft has one of these: every unit is on %s.</p>",
+		html.EscapeString(functionTitles[fn]), html.EscapeString(avsys.Name(fn, 1)), html.EscapeString(what),
+		strings.Join(names, ", "), html.EscapeString(avsys.Name(fn, 1)))
 }
 
 // passThrough reports whether a panel only passes writes through from

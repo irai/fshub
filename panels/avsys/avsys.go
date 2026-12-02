@@ -288,8 +288,13 @@ func Number(prof cockpit.Profile, p bus.PanelInfo, fn string) int {
 
 // NumberOf is Number for a panel by name. A COM or NAV unit with no system
 // set is on the radio the profile's older radio binding gives it, so saved
-// profiles keep their meaning.
+// profiles keep their meaning. A function with one system
+// (cockpit.MaxSystemOf, the transponder) is on system 1 whatever an older
+// profile says.
 func NumberOf(prof cockpit.Profile, panel, fn string) int {
+	if cockpit.MaxSystemOf(fn) == 1 {
+		return 1
+	}
 	if n := prof.SystemOf(panel, fn); n > 0 {
 		return n
 	}

@@ -57,3 +57,23 @@ func TestNumber(t *testing.T) {
 		t.Fatal("accepted a system past the maximum")
 	}
 }
+
+// An aircraft squawks one code: every transponder unit is on XPDR 1. An
+// edit can't move one, and an older profile that did is read as XPDR 1.
+func TestOneTransponderSystem(t *testing.T) {
+	if cockpit.MaxSystemOf(XPDR) != 1 {
+		t.Fatalf("cockpit's limit is not keyed by avsys.XPDR (%q)", XPDR)
+	}
+	var prof cockpit.Profile
+	if err := prof.Apply(cockpit.Edit{Op: "system", Panel: "GTN#2", Function: XPDR, System: 2}); err == nil {
+		t.Fatal("moved a transponder to XPDR 2")
+	}
+	old := cockpit.Profile{Systems: []cockpit.System{{Panel: "GTN#2", Function: XPDR, N: 2}, {Panel: "GTN#2", Function: COM, N: 2}}}
+	gtn2 := bus.PanelInfo{Short: "GTN", Unit: 2}
+	if n := Number(old, gtn2, XPDR); n != 1 {
+		t.Fatalf("an older profile's XPDR 2 read as %d", n)
+	}
+	if n := Number(old, gtn2, COM); n != 2 {
+		t.Fatalf("COM lost its system: %d", n)
+	}
+}

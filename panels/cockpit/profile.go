@@ -240,6 +240,20 @@ func DecodeEdit(b []byte) (Edit, error) {
 // tells three apart; fshub allows a few more).
 const MaxSystem = 9
 
+// maxSystems are the functions an aircraft has fewer systems of than
+// MaxSystem, by panels/avsys function name. An aircraft squawks one code:
+// it has one transponder system, and every transponder unit is on XPDR 1
+// (a second transponder is a standby unit of the same system).
+var maxSystems = map[string]int{"xpdr": 1}
+
+// MaxSystemOf is the highest system number of a function.
+func MaxSystemOf(fn string) int {
+	if n, ok := maxSystems[fn]; ok {
+		return n
+	}
+	return MaxSystem
+}
+
 // ErrEdit is returned for an edit the profile can't take.
 var ErrEdit = errors.New("cockpit: invalid edit")
 
@@ -273,7 +287,7 @@ func (p *Profile) Apply(e Edit) error {
 		}
 		p.Radios = replace(p.Radios, func(r Radio) bool { return r.Panel == e.Panel }, Radio{Panel: e.Panel, Com: e.Com, Nav: e.Nav})
 	case "system":
-		if e.Panel == "" || e.Function == "" || e.System < 0 || e.System > MaxSystem {
+		if e.Panel == "" || e.Function == "" || e.System < 0 || e.System > MaxSystemOf(e.Function) {
 			return ErrEdit
 		}
 		match := func(s System) bool { return s.Panel == e.Panel && s.Function == e.Function }
