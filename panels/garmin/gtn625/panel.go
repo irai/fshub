@@ -147,22 +147,44 @@ var xpdrModes = map[string]string{
 // XPDRMode is the XPDR window's mode for a simulator transponder state.
 func XPDRMode(state string) string { return xpdrModes[state] }
 
-// FeedXPDR gives the unit the transponder to show: the state of the XPDR
-// system the panel is a unit of, which every unit of it shows, else the
-// simulator's read-back (shared with the GTN 635 panel).
+// FeedXPDR gives the unit the transponder to show (shared with the GTN 635
+// panel). See xpdrShown.
 func FeedXPDR(port bus.Port, sim *navbus.SimQueue, u *unit.Unit) {
-	if x, ok := sim.Controls().Xpdr(); ok && x.Mode != "" {
-		code := strconv.Itoa(x.Code)
+	x, ok := sim.Controls().Xpdr()
+	var rb *labels.XpdrRec
+	if s, ok := port.Latest(labels.Xpdr, 0); ok {
+		r := labels.DecodeXpdr(s.Rec)
+		rb = &r
+	}
+	if code, mode, ok := xpdrShown(x, ok, sim.Controls().System(avsys.XPDR), rb); ok {
+		u.SetXPDR(code, mode)
+	}
+}
+
+// xpdrShown is the transponder the unit shows: the state of the XPDR system
+// the panel is a unit of, which every unit of that system shows. Only on
+// XPDR 1, the simulator's own transponder, before the system has a state
+// (the read-back has not arrived), is it the simulator's read-back rb; and
+// so when the panel is no unit of a system (a gateway from before them). A
+// panel on another system never shows the simulator's transponder: its
+// system is independent of XPDR 1. ok is false when there is nothing to
+// show yet.
+func xpdrShown(x avsys.Xpdr, managed bool, system int, rb *labels.XpdrRec) (code, mode string, ok bool) {
+	if managed && (x != avsys.Xpdr{} || system > 1) {
+		code = strconv.Itoa(x.Code)
 		for len(code) < 4 {
 			code = "0" + code
 		}
-		u.SetXPDR(code, xpdrModes[x.Mode])
-		return
+		mode = xpdrModes[x.Mode]
+		if mode == "" {
+			mode = "STBY" // a system inside fshub that no unit has switched on
+		}
+		return code, mode, true
 	}
-	if x, ok := port.Latest(labels.Xpdr, 0); ok {
-		r := labels.DecodeXpdr(x.Rec)
-		u.SetXPDR(r.Code, xpdrModes[r.State])
+	if rb != nil {
+		return rb.Code, xpdrModes[rb.State], true
 	}
+	return "", "", false
 }
 
 // XPDRControl sends the XPDR page's changes through sim, which makes them
