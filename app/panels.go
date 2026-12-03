@@ -63,32 +63,69 @@ func (a *App) env() (*navbus.Env, error) {
 
 func (a *App) navCache() string { return filepath.Join(ConfigDir(), "navdata") }
 
-// shareNavData serves -data to other hosts, or fetches it from one when
-// this host has none, then reloads the navigators with it.
+// navDataCheck is how often shareNavData looks at the gateway's copy.
+var navDataCheck = 15 * time.Second
+
+// shareNavData keeps the waypoint base data (the open data files) the same
+// on every host, with the gateway's copy as the master:
+//
+//   - the gateway serves its data, from -data or from its copy;
+//   - a host started with -data keeps and serves its own, so a gateway with
+//     none can take it from there;
+//   - every other host copies the gateway's files into its own folder (any
+//     other host's while the gateway serves none) and reloads its panels
+//     when they change. It keeps the copy, so the data is there at the next
+//     start before the gateway is.
+//
+// Each host still reads the data from its own memory: only the files move.
 func (a *App) shareNavData(ctx context.Context) {
-	if d := a.Opts.Env.DataDir; d != "" {
-		a.Instance.AddPanel("navdata", &navdata.Server{Dir: d})
-		return
-	}
-	for ctx.Err() == nil {
-		changed, err := navdata.Fetch(ctx, a.Instance, a.navCache(), time.Minute)
-		if err != nil {
-			a.Opts.Logger.Warn("fshub: copying navigation data from another host", "error", err)
+	log := a.Opts.Logger
+	own := a.Opts.Env.DataDir // given with -data: never replaced
+	serving := ""             // the folder the navdata panel serves, or ""
+	synced := ""              // the index of the copy this host last made
+	var warned string
+	tk := time.NewTicker(navDataCheck)
+	defer tk.Stop()
+	for {
+		changed := false
+		if own == "" {
+			if src, ok := navdata.Pick(a.Instance.Directory()); ok {
+				idx, err := navdata.Index(ctx, a.Instance, src)
+				if err == nil && string(idx) != synced {
+					if changed, err = navdata.FetchFrom(ctx, a.Instance, src, a.navCache()); err == nil {
+						synced = string(idx)
+					}
+				}
+				if err != nil && ctx.Err() == nil && err.Error() != warned {
+					warned = err.Error() // once, not every check
+					log.Warn("fshub: copying navigation data from another host", "error", err)
+				}
+			}
 		}
+		// what this host serves: its -data always, its copy while it is the
+		// gateway
+		dir := own
+		if dir == "" && a.IsGateway() && navdata.Have(a.navCache()) {
+			dir = a.navCache()
+		}
+		switch {
+		case dir == "" && serving != "":
+			a.Instance.RemovePanel("navdata")
+		case dir != "" && (dir != serving || changed):
+			a.Instance.AddPanel("navdata", &navdata.Server{Dir: dir}) // again when the files changed
+		}
+		serving = dir
 		if changed {
-			a.Opts.Logger.Info("fshub: navigation data copied from another host; reloading navigators")
+			log.Info("fshub: navigation data copied from another host; reloading panels")
 			a.envLoad.mu.Lock()
 			a.envLoad.done = false
 			a.envLoad.mu.Unlock()
 			a.reloadPanels()
-			return
-		}
-		if err == nil && navdata.Have(a.navCache()) {
-			return // up to date
 		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(time.Minute):
+			return
+		case <-tk.C:
 		}
 	}
 }

@@ -364,6 +364,17 @@ It is made at run time and is never in the repository.
 
 The file format is in the package comment of `panels/sim/navcache`.
 
+**Base data.** The waypoint base data (the OurAirports files: airports,
+navaids, runways, frequencies) has its master copy on the gateway too
+(`panels/navdata`, `app/panels.go`). The gateway serves its files, and
+every other host copies them into `<config dir>/fshub/navdata`, checks the
+gateway's index every 15 seconds, and reloads its panels when a file
+changed. Each host loads its copy into memory and looks waypoints up
+there, so maps and ident entry are as fast as before and keep working when
+the gateway is away. A host started with `-data` keeps and serves its own
+files; a gateway with none takes them from such a host. `earth_fix.dat`
+(licensed with X-Plane), terrain and airspace are never copied.
+
 Procedures are never cached on disk. A `-cifp` file, if given, is used for airports
 the simulator has no procedures for; `-simprocs=false` turns this off.
 

@@ -1,7 +1,9 @@
-// Package navdata shares navigation data files between fshub hosts, so a
-// Pi needs no copy step: an instance started with -data runs a navdata
-// panel (DATA#n) that serves the files as objects, and an instance without
-// data fetches them into its cache.
+// Package navdata shares the waypoint base data between fshub hosts. The
+// gateway holds the master copy: it runs a navdata panel (DATA#n) that
+// serves the files as objects, and every other host copies them into its
+// own folder and keeps reading them from there, in memory, as before. A
+// host started with -data serves its files too, so a gateway with no data
+// can take them from it.
 //
 // Only the OurAirports CSV files are shared: they are public domain.
 // earth_fix.dat comes with the user's X-Plane licence and is never sent;
@@ -79,17 +81,52 @@ func (s *Server) Run(ctx context.Context, port bus.Port) error {
 	return nil
 }
 
-// Fetch copies the shared files from the first navdata panel on the bus
-// into dir, skipping files it already has with the same hash. It waits up
-// to wait for a server to appear. changed reports whether any file was
+// Pick chooses the navdata panel another host copies from: the one on the
+// gateway (the instance with the sim panel), which holds the master copy,
+// else any other host's, so a gateway with no data of its own can take it
+// from a host started with -data. A panel on this instance is never
+// picked. ok is false when there is none.
+func Pick(dir bus.Directory) (src bus.PanelInfo, ok bool) {
+	var gateway uint64
+	for _, p := range dir.ByRole("sim") {
+		gateway = p.Instance
+	}
+	for _, p := range dir.ByRole(Role) {
+		if p.Local {
+			continue
+		}
+		if p.Instance == gateway && gateway != 0 {
+			return p, true
+		}
+		if !ok {
+			src, ok = p, true
+		}
+	}
+	return src, ok
+}
+
+// Index returns the index of a navdata panel as it is on the bus. A caller
+// that keeps the bytes of its last copy can tell, without reading its own
+// files, that nothing changed.
+func Index(ctx context.Context, in *bus.Instance, src bus.PanelInfo) ([]byte, error) {
+	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	o, err := in.FetchObject(cctx, src.Addr, ObjIndex, Schema)
+	if err != nil {
+		return nil, err
+	}
+	return o.Data, nil
+}
+
+// Fetch copies the shared files from the navdata panel Pick chooses into
+// dir, skipping files it already has with the same hash. It waits up to
+// wait for a server to appear. changed reports whether any file was
 // written.
 func Fetch(ctx context.Context, in *bus.Instance, dir string, wait time.Duration) (changed bool, err error) {
 	deadline := time.Now().Add(wait)
-	var src bus.PanelInfo
 	for {
-		if l := in.Directory().ByRole(Role); len(l) > 0 && !l[0].Local {
-			src = l[0]
-			break
+		if src, ok := Pick(in.Directory()); ok {
+			return FetchFrom(ctx, in, src, dir)
 		}
 		if time.Now().After(deadline) {
 			return false, nil
@@ -100,6 +137,10 @@ func Fetch(ctx context.Context, in *bus.Instance, dir string, wait time.Duration
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
+}
+
+// FetchFrom is Fetch from one navdata panel.
+func FetchFrom(ctx context.Context, in *bus.Instance, src bus.PanelInfo, dir string) (changed bool, err error) {
 	cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	io, err := in.FetchObject(cctx, src.Addr, ObjIndex, Schema)
