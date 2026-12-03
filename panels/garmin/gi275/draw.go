@@ -313,13 +313,17 @@ func drawSpeed(c *gfx.Canvas, st state, l layout) {
 		trendBar(c.Sub(image.Rect(x, r.Min.Y, x+5, r.Max.Y)), x+1, x+5, l.cy, y(ias+st.iasTrend))
 	}
 	drawVspeedBugs(c, st, r, y)
-	// the airspeed reference: a cyan bug at the autopilot's selected speed
-	// while it holds an airspeed, parked at the tape's end when off it,
-	// and the speed above the indicator (PG p. 244)
+	// the airspeed reference: the button above the indicator with the
+	// autopilot's selected speed, and a cyan bug at it while the autopilot
+	// holds an airspeed, parked at the tape's end when off it (PG p. 244)
+	if st.apOK && !st.unusual() {
+		v := "---KT"
+		if st.selIAS > 0 {
+			v = efis.Itoa(st.selIAS, 1) + "KT"
+		}
+		drawField(c, l.spdRef, v, cyan, st.knobFn() == knobIAS)
+	}
 	if st.selIAS > 0 && st.speedMode() {
-		c.ShadeRound(l.spdRef, 5, tapeBg)
-		c.TextC(l.spdRef.Min.X+l.spdRef.Dx()/2, l.spdRef.Min.Y+(l.spdRef.Dy()-gfx.LineH(body))/2,
-			efis.Itoa(st.selIAS, 1)+"KT", cyan, body)
 		yy := float64(max(r.Min.Y+6, min(r.Max.Y-6, y(st.selIAS))))
 		xr := float64(x)
 		c.FillPoly([][2]float64{{xr - 10, yy - 7}, {xr, yy - 7}, {xr, yy + 7}, {xr - 10, yy + 7}, {xr - 4, yy}}, cyan)
@@ -457,7 +461,8 @@ func drawAltitude(c *gfx.Canvas, st state, l layout, unusual bool) {
 }
 
 // drawBaro draws the altimeter setting below the altimeter, cyan, in inHg
-// or hPa; STD BARO at the standard setting (PG 2-13).
+// or hPa; STD at the standard setting once STD BARO is selected (PG
+// 2-13): "STD BARO" does not fit the field.
 func drawBaro(c *gfx.Canvas, st state, l layout) {
 	b := l.baro
 	c.ShadeRound(b, 5, tapeBg)
@@ -470,7 +475,7 @@ func drawBaro(c *gfx.Canvas, st state, l layout) {
 	case st.gsl():
 		c.TextC(mid, ty, "-----", grey, body)
 	case st.std && isStd(st.baroMB):
-		c.TextC(mid, ty, "STD BARO", cyan, body)
+		c.TextC(mid, ty, "STD", cyan, body)
 	case st.hPa:
 		c.TextC(mid, ty, strconv.Itoa(int(math.Round(st.baroMB)))+" HPA", cyan, body)
 	default:

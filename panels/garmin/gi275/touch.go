@@ -13,6 +13,10 @@ import (
 //	Selected Altitude field        the selected altitude, 100 ft a
 //	                               detent; the sync is the altitude
 //	                               (PG p. 43)
+//	Airspeed reference field       the autopilot's selected airspeed,
+//	                               above the airspeed indicator, 1 kt a
+//	                               detent; the sync is the airspeed
+//	                               (user, from the real unit)
 //	Heading Datafield              the heading bug, below the airspeed
 //	                               indicator; the sync is the heading
 //	                               (PG p. 46)
@@ -38,6 +42,8 @@ func adiField(st state, pt image.Point) string {
 		return knobBaro
 	case st.apOK && pt.In(pad(l.selAlt)):
 		return knobAlt
+	case st.apOK && pt.In(pad(l.spdRef)):
+		return knobIAS
 	case st.in.heading && pt.In(pad(l.hdgField)):
 		return knobHdg
 	}

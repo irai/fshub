@@ -97,14 +97,19 @@ Touch fields and buttons (PG p. 43 to 52):
 
 | Page | Fields and buttons |
 |---|---|
-| ADI | The Barometric Pressure Datafield below the altimeter, the Selected Altitude field above it, the Heading Datafield below the airspeed indicator (4-1 only). |
+| ADI | The Barometric Pressure Datafield below the altimeter, the Selected Altitude field above it, the airspeed reference above the airspeed indicator, the Heading Datafield below the airspeed indicator (4-1 only). |
 | HSI, HSI Map | HDG, CDI (next source: each navigator's GPS, then VLOC), CRS. |
 | CDI | CDI, CRS. |
 | Map, Traffic, Terrain | Range. |
 
-The airspeed reference shows above the airspeed indicator, with its bug
-on the tape, while the autopilot holds an airspeed (PG p. 244). It is set
-on the autopilot, not on the GI 275.
+The airspeed reference is a button above the airspeed indicator, shown
+with an autopilot: it holds the autopilot's selected airspeed ("---KT"
+when unset). A touch gives it the Small knob, 1 kt a detent; a push or a
+touch and hold sets it to the airspeed. Its bug shows on the tape while
+the autopilot holds an airspeed (PG p. 244).
+
+The Barometric Pressure Datafield shows "STD" on STD BARO: "STD BARO"
+does not fit it.
 
 At an extreme attitude the ADI's knob, push and touches do nothing (PG
 p. 65).

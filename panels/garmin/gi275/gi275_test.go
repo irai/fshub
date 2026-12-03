@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"io"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -496,6 +497,25 @@ func testTouchFields(t *testing.T) {
 	p.Touch(mid(l.hdgField))
 	if p.snapshot().knobFn() != knobHdg {
 		t.Errorf("Heading touch: knob %q", p.snapshot().knobFn())
+	}
+	// the airspeed reference: the knob steps it 1 kt a detent, a touch and
+	// hold syncs it to the airspeed
+	p.Touch(mid(l.spdRef))
+	st := p.snapshot()
+	if st.knobFn() != knobIAS {
+		t.Fatalf("airspeed reference touch: knob %q", st.knobFn())
+	}
+	base := st.selIAS
+	if base <= 0 {
+		base = math.Round(float64(st.air.IAS))
+	}
+	p.Knob("SMALL", 3)
+	if got := p.pendingOr("IAS", 0); got != base+3 {
+		t.Errorf("airspeed reference turned to %v, want %v", got, base+3)
+	}
+	p.TouchHold(mid(l.spdRef))
+	if got, want := p.pendingOr("IAS", 0), math.Round(float64(p.snapshot().air.IAS)); got != want {
+		t.Errorf("airspeed reference synced to %v, want %v", got, want)
 	}
 	// a touch and hold of BARO toggles STD BARO
 	bx, by := mid(l.baro)

@@ -211,6 +211,7 @@ const (
 	knobBaro  = "BARO"
 	knobHdg   = "HDG"
 	knobAlt   = "ALT"
+	knobIAS   = "IAS"
 	knobCrs   = "CRS"
 	knobRange = "RANGE"
 )
@@ -256,6 +257,8 @@ func (p *Panel) turn(st state, n int) {
 		p.simInc("HEADING_BUG", 0, float64(n))
 	case knobAlt:
 		p.simInc("AP_ALTITUDE", 0, float64(n)) // 100 ft per detent
+	case knobIAS:
+		p.turnIAS(st, n)
 	case knobCrs:
 		p.turnCRS(st, n)
 	case knobRange:
@@ -279,6 +282,12 @@ func (p *Panel) push(st state) {
 		if st.airOK {
 			p.simSet("AP_ALTITUDE", 0, math.Round(float64(st.air.AltIndFt)/100)*100)
 		}
+	case knobIAS:
+		if st.airOK {
+			v := math.Round(float64(st.air.IAS))
+			p.setPending("IAS", v)
+			p.simSet("AP_AIRSPEED", 0, v)
+		}
 	case knobCrs:
 		if st.cdi.OK && st.cdi.VLOC && st.cdi.BrgOK {
 			v := math.Round(st.cdi.Brg)
@@ -290,6 +299,21 @@ func (p *Panel) push(st state) {
 			p.edit(func(s *settings) { s.panN, s.panE = 0, 0 }) // back over the aircraft
 		}
 	}
+}
+
+// turnIAS steps the airspeed reference, 1 kt a detent. Unset, it starts
+// from the airspeed.
+func (p *Panel) turnIAS(st state, n int) {
+	cur := st.selIAS
+	if cur <= 0 {
+		if !st.airOK {
+			return
+		}
+		cur = math.Round(float64(st.air.IAS))
+	}
+	v := math.Max(20, cur+float64(n))
+	p.setPending("IAS", v)
+	p.simSet("AP_AIRSPEED", 0, v)
 }
 
 // turnCRS steps the course: on VLOC the selected course, on GPS (whose
