@@ -76,8 +76,9 @@ func layoutFor(in install) layout {
 		cdiY:     cy + 81,
 		vdiX:     358,
 		apBar:    image.Rect(40, cy+100, W-40, cy+121),
-		misc:     image.Rect(140, cy+125, 244, cy+147),
-		msg:      image.Rect(252, cy+125, 310, cy+147),
+		// at the rim beside the heading card, so they take no row of their own
+		misc:     image.Rect(0, cy+125, 150, cy+147),
+		msg:      image.Rect(W-112, cy+125, W, cy+147),
 		// the buttons run out to the rim, which cuts their outer ends
 		spdRef:   image.Rect(0, cy-164, 132, cy-140),
 		selAlt:   image.Rect(338, cy-164, W, cy-140),
@@ -86,8 +87,8 @@ func layoutFor(in install) layout {
 	if in.heading {
 		// the card's rim crosses under the fields; the readout sits on it
 		l.cardR = 190
-		l.cardC = image.Pt(cx, cy+157+int(l.cardR))
-		l.hdgBox = image.Rect(cx-36, cy+171, cx+36, cy+199)
+		l.cardC = image.Pt(cx, cy+131+int(l.cardR))
+		l.hdgBox = image.Rect(cx-36, cy+145, cx+36, cy+173)
 	}
 	return l
 }
@@ -347,11 +348,12 @@ func (st state) flightDirector() (pitch, bank float64, ok bool) {
 	return 0, 0, false
 }
 
-// drawFD draws the flight director's command bars under the aircraft
-// symbol, as the guide's ADI figure shows them: a magenta wedge each side,
-// a little wider than the symbol, at the commanded pitch and bank
-// relative to the aircraft. The pilot flies the symbol into them. They
-// are absent with the flight director off.
+// drawFD draws the flight director's command bars: a magenta chevron as
+// long as the aircraft symbol's, at the commanded pitch and bank relative
+// to the aircraft. Its underside is the shape of the symbol's top, so the
+// symbol flown into it fits neatly inside with a hairline between them
+// and neither covers the other. The bars are absent with the flight
+// director off.
 func drawFD(c *gfx.Canvas, st state, a efis.ADI) {
 	fdPitch, fdBank, ok := st.flightDirector()
 	if !ok {
@@ -363,7 +365,10 @@ func drawFD(c *gfx.Canvas, st state, a efis.ADI) {
 	ox, oy := a.CX, a.CY-dp*a.PxPerDeg
 	rot := func(x, y float64) [2]float64 { return [2]float64{ox + x*cos - y*sin, oy + x*sin + y*cos} }
 	for _, s := range []float64{-1, 1} {
-		bar := [][2]float64{rot(0, -3), rot(s*84, 24), rot(s*84, 35), rot(0, 9)}
+		// the symbol's wing runs from the centre to 68 across and 26 down,
+		// times K (efis.ADI.Chevron): the bar lies along it, just above
+		w, h := a.K*68, a.K*26
+		bar := [][2]float64{rot(0, -2), rot(s*w, h-2), rot(s*w, h-13), rot(0, -11)}
 		c.FillPoly(bar, magenta)
 		efis.Outline(c, bar, 1, black)
 	}
@@ -800,11 +805,12 @@ func drawMisc(c *gfx.Canvas, st state, l layout) {
 			v = strconv.Itoa(int(math.Round(float64(st.air.OATC)))) + "°C"
 		}
 	}
+	// flush against the left rim, which cuts its outer end
 	r := l.misc
-	c.ShadeRound(r, 5, tapeBg)
+	c.ShadeRound(r, 6, tapeBg)
 	ty := r.Min.Y + (r.Dy()-gfx.LineH(body))/2
-	c.Text(r.Min.X+5, ty, st.misc, white, body)
-	c.TextR(r.Max.X-5, ty, v, white, body)
+	c.Text(int(rimX(float64(r.Max.Y), -1))+6, ty, st.misc, white, body)
+	c.TextR(r.Max.X-6, ty, v, white, body)
 }
 
 // drawMsg draws the Message Alert Indicator (PG 1-3): it flashes while
@@ -819,8 +825,9 @@ func drawMsg(c *gfx.Canvas, st state, l layout) {
 	if st.msgNew && st.now.UnixMilli()%1000 < 500 {
 		fg, bg = black, white
 	}
-	c.FillRound(r, 5, bg)
-	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+(r.Dy()-gfx.LineH(body))/2, "MSG", fg, body)
+	// flush against the right rim
+	c.FillRound(r, 6, bg)
+	c.TextC((r.Min.X+int(rimX(float64(r.Max.Y), 1)))/2, r.Min.Y+(r.Dy()-gfx.LineH(body))/2, "MSG", fg, body)
 }
 
 // drawHeading draws the 4-1 heading card at the foot of the screen (PG

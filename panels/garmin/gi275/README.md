@@ -87,8 +87,10 @@ it (`layoutFor` in `draw.go`):
 - The vertical speed is a readout under the altitude readout: an arrow
   up or down and thousands of feet per minute to a tenth (metres per
   second with metric units). It is absent in level flight.
-- The flight director's command bars are a magenta wedge each side
-  under the aircraft symbol, a little wider than it, shown while a
+- The flight director's command bars are a magenta chevron as long as
+  the aircraft symbol's. Its underside has the shape of the symbol's
+  top, so the symbol flown into it fits neatly inside and neither covers
+  the other. It is shown while a
   flight director is on: fshub's own autopilot's (`AFCS_STATE`) when
   there is one, else the simulator's (`AP_STATE`).
 - The autopilot's mode bar crosses the screen under the HDG and BARO
@@ -97,6 +99,9 @@ it (`layoutFor` in `draw.go`):
   ones small and white. It is absent with the autopilot, flight director
   and yaw damper off. The modes are fshub's own autopilot's
   (`AFCS_STATE`) when there is one, else the simulator's.
+- The misc field is flush against the left rim and the Message Alert
+  Indicator against the right rim, beside the heading card, which sits
+  directly under the mode bar.
 - The pitch scale has a labelled line every 10°, a shorter line at each
   5° and a short one every 2.5° near the horizon.
 - The four buttons (airspeed and altitude above the scales, HDG and BARO

@@ -280,13 +280,14 @@ func TestNav(t *testing.T) {
 	}
 }
 
-// The flight director's command bars: magenta, under the aircraft symbol
-// when the aircraft is on the command, above it for a pitch-up command,
+// The flight director's command bars: magenta, a chevron the aircraft
+// symbol fits inside when the aircraft is on the command, neither over
+// the other; above the symbol for a pitch-up command,
 // absent with the flight director off. fshub's own autopilot's flight
 // director replaces the simulator's.
 func TestFlightDirector(t *testing.T) {
 	l := layoutFor(defaultInstall)
-	wing := func(dy int) image.Point { return image.Pt(cx+70, l.cy+28+dy) } // on a bar, clear of the symbol
+	wing := func(dy int) image.Point { return image.Pt(cx+50, l.cy+12+dy) } // on a bar, just above the symbol's wing
 	st := cruise()
 	if near(draw(st), wing(0), 6, isMagenta) {
 		t.Error("command bars with the flight director off")
@@ -294,7 +295,11 @@ func TestFlightDirector(t *testing.T) {
 	st.apOK, st.ap.FDActive = true, true
 	st.ap.FDPitch, st.ap.FDBank = st.att.Pitch, st.att.Roll
 	if !near(draw(st), wing(0), 3, isMagenta) {
-		t.Error("no command bars under the symbol")
+		t.Error("no command bars around the symbol")
+	}
+	// the symbol's wing is whole under the bar
+	if got := draw(st).RGBAAt(cx+50, l.cy+21); !isYellow(got) {
+		t.Errorf("the command bar covers the aircraft symbol: %v", got)
 	}
 	st.ap.FDPitch = st.att.Pitch + 5
 	img := draw(st)

@@ -28,6 +28,16 @@
 
 ## What differs or is not done
 
+- The real unit, as described by the user: aligned, the aircraft symbol
+  fits neatly inside the flight director's chevron and the two do not
+  overlap. Done: the bar lies along the top of the symbol's wing;
+  `TestFlightDirector` checks the symbol is whole under it.
+- The real unit, as described by the user: the flight director's
+  chevron is as long as the aircraft symbol's; the misc field is at the
+  side against the rim, not on a row of its own, and the heading arc is
+  directly under the autopilot row. Done; `TestFlightDirector`,
+  `gi275-ap-bar.png` and `gi275-msg.png` looked at. Putting the Message
+  Alert Indicator against the right rim is ours.
 - Single-cue bars only; with the standard aircraft symbol the real unit
   may show another cue. Not checked.
 - The pitch command is drawn up to 15 degrees from the aircraft, as on
