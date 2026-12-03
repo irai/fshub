@@ -23,20 +23,24 @@ var (
 	bugShow = image.Rect(258, 4, 316, 40)
 	crsShow = image.Rect(4, 46, 62, 82)
 
-	apBox     = image.Rect(330, 8, 632, 112)
-	modeShow  = image.Rect(346, 16, 616, 52)
-	modeBtns  = grid(image.Rect(346, 62, 616, 102), 3, 10)
-	modeNames = []string{"HDG", "NAV", "ALT"}
+	infoBox   = image.Rect(330, 8, 632, 112)
+	infoShows = grid(image.Rect(338, 16, 624, 56), 4, 6)  // ALT, VS, PITCH, BANK
+	stickRow  = grid(image.Rect(338, 64, 624, 104), 4, 6) // BANK SEL, ELEV, and apBtn over two
+	// the stick's status, or AP DISENGAGE while the autopilot flies
+	apBtn = image.Rect(stickRow[2].Min.X, stickRow[2].Min.Y, stickRow[3].Max.X, stickRow[3].Max.Y)
 
 	speedBox   = image.Rect(330, 120, 472, 292)
 	sliderSlot = image.Rect(352, 146, 368, 276)
 	sliderHit  = image.Rect(336, 140, 384, 282)
 	speedShow  = image.Rect(404, 246, 466, 276) // right of the scale's labels
 
-	altBox  = image.Rect(480, 120, 632, 292)
-	altShow = image.Rect(494, 146, 618, 176)
-	upBtn   = image.Rect(516, 200, 596, 236)
-	dnBtn   = image.Rect(516, 246, 596, 282)
+	// the stick: a cross of buttons, LEVEL in the middle
+	stickBox   = image.Rect(480, 120, 632, 292)
+	pitchUpBtn = image.Rect(530, 150, 582, 194)
+	rollLBtn   = image.Rect(486, 198, 526, 242)
+	levelBtn   = image.Rect(530, 198, 582, 242)
+	rollRBtn   = image.Rect(586, 198, 626, 242)
+	pitchDnBtn = image.Rect(530, 246, 582, 286)
 )
 
 func grid(r image.Rectangle, cols, gap int) []image.Rectangle {
@@ -76,6 +80,8 @@ var (
 	red     = color.RGBA{0xe0, 0x30, 0x30, 0xff}
 	btnOff  = color.RGBA{0x40, 0x44, 0x4c, 0xff}
 	btnOn   = color.RGBA{0x1f, 0x8f, 0x3a, 0xff}
+	btnDim  = color.RGBA{0x30, 0x33, 0x39, 0xff}
+	apRed   = color.RGBA{0xb0, 0x28, 0x28, 0xff}
 )
 
 // Draw implements bus.Screen.
@@ -89,9 +95,9 @@ func (p *Panel) DrawScaled(s int) image.Image {
 	c := gfx.NewScaled(W, H, s)
 	c.Fill(c.Bounds(), panelBg)
 	p.drawHSI(c)
-	p.drawAP(c)
+	p.drawInfo(c)
 	p.drawSpeed(c)
-	p.drawAltitude(c)
+	p.drawStick(c)
 	return c.Img
 }
 
@@ -136,14 +142,81 @@ func button(c *gfx.Canvas, r image.Rectangle, label string, lit bool) {
 	textMid(c, r, label, white, gfx.Label)
 }
 
-func (p *Panel) drawAP(c *gfx.Canvas) {
-	c.FillRound(apBox, 6, boxBg)
-	ap, _ := p.apState()
-	display(c, modeShow, p.ModeText(), amber)
-	lit := []bool{ap.HeadingHold, ap.NavHold, ap.AltitudeHold}
-	for i, r := range modeBtns {
-		button(c, r, modeNames[i], lit[i])
+// drawInfo draws what hand flying needs to see: altitude, vertical speed,
+// pitch and bank, and where the stick is.
+func (p *Panel) drawInfo(c *gfx.Canvas) {
+	c.FillRound(infoBox, 6, boxBg)
+	alt, vs, pitch, bank := "----", "----", "---", "---"
+	if ad, ok := p.airData(); ok {
+		alt = strconv.Itoa(int(math.Round(float64(ad.AltIndFt)/10)) * 10)
+		vs = signed(int(math.Round(float64(ad.VSFPM)/10)) * 10)
 	}
+	if at, ok := p.attitude(); ok {
+		pitch = signed(int(math.Round(float64(at.Pitch)))) + "°"
+		bank = side(int(math.Round(float64(at.Roll))), "° L", "° R", "0°")
+	}
+	readout(c, infoShows[0], "ALT FT", alt, amber)
+	readout(c, infoShows[1], "VS FPM", vs, amber)
+	readout(c, infoShows[2], "PITCH", pitch, white)
+	readout(c, infoShows[3], "BANK", bank, white)
+
+	bankSel, elev, held := p.Stick()
+	readout(c, stickRow[0], "BANK SEL", side(int(math.Round(bankSel)), "° L", "° R", "0°"), cyan)
+	readout(c, stickRow[1], "ELEV", side(int(math.Round(elev*100)), " DN", " UP", "0"), cyan)
+	switch {
+	case p.APEngaged():
+		// a button: turn the autopilot off and fly by hand
+		c.FillRound(apBtn, 5, apRed)
+		c.RoundRect(apBtn, 5, 1, edge)
+		textMid(c, apBtn, "AP DISENGAGE", white, gfx.Label)
+	case held:
+		display(c, apBtn, "HAND", green)
+	default:
+		display(c, apBtn, "AP OFF", grey)
+	}
+}
+
+// signed formats n with its sign ("+500", "-200", "0").
+func signed(n int) string {
+	if n > 0 {
+		return "+" + strconv.Itoa(n)
+	}
+	return strconv.Itoa(n)
+}
+
+// side formats n as its size and the side it is on ("15° R", "3 DN"), or
+// zero when it is 0.
+func side(n int, neg, pos, zero string) string {
+	switch {
+	case n > 0:
+		return strconv.Itoa(n) + pos
+	case n < 0:
+		return strconv.Itoa(-n) + neg
+	}
+	return zero
+}
+
+func (p *Panel) drawStick(c *gfx.Canvas) {
+	c.FillRound(stickBox, 6, boxBg)
+	c.TextC(stickBox.Min.X+stickBox.Dx()/2, stickBox.Min.Y+6, "STICK", grey, gfx.Label)
+	if p.APEngaged() {
+		// the stick is off while the autopilot flies
+		for _, b := range []struct {
+			r     image.Rectangle
+			label string
+		}{{pitchUpBtn, "UP"}, {pitchDnBtn, "DN"}, {rollLBtn, "L"}, {rollRBtn, "R"}, {levelBtn, "LEVEL"}} {
+			c.FillRound(b.r, 5, btnDim)
+			c.RoundRect(b.r, 5, 1, edge)
+			textMid(c, b.r, b.label, grey, gfx.Label)
+		}
+		return
+	}
+	bankSel, elev, _ := p.Stick()
+	button(c, pitchUpBtn, "UP", elev > 0)
+	button(c, pitchDnBtn, "DN", elev < 0)
+	button(c, rollLBtn, "L", bankSel < 0)
+	button(c, rollRBtn, "R", bankSel > 0)
+	button(c, levelBtn, "LEVEL", false)
 }
 
 func (p *Panel) drawSpeed(c *gfx.Canvas) {
@@ -172,21 +245,6 @@ func (p *Panel) hasSpeed() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return !p.speed.at.IsZero()
-}
-
-func (p *Panel) drawAltitude(c *gfx.Canvas) {
-	c.FillRound(altBox, 6, boxBg)
-	c.TextC(altBox.Min.X+altBox.Dx()/2, altBox.Min.Y+6, "ALTITUDE", grey, gfx.Label)
-	s := "---- ft"
-	if ad, ok := p.airData(); ok {
-		s = strconv.Itoa(int(math.Round(float64(ad.AltIndFt)/10))*10) + " ft"
-	}
-	display(c, altShow, s, amber)
-	if ap, ok := p.apState(); ok {
-		c.TextC(altShow.Min.X+altShow.Dx()/2, altShow.Max.Y+4, "SEL "+strconv.Itoa(int(ap.AltitudeTarget)), cyan, gfx.Label)
-	}
-	button(c, upBtn, "UP", false)
-	button(c, dnBtn, "DN", false)
 }
 
 // drawHSI draws the instrument: the compass card turned to the heading,

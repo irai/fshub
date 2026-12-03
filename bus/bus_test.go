@@ -419,7 +419,7 @@ func TestRemovePanelIsQuick(t *testing.T) {
 func TestMixedMinorVersions(t *testing.T) {
 	c := newCockpit(t, 2, func(i int, cfg *Config) {
 		if i == 1 {
-			cfg.ProtoMinor = 7 // a "newer" host
+			cfg.ProtoMinor = 8 // a "newer" host
 		}
 	})
 	prod := newTestPanel("fshub.sim")
@@ -442,7 +442,7 @@ func TestMixedMinorVersions(t *testing.T) {
 	}
 	eventually(t, "peer minor seen", func() bool {
 		ps := c.insts[0].Peers()
-		return len(ps) == 1 && ps[0].ProtoMinor == 7
+		return len(ps) == 1 && ps[0].ProtoMinor == 8
 	})
 }
 

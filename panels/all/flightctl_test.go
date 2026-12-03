@@ -71,41 +71,52 @@ func flightPanelFliesTheDemoWithTheGTN(t *testing.T) {
 	ins[1].AddPanel("flt", flt)
 
 	waitFor(t, "the GTN is the coupled nav source", 5*time.Second, func() bool { return flt.CDI().Source == "GPS" && flt.CDI().Valid })
-	flt.Key("NAV", false)
-	waitFor(t, "NAV engaged", 3*time.Second, func() bool { return flt.ModeText() == "NAV  ALT" })
+	ci := func() fs.CoreInstruments { return plane().GetCoreInstruments() }
 
-	// the coupler's Auto check (about 7 s) finds the demo takes the GPS,
-	// then NAV turns the aircraft onto the course
-	waitFor(t, "the aircraft turns onto the GTN's course", 30*time.Second, func() bool {
-		hdg := plane().GetCoreInstruments().HeadingIndicator
-		return math.Abs(geo.Norm180(hdg-dtk)) < 8
-	})
-	sol := gtn.U.Solution()
-	if math.Abs(sol.XTKNM) > 0.3 {
-		t.Fatalf("cross-track %.2f NM after the turn", sol.XTKNM)
+	// the demo starts holding its altitude, which is an autopilot: the
+	// stick is off until AP DISENGAGE
+	waitFor(t, "the autopilot seen", 3*time.Second, flt.APEngaged)
+	flt.Roll(-3)
+	if _, _, held := flt.Stick(); held {
+		t.Fatal("the stick moved while the autopilot flies")
 	}
+	flt.Key("AP_DISC", false)
+	waitFor(t, "the autopilot off", 3*time.Second, func() bool { return !flt.APEngaged() })
+
+	// three clicks of ROLL L: the servos bank the aircraft 15° left and it
+	// turns toward the course (its heading is 30° right of it)
+	flt.Roll(-3)
+	waitFor(t, "15° left bank", 10*time.Second, func() bool { return math.Abs(ci().RollDegrees+15) < 1 })
+	time.Sleep(3 * time.Second)
+	if b := ci().RollDegrees; math.Abs(b+15) > 1.5 {
+		t.Fatalf("bank %.1f, want 15 left held", b)
+	}
+	waitFor(t, "the aircraft turns onto the GTN's course", 30*time.Second, func() bool {
+		return math.Abs(geo.Norm180(ci().HeadingIndicator-dtk)) < 10
+	})
+	// LEVEL lets go: the demo's test pilot rolls the wings level
+	flt.Level()
+	waitFor(t, "wings level", 5*time.Second, func() bool { return math.Abs(ci().RollDegrees) < 1 })
+
 	// the panel's HSI shows the GTN's course and deviation
 	waitFor(t, "HSI matches the GTN", 3*time.Second, func() bool {
 		s, d := gtn.U.Solution(), flt.CDI()
 		return math.Abs(geo.Norm180(d.CourseMag-s.DTKMag)) < 1 && s.CDIScaleNM > 0 && math.Abs(d.Dev+s.XTKNM/s.CDIScaleNM) < 0.1
 	})
 
-	// HDG: the aircraft leaves the course for the bug
-	flt.Key("HDG", false)
-	flt.Knob("HDG", 0)
-	for i := 0; i < 4; i++ {
-		flt.Knob("HDG", -10)
-	}
-	bug := flt.HeadingBug()
-	waitFor(t, "the aircraft turns to the bug", 25*time.Second, func() bool {
-		return math.Abs(geo.Norm180(plane().GetCoreInstruments().HeadingIndicator-bug)) < 3
-	})
-	// speed and altitude from the panel
+	// pitch up by hand and a faster speed: the aircraft climbs; LEVEL and
+	// it holds the altitude it reached
 	flt.Knob("SPD", 30)
-	flt.Key("UP", false)
-	waitFor(t, "faster and climbing", 10*time.Second, func() bool {
-		ci := plane().GetCoreInstruments()
-		return ci.IAS > 140 && ci.VSI > 0
-	})
+	waitFor(t, "faster", 15*time.Second, func() bool { return ci().IAS > 140 })
+	flt.Pitch(5)
+	waitFor(t, "climbing", 15*time.Second, func() bool { return ci().VSI > 200 })
+	waitFor(t, "above 3600 ft", 30*time.Second, func() bool { return ci().IndicatedAltitute > 3600 })
 	savePNG(t, "flightctl-demo.png", flt.DrawScaled(2))
+	flt.Level()
+	waitFor(t, "level again", 5*time.Second, func() bool { return ci().VSI == 0 })
+	held := ci().IndicatedAltitute
+	time.Sleep(10 * time.Second)
+	if a := ci().IndicatedAltitute; math.Abs(a-held) > 100 || a < 3600 {
+		t.Fatalf("altitude %.0f after LEVEL at %.0f", a, held)
+	}
 }

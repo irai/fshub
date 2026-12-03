@@ -106,6 +106,33 @@ func DecodeServoStatus(b []byte) (v ServoStatusRec) {
 	return v
 }
 
+// StickRec is STICK: the hand flight controls of a flight test panel
+// (fshub.flightctl), flying the aircraft without the autopilot. With
+// AxisRoll the sim panel's servos hold BankDeg; with AxisPitch the
+// elevator stays at Elevator. Every axis goes back to the pilot when Axes
+// is 0 or the label stops arriving. The autopilot comes first: while its
+// SERVO_CMD drives any axis, the stick is ignored.
+type StickRec struct {
+	Axes     uint8   // AxisRoll and AxisPitch bits held by hand; 0 lets go
+	BankDeg  float32 // bank to hold, right positive
+	Elevator float32 // -1..1, nose up positive
+}
+
+func (v StickRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.U8(v.Axes)
+	w.F32(v.BankDeg)
+	w.F32(v.Elevator)
+	return w.B
+}
+
+func DecodeStick(b []byte) (v StickRec) {
+	r := codec.NewReader(b)
+	v.Axes = r.U8()
+	v.BankDeg, v.Elevator = r.F32(), r.F32()
+	return v
+}
+
 // AFCSStateRec is AFCS_STATE: a flight control system's state as the
 // displays show it. Mode fields hold the annunciation text ("HDG", "GPS",
 // "ALTS", "VS"); empty is none.

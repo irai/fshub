@@ -12,6 +12,36 @@ import (
 	"github.com/irai/fshub/panels/sim/demo"
 )
 
+// The hand controls take the servos only while the autopilot drives no
+// axis, and a fresh stick that lets go is a clean command, not a stale one.
+func TestWithStick(t *testing.T) {
+	roll := labels.StickRec{Axes: labels.AxisRoll | labels.AxisPitch, BankDeg: 10, Elevator: 0.05}
+	ap := labels.ServoCmdRec{Engage: labels.AxisRoll | labels.AxisPitch, BankDeg: -5}
+	for _, c := range []struct {
+		name     string
+		cmd      labels.ServoCmdRec
+		cmdOK    bool
+		st       labels.StickRec
+		stOK     bool
+		want     labels.ServoCmdRec
+		wantOK   bool
+		wantHand bool
+		wantElev float64
+	}{
+		{"no stick", labels.ServoCmdRec{}, false, labels.StickRec{}, false, labels.ServoCmdRec{}, false, false, 0},
+		{"stick, no autopilot", labels.ServoCmdRec{}, false, roll, true, labels.ServoCmdRec{Engage: labels.AxisRoll, BankDeg: 10}, true, true, 0.05},
+		{"stick, autopilot off", labels.ServoCmdRec{}, true, roll, true, labels.ServoCmdRec{Engage: labels.AxisRoll, BankDeg: 10}, true, true, 0.05},
+		{"autopilot first", ap, true, roll, true, ap, true, false, 0},
+		{"bank limited", labels.ServoCmdRec{}, false, labels.StickRec{Axes: labels.AxisRoll, BankDeg: 80}, true, labels.ServoCmdRec{Engage: labels.AxisRoll, BankDeg: maxStickBank}, true, false, 0},
+		{"let go", labels.ServoCmdRec{}, false, labels.StickRec{}, true, labels.ServoCmdRec{}, true, false, 0},
+	} {
+		got, ok, elev, hand := withStick(c.cmd, c.cmdOK, c.st, c.stOK)
+		if got != c.want || ok != c.wantOK || hand != c.wantHand || math.Abs(elev-c.wantElev) > 1e-6 {
+			t.Errorf("%s: %+v %v elev %.2f hand %v", c.name, got, ok, elev, hand)
+		}
+	}
+}
+
 // servoRig flies the servos against the demo aircraft in simulated time.
 type servoRig struct {
 	t   *testing.T

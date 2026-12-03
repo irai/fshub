@@ -59,6 +59,7 @@ const (
 	NavCmd  Label = 0x0340 // a NAV radio's active and standby frequency
 	XpdrCmd Label = 0x0350 // the transponder's code and mode
 	APCmd   Label = 0x04C0 // autopilot controls: modes and references
+	Stick   Label = 0x04D0 // hand flight controls: aileron and elevator (fshub.flightctl)
 )
 
 // LabelInfo describes a label's send rules.
@@ -112,6 +113,9 @@ var Table = []LabelInfo{
 	{NavCmd, "NAV_CMD", 3, 10, 2},
 	{XpdrCmd, "XPDR_CMD", 3, 10, 2},
 	{APCmd, "AP_CMD", 3, 10, 2},
+	// STICK is resent at least 10 times a second: the sim panel lets go of
+	// the controls when it stops (panels/sim servo.go)
+	{Stick, "STICK", 1, 20, 10},
 }
 
 // Info returns the send rules for l. Unknown labels (from newer hosts) get

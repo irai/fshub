@@ -1942,6 +1942,34 @@ aircraft; corpus `bus/testdata/1.7/`:
   pause and resume, and the heading indicator after a 90° turn. The
   X-Plane handlers are covered only by building so far.
 
+#### Protocol minor 1.8 (hand flying)
+
+Added so the flight test panel (`panels/flightctl`) flies the aircraft by
+hand instead of through autopilot modes; corpus `bus/testdata/1.8/`:
+
+- Label `STICK` (0x04D0): the hand controls. It carries the axes held
+  (`AxisRoll`, `AxisPitch`), a bank to hold and an elevator position,
+  -1..1. It is resent at least 10 times a second. A record with no axes
+  lets go.
+- The sim panel's `Servo` extension (new capability `stick`) applies the
+  newest fresh `STICK` while the autopilot's `SERVO_CMD` drives no axis.
+  A held bank becomes a roll command for the servo loop, which holds it
+  (at most 45°). A held pitch puts the elevator where the stick says. The
+  extension gives the controls back when the stick lets go or is older
+  than 500 ms. The autopilot comes first: while it drives any axis, the
+  stick is ignored.
+- The flight test panel no longer has HDG, NAV and ALT buttons or the
+  altitude UP and DN. It is still a unit of the AP controls, for its
+  heading bug knob and its AP DISENGAGE button. While an autopilot is
+  engaged (`AP_STATE` master, or `AFCS_STATE` AP), its stick is off and
+  lets go of anything it held; AP DISENGAGE clears the AP master bit of
+  the AP controls, as any autopilot head does.
+- The demo aircraft holds the altitude it is at when the dynamic model
+  gives the pitch axis back (after LEVEL, or an autopilot disconnect).
+  Before, it went back to the last selected altitude.
+- Not yet tried on MSFS or X-Plane. Two flight test panels holding the
+  stick at once fight: the newest record wins each time.
+
 ### Testing with MSFS
 
 **Automated, with MSFS running** (`go test -tags integration ./...`):

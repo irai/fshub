@@ -27,6 +27,12 @@ import (
 // attitude goes past the engagement limits, or the simulator stops sending
 // data. They hold no state that can't be rebuilt: a new gateway after a
 // failover starts its integrators from zero.
+//
+// The same extension carries the hand controls (STICK) of a flight test
+// panel (panels/flightctl): while the autopilot drives no axis, the
+// servos hold the bank the stick selects and the elevator stays where the
+// stick puts it. They give the controls back when the stick lets go or
+// stops arriving.
 type Servo struct {
 	// Gains override the default gains (nil = DefaultServoGains).
 	Gains *ServoGains
@@ -115,9 +121,33 @@ const simAPGrace = 2 * time.Second
 
 // Describe implements Extension.
 func (Servo) Describe(d *bus.Descriptor) {
-	d.Subscribes = append(d.Subscribes, labels.ServoCmd)
+	d.Subscribes = append(d.Subscribes, labels.ServoCmd, labels.Stick)
 	d.Publishes = append(d.Publishes, bus.LabelRate{Label: labels.ServoStatus, MaxHz: labels.Info(labels.ServoStatus).MaxHz})
-	d.Caps = append(d.Caps, "servo")
+	d.Caps = append(d.Caps, "servo", "stick")
+}
+
+// stickMaxAge is how old the last STICK may be before the hand controls
+// let go. The label is resent at least 10 times a second.
+const stickMaxAge = 500 * time.Millisecond
+
+// maxStickBank is the most bank the hand controls ask for, degrees.
+const maxStickBank = 45
+
+// withStick puts the hand controls (STICK, from a flight test panel) in
+// place of an autopilot command that drives no axis: a bank the stick
+// holds becomes a roll command for the servos, and a pitch it holds is an
+// elevator position (hand) to add to what the servos drive. The
+// autopilot comes first.
+func withStick(cmd labels.ServoCmdRec, cmdOK bool, st labels.StickRec, stOK bool) (c labels.ServoCmdRec, ok bool, elev float64, hand bool) {
+	if !stOK || (cmdOK && cmd.Engage != 0) {
+		return cmd, cmdOK, 0, false
+	}
+	// a fresh stick is a command, even with no axes: letting go is a clean
+	// release, not a stale command
+	if st.Axes&labels.AxisRoll != 0 {
+		c.Engage, c.BankDeg = labels.AxisRoll, float32(clamp(float64(st.BankDeg), maxStickBank))
+	}
+	return c, true, clamp(float64(st.Elevator), 1), st.Axes&labels.AxisPitch != 0
 }
 
 // Run implements Extension.
@@ -130,11 +160,12 @@ func (sv Servo) Run(ctx context.Context, p *Panel, port bus.Port) {
 	fc, ok := p.Sim.(fs.FlightControls)
 	// attitude at the full rate while engaged: the sim panel asks the
 	// simulator for its core data at the rate its labels are wanted
-	port.Subscribe(labels.ServoCmd, labels.Attitude)
+	port.Subscribe(labels.ServoCmd, labels.Stick, labels.Attitude)
 	tk := time.NewTicker(servoRate)
 	defer tk.Stop()
+	stickOn := false // the hand controls hold the surfaces
 	defer func() {
-		if ok && s.status().Engaged != 0 {
+		if ok && (s.status().Engaged != 0 || stickOn) {
 			fc.ReleaseControls()
 		}
 	}()
@@ -170,13 +201,37 @@ func (sv Servo) Run(ctx context.Context, p *Panel, port bus.Port) {
 				port.Publish(labels.ServoStatus, bus.Normal, labels.ServoStatusRec{Fault: fault}.Append(nil))
 				continue
 			}
+			// the hand controls, while the autopilot drives nothing: the
+			// newest STICK from any flight test panel
+			var stick labels.StickRec
+			stickOK := false
+			if sig, sok := port.Latest(labels.Stick, 0); sok && now.Sub(sig.At) < stickMaxAge && sig.Status == bus.Normal {
+				stick, stickOK = labels.DecodeStick(sig.Rec), true
+			}
+			cmd, cmdOK, elev, hand := withStick(cmd, cmdOK, stick, stickOK)
 			cs, csOK := fc.ControlState()
 			act := s.step(now, cmd, cmdOK, cs, csOK)
 			switch act.do {
 			case servoDrive:
+				if hand && !act.in.UseElevator {
+					act.in.UseElevator, act.in.Elevator = true, elev
+				}
 				report(fc.SetControls(act.in))
+				stickOn = hand
 			case servoRelease:
 				report(fc.ReleaseControls())
+				stickOn = false
+			}
+			if act.do != servoDrive {
+				// the servos drive nothing: the stick's elevator alone
+				switch {
+				case hand:
+					report(fc.SetControls(fs.ControlInput{UseElevator: true, Elevator: elev}))
+					stickOn = true
+				case stickOn:
+					report(fc.ReleaseControls())
+					stickOn = false
+				}
 			}
 			if act.simAPOff {
 				report(p.Sim.FSSet(fs.AutopilotMaster, 0, 0))

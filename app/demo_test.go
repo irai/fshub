@@ -62,7 +62,7 @@ func testDemoAircraft(t *testing.T) {
 	}
 	waitFor(t, "the flight test panel sees the demo", func() bool {
 		p, _, _ := in.Panel(key)
-		return p.(*flightctl.Panel).ModeText() == "ALT" // the demo starts holding its altitude
+		return p.(*flightctl.Panel).Speed() > 0 // the demo's airspeed
 	})
 	// the demo starts at the airport nearest Sydney's Bankstown in the data
 	s, ok := in.Latest(labels.GPSPosition, 0)

@@ -17,9 +17,9 @@
 // heading bug, NAV flies the GPS output written by the coupler, ALT flies
 // to the selected altitude, and AP on with no mode holds the present
 // altitude. With no mode the wings stay level. The gateway sets these
-// variables from the controls of AP 1 (panels/avsys): an autopilot
-// controller or the flight test panel, so those work on the demo aircraft
-// as they do on a simulator's own autopilot. AP_STATE shows the test pilot's modes
+// variables from the controls of AP 1 (panels/avsys), so those work on the
+// demo aircraft as they do on a simulator's own autopilot. The flight test
+// panel flies it by hand instead, through the dynamic model (STICK). AP_STATE shows the test pilot's modes
 // only while no flight control system is running, and the test pilot never
 // counts as an autopilot that fights the servos. When the servos take the
 // controls, the test pilot lets go.
