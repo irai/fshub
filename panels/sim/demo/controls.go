@@ -57,7 +57,7 @@ func aoa1g(ias float64) float64 {
 }
 
 // trimFor is the trim that flies an indicated airspeed hands off.
-func trimFor(ias float64) float64 { return (aoa1g(ias) - aoaRef) / aoaPerCtl }
+func (s *Sim) trimFor(ias float64) float64 { return (aoa1g(ias) - aoaRef) / (aoaPerCtl * s.trimPower) }
 
 func (s *Sim) tas() float64 { return s.ias * (1 + 0.02*s.alt/1000) }
 
@@ -79,7 +79,7 @@ func (s *Sim) enterLon() {
 	s.theta = s.gamma + aoa1g(s.ias)
 	s.q = 0
 	if !s.ctl.UseTrim {
-		s.trim = trimFor(s.ias)
+		s.trim = s.trimFor(s.ias)
 	}
 	s.dynLon = true
 }
@@ -119,6 +119,7 @@ func (s *Sim) stepControls(sec float64) (lat, lon bool) {
 	}
 	for t := 0.0; t < sec-1e-9; t += subStep {
 		dt := math.Min(subStep, sec-t)
+		s.turb.step(dt)
 		if lat {
 			s.stepLat(dt)
 		}
@@ -135,7 +136,7 @@ func (s *Sim) stepLat(dt float64) {
 		rud = clamp1(s.ctl.Rudder)
 	}
 	pmax := maxRollAt1 * math.Max(0.3, math.Min(2, s.ias/120))
-	s.p += (pmax*ail + spiral*s.roll + rollBias - s.p) / rollTau * dt
+	s.p += (pmax*ail + spiral*s.roll + rollBias + s.turb.pg - s.p) / rollTau * dt
 	s.roll = math.Max(-90, math.Min(90, s.roll+s.p*dt))
 	dBeta := (-s.beta - advYaw*ail + rudderSlip*rud) / slipTau
 	s.beta += dBeta * dt
@@ -145,14 +146,16 @@ func (s *Sim) stepLat(dt float64) {
 
 func (s *Sim) stepLon(dt float64) {
 	tas := math.Max(s.tas(), 30)
-	alpha := s.theta - s.gamma
-	aEq := aoaRef + aoaPerCtl*(clamp1(s.ctl.Elevator)+s.trim)
+	// a vertical gust changes the angle of attack, a gust along the path
+	// the airspeed the wing feels
+	alpha := s.theta - s.gamma + s.turb.gustAOA(tas)
+	aEq := aoaRef + aoaPerCtl*(clamp1(s.ctl.Elevator)+s.trimPower*s.trim)
 	s.q += (spOmega*spOmega*(aEq-alpha) - 2*spZeta*spOmega*s.q) * dt
 	s.theta = math.Max(-60, math.Min(60, s.theta+s.q*dt))
 	// load factor from the angle of attack, the lift falling off past the
 	// stall
 	a := math.Min(alpha, demoStallAOA)
-	n := (a - demoZeroLiftAOA) / (aoa1g(s.ias) - demoZeroLiftAOA)
+	n := (a - demoZeroLiftAOA) / (aoa1g(s.ias+s.turb.ug) - demoZeroLiftAOA)
 	if alpha > demoStallAOA {
 		n *= 0.6
 	}
@@ -186,7 +189,7 @@ func (s *Sim) ControlState() (fs.ControlState, bool) {
 	return fs.ControlState{PitchDeg: pitch, BankDeg: s.roll, PitchRate: s.q, RollRate: s.p, YawRate: s.yawRate,
 		// the ball moves away from the sideslip: nose left of the wind
 		// (aileron right, adverse yaw) puts it right
-		SlipBall: math.Max(-1, math.Min(1, -s.beta/ballDeg)), IASKt: s.ias, VSFPM: s.vs,
+		SlipBall: math.Max(-1, math.Min(1, -s.beta/ballDeg)), IASKt: s.ias + s.turb.ug, VSFPM: s.vs,
 		// the demo has no autopilot to fight the servos: the test pilot
 		// lets go when they switch AP_MASTER off, and the dynamic model
 		// flies the axes they hold anyway

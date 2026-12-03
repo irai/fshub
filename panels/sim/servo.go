@@ -57,10 +57,15 @@ type ServoGains struct {
 	RollIntBand      float64 // the integrator runs only within this bank error, degrees
 
 	// pitch: pitch error and pitch rate -> elevator
-	PitchGain    float64 // elevator per degree of pitch error
-	PitchDamp    float64 // elevator per deg/s of pitch rate
-	PitchInt     float64 // elevator per degree-second of pitch error
-	PitchIntMax  float64 // elevator
+	PitchGain   float64 // elevator per degree of pitch error
+	PitchDamp   float64 // elevator per deg/s of pitch rate
+	PitchInt    float64 // elevator per degree-second of pitch error
+	PitchIntMax float64 // elevator
+	// PitchIntBand is the most pitch error the integrator counts, degrees.
+	// It is there for the trim load, which builds slowly; counting a large
+	// error in full wound it up by half the elevator in each swing of a
+	// gust (MSFS, 2026-12-04).
+	PitchIntBand float64
 	MaxPitchRate float64 // deg/s the pitch target moves at most
 
 	// yaw damper: slip ball -> rudder
@@ -69,7 +74,8 @@ type ServoGains struct {
 	YawIntMax  float64 // rudder
 
 	// autotrim: the trim follows the elevator the integrator holds
-	TrimRate      float64 // trim travel per second
+	TrimGain      float64 // part of the elevator load moved to the trim per second
+	TrimRate      float64 // most load moved per second, in elevator
 	TrimThreshold float64 // elevator load that starts the trim
 
 	MaxSurface float64 // largest aileron, elevator or rudder command
@@ -88,9 +94,9 @@ func DefaultServoGains() ServoGains {
 	return ServoGains{
 		RefIAS:     120,
 		BankToRate: 1.5, MaxRollRate: 8, RollRateGain: 0.07, RollRateDeadzone: 0.2, RollInt: 0.01, RollIntMax: 0.3, RollIntBand: 3,
-		PitchGain: 0.06, PitchDamp: 0.04, PitchInt: 0.03, PitchIntMax: 0.5, MaxPitchRate: 3,
+		PitchGain: 0.06, PitchDamp: 0.04, PitchInt: 0.03, PitchIntMax: 0.5, PitchIntBand: 1.5, MaxPitchRate: 3,
 		YawBall: 0.6, YawBallInt: 0.6, YawIntMax: 0.5,
-		TrimRate: 0.05, TrimThreshold: 0.01,
+		TrimGain: 0.3, TrimRate: 0.05, TrimThreshold: 0.01,
 		MaxSurface: 0.6, SurfaceDeadband: 0.005,
 		MaxPitch: 50, MaxBank: 75,
 	}
@@ -273,9 +279,59 @@ type servoLoop struct {
 	rollI, pitchI, yawI  float64
 	ail, elev, rud, trim float64
 	trimRun              int8
+
+	// trimPower is how strong this aircraft's trim is next to its
+	// elevator, as learned: moving the trim by d takes trimPower·d of
+	// elevator off the integrator. It differs by aircraft and nothing
+	// reports it. In MSFS a light single's trim measured 2.3 times its
+	// elevator; taken as 1, each trim move left more than as much again on
+	// the aircraft, the trim overshot and came back, and in gusts the
+	// pitch swung ±10° every 12 s with ELE TRM UP and DN (2026-12-04).
+	// So the servos start at 1 and learn: trim that hunts (trimHunt) is
+	// trim taken for too weak. Too high a figure only trims more slowly.
+	// It is kept between engagements, as the aircraft is the same.
+	trimPower float64
+	trimDir   int8      // the way the trim last ran a real distance
+	trimExt   float64   // the furthest it got that way
+	trimRevAt time.Time // when it last turned back
 }
 
-func newServoLoop(g ServoGains) *servoLoop { return &servoLoop{g: g} }
+// Trim hunting: the trim turned back by trimHuntTravel twice within
+// trimHuntWindow. Each time, the trim is taken for trimPowerStep stronger,
+// up to trimPowerMax.
+const (
+	trimHuntTravel = 0.01
+	trimHuntWindow = 20 * time.Second
+	trimPowerStep  = 1.5
+	trimPowerMax   = 16.0
+)
+
+func newServoLoop(g ServoGains) *servoLoop { return &servoLoop{g: g, trimPower: 1} }
+
+// trimHunt watches the trim for hunting, after each move, and learns from
+// it (trimPower). A trim that runs one way, as in a climb, or turns back
+// once, as at a level-off, is not hunting.
+func (s *servoLoop) trimHunt(now time.Time) {
+	switch {
+	case s.trimDir == 0:
+		// engaged: no direction yet
+		if d := s.trim - s.trimExt; math.Abs(d) >= trimHuntTravel {
+			s.trimDir, s.trimExt = int8(math.Copysign(1, d)), s.trim
+		}
+		return
+	case float64(s.trimDir)*(s.trim-s.trimExt) > 0:
+		s.trimExt = s.trim // further the same way
+		return
+	case math.Abs(s.trim-s.trimExt) < trimHuntTravel:
+		return
+	}
+	// it turned back
+	s.trimDir, s.trimExt = -s.trimDir, s.trim
+	if !s.trimRevAt.IsZero() && now.Sub(s.trimRevAt) < trimHuntWindow {
+		s.trimPower = math.Min(s.trimPower*trimPowerStep, trimPowerMax)
+	}
+	s.trimRevAt = now
+}
 
 // step runs the servos once. cmdOK is false when SERVO_CMD is missing or
 // too old.
@@ -352,6 +408,10 @@ func (s *servoLoop) step(now time.Time, cmd labels.ServoCmdRec, cmdOK bool, cs f
 	}
 	if newAxes&labels.AxisTrim != 0 {
 		s.trim = cs.Trim
+		// what was learned about the trim is kept, less one step: gusts
+		// can look like hunting, and a calm engagement gets some back
+		s.trimPower = math.Max(1, s.trimPower/trimPowerStep)
+		s.trimDir, s.trimExt, s.trimRevAt = 0, s.trim, time.Time{}
 	}
 
 	g := s.g
@@ -393,20 +453,25 @@ func (s *servoLoop) step(now time.Time, cmd labels.ServoCmdRec, cmdOK bool, cs f
 		}
 		s.pitchCmd = toward(s.pitchCmd, float64(cmd.PitchDeg), maxRate*dt)
 		err := s.pitchCmd - cs.PitchDeg
-		s.pitchI = clamp(s.pitchI+g.PitchInt*err*dt*q, g.PitchIntMax)
+		s.pitchI = clamp(s.pitchI+g.PitchInt*clamp(err, g.PitchIntBand)*dt*q, g.PitchIntMax)
 		s.trimRun = 0
 		if want&labels.AxisTrim != 0 {
 			// autotrim: move the trim toward the elevator the integrator
-			// holds, and take as much off the integrator, so the attitude
-			// doesn't move
+			// holds, and take what that is worth off the integrator, so the
+			// attitude doesn't move.
+			// The trim moves in proportion to the load, slowly, and by
+			// less the stronger this aircraft's trim is (trimPower). A
+			// fixed rate with the trim taken as strong as the elevator
+			// made the trim hunt: see trimPower.
 			if math.Abs(s.pitchI) > g.TrimThreshold {
-				d := math.Min(math.Abs(s.pitchI), g.TrimRate*dt)
+				d := math.Min(g.TrimGain*math.Abs(s.pitchI), g.TrimRate) / s.trimPower * dt
 				if s.pitchI < 0 {
 					d = -d
 				}
 				nt := clamp(s.trim+d, 1)
 				d = nt - s.trim
-				s.trim, s.pitchI = nt, s.pitchI-d
+				s.trim, s.pitchI = nt, s.pitchI-d*s.trimPower
+				s.trimHunt(now)
 				if d > 0 {
 					s.trimRun = 1
 				} else if d < 0 {
@@ -467,10 +532,12 @@ func deadzone(v, dz float64) float64 {
 }
 
 // hold is a servo with a deadband: it stays at pos until cmd is more than
-// db away.
+// db away, then moves to half of db short of it. Moving all the way put
+// it past where the loop settles, and the elevator stepped back and forth
+// by db about once a second in still air.
 func hold(pos, cmd, db float64) float64 {
-	if math.Abs(cmd-pos) > db {
-		return cmd
+	if d := cmd - pos; math.Abs(d) > db {
+		return cmd - math.Copysign(db/2, d)
 	}
 	return pos
 }

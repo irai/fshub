@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"fmt"
 	"math"
 	"testing"
 	"time"
@@ -290,5 +291,128 @@ func TestServoEngagementLimits(t *testing.T) {
 	}
 	if st := r.sv.status(); st.Fault != labels.ServoLimits {
 		t.Fatalf("fault %d, want limits", st.Fault)
+	}
+}
+
+// The autopilot holds an altitude in a storm whatever the strength of the
+// aircraft's trim. Live in MSFS 2024 (2026-12-04, storms at YBTH) the pitch
+// swung ±10° every 12 s in ALT, the vertical speed ±2000 fpm, the elevator
+// to its limit and the trim back and forth over 0.3 of its travel, with
+// ELE TRM UP and DN. That aircraft's trim is about 2.3 times as strong as
+// its elevator, and autotrim took it for the same: each move of the trim
+// left more on the aircraft than it took off the elevator, so the trim
+// overshot and came back. The demo aircraft with the same trim and gusts
+// did the same (pitch 20° peak to peak, trim 0.35).
+func TestServoAltitudeHoldInTurbulence(t *testing.T) {
+	for _, power := range []float64{0.5, 1, 2.3, 4, 8} {
+		t.Run(fmt.Sprintf("trim x%.1f", power), func(t *testing.T) {
+			r := newServoRig(t)
+			r.sim = demo.New(demo.Options{Start: geo.LatLon{Lat: -33.9, Lon: 151}, HeadingMag: 90, IASKt: 120, AltFt: 5000, TrimPower: power})
+			a := gfc600.New(gfc600.DefaultConfig())
+			type span struct{ lo, hi float64 }
+			var pitch, vs, alt, trim, elev, bank span
+			add := func(s *span, v float64) { s.lo, s.hi = math.Min(s.lo, v), math.Max(s.hi, v) }
+			var ref float64
+			// the flight control system runs at half the servos' rate
+			flyFor := func(d time.Duration) {
+				inf := math.Inf(1)
+				pitch, vs, alt, trim, elev, bank = span{inf, -inf}, span{inf, -inf}, span{inf, -inf}, span{inf, -inf}, span{inf, -inf}, span{inf, -inf}
+				for end := r.now.Add(d); r.now.Before(end); {
+					cs, st, ci := r.state(), r.sv.status(), r.sim.GetCoreInstruments()
+					cmd := a.Step(gfc600.Inputs{Now: r.now, AttOK: true, Pitch: cs.PitchDeg, Bank: cs.BankDeg, Heading: ci.HeadingIndicator,
+						AirOK: true, IAS: cs.IASKt, TAS: cs.IASKt, Alt: ci.IndicatedAltitute, VS: cs.VSFPM,
+						Servo: gfc600.ServoInput{OK: true, Supported: true, Engaged: st.Engaged, Fault: st.Fault, Load: float64(st.ElevatorLoad)}}).Servo
+					r.fly(cmd, 2*servoRate)
+					add(&pitch, cs.PitchDeg)
+					add(&vs, cs.VSFPM)
+					add(&alt, ci.IndicatedAltitute-ref)
+					add(&trim, float64(st.Trim))
+					add(&elev, float64(st.Elevator))
+					add(&bank, cs.BankDeg)
+				}
+			}
+			flyFor(2 * servoRate)
+			a.Press("AP")
+			flyFor(10 * time.Second)
+			a.Press("ALT")
+			ref = r.sim.GetCoreInstruments().IndicatedAltitute
+			flyFor(30 * time.Second)
+
+			// a storm: the aircraft is thrown about, and the autopilot must
+			// not add to it
+			r.sim.SetTurbulence(2)
+			flyFor(2 * time.Minute)
+			flyFor(time.Minute)
+			t.Logf("storm: pitch %.1f° vs %.0f fpm altitude %+.0f..%+.0f ft elevator %.2f trim %.3f bank %.1f°, trim taken as x%.1f",
+				pitch.hi-pitch.lo, vs.hi-vs.lo, alt.lo, alt.hi, elev.hi-elev.lo, trim.hi-trim.lo, bank.hi-bank.lo, r.sv.trimPower)
+			if r.sv.status().Engaged != allAxes {
+				t.Fatalf("the servos let go: %+v", r.sv.status())
+			}
+			// the gusts alone swing the pitch 5° and the vertical speed
+			// 2300 fpm, peak to peak, with the pitch held (PIT)
+			if d := pitch.hi - pitch.lo; d > 13 {
+				t.Errorf("pitch swings %.1f° in the storm, want under 13", d)
+			}
+			if d := vs.hi - vs.lo; d > 3800 {
+				t.Errorf("vertical speed swings %.0f fpm in the storm, want under 3800", d)
+			}
+			if alt.lo < -100 || alt.hi > 100 {
+				t.Errorf("altitude %+.0f..%+.0f ft in the storm, want within 100 ft", alt.lo, alt.hi)
+			}
+			// the trim does not chase the gusts (in elevator, trim times power)
+			if d := (trim.hi - trim.lo) * power; d > 0.15 {
+				t.Errorf("trim moves %.3f (%.2f of elevator) in the storm, want under 0.15 of elevator", trim.hi-trim.lo, d)
+			}
+			if d := bank.hi - bank.lo; d > 8 {
+				t.Errorf("bank swings %.1f° in the storm, want under 8", d)
+			}
+
+			// out of the storm it settles: no swing is left going
+			r.sim.SetTurbulence(0)
+			flyFor(time.Minute)
+			flyFor(30 * time.Second)
+			t.Logf("calm: pitch %.2f° vs %.0f fpm altitude %+.0f..%+.0f ft elevator %.3f trim %.4f", pitch.hi-pitch.lo, vs.hi-vs.lo, alt.lo, alt.hi, elev.hi-elev.lo, trim.hi-trim.lo)
+			if d := pitch.hi - pitch.lo; d > 0.5 {
+				t.Errorf("pitch still swings %.2f° in calm air", d)
+			}
+			if vs.lo < -100 || vs.hi > 100 {
+				t.Errorf("vertical speed %+.0f..%+.0f fpm in calm air, want level", vs.lo, vs.hi)
+			}
+			if alt.lo < -20 || alt.hi > 20 {
+				t.Errorf("altitude %+.0f..%+.0f ft in calm air, want within 20 ft", alt.lo, alt.hi)
+			}
+			if d := elev.hi - elev.lo; d > 0.05 {
+				t.Errorf("elevator still moves %.3f in calm air", d)
+			}
+		})
+	}
+}
+
+// Autotrim unloads the elevator whatever the strength of the aircraft's
+// trim, and learns a strong one from the trim's hunting.
+func TestServoTrimsAnyTrimPower(t *testing.T) {
+	for _, power := range []float64{0.5, 1, 2.3, 4, 8} {
+		t.Run(fmt.Sprintf("trim x%.1f", power), func(t *testing.T) {
+			r := newServoRig(t)
+			r.sim = demo.New(demo.Options{Start: geo.LatLon{Lat: -33.9, Lon: 151}, HeadingMag: 90, IASKt: 120, AltFt: 5000, TrimPower: power})
+			cmd := labels.ServoCmdRec{Engage: allAxes, PitchDeg: 6}
+			r.fly(cmd, 70*time.Second)
+			// the last 20 s of a climb: the pitch holds still and the
+			// elevator carries no load
+			lo, hi := math.Inf(1), math.Inf(-1)
+			for i := 0; i < 100; i++ {
+				r.fly(cmd, 200*time.Millisecond)
+				p := r.state().PitchDeg
+				lo, hi = math.Min(lo, p), math.Max(hi, p)
+			}
+			st := r.sv.status()
+			t.Logf("pitch %.2f..%.2f, load %.3f, trim taken as x%.1f", lo, hi, st.ElevatorLoad, r.sv.trimPower)
+			if lo < 5.5 || hi > 6.5 {
+				t.Errorf("pitch %.2f..%.2f, want 6 held", lo, hi)
+			}
+			if math.Abs(float64(st.ElevatorLoad)) > 0.05 {
+				t.Errorf("elevator load %.3f left on the servo", st.ElevatorLoad)
+			}
+		})
 	}
 }

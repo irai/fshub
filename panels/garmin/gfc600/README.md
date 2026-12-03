@@ -105,7 +105,7 @@ labelled YOKE under the unit.
 | ALT | Holds the altitude rounded to 10 ft; the wheel moves 10 ft per click, within 200 ft of the aircraft. | 2.3 |
 | ALTS | Armed in PIT, VS and IAS. Captures toward the selected altitude, hands over to ALT within 50 ft, and goes to PIT with ALTS re-armed if the selected altitude changes. | 2.3 |
 | Lost data | Lost air data puts the vertical modes in PIT (`AIRDATFAIL`). Lost attitude turns the FD off. | 2.1 |
-| Autotrim | The servos move the trim to unload the elevator. `ELE TRM UP` or `DN` shows when the elevator still carries a load. | 2.2 |
+| Autotrim | The servos move the trim to unload the elevator, slowly and in proportion to the load. They learn how strong the aircraft's trim is next to its elevator: trim that hunts is taken for stronger, and moved less. `ELE TRM UP` or `DN` shows when the elevator still carries a load. | 2.2 |
 | CWS | Releases pitch and roll, then takes the new references. | 1.4 |
 | Annunciations | Active modes large, armed modes small; a mode that changed by itself flashes for 10 s; up to four messages; key lights. The GDU 1210 PFD shows the same modes and the flight director. | 1.5 |
 
@@ -151,7 +151,11 @@ in `Config`:
 - `draw_test.go`: the screen. Set `GFC_SCREENSHOTS` to a folder to save PNGs.
 - `panels/sim/servo_test.go`: the servos fly the demo aircraft. They hold
   the bank against its roll drift, trim in a climb, centre the ball, and
-  let go on each fault.
+  let go on each fault. `TestServoAltitudeHoldInTurbulence` holds an
+  altitude in a storm (the demo aircraft's gusts, `demo.SetTurbulence`)
+  with the trim from half to eight times as strong as the elevator
+  (`demo.Options.TrimPower`), then checks that nothing is left swinging
+  in calm air.
 - `panels/all/gfc600_test.go`: the whole chain over the bus, about a minute
   of flight. The GFC on one instance and the demo aircraft on the gateway:
   HDG, then VS to ALTS to ALT, then NAV onto a GTN direct-to.

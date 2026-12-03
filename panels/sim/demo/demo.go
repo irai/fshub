@@ -79,6 +79,10 @@ type Options struct {
 	AltFt      float64
 	// MagVar returns the magnetic variation at a position (nil = 0).
 	MagVar func(geo.LatLon) float64
+	// TrimPower is how strong the elevator trim is next to the elevator
+	// (0 = 1, the same). In MSFS the trim of a light single measured about
+	// 2.3 times the elevator (GFC 600 check record, 2026-12-04).
+	TrimPower float64
 }
 
 // Sim is the demo aircraft. Its methods are safe for concurrent use.
@@ -132,6 +136,8 @@ type Sim struct {
 	theta, gamma   float64 // pitch and flight path angle, deg
 	q              float64 // pitch rate, deg/s
 	trim           float64 // elevator trim, -1..1
+	trimPower      float64 // the trim's strength next to the elevator's
+	turb           turbulence
 
 	stop chan struct{}
 	once sync.Once
@@ -142,7 +148,10 @@ func New(o Options) *Sim {
 	if o.IASKt <= 0 {
 		o.IASKt = 120
 	}
-	s := &Sim{magVarAt: o.MagVar, pos: o.Start, ias: o.IASKt, iasT: o.IASKt, iasSel: o.IASKt, alt: o.AltFt, altT: o.AltFt,
+	if o.TrimPower <= 0 {
+		o.TrimPower = 1
+	}
+	s := &Sim{magVarAt: o.MagVar, trimPower: o.TrimPower, pos: o.Start, ias: o.IASKt, iasT: o.IASKt, iasSel: o.IASKt, alt: o.AltFt, altT: o.AltFt,
 		altRef: o.AltFt, altHold: true, navGPS: true, xpdr: "1200", xpdrState: fs.TransponderStateStby, stop: make(chan struct{})}
 	s.com = [2]demoRadio{{118100, 121500}, {124000, 121500}}
 	s.nav = [2]demoRadio{{110000, 113000}, {112100, 114700}}
@@ -340,6 +349,9 @@ func (s *Sim) GetCoreInstruments() fs.CoreInstruments {
 		pitch = s.theta
 	}
 	ias, alt, vsi := s.ias, s.alt, s.vs
+	if s.dynLon {
+		ias += s.turb.ug
+	}
 	if s.fail.pitot {
 		ias = s.fail.pitotIAS
 	}
