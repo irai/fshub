@@ -3,6 +3,7 @@ package unit
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"math"
 	"strings"
 	"time"
@@ -600,15 +601,25 @@ func (p *sysStatusPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	u.block(wr)
 	if p.db == 1 {
 		c.TextC(wr.Min.X+wr.Dx()/2, wr.Min.Y+4, "Active Databases", white, gfx.Body)
-		lines := []string{fmt.Sprintf("Navigation: %d waypoints", u.DB.Len())}
-		if u.Procs != nil {
-			lines = append(lines, fmt.Sprintf("Procedures: %d airports", u.Procs.Len()))
+		// the navigation database's region, cycle and dates, as on the
+		// GTN (PG 2-66); a date is amber when the cycle is not current
+		v := u.navVersion()
+		effCol, expCol := cycleColors(v.Cycle, u.now())
+		rows := []struct {
+			l, v string
+			col  color.RGBA
+		}{
+			{"Navigation", "", white},
+			{"Region:", v.Region, white},
+			{"Cycle:", v.Cycle.String(), white},
+			{"Effective:", navdb.FormatDBDate(v.Cycle.Effective()), effCol},
+			{"Expires:", navdb.FormatDBDate(v.Cycle.Expires()), expCol},
+			{"Terrain:", u.terrainInfo(), white},
 		}
-		if u.terrain != nil {
-			lines = append(lines, "Terrain: tiles as you fly")
-		}
-		for i, l := range lines {
-			c.Text(wr.Min.X+14, wr.Min.Y+32+i*22, l, label, gfx.Body)
+		for i, rw := range rows {
+			y := wr.Min.Y + 28 + i*20
+			c.Text(wr.Min.X+14, y, rw.l, label, gfx.Body)
+			c.Text(wr.Min.X+120, y, rw.v, rw.col, gfx.Body)
 		}
 	} else {
 		c.TextC(wr.Min.X+wr.Dx()/2, wr.Min.Y+4, "Standby Databases", white, gfx.Body)

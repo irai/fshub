@@ -270,6 +270,17 @@ Point `cmd/gns -data <dir>` at a folder containing OurAirports
 (download from https://ourairports.com/data/) and optionally an X-Plane
 `earth_fix.dat` for intersections.
 
+### Database cycle
+
+The units show the navigation database's AIRAC cycle with its effective
+and expiry dates, as the real units do: on the GNS power-up page, and on
+the GTN and GNC start-up and database info pages. X-Plane's
+`earth_fix.dat` states its cycle in its header, and fshub keeps that cycle
+with the loaded data (`navdb.Version`). Data that states no cycle (the
+simulator's own, the open data, the demo data) is taken as current, so the
+cycle shown is the one in effect today. Cycle dates are computed from the
+public AIRAC calendar (`navdb.Cycle`).
+
 ### Procedures from MSFS
 
 With `-sim msfs` (MSFS 2020 or 2024) approaches, SIDs and STARs come from

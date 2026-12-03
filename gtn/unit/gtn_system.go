@@ -3,6 +3,7 @@ package unit
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"math"
 	"strings"
 	"time"
@@ -161,10 +162,10 @@ func (p *gtnSysInfoPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	infoBox(c, image.Rect(76, 98, 474, 238), rows)
 }
 
-// gtnDBPage lists the active or standby databases (PG 15.1.3). fshub's
-// databases are the open data, the procedures and terrain it was given
-// and the simulator's own, read at run time: there are no cycles or
-// expiry dates to show.
+// gtnDBPage lists the active or standby databases (PG 15.1.3): the
+// navigation database's region, cycle, effective and expiry dates
+// (navdb.Version), then the terrain and airspace fshub was given, which
+// have no cycle.
 type gtnDBPage struct{ standby bool }
 
 func (p *gtnDBPage) title() string {
@@ -186,26 +187,35 @@ func (p *gtnDBPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		return
 	}
 	sysTitle(c, r, iconSystem, "Active Database Info")
+	// Navigation Database: Region and Cycle, then Effective and Expires
+	// (trainer). Effective is amber before the cycle takes effect and
+	// Expires amber once it has expired (PG 8.7.3).
+	v := u.navVersion()
+	effCol, expCol := cycleColors(v.Cycle, u.now())
+	cx := b.Min.X + b.Dx()/2
+	y := b.Min.Y + 4
+	c.TextC(cx, y, "Navigation Database", label, gfx.Body)
+	pair := func(y int, l1, v1 string, c1 color.RGBA, l2, v2 string, c2 color.RGBA) {
+		c.Text(b.Min.X+10, y, l1, label, gfx.Body)
+		c.TextR(cx-6, y, v1, c1, gfx.Body)
+		c.Text(cx+5, y, l2, label, gfx.Body)
+		c.TextR(b.Max.X-10, y, v2, c2, gfx.Body)
+	}
+	pair(y+28, "Region:", v.Region, white, "Cycle:", v.Cycle.String(), white)
+	pair(y+56, "Effective:", navdb.FormatDBDate(v.Cycle.Effective()), effCol, "Expires:", navdb.FormatDBDate(v.Cycle.Expires()), expCol)
+	y += 86
+	// fshub's other databases: what each holds, as they have no cycle
 	type section struct{ name, l, v string }
-	secs := []section{{"Navigation Database", "Waypoints:", fmt.Sprintf("%d", u.DB.Len())}}
-	if u.Procs != nil {
-		secs = append(secs, section{"Procedure Database", "Airports:", u.procsInfo()})
-	}
-	if u.terrain != nil {
-		secs = append(secs, section{"Terrain Database", "Source:", "Tiles as you fly"})
-	}
+	secs := []section{{"Terrain Database", "Source:", u.terrainInfo()}}
 	if u.airspace != nil {
 		secs = append(secs, section{"Airspace Database", "Source:", "User file"})
 	}
-	y := b.Min.Y + 4
-	for i, s := range secs {
+	for _, s := range secs {
 		if y+50 > b.Max.Y {
 			break
 		}
-		if i > 0 {
-			c.HLine(b.Min.X+6, b.Max.X-7, y-3, keyRim)
-		}
-		c.TextC(b.Min.X+b.Dx()/2, y, s.name, white, gfx.Body)
+		c.HLine(b.Min.X+6, b.Max.X-7, y-3, keyRim)
+		c.TextC(cx, y, s.name, label, gfx.Body)
 		c.Text(b.Min.X+10, y+24, s.l, label, gfx.Body)
 		c.TextR(b.Max.X-10, y+24, s.v, white, gfx.Body)
 		y += 54

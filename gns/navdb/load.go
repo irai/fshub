@@ -203,11 +203,19 @@ func LoadXPlaneFixFile(db *DB, path string) error {
 }
 
 // LoadXPlaneFixes reads an X-Plane earth_fix.dat (1101/1200 format):
-// header lines, then "lat lon ident ..." per fix, terminated by "99".
+// header lines, then "lat lon ident ..." per fix, terminated by "99". The
+// AIRAC cycle the header names ("data cycle 2406") becomes the database's
+// version: the fixes are the part of fshub's data that has one.
 func LoadXPlaneFixes(db *DB, r io.Reader) error {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), 1024*1024)
-	for sc.Scan() {
+	for line := 0; sc.Scan(); line++ {
+		if line < 3 {
+			if c, ok := xplaneHeaderCycle(sc.Text()); ok {
+				db.SetVersion(Version{Region: "X-Plane", Cycle: c})
+				continue
+			}
+		}
 		f := strings.Fields(sc.Text())
 		if len(f) < 3 {
 			continue

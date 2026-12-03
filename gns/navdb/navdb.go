@@ -139,6 +139,7 @@ type DB struct {
 	byName  []*Waypoint // sorted by upper-case name
 	grid    map[cell][]*Waypoint
 	dirty   bool
+	version Version // where the data came from and its cycle
 }
 
 type cell struct{ lat, lon int }

@@ -1,12 +1,14 @@
 package unit
 
 import (
+	"image/color"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/nav"
+	"github.com/irai/fshub/gns/navdb"
 )
 
 // openTile goes HOME and touches tile (row, col) of the Home page, row 2
@@ -339,4 +341,48 @@ func TestGTNStartup(t *testing.T) {
 	if g.onStartup() {
 		t.Fatal("GNC 355 shows the GTN start-up screens")
 	}
+}
+
+// TestDBValidity: the navigation database line of the start-up screen and
+// the dates on Active Database Info, as the GTN 635 trainer shows its
+// cycle 2409 database: "2409, Expired 03-OCT-24" once it has expired, in
+// amber when not current (PG 1.4.1, 8.7.3).
+func TestDBValidity(t *testing.T) {
+	c, _ := navdb.ParseCycle("2409")
+	tests := []struct {
+		at       time.Time
+		line     string
+		amber    bool
+		eff, exp color.RGBA
+	}{
+		{time.Date(2024, 9, 20, 12, 0, 0, 0, time.UTC), "2409, Expires 03-OCT-24", false, white, white},
+		{time.Date(2024, 10, 3, 0, 0, 0, 0, time.UTC), "2409, Expired 03-OCT-24", true, white, yellow},
+		{time.Date(2024, 9, 1, 0, 0, 0, 0, time.UTC), "2409, Effective 05-SEP-24", true, yellow, white},
+	}
+	for _, tt := range tests {
+		line, col := dbValidity(c, tt.at)
+		if line != tt.line || (col == yellow) != tt.amber {
+			t.Errorf("%v: %q amber %v", tt.at, line, col == yellow)
+		}
+		if eff, exp := cycleColors(c, tt.at); eff != tt.eff || exp != tt.exp {
+			t.Errorf("%v: dates %v %v", tt.at, eff, exp)
+		}
+	}
+	if line, _ := dbValidity(navdb.Cycle{}, time.Now()); line != "unknown" {
+		t.Errorf("no cycle: %q", line)
+	}
+	// the unit shows the cycle its data states, else today's
+	u := newGTN635(t)
+	u.now = func() time.Time { return time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC) }
+	if v := u.navVersion(); v.Cycle.String() != "2612" {
+		t.Errorf("demo data: cycle %s", v.Cycle)
+	}
+	u.DB.SetVersion(navdb.Version{Region: "X-Plane", Cycle: c})
+	if v := u.navVersion(); v.Cycle != c || v.Region != "X-Plane" {
+		t.Errorf("X-Plane data: %+v", v)
+	}
+	u.ShowStartup()
+	shot(t, u, "gtn635-startup-db-expired")
+	u.push(&gtnDBPage{})
+	shot(t, u, "gtn635-active-db")
 }

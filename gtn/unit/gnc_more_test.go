@@ -258,6 +258,13 @@ func TestGNCStatusPages(t *testing.T) {
 		tapGNCTile(t, u, "System")
 		tapGNCTile(t, u, tile)
 		shot(t, u, "gnc-"+safeName(u.Page()))
+		if p, ok := u.top().(*sysStatusPage); ok {
+			u.Touch(411, 53) // Active: the navigation database's cycle and dates
+			if p.db != 1 {
+				t.Fatal("Active did not open the database window")
+			}
+			shot(t, u, "gnc-active-db")
+		}
 	}
 	u.Press(KeyHome)
 	tapGNCTile(t, u, "Utilities")

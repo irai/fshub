@@ -3,8 +3,11 @@ package unit
 import (
 	"fmt"
 	"image"
+	"image/color"
+	"time"
 
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/gns/navdb"
 )
 
 // ---- start-up screens (pilot's guide 1.4) ----
@@ -57,6 +60,51 @@ func captionBox(c *gfx.Canvas, r image.Rectangle, caption string, size int) {
 type dbRow struct {
 	ic         icon
 	name, info string
+	col        color.RGBA
+}
+
+// navVersion is the navigation database's version as the unit shows it
+// now: the cycle its data states, else the cycle in effect today
+// (navdb.Version.At).
+func (u *Unit) navVersion() navdb.Version { return u.DB.Version().At(u.now()) }
+
+// dbValidity is the start-up line of a database with a cycle: "2409,
+// Expires 03-OCT-24" while current, "2409, Expired 03-OCT-24" after and
+// "2409, Effective 05-SEP-24" before it takes effect (trainer). A database
+// that is not current is amber (PG 1.4.1).
+func dbValidity(c navdb.Cycle, now time.Time) (string, color.RGBA) {
+	switch c.Status(now) {
+	case navdb.CycleExpired:
+		return c.String() + ", Expired " + navdb.FormatDBDate(c.Expires()), yellow
+	case navdb.CycleNotYet:
+		return c.String() + ", Effective " + navdb.FormatDBDate(c.Effective()), yellow
+	case navdb.CycleUnknown:
+		return "unknown", white // PG 8.7.3
+	}
+	return c.String() + ", Expires " + navdb.FormatDBDate(c.Expires()), white
+}
+
+// cycleColors are the colours of a cycle's Effective and Expires dates on
+// the database info pages: amber before the cycle takes effect and after it
+// expires, else white (PG 8.7.3).
+func cycleColors(c navdb.Cycle, now time.Time) (eff, exp color.RGBA) {
+	eff, exp = white, white
+	switch c.Status(now) {
+	case navdb.CycleNotYet:
+		eff = yellow
+	case navdb.CycleExpired:
+		exp = yellow
+	}
+	return eff, exp
+}
+
+// terrainInfo says what terrain the unit has, in place of a terrain
+// database version.
+func (u *Unit) terrainInfo() string {
+	if u.terrain == nil {
+		return "None"
+	}
+	return "Tiles as you fly"
 }
 
 type startupDBPage struct{}
@@ -83,24 +131,20 @@ func (p *startupDBPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	}
 	db := image.Rect(r.Min.X+4, 108, r.Max.X-3, r.Max.Y-6)
 	captionBox(c, db, "Currently Installed Databases", gfx.Ident)
-	// fshub's databases have no cycle or expiry: say what each holds
-	rows := []dbRow{{iconAirport, "Navigation", fmt.Sprintf("%d waypoints", u.DB.Len())}}
-	if u.Procs != nil {
-		rows = append(rows, dbRow{iconProc, "Procedures", u.procsInfo()})
-	}
-	ter := "None"
-	if u.terrain != nil {
-		ter = "Tiles as you fly"
-	}
-	rows = append(rows, dbRow{iconTerrain, "Terrain", ter})
-	if u.airspace != nil {
-		rows = append(rows, dbRow{iconAirspace, "Airspace", "User file"})
+	// the cycle and its validity, as on the GTN, so the pilot learns to
+	// check them; procedures and airspace are part of the navigation
+	// database, as on the GTN. fshub has no basemap, obstacle or SafeTaxi
+	// data, so those lines are left out.
+	nav, col := dbValidity(u.navVersion().Cycle, u.now())
+	rows := []dbRow{
+		{iconAirport, "Navigation", nav, col},
+		{iconTerrain, "Terrain", u.terrainInfo(), white},
 	}
 	for i, rw := range rows {
 		y := db.Min.Y + 14 + i*24
 		drawIcon(c, rw.ic, image.Rect(db.Min.X+6, y, db.Min.X+24, y+18), false)
 		c.Text(db.Min.X+30, y, rw.name, white, gfx.Body)
-		c.Text(db.Min.X+120, y, rw.info, white, gfx.Body)
+		c.Text(db.Min.X+120, y, rw.info, rw.col, gfx.Body)
 	}
 }
 
@@ -154,13 +198,4 @@ func (p *startupTestPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	// the notice under the test (trainer), in fshub's words
 	c.Text(r.Min.X+8, 194, "Map and terrain data are for general reference", white, gfx.Body)
 	c.Text(r.Min.X+8, 216, "and situational awareness only.", white, gfx.Body)
-}
-
-// procsInfo describes the procedure database: its airports, or where they
-// come from when they are fetched from the simulator as needed.
-func (u *Unit) procsInfo() string {
-	if n := u.Procs.Len(); n > 0 {
-		return fmt.Sprintf("%d airports", n)
-	}
-	return "From the simulator"
 }

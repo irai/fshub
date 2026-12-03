@@ -1,6 +1,10 @@
 package unit
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/irai/fshub/gns/navdb"
+)
 
 func TestPowerUpSequence(t *testing.T) {
 	u := newTestUnit(t)
@@ -19,6 +23,10 @@ func TestPowerUpSequence(t *testing.T) {
 	if u.Radios().ComStandby == 136975 {
 		t.Fatal("radio did not tune during start-up")
 	}
+	// the database page shows the cycle of the data loaded (X-Plane's
+	// 2406 here) with its effective and expiry dates
+	u.DB.SetVersion(navdb.Version{Region: "X-Plane", Cycle: navdb.Cycle{Year: 2024, N: 6}})
+	saveShot(t, u, "startup-database")
 	u.Press(KeyENT) // database page
 	if !u.Starting() {
 		t.Fatal("ended after database page")
