@@ -17,7 +17,7 @@ servos, which hold the autopilot computer (PG 1.2). fshub does the same:
 | Part | Where | What it does |
 |---|---|---|
 | GFC panel (`garmin.gfc600`) | any instance | Keys, modes, flight director. Reads attitude, air data, the heading bug and selected altitude, and the selected nav source. Publishes `AFCS_STATE` for displays and `SERVO_CMD` (bank and pitch to hold, axes to drive). |
-| Servos (`sim.Servo`) | the gateway's sim panel | Holds the commanded bank and pitch with the aileron and elevator, damps yaw with the rudder, and moves the trim to unload the elevator. Runs every 20 ms next to the simulator. Publishes `SERVO_STATUS`. |
+| Servos (`sim.Servo`) | the gateway's sim panel | Holds the commanded bank and pitch with the aileron and elevator, damps yaw with the rudder (it opposes the yaw rate the turn does not account for, and centres the slip ball slowly), and moves the trim to unload the elevator. Runs every 20 ms next to the simulator. Publishes `SERVO_STATUS`. |
 | Simulator handler (`fs.FlightControls`) | gateway | Moves the controls: the demo aircraft's model, MSFS axis events, X-Plane joystick overrides. |
 
 This keeps the network rule that only the sim panel writes to the
@@ -155,7 +155,8 @@ in `Config`:
   altitude in a storm (the demo aircraft's gusts, `demo.SetTurbulence`)
   with the trim from half to eight times as strong as the elevator
   (`demo.Options.TrimPower`), then checks that nothing is left swinging
-  in calm air.
+  in calm air. `TestServoYawDamperInTurn` flies a turn on the demo
+  aircraft's Dutch roll, in calm air and in a storm.
 - `panels/all/gfc600_test.go`: the whole chain over the bus, about a minute
   of flight. The GFC on one instance and the demo aircraft on the gateway:
   HDG, then VS to ALTS to ALT, then NAV onto a GTN direct-to.

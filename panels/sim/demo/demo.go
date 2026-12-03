@@ -132,7 +132,8 @@ type Sim struct {
 	ctlAt          time.Time
 	dynLat, dynLon bool    // the dynamic model flies the axis
 	p, yawRate     float64 // roll and yaw rate, deg/s
-	beta           float64 // sideslip, deg
+	beta, betaRate float64 // sideslip, deg, and its rate
+	ball           float64 // slip ball, -1..1, right positive
 	theta, gamma   float64 // pitch and flight path angle, deg
 	q              float64 // pitch rate, deg/s
 	trim           float64 // elevator trim, -1..1

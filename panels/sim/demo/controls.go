@@ -26,7 +26,11 @@ const (
 	maxRollAt1 = 50.0 // roll rate at full aileron and 120 kt, deg/s
 	spiral     = 0.04 // roll rate per degree of bank (spiral divergence), 1/s
 	rollBias   = 0.6  // roll rate the aircraft drifts at with the aileron centred, deg/s
-	slipTau    = 0.8  // sideslip time constant, s
+	// The sideslip swings as a Dutch roll, lightly damped. In MSFS a light
+	// single's swung every 1.8 s (GFC 600 check record, 2026-12-04).
+	dutchOmega = 3.5  // Dutch roll natural frequency, rad/s
+	dutchZeta  = 0.12 // Dutch roll damping
+	ballTau    = 0.3  // the slip ball lags the sideslip, s
 	advYaw     = 3.0  // sideslip from full aileron, deg (adverse yaw)
 	rudderSlip = 8.0  // sideslip from full rudder, deg
 	ballDeg    = 8.0  // sideslip that puts the ball at the end of the tube, deg
@@ -63,7 +67,7 @@ func (s *Sim) tas() float64 { return s.ias * (1 + 0.02*s.alt/1000) }
 
 // enterLat starts the lateral model from the scripted state.
 func (s *Sim) enterLat() {
-	s.p, s.beta = 0, 0
+	s.p, s.beta, s.betaRate, s.ball = 0, 0, 0, 0
 	s.dynLat = true
 }
 
@@ -103,7 +107,7 @@ func (s *Sim) stepControls(sec float64) (lat, lon bool) {
 		s.enterLon()
 	}
 	if !lat && s.dynLat {
-		s.p, s.beta, s.yawRate = 0, 0, 0
+		s.p, s.beta, s.betaRate, s.ball, s.yawRate = 0, 0, 0, 0, 0
 	}
 	if !lon && s.dynLon {
 		// the scripted model holds the altitude it is at; the selected
@@ -138,9 +142,16 @@ func (s *Sim) stepLat(dt float64) {
 	pmax := maxRollAt1 * math.Max(0.3, math.Min(2, s.ias/120))
 	s.p += (pmax*ail + spiral*s.roll + rollBias + s.turb.pg - s.p) / rollTau * dt
 	s.roll = math.Max(-90, math.Min(90, s.roll+s.p*dt))
-	dBeta := (-s.beta - advYaw*ail + rudderSlip*rud) / slipTau
-	s.beta += dBeta * dt
-	s.yawRate = 1091*math.Tan(s.roll*math.Pi/180)/math.Max(s.tas(), 30) - dBeta
+	// the sideslip (nose right of the wind positive) swings about where the
+	// rudder, the aileron's adverse yaw and a side gust put it
+	betaEq := rudderSlip*rud - advYaw*ail + s.turb.gustBeta(s.tas())
+	s.betaRate += (dutchOmega*dutchOmega*(betaEq-s.beta) - 2*dutchZeta*dutchOmega*s.betaRate) * dt
+	s.beta += s.betaRate * dt
+	// the ball moves away from the sideslip: nose left of the wind
+	// (aileron right, adverse yaw) puts it right
+	s.ball += (-s.beta/ballDeg - s.ball) / ballTau * dt
+	// the nose turns with the bank and swings with the sideslip
+	s.yawRate = 1091*math.Tan(s.roll*math.Pi/180)/math.Max(s.tas(), 30) + s.betaRate
 	s.hdg = geo.Norm360(s.hdg + s.yawRate*dt)
 }
 
@@ -186,10 +197,10 @@ func (s *Sim) ControlState() (fs.ControlState, bool) {
 	if s.ctl.UseElevator {
 		elev = s.ctl.Elevator
 	}
-	return fs.ControlState{PitchDeg: pitch, BankDeg: s.roll, PitchRate: s.q, RollRate: s.p, YawRate: s.yawRate,
-		// the ball moves away from the sideslip: nose left of the wind
-		// (aileron right, adverse yaw) puts it right
-		SlipBall: math.Max(-1, math.Min(1, -s.beta/ballDeg)), IASKt: s.ias + s.turb.ug, VSFPM: s.vs,
+	return fs.ControlState{PitchDeg: pitch, BankDeg: s.roll, PitchRate: s.q, RollRate: s.p,
+		// the body's yaw rate: the heading's, seen from the banked aircraft
+		YawRate:  s.yawRate * math.Cos(s.roll*math.Pi/180),
+		SlipBall: math.Max(-1, math.Min(1, s.ball)), IASKt: s.ias + s.turb.ug, VSFPM: s.vs,
 		// the demo has no autopilot to fight the servos: the test pilot
 		// lets go when they switch AP_MASTER off, and the dynamic model
 		// flies the axes they hold anyway

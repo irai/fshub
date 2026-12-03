@@ -416,3 +416,48 @@ func TestServoTrimsAnyTrimPower(t *testing.T) {
 		})
 	}
 }
+
+// The yaw damper damps the Dutch roll in a turn. Live in MSFS 2024
+// (2026-12-04) the rudder followed the slip ball and nothing else: in a
+// 19° banked turn the heading and the rudder swung every 1.8 s and the
+// swing grew, the rudder from 0.03 to 0.15 in 8 s. It stopped with YD off.
+// The ball lags the sideslip, so a rudder that follows it pushes the
+// Dutch roll on. The demo aircraft, with a Dutch roll of that period and a
+// lagging ball, did the same in calm air.
+func TestServoYawDamperInTurn(t *testing.T) {
+	// the swing of the yaw rate and of the rudder over the last 20 s of a
+	// 40 s turn, with the yaw damper on or off
+	turn := func(level float64, axes uint8) (yaw, rud, ball float64) {
+		r := newServoRig(t)
+		cmd := labels.ServoCmdRec{Engage: axes, PitchDeg: 2}
+		r.fly(cmd, 10*time.Second)
+		r.sim.SetTurbulence(level)
+		cmd.BankDeg = 18
+		r.fly(cmd, 20*time.Second)
+		inf := math.Inf(1)
+		yl, yh, rl, rh := inf, -inf, inf, -inf
+		for i := 0; i < 1000; i++ {
+			r.fly(cmd, servoRate)
+			cs := r.state()
+			yl, yh = math.Min(yl, cs.YawRate), math.Max(yh, cs.YawRate)
+			rl, rh = math.Min(rl, r.sv.rud), math.Max(rh, r.sv.rud)
+			ball = math.Max(ball, math.Abs(cs.SlipBall))
+		}
+		if r.sv.status().Engaged != axes {
+			t.Fatalf("the servos let go: %+v", r.sv.status())
+		}
+		return yh - yl, rh - rl, ball
+	}
+	yaw, rud, ball := turn(0, allAxes)
+	t.Logf("calm: yaw rate swings %.2f deg/s, rudder %.3f, ball within %.3f", yaw, rud, ball)
+	if yaw > 0.3 || rud > 0.02 || ball > 0.05 {
+		t.Errorf("calm turn: yaw rate swings %.2f deg/s, rudder %.3f, ball %.3f: want a steady, centred turn", yaw, rud, ball)
+	}
+	// in a storm the damper must leave less yaw than no damper at all
+	off, _, _ := turn(2, allAxes&^labels.AxisYaw)
+	yaw, rud, ball = turn(2, allAxes)
+	t.Logf("storm: yaw rate swings %.1f deg/s with the damper, %.1f without, rudder %.2f, ball within %.2f", yaw, off, rud, ball)
+	if yaw > 0.8*off {
+		t.Errorf("storm: yaw rate swings %.1f deg/s with the damper and %.1f without, want it damped", yaw, off)
+	}
+}

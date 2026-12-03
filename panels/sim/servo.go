@@ -68,7 +68,13 @@ type ServoGains struct {
 	PitchIntBand float64
 	MaxPitchRate float64 // deg/s the pitch target moves at most
 
-	// yaw damper: slip ball -> rudder
+	// yaw damper: yaw rate -> rudder, and the slip ball, slowly -> rudder.
+	// The rudder first followed the ball alone. The ball lags the sideslip,
+	// so that pushed the Dutch roll on: live in MSFS, in a turn in gusts,
+	// the heading and the rudder swung every 1.8 s and the swing grew
+	// (2026-12-04). Now the rudder opposes the yaw rate the turn does not
+	// account for, and centres the ball too slowly to follow a Dutch roll.
+	YawDamp    float64 // rudder per deg/s of yaw rate
 	YawBall    float64 // rudder per unit of ball
 	YawBallInt float64 // rudder per unit-second of ball
 	YawIntMax  float64 // rudder
@@ -95,7 +101,7 @@ func DefaultServoGains() ServoGains {
 		RefIAS:     120,
 		BankToRate: 1.5, MaxRollRate: 8, RollRateGain: 0.07, RollRateDeadzone: 0.2, RollInt: 0.01, RollIntMax: 0.3, RollIntBand: 3,
 		PitchGain: 0.06, PitchDamp: 0.04, PitchInt: 0.03, PitchIntMax: 0.5, PitchIntBand: 1.5, MaxPitchRate: 3,
-		YawBall: 0.6, YawBallInt: 0.6, YawIntMax: 0.5,
+		YawDamp: 0.02, YawBall: 0.2, YawBallInt: 0.3, YawIntMax: 0.5,
 		TrimGain: 0.3, TrimRate: 0.05, TrimThreshold: 0.01,
 		MaxSurface: 0.6, SurfaceDeadband: 0.005,
 		MaxPitch: 50, MaxBank: 75,
@@ -110,6 +116,15 @@ const rollRateSmooth = 0.1
 // MSFS, ±0.1 deg/s in level flight), and the rate gains passed that
 // straight to the surfaces.
 const rateFilter = 0.08
+
+// Yaw damper filters, seconds. The yaw rate of a steady turn is not to be
+// damped: what the bank accounts for is taken off, and what is left is
+// washed out. The ball is smoothed, so the rudder does not follow it
+// through a Dutch roll.
+const (
+	yawWashout = 3.0
+	ballSmooth = 1.0
+)
 
 // servoRate is how often the servos run.
 const servoRate = 20 * time.Millisecond
@@ -276,6 +291,7 @@ type servoLoop struct {
 	bankCmd, pitchCmd    float64 // rate-limited targets
 	bankRate             float64 // smoothed rate of bankCmd, deg/s
 	rollRate, pitchRate  float64 // filtered body rates, deg/s
+	yawMean, ball        float64 // the yaw rate's slow part, deg/s; the smoothed ball
 	rollI, pitchI, yawI  float64
 	ail, elev, rud, trim float64
 	trimRun              int8
@@ -404,7 +420,7 @@ func (s *servoLoop) step(now time.Time, cmd labels.ServoCmdRec, cmdOK bool, cs f
 		s.pitchCmd, s.pitchI, s.elev, s.pitchRate = cs.PitchDeg, 0, 0, cs.PitchRate
 	}
 	if newAxes&labels.AxisYaw != 0 {
-		s.yawI, s.rud = 0, 0
+		s.yawI, s.rud, s.yawMean, s.ball = 0, 0, 0, cs.SlipBall
 	}
 	if newAxes&labels.AxisTrim != 0 {
 		s.trim = cs.Trim
@@ -496,9 +512,15 @@ func (s *servoLoop) step(now time.Time, cmd labels.ServoCmdRec, cmdOK bool, cs f
 		in.UseElevator, in.Elevator = true, s.elev
 	}
 	if want&labels.AxisYaw != 0 {
-		// step on the ball
-		s.yawI = clamp(s.yawI+g.YawBallInt*cs.SlipBall*dt, g.YawIntMax)
-		s.rud = hold(s.rud, clamp(g.YawBall*cs.SlipBall+s.yawI, g.MaxSurface), g.SurfaceDeadband)
+		// damp the yaw the turn does not account for (a coordinated turn
+		// yaws the body at 1091·sin(bank)/TAS deg/s; IAS is near enough,
+		// and the washout takes the rest)
+		r := cs.YawRate - 1091*math.Sin(cs.BankDeg*math.Pi/180)/math.Max(cs.IASKt, 40)
+		s.yawMean += (r - s.yawMean) * math.Min(1, dt/yawWashout)
+		// and step on the ball, slowly
+		s.ball += (cs.SlipBall - s.ball) * math.Min(1, dt/ballSmooth)
+		s.yawI = clamp(s.yawI+g.YawBallInt*s.ball*dt, g.YawIntMax)
+		s.rud = hold(s.rud, clamp(-g.YawDamp*(r-s.yawMean)*q+g.YawBall*s.ball+s.yawI, g.MaxSurface), g.SurfaceDeadband)
 		in.UseRudder, in.Rudder = true, s.rud
 	}
 	return act

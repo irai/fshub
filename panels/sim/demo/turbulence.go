@@ -6,9 +6,9 @@ import "math"
 // flight control system can be tested in rough air. It is off unless a
 // test turns it on with SetTurbulence.
 //
-// Three gusts, each a first-order filtered noise (the shape of the Dryden
-// model, with round numbers): a rolling gust, a vertical gust and a gust
-// along the flight path. The noise comes from a fixed-seed generator, so
+// Four gusts, each a first-order filtered noise (the shape of the Dryden
+// model, with round numbers): a rolling gust, a vertical gust, a side gust and a
+// gust along the flight path. The noise comes from a fixed-seed generator, so
 // a flight in turbulence is the same every time.
 
 // Gust sizes at intensity 1 (about moderate turbulence; 2 is a storm) and
@@ -18,6 +18,8 @@ const (
 	gustRollTau  = 0.3 // s
 	gustVertFtS  = 6.0 // vertical gust, ft/s RMS
 	gustVertTau  = 1.0 // s
+	gustSideFtS  = 2.0 // side gust, ft/s RMS
+	gustSideTau  = 2.0 // s
 	gustLongKt   = 3.0 // gust along the flight path, kt RMS
 	gustLongTau  = 2.0 // s
 )
@@ -28,6 +30,7 @@ type turbulence struct {
 	seed   uint64
 	pg     float64 // rolling gust, deg/s
 	wg, ug float64 // vertical gust, ft/s up; gust along the path, kt
+	vg     float64 // side gust, ft/s from the left
 }
 
 // SetTurbulence sets the turbulence of the air the dynamic model flies
@@ -61,6 +64,7 @@ func (t *turbulence) step(dt float64) {
 	walk(&t.pg, gustRollDegS, gustRollTau)
 	walk(&t.wg, gustVertFtS, gustVertTau)
 	walk(&t.ug, gustLongKt, gustLongTau)
+	walk(&t.vg, gustSideFtS, gustSideTau)
 }
 
 // gustAOA is the angle of attack the vertical gust adds, degrees.
@@ -69,4 +73,12 @@ func (t *turbulence) gustAOA(tasKt float64) float64 {
 		return 0
 	}
 	return math.Atan2(t.wg, math.Max(tasKt, 30)*1.6878) * 180 / math.Pi
+}
+
+// gustBeta is the sideslip the side gust adds, degrees.
+func (t *turbulence) gustBeta(tasKt float64) float64 {
+	if t.level <= 0 {
+		return 0
+	}
+	return math.Atan2(t.vg, math.Max(tasKt, 30)*1.6878) * 180 / math.Pi
 }

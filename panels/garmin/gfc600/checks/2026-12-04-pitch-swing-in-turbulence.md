@@ -73,8 +73,8 @@ gusts were enough.
 - `panels/sim`: `TestServoAltitudeHoldInTurbulence`, with the trim 0.5,
   1, 2.3, 4 and 8 times as strong as the elevator. In a storm (gusts of
   12 ft/s RMS vertical, 8 deg/s roll, 6 kt along the path): pitch swings
-  9° to 11° peak to peak, vertical speed about 3000 fpm, altitude within
-  41 ft, trim under 0.02. Holding the pitch (PIT) in the same gusts gives
+  9° to 11° peak to peak, vertical speed about 3300 fpm, altitude within
+  60 ft, trim under 0.02. Holding the pitch (PIT) in the same gusts gives
   5° and 2300 fpm, so the gusts are most of it. Back in calm air: pitch
   within 0.14°, vertical speed within 30 fpm, altitude within 5 ft.
   Before the change, at 2.3: pitch 20°, vertical speed 5000 fpm, trim
@@ -109,3 +109,42 @@ gusts were enough.
   bounded and was left as it is.
 - The roll and pitch rate loops have not been checked against the delay
   of a real simulator. The recording showed no roll problem.
+
+## Second flight: yaw swing in a turn
+
+Flown again in MSFS 2024 with the changes above, same weather. A second
+recording from the bus (40 s, HDG and ALT):
+
+- Level flight: pitch within 0.5°, altitude within 5 ft, the trim moving
+  slowly one way, elevator load under 0.05. The pitch swing is gone.
+- In a 19° banked turn the heading advanced in jerks and the rudder swung
+  with it every 1.8 s, growing from 0.03 to 0.15 in 8 s. The pitch moved
+  ±1° with it. The pilot found it stops with YD off.
+
+Cause: the yaw damper was the slip ball alone (rudder = 0.6 of the ball
+plus its integral). The ball lags the sideslip, so the rudder pushed the
+aircraft's Dutch roll on instead of damping it. Wings level, the ball
+stays inside the servo's deadband and the rudder does not move; in a turn
+it works all the time.
+
+Change: the rudder opposes the yaw rate that the turn does not account
+for (the body yaw rate less 1091·sin(bank)/IAS, washed out over 3 s), and
+follows the ball smoothed over 1 s with lower gains. The sign of the yaw
+rate from MSFS was read live in a left turn (`TestLiveControlsRead`):
+bank −18.8°, heading falling 2.6°/s, yaw rate −2.6 to −3.7. Nose right
+is positive, as the servos take it.
+
+The demo aircraft's sideslip is now a Dutch roll (1.8 s, lightly damped)
+with a ball that lags it, and it has side gusts. With the old rudder law
+it swung in a calm turn until the ball hit its stops, more strongly than
+MSFS did.
+
+Evidence: `TestServoYawDamperInTurn`. Calm 18° turn: yaw rate within
+0.09 deg/s, rudder still, ball within 0.002. Storm: the yaw rate swings
+9.2 deg/s with the damper and 13.6 without. `TestServoYawDamperCentresTheBall`
+passes.
+
+Not done: not flown after this change. The rudder's strength in MSFS is
+not known, so the damping gain (0.02 of rudder per deg/s) is a careful
+guess. The demo's ball lag (0.3 s) and Dutch roll damping are guesses
+that give the swing seen, not measurements.
