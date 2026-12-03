@@ -559,6 +559,20 @@ func (st state) knobAt(pt image.Point) string {
 func (p *Panel) TouchHold(x, y int) {
 	st := p.snapshot()
 	pt := image.Pt(x, y)
+	if st.menu.kp.on {
+		switch {
+		case st.menu.kp.field != "" && st.menu.kp.fresh:
+			// the touch that came first opened the field's keypad: the
+			// hold is the field's sync instead
+			p.closeKeypad()
+			st = p.snapshot()
+		case pt.In(kpBack):
+			p.closeKeypad()
+			return
+		default:
+			return
+		}
+	}
 	if st.menu.page != "" {
 		if pt.In(st.backRect()) {
 			p.setMenu("")

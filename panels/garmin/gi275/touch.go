@@ -5,8 +5,9 @@ import (
 )
 
 // The 'ADI' page's touch fields (GI 275 PG 2.1): a touch on a field gives
-// it the Small knob; a touch and hold, or a push of the Small knob after
-// the touch, syncs it.
+// it the Small knob and opens its keypad (keypad.go, PG 1.3 Data Entry);
+// after Enter or Back the Small knob still sets it. A touch and hold, or
+// a push of the Small knob with the keypad closed, syncs it.
 //
 //	Barometric Pressure Datafield  the altimeter setting; the sync
 //	                               toggles STD BARO (PG p. 44)

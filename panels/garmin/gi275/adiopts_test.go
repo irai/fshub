@@ -161,24 +161,38 @@ func TestAirspeedsMenu(t *testing.T) {
 	if p.set.vsOn != [nVspeeds]bool{} {
 		t.Fatalf("All Off: %v", p.set.vsOn)
 	}
-	p.Knob("LARGE", 1) // Glide
+	p.Knob("LARGE", 1) // Glide: its page
 	p.Key("PUSH", false)
+	if p.menu.page != "vspeed:Glide" {
+		t.Fatalf("Glide: page %q", p.menu.page)
+	}
+	p.Key("PUSH", false) // Glide Bug
 	if !p.set.vsOn[0] {
 		t.Error("Glide not on")
 	}
+	p.Knob("LARGE", 1) // Glide Speed: the Small knob adjusts
 	p.Knob("SMALL", 3)
 	if got := p.snapshot().vs[0]; got != efis.DefaultProfile.Glide+3 {
 		t.Errorf("Glide %v, want %v", got, efis.DefaultProfile.Glide+3)
 	}
-	// a touch on a row's right arrow adjusts; on the name, shows or hides
-	r := rowRect(3) // Vx
-	p.Touch(menuX1-5, r.Min.Y+10)
-	if got := p.snapshot().vs[1]; got != efis.DefaultProfile.VX+1 {
-		t.Errorf("Vx %v, want %v", got, efis.DefaultProfile.VX+1)
+	// a touch on the row's right arrow adjusts; on the middle, the keypad
+	r := rowRect(1)
+	p.Touch(r.Max.X-5, r.Max.Y-20)
+	if got := p.snapshot().vs[0]; got != efis.DefaultProfile.Glide+4 {
+		t.Errorf("Glide %v, want %v", got, efis.DefaultProfile.Glide+4)
 	}
-	p.Touch(menuX0+20, r.Min.Y+10)
-	if !p.set.vsOn[1] {
-		t.Error("touch on Vx did not show it")
+	p.Touch(r.Min.X+r.Dx()/2, r.Min.Y+20)
+	if !p.menu.kp.on {
+		t.Fatal("a touch on Glide Speed did not open the keypad")
+	}
+	kpTouchKeys(p, "8", "5")
+	p.Touch(kpEnter.Min.X+10, kpEnter.Min.Y+10)
+	if got := p.snapshot().vs[0]; got != 85 || p.menu.kp.on || p.menu.page != "vspeed:Glide" {
+		t.Errorf("keypad 85: Glide %v, keypad %v, page %q", got, p.menu.kp.on, p.menu.page)
+	}
+	p.Key("BACK", false)
+	if p.menu.page != "airspeeds" || p.menu.sel != 2 {
+		t.Errorf("Back: page %q selection %d, want airspeeds, Glide", p.menu.page, p.menu.sel)
 	}
 	p.Knob("LARGE", 10) // Restore Defaults
 	p.Key("PUSH", false)
@@ -196,5 +210,84 @@ func TestAirspeedsMenu(t *testing.T) {
 	p.Knob("SMALL", 5)
 	if p.set.minFt != 550 {
 		t.Errorf("minimums %v, want 550", p.set.minFt)
+	}
+}
+
+// kpTouchKeys touches keypad keys by name.
+func kpTouchKeys(p *Panel, keys ...string) {
+	for _, k := range keys {
+		for r, row := range kpKeys {
+			for c, kk := range row {
+				if kk == k {
+					kr := kpKeyRect(r, c)
+					p.Touch(kr.Min.X+10, kr.Min.Y+10)
+				}
+			}
+		}
+	}
+}
+
+// Data entry (GI 275 PG 1.3): the keypad's digits come in from the right,
+// BKSP takes one back, +/- only on a signed value, the knobs move the
+// cursor and turn a digit, a push enters, a value out of range keeps the
+// keypad open, Back leaves the value.
+func TestKeypad(t *testing.T) {
+	p := New()
+	p.setMenu("minimums")
+	p.Knob("LARGE", 2) // Alt Min Value
+	p.Key("PUSH", false)
+	if k := p.menu.kp; !k.on || k.digits != "00500" || !k.fresh {
+		t.Fatalf("opened: %+v", k)
+	}
+	savePNG(t, "gi275-keypad.png", draw(p.snapshot()))
+	kpTouchKeys(p, "1", "2", "3", "4")
+	p.Touch(kpBksp.Min.X+10, kpBksp.Min.Y+10)
+	if k := p.menu.kp; k.digits != "00123" || k.fresh {
+		t.Errorf("1 2 3 4 BKSP: %q", k.digits)
+	}
+	kpTouchKeys(p, "+/-")
+	p.Key("PUSH", false)
+	if p.set.minFt != -123 || p.menu.kp.on {
+		t.Errorf("-123: minimums %v, keypad %v", p.set.minFt, p.menu.kp.on)
+	}
+
+	// out of range: the keypad stays, the value stays
+	p.Key("PUSH", false)
+	kpTouchKeys(p, "9", "9", "9", "9", "9")
+	p.Touch(kpEnter.Min.X+10, kpEnter.Min.Y+10)
+	if !p.menu.kp.on || !p.menu.kp.bad || p.set.minFt != -123 {
+		t.Errorf("99999: keypad %+v, minimums %v", p.menu.kp, p.set.minFt)
+	}
+	savePNG(t, "gi275-keypad-bad.png", draw(p.snapshot()))
+	p.Touch(kpBack.Min.X+10, kpBack.Min.Y+10)
+	if p.menu.kp.on || p.menu.page != "minimums" || p.set.minFt != -123 {
+		t.Errorf("Back: keypad %v, page %q, minimums %v", p.menu.kp.on, p.menu.page, p.set.minFt)
+	}
+
+	// the knobs: Large to the hundreds, Small up 4, Large back, Small down 1
+	p.Key("PUSH", false) // -00123
+	p.Knob("LARGE", 2)
+	p.Knob("SMALL", 4)
+	p.Knob("LARGE", -5)
+	p.Knob("SMALL", -1)
+	if k := p.menu.kp; k.digits != "90523" {
+		t.Fatalf("knobs: %q", k.digits)
+	}
+	kpTouchKeys(p, "+/-")
+	p.Key("PUSH", false) // 90523: out of range
+	p.Knob("LARGE", -10)
+	p.Knob("SMALL", 1) // 00523
+	p.Key("PUSH", false)
+	if p.set.minFt != 523 {
+		t.Errorf("knob entry: minimums %v, want 523", p.set.minFt)
+	}
+
+	// +/- does nothing on an unsigned value
+	p.setMenu("vspeed:Vx")
+	p.Knob("LARGE", 1)
+	p.Key("PUSH", false)
+	kpTouchKeys(p, "+/-", "9", "0")
+	if k := p.menu.kp; k.neg || k.digits != "090" {
+		t.Errorf("Vx keypad %+v", k)
 	}
 }

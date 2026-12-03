@@ -128,7 +128,11 @@ func render(c *gfx.Canvas, st state) {
 		drawPageBar(c, st)
 		drawPageEnd(c, st)
 	}
-	if st.menu.page != "" && !unusual {
+	switch {
+	case unusual || st.menu.page == "":
+	case st.menu.kp.on:
+		drawKeypad(c, st) // over the page, in place of the menu
+	default:
 		drawMenu(c, st)
 	}
 	if st.backlight < 0 {

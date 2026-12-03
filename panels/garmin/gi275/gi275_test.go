@@ -374,7 +374,8 @@ func TestMenu(t *testing.T) {
 	if p.set.crsDevs {
 		t.Error("CRS DEVS still on")
 	}
-	p.Touch(cx, rowRect(4).Min.Y+10) // Mode
+	p.Knob("LARGE", 2) // Mode, scrolled into view
+	p.Touch(cx, rowRect(4-p.snapshot().firstRow()).Min.Y+10)
 	if !p.set.backCrs {
 		t.Error("touching Mode did not select BC")
 	}
@@ -486,25 +487,31 @@ func testTouchFields(t *testing.T) {
 		}
 	}
 	waitFor(t, "the autopilot's state", 5*time.Second, func() bool { return p.snapshot().apOK })
-	p.Touch(mid(l.selAlt))
-	if p.snapshot().knobFn() != knobAlt {
-		t.Fatalf("Selected Altitude touch: knob %q", p.snapshot().knobFn())
+	// a touch on a field opens its keypad and gives it the Small knob,
+	// which it keeps after the keypad closes
+	touchField := func(r image.Rectangle, title, want string) {
+		t.Helper()
+		p.Touch(mid(r))
+		st := p.snapshot()
+		it, _, ok := st.entryNow()
+		if !ok || it.label != title || st.knobFn() != want {
+			t.Fatalf("%s touch: keypad %v %q, knob %q", title, ok, it.label, st.knobFn())
+		}
+		p.Key("BACK", false)
+		if st := p.snapshot(); st.menu.page != "" || st.knobFn() != want {
+			t.Fatalf("%s Back: menu %q, knob %q", title, st.menu.page, st.knobFn())
+		}
 	}
+	touchField(l.selAlt, "ALT", knobAlt)
 	time.Sleep(time.Minute) // the selection stays
 	if p.snapshot().knobFn() != knobAlt {
 		t.Error("the Selected Altitude lost the knob")
 	}
-	p.Touch(mid(l.hdgField))
-	if p.snapshot().knobFn() != knobHdg {
-		t.Errorf("Heading touch: knob %q", p.snapshot().knobFn())
-	}
+	touchField(l.hdgField, "HDG", knobHdg)
 	// the airspeed reference: the knob steps it 1 kt a detent, a touch and
 	// hold syncs it to the airspeed
-	p.Touch(mid(l.spdRef))
+	touchField(l.spdRef, "IAS", knobIAS)
 	st := p.snapshot()
-	if st.knobFn() != knobIAS {
-		t.Fatalf("airspeed reference touch: knob %q", st.knobFn())
-	}
 	base := st.selIAS
 	if base <= 0 {
 		base = math.Round(float64(st.air.IAS))
@@ -519,14 +526,48 @@ func testTouchFields(t *testing.T) {
 	}
 	// a touch and hold of BARO toggles STD BARO
 	bx, by := mid(l.baro)
-	p.Touch(bx, by)
+	p.Touch(bx, by) // opens the keypad; the hold closes it and syncs
 	p.TouchHold(bx, by)
-	if !p.set.std || p.pendingOr("BARO", 0) != 1013.25 {
-		t.Errorf("BARO held: std %v, setting %v", p.set.std, p.pendingOr("BARO", 0))
+	if !p.set.std || p.pendingOr("BARO", 0) != 1013.25 || p.menu.page != "" {
+		t.Errorf("BARO held: std %v, setting %v, menu %q", p.set.std, p.pendingOr("BARO", 0), p.menu.page)
 	}
 	p.Knob("SMALL", 1)
 	if p.set.std {
 		t.Error("turning the setting left STD BARO on")
+	}
+
+	// the BARO keypad in inches: 3 0 1 2 is 30.12 in; the knobs work it
+	// too; out of range stays open
+	p.Touch(bx, by)
+	if k := p.menu.kp; k.point != 2 || len(k.digits) != 4 {
+		t.Fatalf("BARO keypad %+v", k)
+	}
+	savePNG(t, "gi275-keypad-baro.png", draw(p.snapshot()))
+	kpTouchKeys(p, "3", "0", "1", "2")
+	p.Key("PUSH", false)
+	if got := p.pendingOr("BARO", 0); math.Abs(got-30.12/0.0295300) > 0.01 || p.menu.page != "" {
+		t.Errorf("BARO 30.12: %v hPa, menu %q", got, p.menu.page)
+	}
+	p.Touch(bx, by)
+	kpTouchKeys(p, "4", "0", "0", "0")
+	p.Key("PUSH", false)
+	if !p.menu.kp.bad {
+		t.Error("BARO 40.00 taken")
+	}
+	p.Key("BACK", false)
+
+	// ALT by the knobs: the cursor to the thousands, up two
+	p.Touch(mid(l.selAlt))
+	before := p.menu.kp.digits
+	p.Knob("LARGE", 1)
+	p.Knob("SMALL", 2)
+	d := (int(before[1]-'0') + 2) % 10
+	if want := before[:1] + strconv.Itoa(d) + before[2:]; p.menu.kp.digits != want {
+		t.Errorf("ALT by the knobs: %q, want %q", p.menu.kp.digits, want)
+	}
+	p.Key("PUSH", false)
+	if p.menu.page != "" {
+		t.Errorf("ALT entered: menu %q", p.menu.page)
 	}
 }
 

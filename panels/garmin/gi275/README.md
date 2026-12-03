@@ -97,7 +97,7 @@ Touch fields and buttons (PG p. 43 to 52):
 
 | Page | Fields and buttons |
 |---|---|
-| ADI | The Barometric Pressure Datafield below the altimeter, the Selected Altitude field above it, the airspeed reference above the airspeed indicator, the Heading Datafield below the airspeed indicator (4-1 only). |
+| ADI | The Barometric Pressure Datafield below the altimeter, the Selected Altitude field above it, the airspeed reference above the airspeed indicator, the Heading Datafield below the airspeed indicator (4-1 only). A touch opens the field's keypad (BARO in inches as 29.92 or in hPa, ALT, IAS, HDG) and gives it the Small knob, which it keeps after Enter or Back; a touch and hold syncs it instead. |
 | HSI, HSI Map | HDG, CDI (next source: each navigator's GPS, then VLOC), CRS. |
 | CDI | CDI, CRS. |
 | Map, Traffic, Terrain | Range. |
@@ -117,9 +117,25 @@ p. 65).
 ## Menu
 
 A swipe up from the foot of the screen or a push and hold of the Small
-knob opens it (PG p. 9). A standby unit has the full-screen menu, its
-rows scrolled up and down, and the page's options under "ADI Options",
-"HSI Options" and so on. A primary ADI or HSI has the half-screen menu
+knob opens it (PG p. 9). A standby unit has the full-screen menu: the
+page's title at the top, four large rows down the middle (a row's name
+above its value, ◀ ▶ at its ends when the value turns), Back on the left
+with the knob's "Scroll / PSH SEL" under it, the scroll arrows on the
+right and a scroll bar while the page is longer than the screen. Every
+button is sized for a finger. The page's options are under "ADI
+Options", "HSI Options" and so on.
+
+A menu item that takes a number opens the keypad on a touch or a push
+(PG 1.3, Data Entry): the item's name at the top, the Entered Data field
+with BKSP beside it, the keys 1 to 9, +/- and 0, Back on the left and
+Enter on the right. The field opens on the value, all highlighted; the
+first digit typed clears it, and digits come in at the right. The Large
+knob moves the cursor along the field and the Small knob turns the digit
+under it. Enter or a push sets the value and goes back to the menu; a
+value out of range keeps the keypad open with the field in red. Back, or
+`BACK`, goes back without a change; a push and hold closes the menu. The
+items with a keypad: NAV > CRS, Airspeeds > each Vspeed's Speed,
+Minimums > Alt Min Value, Backlight > Offset, and the ADI's touch fields. A primary ADI or HSI has the half-screen menu
 under the instruments, its tiles scrolled side to side, and the page's
 options under the generic "Options" (PG p. 10, 39).
 
@@ -128,7 +144,7 @@ Standby SYNC, Crew Profile), Messages. The pages' options:
 
 | Page | Options |
 |---|---|
-| ADI | Misc. Field; NAV Options (CRS, CDI Source: VOR1/LOC1, GPS1 and, with a second navigator, GPS2, CRS DEVS, CRS Select, Mode); Airspeeds (All On, All Off, Glide, Vx, Vy, Vr, Restore Defaults); Minimums (Alt Min Bug, Alt Min Source, Alt Min Value); ADI ACFT Symbol; Overlay. |
+| ADI | Misc. Field; NAV Options (CRS, CDI Source: VOR1/LOC1, GPS1 and, with a second navigator, GPS2, CRS DEVS, CRS Select, Mode); Airspeeds (All On, All Off, Glide, Vx, Vy, Vr, each with its Bug and Speed, Restore Defaults); Minimums (Alt Min Bug, Alt Min Source, Alt Min Value); ADI ACFT Symbol; Overlay. |
 | HSI | Bearing 1, Bearing 2: Off, NAV1, GPS1, GPS2. |
 | CDI | CDI Source. |
 | HSI Map | Traffic, Terrain. |

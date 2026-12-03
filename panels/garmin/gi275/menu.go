@@ -44,6 +44,7 @@ type menuState struct {
 	// root is the page a touch on its field opened: Back there closes
 	// the menu
 	root string
+	kp   keypad // the keypad, open over the page (keypad.go)
 }
 
 // item is a menu row.
@@ -57,6 +58,7 @@ type item struct {
 	adj     func(p *Panel, st state, n int) // the Small knob or the arrows
 	off     func(st state) bool             // greyed out: not available
 	lines   func(st state) []string         // a page of text instead of items
+	entry   *entry                          // a touch or a push opens the keypad
 }
 
 // pages are the menu tree (PG 1-2 to 1-6, 2-10, 2-12, 2-15 to 2-17).
@@ -120,7 +122,13 @@ func init() {
 					return "---°"
 				}
 				return efis.Deg3(st.nav.Crs)
-			}, adj: func(p *Panel, st state, n int) { p.turnCourse(st, n) }, off: func(st state) bool { return !st.navOK }},
+			}, adj: func(p *Panel, st state, n int) { p.turnCourse(st, n) }, off: func(st state) bool { return !st.navOK },
+				entry: &entry{digits: 3, min: 1, max: 360, get: func(st state) float64 { return st.nav.Crs },
+					set: func(p *Panel, _ state, v float64) {
+						v = efis.NormDeg(v)
+						p.setPending("CRS", v)
+						p.simSet("NAV_OBS", 1, v)
+					}}},
 			// VOR1/LOC1, GPS1 and, with a second navigator, GPS2 (PG
 			// 2-16); fshub reads one NAV receiver, so there is no VOR2
 			{label: "CDI Source", value: func(st state) string {
@@ -152,7 +160,8 @@ func init() {
 				return strconv.Itoa(st.backlight)
 			}, adj: func(p *Panel, _ state, n int) {
 				p.edit(func(s *settings) { s.backlight = max(-5, min(5, s.backlight+n)) })
-			}},
+			}, entry: &entry{digits: 1, signed: true, min: -5, max: 5, get: func(st state) float64 { return float64(st.backlight) },
+				set: func(p *Panel, _ state, v float64) { p.edit(func(s *settings) { s.backlight = int(v) }) }}},
 		},
 		"system": {
 			{label: "Units", open: "units"},
@@ -267,6 +276,8 @@ func (p *Panel) activate(it item, st state) {
 		if pg := it.opens(st); pg != "" {
 			p.setMenu(pg)
 		}
+	case it.entry != nil:
+		p.openKeypad(it.entry, st)
 	case it.act != nil:
 		it.act(p, st)
 	}
@@ -277,6 +288,17 @@ func (p *Panel) Key(name string, hold bool) {
 	st := p.snapshot()
 	if st.shown() == pageADI && st.unusual() {
 		return // button interactions are unavailable (PG 2-20)
+	}
+	if st.menu.kp.on {
+		switch {
+		case name == "PUSH" && hold:
+			p.setMenu("")
+		case name == "PUSH":
+			p.kpEnter()
+		case name == "BACK":
+			p.closeKeypad()
+		}
+		return
 	}
 	switch {
 	case name == "PUSH" && hold:
@@ -308,6 +330,9 @@ func (p *Panel) Knob(name string, n int) {
 		return
 	}
 	switch {
+	case st.menu.kp.on:
+		p.kpKnob(name, n)
+		return
 	case st.menu.page == "" && name == "LARGE":
 		p.stepPage(st, n)
 		return
@@ -324,17 +349,21 @@ func (p *Panel) Knob(name string, n int) {
 	p.moveSel(n)
 }
 
-// Menu geometry, inside the round screen. The full-screen menu has rows
-// that scroll up and down; the half-screen menu of a primary ADI or HSI
-// has tiles that scroll side to side in the lower half (PG p. 10).
+// Menu geometry, inside the round screen. The full-screen menu has the
+// page's title at the top, large rows down the middle that scroll up and
+// down, Back on the left and the scroll arrows on the right, all sized
+// for a finger (GI 275 PG p. 9, 10, figure of the System menu). The
+// half-screen menu of a primary ADI or HSI has tiles that scroll side to
+// side in the lower half (PG p. 10).
 var (
-	menuRow0  = 82 // the first row's top
-	menuRowH  = 46
-	menuX0    = 70
-	menuX1    = 410
-	backKey   = image.Rect(cx-70, 398, cx+70, 440)
-	arrowLeft = 250 // the adjust arrows of a row with a value to turn
-	arrowW    = 34
+	menuRow0 = 50 // the first row's top
+	menuRowH = 90
+	menuX0   = 112
+	menuX1   = 372
+	backKey  = image.Rect(14, 176, 104, 300)
+	menuUp   = image.Rect(380, 152, 460, 236)
+	menuDown = image.Rect(380, 244, 460, 328)
+	arrowW   = 40 // the adjust arrows at the ends of a row with a value to turn
 
 	halfTop    = 236 // the half-screen menu's top
 	halfTile0  = 74  // the first tile's left
@@ -357,7 +386,7 @@ func (st state) halfMenu() bool {
 
 func rowRect(i int) image.Rectangle {
 	y := menuRow0 + i*menuRowH
-	return image.Rect(menuX0, y, menuX1, y+menuRowH-6)
+	return image.Rect(menuX0, y, menuX1, y+menuRowH-4)
 }
 
 func tileRect(i int) image.Rectangle {
@@ -365,8 +394,8 @@ func tileRect(i int) image.Rectangle {
 	return image.Rect(x, halfTileY.Min.Y, x+halfTileW-6, halfTileY.Max.Y)
 }
 
-// menuRows is how many rows fit above the Back button.
-const menuRows = 6
+// menuRows is how many rows the full-screen menu shows at once.
+const menuRows = 4
 
 // shownRows is how many items the menu shows at once.
 func (st state) shownRows() int {
@@ -410,6 +439,10 @@ func (p *Panel) Touch(x, y int) {
 		p.touchPage(st, pt)
 		return
 	}
+	if st.menu.kp.on {
+		p.kpTouch(pt)
+		return
+	}
 	switch {
 	case st.halfMenu() && y < halfTop:
 		p.setMenu("") // a touch off the half-screen menu closes it (PG p. 9)
@@ -423,6 +456,12 @@ func (p *Panel) Touch(x, y int) {
 	case st.halfMenu() && pt.In(halfRight):
 		p.moveSel(1)
 		return
+	case !st.halfMenu() && pt.In(menuUp):
+		p.moveSel(-1)
+		return
+	case !st.halfMenu() && pt.In(menuDown):
+		p.moveSel(1)
+		return
 	}
 	first, rows := st.firstRow(), st.shownRows()
 	for i, it := range pages[st.menu.page] {
@@ -434,14 +473,11 @@ func (p *Panel) Touch(x, y int) {
 		p.menu.sel = i
 		p.mu.Unlock()
 		if it.adj != nil {
-			lo, hi := arrowLeft, menuX1-arrowW
-			if st.halfMenu() {
-				lo, hi = r.Min.X, r.Max.X-halfArrowW
-			}
 			aw := arrowW
 			if st.halfMenu() {
 				aw = halfArrowW
 			}
+			lo, hi := r.Min.X, r.Max.X-aw
 			switch {
 			case it.off != nil && it.off(st):
 				return
@@ -471,8 +507,11 @@ func (p *Panel) touchPage(st state, pt image.Point) {
 	}
 	switch st.shown() {
 	case pageADI:
+		// a field takes the Small knob and opens its keypad (PG 1.3, Data
+		// Entry): after Enter or Back the knob still sets it
 		if f := adiField(st, pt); f != "" {
 			p.pick(f)
+			p.openFieldKeypad(p.snapshot(), f)
 		}
 	case pageData:
 		for i := range st.dataFields {
@@ -504,6 +543,9 @@ func (p *Panel) Drag(x, y, dx, dy int) {
 		case st.shown() == pageMap && st.gpsOK:
 			p.pan(st, dx, dy)
 		}
+		return
+	}
+	if st.menu.kp.on {
 		return
 	}
 	if st.halfMenu() {
@@ -576,14 +618,14 @@ func drawMenu(c *gfx.Canvas, st state) {
 		drawHalfMenu(c, st)
 		return
 	}
-	c.Shade(c.Bounds(), color.RGBA{0, 0, 0, 0xe0})
-	c.TextC(cx, 40, titles[st.menu.page], white, efis.Mid)
+	c.Shade(c.Bounds(), color.RGBA{0, 0, 0, 0xe8})
+	c.TextC(cx, 16, titles[st.menu.page], titleBlue, efis.Mid)
 	items := pages[st.menu.page]
 	first := st.firstRow()
 	for i, it := range items {
 		if it.lines != nil {
 			for j, s := range it.lines(st) {
-				c.TextC(cx, menuRow0+20+j*34, s, white, efis.Body)
+				c.TextC(cx, menuRow0+30+j*36, s, white, efis.Mid)
 			}
 			continue
 		}
@@ -592,47 +634,91 @@ func drawMenu(c *gfx.Canvas, st state) {
 		}
 		r := rowRect(i - first)
 		off := it.off != nil && it.off(st)
-		c.FillRoundGrad(r, 6, color.RGBA{0x34, 0x44, 0x56, 0xff}, color.RGBA{0x0d, 0x11, 0x15, 0xff})
-		if i == st.menu.sel {
-			c.RoundRect(r, 6, 2, cyan)
-		} else {
-			c.RoundRect(r, 6, 1, color.RGBA{0x62, 0x6f, 0x7b, 0xff})
-		}
+		drawKeyFace(c, r, i == st.menu.sel)
 		fg, vc := color.Color(white), color.Color(cyan)
 		if off {
 			fg, vc = grey, grey
 		}
-		ty := r.Min.Y + (r.Dy()-gfx.LineH(efis.Body))/2
-		c.Text(r.Min.X+12, ty, it.labelNow(st), fg, efis.Body)
 		v := ""
 		if it.value != nil {
 			v = it.value(st)
 		}
-		switch {
-		case it.adj != nil:
-			// ◀ value ▶: the arrows turn it, as the Small knob does (PG 1-6)
-			my := float64(r.Min.Y + r.Dy()/2)
-			lx, rx := float64(arrowLeft+arrowW/2), float64(menuX1-arrowW/2)
-			efis.Tri(c, lx-7, my, lx+6, my-8, lx+6, my+8, fg)
-			efis.Tri(c, rx+7, my, rx-6, my-8, rx-6, my+8, fg)
-			c.TextC((arrowLeft+arrowW+menuX1-arrowW)/2, ty, v, vc, efis.Body)
-		case it.open != "" || it.opens != nil:
-			c.TextR(r.Max.X-28, ty, v, vc, efis.Body)
-			my := float64(r.Min.Y + r.Dy()/2)
-			x := float64(r.Max.X - 14)
-			efis.Tri(c, x+5, my, x-4, my-7, x-4, my+7, fg)
-		default:
-			c.TextR(r.Max.X-12, ty, v, vc, efis.Body)
+		mx := r.Min.X + r.Dx()/2
+		if v == "" {
+			c.TextC(mx, r.Min.Y+(r.Dy()-gfx.LineH(efis.Mid))/2, it.labelNow(st), fg, efis.Mid)
+		} else {
+			// the name above, the value below it (PG p. 10)
+			c.TextC(mx, r.Min.Y+10, it.labelNow(st), fg, efis.Mid)
+			c.TextC(mx, r.Max.Y-gfx.LineH(efis.Mid)-10, v, vc, efis.Mid)
+		}
+		if it.adj != nil {
+			// ◀ ▶ at the row's ends turn the value, as the Small knob does
+			// (PG 1-6)
+			my := float64(r.Max.Y - gfx.LineH(efis.Mid)/2 - 10)
+			lx, rx := float64(r.Min.X+arrowW/2), float64(r.Max.X-arrowW/2)
+			efis.Tri(c, lx-8, my, lx+7, my-10, lx+7, my+10, fg)
+			efis.Tri(c, rx+8, my, rx-7, my-10, rx-7, my+10, fg)
 		}
 	}
-	drawKey(c, backKey, "Back")
+	// the scroll bar, while the page is longer than the screen
+	if n := len(items); n > menuRows && items[0].lines == nil {
+		top, h := menuRow0, menuRows*menuRowH-4
+		c.ThickLine(376, top, 376, top+h, 1, grey)
+		c.ThickLine(376, top+first*h/n, 376, top+(first+menuRows)*h/n, 3, white)
+	}
+	drawBack(c, backKey, false)
+	// the knob's functions, under Back
+	c.TextC(backKey.Min.X+backKey.Dx()/2+6, backKey.Max.Y+8, "Scroll", white, efis.Small)
+	c.TextC(backKey.Min.X+backKey.Dx()/2+6, backKey.Max.Y+8+gfx.LineH(efis.Small), "PSH SEL", white, efis.Small)
+	drawScrollKey(c, menuUp, -1)
+	drawScrollKey(c, menuDown, 1)
 }
 
-// drawKey draws a menu button.
+// titleBlue is the colour of a menu page's title.
+var titleBlue = color.RGBA{0x9c, 0xc8, 0xf0, 0xff}
+
+// drawKeyFace draws a button's face: dark, with a light rim, cyan while
+// selected.
+func drawKeyFace(c *gfx.Canvas, r image.Rectangle, sel bool) {
+	c.FillRoundGrad(r, 8, color.RGBA{0x2c, 0x36, 0x40, 0xff}, color.RGBA{0x0b, 0x0e, 0x11, 0xff})
+	if sel {
+		c.RoundRect(r, 8, 3, cyan)
+	} else {
+		c.RoundRect(r, 8, 1, color.RGBA{0x8a, 0x96, 0xa2, 0xff})
+	}
+}
+
+// drawKey draws a menu button with a name.
 func drawKey(c *gfx.Canvas, r image.Rectangle, s string) {
-	c.FillRoundGrad(r, 6, color.RGBA{0x34, 0x44, 0x56, 0xff}, color.RGBA{0x0d, 0x11, 0x15, 0xff})
-	c.RoundRect(r, 6, 1, color.RGBA{0x62, 0x6f, 0x7b, 0xff})
-	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+(r.Dy()-gfx.LineH(efis.Body))/2, s, white, efis.Body)
+	drawKeyFace(c, r, false)
+	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+(r.Dy()-gfx.LineH(efis.Mid))/2, s, white, efis.Mid)
+}
+
+// drawBack draws the Back button: a cyan arrow turning back to the left
+// above "Back". small is the half-screen menu's, with the name only.
+func drawBack(c *gfx.Canvas, r image.Rectangle, small bool) {
+	if small {
+		drawKey(c, r, "Back")
+		return
+	}
+	drawKeyFace(c, r, false)
+	mx, ay := float64(r.Min.X+r.Dx()/2), float64(r.Min.Y+r.Dy()/3)
+	arc := color.RGBA{0x3a, 0xa8, 0xe0, 0xff}
+	// a hook from the right, over the top and back to the left
+	c.ThickLine(int(mx+18), int(ay+8), int(mx+18), int(ay-4), 4, arc)
+	c.ThickLine(int(mx+18), int(ay-4), int(mx+8), int(ay-10), 4, arc)
+	c.ThickLine(int(mx+8), int(ay-10), int(mx-10), int(ay-10), 4, arc)
+	efis.Tri(c, mx-22, ay-10, mx-8, ay-20, mx-8, ay, arc)
+	c.TextC(int(mx), r.Max.Y-gfx.LineH(efis.Mid)-14, "Back", white, efis.Mid)
+}
+
+// drawScrollKey draws a scroll button: a cyan triangle up (dir -1) or
+// down.
+func drawScrollKey(c *gfx.Canvas, r image.Rectangle, dir int) {
+	drawKeyFace(c, r, false)
+	mx, my := float64(r.Min.X+r.Dx()/2), float64(r.Min.Y+r.Dy()/2)
+	d := float64(dir) * 18
+	efis.Tri(c, mx, my+d, mx-22, my-d, mx+22, my-d, color.RGBA{0x3a, 0xa8, 0xe0, 0xff})
 }
 
 // drawHalfMenu draws the half-screen menu of a primary ADI or HSI over
@@ -691,5 +777,5 @@ func drawHalfMenu(c *gfx.Canvas, st state) {
 		x := float64(halfRight.Min.X + halfRight.Dx()/2)
 		efis.Tri(c, x+9, my, x-7, my-12, x-7, my+12, white)
 	}
-	drawKey(c, halfBack, "Back")
+	drawBack(c, halfBack, true)
 }

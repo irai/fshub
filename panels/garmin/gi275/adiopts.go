@@ -49,15 +49,23 @@ func adiOptionPages() {
 	}
 	items := []item{{label: "All On", act: all(true)}, {label: "All Off", act: all(false)}}
 	for i, v := range vspeeds {
-		// a touch shows or hides the bug; the Small knob or the arrows
-		// adjust its speed (PG p. 42)
-		items = append(items, item{label: v.name,
+		// each Vspeed has its page: the bug shown or hidden, and its speed
+		// set on the keypad, with the Small knob or with the arrows (PG
+		// p. 42, 1.3 Data Entry)
+		pg := "vspeed:" + v.name
+		titles[pg], parents[pg] = v.name, "airspeeds"
+		pages[pg] = []item{
+			toggle(v.name+" Bug", func(s *settings) *bool { return &s.vsOn[i] }),
+			{label: v.name + " Speed", value: func(st state) string { return strconv.Itoa(int(st.vs[i])) + "KT" },
+				adj: func(p *Panel, st state, n int) {
+					p.edit(func(s *settings) { s.vsKt[i] = max(20, min(400, st.vs[i]+float64(n))) })
+				},
+				entry: &entry{digits: 3, min: 20, max: 400, get: func(st state) float64 { return st.vs[i] },
+					set: func(p *Panel, _ state, v float64) { p.edit(func(s *settings) { s.vsKt[i] = v }) }}},
+		}
+		items = append(items, item{label: v.name, open: pg,
 			value: func(st state) string {
 				return strconv.Itoa(int(st.vs[i])) + "KT " + onOff(st.vsOn[i])
-			},
-			act: func(p *Panel, _ state) { p.edit(func(s *settings) { s.vsOn[i] = !s.vsOn[i] }) },
-			adj: func(p *Panel, st state, n int) {
-				p.edit(func(s *settings) { s.vsKt[i] = max(20, min(400, st.vs[i]+float64(n))) })
 			}})
 	}
 	items = append(items, item{label: "Restore Defaults", act: func(p *Panel, _ state) {
@@ -71,7 +79,9 @@ func adiOptionPages() {
 		{label: "Alt Min Value", value: func(st state) string { return strconv.Itoa(int(st.minFt)) + "FT" },
 			adj: func(p *Panel, _ state, n int) {
 				p.edit(func(s *settings) { s.minFt = max(-1000, min(30000, s.minFt+10*float64(n))) })
-			}},
+			},
+			entry: &entry{digits: 5, signed: true, min: -1000, max: 30000, get: func(st state) float64 { return st.minFt },
+				set: func(p *Panel, _ state, v float64) { p.edit(func(s *settings) { s.minFt = v }) }}},
 	}
 }
 
