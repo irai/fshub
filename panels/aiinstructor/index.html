@@ -24,6 +24,18 @@ button.main{background:#1d4d2b;border-color:#3a8a50}
 .feed li.find{color:#fc6}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
 .note{color:#fb3}
+a{color:#7cc4ff}
+.gauges{display:flex;gap:18px;flex-wrap:wrap;margin:10px 0}
+.gauge{width:210px}.gauge .gl{display:flex;justify-content:space-between;font-size:13px;color:#9ab}
+.gauge .gl b{color:#8be08b;font-variant-numeric:tabular-nums}.gauge.out .gl b{color:#fb3}
+.gauge .gb{position:relative;height:12px;background:#3a2a10;border-radius:6px;margin-top:3px;overflow:hidden}
+.gauge .ok{position:absolute;left:25%;width:50%;top:0;bottom:0;background:#1d4d2b}
+.gauge .mid{position:absolute;left:50%;top:0;bottom:0;width:1px;background:#888}
+.gauge .dot{position:absolute;top:1px;width:10px;height:10px;margin-left:-5px;border-radius:5px;background:#8be08b}
+.gauge.out .dot{background:#fb3}
+table{border-collapse:collapse;width:100%;margin-top:8px}th,td{text-align:left;padding:3px 10px 3px 0;border-bottom:1px solid #2a2a2a;font-variant-numeric:tabular-nums}
+th{color:#9ab;font-weight:600;font-size:13px}td.bad{color:#fc6}
+.score{font-size:28px;font-weight:700;color:#8be08b}.score.mid{color:#fb3}.score.low{color:#f77}
 </style>
 </head>
 <body>
@@ -32,6 +44,13 @@ button.main{background:#1d4d2b;border-color:#3a8a50}
 <div id="notes"></div>
 <div id="run"></div>
 <div id="pick"></div>
+<div id="upload" class="card" hidden>
+<b>Upload a lesson</b>
+<div class="muted">A lesson is a JSON file: the steps, and the altitudes, tracks, approach paths and limits the student is held to. Download one above to start from. A lesson with the id of one already here replaces it.</div>
+<div class="row"><input type="file" id="file" accept=".json,application/json"><button onclick="upload()">Upload</button></div>
+<div id="upmsg"></div>
+</div>
+<div id="debrief"></div>
 <h2>Feed</h2>
 <label class="muted"><input type="checkbox" id="speak"> Speak the instructor and ATC (this browser's voice)</label>
 <ul id="feed" class="feed"></ul>
@@ -41,6 +60,40 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const names={you:'You',atc:'ATC',instructor:'Instructor'};
 let spoken=-1, shownSeq=-1;
 async function post(path,body){await fetch(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body||''});refresh()}
+async function upload(){
+  const f=$('file').files[0],m=$('upmsg');
+  if(!f){m.innerHTML='<p class="note">Choose a lesson file first.</p>';return}
+  try{
+    const r=await fetch('upload',{method:'POST',headers:{'Content-Type':'application/json'},body:await f.text()});
+    if(r.ok){m.innerHTML=`<p class="instructor">Lesson uploaded: ${esc(f.name)}.</p>`;$('file').value=''}
+    else m.innerHTML=`<p class="note">Not uploaded: ${esc((await r.text()).replace('aiinstructor: bad lesson: ',''))}</p>`;
+  }catch(e){m.innerHTML='<p class="note">Not uploaded: fshub did not answer.</p>'}
+  refresh();
+}
+const kindNames={altitude:'Altitude',minimum:'Below minimum',maximum:'Above maximum',path:'Descent path',track:'Track',heading:'Heading',speed:'Airspeed',bank:'Bank',sink:'Sink rate',com:'Frequency',squawk:'Squawk',qnh:'Altimeter setting'};
+const dur=s=>{s=Math.round(s);return s<60?s+' s':Math.floor(s/60)+' min '+String(s%60).padStart(2,'0')+' s'};
+// a gauge is two tolerances wide each side: the green band is the tolerance
+function gauge(g){
+  const out=Math.abs(g.value)>g.limit, x=50+25*Math.max(-2,Math.min(2,g.value/g.limit));
+  const n=g.unit==='NM'?Math.abs(g.value).toFixed(1):Math.round(Math.abs(g.value));
+  const side=g.kind==='track'||g.kind==='heading'?(g.value>0?'right':'left'):(g.value>0?'high':'low');
+  return `<div class="gauge${out?' out':''}"><div class="gl"><span>${esc(g.label)} ±${g.limit} ${esc(g.unit)}</span><b>${n} ${esc(g.unit)} ${+n?side:''}</b></div>`+
+    `<div class="gb"><div class="ok"></div><div class="mid"></div><div class="dot" style="left:${x}%"></div></div></div>`;
+}
+function debrief(d,running){
+  if(!d||!(d.steps||[]).length)return '';
+  const cls=d.score>=90?'':d.score>=70?' mid':' low';
+  let h=`<div class="card"><b>${running?'How it is going':'Debrief'}</b> <span class="muted">${esc(d.lesson)}</span>`;
+  if(d.seconds>0)h+=`<div><span class="score${cls}">${d.score}%</span> <span class="muted">of ${dur(d.seconds)} of checked flying within the limits</span></div>`;
+  if(!running)h+=`<p>${esc(d.summary)}</p>`;
+  h+='<table><tr><th>Step</th><th>Time</th><th>Outside limits</th><th>Corrections</th><th>Worst</th></tr>';
+  d.steps.filter(s=>s.checked).forEach(s=>{
+    const c=Object.entries(s.count||{}).map(([k,n])=>`${kindNames[k]||esc(k)}${n>1?' ×'+n:''}`).join(', ');
+    const w=[s.maxAltFt?`${s.maxAltFt} ft off level`:'',s.maxPathFt?`${s.maxPathFt} ft off path`:'',s.maxTrackNM?`${s.maxTrackNM} NM off track`:''].filter(x=>x).join(', ');
+    h+=`<tr><td>${esc(s.title)}</td><td>${dur(s.seconds)}</td><td class="${s.outSeconds?'bad':''}">${s.outSeconds?dur(s.outSeconds):'-'}</td><td class="${c?'bad':''}">${c||'-'}</td><td>${w||'-'}</td></tr>`;
+  });
+  return h+`</table><p><a href="debrief.json">Save the debrief</a></p></div>`;
+}
 function line(c){return `<li class="${esc(c.who)}"><span class="who">${names[c.who]||esc(c.who)}</span>${esc(c.text)}</li>`}
 function say(ev){
   if(!$('speak').checked||!window.speechSynthesis||ev.who==='you')return;
@@ -52,18 +105,19 @@ function say(ev){
 function render(v){
   const a=v.acft;
   $('acft').innerHTML=!v.bus?'<span>Joining the bus...</span>':!a.valid?'<span class="note">No aircraft data: start the simulator.</span>':
-    `<span>Altitude <b>${Math.round(a.altFt)} ft</b></span><span>IAS <b>${Math.round(a.iasKt)} kt</b></span>`+
+    `<span>Altitude <b>${Math.round(a.altFt)} ft</b></span><span>VS <b>${Math.round(a.vsFpm/50)*50} ft/min</b></span><span>IAS <b>${Math.round(a.iasKt)} kt</b></span>`+
+    `<span>Heading <b>${String(Math.round(a.hdgMag)).padStart(3,'0')}</b></span><span>QNH <b>${a.baro?Math.round(a.baro):'-'}</b></span>`+
     `<span>COM 1 <b>${esc(a.com1||'-')}</b></span><span>Squawk <b>${esc(a.squawk||'-')}</b></span><span>Flight plans seen <b>${a.plans}</b></span>`;
   $('notes').innerHTML=(v.notes||[]).map(n=>`<p class="note">Lesson file not used: ${esc(n)}</p>`).join('');
   const r=v.run;
   if(r){
     let h=`<div class="card"><div class="muted">${esc(r.lesson)} · part ${r.partN} of ${r.parts}: ${esc(r.part)} · step ${r.stepN} of ${r.steps}</div>`;
     if(r.done){
-      const n=Object.entries(r.raised||{}).map(([k,c])=>`${esc(k)}: ${c}`).join(', ');
-      h+=`<div class="step">Lesson complete</div><p>Corrections given: ${n||'none'}.</p>`;
+      h+=`<div class="step">Lesson complete</div>`;
     }else{
       h+=`<div class="step">${esc(r.step)}</div>`;
       (r.findings||[]).forEach(f=>{h+=`<div class="finding${f.urgent?' urgent':''}">${esc(f.text)}</div>`});
+      if(r.gauges)h+=`<div class="gauges">${r.gauges.map(gauge).join('')}</div>`;
       if(r.do)h+=`<div class="do">${esc(r.do)}</div>`;
       if(r.calls)h+=`<ul class="calls">${r.calls.map(line).join('')}</ul>`;
       if(r.targets)h+=`<div class="targets">${r.targets.map(t=>`<span>${esc(t)}</span>`).join('')}</div>`;
@@ -76,7 +130,8 @@ function render(v){
     $('run').innerHTML='';
     let h='<h2>Choose a lesson</h2>';
     (v.lessons||[]).forEach((l,i)=>{
-      h+=`<div class="card lesson"><div><b>${esc(l.title)}</b><div class="muted">${esc(l.summary||'')}</div></div><div>`+
+      h+=`<div class="card lesson"><div><b>${esc(l.title)}</b> <span class="muted">${l.user?'(yours)':''}</span><div class="muted">${esc(l.summary||'')}</div>`+
+        `<a href="lesson.json?id=${encodeURIComponent(l.id)}">Download</a></div><div>`+
         `<select id="part${i}">${l.parts.map(p=>`<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('')}</select> `+
         `<button class="main" onclick="post('start','lesson=${encodeURIComponent(l.id)}&part='+encodeURIComponent(document.getElementById('part${i}').value))">Start</button></div></div>`;
     });
@@ -87,6 +142,8 @@ function render(v){
     $('pick').innerHTML=h;
     document.querySelectorAll('#pick select').forEach((s,i)=>{if(keep[i])s.value=keep[i]});
   }
+  $('upload').hidden=!!r;
+  $('debrief').innerHTML=debrief(v.debrief,r&&!r.done);
   if(v.seq!==shownSeq){
     const feed=v.feed||[];
     $('feed').innerHTML=feed.slice().reverse().map(e=>`<li class="${esc(e.who)}${e.kind?' find':''}"><span class="t">${new Date(e.at).toLocaleTimeString()}</span><span class="who">${names[e.who]||esc(e.who)}</span>${esc(e.text)}</li>`).join('');

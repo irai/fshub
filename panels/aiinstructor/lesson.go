@@ -1,6 +1,7 @@
 package aiinstructor
 
 import (
+	"bytes"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -35,8 +36,82 @@ type Lesson struct {
 	// Points gives a position to a name the navigation data lacks.
 	Points     map[string]Point `json:"points,omitempty"`
 	Tolerances Tolerances       `json:"tolerances"`
-	Parts      []Part           `json:"parts"`
+	// Limits hold for the whole flight; a step's own limits replace the
+	// fields it sets.
+	Limits Limits `json:"limits,omitzero"`
+	// QNHhPa is the altimeter setting the student should have set, in
+	// hectopascals. 0: not checked. A step can set its own.
+	QNHhPa float64 `json:"qnh_hpa,omitempty"`
+	Parts  []Part  `json:"parts"`
+
+	// user: the lesson came from the user's folder, not the binary.
+	user bool
 }
+
+// Limits are how the aircraft is to be flown, whatever the clearance: the
+// speeds, the bank and the rate of descent the instructor allows. A zero
+// field is not checked.
+type Limits struct {
+	// IASMinKt is checked only above 30 kt, so it is silent on the ground.
+	IASMinKt float64 `json:"ias_min_kt,omitempty"`
+	IASMaxKt float64 `json:"ias_max_kt,omitempty"`
+	// BankMaxDeg is the steepest bank, either way.
+	BankMaxDeg float64 `json:"bank_max_deg,omitempty"`
+	// SinkMaxFPM is the greatest rate of descent, as a positive number.
+	SinkMaxFPM float64 `json:"sink_max_fpm,omitempty"`
+}
+
+// IsZero reports whether no limit is set.
+func (l Limits) IsZero() bool { return l == Limits{} }
+
+// LimitsFor is the limits in effect in step s: the lesson's, with the
+// fields the step sets replaced.
+func (l *Lesson) LimitsFor(s *Step) Limits {
+	out := l.Limits
+	for _, f := range []struct{ dst, src *float64 }{{&out.IASMinKt, &s.Limits.IASMinKt}, {&out.IASMaxKt, &s.Limits.IASMaxKt},
+		{&out.BankMaxDeg, &s.Limits.BankMaxDeg}, {&out.SinkMaxFPM, &s.Limits.SinkMaxFPM}} {
+		if *f.src != 0 {
+			*f.dst = *f.src
+		}
+	}
+	return out
+}
+
+// QNHFor is the altimeter setting checked in step s, or 0.
+func (l *Lesson) QNHFor(s *Step) float64 {
+	if s.QNHhPa != 0 {
+		return s.QNHhPa
+	}
+	return l.QNHhPa
+}
+
+// Checks reports whether the monitor checks anything while s is current.
+// Time in a step that checks nothing (a briefing, a set-up) does not count
+// toward the debrief's score.
+func (l *Lesson) Checks(s *Step) bool {
+	return s.AltFt > 0 || s.MinAltFt > 0 || s.MaxAltFt > 0 || s.To != "" || s.HdgDeg > 0 || !s.Path.IsZero() ||
+		l.Frequencies[s.Com].MHz != "" || (s.Squawk && l.Squawk != "") || !l.LimitsFor(s).IsZero() || l.QNHFor(s) != 0
+}
+
+// Path is the vertical path of a step that descends along its leg: an
+// approach's final segment, or a descent between two fixes. The aircraft is
+// held to the path's altitude at its distance from the step's To.
+//
+// With AngleDeg the path rises from ToAltFt at To at that angle (a 3 degree
+// final to 50 ft over the threshold); FromAltFt, if set, caps it, so the
+// aircraft flies level at FromAltFt until the path comes down to it.
+// Without AngleDeg the path is a straight line from FromAltFt at the step's
+// From to ToAltFt at To.
+type Path struct {
+	AngleDeg  float64 `json:"angle_deg,omitempty"`
+	ToAltFt   float64 `json:"to_alt_ft,omitempty"`
+	FromAltFt float64 `json:"from_alt_ft,omitempty"`
+	// TolFt replaces the lesson's path tolerance.
+	TolFt float64 `json:"tol_ft,omitempty"`
+}
+
+// IsZero reports whether the step has no vertical path.
+func (p Path) IsZero() bool { return p == Path{} }
 
 // Frequency is an ATC unit. An empty MHz means the lesson does not know it
 // yet: the frequency is then not checked.
@@ -78,11 +153,16 @@ type Tolerances struct {
 	SettleSec float64 `json:"settle_sec,omitempty"`
 	// RepeatSec is how often a finding that stays is said again.
 	RepeatSec float64 `json:"repeat_sec,omitempty"`
+	// PathFt is how far above or below a step's vertical path, and HdgDeg
+	// how far off an assigned heading.
+	PathFt float64 `json:"path_ft,omitempty"`
+	HdgDeg float64 `json:"hdg_deg,omitempty"`
 }
 
 // Defaults are the tolerances of a lesson that sets none: the instrument
-// rating's 100 ft, and 1 NM en route.
-var Defaults = Tolerances{AltFt: 100, TrackNM: 1, SettleSec: 30, RepeatSec: 30}
+// rating's 100 ft, 1 NM en route and 5 degrees of heading, and 100 ft of a
+// descent path.
+var Defaults = Tolerances{AltFt: 100, TrackNM: 1, SettleSec: 30, RepeatSec: 30, PathFt: 100, HdgDeg: 5}
 
 // Part is a section of a lesson the student can start from: the outbound
 // leg, the airwork, the return.
@@ -112,6 +192,17 @@ type Step struct {
 	AltFt float64 `json:"alt_ft,omitempty"`
 	// MinAltFt is an altitude the aircraft must never be below.
 	MinAltFt float64 `json:"min_alt_ft,omitempty"`
+	// MaxAltFt is an altitude the aircraft must not be above (an "at or
+	// below" on a procedure, the base of controlled airspace).
+	MaxAltFt float64 `json:"max_alt_ft,omitempty"`
+	// Path is the vertical path along the leg (an approach).
+	Path Path `json:"path,omitzero"`
+	// HdgDeg is an assigned magnetic heading, 1 to 360 (a radar vector).
+	HdgDeg float64 `json:"hdg_deg,omitempty"`
+	// Limits replace the lesson's limits while the step is current.
+	Limits Limits `json:"limits,omitzero"`
+	// QNHhPa replaces the lesson's altimeter setting.
+	QNHhPa float64 `json:"qnh_hpa,omitempty"`
 	// Com is the key of the frequency the student should be on.
 	Com string `json:"com,omitempty"`
 	// Squawk: the lesson's code must be set.
@@ -139,6 +230,7 @@ type Cond struct {
 	AltAbove float64 `json:"alt_above,omitempty"` // indicated altitude, ft
 	AltBelow float64 `json:"alt_below,omitempty"`
 	IASAbove float64 `json:"ias_above,omitempty"` // kt
+	IASBelow float64 `json:"ias_below,omitempty"` // kt: slowed down after landing
 	// WithinNM or BeyondNM of the waypoint Of.
 	WithinNM float64 `json:"within_nm,omitempty"`
 	BeyondNM float64 `json:"beyond_nm,omitempty"`
@@ -155,17 +247,29 @@ type Cond struct {
 
 // IsZero reports whether nothing is set, so the step ends with Next.
 func (c Cond) IsZero() bool {
-	return c.AltAbove == 0 && c.AltBelow == 0 && c.IASAbove == 0 && c.WithinNM == 0 && c.BeyondNM == 0 &&
+	return c.AltAbove == 0 && c.AltBelow == 0 && c.IASAbove == 0 && c.IASBelow == 0 && c.WithinNM == 0 && c.BeyondNM == 0 &&
 		c.Reached == "" && c.Com == "" && !c.Squawk && len(c.PlanHas) == 0
 }
 
 // ErrLesson is wrapped by every error Parse returns.
 var ErrLesson = errors.New("aiinstructor: bad lesson")
 
-// Parse reads and checks a lesson.
-func Parse(b []byte) (*Lesson, error) {
+// Parse reads and checks a lesson. Fields it does not know are skipped, so
+// a lesson written for a newer fshub still loads.
+func Parse(b []byte) (*Lesson, error) { return parse(b, false) }
+
+// ParseStrict is Parse for a lesson its author is uploading: a field it
+// does not know is an error, because a misspelt check ("alt_feet") would
+// otherwise never be made, and nobody would find out until the flight.
+func ParseStrict(b []byte) (*Lesson, error) { return parse(b, true) }
+
+func parse(b []byte, strict bool) (*Lesson, error) {
 	var l Lesson
-	if err := json.Unmarshal(b, &l); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	if strict {
+		dec.DisallowUnknownFields()
+	}
+	if err := dec.Decode(&l); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrLesson, err)
 	}
 	if err := l.check(); err != nil {
@@ -184,13 +288,20 @@ func (l *Lesson) check() error {
 	}
 	d := Defaults
 	t := &l.Tolerances
-	for _, f := range []struct{ v, def *float64 }{{&t.AltFt, &d.AltFt}, {&t.TrackNM, &d.TrackNM}, {&t.SettleSec, &d.SettleSec}, {&t.RepeatSec, &d.RepeatSec}} {
+	for _, f := range []struct{ v, def *float64 }{{&t.AltFt, &d.AltFt}, {&t.TrackNM, &d.TrackNM}, {&t.SettleSec, &d.SettleSec}, {&t.RepeatSec, &d.RepeatSec},
+		{&t.PathFt, &d.PathFt}, {&t.HdgDeg, &d.HdgDeg}} {
 		if *f.v < 0 {
 			return errors.New("a tolerance is negative")
 		}
 		if *f.v == 0 {
 			*f.v = *f.def
 		}
+	}
+	if err := l.Limits.check(); err != nil {
+		return err
+	}
+	if l.QNHhPa != 0 && (l.QNHhPa < 900 || l.QNHhPa > 1100) {
+		return errors.New("qnh_hpa is in hectopascals: 900 to 1100")
 	}
 	seen := map[string]bool{}
 	com := func(where, key string) error {
@@ -229,12 +340,70 @@ func (l *Lesson) check() error {
 			if s.MinAltFt > 0 && s.AltFt > 0 && s.AltFt < s.MinAltFt {
 				return fmt.Errorf("%s: the cleared altitude is below the minimum", where)
 			}
+			if s.MaxAltFt > 0 && (s.AltFt > s.MaxAltFt || s.MinAltFt > s.MaxAltFt) {
+				return fmt.Errorf("%s: the maximum altitude is below the cleared or the minimum altitude", where)
+			}
+			if s.HdgDeg < 0 || s.HdgDeg > 360 {
+				return fmt.Errorf("%s: hdg_deg is a magnetic heading, 1 to 360", where)
+			}
+			if s.TrackNM < 0 {
+				return fmt.Errorf("%s: track_nm is negative", where)
+			}
+			if s.QNHhPa != 0 && (s.QNHhPa < 900 || s.QNHhPa > 1100) {
+				return fmt.Errorf("%s: qnh_hpa is in hectopascals: 900 to 1100", where)
+			}
+			if err := s.Limits.check(); err != nil {
+				return fmt.Errorf("%s: %w", where, err)
+			}
+			if lim := l.LimitsFor(s); lim.IASMinKt > 0 && lim.IASMaxKt > 0 && lim.IASMinKt > lim.IASMaxKt {
+				return fmt.Errorf("%s: the minimum speed is above the maximum", where)
+			}
+			if err := s.checkPath(); err != nil {
+				return fmt.Errorf("%s: %w", where, err)
+			}
 			for _, c := range s.Calls {
 				if c.Who != WhoYou && c.Who != WhoATC && c.Who != WhoInstructor {
 					return fmt.Errorf("%s: a call is by %q; want you, atc or instructor", where, c.Who)
 				}
 			}
 		}
+	}
+	return nil
+}
+
+func (l Limits) check() error {
+	if l.IASMinKt < 0 || l.IASMaxKt < 0 || l.BankMaxDeg < 0 || l.SinkMaxFPM < 0 {
+		return errors.New("a limit is negative (sink_max_fpm is a positive number)")
+	}
+	if l.IASMinKt > 0 && l.IASMaxKt > 0 && l.IASMinKt > l.IASMaxKt {
+		return errors.New("the minimum speed is above the maximum")
+	}
+	if l.BankMaxDeg > 90 {
+		return errors.New("bank_max_deg is in degrees")
+	}
+	return nil
+}
+
+// checkPath checks the step's vertical path.
+func (s *Step) checkPath() error {
+	p := s.Path
+	switch {
+	case p.IsZero():
+		return nil
+	case s.To == "":
+		return errors.New("a path needs \"to\": the waypoint it descends to")
+	case s.AltFt > 0:
+		return errors.New("a step has a path or a cleared altitude (alt_ft), not both")
+	case p.ToAltFt == 0:
+		return errors.New("a path needs to_alt_ft, its altitude at \"to\"")
+	case p.AngleDeg < 0 || p.AngleDeg > 10 || p.TolFt < 0:
+		return errors.New("a path's angle_deg is 0 to 10 degrees, and its tol_ft is not negative")
+	case p.AngleDeg == 0 && (s.From == "" || p.FromAltFt == 0):
+		return errors.New("a path with no angle_deg needs \"from\" and from_alt_ft")
+	case p.FromAltFt != 0 && p.FromAltFt < p.ToAltFt:
+		return errors.New("a path descends: from_alt_ft is below to_alt_ft")
+	case s.MinAltFt > p.ToAltFt:
+		return errors.New("the path ends below the step's minimum altitude")
 	}
 	return nil
 }
@@ -286,6 +455,7 @@ func Load(dir string) ([]*Lesson, []string) {
 				notes = append(notes, filepath.Base(f)+": "+err.Error())
 				continue
 			}
+			l.user = true
 			byID[l.ID] = l
 		}
 	}

@@ -103,6 +103,17 @@ func flightInstructorFollowsTheDemo(t *testing.T) {
 	if !strings.Contains(v.Run.Findings[0].Text, "to intercept") {
 		t.Fatalf("finding = %q", v.Run.Findings[0].Text)
 	}
+	// the heading comes over the bus, the page has the deviations, and the
+	// debrief has the time off track
+	if v.Acft.HdgMag < 95 || v.Acft.HdgMag > 105 {
+		t.Fatalf("heading %v, want the demo's 100", v.Acft.HdgMag)
+	}
+	if g := v.Run.Gauges; len(g) != 2 || g[0].Kind != aiinstructor.KindAltitude || g[1].Kind != aiinstructor.KindTrack || g[1].Value >= -g[1].Limit { // left of track is negative
+		t.Fatalf("gauges = %+v", g)
+	}
+	if d := v.Debrief; d == nil || d.Raised[aiinstructor.KindTrack] != 1 || d.Seconds == 0 {
+		t.Fatalf("debrief = %+v", d)
+	}
 
 	cfi.Next()
 	cfi.Next()

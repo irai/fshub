@@ -17,9 +17,12 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -61,6 +64,7 @@ type Panel struct {
 	lessons []*Lesson
 	notes   []string // lesson files that could not be used
 	mon     *Monitor
+	last    *Debrief // the debrief of the run that was stopped, until the next one starts
 	feed    []Event
 	seq     int // number of feed lines ever added, so the page finds new ones
 	st      State
@@ -88,7 +92,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 }
 
 // reads are the labels the panel reads.
-var reads = []labels.Label{labels.GPSPosition, labels.AirData, labels.SimInfo, labels.ComNav, labels.Xpdr, labels.SimFlightPlan}
+var reads = []labels.Label{labels.GPSPosition, labels.AirData, labels.Attitude, labels.SimInfo, labels.ComNav, labels.Xpdr, labels.SimFlightPlan}
 
 // Run implements bus.Panel.
 func (p *Panel) Run(ctx context.Context, port bus.Port) error {
@@ -146,10 +150,14 @@ func (p *Panel) read(port bus.Port) State {
 	}
 	if s, ok := port.Latest(labels.AirData, 0); ok && s.Status == bus.Normal {
 		d := labels.DecodeAirData(s.Rec)
-		st.IASKt, st.VSFPM = float64(d.IAS), float64(d.VSFPM)
+		st.IASKt, st.VSFPM, st.BaroHPa = float64(d.IAS), float64(d.VSFPM), float64(d.BaroMB)
 		if d.AltIndFt != 0 {
 			st.AltFt = float64(d.AltIndFt) // the altimeter is what the student flies
 		}
+	}
+	if s, ok := port.Latest(labels.Attitude, 0); ok && s.Status == bus.Normal {
+		a := labels.DecodeAttitude(s.Rec)
+		st.HaveAtt, st.HdgMag, st.BankDeg = true, float64(a.HeadingMag), float64(a.Roll)
 	}
 	if s, ok := port.Latest(labels.SimInfo, 0); ok {
 		st.MagVar = float64(labels.DecodeSimInfo(s.Rec).MagVar)
@@ -240,21 +248,99 @@ func (p *Panel) Start(lessonID, partID string) error {
 			}
 		}
 		p.mon = NewMonitor(l, part, p.resolver(l))
-		p.feed = nil
+		p.feed, p.last = nil, nil
 		p.add(Event{At: time.Now(), Who: WhoInstructor, Text: "Lesson: " + l.Title + ". " + l.Parts[part].Title + "."})
 		return nil
 	}
 	return ErrNoLesson
 }
 
-// Stop ends the running lesson. The feed stays for the debrief.
+// Stop ends the running lesson. The feed and the debrief stay until the
+// next lesson starts.
 func (p *Panel) Stop() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.mon != nil {
-		p.add(Event{At: time.Now(), Who: WhoInstructor, Text: "Lesson stopped."})
+		d := p.mon.Debrief(time.Now())
+		p.last = &d
+		if !d.Done {
+			p.add(Event{At: time.Now(), Who: WhoInstructor, Text: "Lesson stopped. " + d.Summary})
+		}
 	}
 	p.mon = nil
+}
+
+// Debrief is the record of the running lesson, or of the last one stopped.
+// ok is false when there is neither.
+func (p *Panel) Debrief() (d Debrief, ok bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	switch {
+	case p.mon != nil:
+		return p.mon.Debrief(time.Now()), true
+	case p.last != nil:
+		return *p.last, true
+	}
+	return Debrief{}, false
+}
+
+// maxLesson is the largest lesson file Upload takes.
+const maxLesson = 1 << 20
+
+// lessonID is what a lesson's id must look like to be a file name.
+var lessonID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+
+// ErrUpload is wrapped by the errors of Upload that are not the lesson's.
+var ErrUpload = errors.New("aiinstructor: can't keep the lesson")
+
+// Upload checks a lesson an instructor sends from the page and keeps it in
+// the user's lessons folder, replacing the file that held a lesson with
+// its id. The check is strict (ParseStrict): the instructor is there to
+// correct the file.
+func (p *Panel) Upload(b []byte) (*Lesson, error) {
+	l, err := ParseStrict(b)
+	if err != nil {
+		return nil, err
+	}
+	if !lessonID.MatchString(l.ID) {
+		return nil, fmt.Errorf("%w: the id %q must be letters, digits, - and _ (it names the file)", ErrLesson, l.ID)
+	}
+	if p.dir == "" {
+		return nil, fmt.Errorf("%w: no lessons folder on this host", ErrUpload)
+	}
+	if err := os.MkdirAll(p.dir, 0o755); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUpload, err)
+	}
+	// a lesson with this id may be in a file of another name: replace that
+	// one, so the folder never holds two lessons with one id
+	name := filepath.Join(p.dir, l.ID+".json")
+	files, _ := filepath.Glob(filepath.Join(p.dir, "*.json"))
+	for _, f := range files {
+		if old, err := os.ReadFile(f); err == nil {
+			if ol, err := Parse(old); err == nil && ol.ID == l.ID {
+				name = f
+			}
+		}
+	}
+	if err := os.WriteFile(name, b, 0o644); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUpload, err)
+	}
+	p.Reload()
+	return l, nil
+}
+
+// lessonJSON is a lesson as a file, for the instructor to download, change
+// and upload again.
+func (p *Panel) lessonJSON(id string) ([]byte, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, l := range p.lessons {
+		if l.ID == id {
+			b, err := json.MarshalIndent(l, "", "  ")
+			return b, err == nil
+		}
+	}
+	return nil, false
 }
 
 // Next ends the current step: the student has done it, or skips it.
@@ -264,7 +350,7 @@ func (p *Panel) Next() {
 	if p.mon != nil {
 		p.mon.Next()
 		if p.mon.Done() {
-			p.add(Event{At: time.Now(), Who: WhoInstructor, Text: "Lesson complete."})
+			p.add(Event{At: time.Now(), Who: WhoInstructor, Text: "Lesson complete. " + p.mon.Debrief(time.Now()).Summary})
 		}
 	}
 }
@@ -293,10 +379,12 @@ type View struct {
 	Notes   []string     `json:"notes,omitempty"`
 	Dir     string       `json:"dir,omitempty"`
 	Run     *RunView     `json:"run,omitempty"`
-	Bus     bool         `json:"bus"` // the panel has joined the bus
-	Acft    AcftView     `json:"acft"`
-	Feed    []Event      `json:"feed"`
-	Seq     int          `json:"seq"`
+	// Debrief is the record of the running lesson, or of the last one.
+	Debrief *Debrief `json:"debrief,omitempty"`
+	Bus     bool     `json:"bus"` // the panel has joined the bus
+	Acft    AcftView `json:"acft"`
+	Feed    []Event  `json:"feed"`
+	Seq     int      `json:"seq"`
 }
 
 // LessonView is a lesson in the list.
@@ -305,6 +393,9 @@ type LessonView struct {
 	Title   string     `json:"title"`
 	Summary string     `json:"summary,omitempty"`
 	Parts   []PartView `json:"parts"`
+	// User: the lesson is a file in the user's folder (uploaded or put
+	// there), not one built into fshub.
+	User bool `json:"user,omitempty"`
 }
 
 // PartView is a part the student can start from.
@@ -327,6 +418,7 @@ type RunView struct {
 	Targets  []string       `json:"targets,omitempty"`
 	Ends     string         `json:"ends"`
 	Findings []Finding      `json:"findings,omitempty"`
+	Gauges   []Gauge        `json:"gauges,omitempty"`
 	Missing  []string       `json:"missing,omitempty"`
 	Raised   map[string]int `json:"raised,omitempty"`
 	Done     bool           `json:"done"`
@@ -337,6 +429,9 @@ type AcftView struct {
 	Valid  bool    `json:"valid"`
 	AltFt  float64 `json:"altFt"`
 	IASKt  float64 `json:"iasKt"`
+	VSFPM  float64 `json:"vsFpm"`
+	HdgMag float64 `json:"hdgMag"`
+	Baro   float64 `json:"baro"`
 	Com1   string  `json:"com1"`
 	Squawk string  `json:"squawk"`
 	Plans  int     `json:"plans"`
@@ -347,9 +442,16 @@ func (p *Panel) Snapshot() View {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	v := View{Notes: p.notes, Dir: p.dir, Bus: p.port != nil, Feed: append([]Event{}, p.feed...), Seq: p.seq,
-		Acft: AcftView{Valid: p.st.Valid, AltFt: p.st.AltFt, IASKt: p.st.IASKt, Com1: p.st.Com1, Squawk: p.st.Squawk, Plans: len(p.st.Plans)}}
+		Acft: AcftView{Valid: p.st.Valid, AltFt: p.st.AltFt, IASKt: p.st.IASKt, VSFPM: p.st.VSFPM, HdgMag: hdg360(p.st.HdgMag), Baro: p.st.BaroHPa,
+			Com1: p.st.Com1, Squawk: p.st.Squawk, Plans: len(p.st.Plans)}}
+	if p.mon != nil {
+		d := p.mon.Debrief(time.Now())
+		v.Debrief = &d
+	} else if p.last != nil {
+		v.Debrief = p.last
+	}
 	for _, l := range p.lessons {
-		lv := LessonView{ID: l.ID, Title: l.Title, Summary: l.Summary}
+		lv := LessonView{ID: l.ID, Title: l.Title, Summary: l.Summary, User: l.user}
 		for _, pt := range l.Parts {
 			lv.Parts = append(lv.Parts, PartView{ID: pt.ID, Title: pt.Title})
 		}
@@ -360,7 +462,7 @@ func (p *Panel) Snapshot() View {
 		pi, si := m.Position()
 		part := &l.Parts[pi]
 		r := &RunView{Lesson: l.Title, Part: part.Title, PartN: pi + 1, Parts: len(l.Parts), StepN: si + 1, Steps: len(part.Steps),
-			Findings: m.Findings(), Missing: m.Missing, Raised: m.Raised, Done: m.Done()}
+			Findings: m.Findings(), Gauges: append([]Gauge{}, m.Gauges()...), Missing: m.Missing, Raised: m.Raised, Done: m.Done()}
 		if s := m.Step(); s != nil {
 			r.Step, r.Do, r.Ends = s.Title, l.Text(s.Do), m.Ends(s.Until)
 			for _, c := range s.Calls {
@@ -381,6 +483,37 @@ func targets(l *Lesson, s *Step) []string {
 	}
 	if s.MinAltFt > 0 {
 		out = append(out, "Not below "+feet(s.MinAltFt))
+	}
+	if s.MaxAltFt > 0 {
+		out = append(out, "Not above "+feet(s.MaxAltFt))
+	}
+	if p := s.Path; !p.IsZero() {
+		if p.AngleDeg > 0 {
+			out = append(out, fmt.Sprintf("Descent path %g° to %s at %s", p.AngleDeg, feet(p.ToAltFt), s.To))
+		} else {
+			out = append(out, fmt.Sprintf("Descent path %s at %s to %s at %s", feet(p.FromAltFt), s.From, feet(p.ToAltFt), s.To))
+		}
+	}
+	if s.HdgDeg > 0 {
+		out = append(out, fmt.Sprintf("Heading %03.0f", s.HdgDeg))
+	}
+	lim := l.LimitsFor(s)
+	switch {
+	case lim.IASMinKt > 0 && lim.IASMaxKt > 0:
+		out = append(out, fmt.Sprintf("Speed %.0f to %.0f kt", lim.IASMinKt, lim.IASMaxKt))
+	case lim.IASMinKt > 0:
+		out = append(out, fmt.Sprintf("Speed not below %.0f kt", lim.IASMinKt))
+	case lim.IASMaxKt > 0:
+		out = append(out, fmt.Sprintf("Speed not above %.0f kt", lim.IASMaxKt))
+	}
+	if lim.BankMaxDeg > 0 {
+		out = append(out, fmt.Sprintf("Bank %.0f° or less", lim.BankMaxDeg))
+	}
+	if lim.SinkMaxFPM > 0 {
+		out = append(out, fmt.Sprintf("Descent %.0f ft/min or less", lim.SinkMaxFPM))
+	}
+	if q := l.QNHFor(s); q != 0 {
+		out = append(out, fmt.Sprintf("QNH %.0f", q))
 	}
 	if s.To != "" {
 		from := "present position"
@@ -440,6 +573,46 @@ func (p *Panel) Handler() http.Handler {
 	post("/next", func(*http.Request) error { p.Next(); return nil })
 	post("/back", func(*http.Request) error { p.Back(); return nil })
 	post("/reload", func(*http.Request) error { p.Reload(); return nil })
+	// the lesson file is the body
+	post("/upload", func(r *http.Request) error {
+		b, err := io.ReadAll(io.LimitReader(r.Body, maxLesson+1))
+		if err != nil {
+			return err
+		}
+		if len(b) > maxLesson {
+			return fmt.Errorf("%w: the file is larger than 1 MB", ErrLesson)
+		}
+		_, err = p.Upload(b)
+		return err
+	})
+	download := func(w http.ResponseWriter, name string, b []byte) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.json"`)
+		w.Write(b)
+	}
+	mux.HandleFunc("/lesson.json", func(w http.ResponseWriter, r *http.Request) {
+		id := r.URL.Query().Get("id")
+		b, ok := p.lessonJSON(id)
+		if !ok || !lessonID.MatchString(id) {
+			http.NotFound(w, r)
+			return
+		}
+		download(w, id, b)
+	})
+	mux.HandleFunc("/debrief.json", func(w http.ResponseWriter, r *http.Request) {
+		d, ok := p.Debrief()
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		b, _ := json.MarshalIndent(d, "", "  ")
+		name := "debrief"
+		if lessonID.MatchString(d.LessonID) {
+			name += "-" + d.LessonID
+		}
+		download(w, name+d.Started.Format("-20060102-1504"), b)
+	})
 	return mux
 }
 

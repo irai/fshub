@@ -17,6 +17,11 @@ type State struct {
 	Valid                       bool
 	Pos                         geo.LatLon
 	AltFt, VSFPM, IASKt, MagVar float64
+	// HaveAtt: HdgMag (magnetic heading) and BankDeg are known.
+	HaveAtt         bool
+	HdgMag, BankDeg float64
+	// BaroHPa is the altimeter setting, or 0 when the bus has none.
+	BaroHPa float64
 	// Com1 is the active COM 1 frequency and Squawk the transponder code,
 	// as text; empty when the bus has none.
 	Com1, Squawk string
@@ -45,7 +50,31 @@ const (
 	KindTrack    = "track"
 	KindCom      = "com"
 	KindSquawk   = "squawk"
+	KindMaximum  = "maximum"
+	KindPath     = "path"
+	KindHeading  = "heading"
+	KindSpeed    = "speed"
+	KindBank     = "bank"
+	KindSink     = "sink"
+	KindQNH      = "qnh"
 )
+
+// kinds is every kind of finding, in the order the page shows them.
+var kinds = []string{KindMinimum, KindSink, KindSpeed, KindAltitude, KindMaximum, KindPath, KindTrack, KindHeading, KindBank,
+	KindCom, KindSquawk, KindQNH}
+
+// Gauge is how far the aircraft is from one thing the step holds it to,
+// for the page to draw: the student sees a deviation grow before it is a
+// finding.
+type Gauge struct {
+	Kind  string `json:"kind"`
+	Label string `json:"label"`
+	// Value is the deviation and Limit the tolerance, both in Unit. A
+	// positive Value is high, right of track, or right of the heading.
+	Value float64 `json:"value"`
+	Limit float64 `json:"limit"`
+	Unit  string  `json:"unit"`
+}
 
 // Finding is something the student is doing wrong now.
 type Finding struct {
@@ -69,6 +98,20 @@ const (
 	// levelFPM is the vertical speed below which an aircraft within the
 	// tolerance of its cleared altitude has levelled off there.
 	levelFPM = 300.0
+	// hdgTurn is how long the student has to turn onto an assigned heading
+	// (a half turn at rate one takes a minute), and hdgHold how long the
+	// aircraft may be off it afterwards.
+	hdgTurn = 90 * time.Second
+	hdgHold = 10 * time.Second
+	// limitHold is how long a speed, bank or sink limit may be exceeded: a
+	// gust is not a finding.
+	limitHold = 3 * time.Second
+	// flyingKt: below this the aircraft is not flying, and the minimum
+	// speed is not checked.
+	flyingKt = 30.0
+	// qnhTolHPa is how far the altimeter setting may be from the lesson's.
+	qnhTolHPa = 1.0
+	ftPerNM   = 6076.12
 )
 
 // find is the life of one finding.
@@ -96,7 +139,14 @@ type Monitor struct {
 	startPos   geo.LatLon
 	startAlt   float64
 	captured   bool // the cleared altitude has been reached in this step
+	onHdg      bool // the assigned heading has been reached in this step
 	finds      map[string]*find
+	gauges     []Gauge
+	// for the debrief: when the run began and ended, the last tick, and
+	// the score of each step flown
+	started, ended, last time.Time
+	scores               []*StepScore
+	scoreAt              map[[2]int]int
 	// Raised counts the findings of the run by kind, for the debrief.
 	Raised map[string]int
 	// Missing are the waypoints of the current step that have no position.
@@ -108,7 +158,7 @@ func NewMonitor(l *Lesson, part int, r Resolver) *Monitor {
 	if part < 0 || part >= len(l.Parts) {
 		part = 0
 	}
-	return &Monitor{L: l, resolve: r, part: part, finds: map[string]*find{}, Raised: map[string]int{}}
+	return &Monitor{L: l, resolve: r, part: part, finds: map[string]*find{}, Raised: map[string]int{}, scoreAt: map[[2]int]int{}}
 }
 
 // Done reports whether the lesson has ended.
@@ -134,7 +184,7 @@ func (m *Monitor) Next() {
 	if m.step++; m.step >= len(m.L.Parts[m.part].Steps) {
 		m.step = 0
 		if m.part++; m.part >= len(m.L.Parts) {
-			m.part, m.done = len(m.L.Parts)-1, true
+			m.part, m.done, m.ended = len(m.L.Parts)-1, true, m.last
 			m.step = len(m.L.Parts[m.part].Steps) - 1
 		}
 	}
@@ -155,15 +205,18 @@ func (m *Monitor) Back() {
 }
 
 func (m *Monitor) leave() {
-	m.entered, m.captured, m.Missing = false, false, nil
+	m.entered, m.captured, m.onHdg, m.Missing, m.gauges = false, false, false, nil, nil
 	m.finds = map[string]*find{}
 }
+
+// Gauges are the deviations of the last tick.
+func (m *Monitor) Gauges() []Gauge { return m.gauges }
 
 // Findings are the findings in effect, urgent first.
 func (m *Monitor) Findings() []Finding {
 	var out []Finding
 	for _, urgent := range []bool{true, false} {
-		for _, k := range []string{KindMinimum, KindAltitude, KindTrack, KindCom, KindSquawk} {
+		for _, k := range kinds {
 			if f := m.finds[k]; f != nil && !f.said.IsZero() && f.f.Urgent == urgent {
 				out = append(out, f.f)
 			}
@@ -178,6 +231,15 @@ func (m *Monitor) Tick(now time.Time, st State) []Event {
 	if m.done || !st.Valid {
 		return nil
 	}
+	// the time since the last tick, for the debrief; a gap (the simulator
+	// paused, the bus lost) is not counted
+	dt := 0.0
+	if !m.last.IsZero() {
+		dt = math.Max(0, math.Min(5, now.Sub(m.last).Seconds()))
+	}
+	if m.last = now; m.started.IsZero() {
+		m.started = now
+	}
 	var out []Event
 	// a step can end the moment it begins (the squawk is already set), so
 	// several may pass in one tick; the bound stops a lesson of such steps
@@ -191,11 +253,11 @@ func (m *Monitor) Tick(now time.Time, st State) []Event {
 			m.Next()
 			continue
 		}
-		out = append(out, m.check(now, st, s)...)
+		out = append(out, m.check(now, st, s, dt)...)
 		return out
 	}
 	if m.done {
-		out = append(out, Event{At: now, Who: WhoInstructor, Text: "Lesson complete."})
+		out = append(out, Event{At: now, Who: WhoInstructor, Text: "Lesson complete. " + m.Debrief(now).Summary})
 	}
 	return out
 }
@@ -228,8 +290,10 @@ func (m *Monitor) enter(now time.Time, st State, s *Step) []Event {
 }
 
 // check raises and clears the findings of the step.
-func (m *Monitor) check(now time.Time, st State, s *Step) []Event {
+func (m *Monitor) check(now time.Time, st State, s *Step, dt float64) []Event {
 	tol := m.L.Tolerances
+	sc := m.score()
+	m.gauges = m.gauges[:0]
 	var out []Event
 	set := func(kind string, on bool, hold time.Duration, urgent bool, text func() string) {
 		f := m.finds[kind]
@@ -256,6 +320,7 @@ func (m *Monitor) check(now time.Time, st State, s *Step) []Event {
 		}
 		if f.said.IsZero() {
 			m.Raised[kind]++
+			sc.Count[kind]++
 		}
 		f.said, f.f = now, Finding{Kind: kind, Text: text(), Urgent: urgent}
 		out = append(out, Event{At: now, Who: WhoInstructor, Kind: kind, Text: f.f.Text})
@@ -279,6 +344,7 @@ func (m *Monitor) check(now time.Time, st State, s *Step) []Event {
 			// levelling off, not passing through on the way up or down
 			m.captured = m.captured || math.Abs(st.VSFPM) <= levelFPM
 		case m.captured:
+			sc.MaxAltFt = math.Max(sc.MaxAltFt, math.Abs(err))
 			altOn = true
 			altText = fmt.Sprintf("Altitude. %s %s. %s to your %s level, %s.", feet(roundTo(math.Abs(err), 10)), highLow(err), climbDescend(err), auth, feet(s.AltFt))
 		case (m.startAlt < s.AltFt) == (err > 0):
@@ -296,6 +362,37 @@ func (m *Monitor) check(now time.Time, st State, s *Step) []Event {
 		}
 	}
 	set(KindAltitude, altOn, altHoldFor, false, func() string { return altText })
+	if s.AltFt > 0 && m.captured {
+		m.gauges = append(m.gauges, Gauge{KindAltitude, "Altitude", st.AltFt - s.AltFt, tol.AltFt, "ft"})
+	}
+
+	// above a maximum: a limit, so no tolerance
+	set(KindMaximum, s.MaxAltFt > 0 && st.AltFt > s.MaxAltFt, altHold, false, func() string {
+		return fmt.Sprintf("Above the maximum altitude. Descend to %s or below.", feet(s.MaxAltFt))
+	})
+
+	// the vertical path of an approach
+	pathErr, pathAlt, pathDist, pathOn := 0.0, 0.0, 0.0, false
+	if !s.Path.IsZero() {
+		if alt, dist, ok := m.pathAlt(s, st); ok {
+			limit := tol.PathFt
+			if s.Path.TolFt > 0 {
+				limit = s.Path.TolFt
+			}
+			pathErr, pathAlt, pathDist = st.AltFt-alt, alt, dist
+			pathOn = math.Abs(pathErr) > limit
+			sc.MaxPathFt = math.Max(sc.MaxPathFt, math.Abs(pathErr))
+			m.gauges = append(m.gauges, Gauge{KindPath, "Descent path", pathErr, limit, "ft"})
+		}
+	}
+	set(KindPath, pathOn, altHold, false, func() string {
+		fix := "Reduce your rate of descent."
+		if pathErr > 0 {
+			fix = "Increase your rate of descent."
+		}
+		return fmt.Sprintf("Descent path. %s %s at %.1f miles from %s; you should be at %s. %s",
+			feet(roundTo(math.Abs(pathErr), 10)), highLow(pathErr), pathDist, s.To, feet(roundTo(pathAlt, 10)), fix)
+	})
 
 	// the track
 	xtk, hdg, trackOn := 0.0, 0.0, false
@@ -312,6 +409,8 @@ func (m *Monitor) check(now time.Time, st State, s *Step) []Event {
 				}
 				xtk = geo.CrossTrack(from, to, st.Pos)
 				trackOn = math.Abs(xtk) > limit
+				sc.MaxTrackNM = math.Max(sc.MaxTrackNM, math.Abs(xtk))
+				m.gauges = append(m.gauges, Gauge{KindTrack, "Track", xtk, limit, "NM"})
 				// intercept at 30 degrees, 45 when well off; right of course
 				// (positive) turns left
 				cut := 30.0
@@ -342,7 +441,105 @@ func (m *Monitor) check(now time.Time, st State, s *Step) []Event {
 	set(KindSquawk, settled && s.Squawk && m.L.Squawk != "" && st.Squawk != "" && !sameCode(st.Squawk, m.L.Squawk), 0, false, func() string {
 		return "Check your squawk: " + m.L.Squawk + "."
 	})
+	qnh := m.L.QNHFor(s)
+	set(KindQNH, settled && qnh != 0 && st.BaroHPa != 0 && math.Abs(st.BaroHPa-qnh) > qnhTolHPa, 0, false, func() string {
+		return fmt.Sprintf("Check your altimeter setting. You have %.0f; the QNH is %.0f.", st.BaroHPa, qnh)
+	})
+
+	// an assigned heading: time to turn onto it, then held to it
+	hdgErr, hdgOn, hdgFor := 0.0, false, hdgHold
+	if s.HdgDeg > 0 && st.HaveAtt {
+		hdgErr = math.Mod(st.HdgMag-s.HdgDeg+540, 360) - 180
+		switch {
+		case math.Abs(hdgErr) <= tol.HdgDeg:
+			m.onHdg = true
+		case m.onHdg:
+			hdgOn = true
+		default:
+			hdgOn, hdgFor = true, hdgTurn
+		}
+		if m.onHdg {
+			m.gauges = append(m.gauges, Gauge{KindHeading, "Heading", hdgErr, tol.HdgDeg, "°"})
+		}
+	}
+	set(KindHeading, hdgOn, hdgFor, false, func() string {
+		turn, word := "right", "planned"
+		if hdgErr > 0 {
+			turn = "left"
+		}
+		if auth == "cleared" {
+			word = "assigned"
+		}
+		return fmt.Sprintf("Heading. You are on %03.0f; your %s heading is %03.0f. Turn %s.", hdg360(st.HdgMag), word, s.HdgDeg, turn)
+	})
+
+	// the limits: speed, bank and rate of descent
+	lim := m.L.LimitsFor(s)
+	slow := lim.IASMinKt > 0 && st.IASKt >= flyingKt && st.IASKt < lim.IASMinKt
+	fast := lim.IASMaxKt > 0 && st.IASKt > lim.IASMaxKt
+	set(KindSpeed, slow || fast, limitHold, slow, func() string {
+		if slow {
+			return fmt.Sprintf("Airspeed. %.0f knots; not below %.0f. Lower the nose and add power.", st.IASKt, lim.IASMinKt)
+		}
+		return fmt.Sprintf("Airspeed. %.0f knots; not above %.0f. Reduce power.", st.IASKt, lim.IASMaxKt)
+	})
+	set(KindBank, lim.BankMaxDeg > 0 && st.HaveAtt && math.Abs(st.BankDeg) > lim.BankMaxDeg, limitHold, false, func() string {
+		return fmt.Sprintf("Bank angle. %.0f degrees; no more than %.0f.", math.Abs(st.BankDeg), lim.BankMaxDeg)
+	})
+	set(KindSink, lim.SinkMaxFPM > 0 && st.VSFPM < -lim.SinkMaxFPM, limitHold, true, func() string {
+		return fmt.Sprintf("Sink rate. %.0f feet per minute down; no more than %.0f. Reduce your rate of descent.", roundTo(-st.VSFPM, 50), lim.SinkMaxFPM)
+	})
+
+	// the debrief: the time flown in this step, and the time with a finding
+	sc.Seconds += dt
+	off := false
+	for k, f := range m.finds {
+		if !f.said.IsZero() {
+			sc.Out[k] += dt
+			off = true
+		}
+	}
+	if off {
+		sc.OutSeconds += dt
+	}
 	return out
+}
+
+// pathAlt is the altitude of the step's vertical path where the aircraft
+// is, and the distance to the path's end. ok is false when a waypoint of
+// the path has no position.
+func (m *Monitor) pathAlt(s *Step, st State) (alt, dist float64, ok bool) {
+	to, ok := m.resolve(s.To, st.Pos)
+	if !ok {
+		return 0, 0, false
+	}
+	p := s.Path
+	dist = geo.Distance(st.Pos, to)
+	if p.AngleDeg > 0 {
+		alt = p.ToAltFt + dist*ftPerNM*math.Tan(p.AngleDeg*math.Pi/180)
+		if p.FromAltFt > 0 && alt > p.FromAltFt {
+			alt = p.FromAltFt // level until the path comes down to it
+		}
+		return alt, dist, true
+	}
+	from, ok := m.resolve(s.From, to)
+	if !ok {
+		return 0, 0, false
+	}
+	total := geo.Distance(from, to)
+	if total <= 0 {
+		return p.ToAltFt, dist, true
+	}
+	frac := math.Max(0, math.Min(1, dist/total))
+	return p.ToAltFt + frac*(p.FromAltFt-p.ToAltFt), dist, true
+}
+
+// hdg360 is a heading as pilots say it: 360, never 000.
+func hdg360(h float64) float64 {
+	if h = math.Round(geo.Norm360(h)); h == 0 || h == 360 {
+		return 360
+	}
+	return h
 }
 
 // cleared is what the instructor says when a finding ends.
@@ -350,6 +547,9 @@ var cleared = map[string]string{
 	KindAltitude: "Good, back on altitude.",
 	KindTrack:    "Good, back on track.",
 	KindMinimum:  "Above the minimum.",
+	KindPath:     "Good, back on the path.",
+	KindHeading:  "Good, on heading.",
+	KindSpeed:    "Good, speed is back in limits.",
 }
 
 // met reports whether a step's end condition holds. What can't be known
@@ -370,6 +570,9 @@ func (m *Monitor) met(c Cond, st State) bool {
 		return false
 	}
 	if c.IASAbove != 0 && st.IASKt < c.IASAbove {
+		return false
+	}
+	if c.IASBelow != 0 && st.IASKt > c.IASBelow {
 		return false
 	}
 	if c.WithinNM != 0 {
@@ -419,6 +622,9 @@ func (m *Monitor) Ends(c Cond) string {
 	}
 	if c.IASAbove != 0 {
 		add("you are faster than %.0f kt", c.IASAbove)
+	}
+	if c.IASBelow != 0 {
+		add("you are slower than %.0f kt", c.IASBelow)
 	}
 	if c.WithinNM != 0 {
 		add("you are within %g NM of %s", c.WithinNM, c.Of)

@@ -6,9 +6,16 @@ The panel follows the flight and says what a flight instructor and ATC
 would:
 
 - the briefing for each step, the calls to make and what ATC answers;
-- a correction when the aircraft leaves the planned track or the cleared
-  altitude, goes below a minimum, is on the wrong frequency or has the wrong
-  squawk.
+- a correction when the aircraft leaves the planned track, the cleared
+  altitude, an assigned heading or the descent path of an approach, goes
+  below a minimum or above a maximum, breaks a speed, bank or sink-rate
+  limit, or has the wrong frequency, squawk or altimeter setting.
+
+The page also shows how far the aircraft is from each thing it is held to
+(the gauges), so the student sees a deviation grow before the instructor
+speaks, and a debrief: the time flown within the limits, step by step.
+
+An instructor writes a lesson as a JSON file and uploads it on the page.
 
 ## Who says what
 
@@ -31,8 +38,8 @@ moves the aircraft and fails systems.
 
 ## Rules it keeps
 
-- **It only reads the bus.** Position, air data, COM 1, the transponder and
-  the flight plans in the cockpit. It writes nothing to the simulator and
+- **It only reads the bus.** Position, air data, attitude, COM 1, the
+  transponder and the flight plans in the cockpit. It writes nothing to the simulator and
   sends no command to another panel.
 - **It needs no other panel.** The lesson carries the planned track.
   Waypoints are found in this host's navigation data, then in the student's
@@ -50,15 +57,22 @@ moves the aircraft and fails systems.
 | `lesson.go` | The lesson format, its checks, and loading. |
 | `lessons/*.json` | The built-in lessons, embedded in the binary. |
 | `monitor.go` | The checks: steps, findings and when each is said. No bus, no clock of its own, so the tests fly it second by second. |
-| `panel.go` | The panel: reads the bus once a second, keeps the feed, serves the page. |
+| `debrief.go` | The score of each step and the debrief. |
+| `panel.go` | The panel: reads the bus once a second, keeps the feed, takes uploads, serves the page. |
 | `index.html` | The page. It can speak the feed with the browser's own voice. |
 
 ## Lessons
 
-A lesson is a JSON file. Your own go in the `fshub/lessons` folder of your
-user configuration folder (the page shows the path). A file with the id of
-a built-in lesson replaces it. "Read lesson files again" on the page loads
-an edited file without a restart.
+A lesson is a JSON file. Upload it on the page ("Upload a lesson"), or put
+it in the `fshub/lessons` folder of your user configuration folder (the
+page shows the path) and press "Read lesson files again". A lesson with the
+id of a built-in lesson replaces it. "Download" on the page gives any
+lesson as a file to start from.
+
+An upload is checked before it is kept, and the page says what is wrong.
+The check is strict: a field fshub does not know is refused, because a
+misspelt check would never be made. A lesson's id names its file, so it is
+letters, digits, `-` and `_`. The file is kept on this host only.
 
 ```json
 {
@@ -90,9 +104,43 @@ A lesson has **parts** (the student can start at any part), and a part has
 | `from`, `to` | The leg. With no `from` it starts where the step began (a direct-to). More than the tolerance off it for 10 s is a finding, with the side, the distance and an intercept heading (30°, or 45° when more than three tolerances off). `track_nm` sets the step's own tolerance. |
 | `com` | COM 1 must be on that frequency `settle_sec` (30 s) after the step begins. A frequency with no `mhz` is not checked. |
 | `squawk` | The lesson's code must be set, after the same time. |
+| `max_alt_ft` | Not above it for more than 5 s. No tolerance: it is a limit. |
+| `path` | The vertical path along the leg to `to`; see below. More than `path_ft` (100 ft) above or below it for 5 s is a finding, with the altitude the aircraft should be at. Not with `alt_ft`. |
+| `hdg_deg` | An assigned magnetic heading, 1 to 360. The student has 90 s to turn onto it; then more than `hdg_deg` of the tolerances (5°) off it for 10 s is a finding, with the way to turn. |
+| `limits` | `ias_min_kt`, `ias_max_kt`, `bank_max_deg`, `sink_max_fpm`: exceeded for 3 s is a finding. Too slow and sinking too fast are urgent. The minimum speed is not checked below 30 kt (on the ground). |
+| `qnh_hpa` | The altimeter setting, within 1 hPa, after the settle time. |
+
+`limits` and `qnh_hpa` can also be set on the lesson, for the whole flight.
+A step's `limits` replace the fields they set.
+
+### An approach
+
+An approach is steps like any other: one for each segment. A segment gets
+its track (`from`, `to`, and a tighter `track_nm`), its minimum
+(`min_alt_ft`: the segment's minimum altitude, or the MDA) and its `path`:
+
+```json
+{
+  "id": "final", "title": "Final approach",
+  "from": "FAF", "to": "RW35", "track_nm": 0.3, "min_alt_ft": 2890,
+  "path": {"angle_deg": 3, "to_alt_ft": 2490, "from_alt_ft": 4500},
+  "limits": {"ias_min_kt": 70, "ias_max_kt": 100, "sink_max_fpm": 1000},
+  "until": {"within_nm": 1, "of": "RW35"}
+}
+```
+
+- With `angle_deg` the path rises from `to_alt_ft` at `to` at that angle.
+  `from_alt_ft` caps it: the aircraft flies level there until the path
+  comes down to it.
+- Without `angle_deg` the path is a straight line from `from_alt_ft` at
+  `from` to `to_alt_ft` at `to` (a descent between two fixes).
+
+The altitudes come from the chart, which the lesson's author reads; fshub
+has none of them. For a segment with only a "not below" altitude use
+`min_alt_ft` alone, and for an "at or below", `max_alt_ft`.
 
 `until` ends the step when every field it sets holds: `alt_above`,
-`alt_below`, `ias_above`, `within_nm` or `beyond_nm` with `of`, `reached`
+`alt_below`, `ias_above`, `ias_below`, `within_nm` or `beyond_nm` with `of`, `reached`
 (within 1 NM), `com`, `squawk`, `plan_has` (a flight plan has these
 waypoints in order). With no `until` the student presses Next. Next always
 works, so a step whose condition can't be known (a waypoint with no
@@ -102,7 +150,20 @@ position) is never a dead end.
 `{f.key}` (a frequency) are filled in.
 
 A finding that stays is said again every `repeat_sec` (30 s). When the
-student corrects an altitude or track finding, the instructor says so.
+student corrects an altitude, path, track, heading or speed finding, the
+instructor says so.
+
+## The debrief
+
+The monitor keeps, for each step, the time flown, the time with a finding
+in effect, how many times each kind of finding was raised, and the worst
+deviation from the level, the path and the track. The score is the per
+cent of the time, in the steps that check something, with no finding in
+effect. A briefing or a set-up step does not count.
+
+The page shows it while the lesson runs and after it ends or is stopped,
+until the next lesson starts. "Save the debrief" downloads it as JSON; the
+instructor's closing line says the score and what to work on.
 
 ## The first lesson
 
@@ -124,14 +185,22 @@ the charts. A name the navigation data and the flight plan lack shows as
 - Stage 2: findings spoken by a voice model. Stage 3: the student's calls
   heard and graded, ATC answering with variations. Until then the page
   shows the calls and can read the feed with the browser's voice.
-- A saved debrief. The page shows the feed and the count of corrections.
-- Altitude is the indicated altitude. There is no check of the altimeter
-  setting, speed, or the vertical path of an approach.
+- The debrief is kept in memory: save it from the page before the next
+  lesson starts or fshub stops.
+- Altitude is the indicated altitude, so a path is checked on the
+  altimeter as the student has set it. The QNH check is against the
+  lesson's number, not the simulator's weather.
+- The descent path is checked by distance to the step's `to`, not along a
+  curved leg. Holds and procedure turns are not checked: the student
+  presses Next.
+- The speed limits do not know the flap or gear position.
 - The intercept heading does not allow for wind.
+- An upload is not sent to other hosts: each host has its own lessons.
 
 ## Tests
 
-`monitor_test.go` flies the monitor on fictional points. `lesson_test.go`
-covers the format, the user's folder and the page's endpoints.
+`monitor_test.go` and `limits_test.go` fly the monitor on fictional
+points. `lesson_test.go` covers the format, the user's folder, uploads and
+the page's endpoints.
 `panels/all/aiinstructor_test.go` runs the panel on the in-process bus
 against the demo aircraft, with a GTN supplying the flight plan.
