@@ -1,4 +1,4 @@
-// Command bezelgen draws the browser bezel artwork for cmd/gns: the panel,
+// Command bezelgen draws the browser bezel artwork for the GNS panel: the panel,
 // each key, the range rocker and the two dual concentric knobs, as SVG
 // files, plus layout.json describing where they go and what each click
 // area does. The artwork is our own (no manufacturer logos or bitmaps); the

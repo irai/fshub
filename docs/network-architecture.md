@@ -105,7 +105,7 @@ The only difference between instances is which one won the election.
 |---|---|
 | `controller` connects to the sim *and* accepts panels on TCP :8080 and USB serial. Panels must connect to that one process. | Split it in two. **Accepting panels** (USB enumeration, identify, CSV) goes into every instance, as the hardware panel host. **The sim connection** becomes the gateway role, held by one instance. |
 | Pico panels speak CSV over USB serial with a crc8 check (`panel/serial.go`), sending `set_n`, `inc_n`, `set_s` and subscribing to `notification` groups. | They keep working unchanged through a CSV adapter in the host instance (see "Hardware panels"). Later, a native fsbus link over the same USB cable. |
-| `cmd/gns` and `cmd/gtn` each open their own sim connection and their own `link.Coupler`. | Software panels read the bus through a `netSource` that implements the existing `Source` interface. Only the gateway writes GPS output to the sim. |
+| `cmd/gns` and `cmd/gtn` each opened their own sim connection and their own `link.Coupler`. | Done: the two commands are removed. The units run only as panels (`panels/garmin/...`) on the bus, and only the gateway writes GPS output to the sim. |
 | `msfs.NewFS2020` uses SimConnect's local default address. `xplane.NewXplane12Handler` checks for a *local* X-Plane process. | This matches the decision that fshub must run on the FS host. Only instances on the FS host are gateway candidates. |
 
 ## Zero-friction behaviour
@@ -550,9 +550,9 @@ are all that today's CSV panels can produce:
 
 | Command | Fields | Issued by | Replaces / today |
 |---|---|---|---|
-| `SIM_SET` | var, index, float value | switch panels (lights, battery, alternator, magnetos, fuel pump, pitot heat, flaps, gear, parking brake, carb heat), AP panel (`AP_MASTER`, `AP_HEADING_HOLD`, ... `AP_FLC_HOLD`), radios (`COM_RADIO_STANDBY_SWAP`, `NAV_RADIO_STANDBY_SWAP`, `COM_RADIO_ACTIVE_TOGGLE`), GTN XPDR page (`TRANSPONDER`, `TRANSPONDER_IDENT`), throttle quadrant (`THROTTLE`, `MIXTURE`, `PROPELLER_PITCH`) | CSV `set` / `set_n`; `FSSet` in `cmd/gtn/source.go` and `cmd/gns/source.go` |
+| `SIM_SET` | var, index, float value | switch panels (lights, battery, alternator, magnetos, fuel pump, pitot heat, flaps, gear, parking brake, carb heat), AP panel (`AP_MASTER`, `AP_HEADING_HOLD`, ... `AP_FLC_HOLD`), radios (`COM_RADIO_STANDBY_SWAP`, `NAV_RADIO_STANDBY_SWAP`, `COM_RADIO_ACTIVE_TOGGLE`), GTN XPDR page (`TRANSPONDER`, `TRANSPONDER_IDENT`), throttle quadrant (`THROTTLE`, `MIXTURE`, `PROPELLER_PITCH`) | CSV `set` / `set_n`; `FSSet` in the former stand-alone unit commands |
 | `SIM_INC` | var, index, signed steps (a whole number; less than one counts as one; at most 50) | knobs: `HEADING_BUG`, `AP_ALTITUDE`, `AP_VERTICAL_SPEED`, `BARO_SETTING_MB`, `NAV_OBS`, `ELEVATOR_TRIM`; GNS COM/VLOC knobs (`COM_RADIO_FREQ_WHOLE`/`_FRACT`, `NAV_RADIO_FREQ_WHOLE`/`_FRACT`); transponder digits | CSV `inc` / `inc_n`; `FSInc` in the GNS radio code |
-| `SIM_SET_STRING` | var, index, string | GTN XPDR page (`TRANSPONDER_STATE`: STBY/ON/ALT) | CSV `set_s`; `FSSetString` in `cmd/gtn/source.go` |
+| `SIM_SET_STRING` | var, index, string | GTN XPDR page (`TRANSPONDER_STATE`: STBY/ON/ALT) | CSV `set_s`; `FSSetString` in the former stand-alone GTN command |
 
 **To the gateway (calculator code).** Complex aircraft keep much of their
 cockpit in local variables (`L:`), panel events (`H:`) and input events
@@ -784,7 +784,7 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
 ```
 
 - **Panel registry**: see "Unified panel model". `cmd/gns` and `cmd/gtn`
-  become `panels/garmin/gns530` and `panels/garmin/gtn650`.
+  became `panels/garmin/gns530` and `panels/garmin/gtn625`, and are removed.
 - **Display backends**:
   - `browser`: today's HTTP server and `screen.png`, sending frames only on
     change via server-sent events.

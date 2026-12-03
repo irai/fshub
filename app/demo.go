@@ -27,8 +27,8 @@ import (
 const keyDemo = "sim.demo"
 
 // demoStart is where the demo aircraft starts: the airport nearest this
-// point in the navigation data (Bankstown in the demo data, as in the
-// cmd/gns and cmd/gtn demo flights).
+// point in the navigation data (Bankstown in the demo data, as on the
+// trainer).
 var demoStart = geo.LatLon{Lat: -33.9244, Lon: 150.9883}
 
 // DemoOn reports whether the demo aircraft is turned on for this instance.

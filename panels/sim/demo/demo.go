@@ -46,8 +46,7 @@ import (
 // Name is the simulator name the sim panel reports ("sim.DEMO").
 const Name = "DEMO"
 
-// Demo wind: 10 kt from 300° true, so drift correction shows (as in the
-// cmd/gns and cmd/gtn demo flights).
+// Demo wind: 10 kt from 300° true, so drift correction shows.
 const (
 	WindFromTrue = 300.0
 	WindKt       = 10.0

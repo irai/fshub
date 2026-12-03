@@ -22,7 +22,9 @@ var connectors = map[string]bool{
 }
 
 func TestNoConnectorImports(t *testing.T) {
-	for _, root := range []string{"../../gns", "../../gtn", "../../panels"} {
+	// cmd: a command that connects to a simulator would work beside the
+	// gateway, not through it (the stand-alone unit commands did)
+	for _, root := range []string{"../../gns", "../../gtn", "../../panels", "../../cmd"} {
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err

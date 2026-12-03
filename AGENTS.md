@@ -22,7 +22,7 @@ panels over fsbus.
 |---|---|
 | [docs/network-architecture.md](docs/network-architecture.md) | Working on anything multi-panel, networked, the panel contract, the gateway, the bus, or protocol versioning. It is the design of record and is built; its "Implementation status" section lists deviations and what is untested. It defines the terminology, so use its terms. |
 | [gns/README.md](gns/README.md) | Working on `gns/...` or the shared nav engine. Holds the **clean-room rules**, package layout, data sources and simulator output modes. |
-| [gtn/README.md](gtn/README.md) | Working on `gtn/...` or `cmd/gtn`. |
+| [gtn/README.md](gtn/README.md) | Working on `gtn/...`. |
 | [msfs/bridge/PROTOCOL.md](msfs/bridge/PROTOCOL.md) | Working on the MSFS bridge, or designing any binary protocol. Its TLV and extension rules are the house style for fsbus too. |
 | [msfs/bridge/wasm/README.md](msfs/bridge/wasm/README.md) | Building the WASM bridge package. |
 | [docs/realsimgear.md](docs/realsimgear.md) | Working on RealSimGear hardware: the serial protocol as observed, each model's control map, and how fshub detects and captures units. |
@@ -56,7 +56,7 @@ Don't say "node" or "server". Use the terms above.
 | `xplane/` | X-Plane 12 UDP connection (RREF/DREF/CMND, BECN). |
 | `gns/` | GNS 530W unit plus shared packages: `geo`, `navdb`, `nav`, `link` (sim coupling), `simnav`, `terrain`, `airspace`, `gfx`, `efbroute`. |
 | `gtn/unit/` | GTN 625 unit, with the GNC 355 (`gnc.go`) and GTN 635 (`gtn635.go`) as further models. It reuses the shared `gns/...` packages. |
-| `cmd/gns`, `cmd/gtn` | Browser front ends for the units. The `Source` interface in `source.go` is the seam to the sim, and to the bus later. |
+| `cmd/gns/bezelgen` | Draws the GNS bezel artwork for `panels/garmin/gns530`. There are no stand-alone unit commands: the units run as panels of `fshub`, and nothing under `cmd/` may connect to a simulator. |
 | `cmd/tcppanel` | A CLI test client for the CSV panel protocol. |
 | `hardware/` | 3D-printable hardware (CadQuery script and STL). |
 | `docs/` | Cross-cutting design docs. |
@@ -77,9 +77,11 @@ go vet ./...
 go test ./...
 go test ./gtn/...                                        # one area
 $env:GTN_SCREENSHOTS="C:\some\dir"; go test ./gtn/...    # also save a PNG of each step
-go run ./cmd/gtn                                         # demo flight, http://localhost:8625
-go run ./cmd/gns                                         # demo flight, http://localhost:8530
+go build -o fshub.exe .; .\fshub.exe -panel gtn625       # http://localhost:8600
 ```
+
+- To see a unit with no simulator, turn the demo aircraft on from the
+  cockpit page.
 
 - Tests must pass without a simulator, network data or user data. Use the
   demo data (`navdb.Demo()`) and the hand-written fixtures in `testdata/`.
@@ -232,8 +234,8 @@ every function (`panels/avsys`, `panels/sim/avsys.go`,
 
 - **Logging**: `log/slog` with a lowercase package prefix on the message and
   key/value pairs: `slog.Error("gtn: transponder code", "error", err)`. Don't
-  log the same error in a loop: rate-limit it, as `cmd/gtn/source.go`
-  `Couple` does.
+  log the same error in a loop: rate-limit it, as `panels/sim/procs.go`
+  `cacheErr` does.
 - **Errors**: wrap with `%w`. Use sentinel errors (`ErrMsgInvalid`,
   `ErrNoFlightSimulator`) for cases callers check.
 - **Concurrency**: device types (`gtn/unit.Unit`, `gns/unit.Unit`) document

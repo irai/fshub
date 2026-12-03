@@ -78,21 +78,27 @@ Never used:
 | Package | Role |
 |---|---|
 | `gtn/unit` | The device (GTN 625 or, in `gnc.go`, GNC 355): HOME and Direct-To keys, dual concentric knob, touch targets and page stack (`unit.go`), the screen frame of left keys, right data column and annunciator bar (`frame.go`), and the Home, Map, Default Navigation (`dnav.go`, with its user fields), Direct-To, keypad, Flight Plan (`fpl.go`; its menu, waypoint options, data fields and catalog pages in `gtn_fpl.go` and `catalog.go`), Procedures (`proc.go`), Nearest, Waypoint Info (`wptinfo.go`), Utilities (`util.go`, `trip.go`, `dalt.go`) and System (`system.go`, `gtn_system.go`, with the Weather and Services menus) pages. The Traffic page is shared with the GNC (`gnc_hazard.go`). The screen is 600 x 266. |
-| `cmd/gtn` | Runs a unit in a browser (SVG bezel and live screen), fed by a demo flight, MSFS or X-Plane. |
+| `panels/garmin/gtn625` | The unit as a panel of the fshub app (SVG bezel and live screen in a browser). It reaches the simulator only through the gateway. `gtn635` and `gnc355` are the other models. |
 
 ## Run it
 
+The unit runs as a panel of the `fshub` app. There is no stand-alone GTN
+command: one would open its own simulator connection beside the gateway's.
+
 ```
-go run ./cmd/gtn                       # demo flight from Bankstown, built-in demo data
-go run ./cmd/gtn -data D:\navdata      # OurAirports CSVs (+ optional earth_fix.dat)
-go run ./cmd/gtn -sim msfs             # follow MSFS (xplane, auto); procedures from the sim
-go run ./cmd/gtn -cifp D:\FAACIFP18    # US procedures from the FAA CIFP
-go run ./cmd/gtn -terrain D:\srtm      # your own .hgt tiles (default: downloaded as you fly)
-go run ./cmd/gtn -airspace au.txt      # OpenAir airspace: map, Nearest Airspace, alerts
+fshub -panel gtn625                    # the GTN on this host
+fshub -panel gtn625 -data D:\navdata   # OurAirports CSVs (+ optional earth_fix.dat)
+fshub -panel gtn625 -cifp D:\FAACIFP18 # US procedures from the FAA CIFP
+fshub -panel gtn625 -terrain D:\srtm   # your own .hgt tiles (default: downloaded as you fly)
+fshub -panel gtn625 -airspace au.txt   # OpenAir airspace: map, Nearest Airspace, alerts
 ```
 
-Stored flight plans are kept in `<user config dir>/fshub/gtn-flightplans.json`
-(`-plans` to change it). The XPDR window sets the simulator's transponder.
+Open http://localhost:8600 and pick the GTN. With MSFS or X-Plane running on
+the gateway the unit follows it; with none, turn the demo aircraft on from
+the cockpit page for a flight from Bankstown.
+
+Stored flight plans are kept in `<user config dir>/fshub/gtn-flightplans.json`.
+The XPDR window sets the simulator's transponder.
 
 Procedures (PROC) come from the simulator's navigation database under MSFS
 (`-simprocs`, on by default), or from an FAA CIFP file. If both are given,
