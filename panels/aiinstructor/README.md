@@ -222,14 +222,15 @@ approach; return to Bankstown via RNP Z. Not in the lesson yet:
 
 - the frequencies of Bankstown Ground and Tower and the Bathurst CTAF;
 - the levels after KADAM, and the approach's minimum;
-- a plate for the MECKO ONE departure (its runway transition's name needs
-  checking in the simulator's data);
 - the return leg and the RNP Z approach (placeholder parts).
 
-The approach is flown on the plate `YBTH` `RNAV 35`, `BTHSG` transition.
-That name and the waypoint names are as the student gave them and need
-checking against the simulator's data: if the gateway has the approach
-under another name, the instructor says so and lists the names it has. A name the navigation data and the flight plan lack shows as
+The climb is flown on the plate `YSBK` `MECKO1`, `NOLAN` transition, from
+lift-off to 4000 ft. It names no runway transition, so the legs from the
+runway to the departure's common route are not checked. The approach is
+flown on the plate `YBTH` `RNAV 35`, `BTHSG` transition.
+Those names and the waypoint names are as the student gave them and need
+checking against the simulator's data: if the gateway has a plate under
+another name, the instructor says so and lists the names it has. A name the navigation data and the flight plan lack shows as
 "Not found" on the page, and the track to it is not checked.
 
 ## Not done yet

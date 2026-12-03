@@ -13,6 +13,7 @@
     "ctaf": {"name": "Bathurst CTAF"}
   },
   "plates": {
+    "mecko1": {"airport": "YSBK", "kind": "departure", "name": "MECKO1", "transition": "NOLAN"},
     "rnp35": {"airport": "YBTH", "kind": "approach", "name": "RNAV 35", "transition": "BTHSG"}
   },
   "tolerances": {"alt_ft": 100, "track_nm": 1},
@@ -84,10 +85,11 @@
         {
           "id": "climb-1500",
           "title": "Climb via the SID",
-          "do": "You are cleared via the MECKO ONE departure to 3000.",
+          "do": "You are cleared via the MECKO ONE departure to 3000. The instructor checks your track against the plate from here to NOLAN.",
           "com": "tower",
           "squawk": true,
           "alt_ft": 3000,
+          "plate": "mecko1",
           "until": {"alt_above": 1500}
         },
         {
@@ -95,6 +97,7 @@
           "title": "Passing 1500",
           "com": "tower",
           "alt_ft": 3000,
+          "plate": "mecko1",
           "calls": [
             {"who": "you", "text": "{callsign}, passing 1500."},
             {"who": "atc", "text": "{callsign}, contact Bankstown Approach {f.approach}."},
@@ -107,6 +110,7 @@
           "title": "Bankstown Approach",
           "com": "approach",
           "alt_ft": 3000,
+          "plate": "mecko1",
           "calls": [
             {"who": "you", "text": "Bankstown Approach, {callsign}, passing 1500, climbing 3000."},
             {"who": "atc", "text": "{callsign}, identified, climb via SID 3000."},
@@ -120,6 +124,7 @@
           "title": "Sydney Departures",
           "com": "departures",
           "alt_ft": 4000,
+          "plate": "mecko1",
           "calls": [
             {"who": "you", "text": "Sydney Departures, {callsign}, passing 1700, climbing 3000."},
             {"who": "atc", "text": "{callsign}, climb via SID 4000."},

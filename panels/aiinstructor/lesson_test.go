@@ -30,6 +30,19 @@ func TestBuiltinLessons(t *testing.T) {
 	if len(first.Parts) != 4 || first.Tolerances.SettleSec != Defaults.SettleSec {
 		t.Fatalf("parts %d, tolerances %+v", len(first.Parts), first.Tolerances)
 	}
+	// the departure and the approach are flown on plates
+	if dep := first.Plates["mecko1"]; dep.Kind != PlateDeparture || dep.Airport != "YSBK" {
+		t.Errorf("departure plate %+v", dep)
+	}
+	on := map[string]int{}
+	for _, p := range first.Parts {
+		for _, s := range p.Steps {
+			on[s.Plate]++
+		}
+	}
+	if on["mecko1"] != 4 || on["rnp35"] != 2 {
+		t.Errorf("steps on plates %v; want 4 on mecko1 and 2 on rnp35", on)
+	}
 	// no placeholder is left unfilled
 	for _, p := range first.Parts {
 		for _, s := range p.Steps {
