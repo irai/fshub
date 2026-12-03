@@ -35,6 +35,8 @@ a{color:#7cc4ff}
 .gauge.out .dot{background:#fb3}
 table{border-collapse:collapse;width:100%;margin-top:8px}th,td{text-align:left;padding:3px 10px 3px 0;border-bottom:1px solid #2a2a2a;font-variant-numeric:tabular-nums}
 th{color:#9ab;font-weight:600;font-size:13px}td.bad{color:#fc6}
+.plate{margin:12px 0;padding:8px 12px;border:1px solid #446;border-radius:6px;background:#161a24}
+.plate tr.act td{color:#fff;font-weight:600}.plate tr.past td{color:#777}
 .score{font-size:28px;font-weight:700;color:#8be08b}.score.mid{color:#fb3}.score.low{color:#f77}
 </style>
 </head>
@@ -70,7 +72,7 @@ async function upload(){
   }catch(e){m.innerHTML='<p class="note">Not uploaded: fshub did not answer.</p>'}
   refresh();
 }
-const kindNames={altitude:'Altitude',minimum:'Below minimum',maximum:'Above maximum',path:'Descent path',track:'Track',heading:'Heading',speed:'Airspeed',bank:'Bank',sink:'Sink rate',com:'Frequency',squawk:'Squawk',qnh:'Altimeter setting'};
+const kindNames={altitude:'Altitude',minimum:'Below minimum',maximum:'Above maximum',path:'Descent path',track:'Track',heading:'Heading',speed:'Airspeed',bank:'Bank',sink:'Sink rate',com:'Frequency',squawk:'Squawk',qnh:'Altimeter setting',crossing:'Fix crossing'};
 const dur=s=>{s=Math.round(s);return s<60?s+' s':Math.floor(s/60)+' min '+String(s%60).padStart(2,'0')+' s'};
 // a gauge is two tolerances wide each side: the green band is the tolerance
 function gauge(g){
@@ -121,6 +123,16 @@ function render(v){
       if(r.do)h+=`<div class="do">${esc(r.do)}</div>`;
       if(r.calls)h+=`<ul class="calls">${r.calls.map(line).join('')}</ul>`;
       if(r.targets)h+=`<div class="targets">${r.targets.map(t=>`<span>${esc(t)}</span>`).join('')}</div>`;
+      if(r.plate){
+        const p=r.plate;
+        h+=`<div class="plate"><b>Plate: ${esc(p.title)}</b>`;
+        if(p.note)h+=`<p class="note">${esc(p.note)}</p>`;
+        if(p.fixes)h+='<table><tr><th>Fix</th><th>Altitude on the plate</th><th>Path</th></tr>'+p.fixes.map(f=>
+          `<tr class="${f.active?'act':f.passed?'past':''}"><td>${f.active?'▶ ':''}${esc(f.ident)}${f.role?' <span class="muted">'+esc(f.role)+'</span>':''}</td>`+
+          `<td>${esc(f.alt||'-')}</td><td>${f.angle?f.angle.toFixed(1)+'° descent':'-'}</td></tr>`).join('')+'</table>'+
+          '<p class="muted">From the gateway\'s navigation data. The minimum (MDA or DA) is not in it: it is the step\'s "Not below".</p>';
+        h+='</div>';
+      }
       if(r.missing)h+=`<p class="note">Not found: ${esc(r.missing.join(', '))}. Add it to your flight plan so the track can be checked.</p>`;
       h+=`<p class="muted">This step ends when ${esc(r.ends)}.</p>`;
     }

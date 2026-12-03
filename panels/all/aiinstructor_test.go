@@ -21,6 +21,7 @@ import (
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/demo"
+	"github.com/irai/fshub/panels/sim/navcache"
 )
 
 // busLesson is flown by the demo aircraft, which leaves Bankstown heading
@@ -119,5 +120,81 @@ func flightInstructorFollowsTheDemo(t *testing.T) {
 	cfi.Next()
 	if v = cfi.Snapshot(); !v.Run.Done {
 		t.Fatalf("not done: %+v", v.Run)
+	}
+}
+
+// plateLesson holds the student to an approach the lesson only names: the
+// instructor has to get it from the gateway.
+const plateLesson = `{"id":"plate","title":"An approach","plates":{"app":{"airport":"XMPA","kind":"approach","name":"RNAV 17"}},
+ "parts":[{"id":"p","title":"Approach","steps":[{"id":"fly","title":"Fly the approach","plate":"app","until":{"alt_above":9000}}]}]}`
+
+// The flight instructor on one host takes a lesson's plate from the
+// gateway on another (PROC_FETCH, served from the gateway's navigation
+// cache), shows its fixes, and holds the demo aircraft to its track: the
+// aircraft flies south 1.5 NM east of the leg to the final approach fix.
+func TestFlightInstructorPlateFromTheGateway(t *testing.T) {
+	synctest.Test(t, flightInstructorPlateFromTheGateway)
+}
+
+func flightInstructorPlateFromTheGateway(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "plate.json"), []byte(plateLesson), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	xmpa := geo.LatLon{Lat: -33.4, Lon: 149.6}
+	cache, err := navcache.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cache.Close()
+	if err := cache.PutAirport(xmpAirport("XMPA", xmpa.Lat, xmpa.Lon, 1), 1, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	// XMPIF is 0.2 degrees north of the airport and XMPFF 0.1: start
+	// between them, 1.5 NM east of the leg, heading south
+	start := geo.Destination(geo.LatLon{Lat: xmpa.Lat + 0.17, Lon: xmpa.Lon}, 90, 1.5)
+	net := bus.NewMemNet()
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	var ins []*bus.Instance
+	for i := 0; i < 2; i++ {
+		cfg := bus.Config{InstanceID: uint64(i + 1), Transport: net.Endpoint(fmt.Sprint(i)), Timing: bus.FastTiming(), Logger: quiet}
+		if i == 0 {
+			cfg.Sim = sim.Hooks{NoReal: true, DemoOn: func() bool { return true }, RealRunning: func() bool { return false },
+				NavCache: func() *navcache.Store { return cache },
+				NewDemo: func() fs.FlightSimulatorInterface {
+					return demo.New(demo.Options{Start: start, HeadingMag: 180, IASKt: 120, AltFt: 3500})
+				}}
+		}
+		in, _ := bus.New(cfg)
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		go in.Run(ctx)
+		ins = append(ins, in)
+	}
+	cfi := aiinstructor.New(&navbus.Env{DB: navdb.Demo(), SimProcs: true}, dir)
+	ins[1].AddPanel("cfi", cfi)
+	waitFor(t, "the instructor sees the aircraft", 10*time.Second, func() bool { return cfi.Snapshot().Acft.Valid })
+	if err := cfi.Start("plate", ""); err != nil {
+		t.Fatal(err)
+	}
+	if f := cfi.Snapshot().Feed; len(f) != 2 || f[1].Text != "Have these plates out: XMPA RNAV 17." {
+		t.Fatalf("feed = %+v", f)
+	}
+	var v aiinstructor.View
+	waitFor(t, "the plate from the gateway", 30*time.Second, func() bool {
+		v = cfi.Snapshot()
+		return v.Run.Plate != nil && len(v.Run.Plate.Fixes) > 0
+	})
+	pl := v.Run.Plate
+	if len(pl.Fixes) != 3 || pl.Fixes[0].Ident != "XMPIF" || pl.Fixes[1].Ident != "XMPFF" || pl.Fixes[1].Role != "FAF" || !pl.Fixes[1].Active ||
+		pl.Fixes[2].Ident != "RW17" || pl.Fixes[2].Role != "MAP" || pl.Note != "" {
+		t.Fatalf("plate = %+v", pl)
+	}
+	waitFor(t, "a finding against the plate's track", time.Minute, func() bool {
+		v = cfi.Snapshot()
+		return len(v.Run.Findings) == 1
+	})
+	if f := v.Run.Findings[0]; f.Kind != aiinstructor.KindTrack || !strings.Contains(f.Text, "miles left of the plate's track, XMPIF to XMPFF. Turn right heading ") {
+		t.Fatalf("finding = %+v", f)
 	}
 }

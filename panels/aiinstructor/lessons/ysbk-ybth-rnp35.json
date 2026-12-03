@@ -12,6 +12,9 @@
     "centre": {"name": "Melbourne Centre", "mhz": "135.250"},
     "ctaf": {"name": "Bathurst CTAF"}
   },
+  "plates": {
+    "rnp35": {"airport": "YBTH", "kind": "approach", "name": "RNAV 35", "transition": "BTHSG"}
+  },
   "tolerances": {"alt_ft": 100, "track_nm": 1},
   "parts": [
     {
@@ -199,11 +202,9 @@
         {
           "id": "approach-10",
           "title": "RNP runway 35: 10 miles",
-          "do": "Fly the approach from BTHSI. The lesson has no altitudes for the approach yet, so the instructor checks only the track.",
+          "do": "Fly the approach as on the plate. The instructor checks your track and the altitude at each fix against it. The plate's minimum is not in the lesson yet, so mind it yourself.",
           "com": "ctaf",
-          "from": "BTHSI",
-          "to": "YBTH",
-          "track_nm": 0.5,
+          "plate": "rnp35",
           "calls": [
             {"who": "you", "text": "Bathurst traffic, {callsign}, conducting RNP runway 35, 10 miles south, straight-in approach runway 35, Bathurst."}
           ],
@@ -213,9 +214,7 @@
           "id": "approach-5",
           "title": "RNP runway 35: 5 mile final",
           "com": "ctaf",
-          "from": "BTHSI",
-          "to": "YBTH",
-          "track_nm": 0.3,
+          "plate": "rnp35",
           "calls": [
             {"who": "you", "text": "Bathurst traffic, {callsign}, 5 mile final, straight-in approach runway 35, Bathurst."}
           ],

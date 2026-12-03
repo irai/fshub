@@ -57,6 +57,7 @@ moves the aircraft and fails systems.
 | `lesson.go` | The lesson format, its checks, and loading. |
 | `lessons/*.json` | The built-in lessons, embedded in the binary. |
 | `monitor.go` | The checks: steps, findings and when each is said. No bus, no clock of its own, so the tests fly it second by second. |
+| `plate.go` | Plates: finding a procedure in an airport's data, and following the aircraft along it. |
 | `debrief.go` | The score of each step and the debrief. |
 | `panel.go` | The panel: reads the bus once a second, keeps the feed, takes uploads, serves the page. |
 | `index.html` | The page. It can speak the feed with the browser's own voice. |
@@ -113,9 +114,57 @@ A lesson has **parts** (the student can start at any part), and a part has
 `limits` and `qnh_hpa` can also be set on the lesson, for the whole flight.
 A step's `limits` replace the fields they set.
 
-### An approach
+### Plates
 
-An approach is steps like any other: one for each segment. A segment gets
+A lesson names the plates it is flown on: approaches, departures (SIDs) and
+arrivals (STARs). A step on a plate is held to the plate's track and
+altitudes, so the lesson's author does not copy them from the chart:
+
+```json
+"plates": {
+  "rnp35": {"airport": "YBTH", "kind": "approach", "name": "RNAV 35", "transition": "BTHSG"}
+},
+...
+{"id": "approach", "title": "RNP runway 35", "plate": "rnp35", "min_alt_ft": 2890}
+```
+
+- `kind` is `approach`, `departure` or `arrival`. `name` is the procedure
+  as a navigator lists it, or its ident; case and spaces do not matter.
+  `transition` is the approach's IAF (none: the final segments only, as
+  with vectors) or the en route transition; `runway` is the runway
+  transition of a departure or an arrival (`RW29C`).
+- **The plate comes from the gateway.** The panel asks the sim panel for
+  the airport (`PROC_FETCH`, `navbus.ProcDB`), which answers from the
+  gateway's navigation cache whatever the simulator, so the instructor on
+  any host has the plates the navigators fly. A CIFP loaded on this host
+  stands in when the gateway has none. The plate is kept in memory only.
+- When a lesson starts, the instructor says which plates to have out and
+  the panel fetches them. If the gateway lacks one, the instructor says so
+  once, with the names the airport does have, and the rest of the step is
+  still checked. The page shows the plate's fixes, their altitudes and the
+  one the aircraft is flying to.
+
+While a step on a plate is current the monitor follows the aircraft from
+fix to fix and checks:
+
+| Check | Rule |
+|---|---|
+| Track | The leg to the next fix: `track_nm` of the step, else 0.3 NM after the final approach fix and the lesson's tolerance before it. Near a fix the aircraft is on track when it is on either leg of the turn. Arcs, holds, heading legs and direct-to legs are not checked. |
+| Altitude ahead | Approaches and arrivals: not below the altitude of the next fix that has one, less the altitude tolerance, until that fix is passed. Urgent. |
+| Altitude at a fix | As each fix is passed: outside its "at", "at or above", "at or below" or window by more than the tolerance is said once ("You crossed XMPFF at 2250 ft. The plate has it at or above 2400 ft.") and counted in the debrief. A departure's "at or above" is not checked: it is climbing. |
+| Descent path | Where the plate has a descent angle into a fix (the final approach), the path at that angle to the fix's altitude, as `path` below. |
+
+A step on a plate sets no `from`, `to` or `path`. It may set `alt_ft`
+("climb via the SID to 3000"), `limits`, and `min_alt_ft`: **the minimum
+(MDA or DA) is not in the navigation data**, so the lesson gives it.
+`plate_from` and `plate_to` limit the step to part of the plate. With no
+`until` the step ends when the aircraft passes the plate's last fix; an
+approach's last fix is its missed approach point.
+
+### An approach without a plate
+
+Where the navigation data has no plate, an approach is steps like any
+other: one for each segment. A segment gets
 its track (`from`, `to`, and a tighter `track_nm`), its minimum
 (`min_alt_ft`: the segment's minimum altitude, or the MDA) and its `path`:
 
@@ -172,12 +221,15 @@ departure, NOLAN transition, direct KADAM; airwork on the RNP runway 35
 approach; return to Bankstown via RNP Z. Not in the lesson yet:
 
 - the frequencies of Bankstown Ground and Tower and the Bathurst CTAF;
-- the levels after KADAM, and the approach's altitudes at each fix and its
-  minimum;
+- the levels after KADAM, and the approach's minimum;
+- a plate for the MECKO ONE departure (its runway transition's name needs
+  checking in the simulator's data);
 - the return leg and the RNP Z approach (placeholder parts).
 
-The waypoint names are as the student gave them and need checking against
-the charts. A name the navigation data and the flight plan lack shows as
+The approach is flown on the plate `YBTH` `RNAV 35`, `BTHSG` transition.
+That name and the waypoint names are as the student gave them and need
+checking against the simulator's data: if the gateway has the approach
+under another name, the instructor says so and lists the names it has. A name the navigation data and the flight plan lack shows as
 "Not found" on the page, and the track to it is not checked.
 
 ## Not done yet
@@ -190,9 +242,12 @@ the charts. A name the navigation data and the flight plan lack shows as
 - Altitude is the indicated altitude, so a path is checked on the
   altimeter as the student has set it. The QNH check is against the
   lesson's number, not the simulator's weather.
-- The descent path is checked by distance to the step's `to`, not along a
-  curved leg. Holds and procedure turns are not checked: the student
-  presses Next.
+- The descent path is checked by distance to its end, not along a curved
+  leg. Holds, procedure turns, arcs and the missed approach are not
+  checked: the student presses Next.
+- A plate is the navigation data's procedure, not the chart: it has no
+  minima, no notes and no circling area. Its name must match the data
+  (the instructor lists the names when it does not).
 - The speed limits do not know the flap or gear position.
 - The intercept heading does not allow for wind.
 - An upload is not sent to other hosts: each host has its own lessons.

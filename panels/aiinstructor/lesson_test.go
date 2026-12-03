@@ -63,6 +63,11 @@ func TestParseRejects(t *testing.T) {
 		"heading 400":        `{"id":"x","title":"x","parts":[{"id":"p","title":"P","steps":[{"id":"s","title":"S","hdg_deg":400}]}]}`,
 		"speeds crossed":     `{"id":"x","title":"x","limits":{"ias_min_kt":90},"parts":[{"id":"p","title":"P","steps":[{"id":"s","title":"S","limits":{"ias_max_kt":80}}]}]}`,
 		"negative sink":      `{"id":"x","title":"x","limits":{"sink_max_fpm":-1000},"parts":[{"id":"p","title":"P","steps":[{"id":"s","title":"S"}]}]}`,
+		"unknown plate":      `{"id":"x","title":"x","parts":[{"id":"p","title":"P","steps":[{"id":"s","title":"S","plate":"app"}]}]}`,
+		"plate kind":         `{"id":"x","title":"x","plates":{"app":{"airport":"XMPA","kind":"sid","name":"X1"}},"parts":[{"id":"p","title":"P","steps":[{"id":"s","title":"S"}]}]}`,
+		"plate with no name": `{"id":"x","title":"x","plates":{"app":{"airport":"XMPA","kind":"approach"}},"parts":[{"id":"p","title":"P","steps":[{"id":"s","title":"S"}]}]}`,
+		"plate and a leg":    `{"id":"x","title":"x","plates":{"app":{"airport":"XMPA","kind":"approach","name":"RNAV 35"}},"parts":[{"id":"p","title":"P","steps":[{"id":"s","title":"S","plate":"app","to":"B"}]}]}`,
+		"plate_to alone":     `{"id":"x","title":"x","parts":[{"id":"p","title":"P","steps":[{"id":"s","title":"S","plate_to":"B"}]}]}`,
 		"QNH in inches":      `{"id":"x","title":"x","qnh_hpa":29.92,"parts":[{"id":"p","title":"P","steps":[{"id":"s","title":"S"}]}]}`,
 	} {
 		if _, err := Parse([]byte(src)); !errors.Is(err, ErrLesson) {

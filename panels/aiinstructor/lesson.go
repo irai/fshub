@@ -34,7 +34,10 @@ type Lesson struct {
 	// one the student should be on; {f.key} in a text gives its frequency.
 	Frequencies map[string]Frequency `json:"frequencies,omitempty"`
 	// Points gives a position to a name the navigation data lacks.
-	Points     map[string]Point `json:"points,omitempty"`
+	Points map[string]Point `json:"points,omitempty"`
+	// Plates are the published procedures the lesson is flown on, by key.
+	// A step names the one it is held to.
+	Plates     map[string]Plate `json:"plates,omitempty"`
 	Tolerances Tolerances       `json:"tolerances"`
 	// Limits hold for the whole flight; a step's own limits replace the
 	// fields it sets.
@@ -89,7 +92,7 @@ func (l *Lesson) QNHFor(s *Step) float64 {
 // Time in a step that checks nothing (a briefing, a set-up) does not count
 // toward the debrief's score.
 func (l *Lesson) Checks(s *Step) bool {
-	return s.AltFt > 0 || s.MinAltFt > 0 || s.MaxAltFt > 0 || s.To != "" || s.HdgDeg > 0 || !s.Path.IsZero() ||
+	return s.AltFt > 0 || s.MinAltFt > 0 || s.MaxAltFt > 0 || s.To != "" || s.HdgDeg > 0 || !s.Path.IsZero() || s.Plate != "" ||
 		l.Frequencies[s.Com].MHz != "" || (s.Squawk && l.Squawk != "") || !l.LimitsFor(s).IsZero() || l.QNHFor(s) != 0
 }
 
@@ -188,6 +191,14 @@ type Step struct {
 	To   string `json:"to,omitempty"`
 	// TrackNM replaces the lesson's track tolerance (an approach).
 	TrackNM float64 `json:"track_nm,omitempty"`
+	// Plate is the key of the plate the step is flown on: the track and
+	// the altitudes come from it, so the step sets no From, To or Path.
+	// PlateFrom and PlateTo are the first and last fix of the part of the
+	// plate this step covers; empty: its start and its end. With no Until
+	// the step ends when the aircraft passes the last fix.
+	Plate     string `json:"plate,omitempty"`
+	PlateFrom string `json:"plate_from,omitempty"`
+	PlateTo   string `json:"plate_to,omitempty"`
 	// AltFt is the cleared altitude: climb or descend to it, then hold it.
 	AltFt float64 `json:"alt_ft,omitempty"`
 	// MinAltFt is an altitude the aircraft must never be below.
@@ -303,6 +314,11 @@ func (l *Lesson) check() error {
 	if l.QNHhPa != 0 && (l.QNHhPa < 900 || l.QNHhPa > 1100) {
 		return errors.New("qnh_hpa is in hectopascals: 900 to 1100")
 	}
+	for k, p := range l.Plates {
+		if err := p.check(); err != nil {
+			return fmt.Errorf("plate %s: %w", k, err)
+		}
+	}
 	seen := map[string]bool{}
 	com := func(where, key string) error {
 		if _, ok := l.Frequencies[key]; key != "" && !ok {
@@ -360,6 +376,14 @@ func (l *Lesson) check() error {
 			}
 			if err := s.checkPath(); err != nil {
 				return fmt.Errorf("%s: %w", where, err)
+			}
+			switch _, ok := l.Plates[s.Plate]; {
+			case s.Plate == "" && (s.PlateFrom != "" || s.PlateTo != ""):
+				return fmt.Errorf("%s: plate_from and plate_to need \"plate\"", where)
+			case s.Plate != "" && !ok:
+				return fmt.Errorf("%s: no plate %q in the lesson", where, s.Plate)
+			case s.Plate != "" && (s.From != "" || s.To != "" || !s.Path.IsZero()):
+				return fmt.Errorf("%s: the plate gives the track and the path, so the step sets no from, to or path", where)
 			}
 			for _, c := range s.Calls {
 				if c.Who != WhoYou && c.Who != WhoATC && c.Who != WhoInstructor {

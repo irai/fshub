@@ -57,11 +57,14 @@ const (
 	KindBank     = "bank"
 	KindSink     = "sink"
 	KindQNH      = "qnh"
+	// KindCrossing is a fix of a plate crossed outside its altitudes. It
+	// is said once, as the fix is passed, and is never in effect.
+	KindCrossing = "crossing"
 )
 
 // kinds is every kind of finding, in the order the page shows them.
 var kinds = []string{KindMinimum, KindSink, KindSpeed, KindAltitude, KindMaximum, KindPath, KindTrack, KindHeading, KindBank,
-	KindCom, KindSquawk, KindQNH}
+	KindCom, KindSquawk, KindQNH, KindCrossing}
 
 // Gauge is how far the aircraft is from one thing the step holds it to,
 // for the page to draw: the student sees a deviation grow before it is a
@@ -131,6 +134,12 @@ type find struct {
 type Monitor struct {
 	L       *Lesson
 	resolve Resolver
+	// Plates finds the lesson's plates; nil: there are none to be had.
+	Plates PlateSource
+	plate  *plateRun // the plate of the current step, or nil
+	// plateSaid are the plates the student was told can't be had, so each
+	// is said once in a lesson, not once in each of its steps
+	plateSaid map[string]bool
 
 	part, step int
 	entered    bool
@@ -158,7 +167,7 @@ func NewMonitor(l *Lesson, part int, r Resolver) *Monitor {
 	if part < 0 || part >= len(l.Parts) {
 		part = 0
 	}
-	return &Monitor{L: l, resolve: r, part: part, finds: map[string]*find{}, Raised: map[string]int{}, scoreAt: map[[2]int]int{}}
+	return &Monitor{L: l, resolve: r, part: part, finds: map[string]*find{}, Raised: map[string]int{}, scoreAt: map[[2]int]int{}, plateSaid: map[string]bool{}}
 }
 
 // Done reports whether the lesson has ended.
@@ -205,7 +214,7 @@ func (m *Monitor) Back() {
 }
 
 func (m *Monitor) leave() {
-	m.entered, m.captured, m.onHdg, m.Missing, m.gauges = false, false, false, nil, nil
+	m.entered, m.captured, m.onHdg, m.Missing, m.gauges, m.plate = false, false, false, nil, nil, nil
 	m.finds = map[string]*find{}
 }
 
@@ -249,7 +258,9 @@ func (m *Monitor) Tick(now time.Time, st State) []Event {
 		if !m.entered {
 			out = append(out, m.enter(now, st, s)...)
 		}
-		if !s.Until.IsZero() && m.met(s.Until, st) {
+		// a step on a plate with no condition of its own ends at the
+		// plate's last fix
+		if (!s.Until.IsZero() && m.met(s.Until, st)) || (s.Until.IsZero() && m.plate.done()) {
 			m.Next()
 			continue
 		}
@@ -330,9 +341,24 @@ func (m *Monitor) check(now time.Time, st State, s *Step, dt float64) []Event {
 	// the flight plan. The instructor says which the aircraft has left.
 	auth := m.L.Authority(s)
 
-	// below a minimum: at once
-	set(KindMinimum, s.MinAltFt > 0 && st.AltFt < s.MinAltFt, 0, true, func() string {
-		return fmt.Sprintf("Below the minimum altitude. Climb immediately to %s.", feet(s.MinAltFt))
+	// the plate: where the aircraft is on it, and what it asks there
+	var pc plateCheck
+	if s.Plate != "" {
+		out = append(out, m.loadPlate(now, st, s)...)
+		var ev []Event
+		pc, ev = m.flyPlate(now, st, s, sc)
+		out = append(out, ev...)
+	}
+
+	// below a minimum: at once. The step's own (the MDA) has no tolerance;
+	// a plate's segment altitude is flown to the altitude tolerance.
+	belowStep := s.MinAltFt > 0 && st.AltFt < s.MinAltFt
+	belowPlate := pc.floor > 0 && st.AltFt < pc.floor-tol.AltFt
+	set(KindMinimum, belowStep || belowPlate, 0, true, func() string {
+		if belowStep {
+			return fmt.Sprintf("Below the minimum altitude. Climb immediately to %s.", feet(s.MinAltFt))
+		}
+		return fmt.Sprintf("Below the plate's altitude: not below %s until %s. Climb immediately to %s.", feet(pc.floor), pc.floorTo, feet(pc.floor))
 	})
 
 	// the cleared altitude
@@ -371,19 +397,26 @@ func (m *Monitor) check(now time.Time, st State, s *Step, dt float64) []Event {
 		return fmt.Sprintf("Above the maximum altitude. Descend to %s or below.", feet(s.MaxAltFt))
 	})
 
-	// the vertical path of an approach
-	pathErr, pathAlt, pathDist, pathOn := 0.0, 0.0, 0.0, false
+	// the vertical path: the step's own, or the plate's final approach
+	pathErr, pathAlt, pathDist, pathOn, pathTo := 0.0, 0.0, 0.0, false, s.To
+	path, pathFrom, pathEnd, havePath := s.Path, geo.LatLon{}, geo.LatLon{}, false
 	if !s.Path.IsZero() {
-		if alt, dist, ok := m.pathAlt(s, st); ok {
-			limit := tol.PathFt
-			if s.Path.TolFt > 0 {
-				limit = s.Path.TolFt
-			}
-			pathErr, pathAlt, pathDist = st.AltFt-alt, alt, dist
-			pathOn = math.Abs(pathErr) > limit
-			sc.MaxPathFt = math.Max(sc.MaxPathFt, math.Abs(pathErr))
-			m.gauges = append(m.gauges, Gauge{KindPath, "Descent path", pathErr, limit, "ft"})
+		if pathEnd, havePath = m.resolve(s.To, st.Pos); havePath && path.AngleDeg == 0 {
+			pathFrom, havePath = m.resolve(s.From, pathEnd)
 		}
+	} else if pc.pathOK {
+		path, pathEnd, pathTo, havePath = pc.path, pc.to.Pos, pc.to.Ident, true
+	}
+	if havePath {
+		limit := tol.PathFt
+		if path.TolFt > 0 {
+			limit = path.TolFt
+		}
+		pathAlt, pathDist = pathAltAt(path, pathFrom, pathEnd, st.Pos)
+		pathErr = st.AltFt - pathAlt
+		pathOn = math.Abs(pathErr) > limit
+		sc.MaxPathFt = math.Max(sc.MaxPathFt, math.Abs(pathErr))
+		m.gauges = append(m.gauges, Gauge{KindPath, "Descent path", pathErr, limit, "ft"})
 	}
 	set(KindPath, pathOn, altHold, false, func() string {
 		fix := "Reduce your rate of descent."
@@ -391,12 +424,31 @@ func (m *Monitor) check(now time.Time, st State, s *Step, dt float64) []Event {
 			fix = "Increase your rate of descent."
 		}
 		return fmt.Sprintf("Descent path. %s %s at %.1f miles from %s; you should be at %s. %s",
-			feet(roundTo(math.Abs(pathErr), 10)), highLow(pathErr), pathDist, s.To, feet(roundTo(pathAlt, 10)), fix)
+			feet(roundTo(math.Abs(pathErr), 10)), highLow(pathErr), pathDist, pathTo, feet(roundTo(pathAlt, 10)), fix)
 	})
 
-	// the track
+	// the track: the step's leg, or the plate's
 	xtk, hdg, trackOn := 0.0, 0.0, false
-	if s.To != "" {
+	trackName := "your " + auth + " track"
+	leg := func(from, to geo.LatLon, limit float64) {
+		trackOn = math.Abs(xtk) > limit
+		sc.MaxTrackNM = math.Max(sc.MaxTrackNM, math.Abs(xtk))
+		m.gauges = append(m.gauges, Gauge{KindTrack, "Track", xtk, limit, "NM"})
+		// intercept at 30 degrees, 45 when well off; right of course
+		// (positive) turns left
+		cut := 30.0
+		if math.Abs(xtk) > 3*limit {
+			cut = 45
+		}
+		if xtk > 0 {
+			cut = -cut
+		}
+		hdg = geo.Norm360(geo.Bearing(from, to) + cut - st.MagVar)
+	}
+	if pc.trackOK {
+		xtk, trackName = pc.xtk, "the plate's track, "+pc.from.Ident+" to "+pc.to.Ident
+		leg(pc.from.Pos, pc.to.Pos, pc.limit)
+	} else if s.To != "" {
 		if to, ok := m.resolve(s.To, st.Pos); ok {
 			from, haveFrom := m.startPos, true
 			if s.From != "" {
@@ -408,19 +460,7 @@ func (m *Monitor) check(now time.Time, st State, s *Step, dt float64) []Event {
 					limit = s.TrackNM
 				}
 				xtk = geo.CrossTrack(from, to, st.Pos)
-				trackOn = math.Abs(xtk) > limit
-				sc.MaxTrackNM = math.Max(sc.MaxTrackNM, math.Abs(xtk))
-				m.gauges = append(m.gauges, Gauge{KindTrack, "Track", xtk, limit, "NM"})
-				// intercept at 30 degrees, 45 when well off; right of course
-				// (positive) turns left
-				cut := 30.0
-				if math.Abs(xtk) > 3*limit {
-					cut = 45
-				}
-				if xtk > 0 {
-					cut = -cut
-				}
-				hdg = geo.Norm360(geo.Bearing(from, to) + cut - st.MagVar)
+				leg(from, to, limit)
 			}
 		}
 	}
@@ -429,7 +469,7 @@ func (m *Monitor) check(now time.Time, st State, s *Step, dt float64) []Event {
 		if xtk > 0 {
 			side, turn = "right", "left"
 		}
-		return fmt.Sprintf("You are %.1f miles %s of your %s track. Turn %s heading %03.0f to intercept.", math.Abs(xtk), side, auth, turn, roundTo(hdg, 5))
+		return fmt.Sprintf("You are %.1f miles %s of %s. Turn %s heading %03.0f to intercept.", math.Abs(xtk), side, trackName, turn, roundTo(hdg, 5))
 	})
 
 	// the frequency and the squawk, once the student has had time
@@ -505,33 +545,24 @@ func (m *Monitor) check(now time.Time, st State, s *Step, dt float64) []Event {
 	return out
 }
 
-// pathAlt is the altitude of the step's vertical path where the aircraft
-// is, and the distance to the path's end. ok is false when a waypoint of
-// the path has no position.
-func (m *Monitor) pathAlt(s *Step, st State) (alt, dist float64, ok bool) {
-	to, ok := m.resolve(s.To, st.Pos)
-	if !ok {
-		return 0, 0, false
-	}
-	p := s.Path
-	dist = geo.Distance(st.Pos, to)
+// pathAltAt is the altitude of vertical path p where the aircraft is, and
+// the distance to the path's end. from is used only by a path with no
+// angle.
+func pathAltAt(p Path, from, to, pos geo.LatLon) (alt, dist float64) {
+	dist = geo.Distance(pos, to)
 	if p.AngleDeg > 0 {
 		alt = p.ToAltFt + dist*ftPerNM*math.Tan(p.AngleDeg*math.Pi/180)
 		if p.FromAltFt > 0 && alt > p.FromAltFt {
 			alt = p.FromAltFt // level until the path comes down to it
 		}
-		return alt, dist, true
-	}
-	from, ok := m.resolve(s.From, to)
-	if !ok {
-		return 0, 0, false
+		return alt, dist
 	}
 	total := geo.Distance(from, to)
 	if total <= 0 {
-		return p.ToAltFt, dist, true
+		return p.ToAltFt, dist
 	}
 	frac := math.Max(0, math.Min(1, dist/total))
-	return p.ToAltFt + frac*(p.FromAltFt-p.ToAltFt), dist, true
+	return p.ToAltFt + frac*(p.FromAltFt-p.ToAltFt), dist
 }
 
 // hdg360 is a heading as pilots say it: 360, never 000.

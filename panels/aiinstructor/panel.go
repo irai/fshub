@@ -23,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -31,6 +32,7 @@ import (
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/nav"
+	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/navbus"
 )
@@ -64,7 +66,8 @@ type Panel struct {
 	lessons []*Lesson
 	notes   []string // lesson files that could not be used
 	mon     *Monitor
-	last    *Debrief // the debrief of the run that was stopped, until the next one starts
+	procs   *navdb.ProcDB // the gateway's procedures, for the plates; nil before the bus
+	last    *Debrief      // the debrief of the run that was stopped, until the next one starts
 	feed    []Event
 	seq     int // number of feed lines ever added, so the page finds new ones
 	st      State
@@ -100,8 +103,21 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	navbus.WatchPlans(port, p.setPlan)
 	p.mu.Lock()
 	p.port = port
+	if p.env != nil {
+		// the plates come from the gateway's navigation database (PROC_FETCH);
+		// a CIFP loaded on this host stands in when the gateway has none
+		p.procs = p.env.CIFP
+		if p.env.SimProcs {
+			p.procs = navbus.ProcDB(port, p.env.DB, p.env.CIFP)
+		}
+		if p.mon != nil {
+			p.prefetch(p.mon.L)
+		}
+	}
 	p.mu.Unlock()
-	p.env.SyncSim(ctx, port) // the gateway's airports and fixes, to find a lesson's waypoints in
+	if p.env != nil {
+		p.env.SyncSim(ctx, port) // the gateway's airports and fixes, to find a lesson's waypoints in
+	}
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	for {
@@ -223,6 +239,32 @@ func (p *Panel) resolver(l *Lesson) Resolver {
 	}
 }
 
+// plateSource finds a lesson's plate in the gateway's procedures. The
+// monitor calls it, with mu held. It never waits: while the gateway is
+// still answering, done is false and the monitor asks again.
+func (p *Panel) plateSource(pl Plate) (*PlateData, bool, error) {
+	if p.procs == nil {
+		return nil, true, errors.New("there are no procedures on this host or the gateway")
+	}
+	ap, done := p.procs.Known(pl.Airport)
+	if !done {
+		return nil, false, nil
+	}
+	if ap == nil {
+		return nil, true, fmt.Errorf("the gateway has no procedures for %s", strings.ToUpper(pl.Airport))
+	}
+	d, err := BuildPlate(ap, pl)
+	return d, true, err
+}
+
+// prefetch asks the gateway for the airports of a lesson's plates, so they
+// are there when their steps begin. The caller holds mu.
+func (p *Panel) prefetch(l *Lesson) {
+	for _, pl := range l.Plates {
+		p.procs.Prefetch(pl.Airport)
+	}
+}
+
 // ErrNoLesson is returned by Start for an unknown lesson or part.
 var ErrNoLesson = errors.New("aiinstructor: no such lesson or part")
 
@@ -248,8 +290,13 @@ func (p *Panel) Start(lessonID, partID string) error {
 			}
 		}
 		p.mon = NewMonitor(l, part, p.resolver(l))
+		p.mon.Plates = p.plateSource
+		p.prefetch(l)
 		p.feed, p.last = nil, nil
 		p.add(Event{At: time.Now(), Who: WhoInstructor, Text: "Lesson: " + l.Title + ". " + l.Parts[part].Title + "."})
+		if names := plateNames(l); len(names) > 0 {
+			p.add(Event{At: time.Now(), Who: WhoInstructor, Text: "Have these plates out: " + strings.Join(names, "; ") + "."})
+		}
 		return nil
 	}
 	return ErrNoLesson
@@ -419,9 +466,45 @@ type RunView struct {
 	Ends     string         `json:"ends"`
 	Findings []Finding      `json:"findings,omitempty"`
 	Gauges   []Gauge        `json:"gauges,omitempty"`
+	Plate    *PlateView     `json:"plate,omitempty"`
 	Missing  []string       `json:"missing,omitempty"`
 	Raised   map[string]int `json:"raised,omitempty"`
 	Done     bool           `json:"done"`
+}
+
+// PlateView is the plate of the current step: its fixes with their
+// altitudes, or why the instructor has no plate.
+type PlateView struct {
+	Title string         `json:"title"`
+	Note  string         `json:"note,omitempty"`
+	Fixes []PlateFixView `json:"fixes,omitempty"`
+}
+
+// PlateFixView is one fix of the plate.
+type PlateFixView struct {
+	Ident string `json:"ident"`
+	Role  string `json:"role,omitempty"` // "FAF", "MAP"
+	Alt   string `json:"alt,omitempty"`
+	// Angle is the descent angle into the fix, in degrees.
+	Angle float64 `json:"angle,omitempty"`
+	// Active: the aircraft is flying to this fix. Passed: it is behind.
+	Active bool `json:"active,omitempty"`
+	Passed bool `json:"passed,omitempty"`
+}
+
+// plateNames are the plates of a lesson in words, in the order of their
+// keys.
+func plateNames(l *Lesson) []string {
+	keys := make([]string, 0, len(l.Plates))
+	for k := range l.Plates {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]string, len(keys))
+	for i, k := range keys {
+		out[i] = l.Plates[k].String()
+	}
+	return out
 }
 
 // AcftView is the aircraft as the instructor sees it.
@@ -469,6 +552,26 @@ func (p *Panel) Snapshot() View {
 				r.Calls = append(r.Calls, Call{Who: c.Who, Text: l.Text(c.Text)})
 			}
 			r.Targets = targets(l, s)
+			if s.Plate != "" {
+				pv := &PlateView{Title: l.Plates[s.Plate].String()}
+				d, to, note := m.PlateState()
+				pv.Note = note
+				if d != nil {
+					for i, f := range d.Fixes {
+						fv := PlateFixView{Ident: f.Ident, Alt: f.Alt(), Angle: f.AngleDeg, Active: i == to, Passed: i < to}
+						if f.FAF {
+							fv.Role = "FAF"
+						} else if f.MAP {
+							fv.Role = "MAP"
+						}
+						pv.Fixes = append(pv.Fixes, fv)
+					}
+					if s.Until.IsZero() {
+						r.Ends = "you pass " + d.Fixes[len(d.Fixes)-1].Ident + ", the last fix of the plate"
+					}
+				}
+				r.Plate = pv
+			}
 		}
 		v.Run = r
 	}
@@ -493,6 +596,9 @@ func targets(l *Lesson, s *Step) []string {
 		} else {
 			out = append(out, fmt.Sprintf("Descent path %s at %s to %s at %s", feet(p.FromAltFt), s.From, feet(p.ToAltFt), s.To))
 		}
+	}
+	if s.Plate != "" {
+		out = append(out, "Plate "+l.Plates[s.Plate].String())
 	}
 	if s.HdgDeg > 0 {
 		out = append(out, fmt.Sprintf("Heading %03.0f", s.HdgDeg))

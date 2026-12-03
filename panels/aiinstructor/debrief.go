@@ -102,6 +102,7 @@ var kindNames = map[string]string{
 	KindAltitude: "altitude", KindMinimum: "below a minimum altitude", KindMaximum: "above a maximum altitude",
 	KindPath: "descent path", KindTrack: "track", KindHeading: "heading", KindSpeed: "airspeed", KindBank: "bank angle",
 	KindSink: "sink rate", KindCom: "frequency", KindSquawk: "squawk", KindQNH: "altimeter setting",
+	KindCrossing: "altitude at a fix",
 }
 
 func (d Debrief) summary() string {
