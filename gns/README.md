@@ -350,6 +350,10 @@ It is made at run time and is never in the repository.
 - Under X-Plane the navigators so fly the procedures MSFS last gave, which
   may be of another AIRAC cycle than X-Plane's own data. X-Plane's CIFP
   files are used for an airport the cache lacks or has no procedures for.
+- Every panel that reads the navigation database takes the gateway's
+  airport and waypoint lists (`navbus.Env.SyncSim`): the navigators, the
+  GDU 1210 and GI 275 maps, the instructor panel and the flight
+  instructor, also on a host with no navigator.
 - The panels are served the same way whatever the simulator. The gateway
   answers from the cache when its record is up to date, and asks MSFS only
   for a record that is missing or old. When MSFS does not answer, the

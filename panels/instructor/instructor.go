@@ -70,6 +70,7 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.mu.Lock()
 	p.port, p.ctx = port, ctx
 	p.mu.Unlock()
+	p.env.SyncSim(ctx, port) // the gateway's airports and fixes, to place the aircraft at
 	for {
 		select {
 		case <-ctx.Done():

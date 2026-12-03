@@ -307,6 +307,7 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.mu.Lock()
 	p.port = port
 	p.mu.Unlock()
+	p.env.SyncSim(ctx, port) // the gateway's airports and fixes, for the maps
 	port.Subscribe(p.Descriptor().Subscribes...)
 	navbus.ServeInput(port, p)
 	ctl := p.ctl()

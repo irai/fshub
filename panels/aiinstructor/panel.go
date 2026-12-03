@@ -97,6 +97,7 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.mu.Lock()
 	p.port = port
 	p.mu.Unlock()
+	p.env.SyncSim(ctx, port) // the gateway's airports and fixes, to find a lesson's waypoints in
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	for {

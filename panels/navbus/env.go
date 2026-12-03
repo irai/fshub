@@ -34,6 +34,14 @@ type Env struct {
 
 	refreshMu  sync.Mutex
 	refreshing bool
+	syncUsers  []syncUser // the panels that called SyncSim
+}
+
+// syncUser is one panel that keeps SyncSim running: its Run context and its
+// port.
+type syncUser struct {
+	ctx  context.Context
+	port bus.Port
 }
 
 // EnvOptions are the data locations (the old -data, -cifp, -terrain and
@@ -141,38 +149,62 @@ func hasFile(dir, name string) bool {
 // simSyncCheck is how often SyncSim looks for the simulator.
 var simSyncCheck = 5 * time.Second
 
-// SyncSim keeps the instance's navigation data in step with the simulator
-// while ctx runs. Each time the simulator's procedure source appears on the
-// bus (MSFS connected to the gateway, or the demo aircraft's gateway serving
-// its cache of the simulator's database), it:
+// SyncSim keeps the instance's navigation data in step with the gateway
+// while ctx runs. Each time the gateway's procedure source appears on the
+// bus (a simulator with facility records, or the gateway's cache of one),
+// it:
 //
-//   - adds the simulator's world airport list (FacAirportList, MSFS 2024)
-//     to the database as partial airports, so any of them can be spelled;
-//   - adds the simulator's world waypoint list (FacWaypointList, MSFS 2024)
-//     as intersections, so its enroute fixes can be entered and are drawn.
+//   - adds the world airport list (FacAirportList) to the database as
+//     partial airports, so any of them can be spelled and drawn;
+//   - adds the world waypoint list (FacWaypointList) as intersections, so
+//     its enroute fixes can be entered and are drawn.
 //
-// Navigator panels call it from Run; only one runs per Env.
+// Every panel that reads the Env's database calls it from Run: the
+// navigators, the displays with a map, the instructor panels. One sync runs
+// per Env, for as long as any of those panels does.
 func (e *Env) SyncSim(ctx context.Context, port bus.Port) {
-	if e == nil {
+	if e == nil || e.DB == nil {
 		return
 	}
 	e.refreshMu.Lock()
+	e.syncUsers = append(e.syncUsers, syncUser{ctx, port})
 	if e.refreshing {
 		e.refreshMu.Unlock()
 		return
 	}
 	e.refreshing = true
 	e.refreshMu.Unlock()
-	go func() {
-		defer func() {
-			e.refreshMu.Lock()
+	// user is a panel that still runs; ok is false, and the sync over, when
+	// none does
+	user := func() (u syncUser, ok bool) {
+		e.refreshMu.Lock()
+		defer e.refreshMu.Unlock()
+		live := e.syncUsers[:0]
+		for _, u := range e.syncUsers {
+			if u.ctx.Err() == nil {
+				live = append(live, u)
+			}
+		}
+		for i := len(live); i < len(e.syncUsers); i++ {
+			e.syncUsers[i] = syncUser{}
+		}
+		e.syncUsers = live
+		if len(live) == 0 {
 			e.refreshing = false
-			e.refreshMu.Unlock()
-		}()
+			return syncUser{}, false
+		}
+		return live[0], true
+	}
+	go func() {
 		var listDone, fixDone bus.Addr // the sim panel each was last done with
 		tk := time.NewTicker(simSyncCheck)
 		defer tk.Stop()
 		for {
+			u, ok := user()
+			if !ok {
+				return
+			}
+			ctx, port := u.ctx, u.port
 			addr := procsAddr(port)
 			if addr == 0 {
 				listDone, fixDone = 0, 0 // the simulator went away: again when it is back
@@ -184,8 +216,7 @@ func (e *Env) SyncSim(ctx context.Context, port bus.Port) {
 				fixDone = addr
 			}
 			select {
-			case <-ctx.Done():
-				return
+			case <-ctx.Done(): // this panel stopped: carry on with another
 			case <-tk.C:
 			}
 		}
