@@ -31,20 +31,23 @@ type state struct {
 	simOK bool
 	ap    labels.APStateRec // the autopilot's bugs: heading, altitude, airspeed
 	apOK  bool
+	// fshub's own autopilot (garmin.gfc600), when there is one: its flight
+	// director replaces the simulator's
+	afcs   labels.AFCSStateRec
+	afcsOK bool
 
 	// the NAV receiver (PG 2-16): navOK when it reports, nav valid only
 	// when it shows a VOR or localizer (not the simulator's GPS)
 	nav   efis.VLOC
 	navOK bool
 
-	// the selected CDI source, GPS or VLOC, for the HSI and CDI pages, its
-	// navigator's NAV_SOLUTION, and the bearing pointers
+	// the unit's CDI source, GPS or VLOC, the same on every page (the ADI's
+	// CDI, the HSI, the CDI page), its navigator's NAV_SOLUTION, and the
+	// bearing pointers
 	cdi     efis.Nav
 	sol     labels.NavSolutionRec
 	solOK   bool
 	bearing [2]efis.Bearing
-	// adiGPS is the ADI's CDI source when it is a GPS (settings.adiCDI)
-	adiGPS  efis.Nav
 	plan    nav.SharedPlan
 	hasPlan bool
 
@@ -118,6 +121,9 @@ func (p *Panel) snapshot() state {
 		st.profile = efis.ProfileFor(st.sim.Aircraft)
 		st.engPr = efis.EngineFor(st.profile.Name)
 	}
+	if rec, ok := fresh(labels.AFCSState); ok {
+		st.afcs, st.afcsOK = labels.DecodeAFCSState(rec), true
+	}
 	if rec, ok := fresh(labels.APState); ok {
 		st.ap, st.apOK = labels.DecodeAPState(rec), true
 	}
@@ -147,13 +153,6 @@ func (p *Panel) snapshot() state {
 		}
 		for i, src := range st.brgSrc {
 			st.bearing[i] = efis.ReadBearing(port, src, st.cdi)
-		}
-		if st.adiCDI != "" {
-			st.adiGPS = efis.Nav{OK: true, Name: st.adiCDI}
-			if addr := gpsAddr(port, st.adiCDI); addr != 0 {
-				st.adiGPS = efis.ReadNavSource(port, addr, false)
-				st.adiGPS.Name = st.adiCDI
-			}
 		}
 		if s, ok := efis.Latest(port, labels.Traffic, 0); ok {
 			st.traffic, st.trafficOK = efis.TrafficItems(s.Items()), true

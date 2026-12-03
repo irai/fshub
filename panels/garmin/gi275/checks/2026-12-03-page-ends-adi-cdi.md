@@ -36,6 +36,8 @@
 
 - The mark's size, colour, flash rate (200 ms on, 200 ms off) and length
   (1.2 s) are ours: the description gives none of them.
+- Superseded by `2026-12-03-unit-cdi-source.md`: the CDI source is now
+  one for the unit, on every page.
 - The ADI's CDI source is the ADI display's own choice. It does not change
   the HSI's CDI source, which couples the autopilot. Whether the real unit
   links the two is not checked.

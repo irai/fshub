@@ -24,26 +24,35 @@ const (
 	small = efis.Small
 	body  = efis.Body
 	mid   = efis.Mid
+	big   = efis.Big
 )
 
 // cx is the screen's centre across.
 const cx = W / 2
 
-// layout is where everything sits for an installation. In the 4-1
-// configuration the attitude display moves up to make room for the
-// heading card at the foot of the screen.
+// layout is where everything sits for an installation. The screen is
+// round, and the instrument is laid out on it as the pilot's guide's
+// figures show (GI 275 PG section 2): the attitude fills the screen with
+// the aircraft symbol at its centre and the roll scale under the top of
+// the rim; the airspeed and altitude scales follow the rim at the left
+// and right, each readout pointing out at its scale; the fields sit above
+// and below the scales, with the CDI between the lower two. Under them
+// the autopilot's mode bar crosses the screen and, in the 4-1
+// configuration, the compass card is at the foot.
 type layout struct {
 	adi      efis.ADI
 	cy       int
 	ladder   image.Rectangle // the pitch scale's clip
-	spd, alt image.Rectangle // the tapes
-	vsi      image.Rectangle
+	spd, alt image.Rectangle // the tapes, which the rim clips
+	vs       image.Rectangle // the vertical speed, under the altitude readout
 	baro     image.Rectangle
 	overlay  image.Rectangle // the altitude in the other unit, above the readout
+	gsl      image.Rectangle // the GSL label, at the top of the altimeter
 	cdiY     int             // the CDI's centre line
 	vdiX     int             // the VDI's centre line
 	misc     image.Rectangle // the misc field (PG 2-15)
 	msg      image.Rectangle // the Message Alert Indicator (PG 1-3)
+	apBar    image.Rectangle // the autopilot's mode annunciations
 	hdgBox   image.Rectangle // the heading readout
 	cardC    image.Point     // the compass card's centre
 	cardR    float64
@@ -54,33 +63,72 @@ type layout struct {
 }
 
 func layoutFor(in install) layout {
-	cy := 232
-	if in.heading {
-		cy = 205
-	}
+	const cy = cx // the aircraft symbol is the screen's centre
 	l := layout{cy: cy,
-		adi:     efis.ADI{CX: cx, CY: float64(cy), PxPerDeg: 8, RollR: 142, K: 0.62, Font: body},
-		ladder:  image.Rect(118, cy-126, 362, cy+78), // above the CDI
-		spd:     image.Rect(48, cy-118, 112, cy+118),
-		alt:     image.Rect(368, cy-118, 432, cy+118),
-		vsi:     image.Rect(434, cy-70, 454, cy+70),
-		baro:    image.Rect(362, cy+122, 438, cy+146),
-		overlay: image.Rect(374, cy-56, 432, cy-36),
-		cdiY:    cy + 92,
-		vdiX:    352,
-		misc:    image.Rect(104, cy+110, 214, cy+134),
-		msg:     image.Rect(282, cy+110, 340, cy+134),
-		// above the tapes, moved in to stay inside the round screen
-		spdRef:   image.Rect(88, cy-146, 152, cy-122),
-		selAlt:   image.Rect(316, cy-146, 392, cy-122),
-		hdgField: image.Rect(36, cy+122, 102, cy+146),
+		adi:      efis.ADI{CX: cx, CY: cy, PxPerDeg: 9, RollR: 204, K: 0.88, Font: body},
+		ladder:   image.Rect(110, cy-150, 370, cy+60), // between the tapes, above the CDI
+		spd:      image.Rect(0, cy-136, 94, cy+66),
+		alt:      image.Rect(W-94, cy-136, W, cy+66),
+		vs:       image.Rect(386, cy+24, 438, cy+46),
+		overlay:  image.Rect(386, cy-46, 438, cy-24),
+		gsl:      image.Rect(W-90, cy-130, W-42, cy-110),
+		baro:     image.Rect(370, cy+68, W, cy+94),
+		cdiY:     cy + 81,
+		vdiX:     358,
+		apBar:    image.Rect(40, cy+100, W-40, cy+121),
+		misc:     image.Rect(140, cy+125, 244, cy+147),
+		msg:      image.Rect(252, cy+125, 310, cy+147),
+		// the buttons run out to the rim, which cuts their outer ends
+		spdRef:   image.Rect(0, cy-164, 132, cy-140),
+		selAlt:   image.Rect(338, cy-164, W, cy-140),
+		hdgField: image.Rect(0, cy+68, 110, cy+94),
 	}
 	if in.heading {
-		l.hdgBox = image.Rect(cx-36, cy+150, cx+36, cy+178)
+		// the card's rim crosses under the fields; the readout sits on it
 		l.cardR = 190
-		l.cardC = image.Pt(cx, l.hdgBox.Max.Y+6+int(l.cardR))
+		l.cardC = image.Pt(cx, cy+157+int(l.cardR))
+		l.hdgBox = image.Rect(cx-36, cy+171, cx+36, cy+199)
 	}
 	return l
+}
+
+// tapeSpan is the height in pixels that the tapes' ranges cover
+// (tapeRanges). The tapes run a little further, up to the fields.
+const tapeSpan = 236
+
+// rimX is the x of the screen's edge at height y: side -1 for the left
+// edge, +1 for the right.
+func rimX(y, side float64) float64 {
+	dy := y - cx
+	return cx + side*math.Sqrt(math.Max(0, R*R-dy*dy))
+}
+
+// rimBand fills a band that follows the screen's edge from y0 to y1,
+// between off0 and off1 pixels in from the edge.
+func rimBand(c *gfx.Canvas, side float64, y0, y1 int, off0, off1 float64, col color.Color) {
+	if y0 > y1 {
+		y0, y1 = y1, y0
+	}
+	var out, in [][2]float64
+	for y := y0; ; y = min(y+3, y1) {
+		e := rimX(float64(y), side)
+		out = append(out, [2]float64{e - side*off0, float64(y)})
+		in = append(in, [2]float64{e - side*off1, float64(y)})
+		if y == y1 {
+			break
+		}
+	}
+	for i := len(in) - 1; i >= 0; i-- {
+		out = append(out, in[i])
+	}
+	c.FillPoly(out, col)
+}
+
+// rimNotch draws a bug on the scale at the rim: a notched block, open
+// towards the readout that points at the scale.
+func rimNotch(c *gfx.Canvas, side float64, y int, col color.Color) {
+	e, yy := rimX(float64(y), side), float64(y)
+	c.FillPoly([][2]float64{{e, yy - 7}, {e - side*10, yy - 7}, {e - side*4, yy}, {e - side*10, yy + 7}, {e, yy + 7}}, col)
 }
 
 // tapeRanges are the airspeed and altitude spans the tapes show, which
@@ -157,7 +205,8 @@ func drawADIPage(c *gfx.Canvas, st state) {
 	}
 	drawSpeed(c, st, l)
 	drawAltitude(c, st, l, unusual)
-	drawVSI(c, st, l)
+	drawVS(c, st, l)
+	drawAPBar(c, st, l)
 	if !unusual {
 		if st.crsDevs {
 			drawCDI(c, st, l)
@@ -185,14 +234,47 @@ func altText(st state) string {
 	return strconv.Itoa(int(st.ap.AltitudeTarget)) + "FT"
 }
 
-// drawField draws a touch field: its value on a dark ground, with a cyan
-// rim while it has the Small knob.
-func drawField(c *gfx.Canvas, r image.Rectangle, v string, col color.Color, sel bool) {
-	c.ShadeRound(r, 5, tapeBg)
-	if sel {
-		c.RoundRect(r, 5, 2, cyan)
+// Button colours: a raised key, lit from above.
+var (
+	btnTop  = color.RGBA{0x5c, 0x64, 0x6e, 0xff}
+	btnFoot = color.RGBA{0x0c, 0x0e, 0x12, 0xff}
+	btnEdge = color.RGBA{0x9a, 0xa4, 0xae, 0xff}
+)
+
+// drawButton draws the body of one of the ADI's buttons (airspeed,
+// altitude, HDG, BARO): it sits flush against the rim, which cuts its
+// outer end, and is rounded and shaded from light at the top to dark at
+// the foot so it reads as a key to touch, as the guide's figures show.
+// It has a cyan rim while it has the Small knob. A flat colour (the
+// altitude alerts) replaces the shading. It returns the centre of the
+// part of the button on the screen, for its text.
+func drawButton(c *gfx.Canvas, r image.Rectangle, sel bool, flat color.Color) int {
+	const rad = 8
+	if flat != nil {
+		c.FillRound(r, rad, flat)
+	} else {
+		c.FillRoundGrad(r, rad, btnTop, btnFoot)
+		// the highlight under the top edge
+		c.HLine(r.Min.X+rad, r.Max.X-rad, r.Min.Y+2, btnEdge)
 	}
-	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+(r.Dy()-gfx.LineH(body))/2, v, col, body)
+	if sel {
+		c.RoundRect(r, rad, 2, cyan)
+	} else {
+		c.RoundRect(r, rad, 1, btnEdge)
+	}
+	// the rim's x at the button's corner nearest the screen's centre line
+	y := float64(r.Min.Y)
+	if r.Max.Y > cx && r.Min.Y > cx {
+		y = float64(r.Max.Y)
+	}
+	x0, x1 := max(r.Min.X, int(rimX(y, -1))), min(r.Max.X, int(rimX(y, 1)))
+	return (x0 + x1) / 2
+}
+
+// drawField draws a button with its value.
+func drawField(c *gfx.Canvas, r image.Rectangle, v string, col color.Color, sel bool) {
+	x := drawButton(c, r, sel, nil)
+	c.TextC(x, r.Min.Y+(r.Dy()-gfx.LineH(body))/2, v, col, body)
 }
 
 // maskRound blacks out everything outside the round screen.
@@ -228,7 +310,7 @@ func drawAttitude(c *gfx.Canvas, st state, l layout) {
 	a.SkyGround(c, pitch, roll)
 	a.Horizon(c, pitch, roll)
 	lad := c.Sub(l.ladder)
-	a.Ladder(lad, pitch, roll, st.in.fov, 22)
+	drawLadder(lad, a, pitch, roll, st.in.fov)
 	drawExtremePitch(lad, st, a)
 	// with the horizon off the screen a bar of sky or ground stays at the
 	// edge, so the way to the horizon is never lost (PG 2-20)
@@ -240,6 +322,7 @@ func drawAttitude(c *gfx.Canvas, st state, l layout) {
 	a.RollScale(c, roll, st.in.skyPointer, st.in.rollArc)
 	drawStandardRate(c, st, a)
 	a.RollPointer(c, roll, float64(st.att.TurnCoordinator), st.in.skyPointer, white)
+	drawFD(c.Sub(l.ladder), st, a)
 	col := color.Color(efis.Symbol)
 	if st.in.symbolCol == "white" {
 		col = white
@@ -248,6 +331,41 @@ func drawAttitude(c *gfx.Canvas, st state, l layout) {
 		a.Standard(c, col)
 	} else {
 		a.Chevron(c, col)
+	}
+}
+
+// flightDirector is the flight director's commanded pitch and bank:
+// fshub's own autopilot's (garmin.gfc600) when there is one, else the
+// simulator's. ok is false with the flight director off.
+func (st state) flightDirector() (pitch, bank float64, ok bool) {
+	switch {
+	case st.afcsOK:
+		return float64(st.afcs.FDPitch), float64(st.afcs.FDBank), st.afcs.FD
+	case st.apOK && st.ap.FDActive:
+		return float64(st.ap.FDPitch), float64(st.ap.FDBank), true
+	}
+	return 0, 0, false
+}
+
+// drawFD draws the flight director's command bars under the aircraft
+// symbol, as the guide's ADI figure shows them: a magenta wedge each side,
+// a little wider than the symbol, at the commanded pitch and bank
+// relative to the aircraft. The pilot flies the symbol into them. They
+// are absent with the flight director off.
+func drawFD(c *gfx.Canvas, st state, a efis.ADI) {
+	fdPitch, fdBank, ok := st.flightDirector()
+	if !ok {
+		return
+	}
+	dp := math.Max(-15, math.Min(15, fdPitch-float64(st.att.Pitch)))
+	db := fdBank - float64(st.att.Roll)
+	sin, cos := math.Sincos(-db * math.Pi / 180)
+	ox, oy := a.CX, a.CY-dp*a.PxPerDeg
+	rot := func(x, y float64) [2]float64 { return [2]float64{ox + x*cos - y*sin, oy + x*sin + y*cos} }
+	for _, s := range []float64{-1, 1} {
+		bar := [][2]float64{rot(0, -3), rot(s*84, 24), rot(s*84, 35), rot(0, 9)}
+		c.FillPoly(bar, magenta)
+		efis.Outline(c, bar, 1, black)
 	}
 }
 
@@ -273,13 +391,44 @@ func drawExtremePitch(c *gfx.Canvas, st state, a efis.ADI) {
 	}
 }
 
+// drawLadder draws the pitch scale as the guide's figures show it: a long
+// line every 10° with its label at each end, a shorter one at the 5°
+// between and, up to fine degrees from the horizon, a short one every
+// 2.5° (PG 2-9).
+func drawLadder(c *gfx.Canvas, a efis.ADI, pitch, roll, fine float64) {
+	for i := -36; i <= 36; i++ {
+		d := float64(i) * 2.5
+		if i == 0 || math.Abs(d-pitch) > 26 || (i%2 != 0 && math.Abs(d) > fine) {
+			continue
+		}
+		half := 14.0
+		switch {
+		case i%4 == 0:
+			half = 54
+		case i%2 == 0:
+			half = 30
+		}
+		x0, y0 := a.Point(pitch, roll, -half, d)
+		x1, y1 := a.Point(pitch, roll, half, d)
+		c.ThickLine(int(x0), int(y0), int(x1), int(y1), 2, white)
+		if i%4 == 0 {
+			s := strconv.Itoa(int(math.Abs(d)))
+			for _, u := range []float64{-half - 18, half + 18} {
+				lx, ly := a.Point(pitch, roll, u, d)
+				c.TextC(int(lx), int(ly)-gfx.LineH(body)/2, s, white, body)
+			}
+		}
+	}
+}
+
 // drawSpeed draws the airspeed indicator (PG 2-10 to 2-12): the moving
-// tape with its speed range strip, ticks every 5 kt and labels every
-// 10 kt, and the rolling readout in the black pointer, red above VNE.
+// scale along the left of the rim, with its speed range strip on the rim,
+// ticks every 5 kt and labels every 10 kt, and the rolling readout in the
+// black pointer, which points out at the scale and is red above VNE.
 func drawSpeed(c *gfx.Canvas, st state, l layout) {
 	r := l.spd
+	c.ShadeRound(r, 8, tapeBg)
 	if !st.airOK {
-		c.ShadeRound(r, 6, tapeBg)
 		efis.FailX(c, r, "ADC FAIL")
 		return
 	}
@@ -287,34 +436,36 @@ func drawSpeed(c *gfx.Canvas, st state, l layout) {
 	rngKt, _ := tapeRanges(st.in.vsiRange)
 	pr := st.profile
 	cy := float64(l.cy)
-	kp := float64(r.Dy()) / rngKt
+	kp := tapeSpan / rngKt
 	y := func(kt float64) int { return int(math.Round(cy - (kt-ias)*kp)) }
-	c.ShadeRound(r, 6, tapeBg)
-	t := c.Sub(r)
-	strip := func(from, to float64, x0, x1 int, col color.Color) {
-		t.Fill(image.Rect(x0, y(to), x1, y(from)), col)
-	}
-	x := r.Max.X
-	strip(pr.VSO, pr.VFE, x-4, x, white)
-	strip(pr.VS1, pr.VNO, x-8, x-4, green)
-	strip(pr.VNO, pr.VNE, x-8, x, yellow)
-	for k := pr.VNE; k < pr.VNE+400; k += 10 {
-		strip(k, k+5, x-8, x, red)
-		strip(k+5, k+10, x-8, x, white)
-	}
-	for k := math.Max(20, math.Floor((ias-rngKt/2)/5)*5); k <= ias+rngKt/2; k += 5 {
-		yy := y(k)
-		if int(k)%10 == 0 {
-			t.ThickLine(x-20, yy, x-8, yy, 2, white)
-			t.TextR(x-23, yy-gfx.LineH(body)/2, strconv.Itoa(int(k)), white, body)
-		} else if st.in.minorTicks {
-			t.ThickLine(x-14, yy, x-8, yy, 2, white)
+	clamp := func(v int) int { return max(r.Min.Y, min(r.Max.Y, v)) }
+	strip := func(from, to, off0, off1 float64, col color.Color) {
+		if y0, y1 := clamp(y(to)), clamp(y(from)); y0 < y1 {
+			rimBand(c, -1, y0, y1, off0, off1, col)
 		}
 	}
-	// the trend vector right of the speed range strip, and the Vspeed
-	// bugs (PG pp. 41, 42)
+	strip(pr.VSO, pr.VFE, 0, 4, white)
+	strip(pr.VS1, pr.VNO, 4, 8, green)
+	strip(pr.VNO, pr.VNE, 0, 8, yellow)
+	for k := pr.VNE; k < ias+rngKt; k += 10 {
+		strip(k, k+5, 0, 8, red)
+		strip(k+5, k+10, 0, 8, white)
+	}
+	t := c.Sub(r)
+	for k := math.Max(20, math.Floor((ias-rngKt*0.6)/5)*5); k <= ias+rngKt*0.6; k += 5 {
+		yy := y(k)
+		e := int(math.Round(rimX(float64(yy), -1)))
+		if int(k)%10 == 0 {
+			t.ThickLine(e+8, yy, e+20, yy, 2, white)
+			t.Text(e+24, yy-gfx.LineH(body)/2, strconv.Itoa(int(k)), white, body)
+		} else if st.in.minorTicks {
+			t.ThickLine(e+8, yy, e+14, yy, 2, white)
+		}
+	}
+	// the trend vector beside the speed range strip, and the Vspeed bugs
+	// (PG pp. 41, 42)
 	if st.attOK {
-		trendBar(c.Sub(image.Rect(x, r.Min.Y, x+5, r.Max.Y)), x+1, x+5, l.cy, y(ias+st.iasTrend))
+		trendBar(c, -1, l.cy, clamp(y(ias+st.iasTrend)), 8, 12)
 	}
 	drawVspeedBugs(c, st, r, y)
 	// the airspeed reference: the button above the indicator with the
@@ -328,31 +479,31 @@ func drawSpeed(c *gfx.Canvas, st state, l layout) {
 		drawField(c, l.spdRef, v, cyan, st.knobFn() == knobIAS)
 	}
 	if st.selIAS > 0 && st.speedMode() {
-		yy := float64(max(r.Min.Y+6, min(r.Max.Y-6, y(st.selIAS))))
-		xr := float64(x)
-		c.FillPoly([][2]float64{{xr - 10, yy - 7}, {xr, yy - 7}, {xr, yy + 7}, {xr - 10, yy + 7}, {xr - 4, yy}}, cyan)
+		rimNotch(c, -1, max(r.Min.Y+8, min(r.Max.Y-8, y(st.selIAS))), cyan)
 	}
 	// the pointer: white text on black, white on red above VNE (PG 2-12),
-	// yellow text while the trend vector crosses VNE (PG p. 41)
+	// yellow text while the trend vector crosses VNE (PG p. 41). Its point
+	// is at the rim, on the scale; the last digit rolls in the taller end.
 	fg := iasColour(st, ias)
 	bg := color.Color(black)
 	if ias > pr.VNE {
 		bg = efis.ExceedRed
 	}
-	x0, x1 := float64(r.Min.X+2), float64(r.Max.X-8)
-	box := [][2]float64{{x0, cy - 17}, {x1 - 17, cy - 17}, {x1 - 17, cy - 26}, {x1, cy - 26}, {x1, cy - 7},
-		{x1 + 8, cy}, {x1, cy + 7}, {x1, cy + 26}, {x1 - 17, cy + 26}, {x1 - 17, cy + 17}, {x0, cy + 17}}
+	const tip, x0, drum, x1 = 3.0, 24.0, 78.0, 104.0
+	box := [][2]float64{{tip, cy}, {x0, cy - 22}, {drum, cy - 22}, {drum, cy - 34}, {x1, cy - 34},
+		{x1, cy + 34}, {drum, cy + 34}, {drum, cy + 22}, {x0, cy + 22}}
 	c.FillPoly(box, bg)
 	efis.Outline(c, box, 2, white)
+	ty := l.cy - gfx.LineH(big)/2
 	if ias < st.in.alive { // dashed below the come alive speed (PG 2-11)
-		c.TextR(int(x1)-2, l.cy-gfx.LineH(mid)/2, "---", white, mid)
+		c.TextR(int(x1)-4, ty, "---", white, big)
 		return
 	}
 	if tens := int(ias) / 10; tens > 0 {
-		c.TextR(int(x1)-17, l.cy-gfx.LineH(mid)/2, strconv.Itoa(tens), fg, mid)
+		c.TextR(int(drum)-1, ty, strconv.Itoa(tens), fg, big)
 	}
-	roll := c.Sub(image.Rect(int(x1)-17, l.cy-25, int(x1), l.cy+25))
-	efis.RollDigits(roll, int(x1)-8, ias, 1, 20, func(k int) string { return strconv.Itoa(((k % 10) + 10) % 10) }, fg, mid)
+	roll := c.Sub(image.Rect(int(drum), l.cy-32, int(x1)-1, l.cy+32))
+	efis.RollDigits(roll, int(drum+x1)/2, ias, 1, 30, func(k int) string { return strconv.Itoa(((k % 10) + 10) % 10) }, fg, big)
 }
 
 // altUnit is the altitude tape's unit: feet, or metres (PG 1-5).
@@ -368,14 +519,32 @@ var (
 	metres = altUnit{k: 0.3048, minor: 10, step: 50, roll: 10, suffix: "M"}
 )
 
-// drawAltitude draws the altimeter (PG 2-12, 2-13): the moving tape with
-// labels every 100 ft and ticks every 50 ft, the rolling readout, the
+// altLabel writes a label of the altitude scale, its right end at x: in
+// feet the thousands with the hundreds digit small beside them, as the
+// guide's figures show ("5" and a small "7" for 5700 ft).
+func altLabel(c *gfx.Canvas, x, y int, v float64, u altUnit) {
+	n := int(math.Round(v))
+	top := y - gfx.LineH(body)/2
+	if u.k != 1 || n < 0 {
+		c.TextR(x, top, strconv.Itoa(n), white, body)
+		return
+	}
+	h := strconv.Itoa(n / 100 % 10)
+	c.TextR(x, top+gfx.Ascent(body)-gfx.Ascent(small), h, white, small)
+	if n >= 1000 {
+		c.TextR(x-gfx.TextW(h, small)-1, top, strconv.Itoa(n/1000), white, body)
+	}
+}
+
+// drawAltitude draws the altimeter (PG 2-12, 2-13): the moving scale along
+// the right of the rim, with labels every 100 ft and ticks every 50 ft,
+// the rolling readout in the pointer, which points out at the scale, the
 // altitude overlay in the other unit above it and the barometric setting
 // below. With the ADC failed it shows GSL altitude from the GPS when the
 // installation allows (PG 2-19).
 func drawAltitude(c *gfx.Canvas, st state, l layout, unusual bool) {
 	r := l.alt
-	c.ShadeRound(r, 6, tapeBg)
+	c.ShadeRound(r, 8, tapeBg)
 	var altFt float64
 	switch {
 	case st.airOK:
@@ -383,7 +552,7 @@ func drawAltitude(c *gfx.Canvas, st state, l layout, unusual bool) {
 	case st.gsl():
 		altFt = float64(st.gps.AltFt)
 	default:
-		efis.FailX(c, image.Rect(r.Min.X, r.Min.Y, l.vsi.Max.X, r.Max.Y), "ADC FAIL")
+		efis.FailX(c, r, "ADC FAIL")
 		return
 	}
 	u, o := feet, metres
@@ -394,39 +563,39 @@ func drawAltitude(c *gfx.Canvas, st state, l layout, unusual bool) {
 	_, rngFt := tapeRanges(st.in.vsiRange)
 	rng := rngFt * u.k
 	cy := float64(l.cy)
-	px := float64(r.Dy()) / rng
+	px := tapeSpan / rng
 	y := func(v float64) int { return int(math.Round(cy - (v-alt)*px)) }
+	clamp := func(v int) int { return max(r.Min.Y, min(r.Max.Y, v)) }
 	t := c.Sub(r)
-	for k := math.Floor((alt-rng/2)/u.minor) * u.minor; k <= alt+rng/2; k += u.minor {
+	for k := math.Floor((alt-rng*0.6)/u.minor) * u.minor; k <= alt+rng*0.6; k += u.minor {
 		yy := y(k)
+		e := int(math.Round(rimX(float64(yy), 1)))
 		if math.Mod(k, u.step) == 0 {
-			t.ThickLine(r.Min.X, yy, r.Min.X+12, yy, 2, white)
-			t.TextR(r.Max.X-4, yy-gfx.LineH(body)/2, strconv.Itoa(int(k)), white, body)
+			t.ThickLine(e-13, yy, e, yy, 2, white)
+			altLabel(t, e-17, yy, k, u)
 		} else if st.in.minorTicks {
-			t.ThickLine(r.Min.X, yy, r.Min.X+6, yy, 2, white)
+			t.ThickLine(e-7, yy, e, yy, 2, white)
 		}
 	}
-	// the altitude trend vector right of the tape (PG p. 45)
+	// the altitude trend vector on the rim (PG p. 45)
 	if st.airOK {
-		trendBar(t, r.Max.X-4, r.Max.X, l.cy, y((altFt+st.altTrend)*u.k))
+		trendBar(c, 1, l.cy, clamp(y((altFt+st.altTrend)*u.k)), 0, 4)
 	}
 	drawMinimums(c, st, r, altFt, y)
-	// the selected altitude bug: a cyan notch on the tape's left edge,
-	// parked at the end when off it; yellow while deviating (PG p. 60)
+	// the selected altitude bug: a cyan notch on the scale, parked at the
+	// end when off it; yellow while deviating (PG p. 60)
 	if st.apOK {
 		bug := color.Color(cyan)
 		if st.altAlert == efis.AlertDeviate {
 			bug = yellow
 		}
-		yy := float64(max(r.Min.Y+6, min(r.Max.Y-6, y(float64(st.ap.AltitudeTarget)*u.k))))
-		xl := float64(r.Min.X)
-		c.FillPoly([][2]float64{{xl, yy - 7}, {xl + 10, yy - 7}, {xl + 4, yy}, {xl + 10, yy + 7}, {xl, yy + 7}}, bug)
+		rimNotch(c, 1, max(r.Min.Y+8, min(r.Max.Y-8, y(float64(st.ap.AltitudeTarget)*u.k))), bug)
 	}
-	// readout
-	x0, x1 := float64(r.Min.X+4), float64(r.Max.X-1)
-	split := x1 - 26 // the rolling last two digits
-	box := [][2]float64{{x0 - 8, cy}, {x0, cy - 8}, {x0, cy - 17}, {split, cy - 17}, {split, cy - 28}, {x1, cy - 28},
-		{x1, cy + 28}, {split, cy + 28}, {split, cy + 17}, {x0, cy + 17}, {x0, cy + 8}}
+	// the readout: the thousands large, the hundreds smaller, and the last
+	// two digits rolling in the taller end, whose point is on the scale
+	const x0, drum, x1, tip = 386.0, 438.0, 466.0, 477.0
+	box := [][2]float64{{x0, cy - 22}, {drum, cy - 22}, {drum, cy - 34}, {x1, cy - 34}, {x1, cy - 9}, {tip, cy},
+		{x1, cy + 9}, {x1, cy + 34}, {drum, cy + 34}, {drum, cy + 22}, {x0, cy + 22}}
 	c.FillPoly(box, black)
 	efis.Outline(c, box, 2, white)
 	a := int(math.Round(alt))
@@ -434,21 +603,27 @@ func drawAltitude(c *gfx.Canvas, st state, l layout, unusual bool) {
 	if neg {
 		a = -a
 	}
-	prefix := ""
-	if a/100 > 0 {
-		prefix = strconv.Itoa(a / 100)
+	var hs, ts string
+	if a >= 100 {
+		hs = strconv.Itoa(a / 100 % 10)
+	}
+	if a >= 1000 {
+		ts = strconv.Itoa(a / 1000)
 	}
 	if neg {
-		prefix = "-" + prefix
+		ts = "-" + ts
 	}
-	c.TextR(int(split), l.cy-gfx.LineH(mid)/2, prefix, white, mid)
-	roll := c.Sub(image.Rect(int(split)+1, l.cy-27, int(x1), l.cy+27))
+	ty := l.cy - gfx.LineH(big)/2
+	xh := int(drum) - 2
+	c.TextR(xh, ty+gfx.Ascent(big)-gfx.Ascent(mid)-3, hs, white, mid)
+	c.TextR(xh-gfx.TextW(hs, mid)-1, ty, ts, white, big)
+	roll := c.Sub(image.Rect(int(drum)+1, l.cy-32, int(x1)-1, l.cy+32))
 	step := int(u.roll)
-	efis.RollDigits(roll, int(split)+13, math.Abs(alt), u.roll, 19, func(k int) string { return fmt.Sprintf("%02d", ((k*step)%100+100)%100) }, white, body)
+	efis.RollDigits(roll, int(drum+x1)/2, math.Abs(alt), u.roll, 19, func(k int) string { return fmt.Sprintf("%02d", ((k*step)%100+100)%100) }, white, body)
 
 	if st.gsl() {
 		// GSL altitude: an amber label, the baro setting disabled (PG 2-19)
-		g := image.Rect(r.Min.X+10, r.Min.Y-22, r.Max.X-10, r.Min.Y-2)
+		g := l.gsl
 		c.Fill(g, black)
 		c.TextC(g.Min.X+g.Dx()/2, g.Min.Y+2, "GSL", yellow, body)
 	}
@@ -469,11 +644,7 @@ func drawAltitude(c *gfx.Canvas, st state, l layout, unusual bool) {
 // 2-13): "STD BARO" does not fit the field.
 func drawBaro(c *gfx.Canvas, st state, l layout) {
 	b := l.baro
-	c.ShadeRound(b, 5, tapeBg)
-	if st.knobFn() == knobBaro && !st.gsl() {
-		c.RoundRect(b, 5, 2, cyan)
-	}
-	mid := b.Min.X + b.Dx()/2
+	mid := drawButton(c, b, st.knobFn() == knobBaro && !st.gsl(), nil)
 	ty := b.Min.Y + (b.Dy()-gfx.LineH(body))/2
 	switch {
 	case st.gsl():
@@ -491,47 +662,44 @@ func drawBaro(c *gfx.Canvas, st state, l layout) {
 // as the simulators report it, in whole hectopascals.
 func isStd(mb float64) bool { return math.Abs(mb-1013.25) < 0.6 }
 
-// drawVSI draws the vertical speed indicator right of the altimeter (PG
-// 2-13, 2-14): a fixed scale labelled in thousands of feet per minute, or
-// metres per second, and a white pointer.
-func drawVSI(c *gfx.Canvas, st state, l layout) {
-	r := l.vsi
-	c.ShadeRound(r, 5, tapeBg)
+// drawVS draws the vertical speed under the altitude readout, as the
+// guide's altimeter figure shows it: an arrow up or down and the rate in
+// thousands of feet per minute to a tenth, or in metres per second. It is
+// absent in level flight.
+func drawVS(c *gfx.Canvas, st state, l layout) {
 	if !st.airOK {
-		efis.FailX(c, r, "") // the ADC's vertical speed (PG 1-4)
+		return // the ADC's vertical speed (PG 1-4)
+	}
+	v := float64(st.air.VSFPM) / 1000
+	if st.metres {
+		v = float64(st.air.VSFPM) * 0.00508
+	}
+	v = math.Round(v*10) / 10
+	if v == 0 {
 		return
 	}
-	rng := st.in.vsiRange
-	half := float64(r.Dy()) / 2
-	cy := float64(l.cy)
-	y := func(fpm float64) float64 { return cy - math.Max(-1, math.Min(1, fpm/rng))*half }
-	labelStep, label := 1000.0, func(fpm float64) string { return strconv.Itoa(int(math.Abs(fpm)) / 1000) }
-	if st.metres {
-		// labels every 5 m/s
-		labelStep = 5 / 0.00508
-		label = func(fpm float64) string { return strconv.Itoa(int(math.Round(math.Abs(fpm) * 0.00508))) }
+	r := l.vs
+	c.FillRound(r, 4, black)
+	c.RoundRect(r, 4, 1, white)
+	c.TextR(r.Max.X-5, r.Min.Y+(r.Dy()-gfx.LineH(body))/2, strconv.FormatFloat(math.Abs(v), 'f', 1, 64), white, body)
+	// the arrow: its head at the top when climbing
+	x, m, s := float64(r.Min.X+12), float64(r.Min.Y+r.Dy()/2), 1.0
+	if v < 0 {
+		s = -1
 	}
-	for v := labelStep; v <= rng+1; v += labelStep {
-		for _, s := range []float64{-1, 1} {
-			yy := int(y(s * v))
-			c.ThickLine(r.Min.X, yy, r.Min.X+5, yy, 2, white)
-			c.TextC(r.Min.X+13, yy-gfx.LineH(small)/2, label(v), white, small)
-		}
-	}
-	c.ThickLine(r.Min.X, l.cy, r.Min.X+8, l.cy, 2, white)
-	py := y(float64(st.air.VSFPM))
-	x := float64(r.Min.X)
-	efis.Tri(c, x+1, py, x+14, py-7, x+14, py+7, white)
-	efis.Outline(c, [][2]float64{{x + 1, py}, {x + 14, py - 7}, {x + 14, py + 7}}, 1, black)
+	efis.Tri(c, x, m-s*8, x-6, m-s*1, x+6, m-s*1, white)
+	c.FillPoly([][2]float64{{x - 2, m - s*1}, {x + 2, m - s*1}, {x + 2, m + s*8}, {x - 2, m + s*8}}, white)
 }
 
 // adiCourse is what the ADI's CDI shows: its source's name, colour,
-// course and deviation. VOR1/LOC1 is the NAV receiver, in green; a GPS is
-// that navigator's NAV_SOLUTION, in magenta (NAV > CDI Source, PG 2-16).
+// course and deviation. The source is the unit's CDI source, the one the
+// HSI and CDI pages show: a pilot sets it on any page and it stays on all
+// of them. VOR1/LOC1 is the NAV receiver, in green; a GPS is that
+// navigator's NAV_SOLUTION, in magenta (PG 2-16). With no source selected
+// it shows the NAV receiver.
 func (st state) adiCourse() (name string, col color.Color, crs float64, crsOK, valid bool, dev float64, toFrom uint8) {
-	if st.settings.adiCDI != "" {
-		g := st.adiGPS
-		return st.settings.adiCDI, magenta, g.Crs, g.Valid, g.Valid, g.Dev, g.ToFrom
+	if g := st.cdi; st.adiGPS() {
+		return g.Name, magenta, g.Crs, g.Valid, g.Valid, g.Dev, g.ToFrom
 	}
 	name = "VOR1"
 	dev = st.nav.Dev
@@ -543,6 +711,9 @@ func (st state) adiCourse() (name string, col color.Color, crs float64, crsOK, v
 	}
 	return name, green, st.nav.Crs, st.navOK, st.nav.Valid, dev, st.nav.ToFrom
 }
+
+// adiGPS reports whether the unit's CDI source is a GPS.
+func (st state) adiGPS() bool { return st.cdi.OK && !st.cdi.VLOC }
 
 // drawCDI draws the course deviation of the ADI's CDI source across the
 // foot of the attitude display (PG 2-16, 2-17): two dots each side, the
@@ -585,11 +756,11 @@ func drawVDI(c *gfx.Canvas, st state, l layout) {
 	r := image.Rect(x-8, cy-66, x+8, cy+66)
 	gsOK, gsDev, col := st.nav.GSOK, st.nav.GSDev, color.Color(green)
 	switch {
-	case st.settings.adiCDI != "":
-		if !st.adiGPS.GSOK {
+	case st.adiGPS():
+		if !st.cdi.GSOK {
 			return
 		}
-		gsOK, gsDev, col = true, st.adiGPS.GSDev, magenta
+		gsOK, gsDev, col = true, st.cdi.GSDev, magenta
 	case !st.nav.LOC || st.backCrs:
 		return
 	}
@@ -654,8 +825,8 @@ func drawMsg(c *gfx.Canvas, st state, l layout) {
 
 // drawHeading draws the 4-1 heading card at the foot of the screen (PG
 // 2-14): a compass card turning heading up, cardinal letters and labels
-// every 30°, major ticks every 10° and minor every 5°, under the heading
-// readout. Without the magnetometer it shows the GPS track in magenta as
+// every 30°, major ticks every 10° and minor every 5°, with the heading
+// readout on it under the lubber line. Without the magnetometer it shows the GPS track in magenta as
 // TRK; with neither, a red X.
 func drawHeading(c *gfx.Canvas, st state, l layout) {
 	hdg, trk, ok := st.heading()

@@ -166,10 +166,6 @@ type settings struct {
 	endAt   time.Time
 	endSide int
 
-	// NAV > CDI Source: the ADI's CDI, "" for VOR1/LOC1, "GPS1" or "GPS2"
-	// (PG 2-16)
-	adiCDI string
-
 	brgSrc     [2]string // HSI Options > Bearing 1 and 2: "", "NAV1", "GPS1"
 	hsiRange   float64   // the HSI Map's range, NM
 	hsiTraffic bool      // HSI Map Options
@@ -291,7 +287,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 		d.Roles = append(d.Roles, rolePrimaryADI)
 	}
 	d.Subscribes = []labels.Label{labels.Attitude, labels.AirData, labels.GPSPosition, labels.SimInfo, labels.NavReceiver,
-		labels.CDISource, labels.NavSolution, labels.VertSolution, labels.APState, labels.Engines, labels.Airframe, labels.Traffic}
+		labels.CDISource, labels.NavSolution, labels.VertSolution, labels.APState, labels.AFCSState, labels.Engines, labels.Airframe, labels.Traffic}
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch, labels.CmdDrag}
 	d.Caps = []string{"screen.480x480"}
 	p.ctl().Describe(&d)

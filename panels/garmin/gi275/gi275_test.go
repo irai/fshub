@@ -179,9 +179,8 @@ func TestFailures(t *testing.T) {
 	if !near(img, image.Pt(l.spd.Min.X+l.spd.Dx()/4, l.spd.Min.Y+l.spd.Dy()/4), 3, isRed) {
 		t.Error("no red X over the airspeed")
 	}
-	g := image.Rect(l.alt.Min.X+10, l.alt.Min.Y-22, l.alt.Max.X-10, l.alt.Min.Y-2)
-	if !near(img, g.Min.Add(image.Pt(g.Dx()/2, 10)), 8, isYellow) {
-		t.Error("no GSL label above the altimeter")
+	if g := l.gsl; !near(img, g.Min.Add(image.Pt(g.Dx()/2, 10)), 8, isYellow) {
+		t.Error("no GSL label at the top of the altimeter")
 	}
 	if near(img, l.baro.Min.Add(image.Pt(l.baro.Dx()/2, 12)), 10, isCyan) {
 		t.Error("the baro setting is not disabled on GSL")
@@ -254,8 +253,7 @@ func TestNav(t *testing.T) {
 
 	// NAV > CDI Source GPS1: the navigator's deviation and glidepath in
 	// magenta, with no NO GS
-	st.adiCDI = "GPS1"
-	st.adiGPS = efis.Nav{OK: true, Name: "GPS1", Valid: true, Crs: 175, Dev: -0.4, ToFrom: labels.ToFromTo,
+	st.cdi = efis.Nav{OK: true, Name: "GPS1", Valid: true, Crs: 175, Dev: -0.4, ToFrom: labels.ToFromTo,
 		GSOK: true, GSDev: -0.5}
 	img = draw(st)
 	savePNG(t, "gi275-adi-gps1.png", img)
@@ -268,12 +266,12 @@ func TestNav(t *testing.T) {
 	if near(img, image.Pt(l.vdiX, l.cy), 8, isYellow) {
 		t.Error("GPS1: NO GS shown")
 	}
-	st.adiGPS = efis.Nav{OK: true, Name: "GPS1"} // no navigator: the bar is removed
+	st.cdi = efis.Nav{OK: true, Name: "GPS1"} // no navigator: the bar is removed
 	img = draw(st)
 	if near(img, image.Pt(cx-26, l.cdiY), 4, isMagenta) || near(img, image.Pt(l.vdiX, l.cy), 8, isYellow) {
 		t.Error("GPS1 without a navigator: deviation or NO GS shown")
 	}
-	st.adiCDI = ""
+	st.cdi = efis.Nav{}
 
 	st.crsDevs = false
 	img = draw(st)
@@ -282,31 +280,109 @@ func TestNav(t *testing.T) {
 	}
 }
 
-// NAV > CDI Source steps VOR1/LOC1 and GPS1 with a push or the knob, and
-// the choice is kept in the crew profile (PG 2-16).
-func TestADICDISource(t *testing.T) {
-	p := New()
-	p.setMenu("nav")
-	p.Knob("LARGE", 1) // CDI Source
-	p.Key("PUSH", false)
-	if p.set.adiCDI != "GPS1" {
-		t.Fatalf("push: source %q, want GPS1", p.set.adiCDI)
+// The flight director's command bars: magenta, under the aircraft symbol
+// when the aircraft is on the command, above it for a pitch-up command,
+// absent with the flight director off. fshub's own autopilot's flight
+// director replaces the simulator's.
+func TestFlightDirector(t *testing.T) {
+	l := layoutFor(defaultInstall)
+	wing := func(dy int) image.Point { return image.Pt(cx+70, l.cy+28+dy) } // on a bar, clear of the symbol
+	st := cruise()
+	if near(draw(st), wing(0), 6, isMagenta) {
+		t.Error("command bars with the flight director off")
 	}
-	if v := pages["nav"][1].value(p.snapshot()); v != "GPS1" {
-		t.Errorf("menu shows %q", v)
+	st.apOK, st.ap.FDActive = true, true
+	st.ap.FDPitch, st.ap.FDBank = st.att.Pitch, st.att.Roll
+	if !near(draw(st), wing(0), 3, isMagenta) {
+		t.Error("no command bars under the symbol")
 	}
-	p.Knob("SMALL", 1) // no second navigator: back to VOR1
-	if p.set.adiCDI != "" {
-		t.Errorf("knob: source %q, want VOR1", p.set.adiCDI)
+	st.ap.FDPitch = st.att.Pitch + 5
+	img := draw(st)
+	savePNG(t, "gi275-fd.png", img)
+	up := -int(5 * l.adi.PxPerDeg)
+	if !near(img, wing(up), 3, isMagenta) || near(img, wing(0), 3, isMagenta) {
+		t.Error("the command bars are not 5° above the symbol")
 	}
-	p.Knob("SMALL", -1)
-	if p.set.adiCDI != "GPS1" {
-		t.Errorf("knob back: source %q, want GPS1", p.set.adiCDI)
+	// the GFC 600's flight director, off, hides the simulator's
+	st.afcsOK = true
+	if near(draw(st), wing(up), 6, isMagenta) {
+		t.Error("the simulator's bars shown with the GFC's flight director off")
 	}
-	var s settings
-	profileOf(p.set).apply(&s)
-	if s.adiCDI != "GPS1" {
-		t.Errorf("profile keeps %q", s.adiCDI)
+	st.afcs.FD, st.afcs.FDPitch = true, st.att.Pitch
+	if !near(draw(st), wing(0), 3, isMagenta) {
+		t.Error("no bars from the GFC's flight director")
+	}
+}
+
+// The autopilot's mode bar: absent with everything off; the simulator's
+// autopilot in heading and altitude hold shows HDG, AP and ALT in green;
+// fshub's own autopilot's modes replace the simulator's.
+func TestAPBar(t *testing.T) {
+	l := layoutFor(defaultInstall)
+	y := l.apBar.Min.Y + l.apBar.Dy()/2
+	at := func(x int) image.Point { return image.Pt(x, y) }
+	st := cruise()
+	st.apOK = true
+	if m := st.apModes(); m.shown() {
+		t.Errorf("modes with the autopilot off: %+v", m)
+	}
+	if got := draw(st).RGBAAt(cx, y); !isGround(got) {
+		t.Errorf("a bar with the autopilot off: %v", got)
+	}
+	st.ap.Master, st.ap.HeadingHold, st.ap.AltitudeHold, st.ap.NavArm = true, true, true, true
+	if m := st.apModes(); m.lat != "HDG" || m.latArm != "NAV" || m.vert != "ALT" || !m.ap {
+		t.Errorf("simulator autopilot: %+v", m)
+	}
+	img := draw(st)
+	for _, x := range []int{cx - 70, cx, cx + 70} { // HDG, AP, ALT
+		if !near(img, at(x), 14, isGreen) {
+			t.Errorf("no green annunciation near x=%d", x)
+		}
+	}
+	// the GFC 600: flight director only, in ROL and PIT with ALTS armed
+	st.afcsOK = true
+	st.afcs = labels.AFCSStateRec{FD: true, YD: true, LatActive: "ROL", VertActive: "VS", VSRefFPM: 500, VertArm1: "ALTS"}
+	m := st.apModes()
+	if m.lat != "ROL" || m.vert != "VS 500" || m.vertArm != "ALTS" || m.ap || !m.fd || !m.yd {
+		t.Errorf("GFC 600: %+v", m)
+	}
+	img = draw(st)
+	savePNG(t, "gi275-ap-bar.png", img)
+	if !near(img, at(cx-16), 8, isWhite) {
+		t.Error("FD alone is not white")
+	}
+}
+
+// The CDI source is the unit's, not a page's: the ADI's CDI, its NAV
+// Options, and the HSI and CDI pages' CDI button all show the one source,
+// whichever page set it.
+func TestOneCDISource(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		cdi  efis.Nav
+		want string
+		col  color.Color
+	}{
+		{"VOR set on the CDI page", efis.Nav{OK: true, VLOC: true, Name: "VOR1"}, "VOR1", green},
+		{"GPS set on the HSI page", efis.Nav{OK: true, Name: "GPS1", Valid: true}, "GPS1", magenta},
+	} {
+		st := cruise()
+		st.cdi = tt.cdi
+		name, col, _, _, _, _, _ := st.adiCourse()
+		if name != tt.want || col != tt.col {
+			t.Errorf("%s: the ADI's CDI shows %q %v", tt.name, name, col)
+		}
+		if v := pages["nav"][1].value(st); v != tt.want {
+			t.Errorf("%s: ADI NAV Options show %q", tt.name, v)
+		}
+		if v, _ := cdiValue(st); v != tt.want {
+			t.Errorf("%s: the CDI button shows %q", tt.name, v)
+		}
+	}
+	// no source selected yet: the ADI shows the NAV receiver
+	st := cruise()
+	if name, col, _, _, _, _, _ := st.adiCourse(); name != "VOR1" || col != green {
+		t.Errorf("no source: the ADI's CDI shows %q", name)
 	}
 }
 

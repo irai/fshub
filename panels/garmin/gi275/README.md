@@ -15,7 +15,9 @@ Sources (clean-room rules, see `gns/README.md`):
 - GI 275 Pilot's Guide, 190-02246-01 Rev. T ("GI 275 PG"): section 1
   (configurations, pages, controls, menus, keypad, reversionary
   operation), 2 (flight instruments: ADI, CDI, HSI, HSI Map), 3 (EIS), 4
-  (Map, MFD Data) and 5 (terrain and traffic). Its figures were not used.
+  (Map, MFD Data) and 5 (terrain and traffic). The ADI's layout follows
+  the guide's figures of the ADI (the round layout below); the other
+  pages follow its text only.
   "PG p. N" in the code is the guide's printed page number.
 - The ADI was first built from the GI 275D guide (190-03060-00 Rev. C,
   software 3.40). Its page numbers are the "PG x-y" references left in
@@ -32,8 +34,11 @@ with MSFS, X-Plane and the demo aircraft, on the gateway or on any other
 fshub host. With two GI 275s (or a GI 275 and a GDU 1210) the bugs stay
 the same on both. Attitude, air data and GPS come from the sensors the
 cockpit profile binds (`panels/sensor`). The CDI source is the one the
-sim panel keeps (`CDI_SOURCE`), the same on every display; the CDI button
-changes it.
+sim panel keeps (`CDI_SOURCE`), the same on every display. It is set for
+the unit, not for a page: the CDI button on the HSI, HSI Map and CDI
+pages and CDI Source in the ADI's NAV Options all change the one source,
+and the ADI's CDI, the HSI and the CDI page all show it until the pilot
+changes it again.
 
 ## Shared code
 
@@ -54,11 +59,53 @@ pixel as before.
 | `gi275.go` | Registration, installation options, settings, bus plumbing, the AP controls. |
 | `state.go` | One snapshot of the bus per frame; messages, unusual attitude, GSL, heading or track, fuel used. |
 | `pages.go` | Configurations, the page ring, the page bar, reversion, the Small knob's functions, the touch buttons, the alert banner. |
+| `apbar.go` | The autopilot's mode bar on the ADI. |
 | `draw.go` | The ADI page: attitude, tapes and bugs, VSI, CDI and VDI, misc field, message indicator, heading card; the render dispatch and round mask. |
 | `views.go` | The other pages. |
 | `menu.go`, `options.go` | The knob, the push, touches, drags, the menu tree and each page's options. |
 | `touch.go` | The ADI's touch fields. |
 | `face.go`, `web.go`, `index.html` | The bezel for a window or a Pi, and the browser page. |
+
+## The ADI's round layout
+
+The ADI is laid out for the round screen as the guide's ADI figures show
+it (`layoutFor` in `draw.go`):
+
+- The attitude fills the screen. The aircraft symbol is at the screen's
+  centre in every configuration, and the roll scale is just under the top
+  of the rim.
+- The airspeed and altitude scales follow the rim: the ticks start at
+  the screen's edge, at the left for airspeed and at the right for
+  altitude, with the labels inside them. The speed range strip, the
+  trend vectors and the selected airspeed and altitude bugs are on the
+  rim too.
+- Each readout points outward at its scale: the airspeed pointer to the
+  left, the altitude pointer to the right. The last digits roll in the
+  taller end of the box.
+- Altitude labels have the thousands with a small hundreds digit beside
+  them (5700 ft is "5" and a small "7").
+- The vertical speed is a readout under the altitude readout: an arrow
+  up or down and thousands of feet per minute to a tenth (metres per
+  second with metric units). It is absent in level flight.
+- The flight director's command bars are a magenta wedge each side
+  under the aircraft symbol, a little wider than it, shown while a
+  flight director is on: fshub's own autopilot's (`AFCS_STATE`) when
+  there is one, else the simulator's (`AP_STATE`).
+- The autopilot's mode bar crosses the screen under the HDG and BARO
+  buttons: the lateral mode at the left, AP (or FD, in white) and YD in
+  the middle, the vertical mode at the right; active modes green, armed
+  ones small and white. It is absent with the autopilot, flight director
+  and yaw damper off. The modes are fshub's own autopilot's
+  (`AFCS_STATE`) when there is one, else the simulator's.
+- The pitch scale has a labelled line every 10°, a shorter line at each
+  5° and a short one every 2.5° near the horizon.
+- The four buttons (airspeed and altitude above the scales, HDG and BARO
+  below them, with the CDI between those two) sit flush against the rim, which cuts their outer ends.
+  They are rounded and shaded light at the top to dark at the foot, so
+  they read as keys to touch; the one with the Small knob has a cyan
+  rim. In
+  the 4-1 configuration the compass card is at the foot of the screen
+  with the heading readout on it.
 
 ## Configurations
 
@@ -98,7 +145,7 @@ Touch fields and buttons (PG p. 43 to 52):
 | Page | Fields and buttons |
 |---|---|
 | ADI | The Barometric Pressure Datafield below the altimeter, the Selected Altitude field above it, the airspeed reference above the airspeed indicator, the Heading Datafield below the airspeed indicator (4-1 only). A touch opens the field's keypad (BARO in inches as 29.92 or in hPa, ALT, IAS, HDG) and gives it the Small knob, which it keeps after Enter or Back; a touch and hold syncs it instead. |
-| HSI, HSI Map | HDG, CDI (next source: each navigator's GPS, then VLOC), CRS. |
+| HSI, HSI Map | HDG, CDI (the next source at each touch: each GPS system, then VLOC; navigators on the same GPS system are one source, so with all of them on GPS 1 it goes GPS1, VOR1, GPS1), CRS. |
 | CDI | CDI, CRS. |
 | Map, Traffic, Terrain | Range. |
 
@@ -151,7 +198,7 @@ Standby SYNC, Crew Profile), Messages. The pages' options:
 
 | Page | Options |
 |---|---|
-| ADI | Misc. Field; NAV Options (CRS, CDI Source: VOR1/LOC1, GPS1 and, with a second navigator, GPS2, CRS DEVS, CRS Select, Mode); Airspeeds (All On, All Off, Glide, Vx, Vy, Vr, each with its Bug and Speed, Restore Defaults); Minimums (Alt Min Bug, Alt Min Source, Alt Min Value); ADI ACFT Symbol; Overlay. |
+| ADI | Misc. Field; NAV Options (CRS, CDI Source: the unit's source, each GPS system then VOR1/LOC1, CRS DEVS, CRS Select, Mode); Airspeeds (All On, All Off, Glide, Vx, Vy, Vr, each with its Bug and Speed, Restore Defaults); Minimums (Alt Min Bug, Alt Min Source, Alt Min Value); ADI ACFT Symbol; Overlay. |
 | HSI | Bearing 1, Bearing 2: Off, NAV1, GPS1, GPS2. |
 | CDI | CDI Source. |
 | HSI Map | Traffic, Terrain. |
@@ -183,9 +230,10 @@ The real unit's installer settings are panel options (`installFrom`):
 
 ## What is built
 
-- **ADI** (PG 2-9 to 2-20): attitude, airspeed with its bug, altitude with
-  the selected altitude bug and the overlay, the setting in inHg or hPa
-  and STD BARO, VSI, the heading card with its bug (4-1), the misc field,
+- **ADI** (PG 2-9 to 2-20), in the round layout above: attitude, airspeed
+  with its bug, altitude with the selected altitude bug and the overlay,
+  the setting in inHg or hPa and STD BARO, the vertical speed readout,
+  the heading card with its bug (4-1), the misc field,
   NAV 1's CDI and glideslope, the abnormal displays and the declutter.
   The references and alerts (PG pp. 40 to 45, 60, 61): the airspeed and
   altitude trend vectors, the airspeed yellow while its trend crosses
@@ -233,9 +281,14 @@ The real unit's installer settings are panel options (`installFrom`):
 
 ## What differs from the real unit
 
-- **Fonts and artwork** are our own (Go Bold and simple shapes). Sizes and
-  places follow the guide's text, not its figures. Not checked against a
-  real unit.
+- **Fonts and artwork** are our own (Go Bold and simple shapes). On the
+  ADI, sizes and places follow the guide's figures; on the other pages
+  its text. Not checked against a real unit.
+- **Vertical speed** is the readout under the altitude readout only.
+  The guide's text does not describe it; it is read from the altimeter
+  figure and confirmed by the user. The 100 fpm at which it appears is
+  ours. There is no
+  vertical speed scale.
 - **The screen** is drawn on 480 x 480 pixels: the guide gives no
   resolution.
 - **Timings** the guide does not give are ours: the page bar shows for
@@ -266,6 +319,11 @@ The real unit's installer settings are panel options (`installFrom`):
   Vmca and Vyse are not drawn. The bugs are shown at start-up.
 - **The 1000 ft alert's** white box stays until the 200 ft alert; the
   guide says it becomes a white box but not for how long.
+- **Flight director**: single-cue bars only, also with the standard
+  aircraft symbol.
+- **Autopilot mode bar**: the mode names are the GFC 600's and the GDU
+  1210's. Only VS shows its reference; the room under the buttons is
+  kept for the bar also in an aircraft with no autopilot.
 - **NAV 2** is not available on the ADI's CDI: it reads one NAV receiver.
 - **Backlight** darkens the picture for a negative offset; a positive
   offset changes nothing.

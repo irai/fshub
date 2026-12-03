@@ -12,23 +12,25 @@ import (
 
 func isWhite(c color.RGBA) bool { return c.R > 0xe0 && c.G > 0xe0 && c.B > 0xe0 }
 
-// The trend vectors: magenta right of the speed strip and of the altitude
-// tape, absent while the value holds; the airspeed turns yellow when its
+// The trend vectors: magenta along the rim, beside the speed strip and on
+// the altitude scale, absent while the value holds; the airspeed turns yellow when its
 // trend crosses Vne (PG pp. 41, 45).
 func TestTrendVectors(t *testing.T) {
 	l := layoutFor(defaultInstall)
 	st := cruise()
 	img := draw(st)
-	if near(img, image.Pt(l.spd.Max.X+3, l.cy-20), 2, isMagenta) || near(img, image.Pt(l.alt.Max.X-2, l.cy-40), 1, isMagenta) {
+	spd := func(dy int) image.Point { return image.Pt(int(rimX(float64(l.cy+dy), -1))+10, l.cy+dy) }
+	alt := func(dy int) image.Point { return image.Pt(int(rimX(float64(l.cy+dy), 1))-3, l.cy+dy) }
+	if near(img, spd(-20), 2, isMagenta) || near(img, alt(-40), 1, isMagenta) {
 		t.Error("trend vectors in steady flight")
 	}
 	st.iasTrend, st.altTrend = 10, 100
 	img = draw(st)
 	savePNG(t, "gi275-trends.png", img)
-	if !near(img, image.Pt(l.spd.Max.X+3, l.cy-30), 1, isMagenta) {
+	if !near(img, spd(-30), 1, isMagenta) {
 		t.Error("no airspeed trend vector")
 	}
-	if !near(img, image.Pt(l.alt.Max.X-2, l.cy-35), 1, isMagenta) {
+	if !near(img, alt(-35), 1, isMagenta) {
 		t.Error("no altitude trend vector")
 	}
 	st.air.IAS, st.iasTrend = 200, 6 // VNE 203
@@ -64,7 +66,9 @@ func TestAltitudeAlertField(t *testing.T) {
 	if !near(img, image.Pt(l.selAlt.Min.X+l.selAlt.Dx()/2, l.selAlt.Min.Y+l.selAlt.Dy()/2), 8, isYellow) {
 		t.Error("deviating: no yellow selected altitude")
 	}
-	if !near(img, image.Pt(l.alt.Min.X+4, l.cy-int(300*float64(l.alt.Dy())/500)), 3, isYellow) {
+	// 300 ft above is off the scale: the bug parks at its end, on the rim
+	by := l.alt.Min.Y + 8
+	if !near(img, image.Pt(int(rimX(float64(by), 1))-5, by), 3, isYellow) {
 		t.Error("deviating: the altitude bug is not yellow")
 	}
 	// flashing: the text goes in the off half of each second
@@ -96,17 +100,17 @@ func TestVspeedBugs(t *testing.T) {
 	for i, v := range vspeeds {
 		st.vs[i] = v.of(st.profile)
 	}
-	kp := float64(l.spd.Dy()) / 60
+	kp := tapeSpan / 60.0
 	yAt := func(kt float64) int { return l.cy - int(math.Round((kt-95)*kp)) }
 	img := draw(st)
 	savePNG(t, "gi275-vspeeds.png", img)
 	for _, kt := range []float64{st.profile.VX, st.profile.VY, st.profile.Glide} {
-		if !near(img, image.Pt(l.spd.Max.X+14, yAt(kt)), 4, isWhite) {
+		if !near(img, image.Pt(l.spd.Max.X+20, yAt(kt)), 4, isWhite) {
 			t.Errorf("no bug at %v kt", kt)
 		}
 	}
 	st.vsOn = [nVspeeds]bool{}
-	if near(draw(st), image.Pt(l.spd.Max.X+14, yAt(st.profile.VX)), 4, isWhite) {
+	if near(draw(st), image.Pt(l.spd.Max.X+20, yAt(st.profile.VX)), 4, isWhite) {
 		t.Error("bug shown with All Off")
 	}
 }
@@ -117,11 +121,11 @@ func TestMinimumsBug(t *testing.T) {
 	l := layoutFor(defaultInstall)
 	st := cruise()
 	st.minOn = true
-	px := float64(l.alt.Dy()) / 500
+	px := tapeSpan / 500.0
 	for _, tt := range []struct {
 		min float64
 		is  func(color.RGBA) bool
-	}{{5300 - 200, isCyan}, {5300 - 60, isWhite}, {5300 + 150, isYellow}} {
+	}{{5300 - 110, isCyan}, {5300 - 60, isWhite}, {5300 + 150, isYellow}} {
 		st.minFt = tt.min
 		img := draw(st)
 		y := l.cy - int(math.Round((tt.min-5300)*px))

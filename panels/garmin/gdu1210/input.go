@@ -8,7 +8,7 @@ import (
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
-	"github.com/irai/fshub/panels/navbus"
+	"github.com/irai/fshub/panels/garmin/efis"
 )
 
 // The GDU 1210 has two dual concentric knobs (PG section 1). The left one
@@ -458,8 +458,9 @@ func abs(n int) int {
 	return n
 }
 
-// cycleCDI selects the next nav source for HSI 1: each navigator's GPS,
-// then the first navigator's VLOC.
+// cycleCDI selects the next nav source for HSI 1: each GPS system, then
+// VLOC (efis.CDIOptions). One press is one step: navigators on the same
+// GPS system are one source, not one each.
 func (p *Panel) cycleCDI() {
 	p.mu.Lock()
 	port := p.port
@@ -467,30 +468,13 @@ func (p *Panel) cycleCDI() {
 	if port == nil {
 		return
 	}
-	srcs := navbus.NavSources(port.Directory())
-	type opt struct {
-		addr bus.Addr
-		vloc bool
-	}
-	var opts []opt
-	for _, s := range srcs {
-		opts = append(opts, opt{s.Addr, false})
-	}
-	if len(srcs) > 0 {
-		opts = append(opts, opt{srcs[0].Addr, true})
-	}
+	opts := efis.CDIOptions(port)
 	if len(opts) == 0 {
 		return
 	}
-	cur, _ := p.cdiSource()
-	next := 0
-	for i, o := range opts {
-		if o.addr == bus.Addr(cur.Src) && o.vloc == cur.VLOC {
-			next = (i + 1) % len(opts)
-		}
-	}
-	o := opts[next]
-	p.send(bus.ToRole("sim"), labels.CmdNavSourceSelect, labels.NavSourceSelectCmd{HSI: 1, Src: uint8(o.addr), VLOC: o.vloc}.Append(nil))
+	cur, ok := p.cdiSource()
+	o := efis.NextCDI(port, opts, efis.Nav{OK: ok, VLOC: cur.VLOC, Src: bus.Addr(cur.Src)}, 1)
+	p.send(bus.ToRole("sim"), labels.CmdNavSourceSelect, labels.NavSourceSelectCmd{HSI: 1, Src: uint8(o.Addr), VLOC: o.VLOC}.Append(nil))
 }
 
 // page is the MFD page shown.

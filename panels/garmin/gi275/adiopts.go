@@ -94,34 +94,33 @@ func flashOn(now time.Time) bool { return now.UnixMilli()%1000 < 500 }
 // state flashes for five seconds.
 func drawSelAlt(c *gfx.Canvas, st state, l layout) {
 	r := l.selAlt
-	bg, fg := color.Color(tapeBg), color.Color(cyan)
+	var bg color.Color // the button's own shading
+	fg := color.Color(cyan)
 	switch st.altAlert {
 	case efis.Alert1000:
 		bg, fg = white, black
 	case efis.AlertDeviate:
 		bg, fg = black, yellow
 	}
-	c.ShadeRound(r, 5, bg)
-	if st.knobFn() == knobAlt {
-		c.RoundRect(r, 5, 2, cyan)
-	}
+	x := drawButton(c, r, st.knobFn() == knobAlt, bg)
 	if st.altFlash && !flashOn(st.now) {
 		return
 	}
-	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+(r.Dy()-gfx.LineH(body))/2, altText(st), fg, body)
+	c.TextC(x, r.Min.Y+(r.Dy()-gfx.LineH(body))/2, altText(st), fg, body)
 }
 
-// trendBar draws a trend vector: a magenta line from the pointer's centre
-// line to y, clipped to the tape (PG pp. 41, 45). It is absent while the
-// value holds steady.
-func trendBar(c *gfx.Canvas, x0, x1, cy, y int) {
-	if abs := cy - y; abs > -2 && abs < 2 {
+// trendBar draws a trend vector: a magenta line along the rim from the
+// pointer's centre line to y, between off0 and off1 pixels in from the
+// screen's edge (PG pp. 41, 45). It is absent while the value holds
+// steady.
+func trendBar(c *gfx.Canvas, side float64, cy, y int, off0, off1 float64) {
+	if d := cy - y; d > -2 && d < 2 {
 		return
 	}
-	c.Fill(image.Rect(x0, min(cy, y), x1, max(cy, y)), magenta)
+	rimBand(c, side, cy, y, off0, off1, magenta)
 }
 
-// drawVspeedBugs draws the Vspeed bugs shown right of the airspeed tape:
+// drawVspeedBugs draws the Vspeed bugs shown right of the airspeed scale:
 // each its letter, white on black, at its speed, while on the tape.
 func drawVspeedBugs(c *gfx.Canvas, st state, r image.Rectangle, y func(kt float64) int) {
 	h := gfx.LineH(small) + 2
@@ -133,13 +132,13 @@ func drawVspeedBugs(c *gfx.Canvas, st state, r image.Rectangle, y func(kt float6
 		if yy < r.Min.Y+h/2 || yy > r.Max.Y-h/2 {
 			continue
 		}
-		b := image.Rect(r.Max.X+7, yy-h/2, r.Max.X+21, yy+h/2)
+		b := image.Rect(r.Max.X+13, yy-h/2, r.Max.X+27, yy+h/2) // clear of the pointer
 		c.Fill(b, black)
 		c.TextC(b.Min.X+b.Dx()/2, b.Min.Y+1, v.bug, white, small)
 	}
 }
 
-// drawMinimums draws the minimum altitude bug on the altitude tape's left
+// drawMinimums draws the minimum altitude bug on the altitude scale's inner
 // edge, parked at the tape's end when off it (PG p. 61): cyan more than
 // 100 ft above the minimum, white within 100 ft, yellow at or below it.
 func drawMinimums(c *gfx.Canvas, st state, r image.Rectangle, altFt float64, y func(ft float64) int) {

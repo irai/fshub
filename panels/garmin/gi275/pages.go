@@ -11,7 +11,6 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/panels/garmin/efis"
-	"github.com/irai/fshub/panels/navbus"
 )
 
 // Pages and configurations (GI 275 PG 1.4, Normal Operation). The Large
@@ -359,71 +358,30 @@ func (p *Panel) turnRange(st state, n int) {
 	}
 }
 
-// cycleCDI selects the next CDI source: each navigator's GPS, then VLOC
-// (the CDI button). The sim panel keeps the choice (NAV_SOURCE_SELECT),
-// so every display shows the same.
-func (p *Panel) cycleCDI(st state) {
+// cycleCDI selects the next CDI source (the CDI button, and CDI Source in
+// the options of the ADI and CDI pages).
+func (p *Panel) cycleCDI(st state) { p.stepCDI(st, 1) }
+
+// stepCDI steps the unit's CDI source by n: each GPS system, then VLOC
+// (efis.CDIOptions). One touch of the CDI button is one step: navigators
+// on the same GPS system are one source. There is one source for the
+// unit: every page shows it, and it stays until the pilot changes it on
+// any of them. The sim panel keeps the choice (NAV_SOURCE_SELECT), so
+// every display shows the same, unless Standby SYNC gives this unit its
+// own.
+func (p *Panel) stepCDI(st state, n int) {
 	p.mu.Lock()
 	port := p.port
 	p.mu.Unlock()
 	if port == nil {
 		return
 	}
-	srcs := navbus.NavSources(port.Directory())
-	type opt struct {
-		addr bus.Addr
-		vloc bool
-	}
-	var opts []opt
-	for _, s := range srcs {
-		opts = append(opts, opt{s.Addr, false})
-	}
-	if len(srcs) > 0 {
-		opts = append(opts, opt{srcs[0].Addr, true})
-	}
+	opts := efis.CDIOptions(port)
 	if len(opts) == 0 {
 		return
 	}
-	next := 0
-	for i, o := range opts {
-		if st.cdi.OK && o.addr == st.cdi.Src && o.vloc == st.cdi.VLOC {
-			next = (i + 1) % len(opts)
-		}
-	}
-	o := opts[next]
-	p.selectCDI(st, cdiChoice{ok: true, src: o.addr, vloc: o.vloc})
-}
-
-// adiSources are the ADI CDI's sources, NAV > CDI Source (PG 2-16): ""
-// is VOR1/LOC1.
-var adiSources = []string{"", "GPS1", "GPS2"}
-
-// cycleADICDI steps the ADI's CDI source by n through VOR1/LOC1, GPS1
-// and, with a second navigator on the bus, GPS2. It is the ADI's own
-// display choice: the HSI's CDI source, which couples the autopilot, is
-// left as it is.
-func (p *Panel) cycleADICDI(st state, n int) {
-	p.mu.Lock()
-	port := p.port
-	p.mu.Unlock()
-	opts := adiSources[:2]
-	if port != nil && len(navbus.NavSources(port.Directory())) >= 2 {
-		opts = adiSources
-	}
-	i := max(0, slices.Index(opts, st.adiCDI)) + n
-	next := opts[(i%len(opts)+len(opts))%len(opts)]
-	p.edit(func(s *settings) { s.adiCDI = next })
-}
-
-// gpsAddr is the navigator of a GPS source: GPS1 is navigator #1, GPS2
-// navigator #2 (navbus.NavSources). 0 when there is none.
-func gpsAddr(port bus.Port, src string) bus.Addr {
-	srcs := navbus.NavSources(port.Directory())
-	i := slices.Index(adiSources, src) - 1
-	if i < 0 || i >= len(srcs) {
-		return 0
-	}
-	return srcs[i].Addr
+	o := efis.NextCDI(port, opts, st.cdi, n)
+	p.selectCDI(st, cdiChoice{ok: true, src: o.Addr, vloc: o.VLOC})
 }
 
 // button is a touch button on a page: its rectangle, what it shows and

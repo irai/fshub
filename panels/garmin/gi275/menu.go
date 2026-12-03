@@ -129,18 +129,19 @@ func init() {
 						p.setPending("CRS", v)
 						p.simSet("NAV_OBS", 1, v)
 					}}},
-			// VOR1/LOC1, GPS1 and, with a second navigator, GPS2 (PG
-			// 2-16); fshub reads one NAV receiver, so there is no VOR2
+			// the unit's CDI source, the one every page shows: each
+			// navigator's GPS, then VOR1/LOC1 (PG 2-16); fshub reads one NAV
+			// receiver, so there is no VOR2
 			{label: "CDI Source", value: func(st state) string {
 				switch {
-				case st.adiCDI != "":
-					return st.adiCDI
+				case st.cdi.OK:
+					return st.cdi.Name
 				case st.nav.LOC:
 					return "LOC1"
 				}
 				return "VOR1"
-			}, act: func(p *Panel, st state) { p.cycleADICDI(st, 1) },
-				adj: func(p *Panel, st state, n int) { p.cycleADICDI(st, n) }},
+			}, act: func(p *Panel, st state) { p.stepCDI(st, 1) },
+				adj: func(p *Panel, st state, n int) { p.stepCDI(st, n) }},
 			{label: "CRS DEVS", value: func(st state) string { return onOff(st.crsDevs) },
 				act: func(p *Panel, _ state) { p.edit(func(s *settings) { s.crsDevs = !s.crsDevs }) }},
 			{label: "CRS Select", value: func(st state) string { return onOff(st.crsSelect) },

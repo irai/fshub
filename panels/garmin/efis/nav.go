@@ -1,11 +1,15 @@
 package efis
 
 import (
+	"sort"
+	"strconv"
 	"sync"
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/nav"
+	"github.com/irai/fshub/panels/avsys"
+	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/navbus"
 )
 
@@ -14,7 +18,7 @@ import (
 type Nav struct {
 	OK     bool // a source is selected
 	VLOC   bool
-	Name   string // "GPS1", "VOR1", "LOC1"
+	Name   string // "GPS1", "GPS2", "VOR1", "LOC1"
 	Valid  bool   // the source has a usable deviation
 	Crs    float64
 	Dev    float64 // full scale = ±1 (two dots)
@@ -79,7 +83,7 @@ func ReadNavSource(port bus.Port, srcAddr bus.Addr, vloc bool) Nav {
 		}
 		return v
 	}
-	v.Name = "GPS1"
+	v.Name = "GPS" + strconv.Itoa(GPSNumber(port, srcAddr))
 	if rec, ok := fresh(labels.NavReceiver, 0); ok {
 		v.Preset, v.PresetOK = float64(labels.DecodeNavReceiver(rec).ObsCourseMag), true
 	}
@@ -111,6 +115,68 @@ func ReadNavSource(port bus.Port, srcAddr bus.Addr, vloc bool) Nav {
 		}
 	}
 	return v
+}
+
+// GPSNumber is the GPS system the navigator at addr is a unit of
+// (panels/avsys): 1 unless the cockpit profile moves it.
+func GPSNumber(port bus.Port, addr bus.Addr) int {
+	if p, ok := port.Directory().Get(addr); ok {
+		return avsys.Number(cockpit.Current(port), p, avsys.GPS)
+	}
+	return 1
+}
+
+// CDIOption is a CDI source a display's CDI button can select.
+type CDIOption struct {
+	Addr bus.Addr // the navigator; with VLOC, the one that stays coupled
+	VLOC bool
+	GPS  int // the GPS system's number; 0 for VLOC
+}
+
+// CDIOptions lists the CDI sources in the order the CDI button steps
+// through them: each GPS system that has a navigator, then VLOC. Several
+// navigators on one GPS system are units of that system and show the same
+// state (panels/avsys), so they are one source, not one each: with every
+// navigator on GPS 1 the button goes GPS1, VOR1, GPS1. A system's source
+// is its active unit, else its first navigator.
+func CDIOptions(port bus.Port) []CDIOption {
+	prof := cockpit.Current(port)
+	first := map[int]bus.Addr{}
+	var nums []int
+	for _, s := range navbus.NavSources(port.Directory()) {
+		n := avsys.Number(prof, s, avsys.GPS)
+		if _, ok := first[n]; !ok {
+			first[n] = s.Addr
+			nums = append(nums, n)
+		}
+		if a, ok := avsys.ActiveUnit(port, avsys.GPS, n); ok && a == s.Addr {
+			first[n] = a
+		}
+	}
+	if len(nums) == 0 {
+		return nil
+	}
+	sort.Ints(nums)
+	var out []CDIOption
+	for _, n := range nums {
+		out = append(out, CDIOption{Addr: first[n], GPS: n})
+	}
+	return append(out, CDIOption{Addr: first[nums[0]], VLOC: true})
+}
+
+// NextCDI is the option n steps on from the source cdi shows. A source on
+// none of the options counts as VLOC, the last.
+func NextCDI(port bus.Port, opts []CDIOption, cdi Nav, n int) CDIOption {
+	cur := len(opts) - 1
+	if cdi.OK && !cdi.VLOC {
+		num := GPSNumber(port, cdi.Src)
+		for i, o := range opts {
+			if !o.VLOC && o.GPS == num {
+				cur = i
+			}
+		}
+	}
+	return opts[((cur+n)%len(opts)+len(opts))%len(opts)]
 }
 
 // Bearing is what a bearing pointer shows.
