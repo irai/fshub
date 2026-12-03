@@ -47,6 +47,7 @@ data every cycle, and SimConnect gives no cycle number.
 | "2409, Expired 03-OCT-24" after expiry, amber | Trainer (wording); PG 1.4.1 (amber) | TestDBValidity |
 | "2409, Effective 05-SEP-24" before it takes effect, amber | PG 1.4.1, 8.7.3 | TestDBValidity |
 | "unknown" with no cycle | PG 8.7.3 | TestDBValidity |
+| Start-up lines Navigation, Basemap, OBST/HOT, SafeTaxi, Terrain in that order; the three fshub lacks say "Not Available" | Trainer (lines); fshub (wording) | TestDBValidity (screenshot) |
 | Active Database Info: Region / Cycle, Effective / Expires rows | Trainer; PG 15.1.3 | TestDBValidity (screenshot) |
 | Effective amber before, Expires amber after | PG 8.7.3 | TestDBValidity |
 | GNC 355 Active Databases window: region, cycle, dates | PG 2-66 | TestGNCStatusPages |
@@ -56,8 +57,11 @@ data every cycle, and SimConnect gives no cycle number.
 
 - The trainer draws expired dates in white; fshub follows the guide and
   draws them amber.
-- fshub has no basemap, obstacle or SafeTaxi data, so those lines are left
-  out. Terrain gives where its tiles come from, not a version. Procedures
+- fshub has no basemap, obstacle or SafeTaxi data. The start-up list keeps
+  their lines in the trainer's order (Navigation, Basemap, OBST/HOT,
+  SafeTaxi, Terrain) and says "Not Available" on each. The guide's word for
+  missing SafeTaxi data is "unknown" (PG 8.7.3). The Active Database Info
+  page leaves them out. Terrain gives where its tiles come from, not a version. Procedures
   and airspace are part of the navigation database, as on the GTN.
 - Region names the source ("X-Plane", "Simulator"), not a Garmin coverage
   code such as "WW-ADB2".

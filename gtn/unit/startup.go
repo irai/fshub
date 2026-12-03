@@ -63,6 +63,9 @@ type dbRow struct {
 	col        color.RGBA
 }
 
+// dbNotAvailable is the line of a database fshub does not have.
+const dbNotAvailable = "Not Available"
+
 // navVersion is the navigation database's version as the unit shows it
 // now: the cycle its data states, else the cycle in effect today
 // (navdb.Version.At).
@@ -131,13 +134,16 @@ func (p *startupDBPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	}
 	db := image.Rect(r.Min.X+4, 108, r.Max.X-3, r.Max.Y-6)
 	captionBox(c, db, "Currently Installed Databases", gfx.Ident)
-	// the cycle and its validity, as on the GTN, so the pilot learns to
-	// check them; procedures and airspace are part of the navigation
-	// database, as on the GTN. fshub has no basemap, obstacle or SafeTaxi
-	// data, so those lines are left out.
+	// the GTN's database lines in the trainer's order. Navigation gives
+	// the cycle and its validity, so the pilot learns to check them;
+	// procedures and airspace are part of it, as on the GTN. fshub has no
+	// basemap, obstacle or SafeTaxi data: their lines say so.
 	nav, col := dbValidity(u.navVersion().Cycle, u.now())
 	rows := []dbRow{
 		{iconAirport, "Navigation", nav, col},
+		{iconMap, "Basemap", dbNotAvailable, white},
+		{iconNone, "OBST/HOT", dbNotAvailable, white},
+		{iconRunway, "SafeTaxi", dbNotAvailable, white},
 		{iconTerrain, "Terrain", u.terrainInfo(), white},
 	}
 	for i, rw := range rows {
