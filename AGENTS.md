@@ -113,29 +113,42 @@ unpublished wire formats.
 Never commit or redistribute:
 
 - `earth_fix.dat` / `earth_nav.dat` (licensed with X-Plane);
-- the simulator's navigation data. Keep it in memory, except for the limited
-  waypoint cache below;
+- the simulator's navigation data. Outside the gateway's cache below, keep
+  it in memory;
 - SRTM tiles, OpenAir files or OurAirports dumps (users supply these);
 - downloaded terrain tiles (fetched at run time into the user's cache
   folder; keep each source's credits in `gns/terrain/sources.go`);
 - trainer files.
 
-**Waypoint cache.** fshub may keep a small cache of waypoints fetched from
-the simulator on disk, so airports the open data lacks are there before the
-simulator connects. The limits:
+**Simulator database cache.** The gateway keeps the navigation database of
+the user's own simulator on disk (`panels/sim/navcache`), so the navigators
+have the same airports, fixes and procedures when the simulator is not
+running. The rules:
 
-- at most about 200 waypoints (airports included), the most recently used;
-- only what a waypoint needs: ident, kind, region, name, position,
-  elevation, magnetic variation, and an airport's runways and radio
-  frequencies. No procedures, legs or other bulk data;
-- in the user's cache folder only, never in the repository, and never in an
-  export. Each host keeps its own cache: the cache is never sent over the
-  bus or to another host (a navigator off the gateway fills and refreshes
-  its cache through the gateway's sim panel, `PROC_FETCH`);
-- refreshed from the simulator whenever it is connected: a cached entry is
-  used at once, fetched again in the background, and replaced if the
-  simulator's data differs (AIRAC updates). Entries the simulator no longer
-  has are removed.
+- it is a run-time artifact, made while fshub is connected to the
+  simulator. It is never in the repository, never in an export or an
+  installer, and never in a test (tests use hand-written fixtures);
+- on the gateway only, in the user's cache folder
+  (`<user cache dir>/fshub/simnav`). Other hosts get records from it the way
+  they get them from the simulator: one at a time through the gateway's sim
+  panel (`PROC_FETCH`, the `fac/*` objects). The cache is never copied to
+  another host as a whole;
+- it holds what the simulator gives: each airport's facility record
+  (runways, frequencies, SIDs, STARs, approaches), the navaids its
+  approaches are flown on, and the world airport and waypoint lists;
+- it follows the simulator. Each answer from the simulator goes into it, and
+  a background crawl fetches the rest. A record is up to date when it was
+  fetched from the simulator's current database (a hash of its lists) in
+  the current AIRAC cycle; anything else is fetched again. An airport the
+  simulator no longer lists is removed;
+- it serves the panels the same way whatever the simulator. The sim panel
+  answers from the cache; a panel never knows, and must never ask, which
+  simulator the data came from. A simulator that has facility records
+  (a `facility.Source`) only keeps the cache in step: a record that is
+  missing or not up to date is fetched from it first. A simulator that has
+  none (X-Plane, the demo aircraft) leaves the cache as it is;
+- it is the only copy on disk. No other host and no panel keeps simulator
+  navigation data in a file.
 
 Tests use small hand-written fixtures, for example `gns/navdb/testdata/kxmp.cifp`
 (a fictional airport).

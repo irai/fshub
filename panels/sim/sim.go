@@ -23,6 +23,7 @@ import (
 	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/navbus"
+	"github.com/irai/fshub/panels/sim/navcache"
 	"github.com/irai/fshub/simconnect"
 	"github.com/irai/fshub/xplane"
 )
@@ -55,6 +56,10 @@ type Hooks struct {
 	RealRunning func() bool
 	// AircraftDir holds the user's aircraft profile files (Systems).
 	AircraftDir string
+	// NavCache returns the gateway's copy on disk of the simulator's
+	// navigation database (Procs), or nil for none. It is called when a
+	// sim panel is made, so the cache is opened only on a gateway.
+	NavCache func() *navcache.Store
 }
 
 // demoCheck is how often a running demo looks for a real simulator and
@@ -104,6 +109,9 @@ func (h Hooks) connect(allowDemo bool) (bus.SimPanel, error) {
 	for _, e := range exts {
 		if s, ok := e.(Systems); ok && s.Dir == "" {
 			e = Systems{Dir: h.AircraftDir}
+		}
+		if pr, ok := e.(Procs); ok && pr.Cache == nil && h.NavCache != nil {
+			e = Procs{Cache: h.NavCache()}
 		}
 		p.AddExtension(e)
 	}

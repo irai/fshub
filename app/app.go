@@ -52,8 +52,11 @@ type Options struct {
 	// TerrainCache is the folder for downloaded terrain tiles ("" =
 	// <user cache dir>/fshub/terrain). Not used with Env.TerrainDir.
 	TerrainCache string
-	Store        bus.Store
-	Logger       *slog.Logger
+	// NavCache is the folder of the gateway's copy of the simulator's
+	// navigation database ("" = <user cache dir>/fshub/simnav; "-" = none).
+	NavCache string
+	Store    bus.Store
+	Logger   *slog.Logger
 }
 
 // App is a running fshub instance.
@@ -67,6 +70,7 @@ type App struct {
 	screens  sync.Map          // panel key -> *webscreen.Encoder for the generic screen page
 	rsg      rsgHost           // RealSimGear units on USB (realsimgear.go)
 	terr     terrainOnce       // terrain folder or download cache (terrain.go)
+	simNav   navCacheOnce      // the simulator's navigation database on disk (demo.go)
 
 	bridgeMu    sync.Mutex
 	bridgeNotes []string // fshub bridge install results (bridge.go)

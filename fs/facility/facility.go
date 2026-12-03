@@ -7,8 +7,8 @@
 // (gns/simnav). Nothing outside the connector depends on which simulator
 // it came from.
 //
-// The data belongs to the user's simulator: it is read at run time and
-// kept in memory (AGENTS.md, "Data licensing").
+// The data belongs to the user's simulator: it is read at run time, and
+// kept in memory and in the gateway's cache (AGENTS.md, "Data licensing").
 package facility
 
 import (

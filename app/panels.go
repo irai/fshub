@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -49,13 +48,6 @@ func (a *App) env() (*navbus.Env, error) {
 		if o.Airspace == "" && o.XPlaneAirspace == "" {
 			// airspace boundaries: neither simulator gives them
 			o.XPlaneAirspace = navdb.XPlaneAirspaceFile()
-		}
-		if o.WaypointCache == "" {
-			if d, err := os.UserCacheDir(); err == nil {
-				// airports fetched from the simulator (AGENTS.md waypoint
-				// cache): this host's own, never shared over the bus
-				o.WaypointCache = filepath.Join(d, "fshub", "simwaypoints.json")
-			}
 		}
 		if t, err := a.Terrain(); err != nil {
 			// navigators still work, showing terrain as not available

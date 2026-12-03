@@ -49,21 +49,6 @@ func procsAddr(port bus.Port) bus.Addr {
 	return simAddr
 }
 
-// AirportFetcher fetches an airport waypoint from the simulator over the bus
-// (for refreshing the waypoint cache).
-func AirportFetcher(port bus.Port, timeout time.Duration) navdb.WaypointFetcher {
-	return func(ident string) (*navdb.Waypoint, error) {
-		fa, err := ProcSource{port}.AirportFacility(ident, timeout)
-		if errors.Is(err, facility.ErrNotFound) {
-			return nil, navdb.ErrNoWaypoint
-		}
-		if err != nil {
-			return nil, err
-		}
-		return simnav.AirportWaypoint(fa), nil
-	}
-}
-
 func (s ProcSource) fetch(query string, timeout time.Duration, v any) error {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()

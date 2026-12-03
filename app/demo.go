@@ -3,7 +3,9 @@ package app
 import (
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/gns/geo"
@@ -12,6 +14,7 @@ import (
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/demo"
+	"github.com/irai/fshub/panels/sim/navcache"
 )
 
 // The demo aircraft stands in for a simulator, so navigators can be tested
@@ -48,7 +51,45 @@ func (a *App) SetDemo(on bool) {
 // simHooks connects the election to a simulator on this host, or to the
 // demo aircraft.
 func (a *App) simHooks() sim.Hooks {
-	return sim.Hooks{NoReal: a.Opts.NoSim, DemoOn: a.DemoOn, NewDemo: a.newDemo, AircraftDir: filepath.Join(ConfigDir(), "aircraft")}
+	return sim.Hooks{NoReal: a.Opts.NoSim, DemoOn: a.DemoOn, NewDemo: a.newDemo, AircraftDir: filepath.Join(ConfigDir(), "aircraft"),
+		NavCache: a.simNavCache}
+}
+
+// navCacheOnce opens the simulator navigation cache the first time this
+// instance becomes the gateway.
+type navCacheOnce struct {
+	once  sync.Once
+	store *navcache.Store
+}
+
+// simNavCache returns the gateway's copy on disk of the simulator's
+// navigation database, in the user's cache folder (AGENTS.md, "Simulator
+// database cache"), or nil when it can't be opened: the gateway then works
+// as it does without one.
+func (a *App) simNavCache() *navcache.Store {
+	c := &a.simNav
+	c.once.Do(func() {
+		dir := a.Opts.NavCache
+		if dir == "-" {
+			return
+		}
+		if dir == "" {
+			d, err := os.UserCacheDir()
+			if err != nil {
+				a.Opts.Logger.Warn("fshub: no simulator navigation cache", "error", err)
+				return
+			}
+			dir = filepath.Join(d, "fshub", "simnav")
+		}
+		s, err := navcache.Open(dir)
+		if err != nil {
+			a.Opts.Logger.Warn("fshub: no simulator navigation cache", "error", err)
+			return
+		}
+		a.Opts.Logger.Info("fshub: simulator navigation cache", "dir", dir, "airports", s.Len())
+		c.store = s
+	})
+	return c.store
 }
 
 func (a *App) newDemo() fs.FlightSimulatorInterface {

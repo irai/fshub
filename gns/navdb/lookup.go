@@ -10,7 +10,7 @@ import (
 // that ident from procs: the simulator's navigation database (fetched on
 // demand, so it waits up to the ProcDB's wait time) or a CIFP file. The
 // airport is added to the database, so later lookups, maps and nearest lists
-// find it too, and to the waypoint cache when the database has one. A
+// find it too. A
 // partial airport (from the simulator's world list) found first is
 // completed the same way. This lets a navigator run on the demo data, or on
 // open data that misses an airport, and still take any airport the
@@ -40,22 +40,17 @@ func (db *DB) FindOrFetch(ident string, ref geo.LatLon, procs *ProcDB) []*Waypoi
 // airport for a partial one (fetched from procs, waiting as FindOrFetch
 // does, and put in its place in the database), else w itself: also when the
 // simulator can't be asked, as the partial airport is still a position to
-// fly to. An airport from the simulator goes to the front of the waypoint
-// cache. procs may be nil.
+// fly to. procs may be nil.
 func (db *DB) Complete(w *Waypoint, procs *ProcDB) *Waypoint {
 	if w != nil && w.Partial && procs != nil {
 		w = db.completeFrom(w, procs.Airport(w.Ident))
-	}
-	if c := db.waypointCache(); c != nil && w != nil && w.FromSim && !w.Partial {
-		c.put(w)
 	}
 	return w
 }
 
 // CompleteKnown is Complete without waiting, for a match shown while the
 // pilot types: it starts fetching a partial airport and returns the whole
-// one once the answer is in (a later redraw), else w. It does not touch the
-// waypoint cache: passing over an airport while spelling is not using it.
+// one once the answer is in (a later redraw), else w.
 func (db *DB) CompleteKnown(w *Waypoint, procs *ProcDB) *Waypoint {
 	if w == nil || !w.Partial || procs == nil {
 		return w
@@ -82,11 +77,7 @@ func (db *DB) fetchAirport(ident string, procs *ProcDB) *Waypoint {
 	if ap == nil || ap.Airport == nil || ap.Airport.Ident != ident {
 		return nil
 	}
-	w := db.AddAirport(ap.Airport)
-	if c := db.waypointCache(); c != nil && w == ap.Airport {
-		c.put(w)
-	}
-	return w
+	return db.AddAirport(ap.Airport)
 }
 
 // FetchableIdent reports whether FindOrFetch would ask the procedure source
@@ -108,8 +99,7 @@ func (db *DB) AddAirport(w *Waypoint) *Waypoint {
 
 // AddPartial adds the airports of the simulator's world list (marked
 // Partial) that the database does not have yet, and returns how many it
-// added. An airport the database has within 1 NM, from the open data or the
-// waypoint cache, is kept as it is.
+// added. An airport the database has within 1 NM is kept as it is.
 func (db *DB) AddPartial(ws []*Waypoint) int {
 	db.mu.Lock()
 	defer db.mu.Unlock()
@@ -175,23 +165,4 @@ func (db *DB) addOnceLocked(w *Waypoint) *Waypoint {
 		db.add(w)
 	}
 	return w
-}
-
-// SetWaypointCache adds the cached simulator waypoints to the database and
-// keeps airports fetched later in the cache. A cached waypoint the database
-// already has (the open data now covers it) is dropped from the cache.
-func (db *DB) SetWaypointCache(c *WaypointCache) {
-	if c == nil {
-		return
-	}
-	c.addTo(db)
-	db.mu.Lock()
-	db.cache = c
-	db.mu.Unlock()
-}
-
-func (db *DB) waypointCache() *WaypointCache {
-	db.mu.Lock()
-	defer db.mu.Unlock()
-	return db.cache
 }

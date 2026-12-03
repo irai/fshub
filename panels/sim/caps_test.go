@@ -2,9 +2,12 @@ package sim
 
 import (
 	"testing"
+	"time"
 
 	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/fs/facility"
 	"github.com/irai/fshub/panels/navbus"
+	"github.com/irai/fshub/panels/sim/navcache"
 	"github.com/irai/fshub/panels/sim/simtest"
 )
 
@@ -33,6 +36,30 @@ func TestCapabilitiesFollowTheSimulator(t *testing.T) {
 	}
 	if full[CapCalc] {
 		t.Error("fake simulator claims calculator code")
+	}
+	// a simulator with no facility records of its own (X-Plane) serves the
+	// gateway's cache of the MSFS database once it has data
+	c, err := navcache.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	cached := func() map[string]bool {
+		p := &Panel{Sim: &bare{}}
+		p.AddExtension(Procs{Cache: c})
+		out := map[string]bool{}
+		for _, cp := range p.Descriptor().Caps {
+			out[cp] = true
+		}
+		return out
+	}
+	if got := cached(); got[navbus.CapProcs] || got[CapAirportList] {
+		t.Errorf("an empty cache is served: %v", got)
+	}
+	c.PutAirport(&facility.Airport{Ident: "KXMP"}, 1, time.Now())
+	c.SetAirportList([]byte("list"))
+	if got := cached(); !got[navbus.CapProcs] || !got[CapAirportList] || got[CapWaypointList] {
+		t.Errorf("a cache with an airport and the airport list: %v", got)
 	}
 	none := caps(&bare{})
 	for _, c := range []string{navbus.CapProcs, CapAirportList, CapWaypointList, CapTraffic, CapCalc} {

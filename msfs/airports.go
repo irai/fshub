@@ -20,8 +20,8 @@ type ListWaypoint = facility.ListWaypoint
 // (SimConnect_RequestAllFacilities), for spelling idents. That call needs
 // MSFS 2024's protocol, so it opens its own short connection with it and
 // leaves the main connection as it is; MSFS 2020 answers with an error.
-// Like the rest of the simulator's data, keep the list in memory only.
-// Positions are rounded to 1e-5° (about 1 m) and elevation to 1 ft, which
+// Like the rest of the simulator's data, the list is never redistributed
+// (AGENTS.md, "Data licensing"). Positions are rounded to 1e-5° (about 1 m) and elevation to 1 ft, which
 // keeps the list small on the bus.
 func (h *FS2020) AllAirports(timeout time.Duration) ([]ListAirport, error) {
 	var out []ListAirport
@@ -35,7 +35,7 @@ func (h *FS2020) AllAirports(timeout time.Duration) ([]ListAirport, error) {
 
 // AllWaypoints returns every waypoint (intersection) in the simulator's
 // navigation database, the same way as AllAirports and with the same
-// limits: MSFS 2024 only, kept in memory only. The facility records give
+// limits: MSFS 2024 only, never redistributed. The facility records give
 // no enroute fixes by themselves, so this list is how navigators get the
 // fixes of the simulator's AIRAC cycle.
 func (h *FS2020) AllWaypoints(timeout time.Duration) ([]ListWaypoint, error) {

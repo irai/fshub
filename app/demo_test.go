@@ -25,7 +25,7 @@ func testDemoAircraft(t *testing.T) {
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	store := bus.NewMemStore()
 	store.Set(keyTerrainDownload, "0")
-	a := &App{Opts: Options{Store: store, Logger: quiet, NoSim: true, Env: navbus.EnvOptions{PlansDir: t.TempDir()}, TerrainCache: t.TempDir()}}
+	a := &App{Opts: Options{Store: store, Logger: quiet, NoSim: true, Env: navbus.EnvOptions{PlansDir: t.TempDir()}, TerrainCache: t.TempDir(), NavCache: "-"}}
 	t.Cleanup(a.closeTerrain)
 	in, err := bus.New(bus.Config{Transport: bus.NewMemNet().Endpoint("a"), Store: store, App: "fshub test", Host: "test",
 		Timing: bus.FastTiming(), Logger: quiet, Sim: a.simHooks()})

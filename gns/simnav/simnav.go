@@ -4,9 +4,9 @@
 // STARs and approaches worldwide.
 //
 // The data is licensed with the simulator: it is read at run time from the
-// user's own simulator and kept in memory, never redistributed. The one
-// exception is the small waypoint cache (navdb.WaypointCache, AGENTS.md):
-// airport waypoints only, never procedures.
+// user's own simulator and never redistributed. It is kept in memory, and on
+// disk only in the gateway's copy of the simulator's database
+// (panels/sim/navcache; AGENTS.md, "Simulator database cache").
 package simnav
 
 import (
@@ -40,7 +40,7 @@ func Fetcher(src Source, db *navdb.DB, timeout time.Duration) navdb.ProcFetcher 
 		}
 		freqs := map[string]int{}
 		for _, a := range fa.Approaches {
-			nav, region := approachNavaid(a)
+			nav, region := ApproachNavaid(a)
 			if nav == "" {
 				continue
 			}
@@ -58,10 +58,11 @@ func Fetcher(src Source, db *navdb.DB, timeout time.Duration) navdb.ProcFetcher 
 	}
 }
 
-// approachNavaid is the localizer or VOR a non-GPS approach is flown on:
+// ApproachNavaid is the localizer or VOR a non-GPS approach is flown on:
 // the recommended navaid of its FAF leg, else of the first final approach
-// leg that has one; "" for GPS/RNAV approaches.
-func approachNavaid(a *facility.Approach) (ident, region string) {
+// leg that has one; "" for GPS/RNAV approaches. Fetcher asks the simulator
+// for it, so the gateway's cache keeps it with the airport.
+func ApproachNavaid(a *facility.Approach) (ident, region string) {
 	if t, ok := approachTypes[a.Type]; !ok || t.rt == 'R' || t.rt == 'P' {
 		return "", ""
 	}
@@ -84,8 +85,7 @@ func MagVarEast(v float64) float64 {
 	return -geo.Norm180(v)
 }
 
-// AirportWaypoint is the airport waypoint of a facility answer, as the
-// waypoint cache keeps it: ident, ICAO region, name, position, elevation,
+// AirportWaypoint is the airport waypoint of a facility answer: ident, ICAO region, name, position, elevation,
 // magnetic variation, runways and frequencies. Runway width and surface are
 // not requested, so runways show as soft.
 func AirportWaypoint(fa *facility.Airport) *navdb.Waypoint {
@@ -150,7 +150,7 @@ func ConvertWith(fa *facility.Airport, db *navdb.DB, freqs map[string]int) *navd
 	for _, a := range fa.Approaches {
 		p := &navdb.Procedure{Kind: navdb.Approach, SBAS: a.HasLPV, LNAVVNAV: a.HasLNAVVNAV, LP: a.HasLP}
 		p.RouteType, p.Name, p.Ident = approachNames(a)
-		if nav, _ := approachNavaid(a); nav != "" {
+		if nav, _ := ApproachNavaid(a); nav != "" {
 			p.LocIdent, p.LocFreqKHz = nav, freqs[nav]
 		}
 		for _, t := range a.Transitions {

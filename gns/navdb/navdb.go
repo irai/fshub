@@ -78,8 +78,7 @@ type Waypoint struct {
 	// Complete and CompleteKnown replace it with the whole airport.
 	Partial bool
 	// FromSim: the whole airport came from the simulator's navigation
-	// database (the open data lacks it), so the waypoint cache keeps it
-	// once the pilot enters it.
+	// database (the open data lacks it).
 	FromSim bool
 	// Source is where the waypoint came from.
 	Source Source
@@ -132,7 +131,6 @@ func (w *Waypoint) HasMagVar() bool { return !math.IsNaN(w.MagVar) }
 // they run (user waypoints, airports fetched from the simulator).
 type DB struct {
 	mu      sync.Mutex
-	cache   *WaypointCache // simulator waypoints kept on disk, or nil
 	all     []*Waypoint
 	byIdent map[string][]*Waypoint
 	sorted  []*Waypoint // sorted by ident for prefix search

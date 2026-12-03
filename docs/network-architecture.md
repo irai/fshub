@@ -1088,8 +1088,9 @@ weather on a Pi 3 with 1 GB of memory.
 - Sources are layered behind one interface: open data, the simulator, the
   user's files. Each item records where it came from, so a panel can show
   the source and a newer source can replace an older one.
-- The waypoint cache rules in `AGENTS.md` do not change. Simulator data
-  still stays in memory and is never copied between hosts in bulk.
+- The cache rules in `AGENTS.md` hold. The gateway keeps the simulator's
+  database on disk (`panels/sim/navcache`) and serves it record by record;
+  simulator data is never copied between hosts in bulk.
 - A panel with its own full data set keeps working alone. The services are
   for hosts that do not have it.
 

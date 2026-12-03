@@ -31,9 +31,6 @@ type Env struct {
 	PlansDir string
 	// SimProcs: take procedures from the simulator over the bus.
 	SimProcs bool
-	// Cache holds airports fetched from the simulator across restarts, or
-	// nil. It is this host's own: never shared with other hosts.
-	Cache *navdb.WaypointCache
 
 	refreshMu  sync.Mutex
 	refreshing bool
@@ -47,9 +44,6 @@ type EnvOptions struct {
 	// TerrainDB is terrain the caller already opened (the app's download
 	// cache). It is used instead of TerrainDir.
 	TerrainDB *terrain.DB
-	// WaypointCache is the file of the simulator waypoint cache; empty
-	// means no cache.
-	WaypointCache string
 	// FixFile is an X-Plane earth_fix.dat whose fixes (intersections) are
 	// added when DataDir has no earth_fix.dat of its own. The simulator
 	// gives fshub airports but not enroute fixes, so without this a
@@ -132,16 +126,6 @@ func LoadEnv(o EnvOptions, log *slog.Logger) (*Env, error) {
 				"took", time.Since(start).Round(time.Millisecond))
 		}
 	}
-	if o.WaypointCache != "" && e.SimProcs {
-		c, err := navdb.OpenWaypointCache(o.WaypointCache, navdb.CacheSize)
-		if err != nil {
-			// a damaged cache starts empty; lookups still reach the sim
-			log.Warn("fshub: simulator waypoint cache", "error", err)
-		}
-		e.DB.SetWaypointCache(c)
-		e.Cache = c
-		log.Info("fshub: simulator waypoint cache", "waypoints", c.Len())
-	}
 	return e, nil
 }
 
@@ -154,27 +138,18 @@ func hasFile(dir, name string) bool {
 	return err == nil && !fi.IsDir()
 }
 
-// simSyncCheck is how often SyncSim looks for the simulator, and
-// cacheRetry how long it waits before trying a failed cache refresh again.
-var (
-	simSyncCheck = 5 * time.Second
-	cacheRetry   = 30 * time.Second
-)
-
-// cacheRefreshPause is the wait between two refresh fetches, so the
-// pilot's own requests are not held up.
-var cacheRefreshPause = time.Second
+// simSyncCheck is how often SyncSim looks for the simulator.
+var simSyncCheck = 5 * time.Second
 
 // SyncSim keeps the instance's navigation data in step with the simulator
 // while ctx runs. Each time the simulator's procedure source appears on the
-// bus (MSFS connected to the gateway), it:
+// bus (MSFS connected to the gateway, or the demo aircraft's gateway serving
+// its cache of the simulator's database), it:
 //
 //   - adds the simulator's world airport list (FacAirportList, MSFS 2024)
 //     to the database as partial airports, so any of them can be spelled;
 //   - adds the simulator's world waypoint list (FacWaypointList, MSFS 2024)
-//     as intersections, so its enroute fixes can be entered and are drawn;
-//   - fetches every waypoint in the waypoint cache again, so an AIRAC update
-//     in the simulator reaches the cache.
+//     as intersections, so its enroute fixes can be entered and are drawn.
 //
 // Navigator panels call it from Run; only one runs per Env.
 func (e *Env) SyncSim(ctx context.Context, port bus.Port) {
@@ -194,32 +169,19 @@ func (e *Env) SyncSim(ctx context.Context, port bus.Port) {
 			e.refreshing = false
 			e.refreshMu.Unlock()
 		}()
-		var listDone, fixDone, cacheDone bus.Addr // the sim panel each was last done with
-		var cacheTried time.Time
+		var listDone, fixDone bus.Addr // the sim panel each was last done with
 		tk := time.NewTicker(simSyncCheck)
 		defer tk.Stop()
 		for {
 			addr := procsAddr(port)
 			if addr == 0 {
-				listDone, fixDone, cacheDone = 0, 0, 0 // the simulator went away: again when it is back
+				listDone, fixDone = 0, 0 // the simulator went away: again when it is back
 			}
 			if addr != 0 && addr != listDone && e.loadAirportList(ctx, port, addr) {
 				listDone = addr
 			}
 			if addr != 0 && addr != fixDone && e.loadWaypointList(ctx, port, addr) {
 				fixDone = addr
-			}
-			if addr != 0 && addr != cacheDone && e.Cache != nil && time.Since(cacheTried) >= cacheRetry {
-				cacheTried = time.Now()
-				start, n := time.Now(), e.Cache.Len()
-				err := e.Cache.Refresh(ctx, e.DB, AirportFetcher(port, 10*time.Second), cacheRefreshPause)
-				if err == nil {
-					cacheDone = addr
-					slog.Info("navbus: simulator waypoint cache refreshed", "waypoints", n, "kept", e.Cache.Len(),
-						"took", time.Since(start).Round(time.Second))
-				} else if ctx.Err() == nil {
-					slog.Debug("navbus: simulator waypoint cache refresh", "error", err)
-				}
 			}
 			select {
 			case <-ctx.Done():

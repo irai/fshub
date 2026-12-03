@@ -17,10 +17,10 @@ Sources allowed:
   at run time or user-supplied SRTM `.hgt` tiles).
 - The user's own **simulator navigation database**, read at run time through
   the public SimConnect Facilities API (MSFS procedures, `gns/simnav`). Like
-  `earth_fix.dat` it is licensed with the simulator: keep it in memory,
-  never commit or redistribute it. The one exception is the limited
-  waypoint cache (at most about 200 waypoints, in the user's cache folder,
-  refreshed from the simulator) described in AGENTS.md.
+  `earth_fix.dat` it is licensed with the simulator: never commit or
+  redistribute it. It is kept in memory, and on disk only in the gateway's
+  run-time copy of the simulator's database, in the user's cache folder
+  (AGENTS.md, "Simulator database cache").
 
 Never used:
 
@@ -300,15 +300,16 @@ With MSFS 2024, the gateway also reads the simulator's world airport list
 and position) each time the simulator connects, and puts it on the bus.
 Every navigator adds the airports its data lacks as partial airports, so
 Spell'N'Find and the GTN keypad complete any airport the simulator has.
-The list is kept in memory only. MSFS 2020 has no such call; X-Plane and
-the demo aircraft have no list.
+MSFS 2020 has no such call; X-Plane has no list. The demo aircraft's
+gateway serves the list the simulator last gave (see the simulator database
+cache below).
 After the airport list, the gateway reads the simulator's world waypoint
 list the same way (`SimConnect_RequestAllFacilities` with the waypoint
 type: ident, region and position) and puts it on the bus (object
 `fac/waypoints`, capability `nav.waypoint_list`). Every navigator adds each
 waypoint as an intersection unless it already has a fix or navaid of that
 ident within 1 NM. This is how enroute fixes newer than the X-Plane data
-(GORPU, DAMID) reach the navigators. It is kept in memory only. The
+(GORPU, DAMID) reach the navigators. The
 magnetic variation in the list is not used: its sign convention has not
 been checked against the simulator.
 
@@ -321,18 +322,43 @@ map to the open data's codes: TWR, GND, CTAF, ATIS, APP, CTR ...). The airport i
 in-memory database, so the map, nearest lists and other panels in the
 instance find it. This is an fshub addition.
 
-The fshub app also keeps these airports in a waypoint cache,
-`<user cache dir>/fshub/simwaypoints.json` (on Windows,
-`%LocalAppData%\fshub\simwaypoints.json`), so they are there before the
-simulator connects. It holds the 200 most recently used, with only what a
-waypoint needs (ident, region, name, position, elevation, magnetic
-variation, runways, frequencies). Each time the simulator connects, every cached airport
-is fetched again, one a second, so an AIRAC update reaches the cache: a
-changed airport is replaced, and one the simulator no longer has is
-removed. One the open data now has is dropped from the cache. Each host
-keeps its own cache. A navigator on a host without the simulator fetches
-through the gateway's sim panel, and its cache is never sent to other
-hosts.
+**Simulator database cache.** The gateway keeps the simulator's whole
+navigation database on disk, in `<user cache dir>/fshub/simnav` (on
+Windows, `%LocalAppData%\fshub\simnav`), so the navigators work the same
+when MSFS is not running (`panels/sim/navcache`, `panels/sim/procs.go`).
+It is made at run time and is never in the repository.
+
+- While MSFS is connected, every airport or navaid a navigator asks for
+  goes into the cache. A background crawl fetches the rest of the airport
+  list, nearest the aircraft first, about ten airports a second at most,
+  with each airport's approach navaids. The first crawl of 85,000 airports
+  takes hours; it carries on where it stopped at the next connection. With
+  MSFS 2020, which has no airport list, only the airports already asked for
+  are kept and refreshed.
+- The cache follows the simulator's database. The simulator states no
+  AIRAC cycle, so the gateway marks the database with a hash of its airport
+  and waypoint lists. A record is up to date when it was fetched from that
+  database in the current AIRAC cycle. When the lists change, or a new
+  cycle starts, every record is fetched again; an unchanged one is only
+  marked, a changed one is replaced, and an airport no longer listed is
+  removed.
+- With X-Plane, or with no simulator and the demo aircraft on, the gateway
+  answers `PROC_FETCH` and serves the airport and waypoint lists from the
+  cache, with the same capabilities, so navigators on any host need no
+  change. The cache is on the gateway only: X-Plane or the demo aircraft
+  must run on the host that was the gateway when MSFS ran.
+- Under X-Plane the navigators so fly the procedures MSFS last gave, which
+  may be of another AIRAC cycle than X-Plane's own data. X-Plane's CIFP
+  files are used for an airport the cache lacks or has no procedures for.
+- The panels are served the same way whatever the simulator. The gateway
+  answers from the cache when its record is up to date, and asks MSFS only
+  for a record that is missing or old. When MSFS does not answer, the
+  gateway gives the older cached record.
+- The cache holds the navaids of approaches only. MSFS gives no list of
+  VORs and NDBs through this connection, so those still come from the open
+  or X-Plane data.
+
+The file format is in the package comment of `panels/sim/navcache`.
 
 Procedures are never cached on disk. A `-cifp` file, if given, is used for airports
 the simulator has no procedures for; `-simprocs=false` turns this off.
