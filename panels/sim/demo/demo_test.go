@@ -92,43 +92,79 @@ func TestCouplerAcceptsTheDemoGPS(t *testing.T) {
 	}
 }
 
+// The selected altitude and airspeed are targets: ALT holds the altitude
+// it has, VS and FLC climb to the selected altitude and capture it, and
+// only FLC flies the selected airspeed. The power (THROTTLE) sets the
+// speed otherwise.
 func TestAltitudeAndSpeed(t *testing.T) {
 	s := newSim()
 	for i := 0; i < 5; i++ {
 		s.FSInc(fs.AutopilotAltitude, 0, 1)
 	}
-	if ap := s.GetAutopilot(); ap.AltitudeTarget != 4000 || !ap.AltitudeHold {
+	if ap := s.GetAutopilot(); ap.AltitudeTarget != 4000 || !ap.AltitudeHold || ap.AltitudeLock != 3500 {
 		t.Fatalf("selected altitude %+v", ap)
 	}
+	s.FSSet(fs.AutopilotAirspeed, 0, 150)
 	fly(s, 10*time.Second)
-	ci := s.GetCoreInstruments()
-	if math.Abs(ci.IndicatedAltitute-3666.7) > 5 || ci.VSI != climbFPM {
-		t.Fatalf("after 10 s: %.0f ft at %.0f fpm", ci.IndicatedAltitute, ci.VSI)
+	if ci := s.GetCoreInstruments(); ci.IndicatedAltitute != 3500 || ci.IAS != 120 {
+		t.Fatalf("new selections moved the aircraft in ALT: %.0f ft, %.0f kt", ci.IndicatedAltitute, ci.IAS)
 	}
-	fly(s, 30*time.Second)
-	if ci := s.GetCoreInstruments(); ci.IndicatedAltitute != 4000 || ci.VSI != 0 {
-		t.Fatalf("not level at 4000: %.0f ft %.0f fpm", ci.IndicatedAltitute, ci.VSI)
+	if ap := s.GetAutopilot(); ap.AirspeedTarget != 150 {
+		t.Fatalf("selected airspeed %v", ap.AirspeedTarget)
 	}
 
-	s.FSSet(fs.AutopilotAirspeed, 0, 150)
+	// VS climbs at the selected rate and captures the selected altitude
+	s.FSInc(fs.AutopilotVerticalSpeed, 0, 5)
+	s.FSSet(fs.AutopilotVerticalSpeedHold, 0, 1)
+	if ap := s.GetAutopilot(); !ap.VsHold || ap.AltitudeHold || !ap.AltitudeArm {
+		t.Fatalf("VS: %+v", ap)
+	}
+	fly(s, 30*time.Second)
+	if ci := s.GetCoreInstruments(); math.Abs(ci.IndicatedAltitute-3750) > 5 || ci.VSI != 500 {
+		t.Fatalf("VS after 30 s: %.0f ft at %.0f fpm", ci.IndicatedAltitute, ci.VSI)
+	}
+	fly(s, 40*time.Second)
+	ci := s.GetCoreInstruments()
+	if ap := s.GetAutopilot(); ci.IndicatedAltitute != 4000 || ci.VSI != 0 || !ap.AltitudeHold || ap.VsHold {
+		t.Fatalf("not captured at 4000: %.0f ft %.0f fpm, %+v", ci.IndicatedAltitute, ci.VSI, ap)
+	}
+
+	// FLC flies the selected airspeed to the selected altitude
+	s.FSInc(fs.AutopilotAltitude, 0, -10)
+	s.FSSet(fs.AutopilotFLC, 0, 1)
 	fly(s, 2*time.Second)
 	if ias := s.GetCoreInstruments().IAS; math.Abs(ias-130) > 0.5 {
 		t.Fatalf("IAS %.1f after 2 s, want 130 (5 kt/s)", ias)
 	}
-	fly(s, 10*time.Second)
-	if ias := s.GetCoreInstruments().IAS; ias != 150 {
-		t.Fatalf("IAS %.1f, want 150", ias)
+	fly(s, 28*time.Second)
+	if ci := s.GetCoreInstruments(); ci.IAS != 150 || ci.VSI != -climbFPM {
+		t.Fatalf("FLC: %.0f kt at %.0f fpm, want 150 kt descending", ci.IAS, ci.VSI)
 	}
 	gs, _, _ := s.GroundVelocity()
 	if gs < 140 || gs > 175 {
-		t.Fatalf("ground speed %.0f at 150 KIAS, 4000 ft, 10 kt wind", gs)
+		t.Fatalf("ground speed %.0f at 150 KIAS, 3500 ft, 10 kt wind", gs)
+	}
+	fly(s, 40*time.Second)
+	ci = s.GetCoreInstruments()
+	if ap := s.GetAutopilot(); ci.IndicatedAltitute != 3000 || !ap.AltitudeHold || ap.FLC {
+		t.Fatalf("FLC: %.0f ft, %+v", ci.IndicatedAltitute, ap)
+	}
+	// out of FLC the speed is the power's again
+	fly(s, 10*time.Second)
+	if ias := s.GetCoreInstruments().IAS; ias != 120 {
+		t.Fatalf("IAS %.0f after FLC, want the power's 120", ias)
+	}
+	s.FSSet(fs.EngineThrottle, 1, 50)
+	fly(s, 10*time.Second)
+	if ias := s.GetCoreInstruments().IAS; ias != 150 {
+		t.Fatalf("IAS %.0f at 50 %% throttle, want 150", ias)
 	}
 
 	// ALT off: the aircraft stays where it is, even when the selection moves
 	s.FSSet(fs.AutopilotAltitudeHold, 0, 0)
 	s.FSInc(fs.AutopilotAltitude, 0, 3)
 	fly(s, 5*time.Second)
-	if alt := s.GetCoreInstruments().IndicatedAltitute; alt != 4000 {
+	if alt := s.GetCoreInstruments().IndicatedAltitute; alt != 3000 {
 		t.Fatalf("climbed with ALT off: %.0f", alt)
 	}
 	// AP master off clears every mode
@@ -188,12 +224,12 @@ func TestMovesWithTheWind(t *testing.T) {
 	}
 }
 
-// A speed of 0 (the flight test panel's slider at the bottom) slows the
-// aircraft down and stops it where it is, wind or not; a speed step up
-// starts it again at the slowest flying speed.
+// The throttle closed (the flight test panel's slider at the bottom) slows
+// the aircraft down and stops it where it is, wind or not; a little
+// throttle starts it again at the slowest flying speed.
 func TestStop(t *testing.T) {
 	s := newSim()
-	s.FSSet(fs.AutopilotAirspeed, 0, 0)
+	s.FSSet(fs.EngineThrottle, 1, 0)
 	fly(s, 30*time.Second) // 120 kt at 5 kt/s
 	if ias := s.GetCoreInstruments().IAS; ias != 0 {
 		t.Fatalf("IAS %.0f after slowing, want 0", ias)
@@ -208,13 +244,10 @@ func TestStop(t *testing.T) {
 	if gs, _, _ := s.GroundVelocity(); gs != 0 || end.IndicatedAltitute != start.IndicatedAltitute || end.VSI != 0 {
 		t.Fatalf("stopped: GS %.1f, altitude %.0f -> %.0f, VS %.0f", gs, start.IndicatedAltitute, end.IndicatedAltitute, end.VSI)
 	}
-	s.FSInc(fs.AutopilotAirspeed, 0, 1)
-	if a := s.GetAutopilot(); a.AirspeedTarget != minIAS {
-		t.Fatalf("speed step up from stopped: %.0f, want %v", a.AirspeedTarget, minIAS)
-	}
-	s.FSInc(fs.AutopilotAirspeed, 0, -1)
-	if a := s.GetAutopilot(); a.AirspeedTarget != 0 {
-		t.Fatalf("speed step down from %v: %.0f, want 0", minIAS, a.AirspeedTarget)
+	s.FSSet(fs.EngineThrottle, 1, 1)
+	fly(s, 10*time.Second)
+	if ias := s.GetCoreInstruments().IAS; ias != minIAS {
+		t.Fatalf("a little throttle from stopped: %.0f kt, want %v", ias, minIAS)
 	}
 }
 

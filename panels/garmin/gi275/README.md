@@ -108,6 +108,13 @@ when unset). A touch gives it the Small knob, 1 kt a detent; a push or a
 touch and hold sets it to the airspeed. Its bug shows on the tape while
 the autopilot holds an airspeed (PG p. 244).
 
+The GI 275 is a display: it never engages or changes an autopilot mode.
+The selected altitude, the airspeed reference and the heading bug it sets
+are the targets of AP 1 (`avsys.Controls`), armed for the autopilot to
+capture: a new selected altitude is captured from VS, PIT, IAS or FLC,
+and the airspeed reference is flown only in an airspeed mode. Neither
+moves the aircraft by itself.
+
 The Barometric Pressure Datafield shows "STD" on STD BARO: "STD BARO"
 does not fit it.
 

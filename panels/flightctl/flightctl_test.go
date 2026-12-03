@@ -179,24 +179,26 @@ func testControlsSendSimCommands(t *testing.T) {
 	// the slider: top is the maximum speed, a drag moves it
 	p.Touch(sliderSlot.Min.X+8, sliderSlot.Min.Y)
 	p.Drag(sliderSlot.Min.X+8, sliderY(150), 0, 0)
-	sets(t, r, fmt.Sprintf("set AP_AIRSPEED 0 %d", MaxSpeed), "set AP_AIRSPEED 0 150")
+	// the slider is the throttle, on the demo aircraft's scale
+	thr := func(kt float64) string { return fmt.Sprintf("set THROTTLE 1 %v", float32(throttlePct(kt))) }
+	sets(t, r, thr(MaxSpeed), thr(150))
 	if s := p.Speed(); s != 150 {
 		t.Fatalf("slider shows %.0f", s)
 	}
 	// the bottom of the slider is 0 (stop); the SPD knob steps from 0 to
 	// the slowest flying speed and back
 	p.Drag(sliderSlot.Min.X+8, sliderSlot.Max.Y, 0, 0)
-	sets(t, r, "set AP_AIRSPEED 0 0")
+	sets(t, r, "set THROTTLE 1 0")
 	p.Knob("SPD", 1)
-	sets(t, r, fmt.Sprintf("set AP_AIRSPEED 0 %d", MinFlight))
+	sets(t, r, thr(MinFlight))
 	p.Knob("SPD", -1)
-	sets(t, r, "set AP_AIRSPEED 0 0")
+	sets(t, r, "set THROTTLE 1 0")
 	p.SetSpeed(150)
-	sets(t, r, "set AP_AIRSPEED 0 150")
+	sets(t, r, thr(150))
 	savePNG(t, "flightctl-controls.png", p)
-	// no autopilot modes: nothing above touched them
+	// no autopilot modes or targets: nothing above touched them
 	for _, s := range r.fake.SetsCopy() {
-		if strings.Contains(s, "AP_MASTER") || strings.Contains(s, "_HOLD") || strings.Contains(s, "AP_ALTITUDE") {
+		if strings.Contains(s, "AP_") || strings.Contains(s, "_HOLD") {
 			t.Fatalf("an autopilot write: %s", s)
 		}
 	}

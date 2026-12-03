@@ -303,10 +303,15 @@ func (p *Panel) Speed() float64 {
 	return float64(ad.IAS)
 }
 
-// SetSpeed moves the slider: the selected airspeed (AP_AIRSPEED), which
-// the demo aircraft flies at and a real simulator's autopilot holds. 0
-// stops the demo aircraft where it is; below MinFlight the speed goes to
-// 0 or MinFlight, whichever is nearer.
+// fullThrottleKt is the speed the demo aircraft flies level at full
+// throttle (demo.FullThrottleKt): the slider's scale for THROTTLE.
+const fullThrottleKt = 300.0
+
+// SetSpeed moves the slider: the throttle, scaled so the demo aircraft
+// flies level at kt (fullThrottleKt is full throttle). The
+// selected airspeed is the autopilot's target and is not touched. 0 stops
+// the demo aircraft where it is; below MinFlight the speed goes to 0 or
+// MinFlight, whichever is nearer.
 func (p *Panel) SetSpeed(kt float64) {
 	kt = math.Round(math.Max(MinSpeed, math.Min(MaxSpeed, kt)))
 	if kt < MinFlight {
@@ -323,7 +328,12 @@ func (p *Panel) SetSpeed(kt float64) {
 		return
 	}
 	p.remember(&p.speed, kt)
-	p.setVar("AP_AIRSPEED", 0, kt)
+	p.setVar("THROTTLE", 1, throttlePct(kt))
+}
+
+// throttlePct is the throttle, %, for a level speed of kt.
+func throttlePct(kt float64) float64 {
+	return math.Min(100, math.Round(kt/fullThrottleKt*1000)/10)
 }
 
 // TurnHeading turns the HDG knob n degrees.

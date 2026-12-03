@@ -106,8 +106,9 @@ func (s *Sim) stepControls(sec float64) (lat, lon bool) {
 		s.p, s.beta, s.yawRate = 0, 0, 0
 	}
 	if !lon && s.dynLon {
-		// the scripted model holds the altitude it is at
-		s.altT = math.Max(0, math.Round(s.alt/altStepFt)*altStepFt)
+		// the scripted model holds the altitude it is at; the selected
+		// altitude stays as the pilot set it
+		s.altRef = math.Max(0, math.Round(s.alt/altStepFt)*altStepFt)
 	}
 	s.dynLat, s.dynLon = lat, lon
 	if !lat && !lon {

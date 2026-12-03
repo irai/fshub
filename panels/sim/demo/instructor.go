@@ -46,7 +46,7 @@ func (s *Sim) SetPosition(p fs.Position) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pos = geo.LatLon{Lat: p.Lat, Lon: p.Lon}
-	s.alt, s.altT, s.vs = p.AltFt, p.AltFt, 0
+	s.alt, s.altT, s.altRef, s.vs = p.AltFt, p.AltFt, p.AltFt, 0
 	s.hdg = geo.Norm360(p.HeadingTrue)
 	if s.magVarAt != nil { // the variation at the new place, now
 		s.magVar, s.mvAt = s.magVarAt(s.pos), time.Now()

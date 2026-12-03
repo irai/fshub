@@ -266,7 +266,7 @@ func TestServoAltitudeHoldAtSpeed(t *testing.T) {
 			flyFor(10*time.Second, nil)
 			a.Press("ALT")
 			ref = r.sim.GetCoreInstruments().IndicatedAltitute
-			r.sim.FSSet(fs.AutopilotAirspeed, 0, float32(c.target))
+			r.sim.FSSet(fs.EngineThrottle, 1, float32(c.target/demo.FullThrottleKt*100)) // the power for the new speed
 			flyFor(60*time.Second, nil)
 			// a minute on, the altitude stays put
 			flyFor(60*time.Second, func(alt float64) { lo, hi = math.Min(lo, alt), math.Max(hi, alt) })

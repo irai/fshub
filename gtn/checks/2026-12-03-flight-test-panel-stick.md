@@ -65,6 +65,9 @@ DN are gone. The SPEED slider, the HSI and the CRS and HDG knobs stay.
 - Not yet flown on MSFS or X-Plane. There, LEVEL gives the surfaces back
   centred; it does not level the aircraft.
 - On a real simulator SPEED still sets `AP_AIRSPEED`, which changes the
-  speed only when the aircraft's autopilot holds airspeed.
+  speed only when the aircraft's autopilot holds airspeed. (Changed later
+  the same day: SPEED moves `THROTTLE`, on the demo aircraft's scale of
+  300 kt at full throttle; the selected airspeed is the autopilot's
+  target only.)
 - A touch sent from another host's mirror window does not repeat (it has
   no release); the browser page and local windows do.

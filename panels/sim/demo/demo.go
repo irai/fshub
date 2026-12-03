@@ -14,9 +14,16 @@
 //
 // With no flight control system, the AP_* mode variables steer a test
 // pilot instead, like the control panel of a Garmin trainer: HDG flies the
-// heading bug, NAV flies the GPS output written by the coupler, ALT flies
-// to the selected altitude, and AP on with no mode holds the present
-// altitude. With no mode the wings stay level. The gateway sets these
+// heading bug, NAV flies the GPS output written by the coupler, ALT holds
+// the altitude it was engaged or captured at, VS climbs or descends at the
+// selected rate and FLC at the selected airspeed, each capturing the
+// selected altitude, and AP on with no mode holds the present altitude.
+// With no mode the wings stay level.
+//
+// The selected altitude and airspeed are targets, as on a real autopilot:
+// setting them changes nothing until a mode captures them. The speed comes
+// from the power (THROTTLE), as the speed it flies level at; FLC flies the
+// selected airspeed instead. The gateway sets these
 // variables from the controls of AP 1 (panels/avsys), so those work on the
 // demo aircraft as they do on a simulator's own autopilot. The flight test
 // panel flies it by hand instead, through the dynamic model (STICK). AP_STATE shows the test pilot's modes
@@ -57,8 +64,12 @@ const (
 	altStepFt = 100.0 // one AP_ALTITUDE detent
 	vsStepFPM = 100.0 // one AP_VERTICAL_SPEED detent
 	maxVSSel  = 9900.0
-	gainDegNM = 30.0 // NAV mode: intercept angle per NM of cross-track
-	maxIntcpt = 45.0
+	// FullThrottleKt is the speed the demo aircraft flies level at full
+	// throttle (THROTTLE 100 %). The flight test panel's speed slider
+	// moves the throttle with the same scale (flightctl.fullThrottleKt).
+	FullThrottleKt = maxIAS
+	gainDegNM      = 30.0 // NAV mode: intercept angle per NM of cross-track
+	maxIntcpt      = 45.0
 )
 
 // Options set the starting state.
@@ -80,8 +91,10 @@ type Sim struct {
 	pos       geo.LatLon
 	hdg       float64 // true heading
 	trk, gs   float64 // true track, ground speed
-	ias, iasT float64 // indicated airspeed and its target
-	alt, altT float64 // altitude and the selected altitude
+	ias, iasT float64 // indicated airspeed and the power: the speed it flies level at (THROTTLE)
+	iasSel    float64 // the selected airspeed (AP_AIRSPEED): flown in FLC only
+	alt, altT float64 // altitude and the selected altitude (AP_ALTITUDE): armed, captured from VS and FLC
+	altRef    float64 // the altitude ALT holds
 	vs        float64 // fpm
 	roll      float64
 	magVar    float64
@@ -92,6 +105,8 @@ type Sim struct {
 	hdgHold bool
 	navHold bool
 	altHold bool
+	vsHold  bool // climbs or descends at the selected VS, then captures the selected altitude
+	flcHold bool // flies the selected airspeed to the selected altitude, then captures it
 	// fshub's autopilot, shown in AP_STATE while afcsOK
 	afcs      fs.Autopilot
 	afcsOK    bool
@@ -128,8 +143,8 @@ func New(o Options) *Sim {
 	if o.IASKt <= 0 {
 		o.IASKt = 120
 	}
-	s := &Sim{magVarAt: o.MagVar, pos: o.Start, ias: o.IASKt, iasT: o.IASKt, alt: o.AltFt, altT: o.AltFt,
-		altHold: true, navGPS: true, xpdr: "1200", xpdrState: fs.TransponderStateStby, stop: make(chan struct{})}
+	s := &Sim{magVarAt: o.MagVar, pos: o.Start, ias: o.IASKt, iasT: o.IASKt, iasSel: o.IASKt, alt: o.AltFt, altT: o.AltFt,
+		altRef: o.AltFt, altHold: true, navGPS: true, xpdr: "1200", xpdrState: fs.TransponderStateStby, stop: make(chan struct{})}
 	s.com = [2]demoRadio{{118100, 121500}, {124000, 121500}}
 	s.nav = [2]demoRadio{{110000, 113000}, {112100, 114700}}
 	s.ai = newAI(o.Start, o.AltFt)
@@ -231,8 +246,26 @@ func (s *Sim) Step(dt time.Duration) {
 		if s.alt == 0 {
 			s.vs = 0
 		}
+	case s.vsHold || s.flcHold:
+		// VS climbs or descends at the selected rate, FLC at the climb rate
+		// towards the selected altitude; either captures the selected
+		// altitude when it gets there, and ALT holds it
+		rate := s.vsSel
+		if s.flcHold {
+			rate = math.Copysign(climbFPM, s.altT-s.alt)
+		}
+		step := rate / 60 * sec
+		if d := s.altT - s.alt; d != 0 && d*rate > 0 && math.Abs(d) <= math.Abs(step) {
+			s.alt, s.altRef = s.altT, s.altT
+			s.vsHold, s.flcHold, s.altHold = false, false, true
+		} else {
+			s.alt = math.Max(0, s.alt+step)
+			s.vs = rate
+		}
 	case s.altHold:
-		d := s.altT - s.alt
+		// the altitude ALT captured, not the selected altitude: a new
+		// selection is armed until a VS or FLC climb captures it
+		d := s.altRef - s.alt
 		step := climbFPM / 60 * sec
 		switch {
 		case d > step:
@@ -242,12 +275,15 @@ func (s *Sim) Step(dt time.Duration) {
 			s.alt -= step
 			s.vs = -climbFPM
 		default:
-			s.alt = s.altT
+			s.alt = s.altRef
 		}
 	}
 
-	// speed
+	// speed: the power's, or in FLC the selected airspeed
 	iasT := s.iasT
+	if s.flcHold && s.iasSel > 0 && s.iasT > 0 {
+		iasT = s.iasSel
+	}
 	if s.fail.engine {
 		iasT = glideIAS
 	}
@@ -424,20 +460,21 @@ func (s *Sim) GetAutopilot() fs.Autopilot {
 			a.VerticalHoldLock = int32(math.Round(s.vsSel))
 		}
 		if a.AirspeedTarget <= 0 {
-			a.AirspeedTarget = s.iasT
+			a.AirspeedTarget = s.iasSel
 		}
 		return a
 	}
-	a := fs.Autopilot{Master: s.hdgHold || s.navHold || s.altHold, HeadingHold: s.hdgHold, NavHold: s.navHold,
-		AltitudeHold: s.altHold, HeadingLock: bug, AltitudeTarget: sel, VerticalHoldLock: int32(math.Round(s.vsSel)),
-		AirspeedTarget: s.iasT}
+	a := fs.Autopilot{Master: s.hdgHold || s.navHold || s.altHold || s.vsHold || s.flcHold, HeadingHold: s.hdgHold,
+		NavHold: s.navHold, AltitudeHold: s.altHold, VsHold: s.vsHold, FLC: s.flcHold, HeadingLock: bug,
+		AltitudeTarget: sel, VerticalHoldLock: int32(math.Round(s.vsSel)), AirspeedTarget: s.iasSel,
+		AltitudeArm: s.vsHold || s.flcHold}
 	// the flight director commands what the autopilot flies, so its bars
 	// stay centred on the aircraft symbol
 	if a.Master {
 		a.FDActive, a.FDPitch, a.FDBank = true, s.vs/200, s.roll
 	}
 	if s.altHold {
-		a.AltitudeLock = a.AltitudeTarget
+		a.AltitudeLock = uint32(math.Max(0, math.Round(s.altRef)))
 	}
 	return a
 }
@@ -540,11 +577,11 @@ func (s *Sim) FSSet(v fs.Variable, index uint32, value float32) error {
 	case fs.AutopilotMaster:
 		switch {
 		case !on:
-			s.hdgHold, s.navHold, s.altHold = false, false, false
-		case !s.hdgHold && !s.navHold && !s.altHold:
+			s.hdgHold, s.navHold, s.altHold, s.vsHold, s.flcHold = false, false, false, false, false
+		case !s.hdgHold && !s.navHold && !s.altHold && !s.vsHold && !s.flcHold:
 			// engaged with no mode: it holds the present altitude, wings
 			// level, as an autopilot that engages in its default modes
-			s.altHold, s.altT = true, math.Round(s.alt/altStepFt)*altStepFt
+			s.altHold, s.altRef = true, math.Round(s.alt/altStepFt)*altStepFt
 		}
 	case fs.AutopilotHeadingHold:
 		s.hdgHold = on
@@ -557,14 +594,34 @@ func (s *Sim) FSSet(v fs.Variable, index uint32, value float32) error {
 			s.hdgHold = false
 		}
 	case fs.AutopilotAltitudeHold:
+		// ALT holds the altitude it is at, not the selected one
 		s.altHold = on
-		if !on {
-			s.altT = math.Round(s.alt/altStepFt) * altStepFt // hold here when it comes back on
+		if on {
+			s.vsHold, s.flcHold = false, false
+			s.altRef = math.Round(s.alt/10) * 10
+		}
+	case fs.AutopilotVerticalSpeedHold:
+		s.vsHold = on
+		if on {
+			s.altHold, s.flcHold = false, false
+		}
+	case fs.AutopilotFLC:
+		s.flcHold = on
+		if on {
+			s.altHold, s.vsHold = false, false
 		}
 	case fs.AutopilotAirspeed:
-		s.iasT = 0 // stop
+		// the selected airspeed: a target for FLC, never the power
+		s.iasSel = 0
 		if val > 0 {
-			s.iasT = math.Max(minIAS, math.Min(maxIAS, val))
+			s.iasSel = math.Max(minIAS, math.Min(maxIAS, val))
+		}
+	case fs.EngineThrottle:
+		// the power, as the speed it gives in level flight: 100 % is
+		// FullThrottleKt; under the slowest flying speed it stops
+		s.iasT = 0
+		if kt := math.Max(0, math.Min(100, val)) / 100 * FullThrottleKt; kt > 0 {
+			s.iasT = math.Max(minIAS, kt)
 		}
 	case fs.AutopilotVerticalSpeed:
 		s.vsSel = math.Max(-maxVSSel, math.Min(maxVSSel, val))
@@ -608,16 +665,7 @@ func (s *Sim) FSInc(v fs.Variable, index uint32, value float32) error {
 	case fs.AutopilotAltitude:
 		s.altT = math.Max(0, math.Min(maxAltFt, s.altT+val*altStepFt))
 	case fs.AutopilotAirspeed:
-		// below the slowest speed it flies, a step down stops the
-		// aircraft and a step up from stopped starts it at that speed
-		switch n := s.iasT + val; {
-		case n >= minIAS:
-			s.iasT = math.Min(maxIAS, n)
-		case val < 0:
-			s.iasT = 0
-		default:
-			s.iasT = minIAS
-		}
+		s.iasSel = math.Max(minIAS, math.Min(maxIAS, s.iasSel+val))
 	case fs.AutopilotVerticalSpeed:
 		// kept and shown; the test pilot climbs and descends at a fixed
 		// rate
