@@ -20,7 +20,7 @@ func rrefPacket(vals map[dataRef]float32) []byte {
 }
 
 func newTestHandler() *XPlane12 {
-	return &XPlane12{notification: fs.NewNotification(), fplIdents: map[int]string{}}
+	return &XPlane12{fplIdents: map[int]string{}}
 }
 
 func navIDVals(radio int, ident string, vals map[dataRef]float32) {

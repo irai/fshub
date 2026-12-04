@@ -27,12 +27,10 @@ var _ fs.FlightSimulatorInterface = &XPlane12{}
 // All available commands are listed in the <installation_dir>\Resources\plugins\Commands.txt
 type XPlane12 struct {
 	hostAddr         net.UDPAddr
-	conn             *net.UDPConn //
-	conn49707        net.Conn     //
+	conn             *net.UDPConn
 	aircraft         fs.AircraftDefinition
 	coreInstruments  fs.CoreInstruments
 	flight           fs.Flight
-	notification     *fs.Notification
 	ActiveRadio      xplaneRadio
 	com1Radio        xplaneRadio
 	com2Radio        xplaneRadio
@@ -152,14 +150,6 @@ func NewXplane12Client() (h *XPlane12, err error) {
 		return nil, err
 	}
 
-	multicastAddr := "239.255.1.1:49707"
-
-	h.conn49707, err = net.Dial("udp", multicastAddr)
-	if err != nil {
-		return nil, err
-	}
-
-	h.notification = fs.NewNotification()
 	h.fplIdents = make(map[int]string)
 	h.com1Radio = xplaneRadio{
 		Name:     "COM1",
@@ -208,7 +198,6 @@ func (h *XPlane12) Close() error {
 		h.shutdown = true
 		h.unsubscribeAll()
 		h.conn.Close()
-		h.conn49707.Close()
 	}
 	return nil
 }
@@ -278,7 +267,6 @@ func (h *XPlane12) SetComRadio(name string) {
 		h.ActiveRadio = h.com1Radio
 		h.aircraftRadio.ComName = "COM1"
 	}
-	h.notification.Notify(fs.NotificationRadio)
 }
 
 func (h *XPlane12) SetNavRadio(name string) {
@@ -293,13 +281,7 @@ func (h *XPlane12) SetNavRadio(name string) {
 		h.radioNavSelected = h.radioNav1
 		h.aircraftRadio.NavName = "NAV1"
 	}
-	h.notification.Notify(fs.NotificationRadio)
 	h.rebuildNavigation()
-	h.notification.Notify(fs.NotificationNavigation)
-}
-
-func (h *XPlane12) RegisterNotification(id string, notification string, f func() error) error {
-	return h.notification.Register(id, notification, f)
 }
 
 func (h *XPlane12) IsFlying() bool {
@@ -387,7 +369,6 @@ func (h *XPlane12) CoreSampleTime() time.Time {
 
 func (h *XPlane12) processDATA(b []byte) {
 	h.coreAt.Store(time.Now().UnixMilli())
-	previous := h.coreInstruments
 	b = b[5:] // remove DATA0x00
 	n := len(b) / cmdDataPacketLen
 	for i := 0; i < n; i++ {
@@ -422,10 +403,6 @@ func (h *XPlane12) processDATA(b []byte) {
 			slog.Info("received unknown data packet", "len", len(packet), "type", packet.Type(), "packet", packet.String())
 		}
 	}
-	if previous != h.coreInstruments {
-		// slog.Info("core instruments changed", "previous", previous, "current", h.coreInstruments)
-		h.notification.Notify(fs.NotificationCoreInstruments)
-	}
 }
 
 func xplaneFuelFlowGauge(kgPerSec float64) float64 {
@@ -444,12 +421,6 @@ func xplaneFuelFlowGauge(kgPerSec float64) float64 {
 func (h *XPlane12) processRREF(b []byte) {
 	b = b[5:]
 	n := len(b) / 8
-	prevCore := h.coreInstruments
-	prevAP := h.autopilot
-	prevWeather := h.weather
-	prevNav := h.navigation
-	prevRadio := h.aircraftRadio
-	prevEngines := h.engines
 	prevFlightPlan := h.gpsFlightPlan
 	radioChanged := false
 
@@ -683,27 +654,6 @@ func (h *XPlane12) processRREF(b []byte) {
 	if radioChanged {
 		h.aircraftRadio.ComName = h.ActiveRadio.Name
 		h.aircraftRadio.NavName = h.radioNavSelected.Name
-	}
-	if radioChanged && prevRadio != h.aircraftRadio {
-		h.notification.Notify(fs.NotificationRadio)
-	}
-	if prevCore != h.coreInstruments {
-		h.notification.Notify(fs.NotificationCoreInstruments)
-	}
-	if prevAP != h.autopilot {
-		h.notification.Notify(fs.NotificationAutoPilot)
-	}
-	if prevWeather != h.weather {
-		h.notification.Notify(fs.NotificationWeather)
-	}
-	if prevNav != h.navigation {
-		h.notification.Notify(fs.NotificationNavigation)
-	}
-	if flightPlanChanged(prevFlightPlan, h.gpsFlightPlan) {
-		h.notification.Notify(fs.NotificationFlightPlan)
-	}
-	if prevEngines != h.engines {
-		h.notification.Notify(fs.NotificationEngine)
 	}
 }
 

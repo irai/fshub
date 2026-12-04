@@ -271,7 +271,9 @@ func (h realHooks) ConnectReal(ctx context.Context) (SimPanel, error) { return h
 // The demo aircraft is the gateway on one host; a simulator then starts on
 // another host. The simulator takes the gateway and the demo ends: the demo
 // never runs while a real simulator is connected.
-func TestElectionRealSimTakesGatewayFromDemo(t *testing.T) { synctest.Test(t, testElectionRealSimTakesGatewayFromDemo) }
+func TestElectionRealSimTakesGatewayFromDemo(t *testing.T) {
+	synctest.Test(t, testElectionRealSimTakesGatewayFromDemo)
+}
 
 func testElectionRealSimTakesGatewayFromDemo(t *testing.T) {
 	sim := &fakeSim{}
@@ -312,7 +314,9 @@ func testElectionRealSimTakesGatewayFromDemo(t *testing.T) {
 }
 
 // A demo aircraft never takes the gateway from a real simulator.
-func TestElectionDemoNeverPreemptsRealSim(t *testing.T) { synctest.Test(t, testElectionDemoNeverPreemptsRealSim) }
+func TestElectionDemoNeverPreemptsRealSim(t *testing.T) {
+	synctest.Test(t, testElectionDemoNeverPreemptsRealSim)
+}
 
 func testElectionDemoNeverPreemptsRealSim(t *testing.T) {
 	sim := &fakeSim{running: true}

@@ -1,4 +1,4 @@
-package xplane
+﻿package xplane
 
 import (
 	"bufio"
@@ -9,11 +9,24 @@ import (
 	"testing"
 )
 
+// xplaneLists is the folder that holds X-Plane's own lists of datarefs and
+// commands (DataRefs.txt and Commands.txt in Resources/plugins of an
+// X-Plane install). The lists are X-Plane's files, so they are not in this
+// repository: set XPLANE_DIR to the X-Plane folder to run these tests.
+func xplaneLists(t *testing.T) string {
+	t.Helper()
+	dir := os.Getenv("XPLANE_DIR")
+	if dir == "" {
+		t.Skip("XPLANE_DIR not set: the dataref and command lists come from an X-Plane install")
+	}
+	return filepath.Join(dir, "Resources", "plugins")
+}
+
 // xplaneNames reads the dataref or command names (the first field of each
-// line) from one of X-Plane's lists kept in this package.
+// line) from one of X-Plane's lists.
 func xplaneNames(t *testing.T, file string) map[string]bool {
 	t.Helper()
-	f, err := os.Open(file)
+	f, err := os.Open(filepath.Join(xplaneLists(t), file))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,13 +43,13 @@ func xplaneNames(t *testing.T, file string) map[string]bool {
 }
 
 // Every dataref and command the package names must be in X-Plane's lists
-// (XPLANE-DataRefs.txt and XPLANE-Commands.txt): X-Plane ignores a wrong
+// (DataRefs.txt and Commands.txt): X-Plane ignores a wrong
 // name without an error, so a typo shows only as a control that does
 // nothing (found 2026-11-26: servos_off, fdir_off and two GPS datarefs that
 // do not exist).
 func TestNamesExist(t *testing.T) {
-	known := xplaneNames(t, "XPLANE-DataRefs.txt")
-	for n := range xplaneNames(t, "XPLANE-Commands.txt") {
+	known := xplaneNames(t, "DataRefs.txt")
+	for n := range xplaneNames(t, "Commands.txt") {
 		known[n] = true
 	}
 	quoted := regexp.MustCompile(`"(sim/[^"]+)"`)
@@ -68,7 +81,7 @@ func TestNamesExist(t *testing.T) {
 // Array elements are named in the package with an index; the names built
 // at run time must be known too.
 func TestBuiltNamesExist(t *testing.T) {
-	known := xplaneNames(t, "XPLANE-DataRefs.txt")
+	known := xplaneNames(t, "DataRefs.txt")
 	index := regexp.MustCompile(`\[\d+\]$`)
 	var all []dataRef
 	all = append(all, aircraftDataRefs...)

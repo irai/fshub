@@ -41,7 +41,6 @@ type FS2020 struct {
 	loadedFlightName      string // sim flight file name (MainMenu detection)
 	running               bool
 	paused                atomic.Bool // the Pause system event
-	notification          *fs.Notification
 	coreInstrumentsVarsId uint32
 	aircraftVarsID        uint32
 	landingGearVarsID     uint32
@@ -148,8 +147,6 @@ func NewFS2020() (*FS2020, error) {
 		return nil, err
 	}
 
-	h.notification = fs.NewNotification()
-
 	// optional: works only with the fshub-bridge package installed in MSFS 2024
 	if err := h.setupBridge(); err != nil {
 		slog.Warn("msfs: fshub bridge setup failed", "error", err)
@@ -222,10 +219,6 @@ func (h *FS2020) GetFlightPlan() fs.FlightPlan {
 
 func (h *FS2020) GetWeather() fs.Weather {
 	return h.weather
-}
-
-func (h *FS2020) RegisterNotification(id string, notification string, f func() error) error {
-	return h.notification.Register(id, notification, f)
 }
 
 func (h *FS2020) IsFlying() bool {
@@ -569,89 +562,50 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 
 	case s.coreInstrumentsVarsId:
 		s.coreAt.Store(time.Now().UnixMilli())
-		previous := s.coreInstruments
 		s.coreInstruments = s.varsToCoreInstruments(data)
 		prev, _ := s.groundVel.Load().(groundVelocity)
 		if g, ok := varsToGroundVelocity(data, prev); ok {
 			s.groundVel.Store(g)
 		}
 
-		// ignore updates if the aircraft is not flying
-		if s.IsFlying() && previous != s.coreInstruments {
-			slog.Debug("updated core instruments", "instruments", s.coreInstruments)
-			s.notification.Notify(fs.NotificationCoreInstruments)
-		}
-
 	case s.engineVarsID:
-		previous := s.aircraftEngines
 		s.aircraftEngines = s.varsToEngines(data)
 		if a, ok := varsToAirframe(data); ok {
 			s.airframe.Store(a)
 		}
-		if previous != s.aircraftEngines {
-			s.notification.Notify(fs.NotificationEngine)
-		}
 
 	case s.autopilotVarsID:
-		previous := s.aircraftAutopilot
 		s.aircraftAutopilot = s.varsToAutopilot(data)
-		if previous != s.aircraftAutopilot {
-			slog.Debug("updated autopilot", "autopilot", s.aircraftAutopilot)
-			s.notification.Notify(fs.NotificationAutoPilot)
-		}
 
 	case s.aircraftVarsID:
-		data := s.varsToAircraftDefinition(data) // override data
 		previous := s.aircraft
-		s.setAircraft(data)
+		s.setAircraft(s.varsToAircraftDefinition(data))
 		if previous != s.aircraft {
-			slog.Debug("updated aircraft", "aircraft", s.aircraft)
-			s.notification.Notify(fs.NotificationAircraft)
+			slog.Debug("msfs: aircraft", "aircraft", s.aircraft)
 		}
 
 	case s.landingGearVarsID:
-		previous := s.aircraftLandingGear
 		s.aircraftLandingGear = s.varsToLandingGear(data)
-		if previous != s.aircraftLandingGear {
-			slog.Debug("updated landing gear", "landinggear", s.aircraftLandingGear)
-			s.notification.Notify(fs.NotificationLandingGear)
-		}
 
 	case s.radioVarsID:
-		previous := s.aircraftRadio
 		s.aircraftRadio = s.varsToRadio(data)
 		s.aircraftRadio.ComName = s.radioComSelected.Name
 		s.aircraftRadio.NavName = s.radioNavSelected.Name
-		if previous != s.aircraftRadio {
-			slog.Debug("updated radio", "radio", s.aircraftRadio)
-			s.notification.Notify(fs.NotificationRadio)
-		}
 
 	case s.weatherVarsID:
-		previous := s.weather
 		s.weather = s.varsToWeather(data)
 		hw, xw := fs.CalculateCrosswindComponent(float64(s.weather.WindSpeed), float64(s.weather.WindDirection), s.coreInstruments.HeadingIndicator)
 		s.weather.WindNorthSouthSpeed, s.weather.WindEastWestSpeed = int32(hw), int32(xw)
-		if previous != s.weather {
-			slog.Debug("updated weather", "weather", s.weather)
-			s.notification.Notify(fs.NotificationWeather)
-		}
 
 	case s.navigationVarsID:
-		previous := s.navigationRaw
 		s.navigationRaw = s.varsToNavigationRaw(data)
 		s.gpsDrivesNav1.Store(s.navigationRaw.gpsDrivesNav1)
 		s.navigation = s.buildNavigation(s.navigationRaw)
-		if previous != s.navigationRaw {
-			s.notification.Notify(fs.NotificationNavigation)
-		}
 
 	case s.flightPlanVarsID:
-		raw := s.varsToFlightPlanRaw(data)
-		fp := s.rebuildFlightPlan(raw)
+		fp := s.rebuildFlightPlan(s.varsToFlightPlanRaw(data))
 		if flightPlanChanged(s.gpsFlightPlan, fp) {
 			s.gpsFlightPlan = fp
-			s.notification.Notify(fs.NotificationFlightPlan)
 		}
 
 	default:

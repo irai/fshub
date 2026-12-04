@@ -66,9 +66,6 @@ func (h *FSEmpty) GetWeather() Weather {
 	return Weather{}
 }
 
-func (h *FSEmpty) RegisterNotification(id string, notification string, f func() error) error {
-	return nil
-}
 func (h *FSEmpty) IsFlying() bool {
 	return false
 }

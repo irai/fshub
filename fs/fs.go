@@ -1,13 +1,6 @@
 package fs
 
-import (
-	"errors"
-	"time"
-)
-
-var (
-	ErrInvalidNotification = errors.New("invalid notification")
-)
+import "time"
 
 // LinkStats counts the traffic between fshub and the simulator since the
 // connection opened. Counters only grow; callers turn them into rates.
@@ -109,7 +102,6 @@ type FlightSimulatorInterface interface {
 	GetEngines() []Engine
 	GetAutopilot() Autopilot
 	GetWeather() Weather
-	RegisterNotification(id string, notification string, f func() error) error
 	IsFlying() bool
 	ListenAndServe() error
 	FSInc(variable Variable, index uint32, value float32) error

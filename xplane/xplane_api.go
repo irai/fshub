@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/simconnect"
 )
 
@@ -18,7 +17,6 @@ const localUDPPort = 49002
 const xplaneUDPPort = 49000
 
 var udp49000BroadcastAddr = net.UDPAddr{IP: net.IPv4(255, 255, 255, 255), Port: xplaneUDPPort}
-var udp49002BroadcastAddr = net.UDPAddr{IP: net.IPv4(255, 255, 255, 255), Port: 49002}
 
 var (
 	xplaneCMND = []byte{'C', 'M', 'N', 'D', 0x00}
@@ -93,20 +91,21 @@ func XplaneIsRunning() bool {
 	var err error
 
 	h := &XPlane12{}
-	h.notification = fs.NewNotification()
-
 	h.conn, err = net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(0, 0, 0, 0), Port: localUDPPort})
 	if err != nil {
 		return false
 	}
-	defer h.conn.Close()
 
 	id := probeID
-	h.sendRREF(20, id, probeDataref)
+	if err := h.sendRREF(20, id, probeDataref); err != nil {
+		h.conn.Close()
+		return false
+	}
 
 	defer func() {
-		h.sendRREF(0, id, probeDataref) // force stop sending
-		h.sendRREF(0, id, probeDataref) // force stop sending
+		// Ask twice: a lost unsubscribe leaves X-Plane streaming the probe.
+		_ = h.sendRREF(0, id, probeDataref)
+		_ = h.sendRREF(0, id, probeDataref)
 		h.conn.Close()
 	}()
 
@@ -208,117 +207,4 @@ func (t *XPlane12) sendDSEL(values []int) error {
 		return err
 	}
 	return nil
-}
-
-// func createDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL, originLatitude, originLongitude float32) []byte {
-// 	packet := newXPlaneUDPPacket(xplaneDATA, 5+cmdDataPacketLen)
-// 	copy(packet[:4], []byte("DATA"))
-// 	// packet[4] = 0x2a                                 // packet marker
-// 	p := cmdDataPacket(packet.Data())
-// 	p.SetType(20)                   // packet type - index in Xplane
-// 	p.SetFloat32_1(latitude)        // latitude
-// 	p.SetFloat32_2(longitude)       // longitude
-// 	p.SetFloat32_3(altitudeMSL)     // altitude MSL
-// 	p.SetFloat32_4(altitudeAGL)     // altitude AGL
-// 	p.SetFloat32_5(-999)            // terrain elevation
-// 	p.SetFloat32_6(-999)            // pressure altitude
-// 	p.SetFloat32_7(originLatitude)  // origin latitude
-// 	p.SetFloat32_8(originLongitude) // origin longitude
-// 	return packet
-// }
-
-// SendDataPacket20 sends a broadcast Xplane data packet 20 on port 49002 on the LAN. Data packet 20 contains
-// latitude, longitude, altitude MSL and altitude AGL.
-// AVPlan on the iOS listens for this packet.
-func (t *XPlane12) SendDataPacket20(latitude, longitude, altitudeMSL, altitudeAGL, originLatitude, originLongitude float32) error {
-	p := newXPlaneUDPPacket(xplaneDATA, 5+cmdDataPacketLen)
-	binary.LittleEndian.PutUint32(p[5:5+4], 20) // packet type - index in xplane
-	binary.LittleEndian.PutUint32(p[9:9+4], math.Float32bits(latitude))
-	binary.LittleEndian.PutUint32(p[13:13+4], math.Float32bits(longitude))
-	binary.LittleEndian.PutUint32(p[17:17+4], math.Float32bits(altitudeMSL))
-	binary.LittleEndian.PutUint32(p[21:21+4], math.Float32bits(altitudeAGL))
-	binary.LittleEndian.PutUint32(p[25:25+4], math.Float32bits(-999)) // terrain elevation
-	binary.LittleEndian.PutUint32(p[29:29+4], math.Float32bits(-999)) // pressure altitude
-	binary.LittleEndian.PutUint32(p[33:33+4], math.Float32bits(originLatitude))
-	binary.LittleEndian.PutUint32(p[37:37+4], math.Float32bits(originLongitude))
-	if _, err := t.conn.WriteTo(p, &udp49002BroadcastAddr); err != nil {
-		return err
-	}
-	return nil
-}
-
-// createBECNPacket creates a Xplane BECN packet. This is used to announce the presence of Xplane on the LAN.
-// It is required for the AvPlan on the iOS to capture our position.
-//
-// The BEACON message uses IP multicast.
-// In order to subscribe to X-Plane's BEACON, you must join the multicast
-// group 239.255.1.1 and listen on port 49707.
-// Once you are receiving the BEACON messages from X-Plane,
-// the struct must be interpreted as follows:
-//
-// 5-character MESSAGE PROLOGUE which indicates the
-// type of the following struct as BECN\0
-// struct becn_struct
-//
-//	{
-//	 	uchar beacon_major_version;	// 1 at the time of X-Plane 10.40
-//	 	uchar beacon_minor_version;	// 1 at the time of X-Plane 10.40
-//	 	xint application_host_id;		// 1 for X-Plane, 2 for PlaneMaker
-//	 	xint version_number;		// 104103 for X-Plane 10.41r3
-//	 	uint role;					// 1 for master, 2 for extern visual, 3 for IOS
-//	 	ushort port;				// port number X-Plane is listening on, 49000 by default
-//	 	xchr	computer_name[500];	// the hostname of the computer, e.g. “Joe’s Macbook”
-//	};
-func createBECNPacket(hostname string, port uint16) []byte {
-	packet := make([]byte, 21+2+1+len(hostname))
-	copy(packet[:4], []byte("BECN"))                       // packet id
-	packet[4] = 0x00                                       // null byte
-	packet[5] = 1                                          // beacon_major_version - 1 at the time of X-Plane 10.40
-	packet[6] = 2                                          // beacon_minor_version - 1 at the time of X-Plane 10.40
-	binary.LittleEndian.PutUint32(packet[7:7+4], 1)        // application host id - 1 for xplane
-	binary.LittleEndian.PutUint32(packet[11:11+4], 114100) // version_number - 11.41r0
-	binary.LittleEndian.PutUint32(packet[15:15+4], 1)      // role - 1 for master, 2 for extern visual, 3 for IOS
-	binary.LittleEndian.PutUint16(packet[19:19+2], port)
-	n := 21
-	n += copy(packet[n:len(packet)-3], []byte(hostname))
-	packet[n] = 0x00 // null byte
-	n++
-	binary.LittleEndian.PutUint16(packet[n:n+2], 49010) // port number??? not sure what this is for
-	return packet
-}
-
-// func decodeBECNPacket(data []byte) (hostname string, port uint16, err error) {
-// 	// uchar[5]	BECN0x00
-// 	// uchar beacon_major_version;	// 1 at the time of X-Plane 10.40
-// 	// uchar beacon_minor_version;	// 1 at the time of X-Plane 10.40
-// 	// xint application_host_id;		// 1 for X-Plane, 2 for PlaneMaker
-// 	// xint version_number;		// 104103 for X-Plane 10.41r3
-// 	// uint role;					// 1 for master, 2 for extern visual, 3 for IOS
-// 	// ushort port;				// port number X-Plane is listening on, 49000 by default
-// 	// xchr	computer_name[500];	// the hostname of the computer, e.g. “Joe’s Macbook”
-// 	if len(data) < 21+2+1+1+1 {
-// 		return "", 0, ErrInvalidPacketLen
-// 	}
-
-// 	if !bytes.Equal(data[:4], []byte("BECN")) || data[4] != 0x00 {
-// 		fmt.Println("Packet type not implemented.")
-// 		fmt.Printf("  Header: %s\n", data[:4])
-// 		fmt.Printf("  Data: %x\n", data[4:])
-// 		return "", 0, ErrInvalidPacket
-// 	}
-
-// 	port = binary.LittleEndian.Uint16(data[19 : 19+2])
-
-// 	endName := len(data) - 2 - 1
-// 	if endName < 21 || data[endName] != 0 {
-// 		return "", 0, ErrInvalidPacket
-// 	}
-// 	hostname = string(data[21:endName])
-// 	return hostname, port, nil
-// }
-
-func (t *XPlane12) SendPacketBECN(hostname string) error {
-	msg := createBECNPacket(hostname, 49000) // hard coded port number
-	_, err := t.conn49707.Write(msg)
-	return err
 }

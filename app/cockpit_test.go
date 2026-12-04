@@ -32,7 +32,7 @@ func TestCockpitSetup(t *testing.T) {
 	page := get(t, h, "/").Body.String()
 	for _, want := range []string{"Cockpit setup", "shared by all navigators", "HSI 1 shows", "GPS navigators", "GTN625#1",
 		"GTN 625 navigator</a> <b>GTN625#1</b>", // the panel list names the running panel
-		"<tr><td>GTN625#1</td>",                // and so does the bus list
+		"<tr><td>GTN625#1</td>",                 // and so does the bus list
 	} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("cockpit page lacks %q:\n%s", want, page)

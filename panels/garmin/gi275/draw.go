@@ -65,20 +65,20 @@ type layout struct {
 func layoutFor(in install) layout {
 	const cy = cx // the aircraft symbol is the screen's centre
 	l := layout{cy: cy,
-		adi:      efis.ADI{CX: cx, CY: cy, PxPerDeg: 9, RollR: 204, K: 0.88, Font: body},
-		ladder:   image.Rect(110, cy-150, 370, cy+60), // between the tapes, above the CDI
-		spd:      image.Rect(0, cy-136, 94, cy+66),
-		alt:      image.Rect(W-94, cy-136, W, cy+66),
-		vs:       image.Rect(386, cy+24, 438, cy+46),
-		overlay:  image.Rect(386, cy-46, 438, cy-24),
-		gsl:      image.Rect(W-90, cy-130, W-42, cy-110),
-		baro:     image.Rect(370, cy+68, W, cy+94),
-		cdiY:     cy + 81,
-		vdiX:     358,
-		apBar:    image.Rect(40, cy+100, W-40, cy+121),
+		adi:     efis.ADI{CX: cx, CY: cy, PxPerDeg: 9, RollR: 204, K: 0.88, Font: body},
+		ladder:  image.Rect(110, cy-150, 370, cy+60), // between the tapes, above the CDI
+		spd:     image.Rect(0, cy-136, 94, cy+66),
+		alt:     image.Rect(W-94, cy-136, W, cy+66),
+		vs:      image.Rect(386, cy+24, 438, cy+46),
+		overlay: image.Rect(386, cy-46, 438, cy-24),
+		gsl:     image.Rect(W-90, cy-130, W-42, cy-110),
+		baro:    image.Rect(370, cy+68, W, cy+94),
+		cdiY:    cy + 81,
+		vdiX:    358,
+		apBar:   image.Rect(40, cy+100, W-40, cy+121),
 		// at the rim beside the heading card, so they take no row of their own
-		misc:     image.Rect(0, cy+125, 150, cy+147),
-		msg:      image.Rect(W-112, cy+125, W, cy+147),
+		misc: image.Rect(0, cy+125, 150, cy+147),
+		msg:  image.Rect(W-112, cy+125, W, cy+147),
 		// the buttons run out to the rim, which cuts their outer ends
 		spdRef:   image.Rect(0, cy-164, 132, cy-140),
 		selAlt:   image.Rect(338, cy-164, W, cy-140),

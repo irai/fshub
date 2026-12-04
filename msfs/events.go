@@ -1,9 +1,6 @@
 package msfs
 
-import (
-	"github.com/irai/fshub/fs"
-	"github.com/irai/fshub/simconnect"
-)
+import "github.com/irai/fshub/simconnect"
 
 type simEvent struct {
 	DefineID uint32
@@ -314,5 +311,4 @@ func (s *FS2020) SetNavRadio(name string) {
 		s.radioNavSelected = s.radioNav1
 	}
 	s.navigation = s.buildNavigation(s.navigationRaw)
-	s.notification.Notify(fs.NotificationNavigation)
 }

@@ -80,7 +80,9 @@ func testNavigatorsMirrorSimGPSLeg(t *testing.T) {
 // A Direct-To off the mirrored sim leg removes the leg from every
 // navigator's plan: it was the sim's, not the pilot's, and would otherwise
 // stay on the maps as a white line (user report, GTN 635 at YBTH).
-func TestDirectToOffSimLegClearsTheLeg(t *testing.T) { synctest.Test(t, testDirectToOffSimLegClearsTheLeg) }
+func TestDirectToOffSimLegClearsTheLeg(t *testing.T) {
+	synctest.Test(t, testDirectToOffSimLegClearsTheLeg)
+}
 
 func testDirectToOffSimLegClearsTheLeg(t *testing.T) {
 	r := newRig(t, 3)
