@@ -8,6 +8,7 @@ import (
 
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/nav"
+	"github.com/irai/fshub/gns/navdb"
 )
 
 // ---- Flight Plan Catalog (CRG "Flight Plan Menu", "Flight Plan Catalog") ----
@@ -57,7 +58,7 @@ func (u *Unit) LoadCatalog(path string) error {
 	u.userWpts.Load(u.DB, sc.Users)
 	u.gtn.users = nil
 	for _, f := range sc.Freqs {
-		if f.Name != "" && f.KHz >= comLoKHz && f.KHz <= comHiKHz+15 && len(u.gtn.users) < userFreqMax {
+		if f.Name != "" && f.KHz >= navdb.COMLoKHz && f.KHz <= navdb.COMHiKHz && len(u.gtn.users) < userFreqMax {
 			u.gtn.users = append(u.gtn.users, userFreq{name: f.Name, khz: f.KHz})
 		}
 	}

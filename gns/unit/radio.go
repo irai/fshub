@@ -1,6 +1,10 @@
 package unit
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/irai/fshub/gns/navdb"
+)
 
 // Radios holds the COM and VLOC frequencies in kHz.
 type Radios struct {
@@ -40,7 +44,7 @@ func (r *Radios) tune(mhz bool, n int) {
 // SetStandby loads a frequency (MHz) into the right standby field:
 // 108.00–117.95 goes to VLOC, 118.000–136.975 to COM. Returns false if out of range.
 func (r *Radios) SetStandby(mhz float64) bool {
-	k := int(mhz*1000 + 0.5)
+	k := navdb.KHz(mhz)
 	switch {
 	case k >= navMin*1000 && k < (navMax+1)*1000:
 		r.NavStandby = k

@@ -160,8 +160,6 @@ func titleCase(s string) string {
 	return strings.Join(ws, " ")
 }
 
-func freqKHz(f navdb.Frequency) int { return int(f.MHz*1000 + 0.5) }
-
 func (p *nearestFreqPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	if p.gtn {
 		p.drawGTN(u, c, r)
@@ -210,11 +208,11 @@ func (p *nearestFreqPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		}
 		f := row.freqs[0]
 		drawKeyFace(c, fr, false)
-		c.TextC(fr.Min.X+fr.Dx()/2, fr.Min.Y+4, fmtCOM(freqKHz(f)), white, gfx.Body)
+		c.TextC(fr.Min.X+fr.Dx()/2, fr.Min.Y+4, navdb.FormatMHz(f.KHz()), white, gfx.Body)
 		if p.kind == freqWX {
 			c.TextR(fr.Max.X-6, fr.Max.Y-gfx.LineH(gfx.Label)-2, strings.ToUpper(f.Type), white, gfx.Label)
 		}
-		k := freqKHz(f)
+		k := f.KHz()
 		u.hit(fr, func() { u.setStby(k) })
 	}
 	if p.pick >= 0 && p.pick < len(p.rows) {
@@ -234,8 +232,8 @@ func (p *nearestFreqPage) drawPick(u *Unit, c *gfx.Canvas, r image.Rectangle, ro
 			break
 		}
 		kr := image.Rect(wr.Min.X+10, wr.Min.Y+26+i*34, wr.Max.X-10, wr.Min.Y+56+i*34)
-		k := freqKHz(f)
-		u.drawKey(c, kr, &softKey{label: fmtCOM(k) + "  " + strings.ToUpper(f.Type), fn: func() { u.setStby(k); p.pick = -1 }})
+		k := f.KHz()
+		u.drawKey(c, kr, &softKey{label: navdb.FormatMHz(k) + "  " + strings.ToUpper(f.Type), fn: func() { u.setStby(k); p.pick = -1 }})
 	}
 }
 

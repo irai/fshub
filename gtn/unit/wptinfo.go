@@ -404,23 +404,16 @@ func (p *wptPage) drawFreqs(u *Unit, c *gfx.Canvas) {
 			c.Text(kr.Min.X+6, kr.Min.Y+36, truncate(f.Desc, gfx.Label, kr.Dx()-12), label, gfx.Label)
 		}
 		c.VLine(kr.Max.X+4, rr.Min.Y+6, rr.Max.Y-7, keyRim)
-		if k := freqKHz(f); u.hasCOM() && k >= comLoKHz && k <= comHiKHz+15 {
+		if k := f.COMKHz(); u.hasCOM() && k != 0 {
 			// PG 7.2.5: touch the frequency key to load it into COM standby
 			fr := image.Rect(rr.Max.X-118, rr.Min.Y+6, rr.Max.X-6, rr.Max.Y-6)
-			u.drawKey(c, fr, &softKey{label: fmtCOM(k), fn: func() { u.setStby(k) }})
+			u.drawKey(c, fr, &softKey{label: navdb.FormatMHz(k), fn: func() { u.setStby(k) }})
 			continue
 		}
 		// the 625 has no COM radio, so the frequency is shown, not tuned
-		c.TextR(rr.Max.X-10, rr.Min.Y+(rr.Dy()-gfx.LineH(gfx.Ident))/2, fmtMHz(f.MHz), white, gfx.Ident)
+		c.TextR(rr.Max.X-10, rr.Min.Y+(rr.Dy()-gfx.LineH(gfx.Ident))/2, navdb.FormatMHz(f.KHz()), white, gfx.Ident)
 	}
 	drawListBar(c, in, p.list, len(fs))
-}
-
-// fmtMHz shows a frequency as the trainer does: two decimals unless the
-// third is needed ("125.10", "118.775").
-func fmtMHz(mhz float64) string {
-	s := fmt.Sprintf("%.3f", mhz)
-	return strings.TrimSuffix(s, "0")
 }
 
 // freqName spells out the database frequency types as the trainer lists

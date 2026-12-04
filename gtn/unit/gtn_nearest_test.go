@@ -41,8 +41,8 @@ func TestGTNNearestLists(t *testing.T) {
 		t.Fatal("no weather frequencies near YSBK")
 	}
 	u.Touch(centre(nfFreqKey(nrstRow.Add(image.Pt(0, 0)))))
-	if _, s := u.COM(); s != freqKHz(p.rows[0].freqs[0]) {
-		t.Fatalf("standby %d, want %d", s, freqKHz(p.rows[0].freqs[0]))
+	if _, s := u.COM(); s != p.rows[0].freqs[0].KHz() {
+		t.Fatalf("standby %d, want %d", s, p.rows[0].freqs[0].KHz())
 	}
 }
 

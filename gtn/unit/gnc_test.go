@@ -243,7 +243,7 @@ func TestGNCDirectTuning(t *testing.T) {
 	for _, d := range "215" {
 		touchIn(u, comKeyRect(byte(d)))
 	}
-	if got := fmtCOM(p.value(u)); got != "121.50" {
+	if got := navdb.FormatMHz(p.value(u)); got != "121.50" {
 		t.Fatalf("2-1-5 gives %s, want 121.50", got)
 	}
 	shot(t, u, "gnc-com-typed")
@@ -284,18 +284,18 @@ func TestCOMChannels(t *testing.T) {
 		f, ok := comComplete(tc.prefix, tc.s833)
 		if tc.prefix == "12201" && !tc.s833 {
 			if ok {
-				t.Errorf("%q (25 kHz): got %s, want none", tc.prefix, fmtCOM(f))
+				t.Errorf("%q (25 kHz): got %s, want none", tc.prefix, navdb.FormatMHz(f))
 			}
 			continue
 		}
-		if ok != tc.ok || ok && fmtCOM(f) != tc.want {
-			t.Errorf("%q: got %s %v, want %s %v", tc.prefix, fmtCOM(f), ok, tc.want, tc.ok)
+		if ok != tc.ok || ok && navdb.FormatMHz(f) != tc.want {
+			t.Errorf("%q: got %s %v, want %s %v", tc.prefix, navdb.FormatMHz(f), ok, tc.want, tc.ok)
 		}
 	}
-	if got := fmtCOM(tuneCOM(136975, false, 1, false)); got != "136.00" {
+	if got := navdb.FormatMHz(tuneCOM(136975, false, 1, false)); got != "136.00" {
 		t.Errorf("inner knob wraps within the MHz: %s", got)
 	}
-	if got := fmtCOM(tuneCOM(136975, true, 1, false)); got != "118.975" {
+	if got := navdb.FormatMHz(tuneCOM(136975, true, 1, false)); got != "118.975" {
 		t.Errorf("outer knob wraps the band: %s", got)
 	}
 }

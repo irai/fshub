@@ -168,7 +168,7 @@ func (u *Unit) drawCOM635(c *gfx.Canvas) {
 		if l != "" {
 			y = r.Min.Y + 12
 		}
-		v := fmtCOM(khz)
+		v := navdb.FormatMHz(khz)
 		cx := r.Min.X + r.Dx()/2
 		if hi != nil {
 			w := gfx.TextW(v, gfx.Value)
@@ -306,7 +306,7 @@ func (p *comPage) drawGTN(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 func (p *comPage) drawEntry(u *Unit, c *gfx.Canvas) {
 	e := gComEntry
 	c.FillRound(e, 3, entryBg)
-	s := fmtCOM(p.value(u))
+	s := navdb.FormatMHz(p.value(u))
 	if p.value(u) <= 0 {
 		s = "___.__"
 	}
@@ -453,7 +453,7 @@ func (p *gtnFreqList) rows(u *Unit) []freqRow {
 	addApt := func(w *navdb.Waypoint) {
 		var fs []navdb.Frequency
 		for _, f := range w.Freqs {
-			if k := freqKHz(f); k >= comLoKHz && k <= comHiKHz+15 {
+			if k := f.COMKHz(); k != 0 {
 				fs = append(fs, f)
 			}
 		}
@@ -579,10 +579,10 @@ func (p *gtnFreqList) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 
 // drawRecentRow is a frequency key centred in the row (PG figure 3-8).
 func (p *gtnFreqList) drawRecentRow(u *Unit, c *gfx.Canvas, rr image.Rectangle, row freqRow) {
-	k := freqKHz(row.freqs[0])
+	k := row.freqs[0].KHz()
 	cx := rr.Min.X + rr.Dx()/2
 	kr := image.Rect(cx-70, rr.Min.Y+4, cx+70, rr.Max.Y-4)
-	u.drawKey(c, kr, &softKey{label: fmtCOM(k), fn: func() { u.loadStby(k) }})
+	u.drawKey(c, kr, &softKey{label: navdb.FormatMHz(k), fn: func() { u.loadStby(k) }})
 }
 
 // drawUserRow is a user frequency: its name, the frequency key and Edit
@@ -594,7 +594,7 @@ func (p *gtnFreqList) drawUserRow(u *Unit, c *gfx.Canvas, rr image.Rectangle, i 
 	c.Text(rr.Min.X+10, rr.Min.Y+(rr.Dy()-gfx.LineH(gfx.Body))/2, f.name, white, gfx.Body)
 	fr := image.Rect(rr.Max.X-200, rr.Min.Y+6, rr.Max.X-90, rr.Max.Y-6)
 	k := f.khz
-	u.drawKey(c, fr, &softKey{label: fmtCOM(k), fn: func() { u.loadStby(k) }})
+	u.drawKey(c, fr, &softKey{label: navdb.FormatMHz(k), fn: func() { u.loadStby(k) }})
 	er := image.Rect(rr.Max.X-84, rr.Min.Y+6, rr.Max.X-6, rr.Max.Y-6)
 	u.drawKey(c, er, &softKey{label: "Edit", fn: func() { u.push(newUserFreqPage(i, f)) }})
 }
@@ -627,8 +627,8 @@ func (p *gtnFreqList) drawFacilityRow(u *Unit, c *gfx.Canvas, rr image.Rectangle
 		u.drawKey(c, fr, &softKey{label: "Multiple\nFREQ", fn: func() { p.pick = idx }})
 		return
 	}
-	k := freqKHz(row.freqs[0])
-	u.drawKey(c, fr, &softKey{label: fmtCOM(k), fn: func() { u.loadStby(k) }})
+	k := row.freqs[0].KHz()
+	u.drawKey(c, fr, &softKey{label: navdb.FormatMHz(k), fn: func() { u.loadStby(k) }})
 	if t := row.freqs[0].Type; t != "" {
 		c.TextR(fr.Max.X-6, fr.Max.Y-gfx.LineH(gfx.Label)-2, strings.ToUpper(t), white, gfx.Label)
 	}
@@ -656,8 +656,8 @@ func (p *gtnFreqList) drawPick(u *Unit, c *gfx.Canvas, r image.Rectangle, row fr
 		c.FillRound(rr, 6, black)
 		c.RoundRect(rr, 6, 1, keyRim)
 		c.Text(rr.Min.X+10, rr.Min.Y+(rr.Dy()-gfx.LineH(gfx.Ident))/2, freqName(f.Type), white, gfx.Ident)
-		k := freqKHz(f)
-		u.drawKey(c, image.Rect(rr.Max.X-110, rr.Min.Y+5, rr.Max.X-5, rr.Max.Y-5), &softKey{label: fmtCOM(k), fn: func() {
+		k := f.KHz()
+		u.drawKey(c, image.Rect(rr.Max.X-110, rr.Min.Y+5, rr.Max.X-5, rr.Max.Y-5), &softKey{label: navdb.FormatMHz(k), fn: func() {
 			p.pick = -1
 			u.loadStby(k)
 		}})
@@ -736,7 +736,7 @@ func (p *userFreqPage) save(u *Unit) {
 func (p *userFreqPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.Fill(r, black)
 	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+6, p.title(), white, gfx.Body)
-	name, freq := p.f.name, fmtCOM(p.f.khz)
+	name, freq := p.f.name, navdb.FormatMHz(p.f.khz)
 	if name == "" {
 		name = strings.Repeat("_", userNameMax)
 	}

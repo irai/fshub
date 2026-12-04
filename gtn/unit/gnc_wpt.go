@@ -303,15 +303,6 @@ func (p *gwFreqPage) drag(u *Unit, x, y, dx, dy int) {
 	p.clampTop(len(p.w.Freqs))
 }
 
-// comKHz is a frequency's kHz if it is a COM channel, else 0.
-func comKHz(mhz float64) int {
-	k := int(mhz*1000 + 0.5)
-	if k < comLoKHz || k > comHiKHz+15 {
-		return 0
-	}
-	return k
-}
-
 // gwFreqKey is the frequency key of row kr.
 func gwFreqKey(kr image.Rectangle) image.Rectangle {
 	return image.Rect(kr.Max.X-118, kr.Min.Y, kr.Max.X, kr.Max.Y)
@@ -331,13 +322,13 @@ func (p *gwFreqPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		c.Text(nk.Min.X+10, nk.Min.Y+3, freqName(f.Type), white, gfx.Ident)
 		c.Text(nk.Min.X+10, nk.Min.Y+29, "More Information", label, gfx.Body)
 		u.hit(nk, func() { p.info = idx })
-		khz := comKHz(f.MHz)
+		khz := f.COMKHz()
 		drawKeyFace(c, fk, false)
 		col := colorT(white)
 		if khz == 0 {
 			col = dim
 		}
-		c.TextC(fk.Min.X+fk.Dx()/2, fk.Min.Y+(fk.Dy()-gfx.LineH(gfx.Ident))/2, fmtMHz(f.MHz), col, gfx.Ident)
+		c.TextC(fk.Min.X+fk.Dx()/2, fk.Min.Y+(fk.Dy()-gfx.LineH(gfx.Ident))/2, navdb.FormatMHz(f.KHz()), col, gfx.Ident)
 		if khz != 0 {
 			u.hit(fk, func() { u.setStby(khz) })
 		}
@@ -349,7 +340,7 @@ func (p *gwFreqPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		c.FillRound(wr, 6, slateDk)
 		c.RoundRect(wr, 6, 1, keyRim)
 		u.block(wr)
-		c.TextC(wr.Min.X+wr.Dx()/2, wr.Min.Y+4, freqName(f.Type)+"  "+fmtMHz(f.MHz), white, gfx.Ident)
+		c.TextC(wr.Min.X+wr.Dx()/2, wr.Min.Y+4, freqName(f.Type)+"  "+navdb.FormatMHz(f.KHz()), white, gfx.Ident)
 		desc := f.Desc
 		if desc == "" {
 			desc = "No more information"

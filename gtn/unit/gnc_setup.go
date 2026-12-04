@@ -221,7 +221,7 @@ func (u *Unit) comLookup(khz int) string {
 	for _, n := range u.nearest[navdb.Airport] {
 		var types []string
 		for _, f := range n.W.Freqs {
-			if int(f.MHz*1000+0.5) == khz {
+			if f.KHz() == khz {
 				types = append(types, strings.ToUpper(f.Type))
 			}
 		}
