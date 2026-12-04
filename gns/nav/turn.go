@@ -70,9 +70,7 @@ func (t *turnGeom) nowAfter() float64 { return math.Max(0, nowShowSecs-t.nowLead
 
 // local converts p to the flat frame centred on the waypoint.
 func (t *turnGeom) local(p geo.LatLon) (float64, float64) {
-	d := geo.Distance(t.wp.Pos, p)
-	b := geo.Rad(geo.Bearing(t.wp.Pos, p))
-	return d * math.Sin(b), d * math.Cos(b)
+	return geo.Offset(t.wp.Pos, p, 0)
 }
 
 // newTurn builds the arc at wp between the leg from prev and the leg from
@@ -351,9 +349,7 @@ func (t *turnGeom) points(n int) []geo.LatLon {
 		phi := geo.Rad(base + t.change*float64(i)/float64(n))
 		x := t.cx + t.r*math.Sin(phi)
 		y := t.cy + t.r*math.Cos(phi)
-		d := math.Hypot(x, y)
-		b := geo.Deg(math.Atan2(x, y))
-		pts = append(pts, geo.Destination(t.wp.Pos, b, d))
+		pts = append(pts, geo.FromOffset(t.wp.Pos, x, y, 0))
 	}
 	return pts
 }

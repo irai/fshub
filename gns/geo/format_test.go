@@ -70,3 +70,27 @@ func TestLonPerNM(t *testing.T) {
 		t.Errorf("LonPerNM(90) = %v, want finite", got)
 	}
 }
+func TestOffset(t *testing.T) {
+	o := LatLon{Lat: -34, Lon: 151}
+	if x, y := Polar(90, 2); math.Abs(x-2) > 1e-12 || math.Abs(y) > 1e-12 {
+		t.Fatalf("Polar(90, 2) = %v, %v", x, y)
+	}
+	p := Destination(o, 30, 10)
+	// north up: 10 NM at 030
+	if x, y := Offset(o, p, 0); math.Abs(x-5) > 0.01 || math.Abs(y-8.66) > 0.01 {
+		t.Fatalf("north up: %v, %v", x, y)
+	}
+	// track 030 up: straight ahead
+	if x, y := Offset(o, p, 30); math.Abs(x) > 0.01 || math.Abs(y-10) > 0.01 {
+		t.Fatalf("track up: %v, %v", x, y)
+	}
+	for _, up := range []float64{0, 30, 271} {
+		x, y := Offset(o, p, up)
+		if back := FromOffset(o, x, y, up); Distance(back, p) > 1e-6 {
+			t.Fatalf("up %v: round trip off by %v NM", up, Distance(back, p))
+		}
+	}
+	if FromOffset(o, 0, 0, 45) != o {
+		t.Fatal("zero offset moved")
+	}
+}

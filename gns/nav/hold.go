@@ -63,9 +63,8 @@ func newHold(l *PlanLeg, gsKt, altFt float64) *holdGeom {
 
 // local returns p in the hold frame.
 func (h *holdGeom) local(p geo.LatLon) (x, y float64) {
-	d := geo.Distance(h.fix, p)
-	a := geo.Rad(geo.Bearing(h.fix, p) - h.inbound)
-	x, y = d*math.Cos(a), d*math.Sin(a)
+	// x along the inbound course, y to its right
+	y, x = geo.Offset(h.fix, p, h.inbound)
 	if !h.right {
 		y = -y
 	}

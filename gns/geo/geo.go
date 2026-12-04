@@ -28,6 +28,32 @@ func Deg(r float64) float64 { return r * 180 / math.Pi }
 // so boxes drawn around a point near a pole stay finite.
 func LonPerNM(lat float64) float64 { return 1 / (60 * math.Max(math.Cos(Rad(lat)), 0.01)) }
 
+// Polar returns the components of a distance dist on bearing brg: x to the
+// east and y to the north, or right and up on a chart whose top is brg 0.
+func Polar(brg, dist float64) (x, y float64) {
+	s, c := math.Sincos(Rad(brg))
+	return dist * s, dist * c
+}
+
+// Offset returns where p lies from o on a flat chart centred on o with
+// bearing up (degrees true) at the top: x NM to the right and y NM up.
+// Distances and bearings from o are exact (an azimuthal equidistant
+// projection), which is how the navigators' maps and the nav engine's
+// local frames place points.
+func Offset(o, p LatLon, up float64) (x, y float64) {
+	return Polar(Bearing(o, p)-up, Distance(o, p))
+}
+
+// FromOffset is the inverse of Offset: the position x NM right and y NM up
+// from o on a chart with bearing up at the top.
+func FromOffset(o LatLon, x, y, up float64) LatLon {
+	d := math.Hypot(x, y)
+	if d == 0 {
+		return o
+	}
+	return Destination(o, Norm360(Deg(math.Atan2(x, y))+up), d)
+}
+
 // Norm360 normalises an angle to [0,360).
 func Norm360(d float64) float64 {
 	d = math.Mod(d, 360)

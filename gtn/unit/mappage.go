@@ -41,20 +41,13 @@ type mapView struct {
 }
 
 func (v mapView) project(p geo.LatLon) image.Point {
-	d := geo.Distance(v.pos, p)
-	a := geo.Rad(geo.Bearing(v.pos, p) - v.rotation)
-	return image.Pt(v.centre.X+int(math.Round(d*math.Sin(a)*v.pxPerNM)), v.centre.Y-int(math.Round(d*math.Cos(a)*v.pxPerNM)))
+	x, y := geo.Offset(v.pos, p, v.rotation)
+	return image.Pt(v.centre.X+int(math.Round(x*v.pxPerNM)), v.centre.Y-int(math.Round(y*v.pxPerNM)))
 }
 
 // unproject is the position under screen pixel pt.
 func (v mapView) unproject(pt image.Point) geo.LatLon {
-	dx, dy := float64(pt.X-v.centre.X), float64(v.centre.Y-pt.Y)
-	d := math.Hypot(dx, dy) / v.pxPerNM
-	if d == 0 {
-		return v.pos
-	}
-	brg := geo.Deg(math.Atan2(dx, dy)) + v.rotation
-	return geo.Destination(v.pos, geo.Norm360(brg), d)
+	return geo.FromOffset(v.pos, float64(pt.X-v.centre.X)/v.pxPerNM, float64(v.centre.Y-pt.Y)/v.pxPerNM, v.rotation)
 }
 
 // ---- Map page ----

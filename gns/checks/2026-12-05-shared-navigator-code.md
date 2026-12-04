@@ -30,6 +30,7 @@ same date points here.
 | Frequencies are rounded to kHz by `navdb.KHz`; the GTN formats them with `navdb.FormatMHz` (two decimals unless the third is needed) | GTN trainer | `TestFrequencyKHz` |
 | Forward-looking terrain alerts: a warning when terrain within 30 s is within 100 ft of the aircraft, a caution when terrain within 60 s is inside the flight phase clearance, none below 30 kt or within 2 NM of an airport below 300 ft (`terrain.ForwardAlert`) | GNS PG "Minimum Terrain Clearance Values" | `TestForwardAlert` |
 | Clearance by flight phase: 700 ft en route and oceanic, 350 ft terminal and departure, 150 ft approach (`nav.TerrainClearance`) | GNS PG "Minimum Terrain Clearance Values" | `TestTerrainClearance` |
+| Map, traffic and nav engine local frames place points by `geo.Offset` (exact distance and bearing from the centre) and find them again by `geo.FromOffset`; vectors use `geo.Polar`. The traffic page's off-scale symbols and motion vectors are drawn from the same offsets | ours | `TestOffset`; the map, hold and turn tests |
 | Terrain page colour bands: red within 100 ft below or above, yellow within 1000 ft below (`terrain.RelativeTo`); each unit keeps its own colours | both guides' terrain legends | `TestRelativeTo` |
 
 ## Where the copies differed

@@ -97,9 +97,8 @@ type mapView struct {
 }
 
 func (v mapView) project(p geo.LatLon) image.Point {
-	d := geo.Distance(v.pos, p)
-	a := geo.Rad(geo.Bearing(v.pos, p) - v.rotation)
-	return image.Pt(v.acft.X+int(math.Round(d*math.Sin(a)*v.pxPerNM)), v.acft.Y-int(math.Round(d*math.Cos(a)*v.pxPerNM)))
+	x, y := geo.Offset(v.pos, p, v.rotation)
+	return image.Pt(v.acft.X+int(math.Round(x*v.pxPerNM)), v.acft.Y-int(math.Round(y*v.pxPerNM)))
 }
 
 // declutterHides reports whether declutter level lvl (0 = everything, 3 =
