@@ -18,14 +18,11 @@
   /* the server renders the screen at (at least) the displayed device-pixel
      size, so the browser only ever shrinks it slightly: smooth sampling */
   #scr { position:absolute; image-rendering:auto; }
-  #demo { position:fixed; right:12px; bottom:10px; display:flex; gap:6px; align-items:center; }
-  #demo button { background:#2b2e33; color:var(--txt); border:1px solid #444; border-radius:6px; padding:5px 10px; cursor:pointer; }
   #hint { position:fixed; left:12px; bottom:12px; right:180px; color:#80848b; font-size:11px; }
 </style>
 </head>
 <body>
 <div id="stage"></div>
-<div id="demo"><span>demo aircraft</span><button data-steer="-15" title="turn left 15°">◀ HDG</button><button data-steer="15" title="turn right 15°">HDG ▶</button></div>
 <div id="hint">Click the arrows on a knob to turn it, its centre to push · hold a key 1 s for its long-press action · wheel over a knob turns it (Shift = small knob) · keys: arrows = right knobs, Enter = ENT, Esc = CLR, d = Direct-To, f = FPL, m = MENU, c = cursor, o = OBS</div>
 <script src="screen.js"></script>
 <script>
@@ -133,8 +130,6 @@ fetch('static/layout.json').then(r => r.json()).then(L => {
   setInterval(refresh, 250);
 });
 
-document.querySelectorAll('[data-steer]').forEach(b =>
-  b.addEventListener('click', () => post('steer?d=' + b.dataset.steer)));
 
 document.addEventListener('keydown', e => {
   const map = {ArrowRight: 'knob?k=RightInner&n=1', ArrowLeft: 'knob?k=RightInner&n=-1',

@@ -1,4 +1,4 @@
-package gtn625
+package navpanel
 
 import (
 	"testing"

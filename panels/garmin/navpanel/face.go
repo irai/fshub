@@ -1,4 +1,4 @@
-package gtn625
+package navpanel
 
 import (
 	"image"
@@ -6,17 +6,13 @@ import (
 	"github.com/irai/fshub/panels/face"
 )
 
-func init() {
-	face.Register(Type, func() face.Face { return Face(false) })
-}
-
-// Face is the GTN 625/635 bezel for a window or a Pi's screen, laid out as
+// GTNFace is the GTN 625/635 bezel for a window or a Pi's screen, laid out as
 // the browser page (index.html, 1000 x 400 units): HOME and Direct-To keys
 // on the right, the dual concentric knob below them, the volume knob and
 // photo sensor on the left. com is the GTN 635: its volume knob turns and
 // pushes (squelch; hold 2 s: 121.50, PG 3.3.4) and the knob push held 0.5
 // s is the COM flip-flop. On the GTN 625 the volume knob does nothing.
-func Face(com bool) face.Face {
+func GTNFace(com bool) face.Face {
 	f := face.Face{
 		W: 1000, H: 400, Radius: 24,
 		Screen: image.Rect(150, 45, 840, 351),

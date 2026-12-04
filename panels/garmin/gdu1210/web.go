@@ -38,8 +38,8 @@ func (p *Panel) newHandler() http.Handler {
 		enc.Serve(w, r, p.DrawScaled(s), s)
 	})
 	mux.HandleFunc("/screen.js", webscreen.ServeScript)
-	mux.HandleFunc("/touch", post(func(r *http.Request) {
-		if v, ok := ints(r, "x", "y"); ok {
+	mux.HandleFunc("/touch", webscreen.Action(func(r *http.Request) {
+		if v, ok := webscreen.Ints(r, "x", "y"); ok {
 			p.Touch(v[0], v[1])
 		}
 	}))
@@ -57,9 +57,9 @@ func (p *Panel) newHandler() http.Handler {
 			Msgs []aural `json:"msgs"`
 		}{seq, msgs})
 	})
-	mux.HandleFunc("/key", post(func(r *http.Request) { p.Key(r.URL.Query().Get("name"), false) }))
-	mux.HandleFunc("/knob", post(func(r *http.Request) {
-		if v, ok := ints(r, "n"); ok {
+	mux.HandleFunc("/key", webscreen.Action(func(r *http.Request) { p.Key(r.URL.Query().Get("name"), false) }))
+	mux.HandleFunc("/knob", webscreen.Action(func(r *http.Request) {
+		if v, ok := webscreen.Ints(r, "n"); ok {
 			p.Knob(r.URL.Query().Get("name"), v[0])
 		}
 	}))
@@ -70,27 +70,4 @@ func (p *Panel) newHandler() http.Handler {
 type webState struct {
 	webOnce sync.Once
 	web     http.Handler
-}
-
-func post(fn func(*http.Request)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "POST only", http.StatusMethodNotAllowed)
-			return
-		}
-		fn(r)
-		w.WriteHeader(http.StatusNoContent)
-	}
-}
-
-func ints(r *http.Request, names ...string) ([]int, bool) {
-	out := make([]int, len(names))
-	for i, n := range names {
-		v, err := strconv.Atoi(r.URL.Query().Get(n))
-		if err != nil {
-			return nil, false
-		}
-		out[i] = v
-	}
-	return out, true
 }

@@ -161,7 +161,7 @@ func TestScreenKeepsItsSize(t *testing.T) {
 // pixels: the face is scaled so its screen is 600 x 266.
 func TestInput(t *testing.T) {
 	p := &fake{w: 600, h: 266}
-	f := gtn625.Face(true)
+	f, _ := face.For(gtn635.Type)
 	w := face.New(p, f)
 	k := 600.0 / float64(f.Screen.Dx())
 	px := func(fx, fy int) (int, int) { return int(float64(fx)*k + 0.5), int(float64(fy)*k + 0.5) }

@@ -43,52 +43,29 @@ func (p *Panel) newHandler() http.Handler {
 		enc.Serve(w, r, p.DrawScaled(s), s)
 	})
 	mux.HandleFunc("/screen.js", webscreen.ServeScript)
-	mux.HandleFunc("/touch", post(func(r *http.Request) {
-		if v, ok := ints(r, "x", "y"); ok {
+	mux.HandleFunc("/touch", webscreen.Action(func(r *http.Request) {
+		if v, ok := webscreen.Ints(r, "x", "y"); ok {
 			p.Touch(v[0], v[1])
 		}
 	}))
-	mux.HandleFunc("/hold", post(func(r *http.Request) {
-		if v, ok := ints(r, "x", "y"); ok {
+	mux.HandleFunc("/hold", webscreen.Action(func(r *http.Request) {
+		if v, ok := webscreen.Ints(r, "x", "y"); ok {
 			p.TouchHold(v[0], v[1])
 		}
 	}))
-	mux.HandleFunc("/drag", post(func(r *http.Request) {
-		if v, ok := ints(r, "x", "y", "dx", "dy"); ok {
+	mux.HandleFunc("/drag", webscreen.Action(func(r *http.Request) {
+		if v, ok := webscreen.Ints(r, "x", "y", "dx", "dy"); ok {
 			p.Drag(v[0], v[1], v[2], v[3])
 		}
 	}))
-	mux.HandleFunc("/key", post(func(r *http.Request) {
+	mux.HandleFunc("/key", webscreen.Action(func(r *http.Request) {
 		q := r.URL.Query()
 		p.Key(q.Get("name"), q.Get("hold") == "1")
 	}))
-	mux.HandleFunc("/knob", post(func(r *http.Request) {
-		if v, ok := ints(r, "n"); ok {
+	mux.HandleFunc("/knob", webscreen.Action(func(r *http.Request) {
+		if v, ok := webscreen.Ints(r, "n"); ok {
 			p.Knob(r.URL.Query().Get("name"), v[0])
 		}
 	}))
 	return mux
-}
-
-func post(fn func(*http.Request)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "POST only", http.StatusMethodNotAllowed)
-			return
-		}
-		fn(r)
-		w.WriteHeader(http.StatusNoContent)
-	}
-}
-
-func ints(r *http.Request, names ...string) ([]int, bool) {
-	out := make([]int, len(names))
-	for i, n := range names {
-		v, err := strconv.Atoi(r.URL.Query().Get(n))
-		if err != nil {
-			return nil, false
-		}
-		out[i] = v
-	}
-	return out, true
 }
