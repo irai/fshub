@@ -3,6 +3,7 @@ package geo
 import (
 	"fmt"
 	"math"
+	"time"
 )
 
 // DegMin splits |v| into whole degrees and minutes rounded to 0.01'. A
@@ -38,4 +39,31 @@ func FormatLon(v float64) string {
 	}
 	d, m := DegMin(v)
 	return fmt.Sprintf("%s%03d°%05.2f'", h, d, m)
+}
+
+// FormatBearing formats a bearing or course as three whole degrees, 0 to
+// 359, for example "007". Callers add the degree sign where they show it.
+func FormatBearing(d float64) string { return fmt.Sprintf("%03.0f", Norm360(math.Round(d))) }
+
+// FormatNM formats a distance as both navigators show it: one decimal below
+// 100 NM ("16.6", "0.0"), whole miles above ("123"). Callers add the unit.
+func FormatNM(d float64) string {
+	if d < 99.95 {
+		return fmt.Sprintf("%.1f", d)
+	}
+	return fmt.Sprintf("%.0f", d)
+}
+
+// FormatDuration formats a time to go or en route as both navigators show
+// it: mm:ss below an hour, hh:mm above, and "__:__" for no time.
+func FormatDuration(d time.Duration) string {
+	if d <= 0 {
+		return "__:__"
+	}
+	h := int(d.Hours())
+	m := int(d.Minutes()) % 60
+	if h == 0 {
+		return fmt.Sprintf("%02d:%02d", m, int(d.Seconds())%60)
+	}
+	return fmt.Sprintf("%02d:%02d", h, m)
 }

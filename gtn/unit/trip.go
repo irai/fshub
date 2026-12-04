@@ -368,9 +368,9 @@ func (p *tripPage) drawStats(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			return "__:__"
 		}
 		if d < 0 {
-			return "-" + fmtDur(-d)
+			return "-" + geo.FormatDuration(-d)
 		}
-		return fmtDur(d)
+		return geo.FormatDuration(d)
 	}
 	leftTime := time.Duration(0)
 	if ok {

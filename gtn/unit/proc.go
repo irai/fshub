@@ -721,7 +721,7 @@ func fitBox(pts []geo.LatLon) (geo.LatLon, [2]float64) {
 		minLon, maxLon = math.Min(minLon, p.Lon), math.Max(maxLon, p.Lon)
 	}
 	mid := geo.LatLon{Lat: (minLat + maxLat) / 2, Lon: (minLon + maxLon) / 2}
-	ew := (maxLon - minLon) * 60 * math.Cos(mid.Lat*math.Pi/180)
+	ew := (maxLon - minLon) * 60 * math.Cos(geo.Rad(mid.Lat))
 	ns := (maxLat - minLat) * 60
 	return mid, [2]float64{ew, ns}
 }

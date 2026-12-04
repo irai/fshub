@@ -80,7 +80,7 @@ func newDirectTurn(s State, w *navdb.Waypoint) *directTurn {
 	// clockwise round it, so the tangent that leaves towards the waypoint
 	// is the one behind the centre-to-waypoint line
 	theta := geo.Bearing(t.centre, w.Pos)
-	alpha := math.Acos(t.r/d) * 180 / math.Pi
+	alpha := geo.Deg(math.Acos(t.r / d))
 	phi := theta - alpha
 	if t.left {
 		phi = theta + alpha

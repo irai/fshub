@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/irai/fshub/gns/airspace"
+	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 )
 
@@ -195,7 +196,7 @@ func (p *nearestAirspace) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		x := (kr.Max.X + rr.Max.X) / 2
 		status := al.Status.String()
 		if al.Status == airspace.StatusAhead && al.ToEntry > 0 {
-			status = fmt.Sprintf("Ahead %s", fmtDur(al.ToEntry))
+			status = fmt.Sprintf("Ahead %s", geo.FormatDuration(al.ToEntry))
 		}
 		stCol := colorT(white)
 		if al.Status == airspace.StatusInside {
@@ -238,14 +239,14 @@ func (p *nearestAirspace) drawGTN(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		col, _ := airspaceStyle(a.Class)
 		cx, cy := kr.Max.X-28, kr.Min.Y+kr.Dy()/2
 		for d := 0; d < 360; d += 30 {
-			a0 := float64(d) * math.Pi / 180
-			a1 := float64(d+15) * math.Pi / 180
+			a0 := geo.Rad(float64(d))
+			a1 := geo.Rad(float64(d + 15))
 			c.ThickLine(cx+int(20*math.Cos(a0)), cy+int(20*math.Sin(a0)), cx+int(20*math.Cos(a1)), cy+int(20*math.Sin(a1)), 2, col)
 		}
 		c.TextC(cx, cy-gfx.LineH(gfx.Label)/2, airspaceBadge(a.Class), white, gfx.Label)
 		status := al.Status.String()
 		if al.Status == airspace.StatusAhead && al.ToEntry > 0 {
-			status = fmt.Sprintf("Ahead %s", fmtDur(al.ToEntry))
+			status = fmt.Sprintf("Ahead %s", geo.FormatDuration(al.ToEntry))
 		}
 		lines := wrapText(status, gfx.Body, rr.Max.X-kr.Max.X-12)
 		x := (kr.Max.X + rr.Max.X) / 2

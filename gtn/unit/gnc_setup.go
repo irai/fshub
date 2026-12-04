@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/navdb"
 )
@@ -252,7 +253,7 @@ func (u *Unit) obsKey() *softKey {
 		u.sol = u.Nav.Update(u.state)
 		if now, _ := u.Nav.OBS(); now && !on {
 			_, crs = u.Nav.OBS()
-			u.push(newNumPage("OBS Course", "°", "", 3, fmtDeg(crs), func(d string, _ bool) {
+			u.push(newNumPage("OBS Course", "°", "", 3, geo.FormatBearing(crs), func(d string, _ bool) {
 				u.Nav.SetOBSCourse(float64(atoi(d) % 360))
 				u.sol = u.Nav.Update(u.state)
 			}))

@@ -271,7 +271,7 @@ func (u *Unit) terrainView(r image.Rectangle) terrainView {
 // the ring and the sector; a is the relative bearing in degrees.
 func (v terrainView) inView(dx, dy float64) (dist, a float64, ok bool) {
 	dist = math.Hypot(dx, dy)
-	a = math.Atan2(dx, -dy) * 180 / math.Pi
+	a = geo.Deg(math.Atan2(dx, -dy))
 	return dist, a, dist <= v.ringPx && math.Abs(a) <= v.half
 }
 
@@ -313,20 +313,20 @@ func (p *terrainPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 
 	// range ring (dashed) with its label
 	for deg := -v.half; deg <= v.half; deg += 4 {
-		a := deg * math.Pi / 180
+		a := geo.Rad(deg)
 		px := v.acft.X + int(math.Round(v.ringPx*math.Sin(a)))
 		py := v.acft.Y - int(math.Round(v.ringPx*math.Cos(a)))
 		c.Fill(image.Rect(px, py, px+2, py+2), gfx.White)
 	}
 	if t.view120 {
 		for _, deg := range []float64{-60, 60} {
-			a := deg * math.Pi / 180
+			a := geo.Rad(deg)
 			c.Line(v.acft.X, v.acft.Y, v.acft.X+int(v.ringPx*math.Sin(a)), v.acft.Y-int(v.ringPx*math.Cos(a)), gfx.Grey)
 		}
 	}
 	lbl := fmtRange(rng)
-	lx := v.acft.X + int(v.ringPx*math.Sin(-45*math.Pi/180)) - gfx.TextW(lbl, 1) - 2
-	ly := v.acft.Y - int(v.ringPx*math.Cos(-45*math.Pi/180)) - gfx.CharH
+	lx := v.acft.X + int(v.ringPx*math.Sin(geo.Rad(-45))) - gfx.TextW(lbl, 1) - 2
+	ly := v.acft.Y - int(v.ringPx*math.Cos(geo.Rad(-45))) - gfx.CharH
 	if t.view120 {
 		lx, ly = v.acft.X-gfx.TextW(lbl, 1)/2, v.acft.Y-int(v.ringPx)+2
 	}

@@ -42,7 +42,7 @@ type mapView struct {
 
 func (v mapView) project(p geo.LatLon) image.Point {
 	d := geo.Distance(v.pos, p)
-	a := (geo.Bearing(v.pos, p) - v.rotation) * math.Pi / 180
+	a := geo.Rad(geo.Bearing(v.pos, p) - v.rotation)
 	return image.Pt(v.centre.X+int(math.Round(d*math.Sin(a)*v.pxPerNM)), v.centre.Y-int(math.Round(d*math.Cos(a)*v.pxPerNM)))
 }
 
@@ -53,7 +53,7 @@ func (v mapView) unproject(pt image.Point) geo.LatLon {
 	if d == 0 {
 		return v.pos
 	}
-	brg := math.Atan2(dx, dy)*180/math.Pi + v.rotation
+	brg := geo.Deg(math.Atan2(dx, dy)) + v.rotation
 	return geo.Destination(v.pos, geo.Norm360(brg), d)
 }
 
@@ -206,7 +206,7 @@ func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			brg float64
 			s   string
 		}{{0, "N"}, {90, "E"}, {180, "S"}, {270, "W"}} {
-			a := (m.brg - v.rotation) * math.Pi / 180
+			a := geo.Rad(m.brg - v.rotation)
 			x := acft.X + int(float64(ringR-10)*math.Sin(a))
 			y := acft.Y - int(float64(ringR-10)*math.Cos(a))
 			c.TextC(x, y-gfx.LineH(gfx.Label)/2, m.s, white, gfx.Label)
@@ -228,7 +228,7 @@ func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	if u.model == GNC355 {
 		ox, oy = r.Min.X+30, r.Min.Y+70 // between the left corner fields
 	}
-	na := -v.rotation * math.Pi / 180
+	na := geo.Rad(-v.rotation)
 	tip := [2]float64{float64(ox) + 14*math.Sin(na), float64(oy) - 14*math.Cos(na)}
 	left := [2]float64{float64(ox) + 9*math.Sin(na-2.4), float64(oy) - 9*math.Cos(na-2.4)}
 	right := [2]float64{float64(ox) + 9*math.Sin(na+2.4), float64(oy) - 9*math.Cos(na+2.4)}

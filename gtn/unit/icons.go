@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"math"
 
+	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 )
 
@@ -306,7 +307,7 @@ func drawIcon(c *gfx.Canvas, ic icon, r image.Rectangle, disabled bool) {
 // drawPlane draws a small top-view aircraft pointing hdg degrees.
 func drawPlane(c *gfx.Canvas, x, y, size int, hdg float64, col color.Color) {
 	s := float64(size)
-	a := hdg * math.Pi / 180
+	a := geo.Rad(hdg)
 	rot := func(px, py float64) [2]float64 {
 		return [2]float64{float64(x) + (px*math.Cos(a)-py*math.Sin(a))*s, float64(y) + (px*math.Sin(a)+py*math.Cos(a))*s}
 	}

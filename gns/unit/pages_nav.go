@@ -232,7 +232,7 @@ func (p *defaultNavPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 func (u *Unit) drawCompassArc(c *gfx.Canvas, ac image.Point, r int) {
 	trk := u.sol.TRKMag
 	pt := func(hdg float64, rad int) image.Point {
-		a := (hdg - trk) * math.Pi / 180
+		a := geo.Rad(hdg - trk)
 		return image.Pt(ac.X+int(math.Round(float64(rad)*math.Sin(a))), ac.Y-int(math.Round(float64(rad)*math.Cos(a))))
 	}
 	const span = 80.0 // degrees each side of track
@@ -275,7 +275,7 @@ func (u *Unit) drawCompassArc(c *gfx.Canvas, ac image.Point, r int) {
 	if u.sol.Active {
 		if d := geo.Norm180(u.sol.BRGMag - trk); math.Abs(d) <= span {
 			tip, base := pt(u.sol.BRGMag, r-1), pt(u.sol.BRGMag, r-12)
-			ang := (u.sol.BRGMag - trk) * math.Pi / 180
+			ang := geo.Rad(u.sol.BRGMag - trk)
 			px, py := math.Cos(ang)*4, math.Sin(ang)*4 // perpendicular to the pointer
 			c.ThickLine(base.X, base.Y, tip.X, tip.Y, 3, gfx.Green)
 			c.ThickLine(base.X-int(px), base.Y-int(py), base.X+int(px), base.Y+int(py), 2, gfx.Green)

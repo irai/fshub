@@ -1,6 +1,10 @@
 package geo
 
-import "testing"
+import (
+	"math"
+	"testing"
+	"time"
+)
 
 func TestFormatLatLon(t *testing.T) {
 	tests := []struct {
@@ -19,5 +23,38 @@ func TestFormatLatLon(t *testing.T) {
 		if got := FormatLon(tt.lon); got != tt.wantLon {
 			t.Errorf("FormatLon(%v) = %q, want %q", tt.lon, got, tt.wantLon)
 		}
+	}
+}
+
+func TestFormatBearingNMDuration(t *testing.T) {
+	for _, tt := range []struct {
+		in   float64
+		want string
+	}{{7.4, "007"}, {359.6, "000"}, {-1, "359"}, {232, "232"}} {
+		if got := FormatBearing(tt.in); got != tt.want {
+			t.Errorf("FormatBearing(%v) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+	for _, tt := range []struct {
+		in   float64
+		want string
+	}{{0, "0.0"}, {16.64, "16.6"}, {99.94, "99.9"}, {99.95, "100"}, {1234.4, "1234"}} {
+		if got := FormatNM(tt.in); got != tt.want {
+			t.Errorf("FormatNM(%v) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+	for _, tt := range []struct {
+		in   time.Duration
+		want string
+	}{{0, "__:__"}, {-time.Second, "__:__"}, {83 * time.Second, "01:23"}, {(2*60 + 5) * time.Minute, "02:05"}} {
+		if got := FormatDuration(tt.in); got != tt.want {
+			t.Errorf("FormatDuration(%v) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
+
+func TestRadDeg(t *testing.T) {
+	if math.Abs(Rad(180)-math.Pi) > 1e-12 || math.Abs(Deg(math.Pi/2)-90) > 1e-12 {
+		t.Fatal("Rad/Deg")
 	}
 }

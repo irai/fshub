@@ -227,7 +227,7 @@ func TestFlyRNAVApproach(t *testing.T) {
 	// 1 NM out: halfway between 1.0 and the FAF value. On an LPV that is the
 	// 350 ft course width at the threshold plus 2° over the 5 NM final:
 	// 0.232 NM.
-	atFAF := minFSDNM + 5*math.Tan(2*math.Pi/180)
+	atFAF := minFSDNM + 5*math.Tan(geo.Rad(2))
 	if want := atFAF + (1-atFAF)/2; math.Abs(fsdAt1NM-want) > 0.03 {
 		t.Errorf("FSD 1 NM before FAF = %.3f, want %.3f", fsdAt1NM, want)
 	}
@@ -313,7 +313,7 @@ func TestVectorsToFinal(t *testing.T) {
 	// 2° angular from the threshold (~0.54 NM full scale here).
 	dThr := sol.DISNM + 5
 	if sol.FromIdent != "VTF" || sol.ToIdent != "FAFIX" || sol.Mode != ModeLPV || sol.CDI != -1 ||
-		math.Abs(sol.CDIScaleNM-(minFSDNM+dThr*math.Tan(2*math.Pi/180))) > 0.01 {
+		math.Abs(sol.CDIScaleNM-(minFSDNM+dThr*math.Tan(geo.Rad(2)))) > 0.01 {
 		t.Fatalf("VTF: %s>%s mode %s fsd %.2f cdi %.2f", sol.FromIdent, sol.ToIdent, sol.Mode, sol.CDIScaleNM, sol.CDI)
 	}
 	// Further out the scale is capped at 1.0 NM.
@@ -352,7 +352,7 @@ func TestGlidepath(t *testing.T) {
 	ap := kxmp(t)
 	rnav := findProc(t, ap.Approaches, "RNAV 36")
 	rw36 := 39 + 59.0/60
-	path := func(nm float64) float64 { return 2050 + nm*6076.12*math.Tan(3*math.Pi/180) }
+	path := func(nm float64) float64 { return 2050 + nm*6076.12*math.Tan(geo.Rad(3)) }
 	at := func(e *Engine, nm, alt float64) Solution {
 		return e.Update(State{Valid: true, Pos: geo.LatLon{Lat: rw36 - nm/60, Lon: -100}, GSKt: 120, TrackTrue: 0, MagVar: 3, AltFt: alt})
 	}
@@ -365,8 +365,8 @@ func TestGlidepath(t *testing.T) {
 		t.Fatalf("glidepath before the approach is active: %+v", s)
 	}
 	e.ActivateVTF()
-	quarter := math.Tan(0.75 * math.Pi / 180)
-	origin := 50 / math.Tan(3*math.Pi/180)
+	quarter := math.Tan(geo.Rad(0.75))
+	origin := 50 / math.Tan(geo.Rad(3))
 	for _, c := range []struct{ nm, above, fs float64 }{
 		{6, 100, (6*6076.12 + origin) * quarter}, // 490 ft
 		{3, -40, (3*6076.12 + origin) * quarter}, // 251 ft
@@ -395,7 +395,7 @@ func TestGlidepath(t *testing.T) {
 // has the LPV's shape, held to 0.3 NM.
 func TestFinalScale(t *testing.T) {
 	const ft = 1 / 6076.12
-	tan := math.Tan(2 * math.Pi / 180)
+	tan := math.Tan(geo.Rad(2))
 	for _, c := range []struct {
 		mode Mode
 		d    float64 // NM before the threshold

@@ -258,7 +258,7 @@ func (d *dragScroll) add(dy, rowH int) int {
 
 // drawBearingArrow draws an arrow pointing rel degrees from straight up.
 func drawBearingArrow(c *gfx.Canvas, x, y int, rel float64, col colorT) {
-	a := rel * math.Pi / 180
+	a := geo.Rad(rel)
 	pt := func(dx, dy float64) [2]float64 {
 		return [2]float64{float64(x) + dx*math.Cos(a) - dy*math.Sin(a), float64(y) + dx*math.Sin(a) + dy*math.Cos(a)}
 	}

@@ -223,7 +223,7 @@ func (a *Airspace) bounds() {
 // nearBox reports whether p is within radiusNM of the airspace's bounding box.
 func (a *Airspace) nearBox(p geo.LatLon, radiusNM float64) bool {
 	dLat := radiusNM / 60
-	c := math.Cos(p.Lat * math.Pi / 180)
+	c := math.Cos(geo.Rad(p.Lat))
 	if c < 0.01 {
 		c = 0.01
 	}
@@ -233,7 +233,7 @@ func (a *Airspace) nearBox(p geo.LatLon, radiusNM float64) bool {
 
 // local projects the boundary onto a flat plane (NM) centred on o.
 func (a *Airspace) local(o geo.LatLon) [][2]float64 {
-	c := math.Cos(o.Lat * math.Pi / 180)
+	c := math.Cos(geo.Rad(o.Lat))
 	pts := make([][2]float64, len(a.Points))
 	for i, p := range a.Points {
 		pts[i] = [2]float64{geo.Norm180(p.Lon-o.Lon) * c * 60, (p.Lat - o.Lat) * 60}
@@ -310,7 +310,7 @@ func (a *Airspace) EntryNM(p geo.LatLon, trk, maxNM float64) (float64, bool) {
 	if !a.nearBox(p, maxNM) {
 		return 0, false
 	}
-	s, c := math.Sincos(trk * math.Pi / 180)
+	s, c := math.Sincos(geo.Rad(trk))
 	pts := a.local(p)
 	best := math.Inf(1)
 	for i, j := 0, len(pts)-1; i < len(pts); j, i = i, i+1 {

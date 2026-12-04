@@ -160,7 +160,7 @@ func TestDALTTASWinds(t *testing.T) {
 	// wind from 270 at 20 kt, heading north: ground track and speed follow
 	tas := r.tasKt
 	gx, gy := 20.0, tas
-	in.hdg, in.trk, in.gsKt = 0, math.Mod(math.Atan2(gx, gy)*180/math.Pi+360, 360), math.Hypot(gx, gy)
+	in.hdg, in.trk, in.gsKt = 0, math.Mod(geo.Deg(math.Atan2(gx, gy))+360, 360), math.Hypot(gx, gy)
 	in.ok = [7]bool{true, true, true, true, true, true, true}
 	r = computeDALT(in)
 	if math.Abs(r.windFrom-270) > 1 || math.Abs(r.windKt-20) > 0.5 || math.Abs(r.headwindKt) > 0.5 {

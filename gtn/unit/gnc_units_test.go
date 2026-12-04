@@ -27,7 +27,7 @@ func TestGNCUnits(t *testing.T) {
 	if du2 != "SM" || gu2 != "MPH" || gs2 != "138" {
 		t.Fatalf("statute: %s %s, %s %s", dis2, du2, gs2, gu2)
 	}
-	if want := fmtNM(u.sol.DISNM * nmToSM); dis2 != want {
+	if want := geo.FormatNM(u.sol.DISNM * nmToSM); dis2 != want {
 		t.Fatalf("distance %s SM, want %s", dis2, want)
 	}
 	if n, un := u.mapRangeLabel(5); n != "5.8" || un != "SM" {

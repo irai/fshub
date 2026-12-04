@@ -376,8 +376,8 @@ func TestGNCFlightPlanColumns(t *testing.T) {
 	if dtk == "___" || dis == "___" || cum == "___" {
 		t.Fatalf("YWOL row: DTK %s DIS %s CUM %s", dtk, dis, cum)
 	}
-	if dis != fmtNM(fp.LegDistance(2)) {
-		t.Fatalf("DIS %s is not the leg distance %s", dis, fmtNM(fp.LegDistance(2)))
+	if dis != geo.FormatNM(fp.LegDistance(2)) {
+		t.Fatalf("DIS %s is not the leg distance %s", dis, geo.FormatNM(fp.LegDistance(2)))
 	}
 	shot(t, u, "gnc-fpl")
 	// Menu > Edit Data Fields > Column 3 > ETE

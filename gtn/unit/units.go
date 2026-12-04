@@ -3,6 +3,8 @@ package unit
 import (
 	"fmt"
 	"math"
+
+	"github.com/irai/fshub/gns/geo"
 )
 
 // ---- display units (GNC 355 System > Units, PG 2-58) ----
@@ -80,7 +82,7 @@ func (u *Unit) spdU() string {
 }
 
 // fmtDist formats a distance given in NM.
-func (u *Unit) fmtDist(nm float64) string { return fmtNM(nm * u.distK()) }
+func (u *Unit) fmtDist(nm float64) string { return geo.FormatNM(nm * u.distK()) }
 
 // fmtSpd formats a speed given in knots.
 func (u *Unit) fmtSpd(kt float64) string { return fmt.Sprintf("%.0f", kt*u.distK()) }
@@ -101,11 +103,11 @@ func (u *Unit) angleU() string {
 func (u *Unit) fmtAngle(trueDeg, magVar float64) string {
 	switch u.units.nav {
 	case navTrue:
-		return fmtDeg(trueDeg)
+		return geo.FormatBearing(trueDeg)
 	case navUser:
-		return fmtDeg(trueDeg - u.units.userVar)
+		return geo.FormatBearing(trueDeg - u.units.userVar)
 	}
-	return fmtDeg(trueDeg - magVar)
+	return geo.FormatBearing(trueDeg - magVar)
 }
 
 // fmtMagAngle formats a course the navigation engine gives as magnetic.

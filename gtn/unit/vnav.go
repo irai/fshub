@@ -6,6 +6,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
@@ -166,7 +167,7 @@ func (u *Unit) vnavCompute() vnavState {
 		return st
 	}
 	gs := s.GSKt
-	tanA := math.Tan(u.vnav.fpaDeg * math.Pi / 180)
+	tanA := math.Tan(geo.Rad(u.vnav.fpaDeg))
 	st.vsTarget = -gs * 6076.12 / 60 * tanA
 	diff := s.AltFt - st.cons.pathFt() // feet to lose
 	switch {
@@ -193,7 +194,7 @@ func (u *Unit) vnavCompute() vnavState {
 			st.toBOD = time.Duration(st.distNM / gs * float64(time.Hour))
 		}
 	}
-	if fpa := math.Atan2(diff, st.distNM*6076.12) * 180 / math.Pi; fpa > vnavMaxFPA {
+	if fpa := geo.Deg(math.Atan2(diff, st.distNM*6076.12)); fpa > vnavMaxFPA {
 		st.invalid = "Exceeds 6° descent"
 	} else if st.vsrFpm < -vnavMaxVS {
 		st.invalid = "Exceeds 4000 FPM"
@@ -260,7 +261,7 @@ func (p *vnavPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	if u.vnav.on && u.state.Valid && u.state.GSKt > 35 {
 		vs = fmt.Sprintf("%.0f", st.vsTarget)
 		if st.wpt == nil {
-			tanA := math.Tan(u.vnav.fpaDeg * math.Pi / 180)
+			tanA := math.Tan(geo.Rad(u.vnav.fpaDeg))
 			vs = fmt.Sprintf("%.0f", -u.state.GSKt*6076.12/60*tanA)
 		}
 	}
@@ -269,7 +270,7 @@ func (p *vnavPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			// the angle that gives this rate at the present ground speed
 			v := float64(atoi(d))
 			if gs := u.state.GSKt; gs > 35 && v > 0 {
-				u.vnav.fpaDeg = math.Min(vnavMaxFPA, math.Atan(v/(gs*6076.12/60))*180/math.Pi)
+				u.vnav.fpaDeg = math.Min(vnavMaxFPA, geo.Deg(math.Atan(v/(gs*6076.12/60))))
 			}
 		}))
 	})
@@ -288,10 +289,10 @@ func (p *vnavPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		vsr = fmt.Sprintf("%.0f", st.vsrFpm)
 		if st.descent {
 			todLabel = "Time to BOD"
-			tod = fmtDur(st.toBOD)
+			tod = geo.FormatDuration(st.toBOD)
 			dev = fmt.Sprintf("%+.0f", st.devFt)
 		} else {
-			tod = fmtDur(st.toTOD)
+			tod = geo.FormatDuration(st.toTOD)
 		}
 	}
 	col := []int{r.Min.X + 70, cx, r.Max.X - 75}

@@ -444,7 +444,7 @@ func (d *DB) maxWithin(c geo.LatLon, radiusNM float64) (best float64, ok bool) {
 	}
 	take(c)
 	dLat := radiusNM / 60
-	dLon := dLat / math.Max(math.Cos(c.Lat*math.Pi/180), 0.05)
+	dLon := dLat / math.Max(math.Cos(geo.Rad(c.Lat)), 0.05)
 	for lat := c.Lat - dLat; lat <= c.Lat+dLat; lat += sampleStepDeg {
 		for lon := c.Lon - dLon; lon <= c.Lon+dLon; lon += sampleStepDeg {
 			p := geo.LatLon{Lat: lat, Lon: lon}

@@ -366,7 +366,7 @@ type Near struct {
 // filter, if non-nil, may reject candidates (e.g. short runways).
 func (db *DB) Nearest(p geo.LatLon, k Kind, n int, maxNM float64, filter func(*Waypoint) bool) []Near {
 	dLat := int(math.Ceil(maxNM/60)) + 1
-	cosLat := math.Max(math.Cos(p.Lat*math.Pi/180), 0.05)
+	cosLat := math.Max(math.Cos(geo.Rad(p.Lat)), 0.05)
 	dLon := int(math.Ceil(maxNM/(60*cosLat))) + 1
 	if dLon > 180 {
 		dLon = 180
