@@ -233,6 +233,26 @@ func TextW(s string, size int) int {
 	return font.MeasureString(f.f, s).Ceil()
 }
 
+// maskPool holds glyph masks for Text: a frame draws hundreds of strings,
+// and each needed a mask of its own. Canvases may be drawn on several
+// goroutines at once, so the masks are pooled rather than shared.
+var maskPool = sync.Pool{New: func() any { return new(image.Alpha) }}
+
+// getMask returns a clear w x h mask from the pool, reusing its pixels
+// when they are big enough.
+func getMask(w, h int) *image.Alpha {
+	m := maskPool.Get().(*image.Alpha)
+	n := w * h
+	if cap(m.Pix) < n {
+		m.Pix = make([]byte, n)
+	} else {
+		m.Pix = m.Pix[:n]
+		clear(m.Pix)
+	}
+	m.Stride, m.Rect = w, image.Rect(0, 0, w, h)
+	return m
+}
+
 // Text draws s with its top-left corner at (x,y).
 func (c *Canvas) Text(x, y int, s string, col color.Color, size int) {
 	if s == "" {
@@ -251,7 +271,8 @@ func (c *Canvas) Text(x, y int, s string, col color.Color, size int) {
 	faceMu.Lock()
 	w := font.MeasureString(f.f, s).Ceil() + 2*S
 	h := f.height + 2*S
-	mask := image.NewAlpha(image.Rect(0, 0, w, h))
+	mask := getMask(w, h)
+	defer maskPool.Put(mask)
 	d := font.Drawer{Dst: mask, Src: image.Opaque, Face: f.f, Dot: fixed.P(0, f.ascent)}
 	d.DrawString(s)
 	faceMu.Unlock()

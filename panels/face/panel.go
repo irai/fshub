@@ -68,6 +68,8 @@ type Panel struct {
 	timer *time.Timer         // long press or repeat
 	gen   int                 // bumped on each press, so a stale timer does nothing
 	at    image.Point         // where a touch on the screen went down, panel pixels
+
+	frames gfx.FramePool // frames handed back (Recycle), drawn into again
 }
 
 // holdSlop is how far a finger may wander, in panel pixels, and still be a
@@ -113,7 +115,7 @@ func (w *Panel) Draw() image.Image { return w.DrawScaled(1) }
 func (w *Panel) DrawScaled(s int) image.Image {
 	s = max(1, min(gfx.MaxScale, s))
 	base := w.static(s)
-	out := image.NewRGBA(base.Rect)
+	out := w.frames.Get(base.Rect) // every pixel is written below
 	copy(out.Pix, base.Pix)
 	w.mu.Lock()
 	act := w.act
@@ -138,9 +140,16 @@ func (w *Panel) DrawScaled(s int) image.Image {
 		} else {
 			xdraw.BiLinear.Scale(out, dst, img, b, xdraw.Src, nil)
 		}
+		if r, ok := w.P.(gfx.Recycler); ok {
+			r.Recycle(img) // copied into out
+		}
 	}
 	return out
 }
+
+// Recycle implements gfx.Recycler: a frame from Draw or DrawScaled that
+// the caller is done with, to draw a later frame into.
+func (w *Panel) Recycle(img image.Image) { w.frames.Put(img) }
 
 // toPixels maps a rectangle in face units to pixels at scale s.
 func (w *Panel) toPixels(r image.Rectangle, s int) image.Rectangle {

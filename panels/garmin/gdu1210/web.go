@@ -35,7 +35,9 @@ func (p *Panel) newHandler() http.Handler {
 	mux.HandleFunc("/screen.png", func(w http.ResponseWriter, r *http.Request) {
 		s, _ := strconv.Atoi(r.URL.Query().Get("s"))
 		s = max(1, min(4, s))
-		enc.Serve(w, r, p.DrawScaled(s), s)
+		img := p.DrawScaled(s)
+		enc.Serve(w, r, img, s) // keeps only the PNG
+		p.Recycle(img)
 	})
 	mux.HandleFunc("/screen.js", webscreen.ServeScript)
 	mux.HandleFunc("/touch", webscreen.Action(func(r *http.Request) {

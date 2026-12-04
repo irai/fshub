@@ -65,7 +65,7 @@ func drawSVT(c *gfx.Canvas, st state, pitch, roll float64) bool {
 			if !ok {
 				continue
 			}
-			c.Fill(image.Rect(x, y, x+svtBlock, y+svtBlock), col)
+			c.FillRGBA(image.Rect(x, y, x+svtBlock, y+svtBlock), col)
 			drew = true
 		}
 	}
@@ -75,7 +75,7 @@ func drawSVT(c *gfx.Canvas, st state, pitch, roll float64) bool {
 // svtRay marches a ray from the aircraft at altFt, on bearing brg and
 // dep degrees below the horizon, and returns the colour of the terrain it
 // meets.
-func svtRay(elev func(geo.LatLon) (float64, bool), here geo.Local, altFt, brg, dep float64) (color.Color, bool) {
+func svtRay(elev func(geo.LatLon) (float64, bool), here geo.Local, altFt, brg, dep float64) (color.RGBA, bool) {
 	slope := math.Tan(dep*math.Pi/180) * 6076.12 // feet of descent per NM
 	east, north := math.Sincos(brg * math.Pi / 180)
 	known := false
@@ -97,7 +97,7 @@ func svtRay(elev func(geo.LatLon) (float64, bool), here geo.Local, altFt, brg, d
 		return efis.LerpRGBA(col, svtHaze, math.Min(0.4, d/svtFarNM)), true
 	}
 	if !known {
-		return nil, false
+		return color.RGBA{}, false
 	}
 	return svtHaze, true // beyond the terrain drawn
 }

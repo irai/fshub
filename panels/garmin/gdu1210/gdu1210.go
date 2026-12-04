@@ -86,6 +86,7 @@ type Panel struct {
 	gSeen      bool
 	engc       engineComp // fuel computer, hours, advisories (engmenu.go)
 	webState
+	frames gfx.FramePool // frames handed back (Recycle), drawn into again
 }
 
 // settings are the pilot's display choices.
@@ -260,12 +261,16 @@ func (p *Panel) DrawScaled(s int) image.Image {
 	if s < 1 {
 		s = 1
 	}
-	c := gfx.NewScaled(W, H, s)
+	c := p.frames.Canvas(W, H, s)
 	p.expireCtl()
 	st := p.snapshot()
 	render(c, st)
 	return c.Img
 }
+
+// Recycle implements gfx.Recycler: a frame from Draw or DrawScaled that
+// the caller is done with, to draw a later frame into.
+func (p *Panel) Recycle(img image.Image) { p.frames.Put(img) }
 
 // fullShift moves the PFD right in the full layout, so it sits in the
 // middle of the space the MFD leaves.

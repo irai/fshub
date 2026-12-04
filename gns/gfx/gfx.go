@@ -54,8 +54,13 @@ func NewScaled(w, h, s int) *Canvas {
 	if s > MaxScale {
 		s = MaxScale
 	}
+	return blank(image.NewRGBA(image.Rect(0, 0, w*s, h*s)), w, h, s)
+}
+
+// blank makes img, of w x h logical pixels at scale s, a black canvas.
+func blank(img *image.RGBA, w, h, s int) *Canvas {
 	r := image.Rect(0, 0, w, h)
-	c := &Canvas{Img: image.NewRGBA(image.Rect(0, 0, w*s, h*s)), S: s, clip: r}
+	c := &Canvas{Img: img, S: s, clip: r}
 	c.Fill(r, Black)
 	return c
 }
@@ -91,11 +96,47 @@ func (c *Canvas) pclip() image.Rectangle { return c.phys(c.clip) }
 
 // Fill paints logical rectangle r with col.
 func (c *Canvas) Fill(r image.Rectangle, col color.Color) {
-	pr := c.phys(r).Intersect(c.pclip())
+	c.fillPhys(c.phys(r).Intersect(c.pclip()), rgbaOf(col))
+}
+
+// FillRGBA is Fill for a colour already in RGBA. Loops that fill many
+// cells a frame (terrain shading) use it: a color.Color argument is boxed
+// on the heap at every call.
+func (c *Canvas) FillRGBA(r image.Rectangle, s color.RGBA) {
+	c.fillPhys(c.phys(r).Intersect(c.pclip()), s)
+}
+
+// rgbaOf is col as the bytes draw.Src writes for it.
+func rgbaOf(col color.Color) color.RGBA {
+	if s, ok := col.(color.RGBA); ok {
+		return s
+	}
+	// as color.RGBAModel.Convert, without handing col on (it would escape
+	// to the heap at every Fill)
+	r, g, b, a := col.RGBA()
+	return color.RGBA{uint8(r >> 8), uint8(g >> 8), uint8(b >> 8), uint8(a >> 8)}
+}
+
+// fillPhys paints physical rectangle pr with s, as draw.Draw with a
+// uniform source and draw.Src does. It writes the pixels directly: lines
+// and discs paint thousands of small squares a frame, and draw.Draw needs
+// a new image.Uniform for each one.
+func (c *Canvas) fillPhys(pr image.Rectangle, s color.RGBA) {
+	pr = pr.Intersect(c.Img.Rect)
 	if pr.Empty() {
 		return
 	}
-	draw.Draw(c.Img, pr, image.NewUniform(col), image.Point{}, draw.Src)
+	pix := c.Img.Pix
+	w := pr.Dx() * 4
+	o := c.Img.PixOffset(pr.Min.X, pr.Min.Y)
+	row := pix[o : o+w : o+w]
+	for i := 0; i < w; i += 4 {
+		row[i], row[i+1], row[i+2], row[i+3] = s.R, s.G, s.B, s.A
+	}
+	for y := pr.Min.Y + 1; y < pr.Max.Y; y++ {
+		o += c.Img.Stride
+		copy(pix[o:o+w], row)
+	}
 }
 
 // Shade blends col (with alpha) over logical rectangle r: used to dim what
@@ -114,13 +155,9 @@ func (c *Canvas) Set(x, y int, col color.Color) {
 }
 
 // dot paints a filled square of side w physical pixels centred on physical (px,py).
-func (c *Canvas) dot(px, py, w int, col color.Color) {
+func (c *Canvas) dot(px, py, w int, s color.RGBA) {
 	h := w / 2
-	pr := image.Rect(px-h, py-h, px-h+w, py-h+w).Intersect(c.pclip())
-	if pr.Empty() {
-		return
-	}
-	draw.Draw(c.Img, pr, image.NewUniform(col), image.Point{}, draw.Src)
+	c.fillPhys(image.Rect(px-h, py-h, px-h+w, py-h+w).Intersect(c.pclip()), s)
 }
 
 // centre is the physical centre of logical pixel x.
@@ -172,8 +209,9 @@ func (c *Canvas) pline(x0, y0, x1, y1, w int, col color.Color) {
 		sy = -1
 	}
 	err := dx + dy
+	s := rgbaOf(col)
 	for n := 0; n < 40000; n++ {
-		c.dot(x0, y0, w, col)
+		c.dot(x0, y0, w, s)
 		if x0 == x1 && y0 == y1 {
 			return
 		}
@@ -207,14 +245,23 @@ func (c *Canvas) Circle(cx, cy, r int, col color.Color) {
 // Disc draws a filled circle of logical radius r.
 func (c *Canvas) Disc(cx, cy, r int, col color.Color) {
 	pr := float64(r*c.S) + float64(c.S)/2
-	pcx, pcy := float64(c.centre(cx)), float64(c.centre(cy))
+	px, py := c.centre(cx), c.centre(cy)
 	ir := int(math.Ceil(pr))
+	s := rgbaOf(col)
+	clip := c.pclip()
+	// one span a row: the pixels with x² + y² <= pr²
 	for y := -ir; y <= ir; y++ {
-		for x := -ir; x <= ir; x++ {
-			if float64(x*x+y*y) <= pr*pr {
-				c.dot(int(pcx)+x, int(pcy)+y, 1, col)
-			}
+		xm := int(math.Sqrt(math.Max(pr*pr-float64(y*y), 0)))
+		for xm >= 0 && float64(xm*xm+y*y) > pr*pr {
+			xm--
 		}
+		for float64((xm+1)*(xm+1)+y*y) <= pr*pr {
+			xm++
+		}
+		if xm < 0 {
+			continue
+		}
+		c.fillPhys(image.Rect(px-xm, py+y, px+xm+1, py+y+1).Intersect(clip), s)
 	}
 }
 

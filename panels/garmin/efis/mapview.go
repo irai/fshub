@@ -381,7 +381,7 @@ func (v MapView) Terrain(elev func(geo.LatLon) (float64, bool), altFt float64, r
 			if h <= 0 {
 				continue // water: the map background
 			}
-			var col color.Color = TopoColour(h)
+			col := TopoColour(h)
 			if relative {
 				switch {
 				case h > altFt-100:
@@ -392,7 +392,7 @@ func (v MapView) Terrain(elev func(geo.LatLon) (float64, bool), altFt float64, r
 					col = TerrainBlack
 				}
 			}
-			v.C.Fill(image.Rect(x, y, x+cell, y+cell), col)
+			v.C.FillRGBA(image.Rect(x, y, x+cell, y+cell), col)
 		}
 	}
 }

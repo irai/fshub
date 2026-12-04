@@ -5,10 +5,12 @@ import (
 	"image"
 	"image/color"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/gns/gfx"
 )
 
 type fakeDev struct {
@@ -92,6 +94,54 @@ func TestRunScalesAndMapsTouch(t *testing.T) {
 	defer p.mu.Unlock()
 	if len(p.touched) != 1 || p.touched[0] != image.Pt(100, 50) {
 		t.Fatalf("touches %v, want [(100,50)]", p.touched)
+	}
+}
+
+// recyclingPanel draws its frames from a pool and counts those handed back.
+type recyclingPanel struct {
+	fakePanel
+	frames   gfx.FramePool
+	recycled atomic.Int32
+	newOnes  atomic.Int32
+	seen     sync.Map // frames drawn
+}
+
+func (p *recyclingPanel) DrawScaled(s int) image.Image {
+	c := p.frames.Canvas(200, 100, s)
+	if _, old := p.seen.LoadOrStore(c.Img, true); !old {
+		p.newOnes.Add(1)
+	}
+	c.Fill(c.Bounds(), gfx.White)
+	return c.Img
+}
+func (p *recyclingPanel) Draw() image.Image { return p.DrawScaled(1) }
+func (p *recyclingPanel) Recycle(img image.Image) {
+	p.recycled.Add(1)
+	p.frames.Put(img)
+}
+
+// TestRunRecyclesFrames checks Run hands each frame back to a panel that
+// reuses them, changed or not, so the panel stops allocating frames.
+func TestRunRecyclesFrames(t *testing.T) {
+	dev := &fakeDev{touches: make(chan Touch, 4)}
+	p := &recyclingPanel{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go Run(ctx, dev, func() bus.Panel { return p })
+	time.Sleep(500 * time.Millisecond) // about 7 frames
+	cancel()
+	if n := p.recycled.Load(); n < 4 {
+		t.Fatalf("frames handed back %d", n)
+	}
+	// the first frame (learning the size) is not handed back; after that one
+	// frame at scale 4 goes round
+	if n := p.newOnes.Load(); n > 2 {
+		t.Fatalf("frames allocated %d, want at most 2", n)
+	}
+	dev.mu.Lock()
+	defer dev.mu.Unlock()
+	if c := dev.last.RGBAAt(400, 240); c != (color.RGBA{255, 255, 255, 255}) {
+		t.Fatalf("centre %v", c)
 	}
 }
 

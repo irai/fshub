@@ -167,15 +167,25 @@ func Run(ctx context.Context, dev Device, get func() bus.Panel) error {
 			// unchanged, and resampling costs more than hashing
 			hv := hashImage(img)
 			if hv == last {
+				recycle(p, img)
 				continue
 			}
 			last = hv
 			fit = Fit(b.Dx(), b.Dy(), w, h)
 			Blit(frame, img, fit)
+			recycle(p, img) // copied into frame
 			if err := dev.Show(frame); err != nil {
 				return err
 			}
 		}
+	}
+}
+
+// recycle hands a drawn frame back to a panel that reuses its frames
+// (gfx.Recycler), once Run is done with it.
+func recycle(p bus.Panel, img image.Image) {
+	if r, ok := p.(gfx.Recycler); ok {
+		r.Recycle(img)
 	}
 }
 

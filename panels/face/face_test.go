@@ -238,6 +238,39 @@ func testLongPress(t *testing.T) {
 
 // A pressed key is drawn darker. FACE_PNG=<dir> saves each face for a
 // look.
+// recycling is a fake that counts the frames handed back to it.
+type recycling struct {
+	fake
+	back []image.Image
+}
+
+func (r *recycling) DrawScaled(s int) image.Image { return r.fake.DrawScaled(s) }
+func (r *recycling) Draw() image.Image            { return r.DrawScaled(1) }
+func (r *recycling) Recycle(img image.Image)      { r.back = append(r.back, img) }
+
+// TestRecycle checks the face hands the panel's frame back once it has
+// copied it, and draws into a frame handed back to it, with the bezel
+// and screen drawn afresh.
+func TestRecycle(t *testing.T) {
+	f, _ := face.For(gi275.Type)
+	p := &recycling{fake: fake{w: 480, h: 480}}
+	w := face.New(p, f)
+	first := w.DrawScaled(1).(*image.RGBA)
+	want := append([]byte(nil), first.Pix...)
+	if len(p.back) != 1 {
+		t.Fatalf("panel frames handed back %d, want 1", len(p.back))
+	}
+	clear(first.Pix) // the caller is done with it
+	w.Recycle(first)
+	again := w.DrawScaled(1).(*image.RGBA)
+	if again != first {
+		t.Fatal("the frame handed back was not reused")
+	}
+	if string(again.Pix) != string(want) {
+		t.Fatal("a reused frame differs from a new one")
+	}
+}
+
 func TestDraw(t *testing.T) {
 	dir := os.Getenv("FACE_PNG")
 	for _, tc := range faces {
