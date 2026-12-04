@@ -5,6 +5,7 @@ import (
 	"image/color"
 
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/gns/terrain"
 )
 
 // geometry is a model's screen layout. Both models share the x columns (left
@@ -270,9 +271,9 @@ func (u *Unit) drawBar(c *gfx.Canvas, fk frameKeys) {
 	}
 	cell(3, "GPS", magenta) // CDI source: the 625 navigates by GPS only
 	// terrain alert annunciation (first cell)
-	if a := u.terr.alert; a != terrNone {
+	if a := u.terr.alert; a != terrain.NoAlert {
 		bg := colorT(yellow)
-		if a == terrWarning {
+		if a == terrain.Warning {
 			bg = colorRGBA(220, 0, 0)
 		}
 		cr := image.Rect(barCells[0]+2, barRect.Min.Y+2, barCells[1]-2, barRect.Max.Y-1)

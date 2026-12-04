@@ -26,12 +26,19 @@ same date points here.
 | User waypoints are made, listed, stored and deleted by `nav.UserWaypoints`; `navdb.NewUserWaypoint` makes every user waypoint (no magnetic variation of its own) | ours | `TestUserWaypoints` |
 | The first free name: the GTN starts at USR000, the GNS at USR001, each as before | GTN PG 7.8; GNS as before | `TestUserWaypoints` |
 | The catalog file is written by `nav.WriteJSON` (makes its folder first) | ours | `TestWriteJSON` |
+| Bearings, distances and times are formatted by `geo.FormatBearing`, `FormatNM` and `FormatDuration`; the GNS adds its degree sign, "nm" and "1k" | GNS trainer; GTN trainer | `TestFormatBearingNMDuration` |
+| Frequencies are rounded to kHz by `navdb.KHz`; the GTN formats them with `navdb.FormatMHz` (two decimals unless the third is needed) | GTN trainer | `TestFrequencyKHz` |
+| Forward-looking terrain alerts: a warning when terrain within 30 s is within 100 ft of the aircraft, a caution when terrain within 60 s is inside the flight phase clearance, none below 30 kt or within 2 NM of an airport below 300 ft (`terrain.ForwardAlert`) | GNS PG "Minimum Terrain Clearance Values" | `TestForwardAlert` |
+| Clearance by flight phase: 700 ft en route and oceanic, 350 ft terminal and departure, 150 ft approach (`nav.TerrainClearance`) | GNS PG "Minimum Terrain Clearance Values" | `TestTerrainClearance` |
+| Terrain page colour bands: red within 100 ft below or above, yellow within 1000 ft below (`terrain.RelativeTo`); each unit keeps its own colours | both guides' terrain legends | `TestRelativeTo` |
 
 ## Where the copies differed
 
 | Behaviour | Kept | Why |
 |---|---|---|
 | Deleting a user waypoint that is in the active flight plan | Refused with "Waypoint in use: X" on both units | The GTN guide says so (PG 7.7.4). The GNS copy deleted it from the database and left the plan holding a waypoint nothing could find. The 530W guide text for this case was not checked; the refusal is the safe choice. Test: nav and gns/unit `TestUserWaypoints` |
+| Terrain clearance in oceanic mode | 700 ft on both | Only the GNS listed OCN. Oceanic is en route flying; the engine does not enter OCN yet, so nothing changes in flight. Test: `TestTerrainClearance` |
+| Distance to the nearest airport for the terrain alert inhibit | Measured from the present position on both | The GTN used the distance stored with the nearest list, which is refreshed only every few seconds. Test: `TestTerrainAircraft` |
 | A user waypoint's name | GTN "User Waypoint", GNS blank, as before (`UserWaypoints.Name`). A stored plan waypoint that can no longer be found is now named "User Waypoint" on both | The GNS WPT page shows a name under the ident; its own user waypoints keep none. The lost-waypoint case was already "User Waypoint" in crossfill (`nav.Resolve`) |
 
 ## Not done

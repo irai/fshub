@@ -157,6 +157,9 @@ type Mode string
 const (
 	ModeENR  Mode = "ENR"
 	ModeTERM Mode = "TERM"
+	// ModeOCN is oceanic. The engine does not enter it yet; a mode read
+	// from elsewhere may be it, and it counts as en route.
+	ModeOCN Mode = "OCN"
 )
 
 // Solution is everything the pages need from the engine for one update.

@@ -23,21 +23,12 @@ import (
 
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
-	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/terrain"
 )
 
 // Terrain page ranges (pilot guide: seven ranges, 1 to 100 NM).
 var terrRanges = []float64{1, 2, 5, 10, 25, 50, 100}
-
-type terrAlert int
-
-const (
-	terrNoAlert terrAlert = iota
-	terrCaution           // terrain within the required clearance ahead
-	terrWarning           // terrain at or above (within 100 ft of) the aircraft ahead
-)
 
 // terrainState holds the page settings and the values refreshed by Update.
 type terrainState struct {
@@ -55,7 +46,7 @@ type terrainState struct {
 	msaOK   bool
 	esa     float64
 	esaOK   bool
-	alert   terrAlert
+	alert   terrain.Alert
 }
 
 // SetTerrain gives the unit a terrain database (nil: none, "Ter N/A").
@@ -107,7 +98,7 @@ func (u *Unit) updateTerrain() {
 	t := &u.terr
 	s := u.state
 	if t.db == nil || !s.Valid {
-		t.covered, t.msaOK, t.esaOK, t.alert = false, false, false, terrNoAlert
+		t.covered, t.msaOK, t.esaOK, t.alert = false, false, false, terrain.NoAlert
 		return
 	}
 	t.covered = t.db.Covered(s.Pos)
@@ -132,49 +123,14 @@ func (u *Unit) updateTerrain() {
 	}
 }
 
-// terrainClearance is the required clearance for forward-looking alerts by
-// flight phase (pilot guide "Minimum Terrain Clearance Values", level flight).
-func terrainClearance(m nav.Mode) float64 {
-	switch m {
-	case nav.ModeENR, "OCN":
-		return 700
-	case nav.ModeTERM, nav.ModeDPRT:
-		return 350
-	}
-	return 150
-}
-
-// terrainAlert projects the track ahead at the current ground speed: a
-// warning when terrain within 30 s rises to within 100 ft below the
-// aircraft, a caution when terrain within 60 s is inside the phase-of-flight
-// clearance. No alerts on the ground or close to an airport at low height
-// (the guide inhibits alerts near the runway), or while inhibited.
-func (u *Unit) terrainAlert() terrAlert {
+// terrainAlert is the forward-looking alert (terrain.ForwardAlert) unless
+// the pilot inhibited alerts or there is no terrain data here.
+func (u *Unit) terrainAlert() terrain.Alert {
 	t := &u.terr
-	s := u.state
-	if t.inhibit || !t.covered || s.GSKt < 30 {
-		return terrNoAlert
+	if t.inhibit || !t.covered {
+		return terrain.NoAlert
 	}
-	if elev, ok := t.db.Elevation(s.Pos); ok && s.AltFt-elev < 300 {
-		if n := u.nearest[navdb.Airport]; len(n) > 0 && geo.Distance(s.Pos, n[0].W.Pos) < 2 {
-			return terrNoAlert
-		}
-	}
-	ahead := func(sec float64) float64 {
-		end := geo.Destination(s.Pos, s.TrackTrue, s.GSKt*sec/3600)
-		h, ok := t.db.MaxAlong([]geo.LatLon{s.Pos, end}, 0.25)
-		if !ok {
-			return math.Inf(-1)
-		}
-		return h
-	}
-	if ahead(30) >= s.AltFt-100 {
-		return terrWarning
-	}
-	if ahead(60) >= s.AltFt-terrainClearance(u.sol.Mode) {
-		return terrCaution
-	}
-	return terrNoAlert
+	return t.db.ForwardAlert(u.state.TerrainAircraft(u.sol.Mode, u.nearestAirport()))
 }
 
 // terrainAvailable reports whether the page can show terrain.
@@ -189,9 +145,9 @@ func (u *Unit) drawTerrainAnnun(c *gfx.Canvas, x, y int) {
 		c.Text(x, y, "Ter INHB", gfx.White, 1)
 	case !u.terrainAvailable():
 		c.Text(x, y, "Ter N/A", gfx.White, 1)
-	case u.terr.alert == terrWarning:
+	case u.terr.alert == terrain.Warning:
 		c.TextInv(x, y, "TERRAIN", gfx.Red, 1)
-	case u.terr.alert == terrCaution:
+	case u.terr.alert == terrain.Caution:
 		c.TextInv(x, y, "TERRAIN", gfx.Yellow, 1)
 	}
 }
@@ -199,10 +155,10 @@ func (u *Unit) drawTerrainAnnun(c *gfx.Canvas, x, y int) {
 // terrainColor returns the colour for terrain elevFt below an aircraft at
 // altFt, or nil when it is more than 1000 ft below (drawn black).
 func terrainColor(elevFt, altFt float64) color.Color {
-	switch {
-	case elevFt >= altFt-100:
+	switch terrain.RelativeTo(elevFt, altFt) {
+	case terrain.Hazard:
 		return gfx.Red
-	case elevFt >= altFt-1000:
+	case terrain.Near:
 		return gfx.Yellow
 	}
 	return nil
@@ -224,7 +180,7 @@ func (p *terrainPage) key(u *Unit, k Key) bool {
 	t := &u.terr
 	switch k {
 	case KeyMENU:
-		inh := menuItem{label: "Inhibit Terrain?", fn: func() { t.inhibit, t.alert = true, terrNoAlert }}
+		inh := menuItem{label: "Inhibit Terrain?", fn: func() { t.inhibit, t.alert = true, terrain.NoAlert }}
 		if t.inhibit {
 			inh = menuItem{label: "Enable Terrain?", fn: func() { t.inhibit = false }}
 		}
@@ -372,4 +328,12 @@ func (p *terrainPage) drawAviation(u *Unit, c *gfx.Canvas, v terrainView, rng fl
 // rangeKeyer is a page with its own RNG key ranges.
 type rangeKeyer interface {
 	rangeKey(u *Unit, d int)
+}
+
+// nearestAirport is the first airport of the nearest list, or nil.
+func (u *Unit) nearestAirport() *navdb.Waypoint {
+	if n := u.nearest[navdb.Airport]; len(n) > 0 {
+		return n[0].W
+	}
+	return nil
 }

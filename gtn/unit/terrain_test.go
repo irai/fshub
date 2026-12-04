@@ -67,7 +67,7 @@ func TestTerrainPage(t *testing.T) {
 	withTerrain(t, u)
 	// 1.5 NM south of the peak (its edge 0.5 NM ahead) at 2500 ft heading north
 	flyAt(u, 180, 1.5, 0, 120, 2500)
-	if u.terr.alert != terrWarning {
+	if u.terr.alert != terrain.Warning {
 		t.Fatalf("alert %v, want a warning heading into the peak", u.terr.alert)
 	}
 	if len(u.msgs) == 0 || !strings.Contains(u.msgs[len(u.msgs)-1], "Terrain") {
@@ -80,7 +80,7 @@ func TestTerrainPage(t *testing.T) {
 	shot(t, u, "131-terrain")
 	// turned away and climbing: no alert
 	flyAt(u, 180, 3, 180, 120, 6000)
-	if u.terr.alert != terrNone {
+	if u.terr.alert != terrain.NoAlert {
 		t.Fatalf("alert %v after turning away", u.terr.alert)
 	}
 	// menu: Arc view and alert inhibit
@@ -96,7 +96,7 @@ func TestTerrainPage(t *testing.T) {
 	shot(t, u, "132-terrain-menu")
 	u.Touch(centre(slotMenu))
 	flyAt(u, 180, 3, 0, 120, 2500)
-	if u.terr.alert != terrNone {
+	if u.terr.alert != terrain.NoAlert {
 		t.Fatal("alerts while inhibited")
 	}
 	shot(t, u, "133-terrain-arc")

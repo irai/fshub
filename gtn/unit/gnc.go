@@ -8,6 +8,7 @@ import (
 
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/gns/terrain"
 )
 
 // ---- GNC 355 model ----
@@ -714,9 +715,9 @@ func (u *Unit) gncBar(c *gfx.Canvas, p page, fk frameKeys) {
 			cell(1, mode, green)
 		}
 	}
-	if a := u.terr.alert; a != terrNone {
+	if a := u.terr.alert; a != terrain.NoAlert {
 		bg := colorT(yellow)
-		if a == terrWarning {
+		if a == terrain.Warning {
 			bg = colorRGBA(220, 0, 0)
 		}
 		c.Fill(image.Rect(cells[0]+2, b.Min.Y+2, cells[1]-2, b.Max.Y-1), bg)

@@ -52,9 +52,9 @@ func annun(u *Unit) string {
 		return "Ter INHB"
 	case !u.terrainAvailable():
 		return "Ter N/A"
-	case u.terr.alert == terrWarning:
+	case u.terr.alert == terrain.Warning:
 		return "TERRAIN warning"
-	case u.terr.alert == terrCaution:
+	case u.terr.alert == terrain.Caution:
 		return "TERRAIN caution"
 	}
 	return ""
@@ -156,7 +156,7 @@ func TestTerrainAlerts(t *testing.T) {
 		t.Errorf("annunciator %q after inhibit", a)
 	}
 	fly(u, 180, 5, 0, 720, 3000)
-	if u.terr.alert != terrNoAlert {
+	if u.terr.alert != terrain.NoAlert {
 		t.Error("alert while inhibited")
 	}
 	u.Press(KeyMENU)
