@@ -255,15 +255,15 @@ func (p *Panel) Knob(name string, n int) {
 	case "RANGE":
 		p.mu.Lock()
 		if p.set.mfdPage == pageTrfc {
-			p.set.trfcRangeNM = stepRange(trafficRanges, p.set.trfcRangeNM, n)
+			p.set.trfcRangeNM = efis.StepRange(trafficRanges, p.set.trfcRangeNM, n)
 		} else {
-			p.set.rangeNM = stepRange(mapRanges, p.set.rangeNM, n)
+			p.set.rangeNM = efis.StepRange(efis.MapRanges, p.set.rangeNM, n)
 		}
 		p.mu.Unlock()
 		return
 	case "HSI_RANGE":
 		p.mu.Lock()
-		p.set.hsiRangeNM = stepRange(mapRanges, p.set.hsiRangeNM, n)
+		p.set.hsiRangeNM = efis.StepRange(efis.MapRanges, p.set.hsiRangeNM, n)
 		p.mu.Unlock()
 		return
 	case "PFD":
@@ -316,7 +316,7 @@ func (p *Panel) turn(f string, n int) {
 			cur, ok = st.nav.preset, st.nav.presetOK
 		}
 		if ok {
-			v := normDeg(math.Round(cur) + float64(n))
+			v := efis.NormDeg(math.Round(cur) + float64(n))
 			p.setPending("CRS", v)
 			p.ctl().Set("NAV_OBS", 1, float32(v))
 		}
@@ -470,7 +470,7 @@ func (p *Panel) cycleCDI() {
 	}
 	cur, ok := p.cdiSource()
 	o := efis.NextCDI(port, opts, efis.Nav{OK: ok, VLOC: cur.VLOC, Src: bus.Addr(cur.Src)}, 1)
-	p.ctl().Send(labels.CmdNavSourceSelect,labels.NavSourceSelectCmd{HSI: 1, Src: uint8(o.Addr), VLOC: o.VLOC}.Append(nil))
+	p.ctl().Send(labels.CmdNavSourceSelect, labels.NavSourceSelectCmd{HSI: 1, Src: uint8(o.Addr), VLOC: o.VLOC}.Append(nil))
 }
 
 // page is the MFD page shown.

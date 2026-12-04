@@ -4,7 +4,6 @@ import (
 	"image"
 	"image/color"
 	"strconv"
-	"time"
 
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/panels/garmin/efis"
@@ -85,9 +84,6 @@ func adiOptionPages() {
 	}
 }
 
-// flashOn is the phase of flashing text: on for half of each second.
-func flashOn(now time.Time) bool { return now.UnixMilli()%1000 < 500 }
-
 // drawSelAlt draws the Selected Altitude field above the altimeter with
 // its alerts (PG p. 60): within 1000 ft a white box with black numerals;
 // beyond 200 ft after reaching it yellow text on black; each change of
@@ -103,7 +99,7 @@ func drawSelAlt(c *gfx.Canvas, st state, l layout) {
 		bg, fg = black, yellow
 	}
 	x := drawButton(c, r, st.knobFn() == knobAlt, bg)
-	if st.altFlash && !flashOn(st.now) {
+	if st.altFlash && !efis.FlashOn(st.now) {
 		return
 	}
 	c.TextC(x, r.Min.Y+(r.Dy()-gfx.LineH(body))/2, altText(st), fg, body)
@@ -145,45 +141,12 @@ func drawMinimums(c *gfx.Canvas, st state, r image.Rectangle, altFt float64, y f
 	if !st.minOn {
 		return
 	}
-	col := color.Color(cyan)
-	switch d := altFt - st.minFt; {
-	case d <= 0:
-		col = yellow
-	case d <= 100:
-		col = white
-	}
 	u := feet
 	if st.metres {
 		u = metres
 	}
 	yy := max(r.Min.Y+4, min(r.Max.Y-14, y(st.minFt*u.k)))
-	x := r.Min.X + 2
-	c.ThickLine(x, yy, x+14, yy, 3, col)
-	c.ThickLine(x, yy, x, yy+12, 3, col)
-	c.ThickLine(x+14, yy, x+20, yy-6, 3, col)
-}
-
-// drawStandardRate draws the standard rate turn bank angle pointers on the
-// roll scale: small airplane pointers inside the arc at the bank for a
-// 3°/s turn at the true airspeed, which needs the OAT (PG p. 40). They go
-// with the attitude when the AHRS fails (PG p. 64).
-func drawStandardRate(c *gfx.Canvas, st state, a efis.ADI) {
-	bank, ok := efis.StandardRateBank(st.airOK, st.tasKt, float64(st.air.IAS))
-	if !ok {
-		return
-	}
-	rot := -float64(st.att.Roll)
-	if st.in.skyPointer {
-		rot = 0
-	}
-	for _, s := range []float64{-1, 1} {
-		ang := s*bank + rot
-		tx, ty := efis.Polar(a.CX, a.CY, a.RollR-1, ang)
-		lx, ly := efis.Polar(a.CX, a.CY, a.RollR-12, ang-3)
-		rx, ry := efis.Polar(a.CX, a.CY, a.RollR-12, ang+3)
-		efis.Tri(c, tx, ty, lx, ly, rx, ry, white)
-		efis.Outline(c, [][2]float64{{tx, ty}, {lx, ly}, {rx, ry}}, 1, black)
-	}
+	efis.MinimumsBug(c, r.Min.X+2, yy, efis.MinimumsColour(altFt, st.minFt))
 }
 
 // iasColour is the indicated airspeed's colour: yellow while the trend

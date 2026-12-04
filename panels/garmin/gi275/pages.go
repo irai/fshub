@@ -515,7 +515,7 @@ func (p *Panel) TouchHold(x, y int) {
 	pt := image.Pt(x, y)
 	if st.menu.kp.on {
 		switch {
-		case st.menu.kp.field != "" && st.menu.kp.fresh:
+		case st.menu.kp.field != "" && st.menu.kp.in.Fresh:
 			// the touch that came first opened the field's keypad: the
 			// hold is the field's sync instead
 			p.closeKeypad()

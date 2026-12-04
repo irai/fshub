@@ -207,7 +207,7 @@ func (p *Panel) snapshot() state {
 		st.cdi.Crs = p.pendingOr("CRS", st.cdi.Crs)
 	}
 	st.selIAS = efis.SelectedIAS(st.ap)
-	if o, ok := st.own(); ok {
+	if o, ok := efis.OwnFrom(st.gps, st.gpsOK, st.air, st.airOK); ok {
 		if st.trafficOK {
 			st.tas = efis.TACount(o, st.traffic)
 		}
@@ -229,14 +229,6 @@ func (p *Panel) snapshot() state {
 	st.fuel = p.fuel
 	p.mu.Unlock()
 	return st
-}
-
-// own is the aircraft as the traffic and terrain alerting see it.
-func (st state) own() (efis.Own, bool) {
-	if !st.gpsOK || !st.airOK {
-		return efis.Own{}, false
-	}
-	return efis.OwnFrom(st.gps, st.air), true
 }
 
 // messages are the system messages fshub can raise (PG 3-23, 3-24). Only

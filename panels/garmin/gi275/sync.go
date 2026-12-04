@@ -55,7 +55,7 @@ func (p *Panel) selectCDI(st state, o cdiChoice) {
 		p.edit(func(s *settings) { s.ownCDI = o })
 		return
 	}
-	p.ctl().Send(labels.CmdNavSourceSelect,labels.NavSourceSelectCmd{HSI: 1, Src: uint8(o.src), VLOC: o.vloc}.Append(nil))
+	p.ctl().Send(labels.CmdNavSourceSelect, labels.NavSourceSelectCmd{HSI: 1, Src: uint8(o.src), VLOC: o.vloc}.Append(nil))
 }
 
 // syncPages adds System > Setup > SYNC Control > Standby SYNC to the menu.

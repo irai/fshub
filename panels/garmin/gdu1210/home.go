@@ -5,6 +5,7 @@ import (
 	"image/color"
 
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/panels/garmin/efis"
 )
 
 // The MFD's Home page and page keys (PG section 1, trainer). In the split
@@ -67,11 +68,11 @@ var (
 func drawKey(c *gfx.Canvas, r image.Rectangle, label string, col color.Color) {
 	keyBox(c, r)
 	if r.Dy() < 50 {
-		c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+(r.Dy()-gfx.LineH(body))/2, label, col, body)
+		c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+(r.Dy()-gfx.LineH(efis.Body))/2, label, col, efis.Body)
 		return
 	}
 	keySymbol(c, label, float64(r.Min.X+r.Dx()/2), float64(r.Min.Y+22))
-	c.TextC(r.Min.X+r.Dx()/2, r.Max.Y-gfx.LineH(body)-4, label, col, body)
+	c.TextC(r.Min.X+r.Dx()/2, r.Max.Y-gfx.LineH(efis.Body)-4, label, col, efis.Body)
 }
 
 // keySymbol draws a key's symbol centred on (x, y).
@@ -92,17 +93,17 @@ func keySymbol(c *gfx.Canvas, label string, x, y float64) {
 		}
 		for _, s := range []float64{-1, 1} {
 			tip := x + s*(9+3*d)
-			tri(c, tip, y, tip-s*7*d, y-5, tip-s*7*d, y+5, sym)
+			efis.Tri(c, tip, y, tip-s*7*d, y-5, tip-s*7*d, y+5, sym)
 		}
 		c.ThickLine(xi-8, yi, xi+8, yi, 2, sym)
 	case "Back", "Close":
 		c.ThickLine(xi-8, yi, xi+12, yi, 3, sym)
 		c.ThickLine(xi+12, yi, xi+12, yi+8, 3, sym)
-		tri(c, x-16, y, x-6, y-8, x-6, y+8, sym)
+		efis.Tri(c, x-16, y, x-6, y-8, x-6, y+8, sym)
 	case "Enter":
 		c.ThickLine(xi-10, yi+4, xi+14, yi+4, 3, sym)
 		c.ThickLine(xi+14, yi+4, xi+14, yi-8, 3, sym)
-		tri(c, x-18, y+4, x-8, y-4, x-8, y+12, sym)
+		efis.Tri(c, x-18, y+4, x-8, y-4, x-8, y+12, sym)
 	case "Cancel": // a cross
 		c.ThickLine(xi-10, yi-10, xi+10, yi+10, 3, sym)
 		c.ThickLine(xi-10, yi+10, xi+10, yi-10, 3, sym)
@@ -114,10 +115,10 @@ func keySymbol(c *gfx.Canvas, label string, x, y float64) {
 		if label == "Down" {
 			d = -1
 		}
-		tri(c, x, y-12*d, x-13, y+10*d, x+13, y+10*d, sym)
-		tri(c, x, y+3*d, x-13, y+10*d, x+13, y+10*d, keyMid) // the arrowhead's notch
+		efis.Tri(c, x, y-12*d, x-13, y+10*d, x+13, y+10*d, sym)
+		efis.Tri(c, x, y+3*d, x-13, y+10*d, x+13, y+10*d, keyMid) // the arrowhead's notch
 	case "Home":
-		tri(c, x, y-13, x-15, y, x+15, y, sym)
+		efis.Tri(c, x, y-13, x-15, y, x+15, y, sym)
 		c.Fill(image.Rect(xi-10, yi, xi+11, yi+11), sym)
 		c.Fill(image.Rect(xi-3, yi+3, xi+4, yi+11), keyMid)
 	}
@@ -130,25 +131,25 @@ func drawHomePage(c *gfx.Canvas, st state) {
 	c.Fill(b, homeBg)
 	// title with a house symbol
 	tx := b.Min.X + b.Dx()/2
-	c.TextC(tx+14, b.Min.Y+10, "Home", white, mid)
+	c.TextC(tx+14, b.Min.Y+10, "Home", efis.White, efis.Mid)
 	hx, hy := float64(tx-34), float64(b.Min.Y+24)
-	tri(c, hx, hy-11, hx-11, hy, hx+11, hy, cyan)
-	c.Fill(image.Rect(int(hx)-7, int(hy), int(hx)+8, int(hy)+9), cyan)
+	efis.Tri(c, hx, hy-11, hx-11, hy, hx+11, hy, efis.Cyan)
+	c.Fill(image.Rect(int(hx)-7, int(hy), int(hx)+8, int(hy)+9), efis.Cyan)
 	for _, t := range homeTiles {
 		c.FillRoundGrad(t.r, 6, tileTop, tileBot)
 		c.RoundRect(t.r, 6, 2, color.RGBA{0x05, 0x06, 0x08, 0xff})
-		col := color.Color(white)
+		col := color.Color(efis.White)
 		if t.page == "" {
-			col = grey
+			col = efis.Grey
 		}
 		// two-word labels on two lines
 		lines := []string{t.label}
 		if t.label == "Waypoint Info" {
 			lines = []string{"Waypoint", "Info"}
 		}
-		ly := t.r.Max.Y - 8 - len(lines)*gfx.LineH(body)
+		ly := t.r.Max.Y - 8 - len(lines)*gfx.LineH(efis.Body)
 		for i, l := range lines {
-			c.TextC(t.r.Min.X+t.r.Dx()/2, ly+i*gfx.LineH(body), l, col, body)
+			c.TextC(t.r.Min.X+t.r.Dx()/2, ly+i*gfx.LineH(efis.Body), l, col, efis.Body)
 		}
 		tileSymbol(c, t, float64(t.r.Min.X+t.r.Dx()/2), float64(t.r.Min.Y+38))
 	}
@@ -163,28 +164,28 @@ func tileSymbol(c *gfx.Canvas, t homeTile, x, y float64) {
 		c.Disc(xi-6, yi-4, 9, color.RGBA{0x40, 0xa8, 0x40, 0xff})
 		c.Disc(xi+9, yi+7, 7, color.RGBA{0x40, 0xa8, 0x40, 0xff})
 	case pageTrfc:
-		c.FillPoly([][2]float64{{x - 14, y - 16}, {x - 4, y - 6}, {x - 14, y + 4}, {x - 24, y - 6}}, white)
-		outline(c, [][2]float64{{x + 12, y - 2}, {x + 22, y + 8}, {x + 12, y + 18}, {x + 2, y + 8}}, 2, white)
-		c.ThickLine(xi+4, yi-6, xi+4, yi-20, 2, white)
-		tri(c, x+4, y-24, x, y-16, x+8, y-16, white)
+		c.FillPoly([][2]float64{{x - 14, y - 16}, {x - 4, y - 6}, {x - 14, y + 4}, {x - 24, y - 6}}, efis.White)
+		efis.Outline(c, [][2]float64{{x + 12, y - 2}, {x + 22, y + 8}, {x + 12, y + 18}, {x + 2, y + 8}}, 2, efis.White)
+		c.ThickLine(xi+4, yi-6, xi+4, yi-20, 2, efis.White)
+		efis.Tri(c, x+4, y-24, x, y-16, x+8, y-16, efis.White)
 	case pageTerr:
 		c.FillPoly([][2]float64{{x - 26, y + 16}, {x - 4, y - 18}, {x + 6, y - 2}, {x + 12, y - 10}, {x + 28, y + 16}}, color.RGBA{0x9a, 0x70, 0x3c, 0xff})
-		c.FillPoly([][2]float64{{x - 10, y - 9}, {x - 4, y - 18}, {x + 2, y - 9}}, white)
+		c.FillPoly([][2]float64{{x - 10, y - 9}, {x - 4, y - 18}, {x + 2, y - 9}}, efis.White)
 	case pageChrt:
-		c.Fill(image.Rect(xi-20, yi-16, xi+20, yi+16), white)
+		c.Fill(image.Rect(xi-20, yi-16, xi+20, yi+16), efis.White)
 		for i := 0; i < 4; i++ {
-			c.HLine(xi-14, xi+14, yi-10+i*6, grey)
+			c.HLine(xi-14, xi+14, yi-10+i*6, efis.Grey)
 		}
 	case pageFPL:
-		c.ThickLine(xi-22, yi+12, xi, yi-8, 3, magenta)
-		c.ThickLine(xi, yi-8, xi+20, yi+4, 3, white)
-		c.Disc(xi-22, yi+12, 4, white)
-		c.Disc(xi+20, yi+4, 4, cyan)
+		c.ThickLine(xi-22, yi+12, xi, yi-8, 3, efis.Magenta)
+		c.ThickLine(xi, yi-8, xi+20, yi+4, 3, efis.White)
+		c.Disc(xi-22, yi+12, 4, efis.White)
+		c.Disc(xi+20, yi+4, 4, efis.Cyan)
 	case pageSxm:
 		for _, d := range [][3]int{{-10, 0, 11}, {6, -4, 13}, {16, 4, 9}} {
 			c.Disc(xi+d[0], yi+d[1], d[2], color.RGBA{0xb0, 0xb4, 0xbc, 0xff})
 		}
-		c.FillPoly([][2]float64{{x + 2, y + 6}, {x - 6, y + 20}, {x, y + 18}, {x - 4, y + 30}, {x + 8, y + 14}, {x + 2, y + 15}}, yellow)
+		c.FillPoly([][2]float64{{x + 2, y + 6}, {x - 6, y + 20}, {x, y + 18}, {x - 4, y + 30}, {x + 8, y + 14}, {x + 2, y + 15}}, efis.Yellow)
 	case pageEng:
 		c.Fill(image.Rect(xi-22, yi-12, xi+18, yi+14), color.RGBA{0x90, 0x96, 0xa0, 0xff})
 		for i := 0; i < 4; i++ {
@@ -192,7 +193,7 @@ func tileSymbol(c *gfx.Canvas, t homeTile, x, y float64) {
 		}
 		c.Fill(image.Rect(xi+18, yi-4, xi+26, yi+6), color.RGBA{0x90, 0x96, 0xa0, 0xff})
 	default: // not built: a plain grey ring
-		c.Ring(xi, yi, 16, 3, grey)
+		c.Ring(xi, yi, 16, 3, efis.Grey)
 	}
 }
 
@@ -205,13 +206,13 @@ func drawPageKeys(c *gfx.Canvas, st state) {
 	if st.mkp != "" || st.mconfirm != "" {
 		back = "Cancel" // a keypad or a confirmation (trainer)
 	}
-	drawKey(c, backKey, back, white)
-	drawKey(c, homeKey, "Home", white)
+	drawKey(c, backKey, back, efis.White)
+	drawKey(c, homeKey, "Home", efis.White)
 	if st.mkp != "" {
 		if st.mkp == "EST" {
-			drawKey(c, setupKey, "Setup", white)
+			drawKey(c, setupKey, "Setup", efis.White)
 		}
-		drawKey(c, enterKey, "Enter", white)
+		drawKey(c, enterKey, "Enter", efis.White)
 		return
 	}
 	if st.mconfirm != "" {
@@ -219,16 +220,16 @@ func drawPageKeys(c *gfx.Canvas, st state) {
 	}
 	if st.mm.menu == "" {
 		if shown, ok := pageHasMenu(st.mfdPage); shown {
-			col := color.Color(white)
+			col := color.Color(efis.White)
 			if !ok {
-				col = grey
+				col = efis.Grey
 			}
 			drawKey(c, mapMenuKey, "Menu", col)
 		}
 		return
 	}
 	if st.mm.menu == "fuelcomp" && st.mm.list == "" {
-		drawKey(c, setupKey, "Setup", white) // Fuel Computer Setup (trainer)
+		drawKey(c, setupKey, "Setup", efis.White) // Fuel Computer Setup (trainer)
 	}
 	if hasScroll(st) {
 		for _, k := range []struct {
@@ -236,9 +237,9 @@ func drawPageKeys(c *gfx.Canvas, st state) {
 			label string
 			n     int
 		}{{upKey, "Up", -1}, {downKey, "Down", 1}} {
-			col := color.Color(white)
+			col := color.Color(efis.White)
 			if !canScroll(st, k.n) {
-				col = grey
+				col = efis.Grey
 			}
 			drawKey(c, k.r, k.label, col)
 		}
@@ -247,11 +248,11 @@ func drawPageKeys(c *gfx.Canvas, st state) {
 
 // drawPageTitle draws the title box at the top right of a map page.
 func drawPageTitle(c *gfx.Canvas, top int, title string) {
-	w := gfx.TextW(title, mid) + 24
-	r := image.Rect(mfdRect.Max.X-2-w, top+4, mfdRect.Max.X-2, top+4+gfx.LineH(mid)+8)
-	c.FillRound(r, 4, black)
+	w := gfx.TextW(title, efis.Mid) + 24
+	r := image.Rect(mfdRect.Max.X-2-w, top+4, mfdRect.Max.X-2, top+4+gfx.LineH(efis.Mid)+8)
+	c.FillRound(r, 4, efis.Black)
 	c.RoundRect(r, 4, 1, fieldRim)
-	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+4, title, white, mid)
+	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+4, title, efis.White, efis.Mid)
 }
 
 // touchMFD handles touches on the MFD pane in the split layout. It reports

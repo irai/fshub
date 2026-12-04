@@ -620,7 +620,7 @@ func testTouchFields(t *testing.T) {
 	// the BARO keypad in inches: 3 0 1 2 is 30.12 in; the knobs work it
 	// too; out of range stays open
 	p.Touch(bx, by)
-	if k := p.menu.kp; k.point != 2 || len(k.digits) != 4 {
+	if k := p.menu.kp; k.point != 2 || len(k.digits()) != 4 {
 		t.Fatalf("BARO keypad %+v", k)
 	}
 	savePNG(t, "gi275-keypad-baro.png", draw(p.snapshot()))
@@ -639,12 +639,12 @@ func testTouchFields(t *testing.T) {
 
 	// ALT by the knobs: the cursor to the thousands, up two
 	p.Touch(mid(l.selAlt))
-	before := p.menu.kp.digits
+	before := p.menu.kp.digits()
 	p.Knob("LARGE", 1)
 	p.Knob("SMALL", 2)
 	d := (int(before[1]-'0') + 2) % 10
-	if want := before[:1] + strconv.Itoa(d) + before[2:]; p.menu.kp.digits != want {
-		t.Errorf("ALT by the knobs: %q, want %q", p.menu.kp.digits, want)
+	if want := before[:1] + strconv.Itoa(d) + before[2:]; p.menu.kp.digits() != want {
+		t.Errorf("ALT by the knobs: %q, want %q", p.menu.kp.digits(), want)
 	}
 	p.Key("PUSH", false)
 	if p.menu.page != "" {

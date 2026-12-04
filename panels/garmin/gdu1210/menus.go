@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/panels/garmin/efis"
 )
 
 // The menu system shared by the PFD menu (Menu key) and the MFD page menus
@@ -128,7 +129,7 @@ func drawPanel(c *gfx.Canvas, r image.Rectangle, title string) {
 	c.FillRoundGrad(r, 8, menuBgTop, menuBgBot)
 	c.RoundRect(r, 8, 1, menuRim)
 	if title != "" {
-		c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+4, title, white, body)
+		c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+4, title, efis.White, efis.Body)
 	}
 }
 
@@ -138,10 +139,10 @@ func drawFrame(c *gfx.Canvas, f mframe) {
 	if f.title == "" {
 		return
 	}
-	w := gfx.TextW(f.title, small) + 8
+	w := gfx.TextW(f.title, efis.Small) + 8
 	x := f.r.Min.X + 12
-	c.Fill(image.Rect(x, f.r.Min.Y-1, x+w, f.r.Min.Y+2), black)
-	c.Text(x+4, f.r.Min.Y-gfx.LineH(small)/2, f.title, white, small)
+	c.Fill(image.Rect(x, f.r.Min.Y-1, x+w, f.r.Min.Y+2), efis.Black)
+	c.Text(x+4, f.r.Min.Y-gfx.LineH(efis.Small)/2, f.title, efis.White, efis.Small)
 }
 
 // drawMKey draws a menu key: label, then its bar or value.
@@ -154,9 +155,9 @@ func drawMKey(c *gfx.Canvas, k mkey, st state) {
 	} else {
 		keyBox(c, k.r)
 	}
-	col := color.Color(white)
+	col := color.Color(efis.White)
 	if !ok {
-		col = grey
+		col = efis.Grey
 	}
 	lines := strings.Split(k.label, "\n")
 	val := ""
@@ -165,44 +166,44 @@ func drawMKey(c *gfx.Canvas, k mkey, st state) {
 	}
 	hasBar := k.on != nil || k.lit != nil
 	cx := k.r.Min.X + k.r.Dx()/2
-	lh := gfx.LineH(body)
+	lh := gfx.LineH(efis.Body)
 	switch {
 	case val != "" && k.label == "":
 		// a value alone (the Airspeeds speed keys), in the middle
-		vc := color.Color(cyan)
+		vc := color.Color(efis.Cyan)
 		if !ok {
-			vc = grey
+			vc = efis.Grey
 		}
-		drawValue(c, cx, k.r.Min.Y+(k.r.Dy()-gfx.LineH(mid))/2, val, vc, mid)
+		drawValue(c, cx, k.r.Min.Y+(k.r.Dy()-gfx.LineH(efis.Mid))/2, val, vc, efis.Mid)
 	case val != "":
-		size := body
-		if len(lines) > 1 || gfx.TextW(lines[0], body) > k.r.Dx()-6 {
-			size = small
-			lh = gfx.LineH(small)
+		size := efis.Body
+		if len(lines) > 1 || gfx.TextW(lines[0], efis.Body) > k.r.Dx()-6 {
+			size = efis.Small
+			lh = gfx.LineH(efis.Small)
 		}
 		y := k.r.Min.Y + 4
 		for i, l := range lines {
 			c.TextC(cx, y+i*lh, l, col, size)
 		}
-		vc := color.Color(cyan)
+		vc := color.Color(efis.Cyan)
 		if !ok {
-			vc = grey
+			vc = efis.Grey
 		}
 		// numbers in the large size, words in the label's (trainer)
-		vs := body
-		if numeric(val) && gfx.TextW(val, mid) < k.r.Dx()-8 && len(lines) == 1 {
-			vs = mid
+		vs := efis.Body
+		if numeric(val) && gfx.TextW(val, efis.Mid) < k.r.Dx()-8 && len(lines) == 1 {
+			vs = efis.Mid
 		}
 		drawValue(c, cx, k.r.Max.Y-gfx.LineH(vs)-5, val, vc, vs)
 	case hasBar:
 		y := k.r.Min.Y + (k.r.Dy()-10-len(lines)*lh)/2
 		for i, l := range lines {
-			c.TextC(cx, y+i*lh, l, col, body)
+			c.TextC(cx, y+i*lh, l, col, efis.Body)
 		}
 	default:
 		y := k.r.Min.Y + (k.r.Dy()-len(lines)*lh)/2
 		for i, l := range lines {
-			c.TextC(cx, y+i*lh, l, col, body)
+			c.TextC(cx, y+i*lh, l, col, efis.Body)
 		}
 	}
 	if hasBar {
@@ -215,7 +216,7 @@ func drawMKey(c *gfx.Canvas, k mkey, st state) {
 		}
 		bc := color.Color(barOff)
 		if ok && lit {
-			bc = green
+			bc = efis.Green
 		}
 		w := min(k.r.Dx()*6/10, 90)
 		c.FillRound(image.Rect(cx-w/2, k.r.Max.Y-11, cx+w/2, k.r.Max.Y-6), 2, bc)
@@ -233,7 +234,7 @@ func drawValue(c *gfx.Canvas, cx, y int, v string, col color.Color, size int) {
 		c.TextC(cx, y, num, col, size)
 		return
 	}
-	us := small
+	us := efis.Small
 	w := gfx.TextW(num, size) + 2 + gfx.TextW(unit, us)
 	x := cx - w/2
 	c.Text(x, y, num, col, size)
@@ -264,21 +265,21 @@ func drawMenuDef(c *gfx.Canvas, defs map[string]*menuDef, id string, page int, s
 			drawMenuDef(c, defs, d.parent, 0, st)
 			c.FillRound(pd.panel, 8, dimCol)
 		}
-		c.FillRound(d.panel, 8, black)
+		c.FillRound(d.panel, 8, efis.Black)
 		c.RoundRect(d.panel, 8, 2, frameCol)
-		c.TextC(d.panel.Min.X+d.panel.Dx()/2, d.panel.Min.Y+6, d.title, white, body)
+		c.TextC(d.panel.Min.X+d.panel.Dx()/2, d.panel.Min.Y+6, d.title, efis.White, efis.Body)
 	} else {
 		drawPanel(c, d.panel, d.title)
 		if len(d.pages) > 1 {
 			// "(1 of 2)" after the title, and the page dots
 			t := d.title + " (" + itoaInt(page+1) + " of " + itoaInt(len(d.pages)) + ")"
-			c.Fill(image.Rect(d.panel.Min.X+90, d.panel.Min.Y+2, d.panel.Max.X-8, d.panel.Min.Y+4+gfx.LineH(body)), menuBgTop)
-			c.TextC(d.panel.Min.X+d.panel.Dx()/2, d.panel.Min.Y+4, t, white, body)
+			c.Fill(image.Rect(d.panel.Min.X+90, d.panel.Min.Y+2, d.panel.Max.X-8, d.panel.Min.Y+4+gfx.LineH(efis.Body)), menuBgTop)
+			c.TextC(d.panel.Min.X+d.panel.Dx()/2, d.panel.Min.Y+4, t, efis.White, efis.Body)
 			dx := d.panel.Min.X + d.panel.Dx()/2 - (len(d.pages)-1)*7
 			for i := range d.pages {
-				col := color.Color(white)
+				col := color.Color(efis.White)
 				if i == page {
-					col = cyan
+					col = efis.Cyan
 				}
 				c.Disc(dx+i*14, d.panel.Max.Y-10, 3, col)
 			}
@@ -309,7 +310,7 @@ func drawList(c *gfx.Canvas, l *listDef, scroll int, st state) {
 	if l.titleOf != nil {
 		title = l.titleOf(st)
 	}
-	c.TextC(b.Min.X+b.Dx()/2, b.Min.Y+(listTitleH-gfx.LineH(body))/2, title, white, body)
+	c.TextC(b.Min.X+b.Dx()/2, b.Min.Y+(listTitleH-gfx.LineH(efis.Body))/2, title, efis.White, efis.Body)
 	opts, cur := l.opts(st), l.cur(st)
 	for i := 0; i < listRows(b) && scroll+i < len(opts); i++ {
 		n := scroll + i

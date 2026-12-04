@@ -55,12 +55,17 @@ type Own struct {
 	Airborne bool
 }
 
-// OwnFrom builds Own from the GPS and air data.
-func OwnFrom(gps labels.GPSPositionRec, air labels.AirDataRec) Own {
+// OwnFrom builds Own from the GPS and air data. ok is false unless both
+// are usable (gpsOK, airOK): the alerting then has no aircraft to work
+// from.
+func OwnFrom(gps labels.GPSPositionRec, gpsOK bool, air labels.AirDataRec, airOK bool) (Own, bool) {
+	if !gpsOK || !airOK {
+		return Own{}, false
+	}
 	return Own{
 		Pos: geo.LatLon{Lat: gps.Lat, Lon: gps.Lon}, AltFt: float64(air.AltIndFt), VSFPM: float64(air.VSFPM),
 		GSKt: float64(gps.GSKt), TrkTrue: float64(gps.TrackTrue), Airborne: float64(air.IAS) > 40,
-	}
+	}, true
 }
 
 // Classify rates one target.

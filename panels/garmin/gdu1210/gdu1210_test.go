@@ -47,7 +47,7 @@ func cruise() state {
 		simOK:    true,
 		ap:       labels.APStateRec{Master: true, HeadingHold: true, AltitudeHold: true, HeadingLock: 170, AltitudeLock: 5300, AltitudeTarget: 5300},
 		apOK:     true,
-		eng:      []engine{{RPM: 2340, MAPInHg: math.NaN(), FFGPH: 10, EGTF: 1380, CHTF: math.NaN(), OilPSI: 60, OilF: 190, FuelPSI: math.NaN()}},
+		eng:      []efis.Engine{{RPM: 2340, MAPInHg: math.NaN(), FFGPH: 10, EGTF: 1380, CHTF: math.NaN(), OilPSI: 60, OilF: 190, FuelPSI: math.NaN()}},
 		engOK:    true,
 		afr:      labels.AirframeRec{LeftMainGal: 12, RightMainGal: 12, LeftAuxGal: 12, RightAuxGal: 3, BusVolts: 29.2, AltAmps: 11, BatAmps: 1, GLoad: 1},
 		afrOK:    true,
@@ -213,7 +213,7 @@ func TestPlanProcedureLegs(t *testing.T) {
 		v.plan(st)
 		n := 0
 		for i := 0; i < len(c.Img.Pix); i += 4 {
-			if c.Img.Pix[i] == magenta.R && c.Img.Pix[i+1] == magenta.G && c.Img.Pix[i+2] == magenta.B {
+			if c.Img.Pix[i] == efis.Magenta.R && c.Img.Pix[i+1] == efis.Magenta.G && c.Img.Pix[i+2] == efis.Magenta.B {
 				n++
 			}
 		}
@@ -247,7 +247,7 @@ func TestClipCircle(t *testing.T) {
 		{"outside", 20, 20, 30, 20, false, 0, 0, 0, 0},
 	}
 	for _, tt := range tests {
-		x0, y0, x1, y1, ok := clipCircle(tt.x0, tt.y0, tt.x1, tt.y1, 0, 0, 10)
+		x0, y0, x1, y1, ok := efis.ClipCircle(tt.x0, tt.y0, tt.x1, tt.y1, 0, 0, 10)
 		if ok != tt.ok || (ok && (math.Abs(x0-tt.wx0) > 1e-9 || math.Abs(y0-tt.wy0) > 1e-9 || math.Abs(x1-tt.wx1) > 1e-9 || math.Abs(y1-tt.wy1) > 1e-9)) {
 			t.Errorf("%s: got %v %v %v %v %v", tt.name, x0, y0, x1, y1, ok)
 		}
@@ -255,13 +255,13 @@ func TestClipCircle(t *testing.T) {
 }
 
 func TestStepRange(t *testing.T) {
-	if r := stepRange(mapRanges, 20, 1); r != 40 {
+	if r := efis.StepRange(efis.MapRanges, 20, 1); r != 40 {
 		t.Errorf("20 +1 = %v", r)
 	}
-	if r := stepRange(mapRanges, 20, -10); r != 1 {
+	if r := efis.StepRange(efis.MapRanges, 20, -10); r != 1 {
 		t.Errorf("20 -10 = %v", r)
 	}
-	if r := stepRange(mapRanges, 300, 3); r != 300 {
+	if r := efis.StepRange(efis.MapRanges, 300, 3); r != 300 {
 		t.Errorf("300 +3 = %v", r)
 	}
 }
@@ -297,22 +297,22 @@ func TestTouchBar(t *testing.T) {
 // TestAltAlert follows the selected altitude alerting through a climb to
 // 6000 ft and a later deviation (PG 3-40).
 func TestAltAlert(t *testing.T) {
-	var a altAlert
+	var a efis.AltAlert
 	t0 := time.Unix(1000, 0)
 	steps := []struct {
 		sec  int
 		alt  float64
 		want int
 	}{
-		{0, 4000, alertNone},
-		{10, 5100, alert1000},
-		{14, 5300, alert1000},
-		{16, 5500, alertNone}, // five seconds are over
-		{20, 5850, alert200},
-		{22, 6000, alert200},
-		{40, 6010, alertNone},
-		{60, 6300, alertDeviate},
-		{62, 6250, alertDeviate},
+		{0, 4000, efis.AlertNone},
+		{10, 5100, efis.Alert1000},
+		{14, 5300, efis.Alert1000},
+		{16, 5500, efis.AlertNone}, // five seconds are over
+		{20, 5850, efis.Alert200},
+		{22, 6000, efis.Alert200},
+		{40, 6010, efis.AlertNone},
+		{60, 6300, efis.AlertDeviate},
+		{62, 6250, efis.AlertDeviate},
 	}
 	for _, s := range steps {
 		now := t0.Add(time.Duration(s.sec) * time.Second)
@@ -324,7 +324,7 @@ func TestAltAlert(t *testing.T) {
 	// a new selection resets the alerting: 750 ft below 7000 ft is
 	// approaching it
 	a.Update(t0.Add(70*time.Second), 6250, 7000)
-	if a.Reached || a.State != alert1000 {
+	if a.Reached || a.State != efis.Alert1000 {
 		t.Errorf("after a new selection: reached %v, state %d; want false, approaching", a.Reached, a.State)
 	}
 }
@@ -454,11 +454,11 @@ func TestPhase5Screens(t *testing.T) {
 	st.vsOn = [4]bool{true, true, true, true}
 	st.minsOn, st.minsFt = true, 5200
 	st.selIAS = 140
-	st.altAlert = alert1000
-	st.tas, st.terrainLevel = 1, terrainWarning
+	st.altAlert = efis.Alert1000
+	st.tas, st.terrainLevel = 1, efis.TerrainWarning
 	st.stallKt = 115 // in the low-speed band: red readout, approach cue at 150
 	savePNG(t, "gdu1210-fd-bearings-mins.png", draw(st))
-	st.tas, st.terrainLevel, st.stallKt = 0, terrainNone, 0
+	st.tas, st.terrainLevel, st.stallKt = 0, efis.TerrainNone, 0
 	st.nav.gsOK, st.nav.gsDev = true, -0.4 // 200 ft above the VNAV path
 	st.nav.vnavOK, st.nav.vsrFPM, st.nav.vnavTargetFt = true, -800, 3000
 	savePNG(t, "gdu1210-vnav.png", draw(st))
@@ -484,15 +484,15 @@ func TestGFCAnnunciations(t *testing.T) {
 	img := draw(st)
 	savePNG(t, "gdu1210-gfc600.png", img)
 	strip := image.Rect(104, 0, 390, 26)
-	if n := count(img, strip, green); n == 0 {
+	if n := count(img, strip, efis.Green); n == 0 {
 		t.Error("no green mode annunciations from AFCS_STATE")
 	}
-	if n := count(img, image.Rect(attCX-120, attCY-120, attCX+120, attCY+60), magenta); n == 0 {
+	if n := count(img, image.Rect(attCX-120, attCY-120, attCX+120, attCY+60), efis.Magenta); n == 0 {
 		t.Error("no flight director from AFCS_STATE")
 	}
 	st.afcs = labels.AFCSStateRec{}
 	img = draw(st)
-	if n := count(img, strip, green); n != 0 {
+	if n := count(img, strip, efis.Green); n != 0 {
 		t.Errorf("%d green pixels in the mode strip with the GFC off", n)
 	}
 }
@@ -590,11 +590,11 @@ func TestSVT(t *testing.T) {
 		t.Errorf("a frame with SVT took %v", d)
 	}
 	savePNG(t, "gdu1210-svt.png", img)
-	if isGround(img.At(360, 280)) && img.At(360, 280) == ground {
+	if isGround(img.At(360, 280)) && img.At(360, 280) == efis.Ground {
 		t.Error("the ground is still the plain colour")
 	}
 	st.svt = false
-	if px := draw(st).At(360, 280); px != ground {
+	if px := draw(st).At(360, 280); px != efis.Ground {
 		t.Errorf("SVT off: %v, want the plain ground", px)
 	}
 }
@@ -627,11 +627,11 @@ func TestProfiles(t *testing.T) {
 // TestEngineUnits checks both kinds of ENGINES item: real units, and the
 // gauge positions older senders have.
 func TestEngineUnits(t *testing.T) {
-	e := engineFrom(labels.EngineRec{RPM: 2400, Units: true, ManifoldInHg: 24.5, FuelFlowGPH: 11, EGTF: 1400, CHTF: 350, OilPSI: 60, OilF: 190, FuelPSI: 20})
+	e := efis.EngineFrom(labels.EngineRec{RPM: 2400, Units: true, ManifoldInHg: 24.5, FuelFlowGPH: 11, EGTF: 1400, CHTF: 350, OilPSI: 60, OilF: 190, FuelPSI: 20})
 	if e.MAPInHg != 24.5 || e.FFGPH != 11 || e.OilF != 190 || e.FuelPSI != 20 {
 		t.Errorf("real units: %+v", e)
 	}
-	e = engineFrom(labels.EngineRec{RPM: 2400, OilPressure: 0.5, OilTemperature: 0.5, FuelFlow: 0.5, EGT: 0.9})
+	e = efis.EngineFrom(labels.EngineRec{RPM: 2400, OilPressure: 0.5, OilTemperature: 0.5, FuelFlow: 0.5, EGT: 0.9})
 	if e.OilPSI != 60 || e.FFGPH != 10 || !math.IsNaN(e.MAPInHg) || !math.IsNaN(e.FuelPSI) {
 		t.Errorf("gauge positions: %+v", e)
 	}
@@ -650,7 +650,7 @@ func TestTrueAirspeed(t *testing.T) {
 		{0, 5000, 1013.25, 5, 0},
 	}
 	for _, tt := range tests {
-		got := trueAirspeed(tt.ias, tt.alt, tt.baro, tt.oat)
+		got := efis.TrueAirspeed(tt.ias, tt.alt, tt.baro, tt.oat)
 		if math.Abs(got-tt.want) > 1 {
 			t.Errorf("TAS(%v kt, %v ft, %v Â°C) = %.1f, want %.1f", tt.ias, tt.alt, tt.oat, got, tt.want)
 		}
@@ -675,13 +675,13 @@ func TestVSIScale(t *testing.T) {
 }
 
 func TestTrends(t *testing.T) {
-	var tr trends
+	var tr efis.Trends
 	t0 := time.Unix(0, 0)
 	// accelerating 1 kt/s and turning 3Â°/s through north
 	for i := 0; i <= 40; i++ {
 		at := t0.Add(time.Duration(i) * 200 * time.Millisecond)
 		s := float64(i) * 0.2
-		tr.Update(at, 100+s, normDeg(350+3*s))
+		tr.Update(at, 100+s, efis.NormDeg(350+3*s))
 	}
 	if math.Abs(tr.IASRate-1) > 0.05 {
 		t.Errorf("airspeed rate %.2f kt/s, want 1", tr.IASRate)

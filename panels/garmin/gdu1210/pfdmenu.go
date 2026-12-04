@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/panels/garmin/efis"
 )
 
 // The PFD menu (Menu key) and its inner menus, as the TXi trainer shows
@@ -307,14 +308,14 @@ func drawBearingIcons(c *gfx.Canvas, st state) {
 	for n := 0; n < 2; n++ {
 		r := tr(7, 381+n*61, 67, 431+n*61)
 		cx, top, bot := r.Min.X+r.Dx()/2, r.Min.Y+8, r.Max.Y-16
-		col := cyan
+		col := efis.Cyan
 		if n == 0 {
 			c.ThickLine(cx, top+6, cx, bot, 2, col)
 		} else {
 			c.ThickLine(cx-3, top+6, cx-3, bot, 2, col)
 			c.ThickLine(cx+3, top+6, cx+3, bot, 2, col)
 		}
-		tri(c, float64(cx), float64(top), float64(cx-8), float64(top+9), float64(cx+8), float64(top+9), col)
+		efis.Tri(c, float64(cx), float64(top), float64(cx-8), float64(top+9), float64(cx+8), float64(top+9), col)
 	}
 }
 
@@ -322,11 +323,11 @@ func drawBearingIcons(c *gfx.Canvas, st state) {
 func drawCurrentTime(c *gfx.Canvas, st state) {
 	x := trv(204)
 	y := trv(390)
-	c.TextC(x, y, "Current Time", white, body)
+	c.TextC(x, y, "Current Time", efis.White, efis.Body)
 	t, suffix := clockText(st, true)
-	w := gfx.TextW(t, body) + 3 + gfx.TextW(suffix, small)
-	c.Text(x-w/2, y+gfx.LineH(body)+4, t, white, body)
-	c.Text(x-w/2+gfx.TextW(t, body)+3, y+gfx.LineH(body)+4+gfx.LineH(body)-gfx.LineH(small), suffix, white, small)
+	w := gfx.TextW(t, efis.Body) + 3 + gfx.TextW(suffix, efis.Small)
+	c.Text(x-w/2, y+gfx.LineH(efis.Body)+4, t, efis.White, efis.Body)
+	c.Text(x-w/2+gfx.TextW(t, efis.Body)+3, y+gfx.LineH(efis.Body)+4+gfx.LineH(efis.Body)-gfx.LineH(efis.Small), suffix, efis.White, efis.Small)
 }
 
 // clockText formats the clock in the pilot's time format, with seconds
@@ -382,12 +383,12 @@ func drawGMinMax(c *gfx.Canvas, st state) {
 		v     float64
 	}{{"Minimum", st.gMin}, {"Maximum", st.gMax}} {
 		y := trv(450 + i*20)
-		c.TextR(lx, y, row.label, white, body)
+		c.TextR(lx, y, row.label, efis.White, efis.Body)
 		v := "---"
 		if st.gSeen {
 			v = strconv.FormatFloat(row.v, 'f', 1, 64) + "G"
 		}
-		c.Text(vx, y, v, white, body)
+		c.Text(vx, y, v, efis.White, efis.Body)
 	}
 }
 
@@ -402,7 +403,7 @@ func drawPFDMenus(c *gfx.Canvas, st state) {
 	if d := pfdMenus[st.pm.menu]; d != nil && d.parent == "" {
 		label = "Close"
 	}
-	drawKey(c, menuKey, label, white)
+	drawKey(c, menuKey, label, efis.White)
 }
 
 // touchPFDMenu handles a touch while a PFD menu is open. It reports

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/panels/garmin/efis"
 )
 
 // The MFD page menus (the Menu key at the foot of a page), as the TXi
@@ -366,11 +367,11 @@ func drawSetup(c *gfx.Canvas, st state) {
 		r := setupTabRect(i)
 		if i == st.setupTab {
 			c.FillRound(r, 5, color.RGBA{0xe8, 0xf0, 0xf6, 0xff})
-			c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+(r.Dy()-gfx.LineH(body))/2, name, black, body)
+			c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+(r.Dy()-gfx.LineH(efis.Body))/2, name, efis.Black, efis.Body)
 			continue
 		}
 		c.FillRoundGrad(r, 5, color.RGBA{0x9c, 0xac, 0xc0, 0xff}, color.RGBA{0x4c, 0x58, 0x6a, 0xff})
-		c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+(r.Dy()-gfx.LineH(body))/2, name, white, body)
+		c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+(r.Dy()-gfx.LineH(efis.Body))/2, name, efis.White, efis.Body)
 	}
 	c.RoundRect(setupFrame, 6, 2, color.RGBA{0xa8, 0xd4, 0xf4, 0xff})
 	// the scroll bar's thumb at the frame's right edge
@@ -379,7 +380,7 @@ func drawSetup(c *gfx.Canvas, st state) {
 		h := setupFrame.Dy() - 16
 		th := h * setupRows / n
 		ty := setupFrame.Min.Y + 8 + (h-th)*st.setupScroll/(n-setupRows)
-		c.Fill(image.Rect(setupFrame.Max.X-6, ty, setupFrame.Max.X-3, ty+th), white)
+		c.Fill(image.Rect(setupFrame.Max.X-6, ty, setupFrame.Max.X-3, ty+th), efis.White)
 	}
 	for _, k := range setupKeys(st) {
 		drawMKey(c, k, st)

@@ -144,8 +144,8 @@ func TestPFDMenuTree(t *testing.T) {
 
 	// Minimums: the keypad straight away, with its source list
 	pl.key(false, "Minimums")
-	if p.set.kp != "MINS" || p.set.kpText != "" {
-		t.Fatalf("Minimums: keypad %q text %q; want MINS, empty", p.set.kp, p.set.kpText)
+	if p.set.kp != "MINS" || p.set.kpIn.Text != "" {
+		t.Fatalf("Minimums: keypad %q text %q; want MINS, empty", p.set.kp, p.set.kpIn.Text)
 	}
 	pl.typeIn("6", "5", "0")
 	if !p.set.minsOn || p.set.minsFt != 650 {

@@ -27,6 +27,7 @@ import (
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/avsys"
+	"github.com/irai/fshub/panels/garmin/efis"
 	"github.com/irai/fshub/panels/navbus"
 )
 
@@ -65,7 +66,7 @@ type Panel struct {
 	mu    sync.Mutex
 	port  bus.Port
 	plans map[bus.Addr]nav.SharedPlan
-	trend trends
+	trend efis.Trends
 	knob  string // the PFD knob's function (bottom bar): HDG, ALT, VS, CRS, BARO
 	now   func() time.Time
 	env   *navbus.Env // navigation data and terrain for the map, or nil
@@ -73,8 +74,8 @@ type Panel struct {
 	// pend holds values the panel just sent, shown until the simulator
 	// reports them, so a fast knob builds on its own steps (input.go)
 	pend     map[string]pending
-	prevBaro float64  // the pilot's setting before STD BARO, hPa
-	alert    altAlert // selected altitude alerting (phase5.go)
+	prevBaro float64       // the pilot's setting before STD BARO, hPa
+	alert    efis.AltAlert // selected altitude alerting (pfdrefs.go)
 	aural    auralState
 	lean     leanState // peak EGT while lean assist is on
 	// lastInput is when a control was last used; the knob goes back to
@@ -160,16 +161,15 @@ type settings struct {
 	ffPeak               bool
 	fuelSync, acWeight   bool // Sync From Gauges offered; Aircraft Weight on
 	fullCap, tabCap, zfw float64
-	mkp, mkpText         string // the open MFD keypad and its text
-	mkpFresh             bool
-	mconfirm             string // an open confirmation: "lean"
-	advList              bool   // the engine advisory list is open
+	mkp                  string           // the open MFD keypad
+	mkpIn                efis.KeypadEntry // and what it shows
+	mconfirm             string           // an open confirmation: "lean"
+	advList              bool             // the engine advisory list is open
 
 	// control menus and the keypad (ctlmenu.go)
-	ctl     string // the open control menu: HDG, ALT, IAS, VS, BARO, CRS
-	kp      string // the function the keypad enters, or ""
-	kpText  string // what the keypad shows
-	kpFresh bool   // kpText is the old value: the first key replaces it
+	ctl  string           // the open control menu: HDG, ALT, IAS, VS, BARO, CRS
+	kp   string           // the function the keypad enters, or ""
+	kpIn efis.KeypadEntry // what the keypad shows
 	// map overlays (map menu)
 	mapTopo, mapTerrain, mapAirspace, mapRunways, mapTraffic bool
 }
@@ -279,7 +279,7 @@ func render(c *gfx.Canvas, st state) {
 	if st.full {
 		drawPFD(c.Sub(image.Rect(0, 0, mfdRect.Max.X, pfdRect.Max.Y)).Translate(image.Pt(fullShift, 0)), st)
 		if st.ctl == "" && st.kp == "" { // a control menu hides it (trainer)
-			drawKey(c, mfdKey, "MFD", white) // back to the split layout
+			drawKey(c, mfdKey, "MFD", efis.White) // back to the split layout
 		}
 	} else {
 		drawPFD(c.Sub(pfdRect), st)

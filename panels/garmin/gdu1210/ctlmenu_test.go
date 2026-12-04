@@ -72,12 +72,12 @@ func testControlMenus(t *testing.T) {
 		t.Fatalf("HDG touch: menu %q, knob %q", p.set.ctl, p.knob)
 	}
 	tap(ctlMidKey)
-	if p.set.kp != "HDG" || !p.set.kpFresh {
-		t.Fatalf("HDG value key: keypad %q, fresh %v", p.set.kp, p.set.kpFresh)
+	if p.set.kp != "HDG" || !p.set.kpIn.Fresh {
+		t.Fatalf("HDG value key: keypad %q, fresh %v", p.set.kp, p.set.kpIn.Fresh)
 	}
 	typeIn("2", "7", "0")
-	if p.set.kpText != "270" {
-		t.Errorf("typed %q, want 270", p.set.kpText)
+	if p.set.kpIn.Text != "270" {
+		t.Errorf("typed %q, want 270", p.set.kpIn.Text)
 	}
 	tap(kpEnterKey)
 	if p.set.kp != "" || p.set.ctl != "HDG" {
@@ -104,8 +104,8 @@ func testControlMenus(t *testing.T) {
 	tap(vsCtl)
 	tap(ctlMidKey)
 	typeIn("5", "00", "+/-")
-	if p.set.kpText != "-500" {
-		t.Errorf("VS typed %q, want -500", p.set.kpText)
+	if p.set.kpIn.Text != "-500" {
+		t.Errorf("VS typed %q, want -500", p.set.kpIn.Text)
 	}
 	p.Key("PFD_PUSH", false)
 	if got := sets()["AP_VERTICAL_SPEED"]; got != -500 {
@@ -191,8 +191,8 @@ func testMinsSyncAndPreset(t *testing.T) {
 	}
 	st.nav.preset, st.nav.presetOK = 95, true
 	p.touchCtl(mid(ctlMidKey), st)
-	if p.set.kp != "PRESET" || p.set.kpText != "095" {
-		t.Fatalf("preset key: keypad %q at %q, want PRESET at 095", p.set.kp, p.set.kpText)
+	if p.set.kp != "PRESET" || p.set.kpIn.Text != "095" {
+		t.Fatalf("preset key: keypad %q at %q, want PRESET at 095", p.set.kp, p.set.kpIn.Text)
 	}
 	for _, k := range []string{"2", "7", "5"} {
 		p.kpPress(k)
@@ -221,7 +221,7 @@ func TestControlScreens(t *testing.T) {
 		if tc.name == "ctl-alt-mins" {
 			st.minsOn, st.minsFt = true, 1240
 		}
-		st.ctl, st.kp, st.kpText, st.kpFresh = tc.ctl, tc.kp, tc.text, tc.text == "29.92"
+		st.ctl, st.kp, st.kpIn.Text, st.kpIn.Fresh = tc.ctl, tc.kp, tc.text, tc.text == "29.92"
 		savePNG(t, "gdu1210-"+tc.name+".png", draw(st))
 	}
 }

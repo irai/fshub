@@ -194,7 +194,7 @@ func drawHSIMapPage(c *gfx.Canvas, st state) {
 			v.Plan(st.plan)
 		}
 		if st.hsiTraffic && st.trafficOK {
-			o, ok := st.own()
+			o, ok := efis.OwnFrom(st.gps, st.gpsOK, st.air, st.airOK)
 			v.Traffic(st.traffic, o, ok, alt)
 		}
 		s := efis.RangeText(st.hsiRange)
@@ -278,7 +278,7 @@ func drawMapPage(c *gfx.Canvas, st state) {
 	if st.hasPlan {
 		v.Plan(st.plan)
 	}
-	o, ownOK := st.own()
+	o, ownOK := efis.OwnFrom(st.gps, st.gpsOK, st.air, st.airOK)
 	if st.mapTraffic && st.trafficOK {
 		v.Traffic(st.traffic, o, ownOK, float64(st.air.AltIndFt))
 	}
@@ -344,7 +344,7 @@ func drawTrafficPage(c *gfx.Canvas, st state) {
 	efis.RangeRing(c, image.Pt(cx, cx), mapPxPerRange, st.trfcRange, black)
 	efis.RangeRing(c, image.Pt(cx, cx), mapPxPerRange/2, st.trfcRange/2, black)
 	alt := float64(st.air.AltIndFt)
-	o, ownOK := st.own()
+	o, ownOK := efis.OwnFrom(st.gps, st.gpsOK, st.air, st.airOK)
 	v.Traffic(filterTraffic(st.traffic, alt, st.trfcFilter), o, ownOK, alt)
 	efis.Ownship(c, cx, cx)
 	c.TextC(cx, 112, "ALT "+st.trfcFilter, grey, small)
@@ -388,17 +388,7 @@ func drawTerrainPage(c *gfx.Canvas, st state) {
 
 // drawTerrainLegend shows the colours (Terrain Options > Legend).
 func drawTerrainLegend(c *gfx.Canvas) {
-	r := image.Rect(cx-110, 300, cx+110, 392)
-	c.FillRound(r, 5, color.RGBA{0, 0, 0, 0xd0})
-	for i, row := range []struct {
-		col   color.Color
-		label string
-	}{{efis.TerrainRed, "Above -100FT"}, {efis.TerrainYellow, "-100 to -1000FT"}, {efis.TerrainBlack, "Below -1000FT"}} {
-		y := r.Min.Y + 6 + i*28
-		c.Fill(image.Rect(r.Min.X+10, y, r.Min.X+30, y+20), row.col)
-		c.Rect(image.Rect(r.Min.X+10, y, r.Min.X+30, y+20), grey)
-		c.Text(r.Min.X+38, y+2, row.label, white, small)
-	}
+	efis.TerrainLegend(c, image.Rect(cx-110, 300, cx+110, 392), nil)
 }
 
 // The MFD Data page's fields (GI 275 PG section 3, MFD Data).
@@ -503,23 +493,13 @@ func destination(st state) (string, geo.LatLon, bool) {
 	return w.Ident, geo.LatLon{Lat: w.Lat, Lon: w.Lon}, true
 }
 
-// destDistance is the distance to the destination along the plan from
-// the active waypoint, or direct without one.
+// destDistance is the distance to the destination along the plan
+// (efis.DestDistance).
 func destDistance(st state) (float64, bool) {
-	_, dest, ok := destination(st)
-	if !ok || !st.gpsOK {
+	if !st.hasPlan || !st.gpsOK {
 		return 0, false
 	}
-	legs := efis.PlanLegs(st.plan)
-	i := efis.ActiveIndex(st.plan)
-	if i < 0 || i >= len(legs) {
-		return geo.Distance(st.here(), dest), true
-	}
-	d := geo.Distance(st.here(), geo.LatLon{Lat: legs[i].Lat, Lon: legs[i].Lon})
-	for j := i; j+1 < len(legs); j++ {
-		d += geo.Distance(geo.LatLon{Lat: legs[j].Lat, Lon: legs[j].Lon}, geo.LatLon{Lat: legs[j+1].Lat, Lon: legs[j+1].Lon})
-	}
-	return d, true
+	return efis.DestDistance(st.plan, st.here())
 }
 
 // drawDataPage draws the 'MFD Data' page: the destination at the top and
@@ -555,7 +535,7 @@ var (
 // drawEngineTop draws the RPM and MAP dials, or the RPM alone with a
 // fixed-pitch propeller.
 func drawEngineTop(c *gfx.Canvas, st state) {
-	fl := st.now.UnixMilli()%1000 < 500
+	fl := efis.FlashOn(st.now)
 	pr := st.engPr
 	if pr.HasMAP {
 		efis.Dial(c, cx-82, 122, 70, pr.MAPRange, st.eng.MAPInHg, "MAP", "IN", 1, white, fl)
@@ -571,7 +551,7 @@ func drawEngineTop(c *gfx.Canvas, st state) {
 func drawEISPage(c *gfx.Canvas, st state) {
 	c.Fill(c.Bounds(), efis.EISPanel)
 	drawEngineTop(c, st)
-	fl := st.now.UnixMilli()%1000 < 500
+	fl := efis.FlashOn(st.now)
 	pr, e := st.engPr, st.eng
 	type strip struct {
 		name string
@@ -619,24 +599,30 @@ type fuelView struct {
 	ok, flowOK, gsOK       bool
 }
 
+// fuelFrom works out the Fuel page from the tanks' gauges (efis.Fuel).
 func fuelFrom(st state) fuelView {
+	n := math.NaN()
 	f := fuelView{usedGal: st.fuel.usedGal}
+	rem, ff, gs := n, n, n
 	if st.afrOK {
-		for _, t := range st.engPr.Tanks {
-			f.remGal += efis.TankGal(st.afr, t.Which)
-		}
-		f.ok = true
+		f.remGal, f.ok = efis.TanksGal(st.afr, st.engPr.Tanks), true
+		rem = f.remGal
 	}
-	if st.engOK && !math.IsNaN(st.eng.FFGPH) && st.eng.FFGPH > 0.5 {
-		f.ffGPH, f.flowOK = st.eng.FFGPH, true
+	if st.engOK {
+		ff = st.eng.FFGPH
 	}
-	if f.ok && f.flowOK {
-		f.endur = time.Duration(f.remGal / f.ffGPH * float64(time.Hour))
-		if st.gpsOK && st.gps.GSKt > 30 {
-			f.gsOK = true
-			f.rangeNM = f.endur.Hours() * float64(st.gps.GSKt)
-			f.nmPerGal = float64(st.gps.GSKt) / f.ffGPH
-		}
+	if st.gpsOK {
+		gs = float64(st.gps.GSKt)
+	}
+	c := efis.Fuel(rem, ff, gs, 0, false)
+	if !math.IsNaN(c.FFGPH) {
+		f.ffGPH, f.flowOK = c.FFGPH, true
+	}
+	if !math.IsNaN(c.EndurH) {
+		f.endur = time.Duration(c.EndurH * float64(time.Hour))
+	}
+	if !math.IsNaN(c.RangeNM) {
+		f.gsOK, f.rangeNM, f.nmPerGal = true, c.RangeNM, c.NMPerGal
 	}
 	return f
 }

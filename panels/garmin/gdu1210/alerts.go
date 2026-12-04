@@ -25,43 +25,21 @@ import (
 
 // The rules are the shared ones (panels/garmin/efis, alerts.go).
 
-const (
-	threatOther     = efis.ThreatOther
-	threatProximate = efis.ThreatProximate
-	threatTA        = efis.ThreatTA
-)
-
-var classify = efis.Classify
-
-func ownshipOf(st state) (efis.Own, bool) {
-	if !st.gpsOK || !st.airOK {
-		return efis.Own{}, false
-	}
-	return efis.OwnFrom(st.gps, st.air), true
-}
-
 // taCount is the number of traffic advisories.
 func taCount(st state) int {
-	o, ok := ownshipOf(st)
+	o, ok := efis.OwnFrom(st.gps, st.gpsOK, st.air, st.airOK)
 	if !ok || !st.trafficOK {
 		return 0
 	}
 	return efis.TACount(o, st.traffic)
 }
 
-// Terrain alert levels.
-const (
-	terrainNone    = efis.TerrainNone
-	terrainCaution = efis.TerrainCaution
-	terrainWarning = efis.TerrainWarning
-)
-
 // terrainAlert is forward-looking terrain alerting (PG 8-22). TAWS Inhibit
 // (TAWS-B / SVT menu) stops it.
 func terrainAlert(st state) int {
-	o, ok := ownshipOf(st)
+	o, ok := efis.OwnFrom(st.gps, st.gpsOK, st.air, st.airOK)
 	if st.tawsInh || !ok {
-		return terrainNone
+		return efis.TerrainNone
 	}
 	return efis.TerrainAlert(o, st.terrain, st.db)
 }
@@ -109,7 +87,7 @@ func (a *auralState) say(text string, tone bool) {
 //     repeated while the condition lasts.
 func (a *auralState) observe(st state, tas, terrain int) {
 	if st.altAlert != a.alt {
-		if st.altAlert != alertNone {
+		if st.altAlert != efis.AlertNone {
 			a.say("", true)
 		}
 		a.alt = st.altAlert
@@ -127,9 +105,9 @@ func (a *auralState) observe(st state, tas, terrain int) {
 		a.say("Traffic", false)
 	}
 	a.tas = tas
-	if terrain != terrainNone && (terrain > a.terrain || st.now.Sub(a.terrAt) >= terrainRepeatEvery) {
+	if terrain != efis.TerrainNone && (terrain > a.terrain || st.now.Sub(a.terrAt) >= terrainRepeatEvery) {
 		msg := "Caution, Terrain, Terrain"
-		if terrain == terrainWarning {
+		if terrain == efis.TerrainWarning {
 			msg = "Warning, Terrain, Terrain"
 		}
 		a.say(msg, false)

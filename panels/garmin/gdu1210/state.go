@@ -30,7 +30,7 @@ type state struct {
 	simOK bool
 	ap    labels.APStateRec
 	apOK  bool
-	eng   []engine
+	eng   []efis.Engine
 	engOK bool
 	afr   labels.AirframeRec
 	afrOK bool
@@ -53,7 +53,7 @@ type state struct {
 	profile profile
 	settings
 
-	altAlert int     // selected altitude alert showing (phase5.go)
+	altAlert int     // selected altitude alert showing (pfdrefs.go)
 	selIAS   float64 // selected airspeed, knots; 0 when unknown
 	baroMB   float64 // altimeter setting shown, hPa
 	bearing  [2]bearingView
@@ -110,16 +110,6 @@ type navView struct {
 // vnavFullScaleFt is the VDI full scale for navigator VNAV.
 const vnavFullScaleFt = 500
 
-// engineFrom converts an ENGINES item (efis.EngineFrom).
-var engineFrom = efis.EngineFrom
-
-// trends keeps the trend vectors' samples and rates (efis.Trends).
-type trends = efis.Trends
-
-// trendSeconds is the look-ahead of the trend vectors (PG 3-27, 3-36,
-// 3-51).
-const trendSeconds = efis.TrendSeconds
-
 // latest reads a label from the bus: from the GPS, ADC or AHRS this
 // display reads when src is 0 (efis.Latest).
 func (p *Panel) latest(l labels.Label, src bus.Addr) (bus.Signal, bool) {
@@ -168,7 +158,7 @@ func (p *Panel) snapshot() state {
 	}
 	if s, ok := p.latest(labels.Engines, 0); ok {
 		for _, it := range s.Items() {
-			st.eng = append(st.eng, engineFrom(labels.DecodeEngine(it)))
+			st.eng = append(st.eng, efis.EngineFrom(labels.DecodeEngine(it)))
 		}
 		st.engOK = len(st.eng) > 0
 	}
@@ -182,21 +172,21 @@ func (p *Panel) snapshot() state {
 	// the magnetic heading and the variation (SVT and the flight path
 	// marker work in true bearings)
 	if st.attOK && st.simOK && st.att.HeadingTrue == 0 && st.att.HeadingMag != 0 {
-		st.att.HeadingTrue = float32(normDeg(float64(st.att.HeadingMag) + float64(st.sim.MagVar)))
+		st.att.HeadingTrue = float32(efis.NormDeg(float64(st.att.HeadingMag) + float64(st.sim.MagVar)))
 	}
 	if st.afrOK && st.airOK {
-		st.stallKt = stallSpeed(float64(st.air.IAS), st.afr)
+		st.stallKt = efis.StallSpeed(float64(st.air.IAS), st.afr)
 	}
 	if st.airOK {
-		st.tasKt = trueAirspeed(float64(st.air.IAS), float64(st.air.AltIndFt), float64(st.air.BaroMB), float64(st.air.OATC))
-		st.altTrend = float64(st.air.VSFPM) / 60 * trendSeconds
+		st.tasKt = efis.TrueAirspeed(float64(st.air.IAS), float64(st.air.AltIndFt), float64(st.air.BaroMB), float64(st.air.OATC))
+		st.altTrend = float64(st.air.VSFPM) / 60 * efis.TrendSeconds
 	}
 	p.mu.Lock()
 	if st.airOK && st.attOK {
 		p.trend.Update(st.now, float64(st.air.IAS), float64(st.att.HeadingMag))
-		st.iasTrend = p.trend.IASRate * trendSeconds
+		st.iasTrend = p.trend.IASRate * efis.TrendSeconds
 		st.turnRate = p.trend.HdgRate
-		st.hdgTrend = p.trend.HdgRate * trendSeconds
+		st.hdgTrend = p.trend.HdgRate * efis.TrendSeconds
 	}
 	if st.airOK && st.apOK {
 		p.alert.Update(st.now, float64(st.air.AltIndFt), float64(st.ap.AltitudeTarget))
@@ -220,7 +210,7 @@ func (p *Panel) snapshot() state {
 	env := p.env
 	p.mu.Unlock()
 	if s, ok := p.latest(labels.Traffic, 0); ok {
-		st.traffic, st.trafficOK = trafficItems(s.Items()), true
+		st.traffic, st.trafficOK = efis.TrafficItems(s.Items()), true
 	}
 	if env != nil {
 		st.db, st.airspace = env.DB, env.Airspace
@@ -311,13 +301,3 @@ func (p *Panel) activePlan(v navView) (nav.SharedPlan, bool) {
 	}
 	return nav.SharedPlan{}, false
 }
-
-// The air data maths is the shared one (panels/garmin/efis): TAS, angles
-// normalised to 0..360 and -180..180, and the stall speed at the present
-// load factor from the angle of attack (PG 3-29).
-var (
-	trueAirspeed = efis.TrueAirspeed
-	normDeg      = efis.NormDeg
-	normSigned   = efis.NormSigned
-	stallSpeed   = efis.StallSpeed
-)

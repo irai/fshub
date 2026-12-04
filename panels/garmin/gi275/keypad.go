@@ -39,15 +39,23 @@ type entry struct {
 
 // keypad is the open keypad, in menuState.
 type keypad struct {
-	on     bool
-	field  string // the ADI field it was opened from (a knob function), or "" for the menu's item
-	digits string // always entry.digits long
-	neg    bool
-	cur    int  // the knobs' cursor
-	fresh  bool // just opened: the first digit typed clears the field
-	bad    bool // the last Enter was out of range
-	point  int  // entry.point
+	on    bool
+	field string           // the ADI field it was opened from (a knob function), or "" for the menu's item
+	in    efis.KeypadEntry // what is typed, without the leading zeros
+	width int              // entry.digits
+	cur   int              // the knobs' cursor
+	bad   bool             // the last Enter was out of range
+	point int              // entry.point
 }
+
+// digits is the field: what is typed, with leading zeros to its width.
+func (k keypad) digits() string {
+	d := strings.TrimPrefix(k.in.Text, "-")
+	return strings.Repeat("0", max(0, k.width-len(d))) + d
+}
+
+// neg is whether the field is negative.
+func (k keypad) neg() bool { return strings.HasPrefix(k.in.Text, "-") }
 
 // keypadPage is the menu page under a keypad opened from an ADI field:
 // it has no items, and closing the keypad closes the menu.
@@ -155,8 +163,10 @@ func newKeypad(e *entry, st state) keypad {
 	if len(s) > e.digits {
 		s = s[len(s)-e.digits:]
 	}
-	return keypad{on: true, digits: strings.Repeat("0", e.digits-len(s)) + s, neg: v < 0 && e.signed,
-		fresh: true, point: e.point}
+	if v < 0 && e.signed {
+		s = "-" + s
+	}
+	return keypad{on: true, in: efis.NewKeypadEntry(s), width: e.digits, point: e.point}
 }
 
 // closeKeypad goes back to the menu page, or to the instruments from an
@@ -183,29 +193,15 @@ func (p *Panel) editKeypad(fn func(k *keypad, e *entry)) {
 	p.mu.Unlock()
 }
 
-// kpPress is a touch on a keypad key: a digit, "+/-" or "BKSP".
+// kpPress is a touch on a keypad key: a digit, "+/-" or "BKSP". A digit
+// typed into a full field pushes the first one out.
 func (p *Panel) kpPress(key string) {
 	p.editKeypad(func(k *keypad, e *entry) {
-		zeros := strings.Repeat("0", len(k.digits))
-		switch key {
-		case "BKSP":
-			if k.fresh {
-				k.digits, k.neg = zeros, false
-			} else {
-				k.digits = "0" + k.digits[:len(k.digits)-1]
-			}
-		case "+/-":
-			if !e.signed {
-				return
-			}
-			k.neg = !k.neg
-		default:
-			if k.fresh {
-				k.digits, k.neg = zeros, false
-			}
-			k.digits = k.digits[1:] + key
+		if key == "+/-" && !e.signed {
+			return
 		}
-		k.fresh, k.bad = false, false
+		k.in.Press(key, efis.KeypadRules{Digits: k.width, Signed: e.signed, Roll: true})
+		k.bad = false
 	})
 }
 
@@ -214,23 +210,24 @@ func (p *Panel) kpPress(key string) {
 func (p *Panel) kpKnob(name string, n int) {
 	p.editKeypad(func(k *keypad, _ *entry) {
 		if name == "LARGE" {
-			k.cur = max(0, min(len(k.digits)-1, k.cur+n))
+			k.cur = max(0, min(k.width-1, k.cur+n))
 		} else {
-			d := (int(k.digits[k.cur]-'0')+n)%10 + 10
-			k.digits = k.digits[:k.cur] + string(rune('0'+d%10)) + k.digits[k.cur+1:]
+			ds := k.digits()
+			d := (int(ds[k.cur]-'0')+n)%10 + 10
+			sign := ""
+			if k.neg() {
+				sign = "-"
+			}
+			k.in.Text = sign + ds[:k.cur] + string(rune('0'+d%10)) + ds[k.cur+1:]
 		}
-		k.fresh, k.bad = false, false
+		k.in.Fresh, k.bad = false, false
 	})
 }
 
 // value is the number in the field.
 func (k keypad) value() float64 {
-	n, _ := strconv.Atoi(k.digits)
-	v := float64(n) / math.Pow10(k.point)
-	if k.neg {
-		return -v
-	}
-	return v
+	v, _ := k.in.Value()
+	return v / math.Pow10(k.point)
 }
 
 // kpEnter sets the value and goes back to the menu, or marks the field
@@ -289,7 +286,7 @@ func drawKeypad(c *gfx.Canvas, st state) {
 	// the cursor's digit
 	cw := gfx.TextW("0", efis.Big) + 2 // a slot for each character
 	f := kpField
-	if w := (len(k.digits)+2)*cw + 16; w > f.Dx() {
+	if w := (k.width+2)*cw + 16; w > f.Dx() {
 		f.Min.X = f.Max.X - w // a long field grows to the left
 	}
 	c.FillRound(f, 6, color.RGBA{0x30, 0x36, 0x3c, 0xff})
@@ -305,21 +302,22 @@ func drawKeypad(c *gfx.Canvas, st state) {
 		d int
 	}
 	var text []char
-	if k.neg {
+	if k.neg() {
 		text = append(text, char{"-", -1})
 	}
-	for i := range len(k.digits) {
-		if k.point > 0 && i == len(k.digits)-k.point {
+	ds := k.digits()
+	for i := range len(ds) {
+		if k.point > 0 && i == len(ds)-k.point {
 			text = append(text, char{".", -1})
 		}
-		text = append(text, char{k.digits[i : i+1], i})
+		text = append(text, char{ds[i : i+1], i})
 	}
 	x0 := f.Min.X + (f.Dx()-cw*len(text))/2
 	ty := f.Min.Y + (f.Dy()-gfx.LineH(efis.Big))/2
 	for i, ch := range text {
 		fg := color.Color(white)
 		x := x0 + i*cw
-		if k.fresh || (ch.d >= 0 && ch.d == k.cur) {
+		if k.in.Fresh || (ch.d >= 0 && ch.d == k.cur) {
 			c.Fill(image.Rect(x-1, ty, x+cw+1, ty+gfx.LineH(efis.Big)), color.RGBA{0xa8, 0xe6, 0xf0, 0xff})
 			fg = black
 		}
