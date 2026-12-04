@@ -10,6 +10,7 @@ import (
 
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
 )
 
@@ -308,29 +309,18 @@ func (u *Unit) vcalcCompute() vcalcResult {
 	if !ok {
 		return vcalcResult{why: "No target waypoint"}
 	}
-	target := float64(v.targetFt)
-	if v.aboveWpt && w.Kind == navdb.Airport {
-		target += w.ElevFt
-	}
-	if v.after {
-		dist += v.offsetNM
-	} else {
-		dist -= v.offsetNM
-	}
-	loss := u.state.AltFt - target
-	gs := u.state.GSKt
+	calc := nav.VCalc{TargetFt: float64(v.targetFt), AboveWpt: v.aboveWpt && w.Kind == navdb.Airport,
+		OffsetNM: v.offsetNM, After: v.after, VSFpm: -float64(v.vsFpm)}
+	r, ok := calc.At(w, dist, u.state.AltFt, u.state.GSKt)
 	res := vcalcResult{ok: true}
-	if dist <= 0 || loss <= 100 {
+	if !ok || r.DiffFt >= -100 {
 		res.status = "Arriving at target"
 		return res
 	}
-	minutes := dist / gs * 60
-	res.vsRequired = -loss / minutes
-	descentNM := loss / float64(v.vsFpm) / 60 * gs
-	todNM := dist - descentNM
-	if todNM > 0 {
-		res.todSec = todNM / gs * 3600
-		res.status = "Top of descent in " + fmtHMS(time.Duration(res.todSec)*time.Second)
+	res.vsRequired = r.VSRequired
+	if r.ToStart > 0 {
+		res.todSec = r.ToStart.Seconds()
+		res.status = "Top of descent in " + fmtHMS(r.ToStart.Truncate(time.Second))
 	} else {
 		res.status = "Descend to target"
 	}

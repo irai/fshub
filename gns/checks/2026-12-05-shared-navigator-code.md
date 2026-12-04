@@ -35,6 +35,8 @@ same date points here.
 | EFB routes: what is offered (`efbroute.Received`) and the answer to Sync Route From Avionics (`efbroute.Requested`). EFB sync is fshub's own, not a Garmin feature | ours | `TestReceivedAndRequested`; unit `TestEFBSync` |
 | Airspace messages (`airspace.Notifier`): a condition is announced when it is new or more urgent than the last one announced for that airspace; an airspace that leaves the alert list can alert again; an alarm that is off, or the approach quiet zone, silences a condition but it is still remembered | GNS PG (messages, AUX Setup 1) | `TestNotifier`; gns/unit `TestAirspaceAlertsDefaultOff` |
 | Airspace boundaries are walked by `gfx.Outline`, which skips segments that cannot be seen; each unit keeps its own colours and dashes | ours | `TestOutline` |
+| Vertical calculator (`nav.VCalc`): target altitude MSL or above the waypoint, before or after it, vertical speed required, time until the profile starts. The GNS VNAV page and the GNC VCALC use it; the GNC applies Above WPT to airports only, as before | GNC PG 4-3; GNS PG VNAV page | `TestVCalc`; gns/unit and gtn/unit VNAV and VCALC tests |
+| Path angle maths (`nav.PathNM`, `PathVS`, `PathAngle`, `FlyTime`) for the GTN VNAV profile; plan lengths by `nav.FlightPlan.Distance` | ours | `TestPathMaths`, `TestPlanDistance` |
 | Terrain page colour bands: red within 100 ft below or above, yellow within 1000 ft below (`terrain.RelativeTo`); each unit keeps its own colours | both guides' terrain legends | `TestRelativeTo` |
 
 ## Where the copies differed

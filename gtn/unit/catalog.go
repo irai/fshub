@@ -114,13 +114,7 @@ func (u *Unit) storePlan(fp *nav.FlightPlan) {
 }
 
 // planDistance is the total length of a plan in NM.
-func planDistance(fp *nav.FlightPlan) float64 {
-	d := 0.0
-	for i := 1; i < len(fp.Waypoints); i++ {
-		d += fp.LegDistance(i)
-	}
-	return d
-}
+func planDistance(fp *nav.FlightPlan) float64 { return fp.Distance(0, len(fp.Waypoints)-1) }
 
 // ---- catalog page ----
 

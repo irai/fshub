@@ -812,8 +812,8 @@ func (e *Engine) procStep(s State, sol *Solution, l *PlanLeg, to *navdb.Waypoint
 // ---- approach modes and CDI scaling ----
 
 const (
-	angularFSD = 2.0             // degrees, angular full-scale deflection
-	minFSDNM   = 350.0 / 6076.12 // 350 ft
+	angularFSD = 2.0               // degrees, angular full-scale deflection
+	minFSDNM   = 350.0 / FeetPerNM // 350 ft
 )
 
 // Approach annunciations (pilot guide section 5).
@@ -908,9 +908,7 @@ func (e *Engine) approachScale(s State, sol *Solution, idx int) (Mode, float64, 
 	if sol.ToFrom == "FROM" {
 		dThr = -dThr
 	}
-	for i := idx + 1; i <= mapIdx; i++ {
-		dThr += e.plan.LegDistance(i)
-	}
+	dThr += e.plan.Distance(idx, mapIdx)
 	// the level of service the receiver's integrity allows
 	mode, ok := e.monitorApproach(s, sol, e.approachAnnun(l.Proc), idx, faf)
 	if !ok {
@@ -1057,13 +1055,11 @@ func (e *Engine) glidepath(s State, sol *Solution, idx int) {
 	if sol.ToFrom == "FROM" {
 		d = -d
 	}
-	for i := idx + 1; i <= mapIdx; i++ {
-		d += e.plan.LegDistance(i)
-	}
+	d += e.plan.Distance(idx, mapIdx)
 	if d < 0 {
 		return
 	}
-	dFt := d * 6076.12
+	dFt := d * FeetPerNM
 	tan := math.Tan(geo.Rad(angle))
 	path := mapAlt + dFt*tan
 	sol.GPValid = true
