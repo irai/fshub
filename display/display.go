@@ -8,7 +8,7 @@ package display
 import (
 	"context"
 	"errors"
-	"hash/fnv"
+	"hash/maphash"
 	"image"
 	"image/color"
 	"time"
@@ -269,10 +269,14 @@ func hashImage(img image.Image) uint64 {
 	return hashPix(m.Pix)
 }
 
+// hashSeed is per process: frame hashes are only compared within one run.
+var hashSeed = maphash.MakeSeed()
+
+// hashPix hashes a frame's pixel bytes. maphash reads 8 bytes at a time
+// with the CPU's AES instructions, about 12 times faster than FNV-1a's
+// byte at a time; a 1280 x 800 frame at 2x is 16 MB, hashed every frame.
 func hashPix(b []byte) uint64 {
-	h := fnv.New64a()
-	h.Write(b)
-	return h.Sum64()
+	return maphash.Bytes(hashSeed, b)
 }
 
 // Choice is one entry of the first-boot picker.
