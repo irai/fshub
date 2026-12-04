@@ -26,16 +26,13 @@ var (
 	topoColour    = efis.TopoColour
 	lerpRGBA      = efis.LerpRGBA
 	planLegs      = efis.PlanLegs
-	drawFrom      = efis.DrawFrom
 	runwayHeading = efis.RunwayHeading
 )
 
 // mapView is the shared map with the display's layers.
 type mapView struct{ efis.MapView }
 
-func (v mapView) xy(p geo.LatLon) (float64, float64)                  { return v.XY(p) }
-func (v mapView) inside(x, y, margin float64) bool                    { return v.Inside(x, y, margin) }
-func (v mapView) line(x0, y0, x1, y1 float64, w int, col color.Color) { v.Line(x0, y0, x1, y1, w, col) }
+func (v mapView) inside(x, y, margin float64) bool { return v.Inside(x, y, margin) }
 
 // plan draws the flight plan (PG section 5).
 func (v mapView) plan(st state) {

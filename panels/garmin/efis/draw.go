@@ -125,21 +125,3 @@ func RollDigits(c *gfx.Canvas, x int, v, step float64, spacing int, label func(k
 		c.TextC(x, int(math.Round(y)), label(int(k)), col, size)
 	}
 }
-
-// NormDeg normalises an angle to 0..360.
-func NormDeg(d float64) float64 {
-	d = math.Mod(d, 360)
-	if d < 0 {
-		d += 360
-	}
-	return d
-}
-
-// NormSigned normalises an angle to -180..180.
-func NormSigned(d float64) float64 {
-	d = NormDeg(d)
-	if d > 180 {
-		d -= 360
-	}
-	return d
-}

@@ -3,6 +3,7 @@ package unit
 import (
 	"fmt"
 	"image"
+	"math"
 	"strings"
 
 	"github.com/irai/fshub/gns/geo"
@@ -340,8 +341,8 @@ func (p *wptPage) drawInfo(u *Unit, c *gfx.Canvas) {
 	c.VLine(mid, y, in.Max.Y-6, keyRim)
 	c.Text(x, y+4, "Elevation:", label, gfx.Body)
 	drawValueUnit(c, mid-8, y, fmt.Sprintf("%.0f", w.ElevFt), "FT", white, gfx.Ident, 2)
-	c.TextC((mid+in.Max.X)/2, y+4, fmtLat(w.Pos.Lat), white, gfx.Ident)
-	c.TextC((mid+in.Max.X)/2, y+30, fmtLon(w.Pos.Lon), white, gfx.Ident)
+	c.TextC((mid+in.Max.X)/2, y+4, geo.FormatLat(w.Pos.Lat), white, gfx.Ident)
+	c.TextC((mid+in.Max.X)/2, y+30, geo.FormatLon(w.Pos.Lon), white, gfx.Ident)
 }
 
 // procItems are the airport's procedures, approaches first (trainer).
@@ -561,7 +562,7 @@ func (p *wptPage) drawNavaid(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			dir = "W"
 		}
 		c.Text(x, y+4, "Station Declination:", label, gfx.Body)
-		c.Text(x+gfx.TextW("Station Declination:", gfx.Body)+6, y+4, fmt.Sprintf("%.0f°%s", absf(w.MagVar), dir), white, gfx.Body)
+		c.Text(x+gfx.TextW("Station Declination:", gfx.Body)+6, y+4, fmt.Sprintf("%.0f°%s", math.Abs(w.MagVar), dir), white, gfx.Body)
 	}
 	u.drawKey(c, wptPreviewKey, &softKey{label: "Preview", icon: iconMap, fn: func() {
 		p.popup, p.panned, p.rng = popPreview, false, defaultPreviewRange(w)
@@ -577,8 +578,8 @@ func (p *wptPage) drawNavaid(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	rx0, rx1 := 322, 470
 	cx := (rx0 + rx1) / 2
 	c.HLine(rx0, rx1, 82, keyRim)
-	c.TextC(cx, 90, fmtLat(w.Pos.Lat), white, gfx.Ident)
-	c.TextC(cx, 114, fmtLon(w.Pos.Lon), white, gfx.Ident)
+	c.TextC(cx, 90, geo.FormatLat(w.Pos.Lat), white, gfx.Ident)
+	c.TextC(cx, 114, geo.FormatLon(w.Pos.Lon), white, gfx.Ident)
 	c.HLine(rx0, rx1, 144, keyRim)
 	ref, lbl := navdb.Airport, "Nearest Airport"
 	if w.Kind == navdb.Intersection || w.Kind == navdb.User {
@@ -611,31 +612,4 @@ func joinNonEmpty(sep string, parts ...string) string {
 		}
 	}
 	return strings.Join(out, sep)
-}
-
-func absf(v float64) float64 {
-	if v < 0 {
-		return -v
-	}
-	return v
-}
-
-// fmtLat formats latitude as "S 34°02.42'".
-func fmtLat(v float64) string {
-	h := "N"
-	if v < 0 {
-		h, v = "S", -v
-	}
-	d := int(v)
-	return fmt.Sprintf("%s %02d°%05.2f'", h, d, (v-float64(d))*60)
-}
-
-// fmtLon formats longitude as "E150°41.23'".
-func fmtLon(v float64) string {
-	h := "E"
-	if v < 0 {
-		h, v = "W", -v
-	}
-	d := int(v)
-	return fmt.Sprintf("%s%03d°%05.2f'", h, d, (v-float64(d))*60)
 }

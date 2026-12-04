@@ -2,6 +2,7 @@ package unit
 
 import (
 	"fmt"
+	"github.com/irai/fshub/gns/geo"
 	"image"
 	"strings"
 
@@ -601,9 +602,9 @@ func (u *Unit) drawWaypointPopup(c *gfx.Canvas, r image.Rectangle, title string,
 		y += gfx.CharH + 4
 		c.Text(x, y, "POSITION", gfx.Cyan, 1)
 		y += gfx.CharH + 1
-		c.Text(x, y, fmtLat(w.Pos.Lat), gfx.Green, 1)
+		c.Text(x, y, geo.FormatLat(w.Pos.Lat), gfx.Green, 1)
 		y += gfx.CharH + 1
-		c.Text(x, y, fmtLon(w.Pos.Lon), gfx.Green, 1)
+		c.Text(x, y, geo.FormatLon(w.Pos.Lon), gfx.Green, 1)
 	}
 	c.TextR(box.Max.X-6, box.Max.Y-gfx.CharH-3, hint, gfx.Cyan, 1)
 }

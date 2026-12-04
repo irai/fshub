@@ -3,6 +3,7 @@ package gi275
 import (
 	"context"
 	"fmt"
+	"github.com/irai/fshub/gns/geo"
 	"image"
 	"image/color"
 	"image/png"
@@ -791,9 +792,9 @@ func testOnTheBus(t *testing.T) {
 	p.Key("PUSH", false)
 	p.Knob("LARGE", 1)
 	p.Key("PUSH", false)
-	crs := efis.NormDeg(float64(int(p.snapshot().nav.Crs + 0.5)))
+	crs := geo.Norm360(float64(int(p.snapshot().nav.Crs + 0.5)))
 	p.Knob("SMALL", 1)
-	want := "set BARO_SETTING_MB 0 1011; set BARO_SETTING_MB 0 1013.25; set NAV_OBS 1 " + strconv.FormatFloat(efis.NormDeg(crs+1), 'f', -1, 64)
+	want := "set BARO_SETTING_MB 0 1011; set BARO_SETTING_MB 0 1013.25; set NAV_OBS 1 " + strconv.FormatFloat(geo.Norm360(crs+1), 'f', -1, 64)
 	deadline := time.Now().Add(5 * time.Second)
 	for sets(r.fake.SetsCopy()) != want && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)

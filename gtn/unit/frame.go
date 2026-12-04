@@ -59,7 +59,6 @@ var (
 	keyTop   = color.RGBA{50, 58, 68, 255}
 	keyBot   = color.RGBA{8, 11, 15, 255}
 	keyRim   = color.RGBA{112, 122, 134, 255}
-	keyDown  = color.RGBA{200, 230, 255, 255} // selected tab
 	dim      = color.RGBA{92, 104, 116, 255}  // unavailable key captions
 	label    = color.RGBA{220, 226, 232, 255} // field labels
 	cyan     = color.RGBA{32, 224, 255, 255}

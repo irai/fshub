@@ -247,10 +247,3 @@ func (f *FakeSim) SetsCopy() []string {
 	defer f.mu.Unlock()
 	return append([]string(nil), f.Sets...)
 }
-
-// GPSCopy returns the GPS outputs written so far.
-func (f *FakeSim) GPSCopy() []fs.GPSOutput {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]fs.GPSOutput(nil), f.GPS...)
-}

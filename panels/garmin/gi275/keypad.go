@@ -1,6 +1,7 @@
 package gi275
 
 import (
+	"github.com/irai/fshub/gns/geo"
 	"image"
 	"image/color"
 	"math"
@@ -88,7 +89,7 @@ func fieldEntry(st state, f string) (string, *entry) {
 	case knobHdg:
 		return "HDG", &entry{digits: 3, min: 1, max: 360,
 			get: func(st state) float64 { return float64(st.ap.HeadingLock) },
-			set: func(p *Panel, _ state, v float64) { p.simSet("HEADING_BUG", 0, efis.NormDeg(v)) }}
+			set: func(p *Panel, _ state, v float64) { p.simSet("HEADING_BUG", 0, geo.Norm360(v)) }}
 	}
 	return "", nil
 }

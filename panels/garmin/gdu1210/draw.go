@@ -16,7 +16,6 @@ import (
 var (
 	bezelBg  = color.RGBA{0x0a, 0x0a, 0x0c, 0xff}
 	sky      = efis.Sky
-	skyHigh  = efis.SkyHigh
 	ground   = efis.Ground
 	white    = efis.White
 	black    = efis.Black

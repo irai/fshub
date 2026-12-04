@@ -22,6 +22,7 @@ package cockpit
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 )
 
@@ -160,7 +161,7 @@ func (p Profile) SharesPlan(family, a, b string) bool {
 	if len(g.Members) == 0 {
 		return true
 	}
-	return contains(g.Members, a) && contains(g.Members, b)
+	return slices.Contains(g.Members, a) && slices.Contains(g.Members, b)
 }
 
 // NavSource returns the nav source of an HSI, if the profile sets one.
@@ -336,13 +337,4 @@ func remove[T any](list []T, match func(T) bool) []T {
 		}
 	}
 	return out
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -126,7 +127,7 @@ func TestCSVPanelOnAnyHost(t *testing.T) {
 			t.Fatal("no radio notification")
 		}
 	}
-	for !contains(fake.SetsCopy(), "set MASTER_BATTERY 0 1") {
+	for !slices.Contains(fake.SetsCopy(), "set MASTER_BATTERY 0 1") {
 		if time.Now().After(deadline) {
 			t.Fatalf("sim got %v", fake.SetsCopy())
 		}
@@ -161,15 +162,6 @@ func TestCSVPanelOnAnyHost(t *testing.T) {
 			t.Fatal("no updated notification")
 		}
 	}
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 var _ = fs.NotificationRadio

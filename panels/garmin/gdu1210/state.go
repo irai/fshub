@@ -318,7 +318,7 @@ func (p *Panel) activePlan(v navView) (nav.SharedPlan, bool) {
 // load factor from the angle of attack (PG 3-29).
 var (
 	trueAirspeed = efis.TrueAirspeed
-	normDeg      = efis.NormDeg
-	normSigned   = efis.NormSigned
+	normDeg      = geo.Norm360
+	normSigned   = geo.Norm180
 	stallSpeed   = efis.StallSpeed
 )

@@ -2,6 +2,7 @@ package unit
 
 import (
 	"fmt"
+	"github.com/irai/fshub/gns/geo"
 	"image"
 	"strings"
 
@@ -127,9 +128,9 @@ func (h *wptHeader) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) int {
 
 func (u *Unit) drawPosition(c *gfx.Canvas, x, y int, w *navdb.Waypoint) int {
 	c.Text(x, y, "POSITION", gfx.Cyan, 1)
-	c.Text(x+70, y, fmtLat(w.Pos.Lat), gfx.Green, 1)
+	c.Text(x+70, y, geo.FormatLat(w.Pos.Lat), gfx.Green, 1)
 	y += gfx.CharH + 1
-	c.Text(x+70, y, fmtLon(w.Pos.Lon), gfx.Green, 1)
+	c.Text(x+70, y, geo.FormatLon(w.Pos.Lon), gfx.Green, 1)
 	y += gfx.CharH + 3
 	brg, dis := u.brgDis(w.Pos)
 	c.Text(x, y, "BRG", gfx.Cyan, 1)

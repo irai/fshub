@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -189,7 +190,7 @@ With no heading it flies toward the waypoint, or keeps its heading.</p>
 			fmt.Fprintf(w, `<tr><td>%s</td><td class=%s>%s</td><td>%s</td></tr>`, html.EscapeString(title), cls, st, b)
 		}
 		for _, f := range failureRows {
-			if !contains(fails, f.name) {
+			if !slices.Contains(fails, f.name) {
 				continue
 			}
 			if f.name == "ENGINE" {
@@ -206,15 +207,6 @@ With no heading it flies toward the waypoint, or keeps its heading.</p>
 		}
 		fmt.Fprint(w, `</table>`)
 	}
-}
-
-func contains(l []string, s string) bool {
-	for _, x := range l {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 // errNoSim is returned when no sim panel is on the bus.

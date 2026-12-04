@@ -39,16 +39,6 @@ func (h *PanelCtxt) AcceptTCP() (panel *Panel, err error) {
 	return panel, nil
 }
 
-func OpenTCP(address string) (m *TCPTransport, err error) {
-	m = &TCPTransport{Address: address}
-	m._p, err = net.Dial("tcp", m.Address)
-	if err != nil {
-		return nil, err
-	}
-	m.reader = bufio.NewReader(m._p)
-	return m, nil
-}
-
 func (m *TCPTransport) SetReadtimeout(d time.Duration) {
 	if d <= 0 {
 		m._p.SetReadDeadline(time.Time{})

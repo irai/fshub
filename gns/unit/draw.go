@@ -41,37 +41,6 @@ func fmtDur(d time.Duration) string {
 	return fmt.Sprintf("%02d:%02d", h, m)
 }
 
-// degMin splits |v| into whole degrees and minutes rounded to 0.01'.
-func degMin(v float64) (int, float64) {
-	v = math.Abs(v)
-	d := math.Floor(v)
-	m := math.Round((v-d)*6000) / 100
-	if m >= 60 {
-		d, m = d+1, 0
-	}
-	return int(d), m
-}
-
-// fmtLat formats latitude as on the trainer, e.g. "S 34°02.42'".
-func fmtLat(v float64) string {
-	h := "N"
-	if v < 0 {
-		h = "S"
-	}
-	d, m := degMin(v)
-	return fmt.Sprintf("%s %02d°%05.2f'", h, d, m)
-}
-
-// fmtLon formats longitude as on the trainer, e.g. "E150°41.23'".
-func fmtLon(v float64) string {
-	h := "E"
-	if v < 0 {
-		h = "W"
-	}
-	d, m := degMin(v)
-	return fmt.Sprintf("%s%03d°%05.2f'", h, d, m)
-}
-
 func blank(n int) string {
 	s := ""
 	for i := 0; i < n; i++ {

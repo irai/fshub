@@ -680,8 +680,8 @@ func (p *gpsStatusPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.Text(x, 20, fix.solution, white, gfx.Ident)
 	c.Text(x, 48, "Position", label, gfx.Body)
 	if u.state.Valid {
-		c.Text(x, 66, fmtLat(u.state.Pos.Lat), white, gfx.Body)
-		c.Text(x, 84, fmtLon(u.state.Pos.Lon), white, gfx.Body)
+		c.Text(x, 66, geo.FormatLat(u.state.Pos.Lat), white, gfx.Body)
+		c.Text(x, 84, geo.FormatLon(u.state.Pos.Lon), white, gfx.Body)
 	} else {
 		c.Text(x, 66, "__°__.__'", white, gfx.Body)
 	}

@@ -8,11 +8,6 @@ type FSEmpty struct {
 
 var _ FlightSimulatorInterface = &FSEmpty{}
 
-func NewEmptyHandler() *FSEmpty {
-	h := &FSEmpty{}
-	return h
-}
-
 func (h *FSEmpty) Close() error {
 	return nil
 }

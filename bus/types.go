@@ -12,6 +12,7 @@ import (
 	"errors"
 	"hash/fnv"
 	"image"
+	"slices"
 	"strconv"
 	"time"
 
@@ -145,10 +146,10 @@ func NewDescriptor(typeName string, kind Kind) Descriptor {
 func (d Descriptor) Name() string { return d.Short + "#" + strconv.Itoa(d.Unit) }
 
 // HasRole reports whether the panel has role r.
-func (d *Descriptor) HasRole(r string) bool { return contains(d.Roles, r) }
+func (d *Descriptor) HasRole(r string) bool { return slices.Contains(d.Roles, r) }
 
 // HasCap reports whether the panel has capability c.
-func (d *Descriptor) HasCap(c string) bool { return contains(d.Caps, c) }
+func (d *Descriptor) HasCap(c string) bool { return slices.Contains(d.Caps, c) }
 
 // AcceptsCmd reports whether the panel serves command c.
 // FAIL and PANEL_SETUP are served by the instance for every panel.
@@ -158,15 +159,6 @@ func (d *Descriptor) AcceptsCmd(c labels.Cmd) bool {
 	}
 	for _, a := range d.Accepts {
 		if a == c {
-			return true
-		}
-	}
-	return false
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
 			return true
 		}
 	}

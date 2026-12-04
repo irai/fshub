@@ -246,8 +246,6 @@ func fixedSetting(lbl, value string, ic icon) msItem {
 	return msItem{label: lbl, ic: ic, off: true, value: func(*Unit) string { return value }}
 }
 
-var navRanges = []float64{0, 0.5, 0.75, 1, 1.5, 2.5, 4, 5, 7.5, 10, 15, 25, 40, 50, 75, 100, 150}
-
 // mapSetupTabs are the tabs in the trainer's order with its settings and
 // defaults.
 var mapSetupTabs = [6]struct {

@@ -112,8 +112,8 @@ func (p *userWptPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	})
 	x := r.Min.X + 300
 	c.TextC(x, r.Min.Y+44, "Position", label, gfx.Body)
-	c.TextC(x, r.Min.Y+68, fmtLat(p.pos.Lat), white, gfx.Ident)
-	c.TextC(x, r.Min.Y+94, fmtLon(p.pos.Lon), white, gfx.Ident)
+	c.TextC(x, r.Min.Y+68, geo.FormatLat(p.pos.Lat), white, gfx.Ident)
+	c.TextC(x, r.Min.Y+94, geo.FormatLon(p.pos.Lon), white, gfx.Ident)
 	if u.state.Valid {
 		d := geo.Distance(u.state.Pos, p.pos)
 		brg := geo.Bearing(u.state.Pos, p.pos) - u.state.MagVar

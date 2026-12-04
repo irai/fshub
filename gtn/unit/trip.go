@@ -190,8 +190,8 @@ func (p *tripPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			cx := tpFrom.Min.X + tpFrom.Dx()/2
 			c.TextC(cx, tpFrom.Min.Y+2, "From", label, gfx.Body)
 			if u.state.Valid {
-				c.TextC(cx, tpFrom.Min.Y+22, fmtLat(u.state.Pos.Lat), white, gfx.Label)
-				c.TextC(cx, tpFrom.Min.Y+38, fmtLon(u.state.Pos.Lon), white, gfx.Label)
+				c.TextC(cx, tpFrom.Min.Y+22, geo.FormatLat(u.state.Pos.Lat), white, gfx.Label)
+				c.TextC(cx, tpFrom.Min.Y+38, geo.FormatLon(u.state.Pos.Lon), white, gfx.Label)
 			}
 		} else {
 			from := "_____"
@@ -293,8 +293,8 @@ func (p *tripPage) drawStats(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	// header: from -> to
 	from := names[0]
 	if from == "P.POS" {
-		c.TextC(cx-90, r.Min.Y+30, fmtLat(pts[0].Lat), white, gfx.Body)
-		c.TextC(cx-90, r.Min.Y+48, fmtLon(pts[0].Lon), white, gfx.Body)
+		c.TextC(cx-90, r.Min.Y+30, geo.FormatLat(pts[0].Lat), white, gfx.Body)
+		c.TextC(cx-90, r.Min.Y+48, geo.FormatLon(pts[0].Lon), white, gfx.Body)
 	} else {
 		c.TextC(cx-90, r.Min.Y+36, from, white, gfx.Ident)
 	}

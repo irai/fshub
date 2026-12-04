@@ -208,8 +208,8 @@ func (p *gwInfoPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.VLine(mid, y, fr.Max.Y-8, keyRim)
 	c.Text(x, y+4, "Elevation:", label, gfx.Body)
 	drawValueUnit(c, mid-8, y, fmt.Sprintf("%.0f", w.ElevFt), "FT", white, gfx.Ident, 2)
-	c.TextC((mid+fr.Max.X)/2, y, fmtLat(w.Pos.Lat), white, gfx.Ident)
-	c.TextC((mid+fr.Max.X)/2, y+24, fmtLon(w.Pos.Lon), white, gfx.Ident)
+	c.TextC((mid+fr.Max.X)/2, y, geo.FormatLat(w.Pos.Lat), white, gfx.Ident)
+	c.TextC((mid+fr.Max.X)/2, y+24, geo.FormatLon(w.Pos.Lon), white, gfx.Ident)
 }
 
 // gwList is a scrolling list of three rows, as on the trainer's PROC and
@@ -565,8 +565,8 @@ func (p *gncWpt) drawNavaid(u *Unit, c *gfx.Canvas) {
 	cx := (rx0 + rx1) / 2
 	p.drawDisBrg(u, c, rx0, rx1-2, 2)
 	c.HLine(rx0-4, rx1, 52, keyRim)
-	c.TextC(cx, 54, fmtLat(w.Pos.Lat), white, gfx.Ident)
-	c.TextC(cx, 76, fmtLon(w.Pos.Lon), white, gfx.Ident)
+	c.TextC(cx, 54, geo.FormatLat(w.Pos.Lat), white, gfx.Ident)
+	c.TextC(cx, 76, geo.FormatLon(w.Pos.Lon), white, gfx.Ident)
 	c.HLine(rx0-4, rx1, 101, keyRim)
 	ref, lbl := navdb.Airport, "Nearest Airport"
 	if w.Kind == navdb.Intersection || w.Kind == navdb.User {

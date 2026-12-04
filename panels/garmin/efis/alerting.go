@@ -1,6 +1,7 @@
 package efis
 
 import (
+	"github.com/irai/fshub/gns/geo"
 	"math"
 	"time"
 )
@@ -92,7 +93,7 @@ func (t *Trends) Update(now time.Time, ias, hdg float64) {
 	}
 	const k = 0.3 // low-pass weight of the new sample
 	t.IASRate += k * ((ias-t.IAS)/dt - t.IASRate)
-	t.HdgRate += k * (NormSigned(hdg-t.Hdg)/dt - t.HdgRate)
+	t.HdgRate += k * (geo.Norm180(hdg-t.Hdg)/dt - t.HdgRate)
 	t.At, t.IAS, t.Hdg = now, ias, hdg
 }
 

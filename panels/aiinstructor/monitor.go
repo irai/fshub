@@ -3,6 +3,7 @@ package aiinstructor
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -289,7 +290,7 @@ func (m *Monitor) enter(now time.Time, st State, s *Step) []Event {
 		if id == "" {
 			continue
 		}
-		if _, ok := m.resolve(id, st.Pos); !ok && !contains(m.Missing, id) {
+		if _, ok := m.resolve(id, st.Pos); !ok && !slices.Contains(m.Missing, id) {
 			m.Missing = append(m.Missing, id)
 		}
 	}
@@ -709,15 +710,6 @@ func sameCode(a, b string) bool {
 	x, err1 := strconv.Atoi(strings.TrimSpace(a))
 	y, err2 := strconv.Atoi(strings.TrimSpace(b))
 	return err1 == nil && err2 == nil && x == y
-}
-
-func contains(l []string, s string) bool {
-	for _, x := range l {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 func roundTo(v, step float64) float64 { return math.Round(v/step) * step }

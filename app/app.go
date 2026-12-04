@@ -5,7 +5,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -230,6 +229,3 @@ func portOf(addr string) string {
 	}
 	return p
 }
-
-// ErrNoPanel is returned for an unknown panel key.
-var ErrNoPanel = errors.New("fshub: no such panel")

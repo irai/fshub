@@ -26,6 +26,7 @@ package flightctl
 
 import (
 	"context"
+	"github.com/irai/fshub/gns/geo"
 	"image"
 	"log/slog"
 	"math"
@@ -338,7 +339,7 @@ func throttlePct(kt float64) float64 {
 
 // TurnHeading turns the HDG knob n degrees.
 func (p *Panel) TurnHeading(n int) {
-	v := norm360(math.Round(p.HeadingBug()) + float64(n))
+	v := geo.Norm360(math.Round(p.HeadingBug()) + float64(n))
 	p.remember(&p.bug, v)
 	p.setVar("HEADING_BUG", 0, v)
 }
@@ -346,7 +347,7 @@ func (p *Panel) TurnHeading(n int) {
 // TurnCourse turns the CRS knob n degrees (NAV1 OBS, which also sets the
 // navigator's course in OBS mode).
 func (p *Panel) TurnCourse(n int) {
-	v := norm360(math.Round(p.Course()) + float64(n))
+	v := geo.Norm360(math.Round(p.Course()) + float64(n))
 	p.remember(&p.crs, v)
 	p.setVar("NAV_OBS", 1, v)
 }
@@ -642,12 +643,4 @@ func knobStep(pt, c image.Point) int {
 func near(a, b image.Point, r int) bool {
 	dx, dy := a.X-b.X, a.Y-b.Y
 	return dx*dx+dy*dy <= r*r
-}
-
-func norm360(v float64) float64 {
-	v = math.Mod(v, 360)
-	if v < 0 {
-		v += 360
-	}
-	return v
 }

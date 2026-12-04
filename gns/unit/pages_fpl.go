@@ -316,8 +316,8 @@ func (p *directPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	}
 	y += 3
 	if t != nil {
-		c.Text(x, y, fmtLat(t.Pos.Lat), gfx.Green, 1)
-		c.Text(x, y+gfx.CharH+1, fmtLon(t.Pos.Lon), gfx.Green, 1)
+		c.Text(x, y, geo.FormatLat(t.Pos.Lat), gfx.Green, 1)
+		c.Text(x, y+gfx.CharH+1, geo.FormatLon(t.Pos.Lon), gfx.Green, 1)
 		c.TextR(r.Max.X-60, y, "CRS", gfx.Cyan, 1)
 		field(c, r.Max.X-50, y, fmtDeg(p.course(u)), p.sel == dCRS)
 		_, dis := u.brgDis(t.Pos)

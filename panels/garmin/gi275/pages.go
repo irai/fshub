@@ -1,6 +1,7 @@
 package gi275
 
 import (
+	"github.com/irai/fshub/gns/geo"
 	"image"
 	"image/color"
 	"math"
@@ -328,7 +329,7 @@ func (p *Panel) turnCRS(st state, n int) {
 	if !ok {
 		return
 	}
-	v := efis.NormDeg(math.Round(cur) + float64(n))
+	v := geo.Norm360(math.Round(cur) + float64(n))
 	p.setPending("CRS", v)
 	p.simSet("NAV_OBS", 1, v)
 }

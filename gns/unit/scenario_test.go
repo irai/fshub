@@ -65,13 +65,13 @@ func TestTrainerScenarioYSBK(t *testing.T) {
 func TestTrainerObservations(t *testing.T) {
 	// Number formats seen on the Direct-To, Default NAV and NRST pages.
 	for got, want := range map[string]string{
-		fmtNM(16.5):       "16.5nm",
-		fmtNM(0):          "0.0nm",
-		fmtNM(120.4):      "120nm",
-		fmtLat(-34.0403):  "S 34°02.42'",
-		fmtLon(150.68717): "E150°41.23'",
-		fmtLon(-71.788):   "W071°47.28'",
-		fmtLat(36.23499):  "N 36°14.10'",
+		fmtNM(16.5):              "16.5nm",
+		fmtNM(0):                 "0.0nm",
+		fmtNM(120.4):             "120nm",
+		geo.FormatLat(-34.0403):  "S 34°02.42'",
+		geo.FormatLon(150.68717): "E150°41.23'",
+		geo.FormatLon(-71.788):   "W071°47.28'",
+		geo.FormatLat(36.23499):  "N 36°14.10'",
 	} {
 		if got != want {
 			t.Errorf("format: got %q want %q", got, want)

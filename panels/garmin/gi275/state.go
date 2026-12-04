@@ -292,7 +292,7 @@ func (st state) trackMag() float64 {
 	if st.simOK {
 		mv = float64(st.sim.MagVar)
 	}
-	return efis.NormDeg(float64(st.gps.TrackTrue) - mv)
+	return geo.Norm360(float64(st.gps.TrackTrue) - mv)
 }
 
 // headingTrue is the true heading the heading-up maps turn by: the

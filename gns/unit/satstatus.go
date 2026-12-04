@@ -2,6 +2,7 @@ package unit
 
 import (
 	"fmt"
+	"github.com/irai/fshub/gns/geo"
 	"image"
 
 	"github.com/irai/fshub/gns/gfx"
@@ -125,8 +126,8 @@ func (p *satStatusPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.Text(x+120, y, "TIME", gfx.Cyan, 1)
 	y += gfx.CharH + 1
 	if u.state.Valid {
-		c.Text(x, y, fmtLat(u.state.Pos.Lat), gfx.Green, 1)
-		c.Text(x, y+gfx.CharH+1, fmtLon(u.state.Pos.Lon), gfx.Green, 1)
+		c.Text(x, y, geo.FormatLat(u.state.Pos.Lat), gfx.Green, 1)
+		c.Text(x, y+gfx.CharH+1, geo.FormatLon(u.state.Pos.Lon), gfx.Green, 1)
 	} else {
 		c.Text(x, y, "_ __°__.__'", gfx.Green, 1)
 		c.Text(x, y+gfx.CharH+1, "____°__.__'", gfx.Green, 1)

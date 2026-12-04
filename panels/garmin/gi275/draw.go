@@ -2,6 +2,7 @@ package gi275
 
 import (
 	"fmt"
+	"github.com/irai/fshub/gns/geo"
 	"image"
 	"image/color"
 	"math"
@@ -856,7 +857,7 @@ func drawHeading(c *gfx.Canvas, st state, l layout) {
 		col = magenta
 	}
 	for h := 0; h < 360; h += 5 {
-		a := efis.NormSigned(float64(h) - hdg)
+		a := geo.Norm180(float64(h) - hdg)
 		if math.Abs(a) > 60 {
 			continue
 		}
@@ -878,7 +879,7 @@ func drawHeading(c *gfx.Canvas, st state, l layout) {
 	}
 	// the heading bug: a cyan notch on the card's rim
 	if st.apOK {
-		if a := efis.NormSigned(float64(st.ap.HeadingLock) - hdg); math.Abs(a) <= 60 {
+		if a := geo.Norm180(float64(st.ap.HeadingLock) - hdg); math.Abs(a) <= 60 {
 			p := func(rr, da float64) [2]float64 { x, y := efis.Polar(ccx, ccy, rr, a+da); return [2]float64{x, y} }
 			r := l.cardR
 			c.FillPoly([][2]float64{p(r+2, -3), p(r+2, 3), p(r-9, 3), p(r-9, 1), p(r-4, 0), p(r-9, -1), p(r-9, -3)}, cyan)

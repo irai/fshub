@@ -310,9 +310,9 @@ func (p *userPage) drawCreate(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		create = 5
 	}
 	if pos, ok := p.createPos(u); ok {
-		c.Text(x+90, y, fmtLat(pos.Lat), gfx.Green, gfx.Normal)
+		c.Text(x+90, y, geo.FormatLat(pos.Lat), gfx.Green, gfx.Normal)
 		y += gfx.CharH + 1
-		c.Text(x+90, y, fmtLon(pos.Lon), gfx.Green, gfx.Normal)
+		c.Text(x+90, y, geo.FormatLon(pos.Lon), gfx.Green, gfx.Normal)
 		y += gfx.CharH + 4
 	}
 	field(c, r.Min.X+r.Dx()/2-gfx.TextW("Create?", gfx.Normal)/2, y, "Create?", sel(create))

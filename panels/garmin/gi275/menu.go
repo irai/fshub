@@ -1,6 +1,7 @@
 package gi275
 
 import (
+	"github.com/irai/fshub/gns/geo"
 	"image"
 	"image/color"
 	"math"
@@ -125,7 +126,7 @@ func init() {
 			}, adj: func(p *Panel, st state, n int) { p.turnCourse(st, n) }, off: func(st state) bool { return !st.navOK },
 				entry: &entry{digits: 3, min: 1, max: 360, get: func(st state) float64 { return st.nav.Crs },
 					set: func(p *Panel, _ state, v float64) {
-						v = efis.NormDeg(v)
+						v = geo.Norm360(v)
 						p.setPending("CRS", v)
 						p.simSet("NAV_OBS", 1, v)
 					}}},
@@ -607,7 +608,7 @@ func (p *Panel) turnCourse(st state, n int) {
 	if !st.navOK {
 		return
 	}
-	v := efis.NormDeg(math.Round(st.nav.Crs) + float64(n))
+	v := geo.Norm360(math.Round(st.nav.Crs) + float64(n))
 	p.setPending("CRS", v)
 	p.simSet("NAV_OBS", 1, v)
 }
