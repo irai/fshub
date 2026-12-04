@@ -1,6 +1,9 @@
 package nav
 
-import "github.com/irai/fshub/gns/navdb"
+import (
+	"github.com/irai/fshub/gns/geo"
+	"github.com/irai/fshub/gns/navdb"
+)
 
 // ProcAirport chooses the airport whose procedures of kind k the PROC pages
 // offer. A loaded procedure's airport comes first: kind k's, then the
@@ -38,4 +41,12 @@ func (e *Engine) ProcAirport(k navdb.ProcKind, nearest *navdb.Waypoint) *navdb.W
 		}
 	}
 	return nearest
+}
+
+// NearApproachAirport reports whether an approach is loaded in fp and p is
+// within nm of its airport (the airspace message quiet zone,
+// airspace.ApproachQuietNM). fp may be nil.
+func (fp *FlightPlan) NearApproachAirport(p geo.LatLon, nm float64) bool {
+	r := fp.Procedure(navdb.Approach)
+	return r != nil && r.Proc != nil && r.Proc.Airport != nil && geo.Distance(p, r.Proc.Airport.Pos) <= nm
 }

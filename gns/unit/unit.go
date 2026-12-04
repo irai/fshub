@@ -174,9 +174,9 @@ type Unit struct {
 	setup setupSettings
 	terr  terrainState
 
-	airspace    *airspace.Set                          // user-supplied OpenAir data (may be nil)
-	airAlerts   []airspace.Alert                       // current alert conditions, most urgent first
-	airNotified map[*airspace.Airspace]airspace.Status // last condition a message was given for
+	airspace  *airspace.Set     // user-supplied OpenAir data (may be nil)
+	airAlerts []airspace.Alert  // current alert conditions, most urgent first
+	airNotify airspace.Notifier // which conditions were announced
 
 	ils ilsState // ILS CDI capture (ilscdi.go)
 	efb efbState // EFB flight plan sync (efb.go)

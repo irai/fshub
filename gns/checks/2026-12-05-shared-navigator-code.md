@@ -33,6 +33,8 @@ same date points here.
 | Map, traffic and nav engine local frames place points by `geo.Offset` (exact distance and bearing from the centre) and find them again by `geo.FromOffset`; vectors use `geo.Polar`. The traffic page's off-scale symbols and motion vectors are drawn from the same offsets | ours | `TestOffset`; the map, hold and turn tests |
 | The PROC pages' airport (`nav.Engine.ProcAirport`): a loaded procedure's airport, else the departure airport or the destination, else the nearest airport | GTN trainer (YSBK departures, YSCN approaches going direct to YSCN) | `TestProcAirport` |
 | EFB routes: what is offered (`efbroute.Received`) and the answer to Sync Route From Avionics (`efbroute.Requested`). EFB sync is fshub's own, not a Garmin feature | ours | `TestReceivedAndRequested`; unit `TestEFBSync` |
+| Airspace messages (`airspace.Notifier`): a condition is announced when it is new or more urgent than the last one announced for that airspace; an airspace that leaves the alert list can alert again; an alarm that is off, or the approach quiet zone, silences a condition but it is still remembered | GNS PG (messages, AUX Setup 1) | `TestNotifier`; gns/unit `TestAirspaceAlertsDefaultOff` |
+| Airspace boundaries are walked by `gfx.Outline`, which skips segments that cannot be seen; each unit keeps its own colours and dashes | ours | `TestOutline` |
 | Terrain page colour bands: red within 100 ft below or above, yellow within 1000 ft below (`terrain.RelativeTo`); each unit keeps its own colours | both guides' terrain legends | `TestRelativeTo` |
 
 ## Where the copies differed
@@ -44,10 +46,14 @@ same date points here.
 | Distance to the nearest airport for the terrain alert inhibit | Measured from the present position on both | The GTN used the distance stored with the nearest list, which is refreshed only every few seconds. Test: `TestTerrainAircraft` |
 | PROC airport with no plan and no direct-to, for arrivals and approaches | The nearest airport on both | The GNS showed no airport, while its departures already offered the nearest. The GTN offered the nearest for all three, so the pilot always has a list to pick from. Not checked on the 530W trainer. Test: `TestProcAirport` |
 | PROC airport when both an arrival and an approach are loaded | The airport of the procedure kind being opened first | The GNS always took the approach's. They differ only for an arrival and approach at different airports. Test: `TestProcAirport` |
+| Airspace messages within 30 NM of the airport of a loaded approach | None on both (`airspace.ApproachQuietNM`, `nav.FlightPlan.NearApproachAirport`) | The GNS guide's message list says they are disabled there. The GTN had no quiet zone. The GTN guide text for this case was not checked. Tests: gns/unit `TestAirspaceMessagesQuietNearApproachAirport`, gtn/unit `TestAirspaceQuietNearApproachAirport` |
+| When an airspace message repeats | Only when the condition is more urgent than the most urgent one announced for that airspace, on both | The GTN compared with the current condition, so an aircraft moving between ahead and within 2 NM of a boundary was told each time. Test: `TestNotifier` |
 | A user waypoint's name | GTN "User Waypoint", GNS blank, as before (`UserWaypoints.Name`). A stored plan waypoint that can no longer be found is now named "User Waypoint" on both | The GNS WPT page shows a name under the ident; its own user waypoints keep none. The lost-waypoint case was already "User Waypoint" in crossfill (`nav.Resolve`) |
 
 ## Not done
 
+- The GTN's airspace message quiet zone is taken from the GNS guide; the GTN guide
+  was not checked for it.
 - The 530W's PROC airport with no flight plan is not checked on its trainer.
 - Whether the 530W refuses or warns when deleting an in-use user waypoint
   is not checked against its guide or the trainer.

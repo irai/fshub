@@ -1,7 +1,6 @@
 package unit
 
 import (
-	"image"
 	"image/color"
 	"strings"
 	"testing"
@@ -235,13 +234,5 @@ func TestMapDrawsAirspace(t *testing.T) {
 	u.Press(KeyCLR)
 	if n := countColour(u, gfx.Red); n != 0 {
 		t.Fatalf("declutter -2: %d red pixels", n)
-	}
-}
-
-func TestSegVisible(t *testing.T) {
-	r := image.Rect(0, 0, 100, 100)
-	if segVisible(image.Pt(-10, 5), image.Pt(-20, 50), r) || !segVisible(image.Pt(-10, 50), image.Pt(200, 50), r) ||
-		segVisible(image.Pt(0, 0), image.Pt(9000, 0), r) {
-		t.Fatal("segVisible")
 	}
 }

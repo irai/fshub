@@ -198,7 +198,7 @@ type Unit struct {
 	airspace    *airspace.Set // user-supplied OpenAir data, or nil
 	mapAirspace bool          // airspace on the Map page
 	airAlerts   []airspace.Alert
-	airNotified map[*airspace.Airspace]airspace.Status
+	airNotify   airspace.Notifier
 
 	mapSet mapSettings // Map Setup and Map Detail
 

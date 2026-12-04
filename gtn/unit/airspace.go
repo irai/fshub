@@ -24,6 +24,8 @@ func (u *Unit) SetAirspace(s *airspace.Set) {
 	defer u.mu.Unlock()
 	u.airspace = s
 	u.mapAirspace = s != nil
+	u.airAlerts = nil
+	u.airNotify.Reset()
 }
 
 // airspaceStyle is the boundary colour and whether it is dashed (the chart
@@ -60,29 +62,14 @@ func (u *Unit) drawAirspace(c *gfx.Canvas, v mapView, ring float64) {
 			continue // Map Setup Airspace tab
 		}
 		col, dashed := airspaceStyle(a.Class)
-		prev := v.project(a.Points[len(a.Points)-1])
-		for _, p := range a.Points {
-			cur := v.project(p)
-			if segVisible(prev, cur, v.r) {
-				if dashed {
-					dashLine(c, prev, cur, col)
-				} else {
-					c.ThickLine(prev.X, prev.Y, cur.X, cur.Y, 2, col)
-				}
+		gfx.Outline(gfx.Points(a.Points, v.project), v.r, func(p, q image.Point) {
+			if dashed {
+				dashLine(c, p, q, col)
+			} else {
+				c.ThickLine(p.X, p.Y, q.X, q.Y, 2, col)
 			}
-			prev = cur
-		}
+		})
 	}
-}
-
-// segVisible rejects segments wholly off one side of r or absurdly far.
-func segVisible(a, b image.Point, r image.Rectangle) bool {
-	const far = 5000
-	if gfx.Abs(a.X) > far || gfx.Abs(a.Y) > far || gfx.Abs(b.X) > far || gfx.Abs(b.Y) > far {
-		return false
-	}
-	return !(a.X < r.Min.X && b.X < r.Min.X || a.X >= r.Max.X && b.X >= r.Max.X ||
-		a.Y < r.Min.Y && b.Y < r.Min.Y || a.Y >= r.Max.Y && b.Y >= r.Max.Y)
 }
 
 // dashLine draws a dashed 2 px line.
@@ -100,8 +87,9 @@ func dashLine(c *gfx.Canvas, a, b image.Point, col colorT) {
 	}
 }
 
-// updateAirspace refreshes the alert list; a new or more urgent condition
-// for an airspace gives a message.
+// updateAirspace refreshes the alert list; airspace.Notifier decides which
+// conditions get a message, and none does within 30 NM of the airport of a
+// loaded approach (as on the GNS).
 func (u *Unit) updateAirspace() {
 	if u.airspace == nil || !u.state.Valid {
 		u.airAlerts = nil
@@ -115,17 +103,10 @@ func (u *Unit) updateAirspace() {
 		}
 	}
 	u.airAlerts = u.airspace.Assess(ac, u.airBufferFt())
-	seen := map[*airspace.Airspace]airspace.Status{}
-	for _, al := range u.airAlerts {
-		if al.Status == airspace.StatusNone {
-			continue
-		}
-		seen[al.A] = al.Status
-		if last, ok := u.airNotified[al.A]; (!ok || al.Status < last) && u.airAlertOn(al.A) {
-			u.msgs = append(u.msgs, al.Status.Message()+": "+al.A.Name)
-		}
+	quiet := u.Nav.Plan().NearApproachAirport(s.Pos, airspace.ApproachQuietNM)
+	for _, al := range u.airNotify.Announce(u.airAlerts, quiet, u.airAlertOn) {
+		u.msgs = append(u.msgs, al.Status.Message()+": "+al.A.Name)
 	}
-	u.airNotified = seen
 }
 
 // ---- Nearest Airspace ----
