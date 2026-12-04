@@ -34,8 +34,9 @@ type servoLearned struct {
 
 // servoStore is the file of learned figures, one entry per aircraft title.
 type servoStore struct {
-	path string
-	mu   sync.Mutex
+	path     string
+	readFile func(string) ([]byte, error) // os.ReadFile; tests replace it
+	mu       sync.Mutex
 }
 
 // newServoStore returns the store in dir, or nil for no dir.
@@ -43,12 +44,12 @@ func newServoStore(dir string) *servoStore {
 	if dir == "" {
 		return nil
 	}
-	return &servoStore{path: filepath.Join(dir, "servo.json")}
+	return &servoStore{path: filepath.Join(dir, "servo.json"), readFile: os.ReadFile}
 }
 
 func (st *servoStore) read() (map[string]servoLearned, error) {
 	m := map[string]servoLearned{}
-	b, err := os.ReadFile(st.path)
+	b, err := st.readFile(st.path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return m, nil
 	}
@@ -57,10 +58,15 @@ func (st *servoStore) read() (map[string]servoLearned, error) {
 	}
 	if err := json.Unmarshal(b, &m); err != nil {
 		// a damaged file is no cache: start again
-		return map[string]servoLearned{}, fmt.Errorf("sim: servo cache %s: %w", st.path, err)
+		return map[string]servoLearned{}, fmt.Errorf("sim: servo cache %s: %w: %w", st.path, errServoDamaged, err)
 	}
 	return m, nil
 }
+
+// errServoDamaged marks a cache file that is there but can't be parsed.
+// Saving over it is right; saving over a file that only failed to read
+// (a sharing violation on Windows) would lose every other aircraft.
+var errServoDamaged = errors.New("damaged")
 
 // load returns what was learned about an aircraft, if anything.
 func (st *servoStore) load(title string) (servoLearned, bool, error) {
@@ -75,7 +81,10 @@ func (st *servoStore) load(title string) (servoLearned, bool, error) {
 func (st *servoStore) save(title string, v servoLearned) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	m, _ := st.read()
+	m, err := st.read()
+	if err != nil && !errors.Is(err, errServoDamaged) {
+		return err
+	}
 	m[title] = v
 	b, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {

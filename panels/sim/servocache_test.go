@@ -1,10 +1,44 @@
 package sim
 
 import (
+	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
 )
+
+// A cache that fails to read is not saved over, or every other aircraft's
+// figures would be lost; a damaged one is replaced.
+func TestServoStoreKeepsWhatItCannotRead(t *testing.T) {
+	st := newServoStore(t.TempDir())
+	if err := st.save("Seminole", servoLearned{RollPower: 60}); err != nil {
+		t.Fatal(err)
+	}
+
+	// The file is there but can't be read for now (another process has it
+	// open on Windows).
+	st.readFile = func(string) ([]byte, error) { return nil, errors.New("sharing violation") }
+	if err := st.save("Dakota", servoLearned{RollPower: 126}); err == nil {
+		t.Fatal("saved over a cache that could not be read")
+	}
+	st.readFile = os.ReadFile
+	if v, ok, err := st.load("Seminole"); err != nil || !ok || v.RollPower != 60 {
+		t.Fatalf("the other aircraft after a failed read: %+v %v %v", v, ok, err)
+	}
+
+	// A damaged file is no cache: saving starts it again.
+	st = newServoStore(t.TempDir())
+	if err := os.WriteFile(st.path, []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.save("Dakota", servoLearned{RollPower: 126}); err != nil {
+		t.Fatalf("damaged cache: %v", err)
+	}
+	if v, ok, err := st.load("Dakota"); err != nil || !ok || v.RollPower != 126 {
+		t.Fatalf("after replacing a damaged cache: %+v %v %v", v, ok, err)
+	}
+}
 
 type titled struct{ title string }
 
