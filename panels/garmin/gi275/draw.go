@@ -312,7 +312,7 @@ func drawAttitude(c *gfx.Canvas, st state, l layout) {
 	a.SkyGround(c, pitch, roll)
 	a.Horizon(c, pitch, roll)
 	lad := c.Sub(l.ladder)
-	drawLadder(lad, a, pitch, roll, st.in.fov)
+	a.Ladder(lad, pitch, roll, st.in.fov, 26, efis.LadderGI275)
 	drawExtremePitch(lad, st, a)
 	// with the horizon off the screen a bar of sky or ground stays at the
 	// edge, so the way to the horizon is never lost (PG 2-20)
@@ -322,9 +322,16 @@ func drawAttitude(c *gfx.Canvas, st state, l layout) {
 		c.Fill(image.Rect(0, 0, W, 64), efis.Sky)
 	}
 	a.RollScale(c, roll, st.in.skyPointer, st.in.rollArc)
-	drawStandardRate(c, st, a)
+	// the standard rate turn bank pointers, which need the OAT for the
+	// true airspeed; they go with the attitude when the AHRS fails (PG pp.
+	// 40, 64)
+	if bank, ok := efis.StandardRateBank(st.airOK, st.tasKt, float64(st.air.IAS)); ok {
+		a.StandardRate(c, roll, bank, st.in.skyPointer)
+	}
 	a.RollPointer(c, roll, float64(st.att.TurnCoordinator), st.in.skyPointer, white)
-	drawFD(c.Sub(l.ladder), st, a)
+	if fdPitch, fdBank, ok := efis.FDCommand(st.afcs, st.afcsOK, st.ap, st.apOK); ok {
+		a.FlightDirector(c.Sub(l.ladder), pitch, roll, fdPitch, fdBank)
+	}
 	col := color.Color(efis.Symbol)
 	if st.in.symbolCol == "white" {
 		col = white
@@ -333,45 +340,6 @@ func drawAttitude(c *gfx.Canvas, st state, l layout) {
 		a.Standard(c, col)
 	} else {
 		a.Chevron(c, col)
-	}
-}
-
-// flightDirector is the flight director's commanded pitch and bank:
-// fshub's own autopilot's (garmin.gfc600) when there is one, else the
-// simulator's. ok is false with the flight director off.
-func (st state) flightDirector() (pitch, bank float64, ok bool) {
-	switch {
-	case st.afcsOK:
-		return float64(st.afcs.FDPitch), float64(st.afcs.FDBank), st.afcs.FD
-	case st.apOK && st.ap.FDActive:
-		return float64(st.ap.FDPitch), float64(st.ap.FDBank), true
-	}
-	return 0, 0, false
-}
-
-// drawFD draws the flight director's command bars: a magenta chevron as
-// long as the aircraft symbol's, at the commanded pitch and bank relative
-// to the aircraft. Its underside is the shape of the symbol's top, so the
-// symbol flown into it fits neatly inside with a hairline between them
-// and neither covers the other. The bars are absent with the flight
-// director off.
-func drawFD(c *gfx.Canvas, st state, a efis.ADI) {
-	fdPitch, fdBank, ok := st.flightDirector()
-	if !ok {
-		return
-	}
-	dp := math.Max(-15, math.Min(15, fdPitch-float64(st.att.Pitch)))
-	db := fdBank - float64(st.att.Roll)
-	sin, cos := math.Sincos(-db * math.Pi / 180)
-	ox, oy := a.CX, a.CY-dp*a.PxPerDeg
-	rot := func(x, y float64) [2]float64 { return [2]float64{ox + x*cos - y*sin, oy + x*sin + y*cos} }
-	for _, s := range []float64{-1, 1} {
-		// the symbol's wing runs from the centre to 68 across and 26 down,
-		// times K (efis.ADI.Chevron): the bar lies along it, just above
-		w, h := a.K*68, a.K*26
-		bar := [][2]float64{rot(0, -2), rot(s*w, h-2), rot(s*w, h-13), rot(0, -11)}
-		c.FillPoly(bar, magenta)
-		efis.Outline(c, bar, 1, black)
 	}
 }
 
@@ -394,36 +362,6 @@ func drawExtremePitch(c *gfx.Canvas, st state, a efis.ADI) {
 	}
 	for d := st.in.downPitch; d <= 80; d += 10 {
 		chev(-d, 1)
-	}
-}
-
-// drawLadder draws the pitch scale as the guide's figures show it: a long
-// line every 10° with its label at each end, a shorter one at the 5°
-// between and, up to fine degrees from the horizon, a short one every
-// 2.5° (PG 2-9).
-func drawLadder(c *gfx.Canvas, a efis.ADI, pitch, roll, fine float64) {
-	for i := -36; i <= 36; i++ {
-		d := float64(i) * 2.5
-		if i == 0 || math.Abs(d-pitch) > 26 || (i%2 != 0 && math.Abs(d) > fine) {
-			continue
-		}
-		half := 14.0
-		switch {
-		case i%4 == 0:
-			half = 54
-		case i%2 == 0:
-			half = 30
-		}
-		x0, y0 := a.Point(pitch, roll, -half, d)
-		x1, y1 := a.Point(pitch, roll, half, d)
-		c.ThickLine(int(x0), int(y0), int(x1), int(y1), 2, white)
-		if i%4 == 0 {
-			s := strconv.Itoa(int(math.Abs(d)))
-			for _, u := range []float64{-half - 18, half + 18} {
-				lx, ly := a.Point(pitch, roll, u, d)
-				c.TextC(int(lx), int(ly)-gfx.LineH(body)/2, s, white, body)
-			}
-		}
 	}
 }
 
@@ -823,7 +761,7 @@ func drawMsg(c *gfx.Canvas, st state, l layout) {
 	}
 	r := l.msg
 	fg, bg := white, color.Color(black)
-	if st.msgNew && st.now.UnixMilli()%1000 < 500 {
+	if st.msgNew && efis.FlashOn(st.now) {
 		fg, bg = black, white
 	}
 	// flush against the right rim

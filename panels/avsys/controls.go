@@ -441,8 +441,14 @@ func (c *Controls) Nav() (Radio, bool) { return shown(c.nav) }
 // Xpdr returns the transponder as the panel's system has it.
 func (c *Controls) Xpdr() (Xpdr, bool) { return shown(c.xpdr) }
 
-// APC returns the autopilot controls as the panel's system has them.
-func (c *Controls) APC() (APCtl, bool) { return shown(c.apc) }
+// APC returns the autopilot controls as the panel's system has them. ok is
+// also false until the unit has its system's state (Known), so a display
+// shows the simulator's read-back rather than a zero heading bug while it
+// joins.
+func (c *Controls) APC() (APCtl, bool) {
+	a, ok := shown(c.apc)
+	return a, ok && c.apc.Known()
+}
 
 // System returns the number of the system of a function this panel is on,
 // 0 when it is no unit of that function.

@@ -29,7 +29,7 @@ the display and drive it.
 |---|---|
 | `gdu1210.go` | Registration, bus plumbing, settings, layout. |
 | `state.go` | One snapshot of the bus per frame; TAS, trends, engine units, bearing pointers. |
-| `pfd.go`, `hsi.go`, `phase5.go`, `svt.go` | The PFD: attitude, SVT with runways and the flight path marker, tapes, VSI, HSI and HSI map, FD, bearing pointers, minimums, alerting, VNAV. |
+| `pfd.go`, `hsi.go`, `pfdrefs.go`, `svt.go` | The PFD: attitude, SVT with runways and the flight path marker, tapes, VSI, HSI and HSI map, FD, bearing pointers, minimums, alerting, VNAV. |
 | `alerts.go`, `annunc.go` | Traffic advisories, terrain alerting (FLTA), the TRAFFIC and TERRAIN annunciations and the aural alerts. |
 | `home.go` | The MFD's Home page, Back and Home keys, the map menu, the full layout's MFD key. |
 | `mfd.go`, `mapview.go`, `overlays.go`, `pages.go` | MFD pages, the map renderer shared with the HSI map, airspace and runway overlays, CHRT, SXM and lean assist. |

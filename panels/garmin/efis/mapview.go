@@ -327,6 +327,28 @@ var (
 	TerrainBlack  = color.RGBA{0x10, 0x14, 0x10, 0xff}
 )
 
+// TerrainLegend draws a terrain display's legend in r (TXi Terrain Menu >
+// Legend, GI 275 Terrain Options > Legend): the colours of terrain
+// relative to the aircraft, one row each, on a dark box with a rim of
+// colour rim, or none when rim is nil.
+func TerrainLegend(c *gfx.Canvas, r image.Rectangle, rim color.Color) {
+	c.FillRound(r, 4, color.RGBA{0x00, 0x00, 0x00, 0xd0})
+	if rim != nil {
+		c.RoundRect(r, 4, 1, rim)
+	}
+	step := (r.Dy() - 8) / 3
+	for i, row := range []struct {
+		col   color.Color
+		label string
+	}{{TerrainRed, "Above -100FT"}, {TerrainYellow, "-100 to -1000FT"}, {TerrainBlack, "Below -1000FT"}} {
+		y := r.Min.Y + 6 + i*step
+		sw := image.Rect(r.Min.X+8, y, r.Min.X+28, y+20)
+		c.Fill(sw, row.col)
+		c.Rect(sw, Grey)
+		c.Text(sw.Max.X+6, y+2, row.label, White, Small)
+	}
+}
+
 // Terrain shades the map. Topographic shading goes dark green low to brown
 // high; relative shading, as on a terrain display, colours terrain red
 // within 100 ft below the aircraft or above it and yellow within 1000 ft

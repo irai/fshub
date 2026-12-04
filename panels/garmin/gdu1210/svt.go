@@ -8,6 +8,7 @@ import (
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/panels/garmin/efis"
 )
 
 // Synthetic vision (PG 4-13): the ground on the attitude display is drawn
@@ -86,9 +87,9 @@ func svtRay(elev func(geo.LatLon) (float64, bool), here geo.LatLon, altFt, brg, 
 		if h <= 0 {
 			col = svtWater
 		} else {
-			col = lerpRGBA(svtLow, svtHigh, math.Min(1, h/6000))
+			col = efis.LerpRGBA(svtLow, svtHigh, math.Min(1, h/6000))
 		}
-		return lerpRGBA(col, svtHaze, math.Min(0.4, d/svtFarNM)), true
+		return efis.LerpRGBA(col, svtHaze, math.Min(0.4, d/svtFarNM)), true
 	}
 	if !known {
 		return nil, false
@@ -128,7 +129,7 @@ func drawSVTRunways(c *gfx.Canvas, st state, pitch, roll float64) {
 			mv = 0
 		}
 		for _, r := range w.Runways {
-			rh, ok := runwayHeading(r.Name)
+			rh, ok := efis.RunwayHeading(r.Name)
 			if !ok || r.LengthFt <= 0 {
 				continue
 			}
@@ -140,7 +141,7 @@ func drawSVTRunways(c *gfx.Canvas, st state, pitch, roll float64) {
 			for _, k := range [][2]float64{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}} {
 				p := geo.Destination(geo.Destination(w.Pos, rh, k[0]*half), rh+90, k[1]*wid)
 				d := geo.Distance(here, p)
-				az := normSigned(geo.Bearing(here, p) - hdg)
+				az := geo.Norm180(geo.Bearing(here, p) - hdg)
 				if d < 0.02 || math.Abs(az) > 80 {
 					visible = false
 					break
@@ -164,12 +165,12 @@ func drawFPM(c *gfx.Canvas, st state) {
 	if !st.svt || !st.gpsOK || !st.airOK || !st.attOK || st.gps.GSKt < 30 {
 		return
 	}
-	az := normSigned(float64(st.gps.TrackTrue) - float64(st.att.HeadingTrue))
+	az := geo.Norm180(float64(st.gps.TrackTrue) - float64(st.att.HeadingTrue))
 	el := math.Atan(float64(st.air.VSFPM)/(float64(st.gps.GSKt)*101.27)) * 180 / math.Pi
 	x, y := svtPoint(float64(st.att.Pitch), float64(st.att.Roll), az, el)
 	xi, yi := int(math.Round(x)), int(math.Round(y))
-	c.Ring(xi, yi, 9, 3, green)
-	c.ThickLine(xi-22, yi, xi-9, yi, 3, green)
-	c.ThickLine(xi+9, yi, xi+22, yi, 3, green)
-	c.ThickLine(xi, yi-9, xi, yi-17, 3, green)
+	c.Ring(xi, yi, 9, 3, efis.Green)
+	c.ThickLine(xi-22, yi, xi-9, yi, 3, efis.Green)
+	c.ThickLine(xi+9, yi, xi+22, yi, 3, efis.Green)
+	c.ThickLine(xi, yi-9, xi, yi-17, 3, efis.Green)
 }

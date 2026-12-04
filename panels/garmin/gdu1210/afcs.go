@@ -8,6 +8,7 @@ import (
 
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/panels/garmin/efis"
 )
 
 // drawGFC draws the annunciations of fshub's own flight control system
@@ -35,21 +36,21 @@ func drawGFC(c *gfx.Canvas, st state) {
 		if s == "" {
 			return 0
 		}
-		w := gfx.TextW(s, body)
+		w := gfx.TextW(s, efis.Body)
 		if right {
 			x -= w
 		}
 		if flash && !blink {
-			c.Fill(image.Rect(x-2, r.Min.Y+2, x+w+2, r.Max.Y-2), green)
-			c.Text(x, r.Min.Y+4, s, black, body)
+			c.Fill(image.Rect(x-2, r.Min.Y+2, x+w+2, r.Max.Y-2), efis.Green)
+			c.Text(x, r.Min.Y+4, s, efis.Black, efis.Body)
 		} else {
-			c.Text(x, r.Min.Y+4, s, green, body)
+			c.Text(x, r.Min.Y+4, s, efis.Green, efis.Body)
 		}
 		return w
 	}
 	if a.FD || a.AP {
 		w := mode(r.Min.X+6, a.LatActive, a.LatFlash, false)
-		c.Text(r.Min.X+6+max(w, 34)+8, r.Min.Y+4, a.LatArmed, white, body)
+		c.Text(r.Min.X+6+max(w, 34)+8, r.Min.Y+4, a.LatArmed, efis.White, efis.Body)
 		vert := a.VertActive
 		switch vert {
 		case "ALT":
@@ -64,25 +65,25 @@ func drawGFC(c *gfx.Canvas, st state) {
 		if a.VertArm2 != "" {
 			armed += " " + a.VertArm2
 		}
-		c.TextR(r.Max.X-6-w-8, r.Min.Y+4, armed, white, body)
+		c.TextR(r.Max.X-6-w-8, r.Min.Y+4, armed, efis.White, efis.Body)
 	}
 	// AP, YD and FD status in the middle; AP flashes after a disconnect
 	mid := r.Min.X + 170
 	switch {
 	case a.Alert == "AP" && a.Flash:
-		col := yellow
+		col := efis.Yellow
 		if a.AlertLevel == labels.AlertWarning {
-			col = red
+			col = efis.Red
 		}
 		if blink {
-			c.TextC(mid, r.Min.Y+4, "AP", col, body)
+			c.TextC(mid, r.Min.Y+4, "AP", col, efis.Body)
 		}
 	case a.AP:
-		c.TextC(mid, r.Min.Y+4, "AP", green, body)
+		c.TextC(mid, r.Min.Y+4, "AP", efis.Green, efis.Body)
 	case a.FD:
-		c.TextC(mid, r.Min.Y+4, "FD", white, body)
+		c.TextC(mid, r.Min.Y+4, "FD", efis.White, efis.Body)
 	}
 	if a.YD {
-		c.TextC(mid+30, r.Min.Y+4, "YD", green, body)
+		c.TextC(mid+30, r.Min.Y+4, "YD", efis.Green, efis.Body)
 	}
 }

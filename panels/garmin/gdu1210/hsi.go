@@ -14,7 +14,7 @@ import (
 
 // turnBand is the turn rate band's colour: 60% black over the attitude
 // display (trainer).
-var turnBand = tapeBg
+var turnBand = efis.TapeBg
 
 // drawHSI draws the 360° HSI (PG 3-50 to 3-57): the heading-up compass
 // card, the current heading box, the heading bug, the ground track
@@ -25,7 +25,7 @@ var turnBand = tapeBg
 func drawHSI(c *gfx.Canvas, st state) {
 	drawHSIControls(c, st)
 	if !st.attOK {
-		failX(c, image.Rect(hsiCX-120, hsiCY-120, hsiCX+120, hsiCY+120), "HDG")
+		efis.FailX(c, image.Rect(hsiCX-120, hsiCY-120, hsiCX+120, hsiCY+120), "HDG")
 		return
 	}
 	h := efis.HSI{C: c, CX: hsiCX, CY: hsiCY, R: hsiR}
@@ -51,7 +51,7 @@ func drawHSI(c *gfx.Canvas, st state) {
 	}
 	if st.hsiMap {
 		h.CoursePointer(st.nav.shared(), hdg)
-		ownship(c, float64(hsiCX), float64(hsiCY))
+		efis.Ownship(c, float64(hsiCX), float64(hsiCY))
 	} else {
 		drawBearingPointers(c, st, hdg)
 		h.Course(st.nav.shared(), hdg) // GPS magenta, VLOC green (PG 3-51, 3-56)
@@ -95,10 +95,10 @@ func drawHSIMap(c *gfx.Canvas, st state) {
 	}
 	// range at the card's lower left, as on the trainer
 	s := rangeText(st.hsiRangeNM)
-	x, y := hsiCX-hsiR-2, hsiCY-gfx.LineH(body)
-	c.Fill(image.Rect(x-2, y-1, x+gfx.TextW(s, body)+4, y+gfx.LineH(body)+1), black)
-	c.Rect(image.Rect(x-2, y-1, x+gfx.TextW(s, body)+4, y+gfx.LineH(body)+1), white)
-	c.Text(x+1, y, s, white, body)
+	x, y := hsiCX-hsiR-2, hsiCY-gfx.LineH(efis.Body)
+	c.Fill(image.Rect(x-2, y-1, x+gfx.TextW(s, efis.Body)+4, y+gfx.LineH(efis.Body)+1), efis.Black)
+	c.Rect(image.Rect(x-2, y-1, x+gfx.TextW(s, efis.Body)+4, y+gfx.LineH(efis.Body)+1), efis.White)
+	c.Text(x+1, y, s, efis.White, efis.Body)
 }
 
 // ldiRect is the lateral deviation strip under the attitude display, used
@@ -113,34 +113,34 @@ func drawLDI(c *gfx.Canvas, st state) {
 	c.ShadeRound(r, fieldRad, color.RGBA{0, 0, 0, 0xa0})
 	n := st.nav
 	if !n.ok {
-		c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+6, "NO CDI SOURCE", grey, body)
+		c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+6, "NO CDI SOURCE", efis.Grey, efis.Body)
 		return
 	}
-	col := color.Color(magenta)
+	col := color.Color(efis.Magenta)
 	if n.vloc {
-		col = green
+		col = efis.Green
 	}
 	cy := r.Min.Y + r.Dy()/2
-	c.Text(r.Min.X+4, cy-gfx.LineH(mid)/2, n.name, col, mid)
+	c.Text(r.Min.X+4, cy-gfx.LineH(efis.Mid)/2, n.name, col, efis.Mid)
 	const dot = 34
 	for _, d := range []int{-2, -1, 1, 2} {
-		c.Circle(attCX+d*dot, cy, 4, white)
+		c.Circle(attCX+d*dot, cy, 4, efis.White)
 	}
-	c.ThickLine(attCX, r.Min.Y+2, attCX, r.Max.Y-2, 2, white)
+	c.ThickLine(attCX, r.Min.Y+2, attCX, r.Max.Y-2, 2, efis.White)
 	if !n.vloc && n.phase != "" {
-		c.TextR(r.Max.X-4, cy-gfx.LineH(body)/2, n.phase, col, body)
+		c.TextR(r.Max.X-4, cy-gfx.LineH(efis.Body)/2, n.phase, col, efis.Body)
 	}
 	if !n.valid {
-		failX(c, image.Rect(attCX-60, r.Min.Y+2, attCX+60, r.Max.Y-2), "")
+		efis.FailX(c, image.Rect(attCX-60, r.Min.Y+2, attCX+60, r.Max.Y-2), "")
 		return
 	}
 	x := float64(attCX) + math.Max(-1, math.Min(1, n.dev))*2*dot
 	c.FillPoly([][2]float64{{x - 5, float64(r.Min.Y + 4)}, {x + 5, float64(r.Min.Y + 4)}, {x + 5, float64(r.Max.Y - 4)}, {x - 5, float64(r.Max.Y - 4)}}, col)
 	switch n.toFrom {
 	case labels.ToFromTo:
-		tri(c, x, float64(r.Min.Y+1), x-5, float64(r.Min.Y+7), x+5, float64(r.Min.Y+7), col)
+		efis.Tri(c, x, float64(r.Min.Y+1), x-5, float64(r.Min.Y+7), x+5, float64(r.Min.Y+7), col)
 	case labels.ToFromFrom:
-		tri(c, x, float64(r.Max.Y-1), x-5, float64(r.Max.Y-7), x+5, float64(r.Max.Y-7), col)
+		efis.Tri(c, x, float64(r.Max.Y-1), x-5, float64(r.Max.Y-7), x+5, float64(r.Max.Y-7), col)
 	}
 }
 
@@ -149,14 +149,14 @@ func drawLDI(c *gfx.Canvas, st state) {
 func drawHSIControls(c *gfx.Canvas, st state) {
 	hdgV := "---°"
 	if st.apOK {
-		hdgV = deg3(float64(st.ap.HeadingLock))
+		hdgV = efis.Deg3(float64(st.ap.HeadingLock))
 	}
-	labelValue(c, hdgCtl, "HDG", hdgV, cyan, st.knob == "HDG")
-	crsV, crsCol := "---°", color.Color(magenta)
+	labelValue(c, hdgCtl, "HDG", hdgV, efis.Cyan, st.knob == "HDG")
+	crsV, crsCol := "---°", color.Color(efis.Magenta)
 	if st.nav.ok {
-		crsV = deg3(st.nav.crs)
+		crsV = efis.Deg3(st.nav.crs)
 		if st.nav.vloc {
-			crsCol = green
+			crsCol = efis.Green
 		}
 	}
 	labelValue(c, crsCtl, "CRS", crsV, crsCol, st.knob == "CRS")
@@ -166,13 +166,13 @@ func drawHSIControls(c *gfx.Canvas, st state) {
 	} else if st.apOK {
 		vsV = "0"
 	}
-	labelValue(c, vsCtl, "VS", vsV, cyan, st.knob == "VS")
+	labelValue(c, vsCtl, "VS", vsV, efis.Cyan, st.knob == "VS")
 	// current heading
-	c.FillRound(hdgBox, 4, black)
-	c.RoundRect(hdgBox, 4, 2, white)
+	c.FillRound(hdgBox, 4, efis.Black)
+	c.RoundRect(hdgBox, 4, 2, efis.White)
 	h := "---°"
 	if st.attOK {
-		h = deg3(float64(st.att.HeadingMag))
+		h = efis.Deg3(float64(st.att.HeadingMag))
 	}
-	c.TextC(hdgBox.Min.X+hdgBox.Dx()/2, hdgBox.Min.Y+(hdgBox.Dy()-gfx.LineH(big))/2, h, white, big)
+	c.TextC(hdgBox.Min.X+hdgBox.Dx()/2, hdgBox.Min.Y+(hdgBox.Dy()-gfx.LineH(efis.Big))/2, h, efis.White, efis.Big)
 }

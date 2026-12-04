@@ -254,9 +254,9 @@ func (p *Panel) turn(st state, n int) {
 	case knobBaro:
 		p.turnBaro(st, n)
 	case knobHdg:
-		p.simInc("HEADING_BUG", 0, float64(n))
+		p.ctl().Inc("HEADING_BUG", 0, n)
 	case knobAlt:
-		p.simInc("AP_ALTITUDE", 0, float64(n)) // 100 ft per detent
+		p.ctl().Inc("AP_ALTITUDE", 0, n) // 100 ft per detent
 	case knobIAS:
 		p.turnIAS(st, n)
 	case knobCrs:
@@ -276,23 +276,21 @@ func (p *Panel) push(st state) {
 		p.pushBaro(st)
 	case knobHdg:
 		if hdg, _, ok := st.heading(); ok {
-			p.simSet("HEADING_BUG", 0, math.Round(hdg))
+			p.ctl().Set("HEADING_BUG", 0, float32(math.Round(hdg)))
 		}
 	case knobAlt:
 		if st.airOK {
-			p.simSet("AP_ALTITUDE", 0, math.Round(float64(st.air.AltIndFt)/100)*100)
+			p.ctl().Set("AP_ALTITUDE", 0, float32(math.Round(float64(st.air.AltIndFt)/100)*100))
 		}
 	case knobIAS:
 		if st.airOK {
-			v := math.Round(float64(st.air.IAS))
-			p.setPending("IAS", v)
-			p.simSet("AP_AIRSPEED", 0, v)
+			p.ctl().Set("AP_AIRSPEED", 0, float32(math.Round(float64(st.air.IAS))))
 		}
 	case knobCrs:
 		if st.cdi.OK && st.cdi.VLOC && st.cdi.BrgOK {
 			v := math.Round(st.cdi.Brg)
 			p.setPending("CRS", v)
-			p.simSet("NAV_OBS", 1, v)
+			p.ctl().Set("NAV_OBS", 1, float32(v))
 		}
 	case knobRange:
 		if st.panN != 0 || st.panE != 0 {
@@ -311,9 +309,7 @@ func (p *Panel) turnIAS(st state, n int) {
 		}
 		cur = math.Round(float64(st.air.IAS))
 	}
-	v := math.Max(20, cur+float64(n))
-	p.setPending("IAS", v)
-	p.simSet("AP_AIRSPEED", 0, v)
+	p.ctl().Set("AP_AIRSPEED", 0, float32(math.Max(20, cur+float64(n))))
 }
 
 // turnCRS steps the course: on VLOC the selected course, on GPS (whose
@@ -331,7 +327,7 @@ func (p *Panel) turnCRS(st state, n int) {
 	}
 	v := geo.Norm360(math.Round(cur) + float64(n))
 	p.setPending("CRS", v)
-	p.simSet("NAV_OBS", 1, v)
+	p.ctl().Set("NAV_OBS", 1, float32(v))
 }
 
 // Ranges, NM. The map's are the shared ones; the guide does not list the
@@ -520,7 +516,7 @@ func (p *Panel) TouchHold(x, y int) {
 	pt := image.Pt(x, y)
 	if st.menu.kp.on {
 		switch {
-		case st.menu.kp.field != "" && st.menu.kp.fresh:
+		case st.menu.kp.field != "" && st.menu.kp.in.Fresh:
 			// the touch that came first opened the field's keypad: the
 			// hold is the field's sync instead
 			p.closeKeypad()

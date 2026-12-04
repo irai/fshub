@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/panels/garmin/efis"
 )
 
 // PFD control menus and the numeric keypad (PG 3-12 to 3-14, trainer).
@@ -60,7 +61,7 @@ var kpSpecs = map[string]kpSpec{
 	"ALT":    {"ALT", "FT", 5, "", ""},
 	"IAS":    {"IAS", "KT", 3, "", ""},
 	"VS":     {"VS", "FPM", 4, "+/-", "00"}, // trainer
-	"BARO":   {"BARO", "IN", 5, "", "."},    // trainer
+	"BARO":   {"BARO", "IN", 4, "", "."},    // trainer: 29.92, or 2992
 	"MINS":   {"MINS", "FT", 5, "+/-", ""},  // trainer
 	// PFD menu values (pfdmenu.go)
 	"GLIDE":   {"Glide", "KT", 3, "", ""}, // trainer
@@ -84,19 +85,7 @@ func kpDigit(r, k int) (int, int) { return 196 + k*72, 506 + r*70 }
 // kpKeyAt returns the keypad key under pt: "0".."9", "+/-", "00", "." or
 // "".
 func kpKeyAt(spec kpSpec, pt image.Point) string {
-	for r := 0; r < 4; r++ {
-		for k := 0; k < 3; k++ {
-			x, y := kpDigit(r, k)
-			if (pt.X-x)*(pt.X-x)+(pt.Y-y)*(pt.Y-y) > kpDigitR*kpDigitR {
-				continue
-			}
-			if r < 3 {
-				return strconv.Itoa(r*3 + k + 1)
-			}
-			return [3]string{spec.left, "0", spec.right}[k]
-		}
-	}
-	return ""
+	return efis.KeypadKeyAt(pt, kpDigit, kpDigitR, spec.left, spec.right)
 }
 
 // ctlValue is function f's selected value, and whether it is known. BARO
@@ -146,7 +135,7 @@ func ctlValue(st state, f string) (float64, bool) {
 func kpText(f string, v float64) string {
 	switch f {
 	case "HDG", "CRS", "PRESET":
-		return strings.TrimSuffix(deg3(v), "°")
+		return strings.TrimSuffix(efis.Deg3(v), "°")
 	case "BARO":
 		return strconv.FormatFloat(v, 'f', 2, 64)
 	case "LOCAL":
@@ -178,7 +167,7 @@ func (p *Panel) openKeypad(f string, st state) {
 		t = ""
 	}
 	p.mu.Lock()
-	p.set.kp, p.set.kpText, p.set.kpFresh = f, t, true
+	p.set.kp, p.set.kpIn.Text, p.set.kpIn.Fresh = f, t, true
 	p.mu.Unlock()
 }
 
@@ -229,42 +218,14 @@ func (p *Panel) kpPress(k string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	spec := kpSpecs[p.set.kp]
-	t := p.set.kpText
-	if p.set.kpFresh && k != "+/-" {
-		t = "" // the first key replaces the highlighted value
-	}
-	p.set.kpFresh = false
-	switch k {
-	case "BKSP":
-		if t != "" {
-			t = t[:len(t)-1]
-		}
-	case "+/-":
-		if strings.HasPrefix(t, "-") {
-			t = t[1:]
-		} else if t != "" && t != "0" {
-			t = "-" + t
-		}
-	case ".":
-		if !strings.Contains(t, ".") {
-			t += "."
-		}
-	default:
-		if len(strings.TrimPrefix(t, "-"))+len(k) <= spec.maxLen {
-			if t == "0" || t == "-0" {
-				t = strings.TrimSuffix(t, "0")
-			}
-			t += k
-		}
-	}
-	p.set.kpText = t
+	p.set.kpIn.Press(k, efis.KeypadRules{Digits: spec.maxLen, Signed: spec.left == "+/-"})
 }
 
 // kpEnter sets the keypad's value and closes the keypad. A value out of
 // range leaves the keypad open.
 func (p *Panel) kpEnter() {
 	p.mu.Lock()
-	f, t := p.set.kp, p.set.kpText
+	f, t := p.set.kp, p.set.kpIn.Text
 	p.mu.Unlock()
 	v, err := strconv.ParseFloat(t, 64)
 	if t == "" || err != nil {
@@ -279,24 +240,23 @@ func (p *Panel) kpEnter() {
 			v = 360
 		}
 		if f == "HDG" {
-			p.simSet("HEADING_BUG", 0, v)
+			p.ctl().Set("HEADING_BUG", 0, float32(v))
 		} else { // the course on VLOC, the preset on GPS: NAV 1's OBS either way
 			p.setPending("CRS", v)
-			p.simSet("NAV_OBS", 1, v)
+			p.ctl().Set("NAV_OBS", 1, float32(v))
 		}
 	case "ALT":
 		if v > 50000 {
 			return
 		}
-		p.simSet("AP_ALTITUDE", 0, v)
+		p.ctl().Set("AP_ALTITUDE", 0, float32(v))
 	case "IAS":
 		if v < 20 {
 			return
 		}
-		p.setPending("IAS", v)
-		p.simSet("AP_AIRSPEED", 0, v)
+		p.ctl().Set("AP_AIRSPEED", 0, float32(v))
 	case "VS":
-		p.simSet("AP_VERTICAL_SPEED", 0, v)
+		p.ctl().Set("AP_VERTICAL_SPEED", 0, float32(v))
 	case "BARO":
 		if !strings.Contains(t, ".") && v >= 1000 {
 			v /= 100 // 2992 is 29.92
@@ -306,7 +266,7 @@ func (p *Panel) kpEnter() {
 			return
 		}
 		p.setPending("BARO", mb)
-		p.simSet("BARO_SETTING_MB", 0, mb)
+		p.ctl().Set("BARO_SETTING_MB", 0, float32(mb))
 	case "MINS":
 		p.toggle(func(s *settings) {
 			if s.minsSrc == minsOff {
@@ -393,7 +353,7 @@ func (p *Panel) touchCtl(pt image.Point, st state) bool {
 		case "ALT":
 			if minsSyncOK(st) {
 				// MINS SYNC: the altitude bug to the minimums (PG 3-40)
-				p.simSet("AP_ALTITUDE", 0, math.Round(st.minsFt))
+				p.ctl().Set("AP_ALTITUDE", 0, float32(math.Round(st.minsFt)))
 			}
 		default:
 			p.sync(st.ctl)
@@ -416,15 +376,15 @@ func (p *Panel) touchCtl(pt image.Point, st state) bool {
 func drawCtlMenu(c *gfx.Canvas, st state) {
 	f := st.ctl
 	r := ctlPanel
-	c.FillRoundGrad(r, 8, color.RGBA{0x24, 0x26, 0x2a, 0xff}, black)
+	c.FillRoundGrad(r, 8, color.RGBA{0x24, 0x26, 0x2a, 0xff}, efis.Black)
 	c.RoundRect(r, 8, 1, keyRim)
-	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+4, ctlTitles[f], white, body)
+	c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+4, ctlTitles[f], efis.White, efis.Body)
 	v, ok := ctlValue(st, f)
 	val := "- - -"
 	if ok {
 		switch f {
 		case "HDG", "CRS":
-			val = deg3(v)
+			val = efis.Deg3(v)
 		case "BARO":
 			val = strconv.FormatFloat(v, 'f', 2, 64) + "IN"
 		default:
@@ -436,18 +396,18 @@ func drawCtlMenu(c *gfx.Canvas, st state) {
 		// the middle key is VOR1 PRESET (PG 3-62)
 		x := ctlLeftKey.Min.X + ctlLeftKey.Dx()/2
 		y := ctlLeftKey.Min.Y + 4
-		c.TextC(x, y, st.nav.name, white, small)
-		c.TextC(x, y+gfx.LineH(small), "AUTO", white, small)
-		c.TextC(x, y+2*gfx.LineH(small), val, magenta, mid)
+		c.TextC(x, y, st.nav.name, efis.White, efis.Small)
+		c.TextC(x, y+gfx.LineH(efis.Small), "AUTO", efis.White, efis.Small)
+		c.TextC(x, y+2*gfx.LineH(efis.Small), val, efis.Magenta, efis.Mid)
 		keyBox(c, ctlMidKey)
 		cx := ctlMidKey.Min.X + ctlMidKey.Dx()/2
-		c.TextC(cx, ctlMidKey.Min.Y+4, "VOR1", white, small)
-		c.TextC(cx, ctlMidKey.Min.Y+4+gfx.LineH(small), "PRESET", white, small)
+		c.TextC(cx, ctlMidKey.Min.Y+4, "VOR1", efis.White, efis.Small)
+		c.TextC(cx, ctlMidKey.Min.Y+4+gfx.LineH(efis.Small), "PRESET", efis.White, efis.Small)
 		pv := "- - -"
 		if v, ok := ctlValue(st, "PRESET"); ok {
-			pv = deg3(v)
+			pv = efis.Deg3(v)
 		}
-		c.TextC(cx, ctlMidKey.Max.Y-gfx.LineH(mid)-8, pv, green, mid)
+		c.TextC(cx, ctlMidKey.Max.Y-gfx.LineH(efis.Mid)-8, pv, efis.Green, efis.Mid)
 		return
 	}
 	left := [2]string{f, "SYNC"}
@@ -463,20 +423,20 @@ func drawCtlMenu(c *gfx.Canvas, st state) {
 	ctlKey(c, ctlLeftKey, left[0], left[1], leftOn)
 	if f == "BARO" { // STD BARO's on/off bar
 		b := ctlLeftKey
-		col := color.Color(darkGrey)
+		col := color.Color(efis.DarkGrey)
 		if v, _ := ctlValue(st, "BARO"); math.Abs(v-29.92) < 0.005 {
-			col = green
+			col = efis.Green
 		}
 		c.Fill(image.Rect(b.Min.X+16, b.Max.Y-7, b.Max.X-16, b.Max.Y-4), col)
 	}
 	keyBox(c, ctlMidKey)
 	cx := ctlMidKey.Min.X + ctlMidKey.Dx()/2
-	c.TextC(cx, ctlMidKey.Min.Y+6, f, white, body)
-	vc := color.Color(cyan)
+	c.TextC(cx, ctlMidKey.Min.Y+6, f, efis.White, efis.Body)
+	vc := color.Color(efis.Cyan)
 	if f == "CRS" {
-		vc = green
+		vc = efis.Green
 	}
-	c.TextC(cx, ctlMidKey.Max.Y-gfx.LineH(mid)-8, val, vc, mid)
+	c.TextC(cx, ctlMidKey.Max.Y-gfx.LineH(efis.Mid)-8, val, vc, efis.Mid)
 }
 
 // minsSyncOK reports whether MINS SYNC is available: it needs a minimums
@@ -486,15 +446,15 @@ func minsSyncOK(st state) bool { return st.minsOn && st.minsFt > 0 }
 // ctlKey draws a key with two lines of text, grey when not available.
 func ctlKey(c *gfx.Canvas, r image.Rectangle, l1, l2 string, on bool) {
 	keyBox(c, r)
-	col := color.Color(white)
+	col := color.Color(efis.White)
 	if !on {
-		col = grey
+		col = efis.Grey
 	}
 	cx := r.Min.X + r.Dx()/2
-	h := gfx.LineH(body)
+	h := gfx.LineH(efis.Body)
 	y := r.Min.Y + (r.Dy()-2*h)/2
-	c.TextC(cx, y, l1, col, body)
-	c.TextC(cx, y+h, l2, col, body)
+	c.TextC(cx, y, l1, col, efis.Body)
+	c.TextC(cx, y+h, l2, col, efis.Body)
 }
 
 // drawKeypad draws the numeric keypad (trainer): the function, the value
@@ -504,35 +464,35 @@ func drawKeypad(c *gfx.Canvas, st state) {
 	spec := kpSpecs[st.kp]
 	c.FillRound(kpRect, 8, color.RGBA{0x08, 0x09, 0x0b, 0xff})
 	c.RoundRect(kpRect, 8, 1, keyRim)
-	c.TextC(kpValueBox.Min.X+kpValueBox.Dx()/2, kpRect.Min.Y+8, spec.title, white, body)
+	c.TextC(kpValueBox.Min.X+kpValueBox.Dx()/2, kpRect.Min.Y+8, spec.title, efis.White, efis.Body)
 	// the value, right-aligned before its unit
 	vb := kpValueBox
 	c.FillRound(vb, 3, color.RGBA{0x50, 0x54, 0x5a, 0xff})
-	uw := gfx.TextW(spec.unit, small)
-	tw := gfx.TextW(st.kpText, mid)
+	uw := gfx.TextW(spec.unit, efis.Small)
+	tw := gfx.TextW(st.kpIn.Text, efis.Mid)
 	tx := vb.Max.X - 6 - uw - 2 - tw
-	ty := vb.Min.Y + (vb.Dy()-gfx.LineH(mid))/2
-	if st.kpText == "" && st.kpFresh {
+	ty := vb.Min.Y + (vb.Dy()-gfx.LineH(efis.Mid))/2
+	if st.kpIn.Text == "" && st.kpIn.Fresh {
 		// nothing set yet: underscores on the highlight (trainer: MINS)
-		c.Fill(image.Rect(vb.Min.X+4, vb.Min.Y+3, vb.Max.X-4, vb.Max.Y-3), cyan)
+		c.Fill(image.Rect(vb.Min.X+4, vb.Min.Y+3, vb.Max.X-4, vb.Max.Y-3), efis.Cyan)
 		ph := "_____"
-		c.Text(vb.Max.X-6-uw-2-gfx.TextW(ph, mid), ty, ph, black, mid)
-		c.Text(vb.Max.X-6-uw, ty+gfx.LineH(mid)-gfx.LineH(small)-2, spec.unit, black, small)
-	} else if st.kpFresh && st.kpText != "" {
-		c.Fill(image.Rect(tx-3, vb.Min.Y+3, vb.Max.X-4, vb.Max.Y-3), cyan)
-		c.Text(tx, ty, st.kpText, black, mid)
-		c.Text(vb.Max.X-6-uw, ty+gfx.LineH(mid)-gfx.LineH(small)-2, spec.unit, black, small)
+		c.Text(vb.Max.X-6-uw-2-gfx.TextW(ph, efis.Mid), ty, ph, efis.Black, efis.Mid)
+		c.Text(vb.Max.X-6-uw, ty+gfx.LineH(efis.Mid)-gfx.LineH(efis.Small)-2, spec.unit, efis.Black, efis.Small)
+	} else if st.kpIn.Fresh && st.kpIn.Text != "" {
+		c.Fill(image.Rect(tx-3, vb.Min.Y+3, vb.Max.X-4, vb.Max.Y-3), efis.Cyan)
+		c.Text(tx, ty, st.kpIn.Text, efis.Black, efis.Mid)
+		c.Text(vb.Max.X-6-uw, ty+gfx.LineH(efis.Mid)-gfx.LineH(efis.Small)-2, spec.unit, efis.Black, efis.Small)
 	} else {
-		c.Text(tx, ty, st.kpText, cyan, mid)
-		c.Text(vb.Max.X-6-uw, ty+gfx.LineH(mid)-gfx.LineH(small)-2, spec.unit, cyan, small)
+		c.Text(tx, ty, st.kpIn.Text, efis.Cyan, efis.Mid)
+		c.Text(vb.Max.X-6-uw, ty+gfx.LineH(efis.Mid)-gfx.LineH(efis.Small)-2, spec.unit, efis.Cyan, efis.Small)
 	}
 	// Backspace
 	keyBox(c, kpBackspace)
 	bx := kpBackspace.Min.X + kpBackspace.Dx()/2
-	c.TextC(bx, kpBackspace.Min.Y+6, "Backspace", white, body)
+	c.TextC(bx, kpBackspace.Min.Y+6, "Backspace", efis.White, efis.Body)
 	by := float64(kpBackspace.Max.Y - 14)
-	c.ThickLine(bx-12, int(by), bx+18, int(by), 2, white)
-	tri(c, float64(bx-20), by, float64(bx-11), by-5, float64(bx-11), by+5, white)
+	c.ThickLine(bx-12, int(by), bx+18, int(by), 2, efis.White)
+	efis.Tri(c, float64(bx-20), by, float64(bx-11), by-5, float64(bx-11), by+5, efis.White)
 	// digits
 	for r := 0; r < 4; r++ {
 		for k := 0; k < 3; k++ {
@@ -548,17 +508,17 @@ func drawKeypad(c *gfx.Canvas, st state) {
 			x, y := kpDigit(r, k)
 			d := image.Rect(x-kpDigitR, y-kpDigitR, x+kpDigitR, y+kpDigitR)
 			c.FillRound(d, kpDigitR, keyRim)
-			c.FillRoundGrad(d.Inset(1), kpDigitR-1, keyTop, black)
-			size := big
+			c.FillRoundGrad(d.Inset(1), kpDigitR-1, keyTop, efis.Black)
+			size := efis.Big
 			if len(label) > 1 {
-				size = body
+				size = efis.Body
 			}
-			c.TextC(x, y-gfx.LineH(size)/2, label, white, size)
+			c.TextC(x, y-gfx.LineH(size)/2, label, efis.White, size)
 		}
 	}
 	if st.kp == "MINS" { // the minimums source (trainer)
 		drawMKey(c, mkey{label: "Minimums", r: minsSrcKey, val: func(st state) string { return minsSrcNames[st.minsSrc] }}, st)
 	}
-	drawKey(c, kpBackKey, "Back", white)
-	drawKey(c, kpEnterKey, "Enter", white)
+	drawKey(c, kpBackKey, "Back", efis.White)
+	drawKey(c, kpEnterKey, "Enter", efis.White)
 }

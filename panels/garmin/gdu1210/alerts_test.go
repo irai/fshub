@@ -21,30 +21,30 @@ func TestClassifyTraffic(t *testing.T) {
 		{"head-on 2 NM, same level: 30 s at 240 kt closure", func() labels.TrafficRec {
 			lat, lon := ahead(1.9)
 			return labels.TrafficRec{Lat: lat, Lon: lon, AltFt: 3000, GSKt: 120, TrackTrue: 180}
-		}, threatTA},
+		}, efis.ThreatTA},
 		{"head-on 2 NM, 1500 ft above", func() labels.TrafficRec {
 			lat, lon := ahead(1.9)
 			return labels.TrafficRec{Lat: lat, Lon: lon, AltFt: 4500, GSKt: 120, TrackTrue: 180}
-		}, threatOther},
+		}, efis.ThreatOther},
 		{"same track and speed 1 NM ahead, 500 ft below: no closure", func() labels.TrafficRec {
 			lat, lon := ahead(1)
 			return labels.TrafficRec{Lat: lat, Lon: lon, AltFt: 2500, GSKt: 120, TrackTrue: 0}
-		}, threatProximate},
+		}, efis.ThreatProximate},
 		{"inside the protected range", func() labels.TrafficRec {
 			lat, lon := ahead(0.4)
 			return labels.TrafficRec{Lat: lat, Lon: lon, AltFt: 3300, GSKt: 120, TrackTrue: 0}
-		}, threatTA},
+		}, efis.ThreatTA},
 		{"on the ground", func() labels.TrafficRec {
 			lat, lon := ahead(0.4)
 			return labels.TrafficRec{Lat: lat, Lon: lon, AltFt: 3000, OnGround: true}
-		}, threatOther},
+		}, efis.ThreatOther},
 		{"diverging 5 NM", func() labels.TrafficRec {
 			lat, lon := ahead(5)
 			return labels.TrafficRec{Lat: lat, Lon: lon, AltFt: 3000, GSKt: 200, TrackTrue: 0}
-		}, threatProximate},
+		}, efis.ThreatProximate},
 	}
 	for _, tt := range tests {
-		if got := classify(o, tt.t()); got != tt.want {
+		if got := efis.Classify(o, tt.t()); got != tt.want {
 			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
 		}
 	}
@@ -70,10 +70,10 @@ func TestTerrainAlert(t *testing.T) {
 		terrain func(geo.LatLon) (float64, bool)
 		want    int
 	}{
-		{"flat", ridge(100, 500), terrainNone},
-		{"ridge 2 NM ahead above us: within 30 s", ridge(0.9, 3100), terrainWarning},
-		{"ridge 2 NM ahead, 200 ft below", ridge(2, 2800), terrainCaution},
-		{"ridge beyond a minute", ridge(3, 3500), terrainNone},
+		{"flat", ridge(100, 500), efis.TerrainNone},
+		{"ridge 2 NM ahead above us: within 30 s", ridge(0.9, 3100), efis.TerrainWarning},
+		{"ridge 2 NM ahead, 200 ft below", ridge(2, 2800), efis.TerrainCaution},
+		{"ridge beyond a minute", ridge(3, 3500), efis.TerrainNone},
 	} {
 		st.terrain = tc.terrain
 		if got := terrainAlert(st); got != tc.want {
@@ -116,11 +116,11 @@ func TestStallSpeed(t *testing.T) {
 		{30, 10, 0},             // on the ground
 	} {
 		afr.AOADeg = float32(tc.aoa)
-		if got := stallSpeed(tc.ias, afr); math.Abs(got-tc.want) > 0.5 {
+		if got := efis.StallSpeed(tc.ias, afr); math.Abs(got-tc.want) > 0.5 {
 			t.Errorf("ias %v aoa %v: %v, want %v", tc.ias, tc.aoa, got, tc.want)
 		}
 	}
-	if got := stallSpeed(110, labels.AirframeRec{AOADeg: 4}); got != 0 {
+	if got := efis.StallSpeed(110, labels.AirframeRec{AOADeg: 4}); got != 0 {
 		t.Errorf("no stall angle: %v", got)
 	}
 }
@@ -134,12 +134,12 @@ func TestAuralSequence(t *testing.T) {
 		st.air.AltIndFt, st.air.VSFPM, st.altAlert = float32(alt), vs, alert
 		a.observe(st, tas, terrain)
 	}
-	step(1200, -500, alertNone, 0, terrainNone)
-	step(1100, -500, alert1000, 0, terrainNone) // tone
-	step(1050, -500, alert1000, 0, terrainNone) // no repeat
-	step(990, -500, alertNone, 1, terrainNone)  // minimums, traffic
-	step(980, -500, alertNone, 1, terrainCaution)
-	step(970, -500, alertNone, 1, terrainWarning)
+	step(1200, -500, efis.AlertNone, 0, efis.TerrainNone)
+	step(1100, -500, efis.Alert1000, 0, efis.TerrainNone) // tone
+	step(1050, -500, efis.Alert1000, 0, efis.TerrainNone) // no repeat
+	step(990, -500, efis.AlertNone, 1, efis.TerrainNone)  // minimums, traffic
+	step(980, -500, efis.AlertNone, 1, efis.TerrainCaution)
+	step(970, -500, efis.AlertNone, 1, efis.TerrainWarning)
 	var got []string
 	for _, m := range a.since(0) {
 		if m.Tone {
@@ -222,7 +222,7 @@ func TestStandardRateBank(t *testing.T) {
 		{70, 30, 0, false}, // on the ground in a strong wind
 	} {
 		st.tasKt, st.air.IAS = tc.tas, float32(tc.ias)
-		b, ok := standardRateBank(st)
+		b, ok := efis.StandardRateBank(st.airOK, st.tasKt, float64(st.air.IAS))
 		if ok != tc.show || (ok && math.Abs(b-tc.want) > 0.3) {
 			t.Errorf("TAS %v: %.1f %v, want %.1f %v", tc.tas, b, ok, tc.want, tc.show)
 		}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/panels/garmin/efis"
 )
 
@@ -187,33 +188,31 @@ func (p *Panel) sync(f string) {
 	switch f {
 	case "HDG":
 		if st.attOK {
-			p.simSet("HEADING_BUG", 0, math.Round(float64(st.att.HeadingMag)))
+			p.ctl().Set("HEADING_BUG", 0, float32(math.Round(float64(st.att.HeadingMag))))
 		}
 	case "ALT":
 		if st.airOK && st.apOK {
 			// a direct set (AP_ALT_VAR_SET_ENGLISH, altitude_dial_ft):
 			// steps would be capped by the sim panel's write limit
 			if want := math.Round(float64(st.air.AltIndFt)/100) * 100; want != float64(st.ap.AltitudeTarget) {
-				p.simSet("AP_ALTITUDE", 0, want)
+				p.ctl().Set("AP_ALTITUDE", 0, float32(want))
 			}
 		}
 	case "VS":
 		if st.airOK && st.apOK {
 			if want := math.Round(float64(st.air.VSFPM)/100) * 100; want != float64(st.ap.VerticalHoldLock) {
-				p.simSet("AP_VERTICAL_SPEED", 0, want)
+				p.ctl().Set("AP_VERTICAL_SPEED", 0, float32(want))
 			}
 		}
 	case "IAS":
 		if st.airOK {
-			v := math.Round(float64(st.air.IAS))
-			p.setPending("IAS", v)
-			p.simSet("AP_AIRSPEED", 0, v)
+			p.ctl().Set("AP_AIRSPEED", 0, float32(math.Round(float64(st.air.IAS))))
 		}
 	case "CRS":
 		if st.nav.ok && st.nav.vloc && st.nav.brgOK {
 			v := math.Round(st.nav.brg)
 			p.setPending("CRS", v)
-			p.simSet("NAV_OBS", 1, v)
+			p.ctl().Set("NAV_OBS", 1, float32(v))
 		}
 	case "BARO":
 		if !st.airOK {
@@ -229,7 +228,7 @@ func (p *Panel) sync(f string) {
 		}
 		p.mu.Unlock()
 		p.setPending("BARO", v)
-		p.simSet("BARO_SETTING_MB", 0, v)
+		p.ctl().Set("BARO_SETTING_MB", 0, float32(v))
 	case "MINS":
 		p.toggle(func(s *settings) { s.minsOn = !s.minsOn })
 	}
@@ -257,15 +256,15 @@ func (p *Panel) Knob(name string, n int) {
 	case "RANGE":
 		p.mu.Lock()
 		if p.set.mfdPage == pageTrfc {
-			p.set.trfcRangeNM = stepRange(trafficRanges, p.set.trfcRangeNM, n)
+			p.set.trfcRangeNM = efis.StepRange(trafficRanges, p.set.trfcRangeNM, n)
 		} else {
-			p.set.rangeNM = stepRange(mapRanges, p.set.rangeNM, n)
+			p.set.rangeNM = efis.StepRange(efis.MapRanges, p.set.rangeNM, n)
 		}
 		p.mu.Unlock()
 		return
 	case "HSI_RANGE":
 		p.mu.Lock()
-		p.set.hsiRangeNM = stepRange(mapRanges, p.set.hsiRangeNM, n)
+		p.set.hsiRangeNM = efis.StepRange(efis.MapRanges, p.set.hsiRangeNM, n)
 		p.mu.Unlock()
 		return
 	case "PFD":
@@ -288,20 +287,18 @@ func (p *Panel) turn(f string, n int) {
 	}
 	switch f {
 	case "HDG":
-		p.simInc("HEADING_BUG", 0, float64(n))
+		p.ctl().Inc("HEADING_BUG", 0, n)
 	case "ALT":
-		p.simInc("AP_ALTITUDE", 0, float64(n)) // 100 ft per detent (PG 3-40)
+		p.ctl().Inc("AP_ALTITUDE", 0, n) // 100 ft per detent (PG 3-40)
 	case "VS":
-		p.simInc("AP_VERTICAL_SPEED", 0, float64(n))
+		p.ctl().Inc("AP_VERTICAL_SPEED", 0, n)
 	case "IAS":
 		st := p.snapshot()
-		cur := float64(st.ap.AirspeedTarget)
+		cur := st.selIAS
 		if cur <= 0 && st.airOK {
 			cur = math.Round(float64(st.air.IAS))
 		}
-		v := math.Max(0, p.pendingOr("IAS", cur)+float64(n))
-		p.setPending("IAS", v)
-		p.simSet("AP_AIRSPEED", 0, v)
+		p.ctl().Set("AP_AIRSPEED", 0, float32(math.Max(0, cur+float64(n))))
 	case "BARO":
 		// 1 hPa per detent: the simulators report the setting in whole hPa
 		st := p.snapshot()
@@ -310,7 +307,7 @@ func (p *Panel) turn(f string, n int) {
 		}
 		v := math.Max(946, math.Min(1084, math.Round(p.pendingOr("BARO", float64(st.air.BaroMB)))+float64(n)))
 		p.setPending("BARO", v)
-		p.simSet("BARO_SETTING_MB", 0, v)
+		p.ctl().Set("BARO_SETTING_MB", 0, float32(v))
 	case "CRS":
 		// on VLOC the selected course; on GPS, whose course is automatic,
 		// the VOR1 preset (PG 3-62)
@@ -320,9 +317,9 @@ func (p *Panel) turn(f string, n int) {
 			cur, ok = st.nav.preset, st.nav.presetOK
 		}
 		if ok {
-			v := normDeg(math.Round(cur) + float64(n))
+			v := geo.Norm360(math.Round(cur) + float64(n))
 			p.setPending("CRS", v)
-			p.simSet("NAV_OBS", 1, v)
+			p.ctl().Set("NAV_OBS", 1, float32(v))
 		}
 	case "MINS":
 		p.toggle(func(s *settings) {
@@ -474,7 +471,7 @@ func (p *Panel) cycleCDI() {
 	}
 	cur, ok := p.cdiSource()
 	o := efis.NextCDI(port, opts, efis.Nav{OK: ok, VLOC: cur.VLOC, Src: bus.Addr(cur.Src)}, 1)
-	p.send(bus.ToRole("sim"), labels.CmdNavSourceSelect, labels.NavSourceSelectCmd{HSI: 1, Src: uint8(o.Addr), VLOC: o.VLOC}.Append(nil))
+	p.ctl().Send(labels.CmdNavSourceSelect, labels.NavSourceSelectCmd{HSI: 1, Src: uint8(o.Addr), VLOC: o.VLOC}.Append(nil))
 }
 
 // page is the MFD page shown.

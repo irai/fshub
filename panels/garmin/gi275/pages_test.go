@@ -235,26 +235,12 @@ func testPrimaryAndStandby(t *testing.T) {
 	}
 	waitFor(t, "the standby sees the simulator", 5*time.Second, func() bool {
 		st := standby.snapshot()
-		return st.attOK && st.apOK
+		return st.attOK && st.apOK && apKnown(standby)
 	})
 	standby.Knob("SMALL", 3) // the HSI page's knob: the heading bug
-	bugSteps := func() int {
-		n := 0
-		for _, w := range r.fake.SetsCopy() {
-			if w == "inc HEADING_BUG 0 1" {
-				n++
-			}
-		}
-		return n
-	}
-	deadline := time.Now().Add(5 * time.Second)
-	for bugSteps() < 3 && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
-	}
-	time.Sleep(time.Second)
-	if n := bugSteps(); n != 3 {
-		t.Fatalf("heading bug steps %d, want 3; simulator writes %q", n, r.fake.SetsCopy())
-	}
+	waitFor(t, "the heading bug reaches the simulator", 5*time.Second, func() bool {
+		return slices.Contains(r.fake.SetsCopy(), "set HEADING_BUG 0 3")
+	})
 
 	r.ins[0].RemovePanel("gi1")
 	waitFor(t, "the standby reverts", 10*time.Second, func() bool { return standby.snapshot().reverted() })

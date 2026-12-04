@@ -5,6 +5,7 @@ import (
 	"image/color"
 
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/panels/garmin/efis"
 )
 
 // Alert annunciations on the PFD, at the lower left of the attitude
@@ -19,15 +20,15 @@ var (
 func drawAnnunciations(c *gfx.Canvas, st state) {
 	box := func(r image.Rectangle, text string, bg, fg color.Color) {
 		c.Fill(r, bg)
-		c.TextC((r.Min.X+r.Max.X)/2, r.Min.Y+(r.Dy()-gfx.LineH(body))/2, text, fg, body)
+		c.TextC((r.Min.X+r.Max.X)/2, r.Min.Y+(r.Dy()-gfx.LineH(efis.Body))/2, text, fg, efis.Body)
 	}
 	if st.tas > 0 {
-		box(annTraffic, "TRAFFIC", yellow, black)
+		box(annTraffic, "TRAFFIC", efis.Yellow, efis.Black)
 	}
 	switch st.terrainLevel {
-	case terrainCaution:
-		box(annTerrain, "TERRAIN", yellow, black)
-	case terrainWarning:
-		box(annTerrain, "TERRAIN", red, white)
+	case efis.TerrainCaution:
+		box(annTerrain, "TERRAIN", efis.Yellow, efis.Black)
+	case efis.TerrainWarning:
+		box(annTerrain, "TERRAIN", efis.Red, efis.White)
 	}
 }

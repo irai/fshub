@@ -27,7 +27,7 @@ const (
 
 // adi is the attitude display's geometry for the shared drawing: the
 // marks at their full size (K 1), the pitch labels in the value size.
-var adi = efis.ADI{CX: attCX, CY: attCY, PxPerDeg: pxPerDeg, RollR: rollR, K: 1, Font: mid}
+var adi = efis.ADI{CX: attCX, CY: attCY, PxPerDeg: pxPerDeg, RollR: rollR, K: 1, Font: efis.Mid}
 
 var (
 	spdTape   = image.Rect(2, 86, 98, 350)
@@ -49,8 +49,8 @@ func drawPFD(c *gfx.Canvas, st state) {
 	if st.attOK {
 		drawAttitude(c, st)
 	} else {
-		c.Fill(c.Bounds(), darkGrey)
-		failX(c, image.Rect(110, 40, 385, 380), "AHRS")
+		c.Fill(c.Bounds(), efis.DarkGrey)
+		efis.FailX(c, image.Rect(110, 40, 385, 380), "AHRS")
 	}
 	if st.airOK {
 		drawSpeedTape(c, st)
@@ -58,8 +58,8 @@ func drawPFD(c *gfx.Canvas, st state) {
 		drawVSI(c, st)
 		drawVNAVTarget(c, st)
 	} else {
-		failX(c, image.Rect(spdTape.Min.X, selSpdBox.Min.Y, spdTape.Max.X, spdTape.Max.Y), "IAS")
-		failX(c, image.Rect(altTape.Min.X, selAltBox.Min.Y, vsiTape.Max.X, baroBox.Max.Y), "ALT")
+		efis.FailX(c, image.Rect(spdTape.Min.X, selSpdBox.Min.Y, spdTape.Max.X, spdTape.Max.Y), "IAS")
+		efis.FailX(c, image.Rect(altTape.Min.X, selAltBox.Min.Y, vsiTape.Max.X, baroBox.Max.Y), "ALT")
 	}
 	drawAFCS(c, st)
 	drawGlideslope(c, st)
@@ -105,32 +105,27 @@ func drawAttitude(c *gfx.Canvas, st state) {
 	if st.hsiMap {
 		ladBottom = ldiRect.Min.Y - 2 // above the deviation strip
 	}
-	adi.Ladder(c.Sub(image.Rect(104, 84, 390, ladBottom)), pitch, roll, 90, 22)
+	adi.Ladder(c.Sub(image.Rect(104, 84, 390, ladBottom)), pitch, roll, 90, 22, efis.LadderTXi)
 
 	// roll scale, turning with the sky; its zero index stays over the
 	// horizon's "up" (PG 3-17)
 	adi.RollScale(c, roll, false, false)
-	scale := func(a, r float64) (float64, float64) { return polar(attCX, attCY, r, a-roll) }
 	// standard rate turn indicators: the bank for a 3°/s turn at this TAS,
 	// at most 30° (from 210 kt); removed below 60 kt TAS and on the ground
-	// (PG 3-17). They sit inside the roll scale's arc, as wedges pointing
-	// at it, so they stay distinct from the 10° and 20° ticks outside it,
-	// where a standard rate bank often falls.
-	if bank, ok := standardRateBank(st); ok {
-		for _, s := range []float64{-1, 1} {
-			tx, ty := scale(s*bank, rollR-1)
-			lx, ly := scale(s*bank-3, rollR-18)
-			rx, ry := scale(s*bank+3, rollR-18)
-			tri(c, tx, ty, lx, ly, rx, ry, white)
-			outline(c, [][2]float64{{tx, ty}, {lx, ly}, {rx, ry}}, 1, black)
-		}
+	// (PG 3-17)
+	if bank, ok := efis.StandardRateBank(st.airOK, st.tasKt, float64(st.air.IAS)); ok {
+		adi.StandardRate(c, roll, bank, false)
 	}
 	// roll pointer, fixed, and the slip/skid bar under it (PG 3-18)
-	adi.RollPointer(c, roll, float64(st.att.TurnCoordinator), false, white)
+	adi.RollPointer(c, roll, float64(st.att.TurnCoordinator), false, efis.White)
 
-	drawFD(c, st)
+	// the flight director's command bars, absent when it is off or its
+	// commands are not valid (PG 4-22)
+	if fdPitch, fdBank, ok := efis.FDCommand(st.afcs, st.afcsOK, st.ap, st.apOK); ok {
+		adi.FlightDirector(c, pitch, roll, fdPitch, fdBank)
+	}
 	drawFPM(c, st)
-	adi.Chevron(c, symbol) // the aircraft symbol (PG 3-19)
+	adi.Chevron(c, efis.Symbol) // the aircraft symbol (PG 3-19)
 }
 
 // drawSpeedTape draws the airspeed tape (PG 3-26 to 3-31): the moving tape
@@ -141,7 +136,7 @@ func drawSpeedTape(c *gfx.Canvas, st state) {
 	pr := st.profile
 	cy := float64(attCY)
 	y := func(kt float64) int { return int(math.Round(cy - (kt-ias)*ktPx)) }
-	c.ShadeRound(spdTape, fieldRad, tapeBg)
+	c.ShadeRound(spdTape, fieldRad, efis.TapeBg)
 	t := c.Sub(spdTape)
 	// speed range strip at the right edge: white flap range, green normal,
 	// yellow caution, red/white barber pole above VNE (PG 3-29)
@@ -154,78 +149,75 @@ func drawSpeedTape(c *gfx.Canvas, st state) {
 	if st.stallKt > 0 {
 		low = st.stallKt
 	}
-	strip(pr.VSO, pr.VFE, 94, 98, white)
-	strip(pr.VS1, pr.VNO, 90, 94, green)
-	strip(pr.VNO, pr.VNE, 90, 98, yellow)
-	strip(20, low, 90, 98, red) // over the arcs: it moves with the angle of attack
+	strip(pr.VSO, pr.VFE, 94, 98, efis.White)
+	strip(pr.VS1, pr.VNO, 90, 94, efis.Green)
+	strip(pr.VNO, pr.VNE, 90, 98, efis.Yellow)
+	strip(20, low, 90, 98, efis.Red) // over the arcs: it moves with the angle of attack
 	for k := pr.VNE; k < pr.VNE+400; k += 10 {
-		strip(k, k+5, 90, 98, red)
-		strip(k+5, k+10, 90, 98, white)
+		strip(k, k+5, 90, 98, efis.Red)
+		strip(k+5, k+10, 90, 98, efis.White)
 	}
 	// ticks every 5 kt from 20 kt, labelled every 10 (the tape starts at 20)
 	for k := math.Max(20, math.Floor((ias-40)/5)*5); k <= ias+40; k += 5 {
 		yy := y(k)
 		if int(k)%10 == 0 {
-			t.ThickLine(76, yy, 90, yy, 2, white)
-			t.TextR(72, yy-gfx.LineH(mid)/2, strconv.Itoa(int(k)), white, mid)
+			t.ThickLine(76, yy, 90, yy, 2, efis.White)
+			t.TextR(72, yy-gfx.LineH(efis.Mid)/2, strconv.Itoa(int(k)), efis.White, efis.Mid)
 		} else {
-			t.ThickLine(82, yy, 90, yy, 2, white)
+			t.ThickLine(82, yy, 90, yy, 2, efis.White)
 		}
 	}
 	// trend vector: magenta, right of the tape (PG 3-27)
 	if math.Abs(st.iasTrend) >= 1 {
 		y1 := int(math.Max(float64(spdTape.Min.Y), math.Min(float64(spdTape.Max.Y), cy-st.iasTrend*ktPx)))
-		c.ThickLine(spdTape.Max.X-1, attCY, spdTape.Max.X-1, y1, 4, magenta)
+		c.ThickLine(spdTape.Max.X-1, attCY, spdTape.Max.X-1, y1, 4, efis.Magenta)
 	}
 	// readout: black pointer box with a rolling units digit; the box turns
 	// red above VNE (PG 3-31)
-	bg := black
+	bg := efis.Black
 	if ias > pr.VNE || (st.stallKt > 0 && ias < st.stallKt) { // and in the low-speed band (PG 3-31)
 		bg = color.RGBA{0xc0, 0x10, 0x10, 0xff}
 	}
 	box := [][2]float64{{4, cy - 24}, {74, cy - 24}, {74, cy - 34}, {94, cy - 34}, {94, cy - 8}, {101, cy}, {94, cy + 8}, {94, cy + 34}, {74, cy + 34}, {74, cy + 24}, {4, cy + 24}}
 	c.FillPoly(box, bg)
-	outline(c, box, 2, white)
-	col := white
+	efis.Outline(c, box, 2, efis.White)
+	col := efis.White
 	if ias+st.iasTrend > pr.VNE || (ias > 20 && ias+st.iasTrend < low) {
-		col = yellow
+		col = efis.Yellow
 	}
 	if ias < 20 {
-		c.TextR(72, attCY-gfx.LineH(big)/2, "---", col, big)
+		c.TextR(72, attCY-gfx.LineH(efis.Big)/2, "---", col, efis.Big)
 	} else {
 		tens := int(ias) / 10
 		if tens > 0 {
-			c.TextR(73, attCY-gfx.LineH(big)/2, strconv.Itoa(tens), col, big)
+			c.TextR(73, attCY-gfx.LineH(efis.Big)/2, strconv.Itoa(tens), col, efis.Big)
 		}
 		roll := c.Sub(image.Rect(74, attCY-33, 93, attCY+33))
-		rollDigits(roll, 84, ias, 1, 26, func(k int) string { return strconv.Itoa(((k % 10) + 10) % 10) }, col, big)
+		efis.RollDigits(roll, 84, ias, 1, 26, func(k int) string { return strconv.Itoa(((k % 10) + 10) % 10) }, col, efis.Big)
 	}
 	// selected airspeed bug: cyan, on the tape's right inboard edge,
 	// parked at the end when out of range (PG 3-27)
 	if st.selIAS > 0 {
 		by := math.Max(float64(spdTape.Min.Y)+10, math.Min(float64(spdTape.Max.Y)-10, cy-(st.selIAS-ias)*ktPx))
 		x := float64(spdTape.Max.X) - 1
-		c.FillPoly([][2]float64{{x, by - 13}, {x - 9, by - 13}, {x - 9, by - 5}, {x - 3, by}, {x - 9, by + 5}, {x - 9, by + 13}, {x, by + 13}}, cyan)
+		c.FillPoly([][2]float64{{x, by - 13}, {x - 9, by - 13}, {x - 9, by - 5}, {x - 3, by}, {x - 9, by + 5}, {x - 9, by + 13}, {x, by + 13}}, efis.Cyan)
 	}
 	drawVSpeedBugs(c, st, y)
 	// approach speed cue: a hollow green circle at about 1.3 times the stall
 	// speed, from the angle of attack (PG 3-27)
 	if st.stallKt > 0 {
 		if cy := y(1.3 * st.stallKt); cy > spdTape.Min.Y+8 && cy < spdTape.Max.Y-8 {
-			t.Ring(84, cy, 6, 2, green)
+			t.Ring(84, cy, 6, 2, efis.Green)
 		}
 	}
 	// selected airspeed box (PG 3-27)
 	selField(c, selSpdBox, st.knob == "IAS")
 	txt := "- - -"
 	if st.selIAS > 0 {
-		txt = itoa(st.selIAS, 1) + "KT"
+		txt = efis.Itoa(st.selIAS, 1) + "KT"
 	}
-	c.TextC(selSpdBox.Min.X+selSpdBox.Dx()/2, selSpdBox.Min.Y+5, txt, cyan, mid)
+	c.TextC(selSpdBox.Min.X+selSpdBox.Dx()/2, selSpdBox.Min.Y+5, txt, efis.Cyan, efis.Mid)
 }
-
-// rollDigits draws a rolling counter column (efis.RollDigits).
-var rollDigits = efis.RollDigits
 
 // drawAltTape draws the altimeter (PG 3-36 to 3-40): the moving tape, the
 // rolling readout with 20 ft digits, the selected altitude bug and box,
@@ -234,15 +226,15 @@ func drawAltTape(c *gfx.Canvas, st state) {
 	alt := float64(st.air.AltIndFt)
 	cy := float64(attCY)
 	y := func(ft float64) int { return int(math.Round(cy - (ft-alt)*ftPx)) }
-	c.ShadeRound(altTape, fieldRad, tapeBg)
+	c.ShadeRound(altTape, fieldRad, efis.TapeBg)
 	t := c.Sub(altTape)
 	for k := math.Floor((alt-350)/20) * 20; k <= alt+350; k += 20 {
 		yy := y(k)
 		if int(k)%100 == 0 {
-			t.ThickLine(altTape.Min.X, yy, altTape.Min.X+16, yy, 2, white)
-			t.TextR(altTape.Max.X-6, yy-gfx.LineH(mid)/2, strconv.Itoa(int(k)), white, mid)
+			t.ThickLine(altTape.Min.X, yy, altTape.Min.X+16, yy, 2, efis.White)
+			t.TextR(altTape.Max.X-6, yy-gfx.LineH(efis.Mid)/2, strconv.Itoa(int(k)), efis.White, efis.Mid)
 		} else {
-			t.ThickLine(altTape.Min.X, yy, altTape.Min.X+8, yy, 1, white)
+			t.ThickLine(altTape.Min.X, yy, altTape.Min.X+8, yy, 1, efis.White)
 		}
 	}
 	// selected altitude bug: cyan, on the tape's left edge, parked at the
@@ -253,17 +245,17 @@ func drawAltTape(c *gfx.Canvas, st state) {
 		by = math.Max(float64(altTape.Min.Y)+10, math.Min(float64(altTape.Max.Y)-10, by))
 		x := float64(altTape.Min.X)
 		bug := [][2]float64{{x, by - 13}, {x + 9, by - 13}, {x + 9, by - 5}, {x + 3, by}, {x + 9, by + 5}, {x + 9, by + 13}, {x, by + 13}}
-		c.FillPoly(bug, cyan)
+		c.FillPoly(bug, efis.Cyan)
 	}
 	// trend vector: magenta, left of the tape (PG 3-36)
 	if math.Abs(st.altTrend) >= 10 {
 		y1 := math.Max(float64(altTape.Min.Y), math.Min(float64(altTape.Max.Y), cy-st.altTrend*ftPx))
-		c.ThickLine(altTape.Min.X-2, attCY, altTape.Min.X-2, int(y1), 4, magenta)
+		c.ThickLine(altTape.Min.X-2, attCY, altTape.Min.X-2, int(y1), 4, efis.Magenta)
 	}
 	// readout
 	box := [][2]float64{{398, cy}, {410, cy - 12}, {410, cy - 24}, {452, cy - 24}, {452, cy - 38}, {484, cy - 38}, {484, cy + 38}, {452, cy + 38}, {452, cy + 24}, {410, cy + 24}, {410, cy + 12}}
-	c.FillPoly(box, black)
-	outline(c, box, 2, white)
+	c.FillPoly(box, efis.Black)
+	efis.Outline(c, box, 2, efis.White)
 	a := int(math.Round(alt))
 	neg := a < 0
 	if neg {
@@ -277,10 +269,10 @@ func drawAltTape(c *gfx.Canvas, st state) {
 	if neg {
 		prefix = "-" + prefix
 	}
-	c.TextR(452, attCY-gfx.LineH(big)/2, prefix, white, big)
+	c.TextR(452, attCY-gfx.LineH(efis.Big)/2, prefix, efis.White, efis.Big)
 	roll := c.Sub(image.Rect(453, attCY-37, 483, attCY+37))
 	av := math.Abs(alt)
-	rollDigits(roll, 468, av, 20, 24, func(k int) string { return fmt.Sprintf("%02d", ((k*20)%100+100)%100) }, white, mid)
+	efis.RollDigits(roll, 468, av, 20, 24, func(k int) string { return fmt.Sprintf("%02d", ((k*20)%100+100)%100) }, efis.White, efis.Mid)
 
 	drawMinimums(c, st, y)
 
@@ -288,23 +280,23 @@ func drawAltTape(c *gfx.Canvas, st state) {
 	// (PG 3-40): approaching, black on cyan; within 200 ft, flashing
 	// cyan; deviating after reaching it, flashing yellow
 	selField(c, selAltBox, st.knob == "ALT")
-	txt, fg := "- - - -", color.Color(cyan)
+	txt, fg := "- - - -", color.Color(efis.Cyan)
 	show := true
 	if haveSel {
 		txt = strconv.Itoa(int(sel))
 		switch st.altAlert {
-		case alert1000:
-			c.FillRound(selAltBox.Inset(2), fieldRad-2, cyan)
-			fg = black
-		case alert200:
-			show = flashOn(st.now)
-		case alertDeviate:
-			fg, show = yellow, flashOn(st.now)
+		case efis.Alert1000:
+			c.FillRound(selAltBox.Inset(2), fieldRad-2, efis.Cyan)
+			fg = efis.Black
+		case efis.Alert200:
+			show = efis.FlashOn(st.now)
+		case efis.AlertDeviate:
+			fg, show = efis.Yellow, efis.FlashOn(st.now)
 		}
 	}
 	if show {
 		c.FillPoly([][2]float64{{399, 59}, {407, 59}, {407, 65}, {403, 69}, {407, 73}, {407, 79}, {399, 79}}, fg)
-		c.TextR(selAltBox.Max.X-6, selAltBox.Min.Y+5, txt, fg, mid)
+		c.TextR(selAltBox.Max.X-6, selAltBox.Min.Y+5, txt, fg, efis.Mid)
 	}
 
 	// barometric setting below the tape, in inches (PG 3-37); STD at
@@ -315,14 +307,14 @@ func drawAltTape(c *gfx.Canvas, st state) {
 		mb = float64(st.air.BaroMB)
 	}
 	inHg := mb * 0.0295300
-	if baroAlerting(st) && !flashOn(st.now) {
+	if baroAlerting(st) && !efis.FlashOn(st.now) {
 		return // the setting flashes (PG 3-45)
 	}
 	if math.Abs(mb-1013.25) < 0.6 {
-		c.TextC(baroBox.Min.X+baroBox.Dx()/2, baroBox.Min.Y+4, "STD BARO", cyan, body)
+		c.TextC(baroBox.Min.X+baroBox.Dx()/2, baroBox.Min.Y+4, "STD BARO", efis.Cyan, efis.Body)
 	} else {
-		c.TextR(baroBox.Max.X-24, baroBox.Min.Y+3, fmt.Sprintf("%.2f", inHg), cyan, mid)
-		c.Text(baroBox.Max.X-22, baroBox.Min.Y+10, "IN", cyan, small)
+		c.TextR(baroBox.Max.X-24, baroBox.Min.Y+3, fmt.Sprintf("%.2f", inHg), efis.Cyan, efis.Mid)
+		c.Text(baroBox.Max.X-22, baroBox.Min.Y+10, "IN", efis.Cyan, efis.Small)
 	}
 }
 
@@ -344,33 +336,33 @@ func vsiY(fpm, rng float64) float64 {
 // altimeter, the pointer with the rate and the selected VS bug.
 func drawVSI(c *gfx.Canvas, st state) {
 	rng := st.profile.VSIRange
-	c.ShadeRound(vsiTape, fieldRad, tapeBg)
+	c.ShadeRound(vsiTape, fieldRad, efis.TapeBg)
 	x := vsiTape.Min.X
 	for v := -rng; v <= rng; v += 500 {
 		yy := int(vsiY(v, rng))
 		if int(v)%1000 == 0 && v != 0 {
-			c.ThickLine(x, yy, x+8, yy, 2, white)
-			c.Text(x+12, yy-gfx.LineH(body)/2, strconv.Itoa(int(math.Abs(v))/1000), white, body)
+			c.ThickLine(x, yy, x+8, yy, 2, efis.White)
+			c.Text(x+12, yy-gfx.LineH(efis.Body)/2, strconv.Itoa(int(math.Abs(v))/1000), efis.White, efis.Body)
 		} else if v != 0 {
-			c.ThickLine(x, yy, x+5, yy, 1, white)
+			c.ThickLine(x, yy, x+5, yy, 1, efis.White)
 		}
 	}
 	// selected VS bug: cyan, on the scale (PG 3-49)
 	if st.apOK && (st.ap.VsHold || st.ap.VerticalHoldLock != 0) {
 		by := vsiY(float64(st.ap.VerticalHoldLock), rng)
-		c.FillPoly([][2]float64{{float64(x), by - 7}, {float64(x) + 6, by - 7}, {float64(x) + 6, by - 2}, {float64(x) + 2, by}, {float64(x) + 6, by + 2}, {float64(x) + 6, by + 7}, {float64(x), by + 7}}, cyan)
+		c.FillPoly([][2]float64{{float64(x), by - 7}, {float64(x) + 6, by - 7}, {float64(x) + 6, by - 2}, {float64(x) + 2, by}, {float64(x) + 6, by + 2}, {float64(x) + 6, by + 7}, {float64(x), by + 7}}, efis.Cyan)
 	}
 	// pointer: a white wedge pointing at the scale. The numeric rate is
 	// only shown in the expanded layouts, not in this three-pane one (PG
 	// 3-48).
 	py := vsiY(float64(st.air.VSFPM), rng)
-	tri(c, float64(x)+1, py, float64(x)+13, py-7, float64(x)+13, py+7, white)
+	efis.Tri(c, float64(x)+1, py, float64(x)+13, py-7, float64(x)+13, py+7, efis.White)
 	// required vertical speed from the navigator's VNAV: a magenta chevron
 	// (PG 3-49)
 	if st.nav.vnavOK {
 		ry := vsiY(st.nav.vsrFPM, rng)
 		xf := float64(x)
-		outline(c, [][2]float64{{xf + 14, ry - 8}, {xf + 4, ry}, {xf + 14, ry + 8}}, 3, magenta)
+		efis.Outline(c, [][2]float64{{xf + 14, ry - 8}, {xf + 4, ry}, {xf + 14, ry + 8}}, 3, efis.Magenta)
 	}
 }
 
@@ -381,8 +373,8 @@ func drawVNAVTarget(c *gfx.Canvas, st state) {
 		return
 	}
 	r := image.Rect(altTape.Min.X+4, baroBox.Min.Y-26, altTape.Max.X-4, baroBox.Min.Y-2)
-	c.Fill(r, black)
-	c.TextC((r.Min.X+r.Max.X)/2, r.Min.Y+2, strconv.Itoa(int(math.Round(st.nav.vnavTargetFt/10)*10))+"FT", magenta, body)
+	c.Fill(r, efis.Black)
+	c.TextC((r.Min.X+r.Max.X)/2, r.Min.Y+2, strconv.Itoa(int(math.Round(st.nav.vnavTargetFt/10)*10))+"FT", efis.Magenta, efis.Body)
 }
 
 // drawGlideslope draws the vertical deviation indicator left of the
@@ -393,16 +385,16 @@ func drawGlideslope(c *gfx.Canvas, st state) {
 		return
 	}
 	x := altTape.Min.X - 16
-	col := magenta
+	col := efis.Magenta
 	if st.nav.vloc {
-		col = green
+		col = efis.Green
 	}
 	r := image.Rect(x-6, attCY-76, x+8, attCY+76)
-	c.Shade(r, tapeBg)
+	c.Shade(r, efis.TapeBg)
 	for _, d := range []int{-2, -1, 1, 2} {
-		c.Circle(x+1, attCY+d*34, 4, white)
+		c.Circle(x+1, attCY+d*34, 4, efis.White)
 	}
-	c.ThickLine(x-6, attCY, x+8, attCY, 2, white)
+	c.ThickLine(x-6, attCY, x+8, attCY, 2, efis.White)
 	dy := math.Max(-1, math.Min(1, st.nav.gsDev)) * 68
 	yy := float64(attCY) - dy
 	c.FillPoly([][2]float64{{float64(x) + 1, yy - 9}, {float64(x) + 8, yy}, {float64(x) + 1, yy + 9}, {float64(x) - 6, yy}}, col)
@@ -410,7 +402,7 @@ func drawGlideslope(c *gfx.Canvas, st state) {
 	if !st.nav.vloc {
 		label = "V"
 	}
-	c.TextC(x+1, r.Min.Y-gfx.LineH(body)-1, label, col, body)
+	c.TextC(x+1, r.Min.Y-gfx.LineH(efis.Body)-1, label, col, efis.Body)
 }
 
 // drawAFCS draws the autopilot mode annunciations across the top (PG 4-22):
@@ -471,16 +463,16 @@ func drawAFCS(c *gfx.Canvas, st state) {
 	}
 	r := image.Rect(104, 0, 390, 26)
 	c.Fill(r, color.RGBA{0x10, 0x10, 0x12, 0xe8})
-	c.Text(r.Min.X+6, r.Min.Y+4, lat, green, body)
-	c.Text(r.Min.X+48, r.Min.Y+4, latArm, white, body)
+	c.Text(r.Min.X+6, r.Min.Y+4, lat, efis.Green, efis.Body)
+	c.Text(r.Min.X+48, r.Min.Y+4, latArm, efis.White, efis.Body)
 	switch {
 	case a.Master:
-		c.TextC(r.Min.X+118, r.Min.Y+4, "AP", green, body)
+		c.TextC(r.Min.X+118, r.Min.Y+4, "AP", efis.Green, efis.Body)
 	case a.FDActive:
-		c.TextC(r.Min.X+118, r.Min.Y+4, "FD", white, body)
+		c.TextC(r.Min.X+118, r.Min.Y+4, "FD", efis.White, efis.Body)
 	}
-	c.TextR(r.Max.X-6, r.Min.Y+4, vert, green, body)
-	c.TextR(r.Max.X-6-gfx.TextW(vert, body)-8, r.Min.Y+4, vertArm, white, body)
+	c.TextR(r.Max.X-6, r.Min.Y+4, vert, efis.Green, efis.Body)
+	c.TextR(r.Max.X-6-gfx.TextW(vert, efis.Body)-8, r.Min.Y+4, vertArm, efis.White, efis.Body)
 }
 
 // drawAirFields draws TAS and GS under the airspeed tape, the outside air
@@ -489,15 +481,15 @@ func drawAirFields(c *gfx.Canvas, st state) {
 	r := image.Rect(2, 352, 98, 396)
 	field(c, r)
 	row := func(y int, label, v string) {
-		c.Text(r.Min.X+4, y, label, white, body)
-		c.TextR(r.Max.X-4, y, v, white, body)
+		c.Text(r.Min.X+4, y, label, efis.White, efis.Body)
+		c.TextR(r.Max.X-4, y, v, efis.White, efis.Body)
 	}
 	tas, gs := "---", "---"
 	if st.airOK && st.tasKt > 0 {
-		tas = itoa(st.tasKt, 1) + "KT"
+		tas = efis.Itoa(st.tasKt, 1) + "KT"
 	}
 	if st.gpsOK {
-		gs = itoa(float64(st.gps.GSKt), 1) + "KT"
+		gs = efis.Itoa(float64(st.gps.GSKt), 1) + "KT"
 	}
 	row(r.Min.Y+2, "TAS", tas)
 	row(r.Min.Y+23, "GS", gs)
@@ -510,18 +502,18 @@ func drawAirFields(c *gfx.Canvas, st state) {
 		pill(c, gm)
 		if st.afrOK {
 			g := float64(st.afr.GLoad)
-			col := color.Color(white)
+			col := color.Color(efis.White)
 			if g > 3.8 || g < -1.52 { // normal category limits
-				col = yellow
+				col = efis.Yellow
 			}
-			c.TextC(gm.Min.X+gm.Dx()/2, gm.Min.Y+1, strconv.FormatFloat(g, 'f', 1, 64)+"G", col, body)
+			c.TextC(gm.Min.X+gm.Dx()/2, gm.Min.Y+1, strconv.FormatFloat(g, 'f', 1, 64)+"G", col, efis.Body)
 		}
 	}
 	sat := image.Rect(2, 423, 98, 444)
 	pill(c, sat)
 	label, t := tempField(st)
-	c.Text(sat.Min.X+9, sat.Min.Y+1, label, white, body)
-	c.TextR(sat.Max.X-9, sat.Min.Y+1, t, white, body)
+	c.Text(sat.Min.X+9, sat.Min.Y+1, label, efis.White, efis.Body)
+	c.TextR(sat.Max.X-9, sat.Min.Y+1, t, efis.White, efis.Body)
 
 	if st.windOn {
 		drawWind(c, image.Rect(2, 447, 98, 511), st)
@@ -536,12 +528,12 @@ func drawAirFields(c *gfx.Canvas, st state) {
 	}
 	clk := image.Rect(4, 642, 98, 692)
 	keyBox(c, clk)
-	c.TextC(clk.Min.X+clk.Dx()/2, clk.Min.Y+2, "Clock", white, body)
+	c.TextC(clk.Min.X+clk.Dx()/2, clk.Min.Y+2, "Clock", efis.White, efis.Body)
 	t, suffix := clockText(st, false)
-	w := gfx.TextW(t, mid) + 3 + gfx.TextW(suffix, small)
+	w := gfx.TextW(t, efis.Mid) + 3 + gfx.TextW(suffix, efis.Small)
 	x := clk.Min.X + (clk.Dx()-w)/2
-	c.Text(x, clk.Min.Y+22, t, white, mid)
-	c.Text(x+gfx.TextW(t, mid)+3, clk.Min.Y+29, suffix, white, small)
+	c.Text(x, clk.Min.Y+22, t, efis.White, efis.Mid)
+	c.Text(x+gfx.TextW(t, efis.Mid)+3, clk.Min.Y+29, suffix, efis.White, efis.Small)
 }
 
 // tempField is the temperature field's label and value (PG 3-79): the
@@ -599,7 +591,7 @@ var aglRect = image.Rect(306, 306, 390, 332)
 func drawAGL(c *gfx.Canvas, st state) {
 	r := aglRect
 	c.ShadeRound(r, 4, fieldBg)
-	c.Text(r.Min.X+4, r.Min.Y+(r.Dy()-gfx.LineH(small))/2, "AGL", white, small)
+	c.Text(r.Min.X+4, r.Min.Y+(r.Dy()-gfx.LineH(efis.Small))/2, "AGL", efis.White, efis.Small)
 	var h float64
 	ok := st.gpsOK && st.terrain != nil
 	if ok {
@@ -608,14 +600,14 @@ func drawAGL(c *gfx.Canvas, st state) {
 		ok = tok
 	}
 	if !ok {
-		c.TextR(r.Max.X-4, r.Min.Y+(r.Dy()-gfx.LineH(small))/2, "FAIL", yellow, small)
+		c.TextR(r.Max.X-4, r.Min.Y+(r.Dy()-gfx.LineH(efis.Small))/2, "FAIL", efis.Yellow, efis.Small)
 		return
 	}
 	agl := float64(st.gps.AltFt) - h
 	if agl > 2500 {
 		return
 	}
-	c.TextR(r.Max.X-4, r.Min.Y+(r.Dy()-gfx.LineH(body))/2, strconv.Itoa(int(math.Max(0, math.Round(agl)))), magenta, body)
+	c.TextR(r.Max.X-4, r.Min.Y+(r.Dy()-gfx.LineH(efis.Body))/2, strconv.Itoa(int(math.Max(0, math.Round(agl)))), efis.Magenta, efis.Body)
 }
 
 // baroAlerting reports whether the BARO alert prompts a change of the
@@ -637,26 +629,26 @@ func drawWind(c *gfx.Canvas, r image.Rectangle, st state) {
 	field(c, r)
 	cx := r.Min.X + r.Dx()/2
 	if !st.simOK || !st.gpsOK || !st.attOK || st.gps.GSKt < 30 {
-		c.TextC(cx, r.Min.Y+12, "No Wind", white, body)
-		c.TextC(cx, r.Min.Y+34, "Data", white, body)
+		c.TextC(cx, r.Min.Y+12, "No Wind", efis.White, efis.Body)
+		c.TextC(cx, r.Min.Y+34, "Data", efis.White, efis.Body)
 		return
 	}
 	kt := float64(st.sim.WindKt)
 	if kt <= 2.5 {
-		c.TextC(cx, r.Min.Y+24, "Calm", white, body)
+		c.TextC(cx, r.Min.Y+24, "Calm", efis.White, efis.Body)
 		return
 	}
-	from := normDeg(float64(st.sim.WindDir) - float64(st.sim.MagVar))
+	from := geo.Norm360(float64(st.sim.WindDir) - float64(st.sim.MagVar))
 	rel := from + 180 - float64(st.att.HeadingMag) // where the wind blows, relative to the nose
 	ax, ay := float64(r.Min.X+26), float64(r.Min.Y+r.Dy()/2)
-	tx, ty := polar(ax, ay, 18, rel)
-	bx, by := polar(ax, ay, -18, rel)
-	c.ThickLine(int(bx), int(by), int(tx), int(ty), 3, white)
-	lx, ly := polar(tx, ty, 10, rel+150)
-	rx, ry := polar(tx, ty, 10, rel-150)
-	tri(c, tx, ty, lx, ly, rx, ry, white)
-	c.TextR(r.Max.X-5, r.Min.Y+10, deg3(from), white, body)
-	c.TextR(r.Max.X-5, r.Min.Y+36, itoa(kt, 1)+"KT", white, body)
+	tx, ty := efis.Polar(ax, ay, 18, rel)
+	bx, by := efis.Polar(ax, ay, -18, rel)
+	c.ThickLine(int(bx), int(by), int(tx), int(ty), 3, efis.White)
+	lx, ly := efis.Polar(tx, ty, 10, rel+150)
+	rx, ry := efis.Polar(tx, ty, 10, rel-150)
+	efis.Tri(c, tx, ty, lx, ly, rx, ry, efis.White)
+	c.TextR(r.Max.X-5, r.Min.Y+10, efis.Deg3(from), efis.White, efis.Body)
+	c.TextR(r.Max.X-5, r.Min.Y+36, efis.Itoa(kt, 1)+"KT", efis.White, efis.Body)
 }
 
 // drawPFDKeys draws the on-screen keys at the bottom of the PFD (PG section 1):
@@ -664,20 +656,13 @@ func drawWind(c *gfx.Canvas, r image.Rectangle, st state) {
 // While a control menu is open, Close takes the Menu key's place and the
 // Full key is hidden (trainer).
 func drawPFDKeys(c *gfx.Canvas, st state) {
-	drawKey(c, cdiKey, "CDI", white)
+	drawKey(c, cdiKey, "CDI", efis.White)
 	if st.ctl != "" {
-		drawKey(c, menuKey, "Close", white)
+		drawKey(c, menuKey, "Close", efis.White)
 		return
 	}
-	drawKey(c, menuKey, "Menu", white)
+	drawKey(c, menuKey, "Menu", efis.White)
 	if !st.full { // the full layout has an MFD key at its right instead
-		drawKey(c, fullKey, "Full", white)
+		drawKey(c, fullKey, "Full", efis.White)
 	}
-}
-
-// standardRateBank is the bank angle of a standard rate (3°/s) turn at the
-// present TAS, and whether the indicators show (PG 3-17;
-// efis.StandardRateBank).
-func standardRateBank(st state) (float64, bool) {
-	return efis.StandardRateBank(st.airOK, st.tasKt, float64(st.air.IAS))
 }

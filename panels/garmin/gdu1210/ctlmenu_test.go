@@ -2,34 +2,50 @@ package gdu1210
 
 import (
 	"image"
+	"strconv"
+	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
-	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/panels/sim/simtest"
 )
 
-// sets drains the panel's queued commands and returns the SIM_SET values
-// by variable name, the last one winning.
-func sets(p *Panel) map[string]float64 {
-	out := map[string]float64{}
-	for len(p.cmds) > 0 {
-		c := <-p.cmds
-		if c.id != labels.CmdSimSet {
-			continue
+// onBus runs p on a rig: a gateway with a fake simulator. The function it
+// returns waits for the panel's commands to reach the simulator and
+// returns the values set since its last call, by variable name, the last
+// one winning. Call it inside a synctest bubble.
+func onBus(t *testing.T, p *Panel) func() map[string]float64 {
+	r := newRig(t)
+	r.fake.Update(func(f *simtest.FakeSim) { f.AP = fs.Autopilot{HeadingLock: 100, AltitudeTarget: 3000} })
+	r.ins[1].AddPanel("gdu", p)
+	waitFor(t, "the display has the autopilot's references", 5*time.Second, func() bool { return apKnown(p) })
+	seen := len(r.fake.SetsCopy())
+	return func() map[string]float64 {
+		time.Sleep(2 * time.Second)
+		log := r.fake.SetsCopy()
+		out := map[string]float64{}
+		for _, w := range log[seen:] {
+			if f := strings.Fields(w); len(f) == 4 && f[0] == "set" {
+				v, _ := strconv.ParseFloat(f[3], 64)
+				out[f[1]] = v
+			}
 		}
-		v := labels.DecodeSimSet(c.rec)
-		name, _ := labels.SimVarName(v.Var)
-		out[name] = float64(v.Value)
+		seen = len(log)
+		return out
 	}
-	return out
 }
 
 // TestControlMenus drives the PFD controls as a pilot would on the
 // trainer (PG 3-12 to 3-14): touch a control, touch its value, type on the
 // keypad, Enter.
-func TestControlMenus(t *testing.T) {
+func TestControlMenus(t *testing.T) { synctest.Test(t, testControlMenus) }
+
+func testControlMenus(t *testing.T) {
 	p := New()
-	now := time.Unix(1000, 0)
+	sets := onBus(t, p)
+	now := time.Now()
 	p.now = func() time.Time { return now }
 	tap := func(r image.Rectangle) { p.Touch(r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2) }
 	digit := func(k string) {
@@ -56,18 +72,18 @@ func TestControlMenus(t *testing.T) {
 		t.Fatalf("HDG touch: menu %q, knob %q", p.set.ctl, p.knob)
 	}
 	tap(ctlMidKey)
-	if p.set.kp != "HDG" || !p.set.kpFresh {
-		t.Fatalf("HDG value key: keypad %q, fresh %v", p.set.kp, p.set.kpFresh)
+	if p.set.kp != "HDG" || !p.set.kpIn.Fresh {
+		t.Fatalf("HDG value key: keypad %q, fresh %v", p.set.kp, p.set.kpIn.Fresh)
 	}
 	typeIn("2", "7", "0")
-	if p.set.kpText != "270" {
-		t.Errorf("typed %q, want 270", p.set.kpText)
+	if p.set.kpIn.Text != "270" {
+		t.Errorf("typed %q, want 270", p.set.kpIn.Text)
 	}
 	tap(kpEnterKey)
 	if p.set.kp != "" || p.set.ctl != "HDG" {
 		t.Errorf("after Enter: keypad %q, menu %q; want closed, HDG open", p.set.kp, p.set.ctl)
 	}
-	if got := sets(p)["HEADING_BUG"]; got != 270 {
+	if got := sets()["HEADING_BUG"]; got != 270 {
 		t.Errorf("heading bug set to %v, want 270", got)
 	}
 	// a heading over 360 is refused: the keypad stays open
@@ -88,11 +104,11 @@ func TestControlMenus(t *testing.T) {
 	tap(vsCtl)
 	tap(ctlMidKey)
 	typeIn("5", "00", "+/-")
-	if p.set.kpText != "-500" {
-		t.Errorf("VS typed %q, want -500", p.set.kpText)
+	if p.set.kpIn.Text != "-500" {
+		t.Errorf("VS typed %q, want -500", p.set.kpIn.Text)
 	}
 	p.Key("PFD_PUSH", false)
-	if got := sets(p)["AP_VERTICAL_SPEED"]; got != -500 {
+	if got := sets()["AP_VERTICAL_SPEED"]; got != -500 {
 		t.Errorf("VS set to %v, want -500", got)
 	}
 
@@ -105,7 +121,7 @@ func TestControlMenus(t *testing.T) {
 	tap(ctlMidKey)
 	typeIn("1", "1", "0")
 	tap(kpEnterKey)
-	got := sets(p)
+	got := sets()
 	if got["AP_ALTITUDE"] != 8500 || got["AP_AIRSPEED"] != 110 {
 		t.Errorf("ALT %v, IAS %v; want 8500, 110", got["AP_ALTITUDE"], got["AP_AIRSPEED"])
 	}
@@ -118,7 +134,7 @@ func TestControlMenus(t *testing.T) {
 	tap(ctlMidKey)
 	typeIn("2", "9", "9", "2")
 	tap(kpEnterKey)
-	if got := sets(p)["BARO_SETTING_MB"]; got != 1013 {
+	if got := sets()["BARO_SETTING_MB"]; got != 1013 {
 		t.Errorf("baro set to %v hPa, want 1013", got)
 	}
 
@@ -144,8 +160,11 @@ func TestControlMenus(t *testing.T) {
 
 // TestMinsSyncAndPreset checks MINS SYNC (PG 3-40) and the VOR1 course
 // preset on GPS (PG 3-62).
-func TestMinsSyncAndPreset(t *testing.T) {
+func TestMinsSyncAndPreset(t *testing.T) { synctest.Test(t, testMinsSyncAndPreset) }
+
+func testMinsSyncAndPreset(t *testing.T) {
 	p := New()
+	sets := onBus(t, p)
 	mid := func(r image.Rectangle) image.Point { return image.Pt(r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2) }
 
 	// MINS SYNC does nothing without minimums, and sets the altitude bug
@@ -153,12 +172,12 @@ func TestMinsSyncAndPreset(t *testing.T) {
 	st := cruise()
 	st.ctl = "ALT"
 	p.touchCtl(mid(ctlLeftKey), st)
-	if got := sets(p); len(got) != 0 {
+	if got := sets(); len(got) != 0 {
 		t.Errorf("MINS SYNC without minimums sent %v", got)
 	}
 	st.minsOn, st.minsFt = true, 1240
 	p.touchCtl(mid(ctlLeftKey), st)
-	if got := sets(p)["AP_ALTITUDE"]; got != 1240 {
+	if got := sets()["AP_ALTITUDE"]; got != 1240 {
 		t.Errorf("MINS SYNC set the altitude to %v, want 1240", got)
 	}
 
@@ -172,14 +191,14 @@ func TestMinsSyncAndPreset(t *testing.T) {
 	}
 	st.nav.preset, st.nav.presetOK = 95, true
 	p.touchCtl(mid(ctlMidKey), st)
-	if p.set.kp != "PRESET" || p.set.kpText != "095" {
-		t.Fatalf("preset key: keypad %q at %q, want PRESET at 095", p.set.kp, p.set.kpText)
+	if p.set.kp != "PRESET" || p.set.kpIn.Text != "095" {
+		t.Fatalf("preset key: keypad %q at %q, want PRESET at 095", p.set.kp, p.set.kpIn.Text)
 	}
 	for _, k := range []string{"2", "7", "5"} {
 		p.kpPress(k)
 	}
 	p.kpEnter()
-	if got := sets(p)["NAV_OBS"]; got != 275 || p.set.kp != "" {
+	if got := sets()["NAV_OBS"]; got != 275 || p.set.kp != "" {
 		t.Errorf("preset: NAV_OBS %v, keypad %q; want 275, closed", got, p.set.kp)
 	}
 }
@@ -202,7 +221,7 @@ func TestControlScreens(t *testing.T) {
 		if tc.name == "ctl-alt-mins" {
 			st.minsOn, st.minsFt = true, 1240
 		}
-		st.ctl, st.kp, st.kpText, st.kpFresh = tc.ctl, tc.kp, tc.text, tc.text == "29.92"
+		st.ctl, st.kp, st.kpIn.Text, st.kpIn.Fresh = tc.ctl, tc.kp, tc.text, tc.text == "29.92"
 		savePNG(t, "gdu1210-"+tc.name+".png", draw(st))
 	}
 }

@@ -79,10 +79,10 @@ func newStickRig(t *testing.T) *rig { return makeRig(t, true) }
 func makeRig(t *testing.T, controls bool) *rig {
 	r := &rig{fake: simtest.New()}
 	var simIf fs.FlightSimulatorInterface = r.fake
-	ext := []sim.Extension{}
+	ext := []sim.Extension{sim.Avsys{}, sim.Actuators{}}
 	if controls {
 		r.ctl = &controlsSim{FakeSim: r.fake}
-		simIf, ext = r.ctl, []sim.Extension{sim.Servo{}}
+		simIf, ext = r.ctl, append(ext, sim.Servo{})
 	}
 	net := bus.NewMemNet()
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -124,7 +124,8 @@ func startPanel(t *testing.T, r *rig) *Panel {
 	waitFor(t, "the panel sees the sim", 5*time.Second, func() bool {
 		_, ok := p.apState()
 		_, ok2 := p.airData()
-		return ok && ok2
+		_, ok3 := p.ctl().APC() // the heading bug's system
+		return ok && ok2 && ok3
 	})
 	return p
 }
@@ -170,7 +171,7 @@ func testControlsSendSimCommands(t *testing.T) {
 	// two quick HDG knob clicks build on each other, not on the lagging sim
 	p.Knob("HDG", 5)
 	p.Knob("HDG", 5)
-	sets(t, r, "set HEADING_BUG 0 95", "set HEADING_BUG 0 100")
+	sets(t, r, "set HEADING_BUG 0 100")
 
 	// CRS knob: NAV1 OBS, wrapping through north
 	p.Knob("CRS", -10)
@@ -318,14 +319,24 @@ func TestHoldRepeats(t *testing.T) {
 		if _, e, _ := p.Stick(); math.Abs(e-PitchStep) > 1e-6 {
 			t.Fatalf("elevator %.2f after a remote touch", e)
 		}
-		// the HDG knob repeats too (no simulator: from a bug of 0)
-		p.Touch(hdgKnob.X+5, hdgKnob.Y)
-		time.Sleep(repeatDelay + repeatEvery/2)
-		p.Release(0, 0)
-		if b := p.HeadingBug(); b != 2 {
-			t.Fatalf("heading bug %.0f after a press and one repeat", b)
-		}
 	})
+}
+
+// The HDG knob repeats too: a press and one repeat are two degrees.
+func TestHoldRepeatsHeading(t *testing.T) { synctest.Test(t, testHoldRepeatsHeading) }
+
+func testHoldRepeatsHeading(t *testing.T) {
+	r := newRig(t)
+	r.fake.Update(func(f *simtest.FakeSim) { f.AP = fs.Autopilot{HeadingLock: 90} })
+	p := startPanel(t, r)
+	waitFor(t, "the heading bug", 3*time.Second, func() bool { return p.HeadingBug() == 90 })
+	p.Touch(hdgKnob.X+5, hdgKnob.Y)
+	time.Sleep(repeatDelay + repeatEvery/2)
+	p.Release(0, 0)
+	if b := p.HeadingBug(); b != 92 {
+		t.Fatalf("heading bug %.0f after a press and one repeat", b)
+	}
+	sets(t, r, "set HEADING_BUG 0 92")
 }
 
 // a navigator stand-in that publishes a solution and says it drives HSI 1.

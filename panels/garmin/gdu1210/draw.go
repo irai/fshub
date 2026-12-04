@@ -15,19 +15,6 @@ import (
 // The flight instrument colours are the shared ones (panels/garmin/efis).
 var (
 	bezelBg  = color.RGBA{0x0a, 0x0a, 0x0c, 0xff}
-	sky      = efis.Sky
-	ground   = efis.Ground
-	white    = efis.White
-	black    = efis.Black
-	grey     = efis.Grey
-	darkGrey = efis.DarkGrey
-	cyan     = efis.Cyan
-	magenta  = efis.Magenta
-	green    = efis.Green
-	yellow   = efis.Yellow
-	red      = efis.Red
-	symbol   = efis.Symbol
-	tapeBg   = efis.TapeBg
 	fieldBg  = color.RGBA{0x00, 0x00, 0x00, 0x99} // data fields: the same, rounded
 	fieldRim = color.RGBA{0x6c, 0x72, 0x7a, 0xff}
 	// control fields (HDG, CRS, VS, selected speed and altitude, baro): a
@@ -46,14 +33,6 @@ var (
 	keyRim   = color.RGBA{0x62, 0x6f, 0x7b, 0xff}
 	eisPanel = color.RGBA{0x06, 0x06, 0x08, 0xff}
 	mapBg    = color.RGBA{0x06, 0x0a, 0x10, 0xff}
-)
-
-// Text sizes, the shared ones: the TXi's type is heavy (trainer).
-const (
-	small = efis.Small // 13 px: units, small labels
-	body  = efis.Body  // 16 px: labels
-	mid   = efis.Mid   // 22 px: values
-	big   = efis.Big   // 31 px: the airspeed, altitude and heading readouts
 )
 
 // fieldRad is the corner radius of data fields and keys.
@@ -79,7 +58,7 @@ func selField(c *gfx.Canvas, r image.Rectangle, selected bool) {
 	c.RoundRect(r, fieldRad, 1, ctlEdge)
 	in := r.Inset(1)
 	if selected {
-		c.RoundRect(in, fieldRad-1, 2, cyan)
+		c.RoundRect(in, fieldRad-1, 2, efis.Cyan)
 		return
 	}
 	c.RoundRect(in, fieldRad-1, 1, ctlRim)
@@ -90,7 +69,7 @@ func selField(c *gfx.Canvas, r image.Rectangle, selected bool) {
 func keyBox(c *gfx.Canvas, r image.Rectangle) {
 	c.FillRound(r, fieldRad, keyRim)
 	in := r.Inset(1)
-	c.FillRound(in, fieldRad-1, black)
+	c.FillRound(in, fieldRad-1, efis.Black)
 	// the shading's foot is near black, so its rounded lower corners don't show
 	top := in.Inset(1)
 	top.Max.Y = top.Min.Y + max(10, top.Dy()/2)
@@ -102,21 +81,9 @@ func keyBox(c *gfx.Canvas, r image.Rectangle) {
 func labelValue(c *gfx.Canvas, r image.Rectangle, label, value string, col color.Color, selected bool) {
 	selField(c, r, selected)
 	cx := r.Min.X + r.Dx()/2
-	c.TextC(cx, r.Min.Y+1, label, white, body)
-	c.TextC(cx, r.Max.Y-gfx.LineH(mid)-1, value, col, mid)
+	c.TextC(cx, r.Min.Y+1, label, efis.White, efis.Body)
+	c.TextC(cx, r.Max.Y-gfx.LineH(efis.Mid)-1, value, col, efis.Mid)
 }
-
-// The drawing helpers are the shared ones (panels/garmin/efis): the red X
-// for failed or missing data (PG section 10), three-digit headings (PG
-// 3-50), rounded numbers, points by angle, triangles and outlines.
-var (
-	failX   = efis.FailX
-	deg3    = efis.Deg3
-	itoa    = efis.Itoa
-	polar   = efis.Polar
-	tri     = efis.Tri
-	outline = efis.Outline
-)
 
 // profile holds the installation settings the real unit gets from its
 // configuration: the shared flight instrument profile, with the airspeed
@@ -126,10 +93,3 @@ type profile struct {
 	efis.Profile
 	efis.EngineProfile
 }
-
-// gauge, band and engine are the shared engine types (efis/engine.go).
-type (
-	gauge  = efis.Gauge
-	band   = efis.Band
-	engine = efis.Engine
-)

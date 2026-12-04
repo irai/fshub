@@ -240,14 +240,14 @@ func TestKeypad(t *testing.T) {
 	p.setMenu("minimums")
 	p.Knob("LARGE", 2) // Alt Min Value
 	p.Key("PUSH", false)
-	if k := p.menu.kp; !k.on || k.digits != "00500" || !k.fresh {
+	if k := p.menu.kp; !k.on || k.digits() != "00500" || !k.in.Fresh {
 		t.Fatalf("opened: %+v", k)
 	}
 	savePNG(t, "gi275-keypad.png", draw(p.snapshot()))
 	kpTouchKeys(p, "1", "2", "3", "4")
 	p.Touch(kpBksp.Min.X+10, kpBksp.Min.Y+10)
-	if k := p.menu.kp; k.digits != "00123" || k.fresh {
-		t.Errorf("1 2 3 4 BKSP: %q", k.digits)
+	if k := p.menu.kp; k.digits() != "00123" || k.in.Fresh {
+		t.Errorf("1 2 3 4 BKSP: %q", k.digits())
 	}
 	kpTouchKeys(p, "+/-")
 	p.Key("PUSH", false)
@@ -274,8 +274,8 @@ func TestKeypad(t *testing.T) {
 	p.Knob("SMALL", 4)
 	p.Knob("LARGE", -5)
 	p.Knob("SMALL", -1)
-	if k := p.menu.kp; k.digits != "90523" {
-		t.Fatalf("knobs: %q", k.digits)
+	if k := p.menu.kp; k.digits() != "90523" {
+		t.Fatalf("knobs: %q", k.digits())
 	}
 	kpTouchKeys(p, "+/-")
 	p.Key("PUSH", false) // 90523: out of range
@@ -291,7 +291,7 @@ func TestKeypad(t *testing.T) {
 	p.Knob("LARGE", 1)
 	p.Key("PUSH", false)
 	kpTouchKeys(p, "+/-", "9", "0")
-	if k := p.menu.kp; k.neg || k.digits != "090" {
+	if k := p.menu.kp; k.neg() || k.digits() != "090" {
 		t.Errorf("Vx keypad %+v", k)
 	}
 }

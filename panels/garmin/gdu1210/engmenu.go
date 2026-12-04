@@ -183,7 +183,7 @@ func (p *Panel) updateEngine(st *state) {
 func tachRPM(pr profile) float64 {
 	top := 0.0
 	for _, b := range pr.RPMRange.Bands {
-		if b.Col == green {
+		if b.Col == efis.Green {
 			top = math.Max(top, b.To)
 		}
 	}
@@ -222,35 +222,27 @@ func advExceeded(st *state, e *engineComp, i int, limit float64) bool {
 	return false
 }
 
-// fuelOf works out the fuel computer's values (PG 9-83).
+// fuelOf works out the fuel computer's values (PG 9-83) from the pilot's
+// estimate of the fuel on board (efis.Fuel).
 func fuelOf(st state, est, used float64) fuelView {
 	n := math.NaN()
-	f := fuelView{est: est, used: used, total: n, rangeNM: n, endurH: n, atDest: n, endurDest: n, efficient: n, curWt: n, destWt: n}
+	f := fuelView{est: est, used: used, total: n, curWt: n, destWt: n}
 	if st.afrOK {
-		t := 0.0
-		for _, tk := range st.profile.Tanks {
-			t += efis.TankGal(st.afr, tk.Which)
-		}
-		f.total = t
+		f.total = efis.TanksGal(st.afr, st.profile.Tanks)
 	}
-	ff := n
+	ff, gs := n, n
 	if st.engOK {
 		ff = st.eng[0].FFGPH
 	}
-	gs := n
-	if st.gpsOK && st.gps.GSKt >= 30 {
+	if st.gpsOK {
 		gs = float64(st.gps.GSKt)
 	}
-	if ff > 0.5 {
-		f.endurH = est / ff
-		if !math.IsNaN(gs) {
-			f.rangeNM, f.efficient = f.endurH*gs, gs/ff
-			if d, ok := destDistNM(st); ok {
-				f.atDest = est - ff*d/gs
-				f.endurDest = f.atDest / ff
-			}
-		}
+	dist, distOK := 0.0, false
+	if st.hasPlan && st.gpsOK {
+		dist, distOK = efis.DestDistance(st.plan, geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon})
 	}
+	c := efis.Fuel(est, ff, gs, dist, distOK)
+	f.endurH, f.rangeNM, f.efficient, f.atDest, f.endurDest = c.EndurH, c.RangeNM, c.NMPerGal, c.AtDestGal, c.EndurDestH
 	if st.acWeight && st.zfw > 0 {
 		f.curWt = st.zfw + est*lbPerGal
 		if !math.IsNaN(f.atDest) {
@@ -258,35 +250,6 @@ func fuelOf(st state, est, used float64) fuelView {
 		}
 	}
 	return f
-}
-
-// destDistNM is the distance to the flight plan's destination along the
-// plan: to the active waypoint, then the legs after it.
-func destDistNM(st state) (float64, bool) {
-	if !st.hasPlan || !st.gpsOK {
-		return 0, false
-	}
-	legs := planLegs(st.plan)
-	if len(legs) == 0 {
-		return 0, false
-	}
-	here := geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}
-	i := activeIndex(st)
-	if i < 0 {
-		if st.plan.Direct != nil {
-			d := st.plan.Direct
-			return geo.Distance(here, geo.LatLon{Lat: d.Lat, Lon: d.Lon}), true
-		}
-		i = 0
-	}
-	d := 0.0
-	prev := here
-	for _, w := range legs[i:] {
-		p := geo.LatLon{Lat: w.Lat, Lon: w.Lon}
-		d += geo.Distance(prev, p)
-		prev = p
-	}
-	return d, true
 }
 
 // Value formats of the fuel computer (trainer): whole gallons, endurance
@@ -361,8 +324,8 @@ func tableRow(top, h, pitch, r int) image.Rectangle {
 // value right-aligned (trainer).
 func drawTableRow(c *gfx.Canvas, r image.Rectangle, label, val string, size int, divX int) {
 	c.RoundRect(r, 4, 1, frameCol)
-	y := r.Min.Y + (r.Dy()-gfx.LineH(body))/2
-	c.Text(r.Min.X+8, y, label, white, body)
+	y := r.Min.Y + (r.Dy()-gfx.LineH(efis.Body))/2
+	c.Text(r.Min.X+8, y, label, efis.White, efis.Body)
 	c.VLine(divX, r.Min.Y+5, r.Max.Y-5, frameCol)
 	num, unit := val, ""
 	if i := strings.LastIndexByte(val, ' '); i > 0 {
@@ -370,11 +333,11 @@ func drawTableRow(c *gfx.Canvas, r image.Rectangle, label, val string, size int,
 	}
 	x := r.Max.X - 8
 	if unit != "" {
-		x -= gfx.TextW(unit, small)
-		c.Text(x, r.Min.Y+(r.Dy()+gfx.LineH(size))/2-gfx.LineH(small)-1, unit, white, small)
+		x -= gfx.TextW(unit, efis.Small)
+		c.Text(x, r.Min.Y+(r.Dy()+gfx.LineH(size))/2-gfx.LineH(efis.Small)-1, unit, efis.White, efis.Small)
 		x -= 3
 	}
-	c.TextR(x, r.Min.Y+(r.Dy()-gfx.LineH(size))/2, num, white, size)
+	c.TextR(x, r.Min.Y+(r.Dy()-gfx.LineH(size))/2, num, efis.White, size)
 }
 
 // drawFuelTable draws the Fuel Computer's table (the rows scroll).
@@ -383,7 +346,7 @@ func drawFuelTable(c *gfx.Canvas, st state) {
 	c.RoundRect(frame, 5, 1, frameCol)
 	for r := 0; r < fuelRowsShown && st.fcScroll+r < len(fuelRows); r++ {
 		row := fuelRows[st.fcScroll+r]
-		drawTableRow(c, tableRow(337, 25, 27, r), row.label, row.val(st.fuel), mid, trv(268+367))
+		drawTableRow(c, tableRow(337, 25, 27, r), row.label, row.val(st.fuel), efis.Mid, trv(268+367))
 	}
 }
 
@@ -394,7 +357,7 @@ func drawHoursTable(c *gfx.Canvas, st state) {
 		label string
 		h     float64
 	}{{"Hobbs Hours", st.hobbs}, {"Flight Hours", st.flightH}, {"Tach Hours", st.tachH}} {
-		drawTableRow(c, tableRow(278, 42, 45, r), row.label, strconv.FormatFloat(row.h, 'f', 1, 64), mid, trv(267+367))
+		drawTableRow(c, tableRow(278, 42, 45, r), row.label, strconv.FormatFloat(row.h, 'f', 1, 64), efis.Mid, trv(267+367))
 	}
 }
 
@@ -403,9 +366,9 @@ func drawFuelTotal(c *gfx.Canvas, st state) {
 	f := mframe{title: "Total Fuel Quantity", r: tr(554, 334, 700, 394)}
 	c.RoundRect(f.r, 6, 1, frameCol)
 	cx := f.r.Min.X + f.r.Dx()/2
-	c.TextC(cx, f.r.Min.Y+3, f.title, white, small)
-	drawValue(c, cx, f.r.Min.Y+3+gfx.LineH(small), galText(st.fuel.total), white, body)
-	c.TextC(cx, f.r.Max.Y-gfx.LineH(small)-3, "Avgas", white, small)
+	c.TextC(cx, f.r.Min.Y+3, f.title, efis.White, efis.Small)
+	drawValue(c, cx, f.r.Min.Y+3+gfx.LineH(efis.Small), galText(st.fuel.total), efis.White, efis.Body)
+	c.TextC(cx, f.r.Max.Y-gfx.LineH(efis.Small)-3, "Avgas", efis.White, efis.Small)
 }
 
 // advKeys are the Advisories rows on show: each limit's on/off key and its
@@ -588,26 +551,11 @@ func mkpDigit(r, k int) (int, int) { return trv(525 + k*50), trv(285 + r*50) }
 var mkpR = trv(22)
 
 func mkpKeyAt(spec mkpSpec, pt image.Point) string {
-	for r := 0; r < 4; r++ {
-		for k := 0; k < 3; k++ {
-			x, y := mkpDigit(r, k)
-			if (pt.X-x)*(pt.X-x)+(pt.Y-y)*(pt.Y-y) > mkpR*mkpR {
-				continue
-			}
-			if r < 3 {
-				return strconv.Itoa(r*3 + k + 1)
-			}
-			switch k {
-			case 0:
-				if spec.dot {
-					return "."
-				}
-			case 1:
-				return "0"
-			}
-		}
+	left := ""
+	if spec.dot {
+		left = "."
 	}
-	return ""
+	return efis.KeypadKeyAt(pt, mkpDigit, mkpR, left, "")
 }
 
 // mkpValue is the value an MFD keypad starts from.
@@ -638,37 +586,14 @@ func mkpValue(st state, f string) string {
 func mfdKeypad(f string) func(p *Panel, st state) {
 	return func(p *Panel, st state) {
 		t := mkpValue(st, f)
-		p.toggle(func(s *settings) { s.mkp, s.mkpText, s.mkpFresh = f, t, true })
+		p.toggle(func(s *settings) { s.mkp, s.mkpIn.Text, s.mkpIn.Fresh = f, t, true })
 	}
 }
 
 // mkpPress handles an MFD keypad key.
 func (p *Panel) mkpPress(k string) {
 	p.toggle(func(s *settings) {
-		spec := mkpSpecOf(s.mkp)
-		t := s.mkpText
-		if s.mkpFresh {
-			t = ""
-		}
-		s.mkpFresh = false
-		switch k {
-		case "BKSP":
-			if t != "" {
-				t = t[:len(t)-1]
-			}
-		case ".":
-			if !strings.Contains(t, ".") {
-				t += "."
-			}
-		default:
-			if len(strings.ReplaceAll(t, ".", "")) < spec.maxLen {
-				if t == "0" {
-					t = ""
-				}
-				t += k
-			}
-		}
-		s.mkpText = t
+		s.mkpIn.Press(k, efis.KeypadRules{Digits: mkpSpecOf(s.mkp).maxLen})
 	})
 }
 
@@ -676,7 +601,7 @@ func (p *Panel) mkpPress(k string) {
 // leaves it open.
 func (p *Panel) mkpEnter() {
 	p.mu.Lock()
-	f, t := p.set.mkp, p.set.mkpText
+	f, t := p.set.mkp, p.set.mkpIn.Text
 	p.mu.Unlock()
 	v, err := strconv.ParseFloat(t, 64)
 	if err != nil || v < 0 {
@@ -717,24 +642,24 @@ func drawMKeypad(c *gfx.Canvas, st state) {
 	c.FillRoundGrad(engPanel, 8, menuBgTop, menuBgBot)
 	c.RoundRect(engPanel, 8, 1, menuRim)
 	vb := mkpValueBox
-	c.Text(vb.Min.X+4, vb.Min.Y-gfx.LineH(body)-2, spec.title, white, body)
+	c.Text(vb.Min.X+4, vb.Min.Y-gfx.LineH(efis.Body)-2, spec.title, efis.White, efis.Body)
 	c.FillRound(vb, 3, color.RGBA{0x50, 0x54, 0x5a, 0xff})
-	text := st.mkpText
-	tw := gfx.TextW(text, mid) + 2 + gfx.TextW(spec.unit, small)
-	x, y := vb.Min.X+6, vb.Min.Y+(vb.Dy()-gfx.LineH(mid))/2
-	col := color.Color(cyan)
-	if st.mkpFresh {
-		c.Fill(image.Rect(x-2, vb.Min.Y+2, x+tw+2, vb.Max.Y-2), cyan)
-		col = black
+	text := st.mkpIn.Text
+	tw := gfx.TextW(text, efis.Mid) + 2 + gfx.TextW(spec.unit, efis.Small)
+	x, y := vb.Min.X+6, vb.Min.Y+(vb.Dy()-gfx.LineH(efis.Mid))/2
+	col := color.Color(efis.Cyan)
+	if st.mkpIn.Fresh {
+		c.Fill(image.Rect(x-2, vb.Min.Y+2, x+tw+2, vb.Max.Y-2), efis.Cyan)
+		col = efis.Black
 	}
-	c.Text(x, y, text, col, mid)
-	c.Text(x+gfx.TextW(text, mid)+2, y+gfx.LineH(mid)-gfx.LineH(small)-2, spec.unit, col, small)
+	c.Text(x, y, text, col, efis.Mid)
+	c.Text(x+gfx.TextW(text, efis.Mid)+2, y+gfx.LineH(efis.Mid)-gfx.LineH(efis.Small)-2, spec.unit, col, efis.Small)
 	keyBox(c, mkpBksp)
 	bx := mkpBksp.Min.X + mkpBksp.Dx()/2
-	c.TextC(bx, mkpBksp.Min.Y+4, "Backspace", white, body)
+	c.TextC(bx, mkpBksp.Min.Y+4, "Backspace", efis.White, efis.Body)
 	by := mkpBksp.Max.Y - 12
-	c.ThickLine(bx-12, by, bx+18, by, 2, white)
-	tri(c, float64(bx-20), float64(by), float64(bx-11), float64(by-5), float64(bx-11), float64(by+5), white)
+	c.ThickLine(bx-12, by, bx+18, by, 2, efis.White)
+	efis.Tri(c, float64(bx-20), float64(by), float64(bx-11), float64(by-5), float64(bx-11), float64(by+5), efis.White)
 	if st.mkp == "EST" { // Sync From Gauges (PG 9-86)
 		k := mkey{label: "Sync From\nGauges", r: mkpSyncKey, ok: func(st state) bool { return st.fuelSync && st.afrOK },
 			val: func(st state) string { return galText(st.fuel.total) }}
@@ -757,8 +682,8 @@ func drawMKeypad(c *gfx.Canvas, st state) {
 			cx, cy := mkpDigit(r, k)
 			d := image.Rect(cx-mkpR, cy-mkpR, cx+mkpR, cy+mkpR)
 			c.FillRound(d, mkpR, keyRim)
-			c.FillRoundGrad(d.Inset(1), mkpR-1, keyTop, black)
-			c.TextC(cx, cy-gfx.LineH(big)/2, label, white, big)
+			c.FillRoundGrad(d.Inset(1), mkpR-1, keyTop, efis.Black)
+			c.TextC(cx, cy-gfx.LineH(efis.Big)/2, label, efis.White, efis.Big)
 		}
 	}
 }
@@ -775,7 +700,7 @@ func (p *Panel) touchMKeypad(pt image.Point, st state) {
 	case st.mkp == "EST" && pt.In(mkpSyncKey):
 		if st.fuelSync && st.afrOK {
 			t := strconv.Itoa(int(math.Round(st.fuel.total)))
-			p.toggle(func(s *settings) { s.mkpText, s.mkpFresh = t, false })
+			p.toggle(func(s *settings) { s.mkpIn.Text, s.mkpIn.Fresh = t, false })
 		}
 	case st.mkp == "EST" && pt.In(setupKey):
 		p.toggle(func(s *settings) { s.mkp = "" })
@@ -796,9 +721,9 @@ func drawConfirm(c *gfx.Canvas, st state) {
 	b := confirmBox
 	c.FillRoundGrad(b, 8, menuBgTop, menuBgBot)
 	c.RoundRect(b, 8, 2, frameCol)
-	c.TextC(b.Min.X+b.Dx()/2, b.Min.Y+8, "Reset Lean", white, body)
-	c.TextC(b.Min.X+b.Dx()/2, b.Min.Y+70, "Reset and start a new", white, body)
-	c.TextC(b.Min.X+b.Dx()/2, b.Min.Y+70+gfx.LineH(body), "Lean Assist process?", white, body)
+	c.TextC(b.Min.X+b.Dx()/2, b.Min.Y+8, "Reset Lean", efis.White, efis.Body)
+	c.TextC(b.Min.X+b.Dx()/2, b.Min.Y+70, "Reset and start a new", efis.White, efis.Body)
+	c.TextC(b.Min.X+b.Dx()/2, b.Min.Y+70+gfx.LineH(efis.Body), "Lean Assist process?", efis.White, efis.Body)
 	drawMKey(c, mkey{label: "OK", r: confirmOK}, st)
 }
 
@@ -838,7 +763,7 @@ func drawAdvisoryKey(c *gfx.Canvas, st state) {
 		return
 	}
 	k := mkey{label: "Advisory", r: advKey}
-	if fresh && flashOn(st.now) {
+	if fresh && efis.FlashOn(st.now) {
 		k.sel = func(state) bool { return true }
 	}
 	drawMKey(c, k, st)
@@ -848,12 +773,12 @@ func drawAdvisoryKey(c *gfx.Canvas, st state) {
 	// the list of active advisories
 	c.FillRoundGrad(engPanel, 8, menuBgTop, menuBgBot)
 	c.RoundRect(engPanel, 8, 1, menuRim)
-	c.TextC(engPanel.Min.X+engPanel.Dx()/2, engPanel.Min.Y+4, "Engine Advisories", white, body)
+	c.TextC(engPanel.Min.X+engPanel.Dx()/2, engPanel.Min.Y+4, "Engine Advisories", efis.White, efis.Body)
 	y := engPanel.Min.Y + 40
 	for i := 0; i < nAdv; i++ {
 		if st.advTrig[i] {
-			c.Text(engPanel.Min.X+20, y, advMessages[i], white, body)
-			y += gfx.LineH(body) + 8
+			c.Text(engPanel.Min.X+20, y, advMessages[i], efis.White, efis.Body)
+			y += gfx.LineH(efis.Body) + 8
 		}
 	}
 }
@@ -904,15 +829,15 @@ func (v mapView) fuelRangeRing(st state) {
 			if dash && int(a/step)%4 >= 2 {
 				continue
 			}
-			x0, y0 := polar(cx, cy, r, a)
-			x1, y1 := polar(cx, cy, r, a+step)
-			if v.inside(x0, y0, 0) && v.inside(x1, y1, 0) {
+			x0, y0 := efis.Polar(cx, cy, r, a)
+			x1, y1 := efis.Polar(cx, cy, r, a+step)
+			if v.Inside(x0, y0, 0) && v.Inside(x1, y1, 0) {
 				v.C.ThickLine(int(x0), int(y0), int(x1), int(y1), 2, col)
 			}
 		}
 	}
-	ring(f.rangeNM, false, yellow)
+	ring(f.rangeNM, false, efis.Yellow)
 	if res := (f.est - ff*reserveH) / ff * gs; res > 0 {
-		ring(res, true, green)
+		ring(res, true, efis.Green)
 	}
 }

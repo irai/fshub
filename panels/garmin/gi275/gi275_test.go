@@ -568,7 +568,7 @@ func testTouchFields(t *testing.T) {
 			t.Errorf("%s: menu %q, knob %q; want nothing", tt.name, st.menu.page, st.knob)
 		}
 	}
-	waitFor(t, "the autopilot's state", 5*time.Second, func() bool { return p.snapshot().apOK })
+	waitFor(t, "the autopilot's state", 5*time.Second, func() bool { return p.snapshot().apOK && apKnown(p) })
 	// a touch on a field opens its keypad and gives it the Small knob,
 	// which it keeps after the keypad closes
 	touchField := func(r image.Rectangle, title, want string) {
@@ -599,11 +599,11 @@ func testTouchFields(t *testing.T) {
 		base = math.Round(float64(st.air.IAS))
 	}
 	p.Knob("SMALL", 3)
-	if got := p.pendingOr("IAS", 0); got != base+3 {
+	if got := p.snapshot().selIAS; got != base+3 {
 		t.Errorf("airspeed reference turned to %v, want %v", got, base+3)
 	}
 	p.TouchHold(mid(l.spdRef))
-	if got, want := p.pendingOr("IAS", 0), math.Round(float64(p.snapshot().air.IAS)); got != want {
+	if got, want := p.snapshot().selIAS, math.Round(float64(p.snapshot().air.IAS)); got != want {
 		t.Errorf("airspeed reference synced to %v, want %v", got, want)
 	}
 	// a touch and hold of BARO toggles STD BARO
@@ -621,7 +621,7 @@ func testTouchFields(t *testing.T) {
 	// the BARO keypad in inches: 3 0 1 2 is 30.12 in; the knobs work it
 	// too; out of range stays open
 	p.Touch(bx, by)
-	if k := p.menu.kp; k.point != 2 || len(k.digits) != 4 {
+	if k := p.menu.kp; k.point != 2 || len(k.digits()) != 4 {
 		t.Fatalf("BARO keypad %+v", k)
 	}
 	savePNG(t, "gi275-keypad-baro.png", draw(p.snapshot()))
@@ -640,12 +640,12 @@ func testTouchFields(t *testing.T) {
 
 	// ALT by the knobs: the cursor to the thousands, up two
 	p.Touch(mid(l.selAlt))
-	before := p.menu.kp.digits
+	before := p.menu.kp.digits()
 	p.Knob("LARGE", 1)
 	p.Knob("SMALL", 2)
 	d := (int(before[1]-'0') + 2) % 10
-	if want := before[:1] + strconv.Itoa(d) + before[2:]; p.menu.kp.digits != want {
-		t.Errorf("ALT by the knobs: %q, want %q", p.menu.kp.digits, want)
+	if want := before[:1] + strconv.Itoa(d) + before[2:]; p.menu.kp.digits() != want {
+		t.Errorf("ALT by the knobs: %q, want %q", p.menu.kp.digits(), want)
 	}
 	p.Key("PUSH", false)
 	if p.menu.page != "" {
@@ -723,7 +723,7 @@ func newRig(t *testing.T) *rig {
 	for i := 0; i < 2; i++ {
 		cfg := bus.Config{InstanceID: uint64(i + 1), Transport: net.Endpoint(fmt.Sprint(i)), Timing: bus.FastTiming(), Logger: quiet}
 		if i == 0 {
-			cfg.Sim = sim.Hooks{NoReal: true, Extensions: []sim.Extension{},
+			cfg.Sim = sim.Hooks{NoReal: true, Extensions: []sim.Extension{sim.Avsys{}, sim.Actuators{}},
 				DemoOn: func() bool { return true }, NewDemo: func() fs.FlightSimulatorInterface { return r.fake }}
 		}
 		in, err := bus.New(cfg)
@@ -736,6 +736,13 @@ func newRig(t *testing.T) *rig {
 		r.ins = append(r.ins, in)
 	}
 	return r
+}
+
+// apKnown reports whether p's unit of the autopilot controls has its
+// system's state: before that, Controls drops a knob's steps.
+func apKnown(p *Panel) bool {
+	_, ok := p.ctl().APC()
+	return ok
 }
 
 func waitFor(t *testing.T, what string, d time.Duration, cond func() bool) {

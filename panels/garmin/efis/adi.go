@@ -4,7 +4,9 @@ import (
 	"image/color"
 	"math"
 	"strconv"
+	"time"
 
+	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/gfx"
 )
 
@@ -54,36 +56,138 @@ func (a ADI) Horizon(c *gfx.Canvas, pitch, roll float64) {
 	c.ThickLine(int(ax), int(ay), int(bx), int(by), a.w(2), White)
 }
 
+// LadderStyle is how a display draws its pitch scale: the half widths of
+// its 2.5°, 5° and 10° lines, which lines are labelled, and how far the
+// labels' centres sit beyond the lines' ends. Sizes are the GDU 1210's
+// pixels, times the ADI's K.
+type LadderStyle struct {
+	Short, Mid, Long float64 // half widths of the 2.5°, 5° and 10° lines
+	LabelEvery       float64 // degrees between labelled lines: 5 or 10
+	LabelGap         float64
+}
+
+// Pitch scale styles.
+var (
+	// LadderTXi labels every 5° line (TXi PG 3-18, trainer).
+	LadderTXi = LadderStyle{Short: 15, Mid: 36, Long: 50, LabelEvery: 5, LabelGap: 22}
+	// LadderGI275 has a long line every 10°, labelled at each end, and a
+	// shorter one at the 5° between, as the GI 275 guide's figures show
+	// (GI 275 PG 2-9).
+	LadderGI275 = LadderStyle{Short: 16, Mid: 34, Long: 61, LabelEvery: 10, LabelGap: 20.5}
+)
+
 // Ladder draws the pitch scale on c, which the caller clips: a line every
 // 2.5° up to fine degrees from the horizon and every 5° beyond it (GI
-// 275D PG 2-9: "generally ±20°"), the 5° lines labelled, out to window
-// degrees from the present pitch.
-func (a ADI) Ladder(c *gfx.Canvas, pitch, roll, fine, window float64) {
+// 275D PG 2-9: "generally ±20°"), out to window degrees from the present
+// pitch, in style s.
+func (a ADI) Ladder(c *gfx.Canvas, pitch, roll, fine, window float64, s LadderStyle) {
+	every := max(1, int(math.Round(s.LabelEvery/2.5)))
 	for i := -36; i <= 36; i++ {
 		d := float64(i) * 2.5
 		if i == 0 || math.Abs(d-pitch) > window || (i%2 != 0 && math.Abs(d) > fine) {
 			continue
 		}
-		half := 15.0
+		half := s.Short
 		switch {
 		case i%4 == 0:
-			half = 50
+			half = s.Long
 		case i%2 == 0:
-			half = 36
+			half = s.Mid
 		}
 		half = a.k(half)
 		x0, y0 := a.Point(pitch, roll, -half, d)
 		x1, y1 := a.Point(pitch, roll, half, d)
 		c.ThickLine(int(x0), int(y0), int(x1), int(y1), a.w(2), White)
-		if i%2 == 0 {
-			s := strconv.Itoa(int(math.Abs(d)))
-			lx, ly := a.Point(pitch, roll, -half-a.k(22), d)
-			rx, ry := a.Point(pitch, roll, half+a.k(22), d)
-			c.TextC(int(lx), int(ly)-gfx.LineH(a.Font)/2, s, White, a.Font)
-			c.TextC(int(rx), int(ry)-gfx.LineH(a.Font)/2, s, White, a.Font)
+		if i%every == 0 {
+			l := strconv.Itoa(int(math.Abs(d)))
+			for _, u := range []float64{-half - a.k(s.LabelGap), half + a.k(s.LabelGap)} {
+				x, y := a.Point(pitch, roll, u, d)
+				c.TextC(int(x), int(y)-gfx.LineH(a.Font)/2, l, White, a.Font)
+			}
 		}
 	}
 }
+
+// StandardRate draws the standard rate turn bank pointers on the roll
+// scale: small white wedges inside the arc at bank degrees each side,
+// pointing at it, so they stay distinct from the 10° and 20° ticks
+// outside it, where a standard rate bank often falls (TXi PG 3-17, GI 275
+// PG p. 40). They turn with the scale; with a sky pointer the scale is
+// fixed. StandardRateBank says the bank and whether they show.
+func (a ADI) StandardRate(c *gfx.Canvas, roll, bank float64, sky bool) {
+	rot := -roll
+	if sky {
+		rot = 0
+	}
+	for _, s := range []float64{-1, 1} {
+		ang := s*bank + rot
+		tx, ty := Polar(a.CX, a.CY, a.RollR-1, ang)
+		lx, ly := Polar(a.CX, a.CY, a.RollR-a.k(18), ang-3)
+		rx, ry := Polar(a.CX, a.CY, a.RollR-a.k(18), ang+3)
+		Tri(c, tx, ty, lx, ly, rx, ry, White)
+		Outline(c, [][2]float64{{tx, ty}, {lx, ly}, {rx, ry}}, 1, Black)
+	}
+}
+
+// FDCommand is the flight director's commanded pitch and bank: fshub's
+// own autopilot's (garmin.gfc600, AFCS_STATE) when there is one, else the
+// simulator's (AP_STATE). ok is false with the flight director off or no
+// valid command.
+func FDCommand(afcs labels.AFCSStateRec, afcsOK bool, ap labels.APStateRec, apOK bool) (pitch, bank float64, ok bool) {
+	switch {
+	case afcsOK:
+		return float64(afcs.FDPitch), float64(afcs.FDBank), afcs.FD
+	case apOK && ap.FDActive:
+		return float64(ap.FDPitch), float64(ap.FDBank), true
+	}
+	return 0, 0, false
+}
+
+// FlightDirector draws the flight director's single-cue command bars (TXi
+// PG 4-22): a magenta chevron as long as the chevron symbol's wings, at
+// the commanded pitch and bank relative to the aircraft, at most 15° of
+// pitch away. Its underside is the shape of the symbol's top, so the
+// symbol flown into it fits inside with a hairline between them and
+// neither covers the other.
+func (a ADI) FlightDirector(c *gfx.Canvas, pitch, roll, fdPitch, fdBank float64) {
+	dp := math.Max(-15, math.Min(15, fdPitch-pitch))
+	sin, cos := math.Sincos(-(fdBank - roll) * math.Pi / 180)
+	ox, oy := a.CX, a.CY-dp*a.PxPerDeg
+	rot := func(x, y float64) [2]float64 { return [2]float64{ox + x*cos - y*sin, oy + x*sin + y*cos} }
+	// the symbol's wing runs from the centre to 68 across and 26 down
+	// (Chevron): the bar lies along it, just above
+	w, h := a.k(68), a.k(26)
+	for _, s := range []float64{-1, 1} {
+		bar := [][2]float64{rot(0, -a.k(2)), rot(s*w, h-a.k(2)), rot(s*w, h-a.k(13)), rot(0, -a.k(11))}
+		c.FillPoly(bar, Magenta)
+		Outline(c, bar, 1, Black)
+	}
+}
+
+// MinimumsColour is the minimums bug's colour (TXi PG 3-44, GI 275 PG p.
+// 61): cyan more than 100 ft above the minimums, white within 100 ft,
+// yellow at or below them.
+func MinimumsColour(altFt, minFt float64) color.Color {
+	switch d := altFt - minFt; {
+	case d <= 0:
+		return Yellow
+	case d <= 100:
+		return White
+	}
+	return Cyan
+}
+
+// MinimumsBug draws the minimums bug on an altitude tape's inner edge: a
+// bracket whose corner is at x, y (TXi PG 3-37, GI 275 PG p. 61).
+func MinimumsBug(c *gfx.Canvas, x, y int, col color.Color) {
+	c.ThickLine(x, y, x+14, y, 3, col)
+	c.ThickLine(x, y, x, y+12, 3, col)
+	c.ThickLine(x+14, y, x+20, y-6, 3, col)
+}
+
+// FlashOn is the phase of flashing text and symbols: on for half of each
+// second.
+func FlashOn(now time.Time) bool { return now.UnixMilli()%1000 < 500 }
 
 // RollScale draws the roll scale: major ticks at 30° and 60°, minor ones
 // at 10° and 20°, hollow triangles at 45° and the zero index (GI 275 PG

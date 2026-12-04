@@ -126,6 +126,7 @@ func (p *Panel) snapshot() state {
 	}
 	if rec, ok := fresh(labels.APState); ok {
 		st.ap, st.apOK = labels.DecodeAPState(rec), true
+		efis.APBugs(&st.ap, p.ctl())
 	}
 	if rec, ok := fresh(labels.NavReceiver); ok {
 		n := labels.DecodeNavReceiver(rec)
@@ -205,11 +206,8 @@ func (p *Panel) snapshot() state {
 	if st.cdi.VLOC {
 		st.cdi.Crs = p.pendingOr("CRS", st.cdi.Crs)
 	}
-	st.selIAS = p.pendingOr("IAS", float64(st.ap.AirspeedTarget))
-	if st.selIAS < 20 {
-		st.selIAS = 0 // aircraft without an airspeed hold report small numbers: unset
-	}
-	if o, ok := st.own(); ok {
+	st.selIAS = efis.SelectedIAS(st.ap)
+	if o, ok := efis.OwnFrom(st.gps, st.gpsOK, st.air, st.airOK); ok {
 		if st.trafficOK {
 			st.tas = efis.TACount(o, st.traffic)
 		}
@@ -231,14 +229,6 @@ func (p *Panel) snapshot() state {
 	st.fuel = p.fuel
 	p.mu.Unlock()
 	return st
-}
-
-// own is the aircraft as the traffic and terrain alerting see it.
-func (st state) own() (efis.Own, bool) {
-	if !st.gpsOK || !st.airOK {
-		return efis.Own{}, false
-	}
-	return efis.OwnFrom(st.gps, st.air), true
 }
 
 // messages are the system messages fshub can raise (PG 3-23, 3-24). Only

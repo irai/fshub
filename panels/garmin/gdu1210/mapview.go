@@ -2,12 +2,9 @@ package gdu1210
 
 import (
 	"image"
-	"image/color"
 
-	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
-	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/panels/garmin/efis"
 )
 
@@ -15,24 +12,8 @@ import (
 // flight plan, navaids, airspace, runways, terrain and traffic. These are
 // the display's own adapters from its state.
 
-// Map ranges, NM from the aircraft to the top of the map (PG section 5).
-var mapRanges = efis.MapRanges
-
-var (
-	stepRange     = efis.StepRange
-	clipCircle    = efis.ClipCircle
-	ownship       = efis.Ownship
-	trafficItems  = efis.TrafficItems
-	topoColour    = efis.TopoColour
-	lerpRGBA      = efis.LerpRGBA
-	planLegs      = efis.PlanLegs
-	runwayHeading = efis.RunwayHeading
-)
-
 // mapView is the shared map with the display's layers.
 type mapView struct{ efis.MapView }
-
-func (v mapView) inside(x, y, margin float64) bool { return v.Inside(x, y, margin) }
 
 // plan draws the flight plan (PG section 5).
 func (v mapView) plan(st state) {
@@ -50,18 +31,13 @@ func activeIndex(st state) int {
 	return efis.ActiveIndex(st.plan)
 }
 
-// navFilter is what the Map Setup Aviation tab lets the map show (PG 5-21).
-type navFilter = efis.NavFilter
-
-func (v mapView) navaids(db *navdb.DB, rangeNM float64, f navFilter) { v.Navaids(db, rangeNM, f) }
-
 // traffic draws the TRAFFIC targets (PG section 7; the advisory rule is
 // in alerts.go).
 func (v mapView) traffic(st state, ownAlt float64) {
 	if !st.trafficOK {
 		return
 	}
-	o, ok := ownshipOf(st)
+	o, ok := efis.OwnFrom(st.gps, st.gpsOK, st.air, st.airOK)
 	v.Traffic(st.traffic, o, ok, ownAlt)
 }
 
@@ -89,27 +65,9 @@ func (v mapView) trackVector(st state, sec float64) {
 	}
 }
 
-func (v mapView) airspace(set *airspace.Set, rangeNM float64) { v.Airspace(set, rangeNM) }
-func (v mapView) runways(db *navdb.DB, rangeNM float64)       { v.Runways(db, rangeNM) }
-
 // drawTerrainLegend draws the terrain page's legend (Terrain Menu >
-// Legend): the colours of terrain relative to the aircraft.
+// Legend) at the foot of the page.
 func drawTerrainLegend(c *gfx.Canvas) {
 	b := c.Bounds()
-	r := image.Rect(b.Max.X-150, b.Max.Y-110, b.Max.X-8, b.Max.Y-14)
-	c.FillRound(r, 4, color.RGBA{0x00, 0x00, 0x00, 0xd0})
-	c.RoundRect(r, 4, 1, fieldRim)
-	for i, row := range []struct {
-		col   color.Color
-		label string
-	}{
-		{efis.TerrainRed, "Above -100FT"},
-		{efis.TerrainYellow, "-100 to -1000"},
-		{efis.TerrainBlack, "Below -1000FT"},
-	} {
-		y := r.Min.Y + 8 + i*30
-		c.Fill(image.Rect(r.Min.X+8, y, r.Min.X+28, y+20), row.col)
-		c.Rect(image.Rect(r.Min.X+8, y, r.Min.X+28, y+20), grey)
-		c.Text(r.Min.X+34, y+2, row.label, white, small)
-	}
+	efis.TerrainLegend(c, image.Rect(b.Max.X-150, b.Max.Y-110, b.Max.X-8, b.Max.Y-14), fieldRim)
 }

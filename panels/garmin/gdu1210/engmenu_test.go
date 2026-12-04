@@ -5,6 +5,9 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	"github.com/irai/fshub/gns/geo"
+	"github.com/irai/fshub/panels/garmin/efis"
 )
 
 // mtype types on the open MFD keypad and presses Enter.
@@ -122,8 +125,8 @@ func TestEngineMenuTree(t *testing.T) {
 		t.Error("Alert 1 on with no degrees")
 	}
 	pl.tap(la[1].r)
-	if p.set.mkpText != "-1" {
-		t.Errorf("unset degrees show %q, want -1 (trainer)", p.set.mkpText)
+	if p.set.mkpIn.Text != "-1" {
+		t.Errorf("unset degrees show %q, want -1 (trainer)", p.set.mkpIn.Text)
 	}
 	pl.mtype("5", "0")
 	pl.tap(la[2].r) // Type
@@ -149,7 +152,7 @@ func TestFuelComputer(t *testing.T) {
 	if f.total != 39 {
 		t.Errorf("gauges %v, want 39", f.total)
 	}
-	d, ok := destDistNM(st)
+	d, ok := efis.DestDistance(st.plan, geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon})
 	if !ok || d <= 0 {
 		t.Fatalf("destination distance %v %v", d, ok)
 	}
@@ -222,7 +225,7 @@ func TestEngineScreens(t *testing.T) {
 		}
 	}
 	st := cruise()
-	st.mfdPage, st.mm, st.mkp, st.mkpText, st.mkpFresh = pageEng, menuNav{menu: "fuelcomp"}, "EST", "0", true
+	st.mfdPage, st.mm, st.mkp, st.mkpIn.Text, st.mkpIn.Fresh = pageEng, menuNav{menu: "fuelcomp"}, "EST", "0", true
 	st.fuel = fuelOf(st, 0, 0)
 	savePNG(t, "gdu1210-engmenu-keypad.png", draw(st))
 	st.mkp, st.mm, st.mconfirm = "", menuNav{menu: "engtemp"}, "lean"
@@ -234,7 +237,7 @@ func TestEngineScreens(t *testing.T) {
 	st.fuel = fuelOf(st, 8, 0)
 	img := draw(st)
 	savePNG(t, "gdu1210-map-fuelring.png", img)
-	if count(img, mfdRect, yellow) == 0 || count(img, mfdRect, green) == 0 {
+	if count(img, mfdRect, efis.Yellow) == 0 || count(img, mfdRect, efis.Green) == 0 {
 		t.Error("no yellow and green fuel range rings")
 	}
 }
