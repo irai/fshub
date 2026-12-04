@@ -127,7 +127,7 @@ func init() {
 					set: func(p *Panel, _ state, v float64) {
 						v = efis.NormDeg(v)
 						p.setPending("CRS", v)
-						p.simSet("NAV_OBS", 1, v)
+						p.ctl().Set("NAV_OBS", 1, float32(v))
 					}}},
 			// the unit's CDI source, the one every page shows: each
 			// navigator's GPS, then VOR1/LOC1 (PG 2-16); fshub reads one NAV
@@ -609,7 +609,7 @@ func (p *Panel) turnCourse(st state, n int) {
 	}
 	v := efis.NormDeg(math.Round(st.nav.Crs) + float64(n))
 	p.setPending("CRS", v)
-	p.simSet("NAV_OBS", 1, v)
+	p.ctl().Set("NAV_OBS", 1, float32(v))
 }
 
 // drawMenu draws the open menu page over the display: its title, its rows

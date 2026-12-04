@@ -3,7 +3,6 @@ package gi275
 import (
 	"math"
 
-	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 )
 
@@ -46,7 +45,7 @@ func (p *Panel) setBaro(st state, v float64) {
 		return
 	}
 	p.setPending("BARO", v)
-	p.simSet("BARO_SETTING_MB", 0, v)
+	p.ctl().Set("BARO_SETTING_MB", 0, float32(v))
 }
 
 // selectCDI makes o the CDI source: the unit's own with CDI Source sync
@@ -56,7 +55,7 @@ func (p *Panel) selectCDI(st state, o cdiChoice) {
 		p.edit(func(s *settings) { s.ownCDI = o })
 		return
 	}
-	p.send(bus.ToRole("sim"), labels.CmdNavSourceSelect, labels.NavSourceSelectCmd{HSI: 1, Src: uint8(o.src), VLOC: o.vloc}.Append(nil))
+	p.ctl().Send(labels.CmdNavSourceSelect,labels.NavSourceSelectCmd{HSI: 1, Src: uint8(o.src), VLOC: o.vloc}.Append(nil))
 }
 
 // syncPages adds System > Setup > SYNC Control > Standby SYNC to the menu.

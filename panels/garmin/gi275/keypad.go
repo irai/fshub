@@ -72,7 +72,7 @@ func fieldEntry(st state, f string) (string, *entry) {
 	case knobAlt:
 		return "ALT", &entry{digits: 5, min: 0, max: 50000,
 			get: func(st state) float64 { return float64(st.ap.AltitudeTarget) },
-			set: func(p *Panel, _ state, v float64) { p.simSet("AP_ALTITUDE", 0, v) }}
+			set: func(p *Panel, _ state, v float64) { p.ctl().Set("AP_ALTITUDE", 0, float32(v)) }}
 	case knobIAS:
 		return "IAS", &entry{digits: 3, min: 20, max: 400,
 			get: func(st state) float64 {
@@ -81,14 +81,11 @@ func fieldEntry(st state, f string) (string, *entry) {
 				}
 				return st.selIAS
 			},
-			set: func(p *Panel, _ state, v float64) {
-				p.setPending("IAS", v)
-				p.simSet("AP_AIRSPEED", 0, v)
-			}}
+			set: func(p *Panel, _ state, v float64) { p.ctl().Set("AP_AIRSPEED", 0, float32(v)) }}
 	case knobHdg:
 		return "HDG", &entry{digits: 3, min: 1, max: 360,
 			get: func(st state) float64 { return float64(st.ap.HeadingLock) },
-			set: func(p *Panel, _ state, v float64) { p.simSet("HEADING_BUG", 0, efis.NormDeg(v)) }}
+			set: func(p *Panel, _ state, v float64) { p.ctl().Set("HEADING_BUG", 0, float32(efis.NormDeg(v))) }}
 	}
 	return "", nil
 }

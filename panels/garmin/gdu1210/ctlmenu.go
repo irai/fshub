@@ -279,24 +279,23 @@ func (p *Panel) kpEnter() {
 			v = 360
 		}
 		if f == "HDG" {
-			p.simSet("HEADING_BUG", 0, v)
+			p.ctl().Set("HEADING_BUG", 0, float32(v))
 		} else { // the course on VLOC, the preset on GPS: NAV 1's OBS either way
 			p.setPending("CRS", v)
-			p.simSet("NAV_OBS", 1, v)
+			p.ctl().Set("NAV_OBS", 1, float32(v))
 		}
 	case "ALT":
 		if v > 50000 {
 			return
 		}
-		p.simSet("AP_ALTITUDE", 0, v)
+		p.ctl().Set("AP_ALTITUDE", 0, float32(v))
 	case "IAS":
 		if v < 20 {
 			return
 		}
-		p.setPending("IAS", v)
-		p.simSet("AP_AIRSPEED", 0, v)
+		p.ctl().Set("AP_AIRSPEED", 0, float32(v))
 	case "VS":
-		p.simSet("AP_VERTICAL_SPEED", 0, v)
+		p.ctl().Set("AP_VERTICAL_SPEED", 0, float32(v))
 	case "BARO":
 		if !strings.Contains(t, ".") && v >= 1000 {
 			v /= 100 // 2992 is 29.92
@@ -306,7 +305,7 @@ func (p *Panel) kpEnter() {
 			return
 		}
 		p.setPending("BARO", mb)
-		p.simSet("BARO_SETTING_MB", 0, mb)
+		p.ctl().Set("BARO_SETTING_MB", 0, float32(mb))
 	case "MINS":
 		p.toggle(func(s *settings) {
 			if s.minsSrc == minsOff {
@@ -393,7 +392,7 @@ func (p *Panel) touchCtl(pt image.Point, st state) bool {
 		case "ALT":
 			if minsSyncOK(st) {
 				// MINS SYNC: the altitude bug to the minimums (PG 3-40)
-				p.simSet("AP_ALTITUDE", 0, math.Round(st.minsFt))
+				p.ctl().Set("AP_ALTITUDE", 0, float32(math.Round(st.minsFt)))
 			}
 		default:
 			p.sync(st.ctl)

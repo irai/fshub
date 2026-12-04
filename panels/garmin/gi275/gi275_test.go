@@ -567,7 +567,7 @@ func testTouchFields(t *testing.T) {
 			t.Errorf("%s: menu %q, knob %q; want nothing", tt.name, st.menu.page, st.knob)
 		}
 	}
-	waitFor(t, "the autopilot's state", 5*time.Second, func() bool { return p.snapshot().apOK })
+	waitFor(t, "the autopilot's state", 5*time.Second, func() bool { return p.snapshot().apOK && apKnown(p) })
 	// a touch on a field opens its keypad and gives it the Small knob,
 	// which it keeps after the keypad closes
 	touchField := func(r image.Rectangle, title, want string) {
@@ -598,11 +598,11 @@ func testTouchFields(t *testing.T) {
 		base = math.Round(float64(st.air.IAS))
 	}
 	p.Knob("SMALL", 3)
-	if got := p.pendingOr("IAS", 0); got != base+3 {
+	if got := p.snapshot().selIAS; got != base+3 {
 		t.Errorf("airspeed reference turned to %v, want %v", got, base+3)
 	}
 	p.TouchHold(mid(l.spdRef))
-	if got, want := p.pendingOr("IAS", 0), math.Round(float64(p.snapshot().air.IAS)); got != want {
+	if got, want := p.snapshot().selIAS, math.Round(float64(p.snapshot().air.IAS)); got != want {
 		t.Errorf("airspeed reference synced to %v, want %v", got, want)
 	}
 	// a touch and hold of BARO toggles STD BARO
@@ -722,7 +722,7 @@ func newRig(t *testing.T) *rig {
 	for i := 0; i < 2; i++ {
 		cfg := bus.Config{InstanceID: uint64(i + 1), Transport: net.Endpoint(fmt.Sprint(i)), Timing: bus.FastTiming(), Logger: quiet}
 		if i == 0 {
-			cfg.Sim = sim.Hooks{NoReal: true, Extensions: []sim.Extension{},
+			cfg.Sim = sim.Hooks{NoReal: true, Extensions: []sim.Extension{sim.Avsys{}, sim.Actuators{}},
 				DemoOn: func() bool { return true }, NewDemo: func() fs.FlightSimulatorInterface { return r.fake }}
 		}
 		in, err := bus.New(cfg)
@@ -735,6 +735,13 @@ func newRig(t *testing.T) *rig {
 		r.ins = append(r.ins, in)
 	}
 	return r
+}
+
+// apKnown reports whether p's unit of the autopilot controls has its
+// system's state: before that, Controls drops a knob's steps.
+func apKnown(p *Panel) bool {
+	_, ok := p.ctl().APC()
+	return ok
 }
 
 func waitFor(t *testing.T, what string, d time.Duration, cond func() bool) {

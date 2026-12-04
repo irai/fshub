@@ -159,6 +159,7 @@ func (p *Panel) snapshot() state {
 	}
 	if rec, ok := p.fresh(labels.APState, 0); ok {
 		st.ap, st.apOK = labels.DecodeAPState(rec), true
+		efis.APBugs(&st.ap, p.ctl())
 	}
 	// fshub's own autopilot (garmin.gfc600), when there is one: its modes
 	// and flight director replace the simulator's
@@ -233,11 +234,9 @@ func (p *Panel) snapshot() state {
 	st.nav = p.navView()
 	st.plan, st.hasPlan = p.activePlan(st.nav)
 
-	// values the panel just sent, until the simulator reports them
-	st.selIAS = p.pendingOr("IAS", float64(st.ap.AirspeedTarget))
-	if st.selIAS < 20 {
-		st.selIAS = 0 // aircraft without an airspeed hold report small numbers: unset
-	}
+	st.selIAS = efis.SelectedIAS(st.ap)
+	// the altimeter setting and the course belong to no system: the values
+	// the panel just sent, until the simulator reports them
 	st.baroMB = p.pendingOr("BARO", float64(st.air.BaroMB))
 	if st.nav.vloc {
 		st.nav.crs = p.pendingOr("CRS", st.nav.crs)

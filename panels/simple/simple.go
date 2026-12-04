@@ -8,10 +8,8 @@ import (
 	"context"
 	"image"
 	"image/color"
-	"log/slog"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
@@ -61,13 +59,27 @@ type Panel struct {
 	// OnRun runs when the panel joins the bus (extra subscriptions).
 	OnRun func(ctx context.Context, p *Panel)
 	// Ctl makes the panel a unit of the systems it controls (a COM radio,
-	// the autopilot's controls; panels/avsys). SetVar and IncVar then go
-	// through it. Nil for a panel that only writes simulator variables.
+	// the autopilot's controls; panels/avsys). Nil for a panel that only
+	// writes simulator variables: it gets controls of no system, which
+	// send its SIM_* commands to the sim panel in order.
 	Ctl *avsys.Controls
+
+	ctlOnce sync.Once
+	ctl     *avsys.Controls // controls(): Ctl, or controls of no system
 
 	mu   sync.Mutex
 	port bus.Port
-	ctx  context.Context
+}
+
+// controls returns the panel's controls: Ctl, or controls of no system.
+func (p *Panel) controls() *avsys.Controls {
+	p.ctlOnce.Do(func() {
+		p.ctl = p.Ctl
+		if p.ctl == nil {
+			p.ctl = avsys.NewControls(p.Desc.Type)
+		}
+	})
+	return p.ctl
 }
 
 // Port returns the bus port (nil before Run).
@@ -83,13 +95,11 @@ func (p *Panel) Descriptor() bus.Descriptor { return p.Desc }
 // Run implements bus.Panel.
 func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.mu.Lock()
-	p.port, p.ctx = port, ctx
+	p.port = port
 	p.mu.Unlock()
 	port.Subscribe(p.Desc.Subscribes...)
 	navbus.ServeInput(port, p)
-	if p.Ctl != nil {
-		p.Ctl.Start(ctx, port)
-	}
+	p.controls().Start(ctx, port)
 	if p.OnRun != nil {
 		p.OnRun(ctx, p)
 	}
@@ -106,44 +116,21 @@ func (p *Panel) Latest(l labels.Label) (bus.Signal, bool) {
 	return sensor.Latest(port, l)
 }
 
-// Sim sends a command to the sim panel (in the background).
-func (p *Panel) Sim(id labels.Cmd, rec []byte) {
-	p.mu.Lock()
-	port, ctx := p.port, p.ctx
-	p.mu.Unlock()
-	if port == nil {
-		return
-	}
-	go func() {
-		cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-		defer cancel()
-		if _, err := port.Command(cctx, bus.ToRole("sim"), id, rec); err != nil {
-			slog.Error("panel: simulator command", "panel", p.Desc.Type, "cmd", labels.CmdName(id), "error", err)
-		}
-	}()
-}
+// Sim sends a command to the sim panel. Commands go out in order, on one
+// goroutine, without blocking the caller.
+func (p *Panel) Sim(id labels.Cmd, rec []byte) { p.controls().Send(id, rec) }
 
 // SetVar is SIM_SET of a named sim variable. A variable of a system the
 // panel is a unit of (Ctl) changes that system's state instead.
 func (p *Panel) SetVar(name string, index uint8, v float32) {
-	if p.Ctl != nil {
-		p.Ctl.Set(name, int(index), v)
-		return
-	}
-	num, _ := labels.SimVarByName(name)
-	p.Sim(labels.CmdSimSet, labels.SimSetCmd{Var: num, Index: index, Value: v}.Append(nil))
+	p.controls().Set(name, int(index), v)
 }
 
 // IncVar is SIM_INC of a named sim variable: step is a whole number of
 // steps. A variable of a system the panel is a unit of (Ctl) changes that
 // system's state instead.
 func (p *Panel) IncVar(name string, index uint8, step float32) {
-	if p.Ctl != nil {
-		p.Ctl.Inc(name, int(index), int(step))
-		return
-	}
-	num, _ := labels.SimVarByName(name)
-	p.Sim(labels.CmdSimInc, labels.SimSetCmd{Var: num, Index: index, Value: step}.Append(nil))
+	p.controls().Inc(name, int(index), int(step))
 }
 
 // Draw implements bus.Screen.

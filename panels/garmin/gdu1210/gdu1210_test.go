@@ -542,7 +542,7 @@ func testTwoDisplays(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		cfg := bus.Config{InstanceID: uint64(i + 1), Transport: net.Endpoint(fmt.Sprint(i)), Timing: bus.FastTiming(), Logger: quiet}
 		if i == 0 {
-			cfg.Sim = sim.Hooks{NoReal: true, Extensions: []sim.Extension{}, DemoOn: func() bool { return true },
+			cfg.Sim = sim.Hooks{NoReal: true, Extensions: []sim.Extension{sim.Avsys{}, sim.Actuators{}}, DemoOn: func() bool { return true },
 				NewDemo: func() fs.FlightSimulatorInterface {
 					return demo.New(demo.Options{Start: geo.LatLon{Lat: -33.9, Lon: 151}, HeadingMag: 90, IASKt: 120, AltFt: 3500})
 				}}
@@ -559,7 +559,7 @@ func testTwoDisplays(t *testing.T) {
 	a, b := New(), New()
 	ins[1].AddPanel("gdu", a)
 	ins[2].AddPanel("gdu", b)
-	waitFor(t, "both displays see the aircraft", 5*time.Second, func() bool { return a.snapshot().apOK && b.snapshot().apOK })
+	waitFor(t, "both displays have the autopilot's references", 5*time.Second, func() bool { return apKnown(a) && apKnown(b) })
 	bug := b.snapshot().ap.HeadingLock
 	a.Knob("HDG", 10)
 	waitFor(t, "the second display shows the new bug", 5*time.Second, func() bool {
@@ -705,7 +705,7 @@ func newRig(t *testing.T) *rig {
 	for i := 0; i < 2; i++ {
 		cfg := bus.Config{InstanceID: uint64(i + 1), Transport: net.Endpoint(fmt.Sprint(i)), Timing: bus.FastTiming(), Logger: quiet}
 		if i == 0 {
-			cfg.Sim = sim.Hooks{NoReal: true, Extensions: []sim.Extension{},
+			cfg.Sim = sim.Hooks{NoReal: true, Extensions: []sim.Extension{sim.Avsys{}, sim.Actuators{}},
 				DemoOn: func() bool { return true }, NewDemo: func() fs.FlightSimulatorInterface { return r.fake }}
 		}
 		in, err := bus.New(cfg)
@@ -718,6 +718,13 @@ func newRig(t *testing.T) *rig {
 		r.ins = append(r.ins, in)
 	}
 	return r
+}
+
+// apKnown reports whether p's unit of the autopilot controls has its
+// system's state: before that, Controls drops a knob's steps.
+func apKnown(p *Panel) bool {
+	_, ok := p.ctl().APC()
+	return ok
 }
 
 func waitFor(t *testing.T, what string, d time.Duration, cond func() bool) {
@@ -747,7 +754,7 @@ func testOnTheBus(t *testing.T) {
 	r.ins[1].AddPanel("gdu", p)
 	waitFor(t, "the display sees the simulator", 5*time.Second, func() bool {
 		st := p.snapshot()
-		return st.attOK && st.airOK && st.apOK
+		return st.attOK && st.airOK && st.apOK && apKnown(p)
 	})
 	st := p.snapshot()
 	if st.att.HeadingMag != 166 || st.air.AltIndFt != 3500 || st.ap.AltitudeTarget != 6000 {
@@ -760,12 +767,17 @@ func testOnTheBus(t *testing.T) {
 	p.Key("PFD_FUNC", false) // ALT -> VS
 	p.Knob("PFD", 1)
 	p.Touch(cdiKey.Min.X+10, cdiKey.Min.Y+10) // no navigator: nothing to select
-	// SIM_INC is a number of steps; the sim panel sends them one at a
-	// time, so compare the net steps per variable
-	want := "AP_ALTITUDE -2; AP_VERTICAL_SPEED 1; HEADING_BUG 3"
-	waitFor(t, "the knobs reach the simulator", 5*time.Second, func() bool {
-		return writes(r.fake.SetsCopy()) == want
-	})
+	// the knobs step the autopilot system's references, from the
+	// simulator's (heading 170, altitude 6000, VS 0); its actuator sets
+	// them
+	want := "set HEADING_BUG 0 173; set AP_ALTITUDE 0 5800; set AP_VERTICAL_SPEED 0 100"
+	deadline0 := time.Now().Add(5 * time.Second)
+	for writes(r.fake.SetsCopy()) != want && time.Now().Before(deadline0) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if got := writes(r.fake.SetsCopy()); got != want {
+		t.Fatalf("knobs: simulator got %q, want %q", got, want)
+	}
 
 	// pushes of the PFD knob: ALT to the present altitude (3500 ft, set
 	// directly), IAS to the present airspeed, STD BARO
@@ -774,7 +786,9 @@ func testOnTheBus(t *testing.T) {
 	p.Knob("IAS", 0)
 	p.Key("PFD_PUSH", false)
 	p.Key("BARO_STD", false)
-	want = "AP_ALTITUDE -2; AP_VERTICAL_SPEED 1; HEADING_BUG 3; set AP_ALTITUDE 0 3500; set AP_AIRSPEED 0 100; set BARO_SETTING_MB 0 1013.25"
+	// the altimeter setting is no system's: its SIM_SET goes straight to
+	// the sim panel, ahead of the actuator's next round
+	want = "set HEADING_BUG 0 173; set AP_ALTITUDE 0 5800; set AP_VERTICAL_SPEED 0 100; set BARO_SETTING_MB 0 1013.25; set AP_ALTITUDE 0 3500; set AP_AIRSPEED 0 100"
 	deadline := time.Now().Add(5 * time.Second)
 	for writes(r.fake.SetsCopy()) != want && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)

@@ -167,8 +167,12 @@ func (u *Unit[T]) Tick(now time.Time) {
 	if rb, ok := u.readback(port, n); ok {
 		u.shared.Follow(rb, now)
 		known = true
-	} else if _, ok := AircraftSystem(d, u.fn, n); !ok && !u.Direct() {
-		known = true // a system inside fshub only
+	} else if _, gw := simPanel(d); gw {
+		if _, ok := AircraftSystem(d, u.fn, n); !ok && !u.Direct() {
+			// a system inside fshub only; before the gateway's sim panel is
+			// known it may yet be the aircraft's, with a read-back coming
+			known = true
+		}
 	}
 	if known {
 		u.mu.Lock()

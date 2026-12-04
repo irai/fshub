@@ -27,7 +27,6 @@ package flightctl
 import (
 	"context"
 	"image"
-	"log/slog"
 	"math"
 	"net/http"
 	"strings"
@@ -83,9 +82,11 @@ func init() {
 		New: func(panels.Config) (bus.Panel, error) { return New(), nil }})
 }
 
-// pendingFor is how long a value the panel just sent (heading bug, course,
-// speed) is shown instead of what the simulator reports, so a fast knob
-// turn builds on its own steps instead of a value that lags behind.
+// pendingFor is how long a course the panel just sent is shown instead of
+// what the simulator reports, so a fast knob turn builds on its own steps
+// instead of a value that lags behind. The course belongs to no system;
+// the heading bug comes from the unit of the autopilot system, which holds
+// it the same way (HeadingBug).
 const pendingFor = 1500 * time.Millisecond
 
 // Panel is the flight test panel. Its methods are safe for concurrent use.
@@ -95,9 +96,7 @@ type Panel struct {
 
 	mu     sync.Mutex
 	port   bus.Port
-	cmds   chan simCmd
 	now    func() time.Time
-	bug    pending
 	crs    pending
 	speed  pending
 	stick  labels.StickRec
@@ -115,14 +114,9 @@ type pending struct {
 	at time.Time
 }
 
-type simCmd struct {
-	id  labels.Cmd
-	rec []byte
-}
-
 // New returns a flight test panel.
 func New() *Panel {
-	p := &Panel{cmds: make(chan simCmd, 64), now: time.Now}
+	p := &Panel{now: time.Now}
 	p.handle = p.newHandler()
 	return p
 }
@@ -143,8 +137,8 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	return d
 }
 
-// Run implements bus.Panel. Commands go to the sim panel one at a time, in
-// the order the controls were moved.
+// Run implements bus.Panel. Commands go out through the autopilot
+// controls (ctl), one at a time, in the order the controls were moved.
 func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.mu.Lock()
 	p.port = port
@@ -155,10 +149,8 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	// commands from other panels and bezels carry no release, so a touch
 	// from them never repeats
 	navbus.ServeInput(port, remote{p})
-	ctl := p.ctl()
-	ctl.Start(ctx, port)
+	p.ctl().Start(ctx, port)
 	defer p.stopRepeat()
-	var lastErr time.Time
 	tk := time.NewTicker(apCheckEvery)
 	defer tk.Stop()
 	for {
@@ -174,17 +166,6 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 			// to go stale
 			port.Publish(labels.Stick, bus.Normal, labels.StickRec{}.Append(nil))
 			return nil
-		case c := <-p.cmds:
-			if ctl.Take(c.id, c.rec) {
-				continue // a change to the autopilot controls' shared state
-			}
-			cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			_, err := port.Command(cctx, bus.ToRole("sim"), c.id, c.rec)
-			cancel()
-			if err != nil && time.Since(lastErr) > 10*time.Second {
-				lastErr = time.Now()
-				slog.Error("flightctl: simulator command", "cmd", labels.CmdName(c.id), "error", err)
-			}
 		}
 	}
 }
@@ -192,24 +173,12 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 // Handler serves the panel's browser page.
 func (p *Panel) Handler() http.Handler { return p.handle }
 
-// ctl returns the panel's units of the systems it controls.
+// ctl returns the panel's units of the systems it controls: the heading
+// bug and the AP disconnect are the autopilot system's; the throttle and
+// the course go to the sim panel as SIM_SET commands, in the order sent.
 func (p *Panel) ctl() *avsys.Controls {
 	p.ctlOnce.Do(func() { p.controls = avsys.NewControls("flightctl", avsys.APC) })
 	return p.controls
-}
-
-// send queues a command for the sim panel. A full queue drops it: the
-// controls are moved by hand, so that only happens with no sim panel.
-func (p *Panel) send(id labels.Cmd, rec []byte) {
-	select {
-	case p.cmds <- simCmd{id, rec}:
-	default:
-	}
-}
-
-func (p *Panel) setVar(name string, index uint8, v float64) {
-	num, _ := labels.SimVarByName(name)
-	p.send(labels.CmdSimSet, labels.SimSetCmd{Var: num, Index: index, Value: float32(v)}.Append(nil))
 }
 
 // fresh returns a label's record when it is usable: present, recent and
@@ -271,10 +240,16 @@ func (p *Panel) remember(pv *pending, v float64) {
 	p.mu.Unlock()
 }
 
-// HeadingBug is the heading bug shown, degrees magnetic.
+// HeadingBug is the heading bug shown, degrees magnetic: the autopilot
+// system's, which holds a change the pilot just made against the
+// simulator's read-back (AGENTS.md, "Systems and primaries", rule 4); the
+// simulator's without one.
 func (p *Panel) HeadingBug() float64 {
+	if a, ok := p.ctl().APC(); ok {
+		return float64(a.Heading)
+	}
 	ap, _ := p.apState()
-	return p.value(&p.bug, float64(ap.HeadingLock))
+	return float64(ap.HeadingLock)
 }
 
 // Course is the course the HSI's pointer shows, degrees magnetic: the nav
@@ -328,7 +303,7 @@ func (p *Panel) SetSpeed(kt float64) {
 		return
 	}
 	p.remember(&p.speed, kt)
-	p.setVar("THROTTLE", 1, throttlePct(kt))
+	p.ctl().Set("THROTTLE", 1, float32(throttlePct(kt)))
 }
 
 // throttlePct is the throttle, %, for a level speed of kt.
@@ -338,9 +313,7 @@ func throttlePct(kt float64) float64 {
 
 // TurnHeading turns the HDG knob n degrees.
 func (p *Panel) TurnHeading(n int) {
-	v := norm360(math.Round(p.HeadingBug()) + float64(n))
-	p.remember(&p.bug, v)
-	p.setVar("HEADING_BUG", 0, v)
+	p.ctl().Set("HEADING_BUG", 0, float32(norm360(math.Round(p.HeadingBug())+float64(n))))
 }
 
 // TurnCourse turns the CRS knob n degrees (NAV1 OBS, which also sets the
@@ -348,7 +321,7 @@ func (p *Panel) TurnHeading(n int) {
 func (p *Panel) TurnCourse(n int) {
 	v := norm360(math.Round(p.Course()) + float64(n))
 	p.remember(&p.crs, v)
-	p.setVar("NAV_OBS", 1, v)
+	p.ctl().Set("NAV_OBS", 1, float32(v))
 }
 
 // Roll banks the aircraft n steps of BankStep further right (negative:
@@ -404,7 +377,7 @@ func (p *Panel) APEngaged() bool {
 // Disengage turns the autopilot off (AP DISENGAGE), through the AP
 // controls as any autopilot head does (panels/avsys), so the stick works
 // again.
-func (p *Panel) Disengage() { p.setVar("AP_MASTER", 0, 0) }
+func (p *Panel) Disengage() { p.ctl().Set("AP_MASTER", 0, 0) }
 
 // Stick is where the stick is: the bank it holds (degrees, right
 // positive), the elevator (-1..1), and whether the panel holds the

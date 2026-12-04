@@ -18,7 +18,6 @@ package gdu1210
 import (
 	"context"
 	"image"
-	"log/slog"
 	"sync"
 	"time"
 
@@ -65,8 +64,6 @@ type Panel struct {
 
 	mu    sync.Mutex
 	port  bus.Port
-	ctx   context.Context
-	cmds  chan simCmd
 	plans map[bus.Addr]nav.SharedPlan
 	trend trends
 	knob  string // the PFD knob's function (bottom bar): HDG, ALT, VS, CRS, BARO
@@ -129,7 +126,7 @@ type settings struct {
 	localOff    float64 // hours from UTC
 	dalt        bool    // the temperature field shows density altitude
 	tempRef     int     // tempSAT, tempTAT, tempISA
-	tempF       bool    // °F
+	tempF       bool    // Â°F
 	menuTimeout int     // seconds
 	baroSync    bool
 	windOn      bool
@@ -200,12 +197,6 @@ var defaultSettings = func() settings {
 	return s
 }()
 
-type simCmd struct {
-	id  labels.Cmd
-	to  bus.Selector
-	rec []byte
-}
-
 // New returns a display unit without navigation data: the map shows the
 // flight plan and traffic only.
 func New() *Panel { return NewWithEnv(nil) }
@@ -213,7 +204,7 @@ func New() *Panel { return NewWithEnv(nil) }
 // NewWithEnv returns a display unit whose map also shows airports, navaids
 // and terrain from env.
 func NewWithEnv(env *navbus.Env) *Panel {
-	return &Panel{plans: map[bus.Addr]nav.SharedPlan{}, cmds: make(chan simCmd, 64), knob: "HDG", now: time.Now,
+	return &Panel{plans: map[bus.Addr]nav.SharedPlan{}, knob: "HDG", now: time.Now,
 		env: env, set: defaultSettings, pend: map[string]pending{}, prevBaro: 1013.25}
 }
 
@@ -233,65 +224,32 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	return d
 }
 
-// Run implements bus.Panel. Commands go out one at a time, in the order the
-// controls were moved.
+// Run implements bus.Panel. Commands go out through the autopilot
+// controls (ctl), one at a time, in the order the controls were moved.
 func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.mu.Lock()
-	p.port, p.ctx = port, ctx
+	p.port = port
 	p.mu.Unlock()
 	p.env.SyncSim(ctx, port) // the gateway's airports and fixes, for the map
 	port.Subscribe(p.Descriptor().Subscribes...)
 	navbus.ServeInput(port, p)
-	ctl := p.ctl()
-	ctl.Start(ctx, port)
+	p.ctl().Start(ctx, port)
 	navbus.WatchPlans(port, func(owner bus.Addr, sp nav.SharedPlan) {
 		p.mu.Lock()
 		p.plans[owner] = sp
 		p.mu.Unlock()
 	})
-	var lastErr time.Time
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case c := <-p.cmds:
-			if c.to.Role == "sim" && ctl.Take(c.id, c.rec) {
-				continue // a change to the autopilot controls' shared state
-			}
-			cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			_, err := port.Command(cctx, c.to, c.id, c.rec)
-			cancel()
-			if err != nil && time.Since(lastErr) > 10*time.Second {
-				lastErr = time.Now()
-				slog.Error("gdu1210: command", "cmd", labels.CmdName(c.id), "error", err)
-			}
-		}
-	}
+	<-ctx.Done()
+	return nil
 }
 
-// ctl returns the display's units of the systems it controls.
+// ctl returns the display's units of the systems it controls. The heading
+// bug, the selected altitude, vertical speed and airspeed are the
+// autopilot system's; every other variable (the altimeter setting, the
+// course) goes to the sim panel as a SIM_* command.
 func (p *Panel) ctl() *avsys.Controls {
 	p.ctlOnce.Do(func() { p.controls = avsys.NewControls("gdu1210", avsys.APC) })
 	return p.controls
-}
-
-// send queues a command. A full queue drops it: controls are moved by
-// hand, so that only happens with no sim panel to take them.
-func (p *Panel) send(to bus.Selector, id labels.Cmd, rec []byte) {
-	select {
-	case p.cmds <- simCmd{id, to, rec}:
-	default:
-	}
-}
-
-func (p *Panel) simSet(name string, index uint8, v float64) {
-	num, _ := labels.SimVarByName(name)
-	p.send(bus.ToRole("sim"), labels.CmdSimSet, labels.SimSetCmd{Var: num, Index: index, Value: float32(v)}.Append(nil))
-}
-
-func (p *Panel) simInc(name string, index uint8, n float64) {
-	num, _ := labels.SimVarByName(name)
-	p.send(bus.ToRole("sim"), labels.CmdSimInc, labels.SimSetCmd{Var: num, Index: index, Value: float32(n)}.Append(nil))
 }
 
 // Draw implements bus.Screen.

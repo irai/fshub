@@ -30,7 +30,6 @@ package gi275
 import (
 	"context"
 	"image"
-	"log/slog"
 	"math"
 	"strconv"
 	"sync"
@@ -75,14 +74,14 @@ type install struct {
 	skyPointer bool     // the roll pointer turns with the sky (else fixed)
 	rollArc    bool     // the roll arc line between the ticks
 	symbolCol  string   // "yellow" or "white"
-	vsiRange   float64  // ±fpm: 2000, 3000 or 4000; it sets the tapes' ranges
+	vsiRange   float64  // Â±fpm: 2000, 3000 or 4000; it sets the tapes' ranges
 	alive      float64  // airspeed "come alive" speed: 20, 30 or 40 kt
 	minorTicks bool     // the tapes' minor tick marks
 	gsl        bool     // GSL altitude from GPS when the ADC fails
 	stdPrev    bool     // a second push of the knob returns to the setting before STD (else 29.92)
 	upPitch    float64  // extreme pitch chevrons from this far above the horizon
 	downPitch  float64  // and this far below
-	fov        float64  // the pitch scale's 2.5° lines out to this pitch
+	fov        float64  // the pitch scale's 2.5Â° lines out to this pitch
 	unit       string   // the unit's configuration: unitStandby, unitPrimaryADI...
 	pages      []string // the pages the Large knob turns through, in order
 	trendSecs  float64  // the airspeed trend vector's look-ahead: 6 or 10 s (PG p. 41)
@@ -98,12 +97,12 @@ var defaultInstall = install{heading: true, rollArc: true, symbolCol: "yellow", 
 //	pointer=sky          the sky pointer (default fixed)
 //	rollarc=off          no roll arc line
 //	symbol=white         a white aircraft symbol (default yellow)
-//	vsi=3000             VSI range ±3000 (or 4000) fpm
+//	vsi=3000             VSI range Â±3000 (or 4000) fpm
 //	alive=30             airspeed alive at 30 (or 40) kt
 //	ticks=off            no minor tick marks on the tapes
 //	gsl=off              no GSL altitude when the ADC fails
 //	baro=std             a push from STD sets 29.92, not the setting before
-//	extreme=50           extreme pitch chevrons at 50° up and 30° down
+//	extreme=50           extreme pitch chevrons at 50Â° up and 30Â° down
 //	unit=primary-adi     the configuration (GI 275 PG 1.4, Normal
 //	                     Operation): primary-adi (or primary) has the ADI
 //	                     page only; primary-hsi the HSI and HSI Map;
@@ -224,7 +223,6 @@ type Panel struct {
 
 	mu       sync.Mutex
 	port     bus.Port
-	cmds     chan simCmd
 	plans    efis.Plans
 	ctlOnce  sync.Once
 	controls *avsys.Controls // ctl()
@@ -235,8 +233,10 @@ type Panel struct {
 	now      func() time.Time
 	set      settings
 	menu     menuState
-	// pend holds values the panel just sent, shown until the simulator
-	// reports them, so a fast knob builds on its own steps
+	// pend holds the altimeter setting and course the panel just sent,
+	// shown until the simulator reports them, so a fast knob builds on its
+	// own steps. They belong to no system; the autopilot's references come
+	// from the unit of its system (efis.APBugs).
 	pend map[string]pending
 	// msgAck is the set of messages the pilot last saw on the Messages
 	// page; a different set flashes the indicator again (PG 1-3)
@@ -247,12 +247,6 @@ type Panel struct {
 	key   string
 	saved string
 	webState
-}
-
-type simCmd struct {
-	id  labels.Cmd
-	to  bus.Selector
-	rec []byte
 }
 
 // pending is a value the panel sent and when.
@@ -270,7 +264,7 @@ func New() *Panel { return NewWith(defaultInstall) }
 
 // NewWith returns a GI 275 with the given installation.
 func NewWith(in install) *Panel {
-	p := &Panel{in: in, cmds: make(chan simCmd, 64), now: time.Now, set: defaultSettings,
+	p := &Panel{in: in, now: time.Now, set: defaultSettings,
 		pend: map[string]pending{}}
 	if len(in.pages) > 0 {
 		p.set.page = in.pages[0]
@@ -301,8 +295,8 @@ func (p *Panel) ctl() *avsys.Controls {
 	return p.controls
 }
 
-// Run implements bus.Panel. Commands go out one at a time, in the order
-// the controls were moved.
+// Run implements bus.Panel. Commands go out through the autopilot
+// controls (ctl), one at a time, in the order the controls were moved.
 func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.mu.Lock()
 	p.port = port
@@ -310,55 +304,17 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.env.SyncSim(ctx, port) // the gateway's airports and fixes, for the maps
 	port.Subscribe(p.Descriptor().Subscribes...)
 	navbus.ServeInput(port, p)
-	ctl := p.ctl()
-	ctl.Start(ctx, port)
+	p.ctl().Start(ctx, port)
 	p.plans.Watch(port)
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
-	var lastErr time.Time
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-tick.C:
 			p.countFuel(port)
-		case c := <-p.cmds:
-			if c.to.Role == "sim" && ctl.Take(c.id, c.rec) {
-				continue // a change to the autopilot controls' shared state
-			}
-			cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			_, err := port.Command(cctx, c.to, c.id, c.rec)
-			cancel()
-			if err != nil && time.Since(lastErr) > 10*time.Second {
-				lastErr = time.Now()
-				slog.Error("gi275: command", "cmd", labels.CmdName(c.id), "error", err)
-			}
 		}
-	}
-}
-
-// simSet sets a simulator variable through the sim panel, as the GDU 1210
-// does. The altimeter setting and the course belong to no system, so the
-// SIM_SET goes to the sim panel; the heading bug, the selected altitude
-// and the airspeed bug are the autopilot system's, so Run hands them to
-// the controls (avsys.Controls.Take). A full queue drops it: controls are
-// moved by hand, so that only happens with no sim panel to take them.
-func (p *Panel) simSet(name string, index uint8, v float64) {
-	num, _ := labels.SimVarByName(name)
-	p.send(bus.ToRole("sim"), labels.CmdSimSet, labels.SimSetCmd{Var: num, Index: index, Value: float32(v)}.Append(nil))
-}
-
-// simInc steps a simulator variable, as simSet sets one.
-func (p *Panel) simInc(name string, index uint8, n float64) {
-	num, _ := labels.SimVarByName(name)
-	p.send(bus.ToRole("sim"), labels.CmdSimInc, labels.SimSetCmd{Var: num, Index: index, Value: float32(n)}.Append(nil))
-}
-
-// send queues a command.
-func (p *Panel) send(to bus.Selector, id labels.Cmd, rec []byte) {
-	select {
-	case p.cmds <- simCmd{id, to, rec}:
-	default:
 	}
 }
 
