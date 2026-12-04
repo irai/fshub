@@ -8,6 +8,9 @@ import (
 
 type titled struct{ title string }
 
+// flushWait waits for the saves under way, without starting one.
+func (k *servoKeeper) flushWait() { k.wg.Wait() }
+
 func (t *titled) AircraftTitle() string { return t.title }
 
 // The gateway keeps what the servos learn by aircraft: the next flight in
@@ -61,6 +64,23 @@ func TestServoKeepsLearnedByAircraft(t *testing.T) {
 	}
 	if v, ok, err := newServoStore(dir).load("Seminole"); err != nil || !ok || v.RollPower != 60 {
 		t.Fatalf("the second aircraft's figures: %+v %v %v", v, ok, err)
+	}
+
+	// nothing is written while the servos fly; the disengagement saves
+	loop.engaged = 1
+	loop.rollPower = 140
+	now = now.Add(10 * time.Minute)
+	k.check(now)
+	k.flushWait()
+	if v, _, _ := newServoStore(dir).load("Dakota"); v.RollPower != 126 {
+		t.Fatalf("saved while engaged: %+v", v)
+	}
+	loop.engaged = 0
+	now = now.Add(time.Minute)
+	k.check(now)
+	k.flushWait()
+	if v, _, _ := newServoStore(dir).load("Dakota"); v.RollPower != 140 {
+		t.Fatalf("not saved on disengagement: %+v", v)
 	}
 
 	// figures no servo could have learned are not believed

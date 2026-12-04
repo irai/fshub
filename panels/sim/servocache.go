@@ -131,17 +131,14 @@ type servoKeeper struct {
 	title   string
 	saved   servoLearned
 	checked time.Time
-	savedAt time.Time
 	wg      sync.WaitGroup
 }
 
-// Keeping the learned figures: how often the aircraft's title is looked
-// at, and how often a change is saved while the servos are engaged. A
-// disengagement saves at once.
-const (
-	servoKeepCheck = 2 * time.Second
-	servoKeepEvery = time.Minute
-)
+// servoKeepCheck is how often the aircraft's title and the servos'
+// engagement are looked at. The figures are saved when the servos
+// disengage, when the aircraft changes and when the gateway stops; never
+// while the servos fly.
+const servoKeepCheck = 2 * time.Second
 
 // newServoKeeper returns a keeper, or nil with no store or a simulator
 // that does not name its aircraft (the demo aircraft).
@@ -176,7 +173,8 @@ func (k *servoKeeper) check(now time.Time) {
 		slog.Info("sim: servos", "aircraft", t, "known", ok, "rollPower", math.Round(k.saved.RollPower), "trimPower", k.saved.TrimPower)
 		return
 	}
-	if k.loop.status().Engaged == 0 || now.Sub(k.savedAt) > servoKeepEvery {
+	// it is a cache: nothing is written while the servos fly
+	if k.loop.status().Engaged == 0 {
 		k.save()
 	}
 }
@@ -187,7 +185,7 @@ func (k *servoKeeper) save() {
 	if k.title == "" || v == k.saved {
 		return
 	}
-	k.saved, k.savedAt = v, time.Now()
+	k.saved = v
 	title := k.title
 	k.wg.Add(1)
 	go func() {
