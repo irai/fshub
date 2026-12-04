@@ -22,23 +22,12 @@ var knobs = map[string]unit.Knob{
 	"RightOuter": unit.RightOuter, "RightInner": unit.RightInner,
 }
 
-// post wraps a handler so it only accepts POST.
-func post(h http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "POST only", http.StatusMethodNotAllowed)
-			return
-		}
-		h(w, r)
-	}
-}
-
 // Radio forwards COM/VLOC tuning to the simulator (may be nil).
 type Radio func(com bool, k unit.Knob, n int, flip bool)
 
 // Handler serves the unit in a browser. URLs are relative, so it can be
-// mounted under any prefix. steer (may be nil) nudges a demo aircraft.
-func Handler(u *unit.Unit, radio Radio, steer func(float64)) http.Handler {
+// mounted under any prefix.
+func Handler(u *unit.Unit, radio Radio) http.Handler {
 	if radio == nil {
 		radio = func(bool, unit.Knob, int, bool) {}
 	}
@@ -62,7 +51,7 @@ func Handler(u *unit.Unit, radio Radio, steer func(float64)) http.Handler {
 		enc.Serve(w, r, u.DrawScaled(s), s)
 	})
 	mux.HandleFunc("/screen.js", webscreen.ServeScript)
-	mux.HandleFunc("/key", post(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/key", webscreen.Post(func(w http.ResponseWriter, r *http.Request) {
 		k, ok := unit.ParseKey(r.URL.Query().Get("k"))
 		if !ok {
 			http.Error(w, "unknown key", http.StatusBadRequest)
@@ -81,7 +70,7 @@ func Handler(u *unit.Unit, radio Radio, steer func(float64)) http.Handler {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	mux.HandleFunc("/knob", post(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/knob", webscreen.Post(func(w http.ResponseWriter, r *http.Request) {
 		k, ok := knobs[r.URL.Query().Get("k")]
 		n, err := strconv.Atoi(r.URL.Query().Get("n"))
 		if !ok || err != nil {
@@ -91,17 +80,6 @@ func Handler(u *unit.Unit, radio Radio, steer func(float64)) http.Handler {
 		u.Turn(k, n)
 		if k == unit.LeftOuter || k == unit.LeftInner {
 			radio(u.Radios().ComSel, k, n, false)
-		}
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	mux.HandleFunc("/steer", post(func(w http.ResponseWriter, r *http.Request) {
-		d, err := strconv.ParseFloat(r.URL.Query().Get("d"), 64)
-		if err != nil {
-			http.Error(w, "bad steer", http.StatusBadRequest)
-			return
-		}
-		if steer != nil {
-			steer(d)
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
