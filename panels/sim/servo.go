@@ -36,6 +36,9 @@ import (
 type Servo struct {
 	// Gains override the default gains (nil = DefaultServoGains).
 	Gains *ServoGains
+	// Dir is the folder where what the servos learn about each aircraft is
+	// kept (servocache.go; Hooks.ServoDir fills it in). "" keeps nothing.
+	Dir string
 }
 
 // ServoGains tunes the servos. Loop gains are for 120 KIAS and scale with
@@ -218,6 +221,9 @@ func (sv Servo) Run(ctx context.Context, p *Panel, port bus.Port) {
 			slog.Error("sim: servos", "error", err)
 		}
 	}
+	// what the servos learn is kept by aircraft (servocache.go)
+	kept := newServoKeeper(newServoStore(sv.Dir), p.Sim, s)
+	defer kept.flush()
 	for {
 		select {
 		case <-ctx.Done():
@@ -279,6 +285,7 @@ func (sv Servo) Run(ctx context.Context, p *Panel, port bus.Port) {
 				report(p.Sim.FSSet(fs.AutopilotMaster, 0, 0))
 			}
 			port.Publish(labels.ServoStatus, bus.Normal, s.status().Append(nil))
+			kept.check(now)
 		}
 	}
 }

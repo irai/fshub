@@ -55,8 +55,12 @@ type Options struct {
 	// NavCache is the folder of the gateway's copy of the simulator's
 	// navigation database ("" = <user cache dir>/fshub/simnav; "-" = none).
 	NavCache string
-	Store    bus.Store
-	Logger   *slog.Logger
+	// ServoCache is the folder where the gateway's servos keep what they
+	// learn about each aircraft ("" = <user cache dir>/fshub/servo; "-" =
+	// none).
+	ServoCache string
+	Store      bus.Store
+	Logger     *slog.Logger
 }
 
 // App is a running fshub instance.

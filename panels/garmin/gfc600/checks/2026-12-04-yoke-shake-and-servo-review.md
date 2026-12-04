@@ -90,6 +90,15 @@ Flight director (`afcs.go`), NAV on GPS with roll steering:
 Demo aircraft: `RollPower`, `RollTau` and `ControlDelay` options, and
 body pitch and yaw rates as a banked aircraft feels them.
 
+**Kept by aircraft.** The gateway keeps the roll power, the number of
+rolls it was measured in and the trim strength by the aircraft's title, in
+`<user cache dir>/fshub/servo/servo.json`. It loads them when the
+simulator names the aircraft, saves them when the servos disengage (and
+once a minute while engaged), and starts a new aircraft from the defaults.
+The file holds the servos' own measurements only. It stays on that host: a
+gateway on another host learns again. The demo aircraft has no title and
+keeps nothing. `TestServoKeepsLearnedByAircraft` covers it.
+
 ## Evidence
 
 - `TestServoNoShakeWithDelay` (125 deg/s, 0.15 s, 80 ms delay, rate noise
@@ -138,3 +147,5 @@ body pitch and yaw rates as a banked aircraft feels them.
   the new lead have not been flown; the route tests in `panels/all`
   pass.
 - VOR and LOC tracking are unchanged.
+- A trim strength learned in gusts is too high, and it is now kept too:
+  the trim is slow until later engagements give it back, one step each.

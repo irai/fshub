@@ -52,7 +52,25 @@ func (a *App) SetDemo(on bool) {
 // demo aircraft.
 func (a *App) simHooks() sim.Hooks {
 	return sim.Hooks{NoReal: a.Opts.NoSim, DemoOn: a.DemoOn, NewDemo: a.newDemo, AircraftDir: filepath.Join(ConfigDir(), "aircraft"),
-		NavCache: a.simNavCache}
+		NavCache: a.simNavCache, ServoDir: a.servoCacheDir()}
+}
+
+// servoCacheDir is where the gateway's servos keep what they learn about
+// each aircraft, or "" for nowhere.
+func (a *App) servoCacheDir() string {
+	switch dir := a.Opts.ServoCache; dir {
+	case "-":
+		return ""
+	case "":
+		d, err := os.UserCacheDir()
+		if err != nil {
+			a.Opts.Logger.Warn("fshub: no servo cache", "error", err)
+			return ""
+		}
+		return filepath.Join(d, "fshub", "servo")
+	default:
+		return dir
+	}
 }
 
 // navCacheOnce opens the simulator navigation cache the first time this

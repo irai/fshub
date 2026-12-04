@@ -60,6 +60,9 @@ type Hooks struct {
 	// navigation database (Procs), or nil for none. It is called when a
 	// sim panel is made, so the cache is opened only on a gateway.
 	NavCache func() *navcache.Store
+	// ServoDir is the folder where the servos keep what they learn about
+	// each aircraft (Servo.Dir), "" for none.
+	ServoDir string
 }
 
 // demoCheck is how often a running demo looks for a real simulator and
@@ -109,6 +112,10 @@ func (h Hooks) connect(allowDemo bool) (bus.SimPanel, error) {
 	for _, e := range exts {
 		if s, ok := e.(Systems); ok && s.Dir == "" {
 			e = Systems{Dir: h.AircraftDir}
+		}
+		if sv, ok := e.(Servo); ok && sv.Dir == "" {
+			sv.Dir = h.ServoDir
+			e = sv
 		}
 		if pr, ok := e.(Procs); ok && pr.Cache == nil && h.NavCache != nil {
 			e = Procs{Cache: h.NavCache()}
