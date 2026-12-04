@@ -168,7 +168,7 @@ func BuildProcedure(ref ProcRef, start geo.LatLon, hasStart bool) ([]*navdb.Wayp
 		cur, hasCur = w.Pos, true
 	}
 	point := func(ident string, pos geo.LatLon) *navdb.Waypoint {
-		return &navdb.Waypoint{Ident: ident, Kind: navdb.User, Pos: pos, MagVar: math.NaN()}
+		return navdb.NewUserWaypoint(ident, "", pos)
 	}
 	fixCopy := func(f *navdb.Waypoint) *navdb.Waypoint {
 		c := *f

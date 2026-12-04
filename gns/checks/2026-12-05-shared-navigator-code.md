@@ -1,0 +1,40 @@
+# Check record: code shared by the GNS and GTN units (2026-12-05)
+
+The GNS 530W unit (`gns/unit`) and the GTN unit (`gtn/unit`) were written
+separately on the shared `gns/...` packages and repeated many blocks. This
+record lists what moved into the shared packages, and where the two copies
+had drifted apart, which behaviour was kept and why. The GTN record of the
+same date points here.
+
+## Sources
+
+- GTN 625/635/650 Pilot's Guide (190-01004-03), the sections cited below.
+- GNS 530W Pilot's Guide (190-00357-30), the sections cited below.
+- No new trainer runs. Behaviour that was observed on a trainer before is
+  kept as it was.
+
+## Evidence
+
+- `go build ./...`, `go vet ./...`, `go test ./...`.
+- The tests named in the table.
+
+## What moved
+
+| Behaviour | Source | Test |
+|---|---|---|
+| Stored waypoints (plans and user waypoints) are kept by ident, kind and position, and found again by ident and kind within 1 NM, else made a user waypoint (`nav.SharedWaypoint`, `nav.ResolveWaypoint`). Both catalog file layouts are unchanged | ours | nav `TestUserWaypoints`, `TestResolveWaypointMissing`; gns/unit `TestUserWaypoints`; gtn/unit `TestMapTouchInfoAndUserWaypoint` |
+| User waypoints are made, listed, stored and deleted by `nav.UserWaypoints`; `navdb.NewUserWaypoint` makes every user waypoint (no magnetic variation of its own) | ours | `TestUserWaypoints` |
+| The first free name: the GTN starts at USR000, the GNS at USR001, each as before | GTN PG 7.8; GNS trainer | `TestUserWaypoints` |
+| The catalog file is written by `nav.WriteJSON` (makes its folder first) | ours | `TestWriteJSON` |
+
+## Where the copies differed
+
+| Behaviour | Kept | Why |
+|---|---|---|
+| Deleting a user waypoint that is in the active flight plan | Refused with "Waypoint in use: X" on both units | The GTN guide says so (PG 7.7.4). The GNS copy deleted it from the database and left the plan holding a waypoint nothing could find. The 530W guide text for this case was not checked; the refusal is the safe choice. Test: nav and gns/unit `TestUserWaypoints` |
+| A recreated stored waypoint's name | "User Waypoint" on both | The GNS left it blank. The GNS pages do not show a user waypoint's name, so nothing on screen changes |
+
+## Not done
+
+- Whether the 530W refuses or warns when deleting an in-use user waypoint
+  is not checked against its guide or the trainer.

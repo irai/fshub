@@ -3,11 +3,11 @@ package unit
 import (
 	"fmt"
 	"image"
-	"math"
 	"strings"
 
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
 )
 
@@ -24,45 +24,23 @@ type drawnWpt struct {
 	pt image.Point
 }
 
-const userWptMax = 1000 // guide: up to 1,000 user waypoints
-
-// nextUserName is the first free "USRnnn".
-func (u *Unit) nextUserName() string {
-	for i := 0; i < userWptMax; i++ {
-		name := fmt.Sprintf("USR%03d", i)
-		if len(u.DB.FindKind(name, navdb.User, geo.LatLon{})) == 0 {
-			return name
-		}
-	}
-	return "USR"
-}
+// nextUserName is the first free "USRnnn", from USR000 (PG 7.8).
+func (u *Unit) nextUserName() string { return nav.NextUserIdent(u.DB, 0) }
 
 // addUserWpt adds a user waypoint to the database and the saved file.
 func (u *Unit) addUserWpt(name string, pos geo.LatLon) *navdb.Waypoint {
-	w := &navdb.Waypoint{Ident: name, Name: "User Waypoint", Kind: navdb.User, Pos: pos, MagVar: math.NaN()}
-	u.DB.Add(w)
-	u.userWpts = append(u.userWpts, w)
+	w := u.userWpts.Add(u.DB, name, pos)
 	u.nearestAt = u.nearestAt.AddDate(-1, 0, 0) // refresh the nearest lists
 	u.saveCatalog()
 	return w
 }
 
-// deleteUserWpt removes a user waypoint (not one in the active plan).
+// deleteUserWpt removes a user waypoint; one in the active plan is refused
+// with a message (PG 7.7.4).
 func (u *Unit) deleteUserWpt(w *navdb.Waypoint) bool {
-	if fp := u.Nav.Plan(); fp != nil {
-		for _, pw := range fp.Waypoints {
-			if pw == w {
-				u.msgs = append(u.msgs, "Waypoint in use: "+w.Ident)
-				return false
-			}
-		}
-	}
-	u.DB.Remove(w)
-	for i, x := range u.userWpts {
-		if x == w {
-			u.userWpts = append(u.userWpts[:i], u.userWpts[i+1:]...)
-			break
-		}
+	if err := u.userWpts.Delete(u.DB, w, u.Nav.Plan()); err != nil {
+		u.msgs = append(u.msgs, "Waypoint in use: "+w.Ident)
+		return false
 	}
 	delete(u.wptSel, navdb.User)
 	u.nearestAt = u.nearestAt.AddDate(-1, 0, 0)
@@ -87,7 +65,7 @@ func (p *userWptPage) keys(u *Unit) frameKeys {
 	return frameKeys{
 		back: &softKey{label: "Cancel", icon: iconCancel, fn: u.back},
 		right: []*softKey{{label: "Create", fn: func() {
-			if len(u.userWpts) >= userWptMax {
+			if u.userWpts.Len() >= nav.MaxUserWaypoints {
 				u.msgs = append(u.msgs, "User waypoint memory full")
 				return
 			}

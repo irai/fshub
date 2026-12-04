@@ -4,14 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
-	"math"
 	"os"
-	"path/filepath"
 
-	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/nav"
-	"github.com/irai/fshub/gns/navdb"
 )
 
 // ---- Flight Plan Catalog (CRG "Flight Plan Menu", "Flight Plan Catalog") ----
@@ -23,24 +19,15 @@ import (
 
 const catalogMax = 99
 
-// savedWaypoint is a stored waypoint: ident, kind and position, so it can
-// be found again in whatever database is loaded.
-type savedWaypoint struct {
-	Ident string  `json:"ident"`
-	Kind  string  `json:"kind"`
-	Lat   float64 `json:"lat"`
-	Lon   float64 `json:"lon"`
-}
-
 type savedPlan struct {
-	Comment   string          `json:"comment,omitempty"`
-	Waypoints []savedWaypoint `json:"waypoints"`
+	Comment   string               `json:"comment,omitempty"`
+	Waypoints []nav.SharedWaypoint `json:"waypoints"`
 }
 
 type savedCatalog struct {
-	Plans []savedPlan     `json:"plans"`
-	Users []savedWaypoint `json:"user_waypoints,omitempty"`
-	Freqs []savedFreq     `json:"user_frequencies,omitempty"` // GTN 635
+	Plans []savedPlan          `json:"plans"`
+	Users []nav.SharedWaypoint `json:"user_waypoints,omitempty"`
+	Freqs []savedFreq          `json:"user_frequencies,omitempty"` // GTN 635
 }
 
 // savedFreq is a GTN 635 user frequency.
@@ -67,11 +54,7 @@ func (u *Unit) LoadCatalog(path string) error {
 		return err
 	}
 	// user waypoints first, so stored plans that use them find them
-	for _, s := range sc.Users {
-		w := &navdb.Waypoint{Ident: s.Ident, Name: "User Waypoint", Kind: navdb.User, Pos: geo.LatLon{Lat: s.Lat, Lon: s.Lon}, MagVar: math.NaN()}
-		u.DB.Add(w)
-		u.userWpts = append(u.userWpts, w)
-	}
+	u.userWpts.Load(u.DB, sc.Users)
 	u.gtn.users = nil
 	for _, f := range sc.Freqs {
 		if f.Name != "" && f.KHz >= comLoKHz && f.KHz <= comHiKHz+15 && len(u.gtn.users) < userFreqMax {
@@ -82,25 +65,13 @@ func (u *Unit) LoadCatalog(path string) error {
 	for _, sp := range sc.Plans {
 		fp := &nav.FlightPlan{Comment: sp.Comment}
 		for _, s := range sp.Waypoints {
-			fp.Waypoints = append(fp.Waypoints, u.resolveSaved(s))
+			fp.Waypoints = append(fp.Waypoints, nav.ResolveWaypoint(u.DB, s))
 		}
 		if len(fp.Waypoints) > 0 {
 			u.catalog = append(u.catalog, fp)
 		}
 	}
 	return nil
-}
-
-// resolveSaved finds a stored waypoint in the database (same ident and
-// kind within 1 NM), else recreates it as a user waypoint.
-func (u *Unit) resolveSaved(s savedWaypoint) *navdb.Waypoint {
-	p := geo.LatLon{Lat: s.Lat, Lon: s.Lon}
-	for _, w := range u.DB.Find(s.Ident, p) {
-		if w.Kind.String() == s.Kind && geo.Distance(w.Pos, p) < 1 {
-			return w
-		}
-	}
-	return &navdb.Waypoint{Ident: s.Ident, Kind: navdb.User, Pos: p, MagVar: math.NaN()}
 }
 
 // saveCatalog writes the catalog when a path was given; a failure becomes
@@ -111,25 +82,15 @@ func (u *Unit) saveCatalog() {
 	}
 	var sc savedCatalog
 	for _, fp := range u.catalog {
-		sp := savedPlan{Comment: fp.Comment}
-		for _, w := range fp.Waypoints {
-			sp.Waypoints = append(sp.Waypoints, savedWaypoint{Ident: w.Ident, Kind: w.Kind.String(), Lat: w.Pos.Lat, Lon: w.Pos.Lon})
-		}
-		sc.Plans = append(sc.Plans, sp)
+		sc.Plans = append(sc.Plans, savedPlan{Comment: fp.Comment, Waypoints: nav.ShareWaypoints(fp.Waypoints)})
 	}
-	for _, w := range u.userWpts {
-		sc.Users = append(sc.Users, savedWaypoint{Ident: w.Ident, Kind: w.Kind.String(), Lat: w.Pos.Lat, Lon: w.Pos.Lon})
-	}
+	sc.Users = u.userWpts.Saved()
 	for _, f := range u.gtn.users {
 		sc.Freqs = append(sc.Freqs, savedFreq{Name: f.name, KHz: f.khz})
 	}
-	b, _ := json.MarshalIndent(sc, "", "  ")
-	if err := os.MkdirAll(filepath.Dir(u.catalogPath), 0o755); err == nil {
-		if err = os.WriteFile(u.catalogPath, b, 0o644); err == nil {
-			return
-		}
+	if err := nav.WriteJSON(u.catalogPath, sc); err != nil {
+		u.msgs = append(u.msgs, "Unable to save flight plans")
 	}
-	u.msgs = append(u.msgs, "Unable to save flight plans")
 }
 
 // storePlan adds a copy of fp (en route waypoints only) to the catalog.

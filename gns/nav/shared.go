@@ -80,10 +80,6 @@ type SharedProc struct {
 	Runway  string `json:"runway,omitempty"`
 }
 
-func shareWpt(w *navdb.Waypoint) SharedWaypoint {
-	return SharedWaypoint{Ident: w.Ident, Kind: w.Kind.String(), Lat: w.Pos.Lat, Lon: w.Pos.Lon}
-}
-
 // Share returns the engine's active plan, direct-to and guidance as a
 // SharedPlan.
 func (e *Engine) Share() SharedPlan {
@@ -94,7 +90,7 @@ func (e *Engine) Share() SharedPlan {
 	if e.direct != nil {
 		// also a direct-to a plan waypoint: its course starts at the
 		// present position, not at the previous plan waypoint
-		d := shareWpt(e.direct)
+		d := ShareWaypoint(e.direct)
 		sp.Direct = &d
 		if e.directOrigin != (geo.LatLon{}) {
 			sp.DirectFrom = &SharedPos{Lat: e.directOrigin.Lat, Lon: e.directOrigin.Lon}
@@ -107,9 +103,9 @@ func (e *Engine) Share() SharedPlan {
 	sp.Comment = fp.Comment
 	for _, w := range fp.Waypoints {
 		if fp.Leg(w) == nil {
-			sp.Waypoints = append(sp.Waypoints, shareWpt(w))
+			sp.Waypoints = append(sp.Waypoints, ShareWaypoint(w))
 		}
-		sp.Legs = append(sp.Legs, shareWpt(w))
+		sp.Legs = append(sp.Legs, ShareWaypoint(w))
 	}
 	for k := navdb.Departure; k <= navdb.Approach; k++ {
 		if r := fp.Procedure(k); r != nil && r.Proc != nil && r.Proc.Airport != nil {
@@ -165,7 +161,7 @@ func resolveWaypoint(db *navdb.DB, procs *navdb.ProcDB, s SharedWaypoint) *navdb
 			return w
 		}
 	}
-	return &navdb.Waypoint{Ident: s.Ident, Name: "User Waypoint", Kind: navdb.User, Pos: p, MagVar: math.NaN()}
+	return navdb.NewUserWaypoint(s.Ident, UserWaypointName, p)
 }
 
 // Resolve matches sp to db and procs (procs may be nil).
@@ -278,7 +274,7 @@ func (e *Engine) DropLeading(ws []SharedWaypoint, comment string) (removed, wait
 	}
 	for i, s := range ws {
 		w := fp.Waypoints[i]
-		if fp.Leg(w) != nil || shareWpt(w) != s {
+		if fp.Leg(w) != nil || ShareWaypoint(w) != s {
 			return false, false // the pilot changed them: the plan is theirs
 		}
 	}

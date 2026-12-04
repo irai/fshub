@@ -97,7 +97,7 @@ func TestUserWaypoints(t *testing.T) {
 	if err := u2.LoadCatalog(path); err != nil {
 		t.Fatal(err)
 	}
-	if len(u2.DB.Find("HOME", here)) != 1 || len(u2.userWpts) != 2 {
+	if len(u2.DB.Find("HOME", here)) != 1 || u2.userWpts.Len() != 2 {
 		t.Fatal("user waypoints not reloaded")
 	}
 
@@ -109,7 +109,7 @@ func TestUserWaypoints(t *testing.T) {
 	u.Turn(RightOuter, 1)
 	u.Press(KeyENT)
 	u.Press(KeyENT)
-	if len(u.DB.Find("HOME", here)) != 0 || len(u.userWpts) != 1 {
+	if len(u.DB.Find("HOME", here)) != 0 || u.userWpts.Len() != 1 {
 		t.Fatal("HOME not deleted")
 	}
 	// duplicate names are refused
@@ -126,5 +126,15 @@ func TestUserWaypoints(t *testing.T) {
 	u.Press(KeyENT)
 	if len(u.DB.Find("DUP", here)) != 1 {
 		t.Fatal("duplicate user waypoint created")
+	}
+
+	// a waypoint of the active plan is not deleted (shared with the GTN, PG 7.7.4)
+	u.mu.Lock()
+	dup := u.DB.Find("DUP", here)[0]
+	u.Nav.SetPlan(&nav.FlightPlan{Waypoints: []*navdb.Waypoint{dup}})
+	ok := u.deleteUserWpt(dup)
+	u.mu.Unlock()
+	if ok || len(u.DB.Find("DUP", here)) != 1 {
+		t.Fatal("user waypoint in the active plan deleted")
 	}
 }

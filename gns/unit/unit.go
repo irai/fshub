@@ -153,7 +153,7 @@ type Unit struct {
 
 	catalog     [catalogSize]*nav.FlightPlan // stored flight plans 01..19
 	catalogPath string
-	userWpts    []*navdb.Waypoint // user waypoints (stored with the catalog)
+	userWpts    nav.UserWaypoints // user waypoints (stored with the catalog)
 
 	startup int // power-up page being shown (startupDone when running)
 

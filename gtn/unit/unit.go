@@ -208,7 +208,7 @@ type Unit struct {
 
 	touchPt  image.Point       // the point being touched (for map taps)
 	mapDrawn []drawnWpt        // waypoint symbols on the last map drawn
-	userWpts []*navdb.Waypoint // user waypoints (saved with the catalog)
+	userWpts nav.UserWaypoints // user waypoints (saved with the catalog)
 
 	vnav    vnavSettings
 	altCons map[*navdb.Waypoint]*altCons // pilot-entered or changed altitude constraints
