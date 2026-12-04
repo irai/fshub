@@ -132,7 +132,7 @@ func TestGNCNearestFreqs(t *testing.T) {
 	// touching a frequency loads standby
 	p := u.top().(*nearestFreqPage)
 	p.update(u)
-	f := freqKHz(p.rows[0].freqs[0])
+	f := p.rows[0].freqs[0].KHz()
 	u.Touch(gncGeom.main.Max.X-60, gncGeom.main.Min.Y+20)
 	if _, s := u.COM(); s != f {
 		t.Fatalf("standby %d, want %d", s, f)

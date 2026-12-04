@@ -83,41 +83,10 @@ func (p *procPage) enabled(u *Unit, o procOption) bool {
 // aircraft as flying for Activate Approach / Vectors-To-Final.
 const minActivateGS = 30
 
-// procAirport chooses the airport whose procedures are offered: the
-// destination (direct-to airport, else the last airport of the plan) for
-// approaches and arrivals; the departure airport, or the nearest airport
-// when navigating direct-to, for departures.
+// procAirport is the airport whose procedures of kind k are offered
+// (nav.Engine.ProcAirport).
 func (u *Unit) procAirport(k navdb.ProcKind) *navdb.Waypoint {
-	fp := u.Nav.Plan()
-	if k == navdb.Departure {
-		if r := fp.Procedure(navdb.Departure); r != nil {
-			return r.Proc.Airport
-		}
-		if fp != nil && len(fp.Waypoints) > 0 && fp.Waypoints[0].Kind == navdb.Airport && u.Nav.DirectTarget() == nil {
-			return fp.Waypoints[0]
-		}
-		if l := u.nearest[navdb.Airport]; len(l) > 0 {
-			return l[0].W
-		}
-		return nil
-	}
-	if r := fp.Procedure(navdb.Approach); r != nil {
-		return r.Proc.Airport
-	}
-	if r := fp.Procedure(navdb.Arrival); r != nil {
-		return r.Proc.Airport
-	}
-	if d := u.Nav.DirectTarget(); d != nil && d.Kind == navdb.Airport {
-		return d
-	}
-	if fp != nil {
-		for i := len(fp.Waypoints) - 1; i >= 1; i-- {
-			if w := fp.Waypoints[i]; w.Kind == navdb.Airport && fp.Leg(w) == nil {
-				return w
-			}
-		}
-	}
-	return nil
+	return u.Nav.ProcAirport(k, u.nearest.First(navdb.Airport))
 }
 
 func (p *procPage) open(u *Unit, k navdb.ProcKind) {
@@ -211,12 +180,12 @@ func (p *procPage) enter(u *Unit) {
 		switch p.sel {
 		case optVTF:
 			u.Nav.ActivateVTF()
-			u.sol = u.Nav.Update(u.state)
+			u.recompute()
 			u.closeOverlay()
 		case optActivate:
 			activate := func() {
 				u.Nav.ActivateApproach()
-				u.sol = u.Nav.Update(u.state)
+				u.recompute()
 				u.closeOverlay()
 			}
 			// Re-activating the approach being flown, before the MAP, asks first.
@@ -285,7 +254,7 @@ func (p *procPage) load(u *Unit, activate bool) {
 				u.Nav.ActivateApproach()
 			}
 		}
-		u.sol = u.Nav.Update(u.state)
+		u.recompute()
 		// The active flight plan page appears after "Load?" as well as
 		// "Activate?" (trainer).
 		u.setOverlay(newFPLGroup())

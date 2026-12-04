@@ -268,7 +268,7 @@ func activateLeg(u *Unit, i int) {
 	w := u.Nav.Plan().Waypoints
 	u.openActivateLeg(w[i-1].Ident, w[i].Ident, func() {
 		u.Nav.ActivateLeg(i)
-		u.sol = u.Nav.Update(u.state)
+		u.recompute()
 		u.closeOverlay()
 	})
 }

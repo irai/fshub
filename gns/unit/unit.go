@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/irai/fshub/gns/airspace"
-	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/link"
 	"github.com/irai/fshub/gns/nav"
@@ -144,16 +143,14 @@ type Unit struct {
 	navRange int // Default NAV look-ahead range index
 	mapRange int // Map page range index
 
-	nearestAt   time.Time
-	nearestPos  geo.LatLon
-	nearest     map[navdb.Kind][]navdb.Near
+	nearest     navdb.Nearby
 	wptSel      map[navdb.Kind]*navdb.Waypoint // WPT pages' selected waypoints
 	defaultNav  *defaultNavPage
 	pendingCall func()
 
 	catalog     [catalogSize]*nav.FlightPlan // stored flight plans 01..19
 	catalogPath string
-	userWpts    []*navdb.Waypoint // user waypoints (stored with the catalog)
+	userWpts    nav.UserWaypoints // user waypoints (stored with the catalog)
 
 	startup int // power-up page being shown (startupDone when running)
 
@@ -174,9 +171,9 @@ type Unit struct {
 	setup setupSettings
 	terr  terrainState
 
-	airspace    *airspace.Set                          // user-supplied OpenAir data (may be nil)
-	airAlerts   []airspace.Alert                       // current alert conditions, most urgent first
-	airNotified map[*airspace.Airspace]airspace.Status // last condition a message was given for
+	airspace  *airspace.Set     // user-supplied OpenAir data (may be nil)
+	airAlerts []airspace.Alert  // current alert conditions, most urgent first
+	airNotify airspace.Notifier // which conditions were announced
 
 	ils ilsState // ILS CDI capture (ilscdi.go)
 	efb efbState // EFB flight plan sync (efb.go)
@@ -188,7 +185,6 @@ func New(db *navdb.DB) *Unit {
 		DB:       db,
 		Nav:      nav.New(),
 		Radio:    Radios{ComActive: 118000, ComStandby: 136975, NavActive: 108000, NavStandby: 117950, ComSel: true},
-		nearest:  map[navdb.Kind][]navdb.Near{},
 		wptSel:   map[navdb.Kind]*navdb.Waypoint{},
 		navRange: 3,
 		mapRange: 12,
@@ -236,16 +232,7 @@ func (u *Unit) update(s nav.State) {
 	u.approachCDI()
 	u.vnavMessages()
 	u.updateTrip(s)
-	if s.Valid && (time.Since(u.nearestAt) > time.Second || geo.Distance(s.Pos, u.nearestPos) > 0.5) {
-		u.nearestAt = time.Now()
-		u.nearestPos = s.Pos
-		for _, k := range []navdb.Kind{navdb.Airport, navdb.VOR, navdb.NDB, navdb.Intersection, navdb.User} {
-			var filter func(*navdb.Waypoint) bool
-			if k == navdb.Airport {
-				filter = u.nearestFilter // Setup 2 nearest airport criteria
-			}
-			u.nearest[k] = u.DB.Nearest(s.Pos, k, 25, 200, filter)
-		}
+	if s.Valid && u.nearest.Refresh(u.DB, s.Pos, time.Now(), u.nearestFilter) { // Setup 2 nearest airport criteria
 		u.updateAirspace(s)
 	}
 	u.updateTerrain()
@@ -383,7 +370,7 @@ func (u *Unit) press(k Key) {
 		return
 	case KeyOBS:
 		u.Nav.PressOBS()
-		u.sol = u.Nav.Update(u.state)
+		u.recompute()
 		return
 	case KeyRNGUp, KeyRNGDown:
 		d := 1

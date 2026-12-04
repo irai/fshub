@@ -122,7 +122,7 @@ func freq(c *gfx.Canvas, x, y int, s string, selected bool) {
 
 // tunedStation finds a VOR with the active VLOC frequency within 200 NM.
 func (u *Unit) tunedStation() *navdb.Waypoint {
-	for _, n := range u.nearest[navdb.VOR] {
+	for _, n := range u.nearest.List(navdb.VOR) {
 		if int(n.W.FreqKHz+0.5) == u.Radio.NavActive {
 			return n.W
 		}

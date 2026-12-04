@@ -97,7 +97,7 @@ func (p *procMainPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			fn := a.fn
 			u.hit(kr, func() {
 				fn()
-				u.sol = u.Nav.Update(u.state)
+				u.recompute()
 				u.showFromHome(&mapPage{})
 			})
 		}
@@ -157,44 +157,10 @@ func transLabel(s string) string {
 	return s
 }
 
-// procAirport chooses the airport whose procedures are offered: the
-// departure airport (or the nearest when flying direct) for departures; the
-// destination (the direct-to airport, else the last airport of the plan) for
-// arrivals and approaches. The trainer offered YSBK departures and YSCN
-// approaches while parked at YSBK going direct to YSCN.
+// procAirport is the airport whose procedures of kind k are offered
+// (nav.Engine.ProcAirport).
 func (u *Unit) procAirport(k navdb.ProcKind) *navdb.Waypoint {
-	fp := u.Nav.Plan()
-	if r := fp.Procedure(k); r != nil {
-		return r.Proc.Airport
-	}
-	if k == navdb.Departure {
-		if fp != nil && len(fp.Waypoints) > 0 && fp.Waypoints[0].Kind == navdb.Airport && u.Nav.DirectTarget() == nil {
-			return fp.Waypoints[0]
-		}
-		if l := u.nearest[navdb.Airport]; len(l) > 0 {
-			return l[0].W
-		}
-		return nil
-	}
-	for _, other := range []navdb.ProcKind{navdb.Approach, navdb.Arrival} {
-		if r := fp.Procedure(other); r != nil {
-			return r.Proc.Airport
-		}
-	}
-	if d := u.Nav.DirectTarget(); d != nil && d.Kind == navdb.Airport {
-		return d
-	}
-	if fp != nil {
-		for i := len(fp.Waypoints) - 1; i >= 1; i-- {
-			if w := fp.Waypoints[i]; w.Kind == navdb.Airport && fp.Leg(w) == nil {
-				return w
-			}
-		}
-	}
-	if l := u.nearest[navdb.Airport]; len(l) > 0 {
-		return l[0].W
-	}
-	return nil
+	return u.Nav.ProcAirport(k, u.nearest.First(navdb.Airport))
 }
 
 // ---- PROC - Departure / Arrival / Approach ----
@@ -270,7 +236,7 @@ func (p *procSelPage) load(u *Unit, activate bool) {
 	if activate {
 		u.Nav.ActivateApproach() // vectors-to-final when loaded with Vectors
 	}
-	u.sol = u.Nav.Update(u.state)
+	u.recompute()
 	u.showFromHome(newFPLPage()) // trainer: Load shows the Active Flight Plan
 }
 
@@ -721,7 +687,7 @@ func fitBox(pts []geo.LatLon) (geo.LatLon, [2]float64) {
 		minLon, maxLon = math.Min(minLon, p.Lon), math.Max(maxLon, p.Lon)
 	}
 	mid := geo.LatLon{Lat: (minLat + maxLat) / 2, Lon: (minLon + maxLon) / 2}
-	ew := (maxLon - minLon) * 60 * math.Cos(mid.Lat*math.Pi/180)
+	ew := (maxLon - minLon) * 60 * math.Cos(geo.Rad(mid.Lat))
 	ns := (maxLat - minLat) * 60
 	return mid, [2]float64{ew, ns}
 }

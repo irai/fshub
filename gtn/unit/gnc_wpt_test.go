@@ -81,7 +81,7 @@ func TestGNCAirportFreq(t *testing.T) {
 		t.Fatalf("details for %d, want 1", p.info)
 	}
 	shot(t, u, "gnc-wpt-freq-info")
-	if comKHz(110.3) != 0 {
+	if (navdb.Frequency{MHz: 110.3}).COMKHz() != 0 {
 		t.Fatal("a NAV frequency is loadable")
 	}
 }

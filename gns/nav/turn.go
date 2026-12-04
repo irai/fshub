@@ -39,7 +39,7 @@ const (
 // turnRadiusNM is the radius of a coordinated turn at bank b degrees.
 func turnRadiusNM(gsKt, bankDeg float64) float64 {
 	v := gsKt * 1852 / 3600 // m/s
-	return v * v / (gravity * math.Tan(bankDeg*math.Pi/180)) / 1852
+	return v * v / (gravity * math.Tan(geo.Rad(bankDeg))) / 1852
 }
 
 // turnGeom is the fly-by arc joining two legs at a waypoint, in a local flat
@@ -70,9 +70,7 @@ func (t *turnGeom) nowAfter() float64 { return math.Max(0, nowShowSecs-t.nowLead
 
 // local converts p to the flat frame centred on the waypoint.
 func (t *turnGeom) local(p geo.LatLon) (float64, float64) {
-	d := geo.Distance(t.wp.Pos, p)
-	b := geo.Bearing(t.wp.Pos, p) * math.Pi / 180
-	return d * math.Sin(b), d * math.Cos(b)
+	return geo.Offset(t.wp.Pos, p, 0)
 }
 
 // newTurn builds the arc at wp between the leg from prev and the leg from
@@ -111,10 +109,10 @@ func newTurn(prev geo.LatLon, wp *navdb.Waypoint, outFrom geo.LatLon, next *navd
 		t.r = maxLead / half
 	}
 	v := gsKt * 1852 / 3600
-	t.bank = math.Atan(v*v/(gravity*t.r*1852)) * 180 / math.Pi
+	t.bank = geo.Deg(math.Atan(v * v / (gravity * t.r * 1852)))
 
-	si, ci := math.Sincos(t.inTrue * math.Pi / 180)
-	so, co := math.Sincos(t.outTrue * math.Pi / 180)
+	si, ci := math.Sincos(geo.Rad(t.inTrue))
+	so, co := math.Sincos(geo.Rad(t.outTrue))
 	t.uin = [2]float64{si, ci}
 	t.uout = [2]float64{so, co}
 	// turn start point, then step sideways by r toward the inside of the turn
@@ -151,7 +149,7 @@ func (t *turnGeom) onArc(p geo.LatLon) (xtk, tangent float64) {
 	x, y := t.local(p)
 	dx, dy := x-t.cx, y-t.cy
 	d := math.Hypot(dx, dy)
-	phi := math.Atan2(dx, dy) * 180 / math.Pi // bearing from centre to p
+	phi := geo.Deg(math.Atan2(dx, dy)) // bearing from centre to p
 	if t.left() {
 		return d - t.r, geo.Norm360(phi - 90)
 	}
@@ -348,12 +346,10 @@ func (t *turnGeom) points(n int) []geo.LatLon {
 	}
 	pts := make([]geo.LatLon, 0, n+1)
 	for i := 0; i <= n; i++ {
-		phi := (base + t.change*float64(i)/float64(n)) * math.Pi / 180
+		phi := geo.Rad(base + t.change*float64(i)/float64(n))
 		x := t.cx + t.r*math.Sin(phi)
 		y := t.cy + t.r*math.Cos(phi)
-		d := math.Hypot(x, y)
-		b := math.Atan2(x, y) * 180 / math.Pi
-		pts = append(pts, geo.Destination(t.wp.Pos, b, d))
+		pts = append(pts, geo.FromOffset(t.wp.Pos, x, y, 0))
 	}
 	return pts
 }

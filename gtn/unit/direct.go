@@ -38,7 +38,7 @@ func (p *directPage) keys(u *Unit) frameKeys {
 	return frameKeys{
 		menu: &softKey{label: "Remove", icon: iconRemove, disabled: u.Nav.DirectTarget() == nil, fn: func() {
 			u.Nav.CancelDirect()
-			u.sol = u.Nav.Update(u.state)
+			u.recompute()
 			u.back()
 		}},
 		back:  &softKey{label: "Cancel", icon: iconCancel, fn: u.back},
@@ -53,7 +53,7 @@ func (p *directPage) activate(u *Unit) {
 	}
 	u.Nav.DirectTo(p.wpt)
 	u.vnav.on = true // guide 4.3.3.3: VNAV re-enables on a Direct-To
-	u.sol = u.Nav.Update(u.state)
+	u.recompute()
 	u.showFromHome(&mapPage{})
 }
 
@@ -141,7 +141,7 @@ func (p *directPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		p.drawList(u, c, ws, "No flight plan")
 	case 2:
 		var ws []*navdb.Waypoint
-		for _, n := range u.nearest[navdb.Airport] {
+		for _, n := range u.nearest.List(navdb.Airport) {
 			ws = append(ws, n.W)
 		}
 		p.drawList(u, c, ws, "No nearest airports")
@@ -258,7 +258,7 @@ func (d *dragScroll) add(dy, rowH int) int {
 
 // drawBearingArrow draws an arrow pointing rel degrees from straight up.
 func drawBearingArrow(c *gfx.Canvas, x, y int, rel float64, col colorT) {
-	a := rel * math.Pi / 180
+	a := geo.Rad(rel)
 	pt := func(dx, dy float64) [2]float64 {
 		return [2]float64{float64(x) + dx*math.Cos(a) - dy*math.Sin(a), float64(y) + dx*math.Sin(a) + dy*math.Cos(a)}
 	}

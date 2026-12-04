@@ -262,7 +262,7 @@ func (p *setupCDIPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	u.optionKey(c, 64, "CDI Scale", name, "", func() {
 		u.push(&choicePage{heading: "CDI Scale", choices: cdiNames, sel: cur, set: func(i int) {
 			u.Nav.CDIScale = cdiChoices[i]
-			u.sol = u.Nav.Update(u.state)
+			u.recompute()
 		}})
 	})
 }
@@ -325,7 +325,7 @@ func (p *setupNearestPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	fillSlate(c, r)
 	drawTitle(c, r, iconNearest, "System - Setup Nearest Airport")
 	s := &u.setup
-	changed := func() { u.nearestAt = time.Time{} } // search again on the next update
+	changed := func() { u.nearest.Stale() } // search again on the next update
 	u.optionKey(c, 30, "Runway Surface", surfaceNames[s.rwySurface], "", func() {
 		u.push(&choicePage{heading: "Runway Surface", choices: surfaceNames[:], sel: s.rwySurface,
 			set: func(i int) { s.rwySurface = i; changed() }})

@@ -12,7 +12,7 @@ func fplUnit(t *testing.T) *Unit {
 	for _, id := range []string{"YSBK", "YSCN"} {
 		u.Nav.InsertWaypoint(len(planIdents(u)), u.DB.Find(id, u.state.Pos)[0])
 	}
-	u.sol = u.Nav.Update(u.state)
+	u.recompute()
 	tapTile(u, 1, 1)
 	return u
 }

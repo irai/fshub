@@ -386,11 +386,11 @@ func densityAltTAS(indAlt, baroInHg, cas, oatC float64) (pa, da, tas float64) {
 // windFrom computes wind (direction it blows from, speed) from air vector
 // (TAS on heading) and ground vector (GS on track), all magnetic.
 func windFrom(tas, hdg, gs, trk float64) (dir, spd float64) {
-	hs, hc := math.Sincos(hdg * math.Pi / 180)
-	ts, tc := math.Sincos(trk * math.Pi / 180)
+	hs, hc := math.Sincos(geo.Rad(hdg))
+	ts, tc := math.Sincos(geo.Rad(trk))
 	wx, wy := gs*ts-tas*hs, gs*tc-tas*hc // wind vector (towards)
 	spd = math.Hypot(wx, wy)
-	dir = geo.Norm360(math.Atan2(-wx, -wy) * 180 / math.Pi)
+	dir = geo.Norm360(geo.Deg(math.Atan2(-wx, -wy)))
 	return
 }
 
@@ -709,10 +709,10 @@ func (p *setup2Page) turn(u *Unit, k Knob, n int) {
 		u.mapSet.orient = ((u.mapSet.orient+n)%3 + 3) % 3
 	case 1:
 		u.setup.hardOnly = !u.setup.hardOnly
-		u.nearestAt = time.Time{}
+		u.nearest.Stale()
 	case 2:
 		u.setup.minRwyFt = clamp(u.setup.minRwyFt+100*n, 0, 15000)
-		u.nearestAt = time.Time{}
+		u.nearest.Stale()
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/irai/fshub/gns/airspace"
+	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 )
 
@@ -23,6 +24,8 @@ func (u *Unit) SetAirspace(s *airspace.Set) {
 	defer u.mu.Unlock()
 	u.airspace = s
 	u.mapAirspace = s != nil
+	u.airAlerts = nil
+	u.airNotify.Reset()
 }
 
 // airspaceStyle is the boundary colour and whether it is dashed (the chart
@@ -59,36 +62,14 @@ func (u *Unit) drawAirspace(c *gfx.Canvas, v mapView, ring float64) {
 			continue // Map Setup Airspace tab
 		}
 		col, dashed := airspaceStyle(a.Class)
-		prev := v.project(a.Points[len(a.Points)-1])
-		for _, p := range a.Points {
-			cur := v.project(p)
-			if segVisible(prev, cur, v.r) {
-				if dashed {
-					dashLine(c, prev, cur, col)
-				} else {
-					c.ThickLine(prev.X, prev.Y, cur.X, cur.Y, 2, col)
-				}
+		gfx.Outline(gfx.Points(a.Points, v.project), v.r, func(p, q image.Point) {
+			if dashed {
+				dashLine(c, p, q, col)
+			} else {
+				c.ThickLine(p.X, p.Y, q.X, q.Y, 2, col)
 			}
-			prev = cur
-		}
+		})
 	}
-}
-
-// segVisible rejects segments wholly off one side of r or absurdly far.
-func segVisible(a, b image.Point, r image.Rectangle) bool {
-	const far = 5000
-	if iabs(a.X) > far || iabs(a.Y) > far || iabs(b.X) > far || iabs(b.Y) > far {
-		return false
-	}
-	return !(a.X < r.Min.X && b.X < r.Min.X || a.X >= r.Max.X && b.X >= r.Max.X ||
-		a.Y < r.Min.Y && b.Y < r.Min.Y || a.Y >= r.Max.Y && b.Y >= r.Max.Y)
-}
-
-func iabs(x int) int {
-	if x < 0 {
-		return -x
-	}
-	return x
 }
 
 // dashLine draws a dashed 2 px line.
@@ -106,8 +87,9 @@ func dashLine(c *gfx.Canvas, a, b image.Point, col colorT) {
 	}
 }
 
-// updateAirspace refreshes the alert list; a new or more urgent condition
-// for an airspace gives a message.
+// updateAirspace refreshes the alert list; airspace.Notifier decides which
+// conditions get a message, and none does within 30 NM of the airport of a
+// loaded approach (as on the GNS).
 func (u *Unit) updateAirspace() {
 	if u.airspace == nil || !u.state.Valid {
 		u.airAlerts = nil
@@ -121,17 +103,10 @@ func (u *Unit) updateAirspace() {
 		}
 	}
 	u.airAlerts = u.airspace.Assess(ac, u.airBufferFt())
-	seen := map[*airspace.Airspace]airspace.Status{}
-	for _, al := range u.airAlerts {
-		if al.Status == airspace.StatusNone {
-			continue
-		}
-		seen[al.A] = al.Status
-		if last, ok := u.airNotified[al.A]; (!ok || al.Status < last) && u.airAlertOn(al.A) {
-			u.msgs = append(u.msgs, al.Status.Message()+": "+al.A.Name)
-		}
+	quiet := u.Nav.Plan().NearApproachAirport(s.Pos, airspace.ApproachQuietNM)
+	for _, al := range u.airNotify.Announce(u.airAlerts, quiet, u.airAlertOn) {
+		u.msgs = append(u.msgs, al.Status.Message()+": "+al.A.Name)
 	}
-	u.airNotified = seen
 }
 
 // ---- Nearest Airspace ----
@@ -195,7 +170,7 @@ func (p *nearestAirspace) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		x := (kr.Max.X + rr.Max.X) / 2
 		status := al.Status.String()
 		if al.Status == airspace.StatusAhead && al.ToEntry > 0 {
-			status = fmt.Sprintf("Ahead %s", fmtDur(al.ToEntry))
+			status = fmt.Sprintf("Ahead %s", geo.FormatDuration(al.ToEntry))
 		}
 		stCol := colorT(white)
 		if al.Status == airspace.StatusInside {
@@ -238,14 +213,14 @@ func (p *nearestAirspace) drawGTN(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		col, _ := airspaceStyle(a.Class)
 		cx, cy := kr.Max.X-28, kr.Min.Y+kr.Dy()/2
 		for d := 0; d < 360; d += 30 {
-			a0 := float64(d) * math.Pi / 180
-			a1 := float64(d+15) * math.Pi / 180
+			a0 := geo.Rad(float64(d))
+			a1 := geo.Rad(float64(d + 15))
 			c.ThickLine(cx+int(20*math.Cos(a0)), cy+int(20*math.Sin(a0)), cx+int(20*math.Cos(a1)), cy+int(20*math.Sin(a1)), 2, col)
 		}
 		c.TextC(cx, cy-gfx.LineH(gfx.Label)/2, airspaceBadge(a.Class), white, gfx.Label)
 		status := al.Status.String()
 		if al.Status == airspace.StatusAhead && al.ToEntry > 0 {
-			status = fmt.Sprintf("Ahead %s", fmtDur(al.ToEntry))
+			status = fmt.Sprintf("Ahead %s", geo.FormatDuration(al.ToEntry))
 		}
 		lines := wrapText(status, gfx.Body, rr.Max.X-kr.Max.X-12)
 		x := (kr.Max.X + rr.Max.X) / 2

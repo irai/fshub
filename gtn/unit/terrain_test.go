@@ -10,6 +10,7 @@ import (
 	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/nav"
+	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/terrain"
 )
 
@@ -67,7 +68,7 @@ func TestTerrainPage(t *testing.T) {
 	withTerrain(t, u)
 	// 1.5 NM south of the peak (its edge 0.5 NM ahead) at 2500 ft heading north
 	flyAt(u, 180, 1.5, 0, 120, 2500)
-	if u.terr.alert != terrWarning {
+	if u.terr.alert != terrain.Warning {
 		t.Fatalf("alert %v, want a warning heading into the peak", u.terr.alert)
 	}
 	if len(u.msgs) == 0 || !strings.Contains(u.msgs[len(u.msgs)-1], "Terrain") {
@@ -80,7 +81,7 @@ func TestTerrainPage(t *testing.T) {
 	shot(t, u, "131-terrain")
 	// turned away and climbing: no alert
 	flyAt(u, 180, 3, 180, 120, 6000)
-	if u.terr.alert != terrNone {
+	if u.terr.alert != terrain.NoAlert {
 		t.Fatalf("alert %v after turning away", u.terr.alert)
 	}
 	// menu: Arc view and alert inhibit
@@ -96,7 +97,7 @@ func TestTerrainPage(t *testing.T) {
 	shot(t, u, "132-terrain-menu")
 	u.Touch(centre(slotMenu))
 	flyAt(u, 180, 3, 0, 120, 2500)
-	if u.terr.alert != terrNone {
+	if u.terr.alert != terrain.NoAlert {
 		t.Fatal("alerts while inhibited")
 	}
 	shot(t, u, "133-terrain-arc")
@@ -130,7 +131,7 @@ func TestAirspace(t *testing.T) {
 	u.SetAirspace(as)
 	// inside TEST CTR (34:00-34:10 S, 150:50-151:00 E, SFC-2500 ft)
 	p := geo.LatLon{Lat: -34.0833, Lon: 150.9167}
-	u.nearestAt = time.Time{}
+	u.nearest.Stale()
 	u.Update(nav.State{Valid: true, Pos: p, GSKt: 100, TrackTrue: 90, MagVar: 12.5, AltFt: 1500, Time: time.Now().UTC()})
 	inside := false
 	for _, al := range u.airAlerts {
@@ -160,4 +161,37 @@ func TestAirspace(t *testing.T) {
 	u.Press(KeyHome)
 	tapTile(u, 0, 0)
 	shot(t, u, "136-map-airspace")
+}
+
+// As on the GNS (guide message list): no airspace messages within 30 NM of
+// the airport of a loaded approach; the Nearest Airspace list still fills.
+func TestAirspaceQuietNearApproachAirport(t *testing.T) {
+	as, err := airspace.LoadFile("../../gns/airspace/testdata/sample.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := newTestUnit(t)
+	u.SetAirspace(as)
+	apt := &navdb.Waypoint{Ident: "XAPT", Kind: navdb.Airport, Pos: geo.LatLon{Lat: -34.1, Lon: 150.92}}
+	fix := func(id string, lat float64) *navdb.Waypoint {
+		return &navdb.Waypoint{Ident: id, Kind: navdb.Intersection, Pos: geo.LatLon{Lat: lat, Lon: 150.92}}
+	}
+	appr := &navdb.Procedure{Kind: navdb.Approach, Airport: apt, Ident: "R18", Name: "RNAV 18", RouteType: 'R',
+		Common: []navdb.Leg{
+			{Type: "IF", Fix: fix("FAFX", -34.0), FixIdent: "FAFX", Desc: "   F"},
+			{Type: "TF", Fix: fix("RW18", -34.09), FixIdent: "RW18", Desc: "   M"},
+		}}
+	if err := u.Nav.LoadProcedure(nav.ProcRef{Proc: appr}); err != nil {
+		t.Fatal(err)
+	}
+	p := geo.LatLon{Lat: -34.0833, Lon: 150.9167} // inside TEST CTR
+	u.Update(nav.State{Valid: true, Pos: p, GSKt: 100, TrackTrue: 90, MagVar: 12.5, AltFt: 1500, Time: time.Now().UTC()})
+	for _, m := range u.msgs {
+		if strings.Contains(m, "TEST CTR") {
+			t.Fatalf("airspace message near the approach airport: %v", u.msgs)
+		}
+	}
+	if len(u.airAlerts) == 0 {
+		t.Fatal("Nearest Airspace list empty")
+	}
 }

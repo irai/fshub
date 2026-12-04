@@ -29,3 +29,18 @@ func TestTranslate(t *testing.T) {
 		}
 	}
 }
+
+func TestOutline(t *testing.T) {
+	r := image.Rect(0, 0, 100, 100)
+	pts := Points([]int{0, 1, 2, 3}, func(i int) image.Point {
+		return []image.Point{{-10, 5}, {-20, 50}, {200, 50}, {9000, 0}}[i]
+	})
+	var drawn [][2]image.Point
+	Outline(pts, r, func(a, b image.Point) { drawn = append(drawn, [2]image.Point{a, b}) })
+	// kept: (-20,50)-(200,50) crosses r. Dropped: wholly left of r, and the
+	// two segments with an end 9000 px away.
+	if len(drawn) != 1 || drawn[0] != [2]image.Point{{-20, 50}, {200, 50}} {
+		t.Fatalf("drawn %v", drawn)
+	}
+	Outline(nil, r, func(a, b image.Point) { t.Fatal("drew an empty outline") })
+}

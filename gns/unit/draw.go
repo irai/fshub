@@ -5,7 +5,6 @@ import (
 	"image"
 	"image/color"
 	"math"
-	"time"
 
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
@@ -14,32 +13,21 @@ import (
 
 // ---- shared formatting ----
 
-func fmtDeg(d float64) string { return fmt.Sprintf("%03.0f°", geo.Norm360(math.Round(d))) }
+// fmtDeg is a bearing with the degree sign, "232°".
+func fmtDeg(d float64) string { return geo.FormatBearing(d) + "°" }
 
 // fmtNM formats a distance as the trainer does: one decimal below 100 NM
-// (e.g. "16.5nm", "0.0nm"), whole miles above.
+// (e.g. "16.5nm", "0.0nm"), whole miles above, and thousands above 999 NM
+// ("1k"), so it fits the GNS data fields.
 func fmtNM(d float64) string {
-	switch {
-	case d < 99.95:
-		return fmt.Sprintf("%.1fnm", d)
-	case d < 1000:
-		return fmt.Sprintf("%.0fnm", d)
+	if d < 1000 {
+		return geo.FormatNM(d) + "nm"
 	}
 	return fmt.Sprintf("%.0fk", d/1000)
 }
 
-func fmtDur(d time.Duration) string {
-	if d <= 0 {
-		return "__:__"
-	}
-	h := int(d.Hours())
-	m := int(d.Minutes()) % 60
-	if h == 0 {
-		s := int(d.Seconds()) % 60
-		return fmt.Sprintf("%02d:%02d", m, s)
-	}
-	return fmt.Sprintf("%02d:%02d", h, m)
-}
+// fmtDur is geo.FormatDuration: mm:ss below an hour, hh:mm above.
+var fmtDur = geo.FormatDuration
 
 func blank(n int) string {
 	s := ""
@@ -109,9 +97,8 @@ type mapView struct {
 }
 
 func (v mapView) project(p geo.LatLon) image.Point {
-	d := geo.Distance(v.pos, p)
-	a := (geo.Bearing(v.pos, p) - v.rotation) * math.Pi / 180
-	return image.Pt(v.acft.X+int(math.Round(d*math.Sin(a)*v.pxPerNM)), v.acft.Y-int(math.Round(d*math.Cos(a)*v.pxPerNM)))
+	x, y := geo.Offset(v.pos, p, v.rotation)
+	return image.Pt(v.acft.X+int(math.Round(x*v.pxPerNM)), v.acft.Y-int(math.Round(y*v.pxPerNM)))
 }
 
 // declutterHides reports whether declutter level lvl (0 = everything, 3 =
@@ -244,7 +231,7 @@ func drawSymbol(c *gfx.Canvas, p image.Point, w *navdb.Waypoint) {
 // drawAircraft draws a simple airplane symbol pointing hdg degrees (screen-relative).
 func drawAircraft(c *gfx.Canvas, p image.Point, hdg float64) {
 	rot := func(x, y float64) (int, int) {
-		a := hdg * math.Pi / 180
+		a := geo.Rad(hdg)
 		return p.X + int(math.Round(x*math.Cos(a)-y*math.Sin(a))), p.Y + int(math.Round(x*math.Sin(a)+y*math.Cos(a)))
 	}
 	seg := func(x0, y0, x1, y1 float64) {

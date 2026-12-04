@@ -66,7 +66,7 @@ var (
 	nrstDivX  = 367 // left edge of the right-hand column
 )
 
-func (p *nearestList) list(u *Unit) []navdb.Near { return u.nearest[p.kind] }
+func (p *nearestList) list(u *Unit) []navdb.Near { return u.nearest.List(p.kind) }
 
 // nrstRows is how many rows the list shows: two on the GNC 355.
 func (u *Unit) nrstRows() int {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/gns/terrain"
 )
 
 // ---- GNC 355 model ----
@@ -258,18 +259,6 @@ func tuneCOM(khz int, mhz bool, n int, spacing833 bool) int {
 	}
 	i = ((i+n)%len(chans) + len(chans)) % len(chans)
 	return chans[i]
-}
-
-// fmtCOM formats a COM frequency as the GNC shows it: two decimals when the
-// last digit is 0 (122.75), else three (118.025).
-func fmtCOM(khz int) string {
-	if khz <= 0 {
-		return "___.__"
-	}
-	if khz%10 == 0 {
-		return fmt.Sprintf("%d.%02d", khz/1000, khz%1000/10)
-	}
-	return fmt.Sprintf("%d.%03d", khz/1000, khz%1000)
 }
 
 // comDigits is a channel as six digits ("122750").
@@ -647,10 +636,10 @@ func (u *Unit) drawCOMWindow(c *gfx.Canvas) {
 	}
 	// the look-up goes under the frequency, which moves up (trainer)
 	if l := u.comLookup(u.com.active); l != "" {
-		c.TextC(a.Min.X+a.Dx()/2, a.Min.Y+11, fmtCOM(u.com.active), green, gfx.Value)
+		c.TextC(a.Min.X+a.Dx()/2, a.Min.Y+11, navdb.FormatMHz(u.com.active), green, gfx.Value)
 		c.Text(a.Min.X+6, a.Max.Y-gfx.LineH(gfx.Label)+1, truncate(l, gfx.Label, a.Dx()-10), white, gfx.Label)
 	} else {
-		c.TextC(a.Min.X+a.Dx()/2, a.Min.Y+17, fmtCOM(u.com.active), green, gfx.Value)
+		c.TextC(a.Min.X+a.Dx()/2, a.Min.Y+17, navdb.FormatMHz(u.com.active), green, gfx.Value)
 	}
 	u.hit(a, u.swapCOM)
 	// the transfer arrows between the windows
@@ -670,10 +659,10 @@ func (u *Unit) drawCOMWindow(c *gfx.Canvas) {
 	}
 	c.Text(s.Min.X+6, s.Min.Y+2, "STBY", lcol, gfx.Label)
 	if l := u.comLookup(u.com.stby); l != "" {
-		c.TextC(s.Min.X+s.Dx()/2, s.Min.Y+10, fmtCOM(u.com.stby), col, gfx.Value)
+		c.TextC(s.Min.X+s.Dx()/2, s.Min.Y+10, navdb.FormatMHz(u.com.stby), col, gfx.Value)
 		c.Text(s.Min.X+6, s.Max.Y-gfx.LineH(gfx.Label)+1, truncate(l, gfx.Label, s.Dx()-10), col, gfx.Label)
 	} else {
-		c.TextC(s.Min.X+s.Dx()/2, s.Min.Y+16, fmtCOM(u.com.stby), col, gfx.Value)
+		c.TextC(s.Min.X+s.Dx()/2, s.Min.Y+16, navdb.FormatMHz(u.com.stby), col, gfx.Value)
 	}
 	if _, ok := u.top().(*comPage); !ok {
 		u.hit(s, func() {
@@ -726,9 +715,9 @@ func (u *Unit) gncBar(c *gfx.Canvas, p page, fk frameKeys) {
 			cell(1, mode, green)
 		}
 	}
-	if a := u.terr.alert; a != terrNone {
+	if a := u.terr.alert; a != terrain.NoAlert {
 		bg := colorT(yellow)
-		if a == terrWarning {
+		if a == terrain.Warning {
 			bg = colorRGBA(220, 0, 0)
 		}
 		c.Fill(image.Rect(cells[0]+2, b.Min.Y+2, cells[1]-2, b.Max.Y-1), bg)
@@ -1009,7 +998,7 @@ func (p *comPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	// entry field: typed digits white, autofill muted (PG 2-29)
 	c.FillRound(comEntry, 3, entryBg)
 	f := p.value(u)
-	s := fmtCOM(f)
+	s := navdb.FormatMHz(f)
 	tx := comEntry.Min.X + (comEntry.Dx()-gfx.TextW(s, gfx.Value))/2
 	ty := comEntry.Min.Y + (comEntry.Dy()-gfx.LineH(gfx.Value))/2
 	if p.typed == "" {
@@ -1067,15 +1056,14 @@ func (p *comFindPage) rows(u *Unit) []comFreqRow {
 	var out []comFreqRow
 	addApt := func(w *navdb.Waypoint) {
 		for _, f := range w.Freqs {
-			k := int(f.MHz*1000 + 0.5)
-			if k >= comLoKHz && k <= comHiKHz+15 {
+			if k := f.COMKHz(); k != 0 {
 				out = append(out, comFreqRow{ident: w.Ident, name: f.Type, khz: k})
 			}
 		}
 	}
 	switch p.tab {
 	case 0:
-		for _, n := range u.nearest[navdb.Airport] {
+		for _, n := range u.nearest.List(navdb.Airport) {
 			addApt(n.W)
 		}
 	case 1:
@@ -1130,7 +1118,7 @@ func (p *comFindPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		drawKeyFace(c, rr, false)
 		c.Text(rr.Min.X+8, rr.Min.Y+(rr.Dy()-gfx.LineH(gfx.Body))/2, row.ident, cyan, gfx.Body)
 		c.Text(rr.Min.X+80, rr.Min.Y+(rr.Dy()-gfx.LineH(gfx.Body))/2, truncate(row.name, gfx.Body, 140), white, gfx.Body)
-		c.TextR(rr.Max.X-8, rr.Min.Y+(rr.Dy()-gfx.LineH(gfx.Body))/2, fmtCOM(row.khz), green, gfx.Body)
+		c.TextR(rr.Max.X-8, rr.Min.Y+(rr.Dy()-gfx.LineH(gfx.Body))/2, navdb.FormatMHz(row.khz), green, gfx.Body)
 		k := row.khz
 		u.hit(rr, func() {
 			u.setStby(k)

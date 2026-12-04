@@ -27,7 +27,7 @@ func TestGNCUnits(t *testing.T) {
 	if du2 != "SM" || gu2 != "MPH" || gs2 != "138" {
 		t.Fatalf("statute: %s %s, %s %s", dis2, du2, gs2, gu2)
 	}
-	if want := fmtNM(u.sol.DISNM * nmToSM); dis2 != want {
+	if want := geo.FormatNM(u.sol.DISNM * nmToSM); dis2 != want {
 		t.Fatalf("distance %s SM, want %s", dis2, want)
 	}
 	if n, un := u.mapRangeLabel(5); n != "5.8" || un != "SM" {
@@ -80,7 +80,7 @@ func TestGNCAirspaceAlerts(t *testing.T) {
 	// inside TEST CTR (a Class D group, SFC-2500 ft) at 2600 ft: inside only
 	// with the buffer
 	at := func(u *Unit, alt float64) {
-		u.nearestAt = time.Time{}
+		u.nearest.Stale()
 		u.Update(nav.State{Valid: true, Pos: geo.LatLon{Lat: -34.0833, Lon: 150.9167}, GSKt: 100, TrackTrue: 90, MagVar: 12.5, AltFt: alt, Time: time.Now().UTC()})
 	}
 	msg := func(u *Unit) bool {

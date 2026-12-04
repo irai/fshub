@@ -80,6 +80,6 @@ func (u *Unit) drawMAPPopup(c *gfx.Canvas) {
 	u.drawKey(c, keys[1], &softKey{label: "Activate GPS\nMissed\nApproach", fn: func() {
 		u.mapPopup = false
 		u.Nav.PressOBS() // releases SUSP: sequences into the missed approach
-		u.sol = u.Nav.Update(u.state)
+		u.recompute()
 	}})
 }

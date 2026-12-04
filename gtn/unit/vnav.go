@@ -6,6 +6,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
@@ -166,8 +167,7 @@ func (u *Unit) vnavCompute() vnavState {
 		return st
 	}
 	gs := s.GSKt
-	tanA := math.Tan(u.vnav.fpaDeg * math.Pi / 180)
-	st.vsTarget = -gs * 6076.12 / 60 * tanA
+	st.vsTarget = -nav.PathVS(gs, u.vnav.fpaDeg)
 	diff := s.AltFt - st.cons.pathFt() // feet to lose
 	switch {
 	case diff < -100:
@@ -178,22 +178,22 @@ func (u *Unit) vnavCompute() vnavState {
 	}
 	st.valid = true
 	if gs > 35 {
-		st.vsrFpm = -diff / (st.distNM / gs * 60)
+		st.vsrFpm = nav.VSRequired(-diff, st.distNM, gs)
 	}
-	todNM := st.distNM - diff/(6076.12*tanA)
+	todNM := st.distNM - nav.PathNM(diff, u.vnav.fpaDeg)
 	if todNM > 0 {
 		if gs > 35 {
-			st.toTOD = time.Duration(todNM / gs * float64(time.Hour))
+			st.toTOD = nav.FlyTime(todNM, gs)
 		}
 	} else {
 		st.descent = true
-		pathFt := st.cons.pathFt() + st.distNM*6076.12*tanA
+		pathFt := st.cons.pathFt() + st.distNM*nav.FeetPerNM*math.Tan(geo.Rad(u.vnav.fpaDeg))
 		st.devFt = s.AltFt - pathFt
 		if gs > 35 {
-			st.toBOD = time.Duration(st.distNM / gs * float64(time.Hour))
+			st.toBOD = nav.FlyTime(st.distNM, gs)
 		}
 	}
-	if fpa := math.Atan2(diff, st.distNM*6076.12) * 180 / math.Pi; fpa > vnavMaxFPA {
+	if fpa := nav.PathAngle(diff, st.distNM); fpa > vnavMaxFPA {
 		st.invalid = "Exceeds 6° descent"
 	} else if st.vsrFpm < -vnavMaxVS {
 		st.invalid = "Exceeds 4000 FPM"
@@ -260,8 +260,7 @@ func (p *vnavPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	if u.vnav.on && u.state.Valid && u.state.GSKt > 35 {
 		vs = fmt.Sprintf("%.0f", st.vsTarget)
 		if st.wpt == nil {
-			tanA := math.Tan(u.vnav.fpaDeg * math.Pi / 180)
-			vs = fmt.Sprintf("%.0f", -u.state.GSKt*6076.12/60*tanA)
+			vs = fmt.Sprintf("%.0f", -nav.PathVS(u.state.GSKt, u.vnav.fpaDeg))
 		}
 	}
 	u.valueKey(c, vnVS, "VS Target", vs, "FPM", u.vnav.on && u.state.GSKt > 35, func() {
@@ -269,7 +268,7 @@ func (p *vnavPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			// the angle that gives this rate at the present ground speed
 			v := float64(atoi(d))
 			if gs := u.state.GSKt; gs > 35 && v > 0 {
-				u.vnav.fpaDeg = math.Min(vnavMaxFPA, math.Atan(v/(gs*6076.12/60))*180/math.Pi)
+				u.vnav.fpaDeg = math.Min(vnavMaxFPA, nav.PathAngle(v, gs/60)) // v feet in a minute's flight
 			}
 		}))
 	})
@@ -288,10 +287,10 @@ func (p *vnavPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		vsr = fmt.Sprintf("%.0f", st.vsrFpm)
 		if st.descent {
 			todLabel = "Time to BOD"
-			tod = fmtDur(st.toBOD)
+			tod = geo.FormatDuration(st.toBOD)
 			dev = fmt.Sprintf("%+.0f", st.devFt)
 		} else {
-			tod = fmtDur(st.toTOD)
+			tod = geo.FormatDuration(st.toTOD)
 		}
 	}
 	col := []int{r.Min.X + 70, cx, r.Max.X - 75}

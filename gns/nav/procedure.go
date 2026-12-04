@@ -168,7 +168,7 @@ func BuildProcedure(ref ProcRef, start geo.LatLon, hasStart bool) ([]*navdb.Wayp
 		cur, hasCur = w.Pos, true
 	}
 	point := func(ident string, pos geo.LatLon) *navdb.Waypoint {
-		return &navdb.Waypoint{Ident: ident, Kind: navdb.User, Pos: pos, MagVar: math.NaN()}
+		return navdb.NewUserWaypoint(ident, "", pos)
 	}
 	fixCopy := func(f *navdb.Waypoint) *navdb.Waypoint {
 		c := *f
@@ -702,9 +702,9 @@ func arcTrack(l *PlanLeg, p, end geo.LatLon) (xtk, tangent, remaining float64) {
 	b := geo.Bearing(l.Center, p)
 	eb := geo.Bearing(l.Center, end)
 	if l.Turn == 'L' {
-		return d - l.Radius, geo.Norm360(b - 90), geo.Norm180(b-eb) * math.Pi / 180 * l.Radius
+		return d - l.Radius, geo.Norm360(b - 90), geo.Rad(geo.Norm180(b-eb)) * l.Radius
 	}
-	return l.Radius - d, geo.Norm360(b + 90), geo.Norm180(eb-b) * math.Pi / 180 * l.Radius
+	return l.Radius - d, geo.Norm360(b + 90), geo.Rad(geo.Norm180(eb-b)) * l.Radius
 }
 
 // ---- holding ----
@@ -812,8 +812,8 @@ func (e *Engine) procStep(s State, sol *Solution, l *PlanLeg, to *navdb.Waypoint
 // ---- approach modes and CDI scaling ----
 
 const (
-	angularFSD = 2.0             // degrees, angular full-scale deflection
-	minFSDNM   = 350.0 / 6076.12 // 350 ft
+	angularFSD = 2.0               // degrees, angular full-scale deflection
+	minFSDNM   = 350.0 / FeetPerNM // 350 ft
 )
 
 // Approach annunciations (pilot guide section 5).
@@ -908,9 +908,7 @@ func (e *Engine) approachScale(s State, sol *Solution, idx int) (Mode, float64, 
 	if sol.ToFrom == "FROM" {
 		dThr = -dThr
 	}
-	for i := idx + 1; i <= mapIdx; i++ {
-		dThr += e.plan.LegDistance(i)
-	}
+	dThr += e.plan.Distance(idx, mapIdx)
 	// the level of service the receiver's integrity allows
 	mode, ok := e.monitorApproach(s, sol, e.approachAnnun(l.Proc), idx, faf)
 	if !ok {
@@ -924,7 +922,7 @@ func (e *Engine) approachScale(s State, sol *Solution, idx int) (Mode, float64, 
 		full = math.Min(final(dThr), 1.0)
 		if !localizerLike(mode) {
 			// as before: the angle alone, out to the terminal scale
-			full = math.Min(math.Max(dThr*math.Tan(angularFSD*math.Pi/180), minFSDNM), 1.0)
+			full = math.Min(math.Max(dThr*math.Tan(geo.Rad(angularFSD)), minFSDNM), 1.0)
 		}
 	case idx == faf:
 		atFAF := final(dThr - sol.DISNM)
@@ -966,7 +964,7 @@ func localizerLike(m Mode) bool { return m == ModeLPV || m == ModeLP || m == Mod
 // 0.3 NM its minima allow, LNAV/VNAV is held to 0.3 NM here; LPV and LP
 // are not, and stop only at the terminal scale.
 func finalScaleNM(mode Mode, dNM float64) float64 {
-	tan := math.Tan(angularFSD * math.Pi / 180)
+	tan := math.Tan(geo.Rad(angularFSD))
 	if !localizerLike(mode) {
 		return math.Min(math.Max(dNM*tan, minFSDNM), 0.3)
 	}
@@ -1007,7 +1005,7 @@ const (
 // the path before the threshold on a path of angle degrees that crosses the
 // threshold tchFt above it.
 func gpFullScaleFt(mode Mode, dFt, angle, tchFt float64) float64 {
-	rad := angle * math.Pi / 180
+	rad := geo.Rad(angle)
 	// the angle is measured from where the path meets the ground
 	origin := dFt + tchFt/math.Tan(rad)
 	fs := origin * math.Tan(gpAngularFraction*rad)
@@ -1057,14 +1055,12 @@ func (e *Engine) glidepath(s State, sol *Solution, idx int) {
 	if sol.ToFrom == "FROM" {
 		d = -d
 	}
-	for i := idx + 1; i <= mapIdx; i++ {
-		d += e.plan.LegDistance(i)
-	}
+	d += e.plan.Distance(idx, mapIdx)
 	if d < 0 {
 		return
 	}
-	dFt := d * 6076.12
-	tan := math.Tan(angle * math.Pi / 180)
+	dFt := d * FeetPerNM
+	tan := math.Tan(geo.Rad(angle))
 	path := mapAlt + dFt*tan
 	sol.GPValid = true
 	sol.GPDevFt = s.AltFt - path

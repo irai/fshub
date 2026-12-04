@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
 )
 
@@ -71,39 +72,21 @@ func (u *Unit) vnavCompute() vnavState {
 	}
 	// distance along the route to the reference waypoint
 	dist := s.DISNM
-	if fp := u.Nav.Plan(); idx >= 0 && fp != nil {
-		active := u.Nav.ActiveIndex()
-		if idx < active {
+	if idx >= 0 {
+		d, ok := u.Nav.DistanceAhead(s, idx)
+		if !ok {
 			return st // reference already passed
 		}
-		for i := active + 1; i <= idx; i++ {
-			dist += fp.LegDistance(i)
-		}
+		dist = d
 	}
-	if v.after {
-		dist += v.offsetNM
-	} else {
-		dist -= v.offsetNM
-	}
-	if dist <= 0 {
+	calc := nav.VCalc{TargetFt: float64(v.targetFt), AboveWpt: v.aboveWpt, OffsetNM: v.offsetNM, After: v.after, VSFpm: float64(v.profileFm)}
+	r, ok := calc.At(ref, dist, u.state.AltFt, s.GSKt)
+	if !ok {
 		return st
 	}
-	st.valid, st.ref, st.distNM = true, ref, dist
-	st.targetMSL = float64(v.targetFt)
-	if v.aboveWpt {
-		st.targetMSL += ref.ElevFt
-	}
-	diff := st.targetMSL - u.state.AltFt // negative = descent needed
-	minutes := dist / s.GSKt * 60
-	st.vsrFpm = diff / minutes
-	st.nearTarget = math.Abs(diff) <= 500
-	if v.profileFm != 0 && diff/float64(v.profileFm) > 0 {
-		// distance needed to change altitude at the profile rate
-		need := diff / float64(v.profileFm) / 60 * s.GSKt
-		if d := dist - need; d > 0 {
-			st.toDescent = time.Duration(d / s.GSKt * float64(time.Hour))
-		}
-	}
+	st.valid, st.ref, st.distNM = true, ref, r.DistNM
+	st.targetMSL, st.vsrFpm, st.toDescent = r.TargetMSL, r.VSRequired, r.ToStart
+	st.nearTarget = math.Abs(r.DiffFt) <= 500
 	return st
 }
 

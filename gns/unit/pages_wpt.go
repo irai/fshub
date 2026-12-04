@@ -30,7 +30,7 @@ func (h *wptHeader) wp(u *Unit) *navdb.Waypoint {
 	if t := u.sol.ToWaypoint; t != nil && t.Kind == h.kind {
 		return t
 	}
-	if n := u.nearest[h.kind]; len(n) > 0 {
+	if n := u.nearest.List(h.kind); len(n) > 0 {
 		return n[0].W
 	}
 	return nil
@@ -408,7 +408,7 @@ func (p *nearestPage) title() string {
 }
 
 func (p *nearestPage) list(u *Unit) []navdb.Near {
-	l := u.nearest[p.kind]
+	l := u.nearest.List(p.kind)
 	if len(l) > 9 && p.kind == navdb.Airport {
 		l = l[:9] // guide: nine nearest airports
 	}

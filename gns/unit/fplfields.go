@@ -3,7 +3,6 @@ package unit
 import (
 	"fmt"
 	"image"
-	"math"
 	"time"
 
 	"github.com/irai/fshub/gns/geo"
@@ -112,7 +111,7 @@ func legLength(l *nav.PlanLeg, prev geo.LatLon, w *navdb.Waypoint) float64 {
 	if a > 359.9 {
 		a = 0
 	}
-	return a * math.Pi / 180 * l.Radius
+	return geo.Rad(a) * l.Radius
 }
 
 // fplValue formats column type f of row i.

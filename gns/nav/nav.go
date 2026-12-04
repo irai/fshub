@@ -157,6 +157,9 @@ type Mode string
 const (
 	ModeENR  Mode = "ENR"
 	ModeTERM Mode = "TERM"
+	// ModeOCN is oceanic. The engine does not enter it yet; a mode read
+	// from elsewhere may be it, and it counts as en route.
+	ModeOCN Mode = "OCN"
 )
 
 // Solution is everything the pages need from the engine for one update.
@@ -745,9 +748,7 @@ func (e *Engine) Update(s State) Solution {
 	// Destination distance along the remaining plan.
 	sol.DestDISNM = sol.DISNM
 	if e.planNav && e.plan != nil {
-		for i := e.activeIdx + 1; i < len(e.plan.Waypoints); i++ {
-			sol.DestDISNM += e.plan.LegDistance(i)
-		}
+		sol.DestDISNM += e.plan.Distance(e.activeIdx, len(e.plan.Waypoints)-1)
 	}
 	if s.GSKt > 30 {
 		sol.ETE = time.Duration(sol.DISNM / s.GSKt * float64(time.Hour))

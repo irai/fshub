@@ -6,6 +6,7 @@ import (
 
 	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/gns/navdb"
 )
 
 // ---- GTN Nearest ARTCC, FSS, WX FREQ and Airspace (trainer layout) ----
@@ -66,12 +67,12 @@ func (p *nearestFreqPage) drawGTN(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		cx := fr.Min.X + fr.Dx()/2
 		if p.kind == freqWX {
 			// trainer: the frequency with its type under it, right
-			c.TextC(cx, fr.Min.Y+6, fmtCOM(freqKHz(f)), white, gfx.Ident)
+			c.TextC(cx, fr.Min.Y+6, navdb.FormatMHz(f.KHz()), white, gfx.Ident)
 			c.TextR(fr.Max.X-6, fr.Max.Y-gfx.LineH(gfx.Body)-2, strings.ToUpper(f.Type), white, gfx.Body)
 		} else {
-			c.TextC(cx, fr.Min.Y+(fr.Dy()-gfx.LineH(gfx.Ident))/2, fmtCOM(freqKHz(f)), white, gfx.Ident)
+			c.TextC(cx, fr.Min.Y+(fr.Dy()-gfx.LineH(gfx.Ident))/2, navdb.FormatMHz(f.KHz()), white, gfx.Ident)
 		}
-		k := freqKHz(f)
+		k := f.KHz()
 		u.hit(fr, func() { u.setStby(k) })
 	}
 	if p.pick >= 0 && p.pick < len(p.rows) {
@@ -102,8 +103,8 @@ func (p *nearestFreqPage) drawPickGTN(u *Unit, c *gfx.Canvas, r image.Rectangle,
 		c.Text(rr.Min.X+8, rr.Min.Y+(rr.Dy()-gfx.LineH(gfx.Ident))/2, truncate(titleCase(name), gfx.Ident, rr.Dx()-130), white, gfx.Ident)
 		kr := image.Rect(rr.Max.X-110, rr.Min.Y+4, rr.Max.X-4, rr.Max.Y-4)
 		drawKeyFace(c, kr, false)
-		k := freqKHz(f)
-		c.TextC(kr.Min.X+kr.Dx()/2, kr.Min.Y+(kr.Dy()-gfx.LineH(gfx.Ident))/2, fmtCOM(k), white, gfx.Ident)
+		k := f.KHz()
+		c.TextC(kr.Min.X+kr.Dx()/2, kr.Min.Y+(kr.Dy()-gfx.LineH(gfx.Ident))/2, navdb.FormatMHz(k), white, gfx.Ident)
 		u.hit(kr, func() { u.setStby(k); p.pick = -1 })
 	}
 }

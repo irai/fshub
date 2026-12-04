@@ -221,7 +221,7 @@ func (p *mapPage) selected(u *Unit) *navdb.Waypoint {
 	if w := p.pointed(u); w != nil {
 		return w
 	}
-	return &navdb.Waypoint{Ident: "+MAP", Kind: navdb.User, Pos: p.ptr, MagVar: math.NaN()}
+	return navdb.NewUserWaypoint("+MAP", "", p.ptr)
 }
 
 func (p *mapPage) key(u *Unit, k Key) bool {

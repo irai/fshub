@@ -109,7 +109,7 @@ func (p *gtnFPLMenu) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 				return
 			}
 			u.Nav.DeletePlan()
-			u.sol = u.Nav.Update(u.state)
+			u.recompute()
 			p.fpl.top = 0
 		}})
 	}})
@@ -117,7 +117,7 @@ func (p *gtnFPLMenu) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	if u.Nav.ParallelTrack() != 0 && !cat {
 		u.bigKey(c, gfmPTK, &softKey{label: "Deactivate\nPTK", fn: p.then(u, func() {
 			u.Nav.SetParallelTrack(0)
-			u.sol = u.Nav.Update(u.state)
+			u.recompute()
 		})})
 	} else {
 		u.bigKey(c, gfmPTK, &softKey{label: "Parallel\nTrack", disabled: n == 0 || cat, fn: p.then(u, func() { u.push(newPTKPage()) })})
@@ -129,7 +129,7 @@ func (p *gtnFPLMenu) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			return
 		}
 		u.Nav.InvertPlan()
-		u.sol = u.Nav.Update(u.state)
+		u.recompute()
 	})})
 	u.bigKey(c, gfmVNAV, &softKey{label: "VNAV", disabled: cat, fn: p.then(u, func() { u.push(&vnavPage{}) })})
 	// temperature compensation is not modelled; the key is there, unavailable
@@ -246,7 +246,7 @@ func (p *gtnWptOptions) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		u.push(&gtnConfirm{text: "Activate Leg?", from: fp.Waypoints[i-1].Ident, to: w.Ident, ok: func() {
 			u.back() // the options
 			u.Nav.ActivateLeg(i)
-			u.sol = u.Nav.Update(u.state)
+			u.recompute()
 		}})
 	}})
 	u.bigKey(c, gwoBeforeG, &softKey{label: "Insert\nBefore", fn: insert(i)})
@@ -268,7 +268,7 @@ func (p *gtnWptOptions) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			if len(u.Nav.Plan().Waypoints) == 0 {
 				u.Nav.DeletePlan()
 			}
-			u.sol = u.Nav.Update(u.state)
+			u.recompute()
 		}})
 	}})
 }

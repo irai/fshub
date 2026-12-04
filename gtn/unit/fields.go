@@ -100,12 +100,12 @@ func (f field) value(u *Unit) (string, string) {
 		if !act {
 			return "__:__", ""
 		}
-		return fmtDur(sol.ETE), ""
+		return geo.FormatDuration(sol.ETE), ""
 	case fETED:
 		if !act {
 			return "__:__", ""
 		}
-		return fmtDur(sol.DestETE), ""
+		return geo.FormatDuration(sol.DestETE), ""
 	case fETA:
 		if !act || sol.ETA.IsZero() {
 			return "__:__", ""
@@ -178,7 +178,7 @@ func (f field) value(u *Unit) (string, string) {
 		return u.clock(u.now())
 	case fTOD:
 		if st := u.vnavCompute(); st.valid && !st.descent && st.toTOD > 0 {
-			return fmtDur(st.toTOD), ""
+			return geo.FormatDuration(st.toTOD), ""
 		}
 		return "__:__", ""
 	case fVSR:
@@ -237,28 +237,4 @@ func (u *Unit) routeESA() (string, bool) {
 		return "", false
 	}
 	return fmt.Sprintf("%.0f", terrain.SafeAltitude(h)), true
-}
-
-// fmtDeg formats a bearing as three digits ("232").
-func fmtDeg(d float64) string { return fmt.Sprintf("%03.0f", geo.Norm360(math.Round(d))) }
-
-// fmtNM formats a distance: one decimal below 100 NM ("16.6"), whole miles above.
-func fmtNM(d float64) string {
-	if d < 99.95 {
-		return fmt.Sprintf("%.1f", d)
-	}
-	return fmt.Sprintf("%.0f", d)
-}
-
-// fmtDur formats a time as mm:ss below an hour, hh:mm above.
-func fmtDur(d time.Duration) string {
-	if d <= 0 {
-		return "__:__"
-	}
-	h := int(d.Hours())
-	m := int(d.Minutes()) % 60
-	if h == 0 {
-		return fmt.Sprintf("%02d:%02d", m, int(d.Seconds())%60)
-	}
-	return fmt.Sprintf("%02d:%02d", h, m)
 }

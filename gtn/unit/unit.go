@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/irai/fshub/gns/airspace"
-	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/link"
 	"github.com/irai/fshub/gns/nav"
@@ -160,9 +159,7 @@ type Unit struct {
 	hits   []hit
 	hitOff image.Point // offset of the page being drawn (see hit)
 
-	nearestAt  time.Time
-	nearestPos geo.LatLon
-	nearest    map[navdb.Kind][]navdb.Near
+	nearest navdb.Nearby
 
 	mapRange   int          // Map page range index (mapRanges)
 	mapOrient  int          // orientTrackUp (trainer default) or orientNorthUp
@@ -198,7 +195,7 @@ type Unit struct {
 	airspace    *airspace.Set // user-supplied OpenAir data, or nil
 	mapAirspace bool          // airspace on the Map page
 	airAlerts   []airspace.Alert
-	airNotified map[*airspace.Airspace]airspace.Status
+	airNotify   airspace.Notifier
 
 	mapSet mapSettings // Map Setup and Map Detail
 
@@ -208,7 +205,7 @@ type Unit struct {
 
 	touchPt  image.Point       // the point being touched (for map taps)
 	mapDrawn []drawnWpt        // waypoint symbols on the last map drawn
-	userWpts []*navdb.Waypoint // user waypoints (saved with the catalog)
+	userWpts nav.UserWaypoints // user waypoints (saved with the catalog)
 
 	vnav    vnavSettings
 	altCons map[*navdb.Waypoint]*altCons // pilot-entered or changed altitude constraints
@@ -237,13 +234,13 @@ func NewModel(db *navdb.DB, m Model) *Unit {
 		g:          &gtnGeom,
 		DB:         db,
 		Nav:        nav.New(),
-		nearest:    map[navdb.Kind][]navdb.Near{},
 		mapRange:   defaultMapRange,
 		mapFields:  defaultMapFields,
 		dnavFields: defaultDNavFields,
 		barFields:  defaultBarFields,
 		linkMode:   link.Auto,
 		wptSel:     map[navdb.Kind]*navdb.Waypoint{},
+		userWpts:   nav.UserWaypoints{Name: nav.UserWaypointName}, // PG 7.7
 		now:        time.Now,
 		trip:       tripInputs{ppos: true},
 		setup:      defaultSetup(),
@@ -281,16 +278,8 @@ func (u *Unit) Update(s nav.State) {
 	s.Integrity = u.receiver(s.Integrity) // SBAS providers all off: no SBAS
 	u.state = s
 	u.sol = u.Nav.Update(s)
-	u.msgs = append(u.msgs, u.Nav.TakeMessages()...) // approach downgraded, loss of integrity
-	if s.Valid && (time.Since(u.nearestAt) > time.Second || geo.Distance(s.Pos, u.nearestPos) > 0.5) {
-		u.nearestAt, u.nearestPos = time.Now(), s.Pos
-		for _, k := range []navdb.Kind{navdb.Airport, navdb.VOR, navdb.NDB, navdb.Intersection, navdb.User} {
-			var filter func(*navdb.Waypoint) bool
-			if k == navdb.Airport {
-				filter = u.nearestFilter // System - Setup Nearest Airport
-			}
-			u.nearest[k] = u.DB.Nearest(s.Pos, k, 25, 200, filter)
-		}
+	u.msgs = append(u.msgs, u.Nav.TakeMessages()...)                            // approach downgraded, loss of integrity
+	if s.Valid && u.nearest.Refresh(u.DB, s.Pos, time.Now(), u.nearestFilter) { // System - Setup Nearest Airport
 		u.updateAirspace()
 	}
 	u.updateTerrainAlert()

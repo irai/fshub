@@ -63,9 +63,8 @@ func newHold(l *PlanLeg, gsKt, altFt float64) *holdGeom {
 
 // local returns p in the hold frame.
 func (h *holdGeom) local(p geo.LatLon) (x, y float64) {
-	d := geo.Distance(h.fix, p)
-	a := (geo.Bearing(h.fix, p) - h.inbound) * math.Pi / 180
-	x, y = d*math.Cos(a), d*math.Sin(a)
+	// x along the inbound course, y to its right
+	y, x = geo.Offset(h.fix, p, h.inbound)
 	if !h.right {
 		y = -y
 	}
@@ -98,13 +97,13 @@ func (h *holdGeom) steer(p geo.LatLon) (xtk, course float64) {
 		dx, dy := x, y-r
 		d := math.Hypot(dx, dy)
 		// travel is clockwise (right turn in the frame); centre on the right
-		try(cand{d - r, r - d, math.Atan2(dy, dx)*180/math.Pi + 90})
+		try(cand{d - r, r - d, geo.Deg(math.Atan2(dy, dx)) + 90})
 	}
 	// turn at the far end: centre (-L,r), from (-L,2r) to (-L,0) through x<-L
 	if x <= -L {
 		dx, dy := x+L, y-r
 		d := math.Hypot(dx, dy)
-		try(cand{d - r, r - d, math.Atan2(dy, dx)*180/math.Pi + 90})
+		try(cand{d - r, r - d, geo.Deg(math.Atan2(dy, dx)) + 90})
 	}
 	if math.IsInf(best.d, 1) {
 		// abeam a turn's gap (shouldn't happen): aim at the fix

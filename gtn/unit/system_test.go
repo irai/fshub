@@ -78,7 +78,7 @@ func TestSystemSetup(t *testing.T) {
 func TestNearestAirportCriteria(t *testing.T) {
 	u := newTestUnit(t)
 	has := func(id string) bool {
-		for _, n := range u.nearest[navdb.Airport] {
+		for _, n := range u.nearest.List(navdb.Airport) {
 			if n.W.Ident == id {
 				return true
 			}
@@ -89,7 +89,7 @@ func TestNearestAirportCriteria(t *testing.T) {
 		t.Fatal("YSBK should be listed by default")
 	}
 	u.setup.rwySurface, u.setup.minRwyFt = surfaceHard, 5000
-	u.nearestAt = time.Time{}
+	u.nearest.Stale()
 	u.Update(u.state)
 	if has("YSBK") || !has("YSSY") {
 		t.Fatal("hard runways of 5000 ft: YSBK (4669 ft) out, YSSY in")

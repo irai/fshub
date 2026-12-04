@@ -126,6 +126,13 @@ func (db *DB) CountBySource() map[Source]int {
 // HasMagVar reports whether MagVar is known.
 func (w *Waypoint) HasMagVar() bool { return !math.IsNaN(w.MagVar) }
 
+// NewUserWaypoint returns a user waypoint (a point made in the unit, by the
+// pilot or from a position) at pos. It has no magnetic variation of its
+// own, so readers use the aircraft's.
+func NewUserWaypoint(ident, name string, pos geo.LatLon) *Waypoint {
+	return &Waypoint{Ident: ident, Name: name, Kind: User, Pos: pos, MagVar: math.NaN()}
+}
+
 // DB is an in-memory waypoint database. Its methods are safe for concurrent
 // use: navigator panels share one database, and waypoints are added while
 // they run (user waypoints, airports fetched from the simulator).
@@ -359,8 +366,7 @@ type Near struct {
 // filter, if non-nil, may reject candidates (e.g. short runways).
 func (db *DB) Nearest(p geo.LatLon, k Kind, n int, maxNM float64, filter func(*Waypoint) bool) []Near {
 	dLat := int(math.Ceil(maxNM/60)) + 1
-	cosLat := math.Max(math.Cos(p.Lat*math.Pi/180), 0.05)
-	dLon := int(math.Ceil(maxNM/(60*cosLat))) + 1
+	dLon := int(math.Ceil(maxNM*geo.LonPerNM(p.Lat))) + 1
 	if dLon > 180 {
 		dLon = 180
 	}

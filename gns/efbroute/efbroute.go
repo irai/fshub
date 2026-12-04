@@ -173,7 +173,7 @@ func (c *efbConv) userPoint(name, fallback string, pos geo.LatLon) *navdb.Waypoi
 		c.user++
 		ident = fmt.Sprintf("EFB%03d", c.user)
 	}
-	return &navdb.Waypoint{Ident: ident, Name: name, Kind: navdb.User, Pos: pos, MagVar: math.NaN()}
+	return navdb.NewUserWaypoint(ident, name, pos)
 }
 
 func (c *efbConv) leg(g bridge.Leg) *navdb.Waypoint {

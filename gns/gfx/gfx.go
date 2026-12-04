@@ -162,8 +162,8 @@ func (c *Canvas) ThickLine(x0, y0, x1, y1, w int, col color.Color) {
 
 // pline draws a physical line by stamping w x w squares (Bresenham).
 func (c *Canvas) pline(x0, y0, x1, y1, w int, col color.Color) {
-	dx := abs(x1 - x0)
-	dy := -abs(y1 - y0)
+	dx := Abs(x1 - x0)
+	dy := -Abs(y1 - y0)
 	sx, sy := 1, 1
 	if x0 > x1 {
 		sx = -1
@@ -218,9 +218,45 @@ func (c *Canvas) Disc(cx, cy, r int, col color.Color) {
 	}
 }
 
-func abs(x int) int {
+// Abs returns the absolute value of x, for pixel arithmetic.
+func Abs(x int) int {
 	if x < 0 {
 		return -x
 	}
 	return x
+}
+
+// Points maps each of ps to a pixel with project.
+func Points[T any](ps []T, project func(T) image.Point) []image.Point {
+	out := make([]image.Point, len(ps))
+	for i, p := range ps {
+		out[i] = project(p)
+	}
+	return out
+}
+
+// Outline walks the closed outline pts (already projected to pixels) and
+// calls line for each segment that can be seen in r. Segments wholly off
+// one side of r, or with an end so far away that drawing them would be
+// wasteful, are skipped.
+func Outline(pts []image.Point, r image.Rectangle, line func(a, b image.Point)) {
+	if len(pts) == 0 {
+		return
+	}
+	prev := pts[len(pts)-1]
+	for _, cur := range pts {
+		if segmentVisible(prev, cur, r) {
+			line(prev, cur)
+		}
+		prev = cur
+	}
+}
+
+func segmentVisible(a, b image.Point, r image.Rectangle) bool {
+	const far = 5000
+	if Abs(a.X) > far || Abs(a.Y) > far || Abs(b.X) > far || Abs(b.Y) > far {
+		return false
+	}
+	return !(a.X < r.Min.X && b.X < r.Min.X || a.X >= r.Max.X && b.X >= r.Max.X ||
+		a.Y < r.Min.Y && b.Y < r.Min.Y || a.Y >= r.Max.Y && b.Y >= r.Max.Y)
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/navdb"
 )
@@ -71,11 +72,11 @@ func (p *gncSetupPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		u.valueKey(c, gsTop, "CDI Scale", name, "", true, func() {
 			u.push(&choicePage{heading: "CDI Scale", choices: cdiNames, sel: cur, set: func(i int) {
 				u.Nav.CDIScale = cdiChoices[i]
-				u.sol = u.Nav.Update(u.state)
+				u.recompute()
 			}})
 		})
 		group(c, gsGroup, "Runway Criteria (NRST / TER Alerts)")
-		changed := func() { u.nearestAt = time.Time{} }
+		changed := func() { u.nearest.Stale() }
 		u.valueKey(c, gsRow[0], "Runway SRFC", surfaceNames[s.rwySurface], "", true, func() {
 			u.push(&choicePage{heading: "Runway Surface", choices: surfaceNames[:], sel: s.rwySurface,
 				set: func(i int) { s.rwySurface = i; changed() }})
@@ -128,7 +129,7 @@ func (p *gncSetupPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		group(c, gsGroup, "Sidetone Volume:")
 		u.toggleKey(c, image.Rect(90, 96, 270, 152), "Link to COM VOL", g.sideLink, true, func() { g.sideLink = !g.sideLink })
 		u.valueKey(c, image.Rect(280, 96, 460, 152), "Offset", fmt.Sprintf("%d%%", g.sideOffset), "", true, func() {
-			np := newNumPage("Sidetone Offset", "%", "", 2, fmt.Sprintf("%d", abs(g.sideOffset)), func(d string, neg bool) {
+			np := newNumPage("Sidetone Offset", "%", "", 2, fmt.Sprintf("%d", gfx.Abs(g.sideOffset)), func(d string, neg bool) {
 				v := min(atoi(d), 10) // PG 2-27: +/-10%
 				if neg {
 					v = -v
@@ -147,13 +148,6 @@ func (p *gncSetupPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		}
 		c.Disc(r.Min.X+r.Dx()/2-10+i*10, r.Max.Y-6, 2, col)
 	}
-}
-
-func abs(v int) int {
-	if v < 0 {
-		return -v
-	}
-	return v
 }
 
 // ---- Page Shortcuts (PG 2-56) ----
@@ -217,10 +211,10 @@ func (u *Unit) comLookup(khz int) string {
 	if !u.com.lookup || khz <= 0 || !u.state.Valid {
 		return ""
 	}
-	for _, n := range u.nearest[navdb.Airport] {
+	for _, n := range u.nearest.List(navdb.Airport) {
 		var types []string
 		for _, f := range n.W.Freqs {
-			if int(f.MHz*1000+0.5) == khz {
+			if f.KHz() == khz {
 				types = append(types, strings.ToUpper(f.Type))
 			}
 		}
@@ -249,12 +243,12 @@ func (u *Unit) obsKey() *softKey {
 	}
 	return &softKey{label: lbl, disabled: !u.sol.Active, fn: func() {
 		u.Nav.PressOBS()
-		u.sol = u.Nav.Update(u.state)
+		u.recompute()
 		if now, _ := u.Nav.OBS(); now && !on {
 			_, crs = u.Nav.OBS()
-			u.push(newNumPage("OBS Course", "°", "", 3, fmtDeg(crs), func(d string, _ bool) {
+			u.push(newNumPage("OBS Course", "°", "", 3, geo.FormatBearing(crs), func(d string, _ bool) {
 				u.Nav.SetOBSCourse(float64(atoi(d) % 360))
-				u.sol = u.Nav.Update(u.state)
+				u.recompute()
 			}))
 		}
 	}}

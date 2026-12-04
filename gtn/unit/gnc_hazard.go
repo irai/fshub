@@ -262,8 +262,8 @@ func (p *trafficPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.Ring(ctr.X, ctr.Y, trfOuterR, 2, white)
 	c.Ring(ctr.X, ctr.Y, trfOuterR/2, 1, white)
 	for a := 0; a < 360; a += 30 {
-		s, co := math.Sin(float64(a)*math.Pi/180), math.Cos(float64(a)*math.Pi/180)
-		c.Disc(ctr.X+int(float64(trfOuterR)*s), ctr.Y-int(float64(trfOuterR)*co), 2, white)
+		x, y := geo.Polar(float64(a), float64(trfOuterR))
+		c.Disc(ctr.X+int(x), ctr.Y-int(y), 2, white)
 	}
 	ringLabel := func(nm float64, rad int) {
 		num, un := fmtRange(nm)
@@ -295,8 +295,8 @@ func (p *trafficPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	}
 	for i, t := range targets {
 		d := geo.Distance(u.state.Pos, t.Pos)
-		a := (geo.Bearing(u.state.Pos, t.Pos) - rot) * math.Pi / 180
-		pt := image.Pt(ctr.X+int(d*math.Sin(a)*pxPerNM), ctr.Y-int(d*math.Cos(a)*pxPerNM))
+		x, y := geo.Offset(u.state.Pos, t.Pos, rot)
+		pt := image.Pt(ctr.X+int(x*pxPerNM), ctr.Y-int(y*pxPerNM))
 		dAlt := t.AltFt - u.state.AltFt
 		col := colorT(white)
 		proximate := d <= 6 && math.Abs(dAlt) <= 1200
@@ -306,7 +306,7 @@ func (p *trafficPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		offScale := d > outer
 		if offScale {
 			// PG 5-28: half symbols on the outer ring at the bearing
-			pt = image.Pt(ctr.X+int(float64(trfOuterR)*math.Sin(a)), ctr.Y-int(float64(trfOuterR)*math.Cos(a)))
+			pt = image.Pt(ctr.X+int(x/d*float64(trfOuterR)), ctr.Y-int(y/d*float64(trfOuterR)))
 		}
 		drawTarget(c, pt, t.TrackTrue-rot, col, proximate)
 		if i == p.sel {
@@ -352,7 +352,7 @@ func fmtVecDur(d time.Duration) string {
 // drawTarget is an ADS-B directional symbol (PG 5-27): an arrow pointing
 // along the track, filled when proximate.
 func drawTarget(c *gfx.Canvas, pt image.Point, trk float64, col colorT, filled bool) {
-	a := trk * math.Pi / 180
+	a := geo.Rad(trk)
 	rp := func(dx, dy float64) [2]float64 {
 		return [2]float64{float64(pt.X) + dx*math.Cos(a) - dy*math.Sin(a), float64(pt.Y) + dx*math.Sin(a) + dy*math.Cos(a)}
 	}
@@ -370,20 +370,17 @@ func drawTarget(c *gfx.Canvas, pt image.Point, trk float64, col colorT, filled b
 // target's ground track) or relative (green, against the ownship).
 func (u *Unit) drawVector(c *gfx.Canvas, pt image.Point, t Traffic, rot, pxPerNM float64) {
 	h := vecDurations[u.trfc.vecDur].Hours()
-	vx := t.GSKt * h * math.Sin(t.TrackTrue*math.Pi/180)
-	vy := t.GSKt * h * math.Cos(t.TrackTrue*math.Pi/180)
+	// the vector on the display, whose top is rot
+	ex, ey := geo.Polar(t.TrackTrue-rot, t.GSKt*h)
 	col := colorT(white)
 	if u.trfc.vector == vecRelative {
 		if u.state.GSKt < 35 {
 			return // "Relative Motion - Unavailable" on the ground
 		}
-		vx -= u.state.GSKt * h * math.Sin(u.state.TrackTrue*math.Pi/180)
-		vy -= u.state.GSKt * h * math.Cos(u.state.TrackTrue*math.Pi/180)
+		ox, oy := geo.Polar(u.state.TrackTrue-rot, u.state.GSKt*h)
+		ex, ey = ex-ox, ey-oy
 		col = green
 	}
-	ra := -rot * math.Pi / 180
-	ex := vx*math.Cos(ra) - vy*math.Sin(ra)
-	ey := vx*math.Sin(ra) + vy*math.Cos(ra)
 	c.Line(pt.X, pt.Y, pt.X+int(ex*pxPerNM), pt.Y-int(ey*pxPerNM), col)
 }
 
@@ -401,7 +398,7 @@ func (p *trafficPage) drawInfo(u *Unit, c *gfx.Canvas, targets []Traffic) {
 	cat, cr, trk, gs := "Traffic\nCategory", "____", "___", "____"
 	if t != nil {
 		cat = t.ID + "\n" + t.Category
-		trk = fmtDeg(t.TrackTrue - u.state.MagVar)
+		trk = geo.FormatBearing(t.TrackTrue - u.state.MagVar)
 		gs = fmt.Sprintf("%.0f", t.GSKt)
 		// closure rate: how fast the distance is shrinking
 		d0 := geo.Distance(u.state.Pos, t.Pos)

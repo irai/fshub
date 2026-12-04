@@ -1,7 +1,6 @@
 package navbus
 
 import (
-	"math"
 	"sync"
 	"time"
 
@@ -176,5 +175,5 @@ func (m *SimLeg) fixAt(p geo.LatLon, name string) *navdb.Waypoint {
 			return best
 		}
 	}
-	return &navdb.Waypoint{Ident: name, Name: "Simulator waypoint", Kind: navdb.User, Pos: p, MagVar: math.NaN()}
+	return navdb.NewUserWaypoint(name, "Simulator waypoint", p)
 }

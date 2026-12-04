@@ -9,10 +9,8 @@ import (
 	"strings"
 
 	"github.com/irai/fshub/gns/airspace"
-	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/nav"
-	"github.com/irai/fshub/gns/navdb"
 )
 
 // Airspace (pilot guide: Map Page airspace boundaries, Nearest Airspace
@@ -28,7 +26,7 @@ func (u *Unit) SetAirspace(s *airspace.Set) {
 	defer u.mu.Unlock()
 	u.airspace = s
 	u.airAlerts = nil
-	u.airNotified = map[*airspace.Airspace]airspace.Status{}
+	u.airNotify.Reset()
 }
 
 // alarmOn reports whether alert messages are enabled for the airspace's
@@ -42,9 +40,8 @@ func (u *Unit) alarmOn(a *airspace.Airspace) bool {
 }
 
 // updateAirspace refreshes the alert list and queues alert messages; called
-// from Update. A message is given when an airspace's condition becomes more
-// urgent than the last one reported for it; an airspace that drops off the
-// list can alert again later.
+// from Update. airspace.Notifier decides which conditions get a message,
+// and none does within 30 NM of the airport of a loaded approach.
 func (u *Unit) updateAirspace(s nav.State) {
 	if u.airspace == nil || !s.Valid {
 		u.airAlerts = nil
@@ -56,37 +53,10 @@ func (u *Unit) updateAirspace(s nav.State) {
 		ac.Ground.Ft, ac.Ground.OK = u.terr.db.Elevation(s.Pos)
 	}
 	u.airAlerts = u.airspace.Assess(ac, u.setup.airBufferFt)
-	if u.airNotified == nil {
-		u.airNotified = map[*airspace.Airspace]airspace.Status{}
+	quiet := u.Nav.Plan().NearApproachAirport(s.Pos, airspace.ApproachQuietNM)
+	for _, al := range u.airNotify.Announce(u.airAlerts, quiet, u.alarmOn) {
+		u.msgs = append(u.msgs, al.Status.Message())
 	}
-	quiet := u.nearApproachAirport(s)
-	seen := map[*airspace.Airspace]bool{}
-	for _, al := range u.airAlerts {
-		seen[al.A] = true
-		last, ok := u.airNotified[al.A]
-		if ok && al.Status >= last {
-			continue
-		}
-		u.airNotified[al.A] = al.Status
-		if u.alarmOn(al.A) && !quiet {
-			u.msgs = append(u.msgs, al.Status.Message())
-		}
-	}
-	for a := range u.airNotified {
-		if !seen[a] {
-			delete(u.airNotified, a)
-		}
-	}
-}
-
-// approachQuietNM: the airspace messages "are automatically disabled within
-// 30 nautical miles of an arrival airport, when an approach is loaded"
-// (guide, message list). The Nearest Airspace page still lists them.
-const approachQuietNM = 30
-
-func (u *Unit) nearApproachAirport(s nav.State) bool {
-	r := u.Nav.Plan().Procedure(navdb.Approach)
-	return r != nil && r.Proc.Airport != nil && geo.Distance(s.Pos, r.Proc.Airport.Pos) <= approachQuietNM
 }
 
 // airspaceStyle returns the boundary colour and whether it is dashed. The
@@ -123,37 +93,14 @@ func (u *Unit) drawAirspace(c *gfx.Canvas, v mapView, rangeNM float64, lvl int) 
 			continue
 		}
 		col, dashed := airspaceStyle(a.Class)
-		prev := v.project(a.Points[len(a.Points)-1])
-		for _, p := range a.Points {
-			cur := v.project(p)
-			if segVisible(prev, cur, b) {
-				if dashed {
-					dashLine(c, prev, cur, col)
-				} else {
-					c.Line(prev.X, prev.Y, cur.X, cur.Y, col)
-				}
+		gfx.Outline(gfx.Points(a.Points, v.project), b, func(p, q image.Point) {
+			if dashed {
+				dashLine(c, p, q, col)
+			} else {
+				c.Line(p.X, p.Y, q.X, q.Y, col)
 			}
-			prev = cur
-		}
+		})
 	}
-}
-
-// segVisible rejects segments that are entirely to one side of r, or so far
-// away that rasterising them would be wasteful.
-func segVisible(a, b image.Point, r image.Rectangle) bool {
-	const far = 5000
-	if abs(a.X) > far || abs(a.Y) > far || abs(b.X) > far || abs(b.Y) > far {
-		return false
-	}
-	return !(a.X < r.Min.X && b.X < r.Min.X || a.X >= r.Max.X && b.X >= r.Max.X ||
-		a.Y < r.Min.Y && b.Y < r.Min.Y || a.Y >= r.Max.Y && b.Y >= r.Max.Y)
-}
-
-func abs(x int) int {
-	if x < 0 {
-		return -x
-	}
-	return x
 }
 
 // dashLine draws a 4-on / 3-off dashed line.

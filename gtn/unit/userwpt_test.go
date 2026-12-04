@@ -65,13 +65,13 @@ func TestMapTouchInfoAndUserWaypoint(t *testing.T) {
 	// saved, and read back by a new unit
 	u2 := newTestUnit(t)
 	u2.LoadCatalog(path)
-	if len(u2.userWpts) != 1 || u2.userWpts[0].Ident != "USR000" {
-		t.Fatalf("saved user waypoints %v", u2.userWpts)
+	if u2.userWpts.Len() != 1 || u2.userWpts.All()[0].Ident != "USR000" {
+		t.Fatalf("saved user waypoints %v", u2.userWpts.All())
 	}
 	// delete it from its Waypoint Info page
 	shot(t, u, "193-user-wpt")
 	u.Touch(centre(slotMenu))
-	if len(u.DB.FindKind("USR000", navdb.User, geo.LatLon{})) != 0 || len(u.userWpts) != 0 {
+	if len(u.DB.FindKind("USR000", navdb.User, geo.LatLon{})) != 0 || u.userWpts.Len() != 0 {
 		t.Fatal("Delete did not remove it")
 	}
 }

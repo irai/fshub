@@ -8,8 +8,8 @@ import (
 
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
-	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/gns/terrain"
 )
 
 // ---- Terrain (pilot's guide section 10, Terrain Proximity) ----
@@ -24,14 +24,6 @@ import (
 // Terrain page ranges: the outer ring.
 var terrRanges = []float64{1, 2, 5, 10, 20, 50, 100}
 
-type terrAlert int
-
-const (
-	terrNone terrAlert = iota
-	terrCaution
-	terrWarning
-)
-
 type terrainSettings struct {
 	arc     bool // Arc view (120°) instead of 360°
 	showFPL bool
@@ -39,7 +31,7 @@ type terrainSettings struct {
 	inhibit bool
 	rng     int // index into terrRanges
 	onMap   bool
-	alert   terrAlert
+	alert   terrain.Alert
 }
 
 func defaultTerrain() terrainSettings { return terrainSettings{rng: 2} } // 5 NM (trainer)
@@ -47,66 +39,32 @@ func defaultTerrain() terrainSettings { return terrainSettings{rng: 2} } // 5 NM
 // terrainColor is the relative terrain colour, or nil when more than
 // 1000 ft below the aircraft.
 func terrainColor(elevFt, altFt float64) color.Color {
-	switch {
-	case elevFt >= altFt-100:
+	switch terrain.RelativeTo(elevFt, altFt) {
+	case terrain.Hazard:
 		return colorRGBA(170, 0, 0)
-	case elevFt >= altFt-1000:
+	case terrain.Near:
 		return colorRGBA(200, 170, 0)
 	}
 	return nil
 }
-
 func (u *Unit) terrainAvailable() bool {
 	return u.terrain != nil && u.state.Valid && u.terrain.Covered(u.state.Pos)
 }
 
-// terrainClearance: the clearance for a caution by flight phase.
-func terrainClearance(m nav.Mode) float64 {
-	switch m {
-	case nav.ModeENR:
-		return 700
-	case nav.ModeTERM, nav.ModeDPRT:
-		return 350
+// terrainAlert is the forward-looking alert (terrain.ForwardAlert) unless
+// the pilot inhibited alerts or there is no terrain data here.
+func (u *Unit) terrainAlert() terrain.Alert {
+	if u.terr.inhibit || !u.terrainAvailable() {
+		return terrain.NoAlert
 	}
-	return 150
-}
-
-// terrainAlert looks ahead along the track: a warning when terrain within
-// 30 s is within 100 ft of the aircraft's height, a caution when terrain
-// within 60 s is inside the flight phase clearance. None on the ground,
-// near an airport at low height, or while inhibited.
-func (u *Unit) terrainAlert() terrAlert {
-	s := u.state
-	if u.terr.inhibit || !u.terrainAvailable() || s.GSKt < 30 {
-		return terrNone
-	}
-	if elev, ok := u.terrain.Elevation(s.Pos); ok && s.AltFt-elev < 300 {
-		if n := u.nearest[navdb.Airport]; len(n) > 0 && n[0].DistNM < 2 {
-			return terrNone
-		}
-	}
-	ahead := func(sec float64) float64 {
-		end := geo.Destination(s.Pos, s.TrackTrue, s.GSKt*sec/3600)
-		h, ok := u.terrain.MaxAlong([]geo.LatLon{s.Pos, end}, 0.25)
-		if !ok {
-			return math.Inf(-1)
-		}
-		return h
-	}
-	if ahead(30) >= s.AltFt-100 {
-		return terrWarning
-	}
-	if ahead(60) >= s.AltFt-terrainClearance(u.sol.Mode) {
-		return terrCaution
-	}
-	return terrNone
+	return u.terrain.ForwardAlert(u.state.TerrainAircraft(u.sol.Mode, u.nearest.First(navdb.Airport)))
 }
 
 // updateTerrainAlert runs with each update; a new alert adds a message.
 func (u *Unit) updateTerrainAlert() {
 	a := u.terrainAlert()
 	if a > u.terr.alert {
-		u.msgs = append(u.msgs, map[terrAlert]string{terrCaution: "Terrain caution", terrWarning: "Terrain warning: pull up"}[a])
+		u.msgs = append(u.msgs, map[terrain.Alert]string{terrain.Caution: "Terrain caution", terrain.Warning: "Terrain warning: pull up"}[a])
 	}
 	u.terr.alert = a
 }
@@ -191,7 +149,7 @@ func (p *terrainPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	v := mapView{r: r, centre: acft, pxPerNM: ring / rng, rotation: s.TrackTrue, pos: s.Pos}
 	inView := func(x, y int) bool {
 		dx, dy := float64(x-acft.X), float64(y-acft.Y)
-		a := math.Atan2(dx, -dy) * 180 / math.Pi
+		a := geo.Deg(math.Atan2(dx, -dy))
 		return math.Abs(a) <= half
 	}
 	if u.terrainAvailable() {
@@ -205,7 +163,7 @@ func (p *terrainPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		rr := ring * f
 		if t.arc {
 			for deg := -half; deg < half; deg += 2 {
-				a1, a2 := deg*math.Pi/180, (deg+2)*math.Pi/180
+				a1, a2 := geo.Rad(deg), geo.Rad(deg+2)
 				c.ThickLine(acft.X+int(rr*math.Sin(a1)), acft.Y-int(rr*math.Cos(a1)), acft.X+int(rr*math.Sin(a2)), acft.Y-int(rr*math.Cos(a2)), 2, white)
 			}
 		} else {
@@ -217,7 +175,7 @@ func (p *terrainPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	}
 	if t.arc {
 		for _, deg := range []float64{-half, half} {
-			a := deg * math.Pi / 180
+			a := geo.Rad(deg)
 			c.Line(acft.X, acft.Y, acft.X+int(ring*math.Sin(a)), acft.Y-int(ring*math.Cos(a)), dim)
 		}
 	}
@@ -241,7 +199,7 @@ func (p *terrainPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	}
 	drawValueUnit(c, gx, r.Min.Y+56, gsl, "FT", white, gfx.Ident, 1)
 	nx, ny := float64(r.Min.X+30), float64(r.Min.Y+60)
-	na := -s.TrackTrue * math.Pi / 180
+	na := geo.Rad(-s.TrackTrue)
 	pt := func(d, off float64) [2]float64 {
 		return [2]float64{nx + d*math.Sin(na+off), ny - d*math.Cos(na+off)}
 	}
@@ -318,7 +276,7 @@ func (p *terrainPage) drawMenu(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	u.toggleKey(c, k(150, 146, 112), "Terrain\nInhibit", t.inhibit, true, func() {
 		t.inhibit = !t.inhibit
 		if t.inhibit {
-			t.alert = terrNone
+			t.alert = terrain.NoAlert
 		}
 	})
 }

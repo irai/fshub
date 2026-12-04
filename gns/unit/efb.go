@@ -17,8 +17,7 @@ import (
 type efbState struct {
 	connected bool
 
-	offer    *efbroute.Import // EFB route waiting to be activated
-	offerKey string
+	offer *efbroute.Import // EFB route waiting to be activated
 }
 
 // SetEFBConnected tells the unit whether the fshub bridge is connected. The
@@ -39,22 +38,12 @@ func (u *Unit) OfferEFBRoute(r bridge.Route, query bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.efb.connected = true
-	key := efbroute.Key(r)
-	if fp := u.Nav.Plan(); fp != nil && len(fp.Waypoints) > 0 {
-		if query || efbroute.Key(efbroute.FromPlan(fp)) == key {
-			return
-		}
-	}
-	if len(r.Legs) == 0 && r.DepartureAirport.IsZero() && r.DestinationAirport.IsZero() {
-		return // empty EFB route
-	}
-	imp := efbroute.ToPlan(r, u.DB, u.Procs, u.state.Pos)
-	if len(imp.Plan.Waypoints) == 0 {
-		u.msgs = append(u.msgs, imp.Notes...)
-		u.msgs = append(u.msgs, "EFB flight plan not usable")
+	imp, msgs := efbroute.Received(r, query, u.Nav.Plan(), u.DB, u.Procs, u.state.Pos)
+	u.msgs = append(u.msgs, msgs...)
+	if imp == nil {
 		return
 	}
-	u.efb.offer, u.efb.offerKey = &imp, key
+	u.efb.offer = imp
 	if u.menu != nil || u.startup != startupDone {
 		u.msgs = append(u.msgs, "EFB flight plan received")
 		return
@@ -79,7 +68,7 @@ func (u *Unit) activateEFBOffer() {
 	}
 	u.efb.offer = nil
 	u.Nav.ActivatePlan(imp.Plan)
-	u.sol = u.Nav.Update(u.state)
+	u.recompute()
 	u.msgs = append(u.msgs, imp.Notes...)
 	u.setOverlay(newFPLGroup())
 }
@@ -91,12 +80,11 @@ func (u *Unit) activateEFBOffer() {
 func (u *Unit) EFBRouteRequest(respond func(bridge.Route)) {
 	u.mu.Lock()
 	u.efb.connected = true
-	fp := u.Nav.Plan()
-	if fp == nil || len(fp.Waypoints) == 0 {
+	route, ok := efbroute.Requested(u.Nav.Plan())
+	if !ok {
 		u.mu.Unlock()
 		return
 	}
-	route := efbroute.FromPlan(fp)
 	u.efb.offer = nil // the EFB now has the unit's plan
 	u.mu.Unlock()
 	respond(route)

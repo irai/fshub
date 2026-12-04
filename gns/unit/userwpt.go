@@ -8,6 +8,7 @@ import (
 
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
 )
 
@@ -47,40 +48,29 @@ func (e *nameEdit) String() string {
 }
 
 // nextUserName returns "USR001", "USR002", ... the first unused.
-func (u *Unit) nextUserName() string {
-	for i := 1; i < 1000; i++ {
-		n := fmt.Sprintf("USR%03d", i)
-		if len(u.DB.Find(n, geo.LatLon{})) == 0 {
-			return n
-		}
-	}
-	return "USR999"
-}
+func (u *Unit) nextUserName() string { return nav.NextUserIdent(u.DB, 1) }
 
 // addUserWpt creates and stores a user waypoint. Called with the lock held.
 func (u *Unit) addUserWpt(name string, p geo.LatLon) *navdb.Waypoint {
-	w := &navdb.Waypoint{Ident: name, Kind: navdb.User, Pos: p, MagVar: math.NaN()}
-	u.DB.Add(w)
-	u.userWpts = append(u.userWpts, w)
-	u.nearestAt = u.nearestAt.AddDate(-1, 0, 0) // refresh NRST lists
+	w := u.userWpts.Add(u.DB, name, p)
+	u.nearest.Stale() // refresh NRST lists
 	u.saveCatalog()
 	return w
 }
 
-func (u *Unit) deleteUserWpt(w *navdb.Waypoint) {
-	u.DB.Remove(w)
-	out := u.userWpts[:0]
-	for _, x := range u.userWpts {
-		if x != w {
-			out = append(out, x)
-		}
+// deleteUserWpt removes a user waypoint; one in the active plan is refused
+// with a message.
+func (u *Unit) deleteUserWpt(w *navdb.Waypoint) bool {
+	if err := u.userWpts.Delete(u.DB, w, u.Nav.Plan()); err != nil {
+		u.msgs = append(u.msgs, "Waypoint in use: "+w.Ident)
+		return false
 	}
-	u.userWpts = out
 	if u.wptSel[navdb.User] == w {
 		delete(u.wptSel, navdb.User)
 	}
-	u.nearestAt = u.nearestAt.AddDate(-1, 0, 0)
+	u.nearest.Stale()
 	u.saveCatalog()
+	return true
 }
 
 // refRadDis describes p from the nearest VOR: "SY 123° 4.5nm".
