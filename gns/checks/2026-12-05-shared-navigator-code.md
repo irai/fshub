@@ -38,6 +38,8 @@ same date points here.
 | Vertical calculator (`nav.VCalc`): target altitude MSL or above the waypoint, before or after it, vertical speed required, time until the profile starts. The GNS VNAV page and the GNC VCALC use it; the GNC applies Above WPT to airports only, as before | GNC PG 4-3; GNS PG VNAV page | `TestVCalc`; gns/unit and gtn/unit VNAV and VCALC tests |
 | Path angle maths (`nav.PathNM`, `PathVS`, `PathAngle`, `FlyTime`) for the GTN VNAV profile; plan lengths by `nav.FlightPlan.Distance` | ours | `TestPathMaths`, `TestPlanDistance` |
 | Terrain page colour bands: red within 100 ft below or above, yellow within 1000 ft below (`terrain.RelativeTo`); each unit keeps its own colours | both guides' terrain legends | `TestRelativeTo` |
+| Nearest lists (`navdb.Nearby`): the 25 nearest of each kind within 200 NM, searched again after a second or half a mile; the pilot's nearest airport criteria filter the airports | GNS PG NRST pages; GTN PG Nearest | `TestNearby`; gns/unit `TestUserWaypoints` |
+| The solution is worked out again after each pilot action by one helper (`recompute`) in each unit | ours | the existing unit tests |
 
 ## Where the copies differed
 
@@ -59,3 +61,9 @@ same date points here.
 - The 530W's PROC airport with no flight plan is not checked on its trainer.
 - Whether the 530W refuses or warns when deleting an in-use user waypoint
   is not checked against its guide or the trainer.
+- The shared core struct both units would embed (plan sharing, direct-to,
+  OBS, link settings) is not done. Both units keep their state in unexported,
+  lock-guarded fields; a shared struct in another package would need those
+  exported. It needs its own change, checked with screenshots.
+- The GNC 355 and GTN page twins inside `gtn/unit` (RAIM page, flight plan
+  menu actions) are not merged. That also needs screenshot checks.
