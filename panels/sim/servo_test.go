@@ -363,8 +363,10 @@ func TestServoAltitudeHoldInTurbulence(t *testing.T) {
 			if d := (trim.hi - trim.lo) * power; d > 0.15 {
 				t.Errorf("trim moves %.3f (%.2f of elevator) in the storm, want under 0.15 of elevator", trim.hi-trim.lo, d)
 			}
-			if d := bank.hi - bank.lo; d > 8 {
-				t.Errorf("bank swings %.1f° in the storm, want under 8", d)
+			// the roll servo is not stiff: a stiffer one shook the yoke in
+			// MSFS (see TestServoNoShakeWithDelay)
+			if d := bank.hi - bank.lo; d > 12 {
+				t.Errorf("bank swings %.1f° in the storm, want under 12", d)
 			}
 
 			// out of the storm it settles: no swing is left going
@@ -459,5 +461,108 @@ func TestServoYawDamperInTurn(t *testing.T) {
 	t.Logf("storm: yaw rate swings %.1f deg/s with the damper, %.1f without, rudder %.2f, ball within %.2f", yaw, off, rud, ball)
 	if yaw > 0.8*off {
 		t.Errorf("storm: yaw rate swings %.1f deg/s with the damper and %.1f without, want it damped", yaw, off)
+	}
+}
+
+// delayRig is an aircraft like the light single flown in MSFS 2024: it
+// rolls 125 deg/s per unit of aileron, quickly, and the controls take
+// 80 ms to reach it.
+func delayRig(t *testing.T) *servoRig {
+	r := newServoRig(t)
+	r.sim = demo.New(demo.Options{Start: geo.LatLon{Lat: -33.9, Lon: 151}, HeadingMag: 90, IASKt: 120, AltFt: 5000,
+		TrimPower: 2.3, RollPower: 125, RollTau: 0.15, ControlDelay: 80 * time.Millisecond})
+	return r
+}
+
+// reversals flies cmd for d and returns how often the aileron and the
+// elevator turned back, per second, and how far the aileron swung.
+func (r *servoRig) reversals(cmd labels.ServoCmdRec, d time.Duration) (ail, elev, swing float64) {
+	var dir [2]float64
+	var n [2]int
+	lo, hi := math.Inf(1), math.Inf(-1)
+	prev := [2]float64{r.act.in.Aileron, r.act.in.Elevator}
+	for end := r.now.Add(d); r.now.Before(end); {
+		r.fly(cmd, servoRate)
+		for i, v := range [2]float64{r.act.in.Aileron, r.act.in.Elevator} {
+			if dv := v - prev[i]; dv != 0 {
+				if dv*dir[i] < 0 {
+					n[i]++
+				}
+				dir[i] = dv
+			}
+			prev[i] = v
+		}
+		lo, hi = math.Min(lo, r.act.in.Aileron), math.Max(hi, r.act.in.Aileron)
+	}
+	return float64(n[0]) / d.Seconds(), float64(n[1]) / d.Seconds(), hi - lo
+}
+
+// The yoke does not shake on an aircraft that rolls fast and answers late.
+// Live in MSFS 2024 (2026-12-04) the aileron turned back about nine times a
+// second, level and in a turn, by 0.05 to 0.3 of its travel: the roll rate
+// gain suited the demo aircraft, which rolled 50 deg/s per unit of aileron
+// with no delay, and was eight times too much for an aircraft that rolls
+// 125 deg/s with the simulator's delay in the loop.
+func TestServoNoShakeWithDelay(t *testing.T) {
+	r := delayRig(t)
+	r.rateNoise = 0.15
+	level := labels.ServoCmdRec{Engage: allAxes, PitchDeg: 2, MaxRollRate: 5}
+	turn := level
+	turn.BankDeg = 18
+	r.fly(level, 10*time.Second)
+	for i, c := range []labels.ServoCmdRec{level, turn, level, turn} {
+		r.fly(c, 10*time.Second)
+		ail, elev, swing := r.reversals(c, 10*time.Second)
+		cs := r.state()
+		t.Logf("%d: bank %.2f (want %.0f) aileron turns back %.1f/s, swings %.3f; elevator %.1f/s; roll power taken as %.0f",
+			i, cs.BankDeg, c.BankDeg, ail, swing, elev, r.sv.rollPower)
+		if math.Abs(cs.BankDeg-float64(c.BankDeg)) > 1 {
+			t.Errorf("%d: bank %.2f, want %.0f", i, cs.BankDeg, c.BankDeg)
+		}
+		// what is left is the servo stepping by half its deadband
+		if ail > 2 || elev > 2 {
+			t.Errorf("%d: the aileron turns back %.1f times a second and the elevator %.1f, want under 2", i, ail, elev)
+		}
+		if swing > 0.03 {
+			t.Errorf("%d: the aileron swings %.3f in a steady attitude, want under 0.03", i, swing)
+		}
+	}
+}
+
+// The servos learn how fast the aircraft rolls, and then every aircraft
+// flies the same turn entry: the bank follows the profile, whether full
+// aileron rolls it 30 or 250 deg/s.
+func TestServoLearnsRollPower(t *testing.T) {
+	for _, power := range []float64{30, 50, 125, 250} {
+		t.Run(fmt.Sprintf("%.0f deg/s", power), func(t *testing.T) {
+			r := newServoRig(t)
+			r.sim = demo.New(demo.Options{Start: geo.LatLon{Lat: -33.9, Lon: 151}, HeadingMag: 90, IASKt: 120, AltFt: 5000,
+				RollPower: power, RollTau: 0.2, ControlDelay: 60 * time.Millisecond})
+			cmd := labels.ServoCmdRec{Engage: allAxes, PitchDeg: 2, MaxRollRate: 5}
+			r.fly(cmd, 10*time.Second)
+			// six turn entries and roll-outs, the last one measured: how far
+			// the bank is from the profile, and the aileron's turns
+			var off, peak, rev float64
+			for i := 0; i < 6; i++ {
+				cmd.BankDeg = 20 - cmd.BankDeg
+				off, peak = 0, 0
+				for j := 0; j < 500; j++ {
+					r.fly(cmd, servoRate)
+					off = math.Max(off, math.Abs(r.state().BankDeg-r.sv.bankCmd))
+					peak = math.Max(peak, r.state().BankDeg)
+				}
+				rev, _, _ = r.reversals(cmd, 5*time.Second)
+			}
+			t.Logf("roll power taken as %.0f; bank within %.2f° of the profile, peak %.2f°, aileron turns back %.1f/s", r.sv.rollPower, off, peak, rev)
+			if e := r.sv.rollPower / power; e < 0.75 || e > 1.33 {
+				t.Errorf("roll power taken as %.0f, want about %.0f", r.sv.rollPower, power)
+			}
+			if off > 1 {
+				t.Errorf("the bank is %.2f° from the profile in a roll-out, want within 1", off)
+			}
+			if rev > 2 {
+				t.Errorf("the aileron turns back %.1f times a second", rev)
+			}
+		})
 	}
 }

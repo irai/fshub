@@ -41,20 +41,29 @@ type Servo struct {
 // ServoGains tunes the servos. Loop gains are for 120 KIAS and scale with
 // the dynamic pressure: surfaces work harder at low speed. Above RefIAS the
 // pitch gains scale less (see step).
+//
+// The roll gains are not in aileron: they are in roll rate, and the servos
+// turn a roll rate into aileron with the aircraft's roll power, which they
+// learn (rollPower). So the same gains suit an aircraft that rolls slowly
+// and one that rolls fast.
 type ServoGains struct {
 	RefIAS float64 // speed the gains are for, kt
 
-	// roll: bank error -> roll rate -> aileron
-	BankToRate   float64 // deg/s of roll rate per degree of bank error
+	// roll: the bank profile -> roll rate -> aileron
+	BankToRate   float64 // how fast a bank error is closed, 1/s
 	MaxRollRate  float64 // deg/s
-	RollRateGain float64 // aileron per deg/s of roll rate error
-	// RollRateDeadzone is the roll rate error the aileron ignores, deg/s.
-	// Without it the rate loop chased its own small wobbles: live in MSFS
-	// it rang at about 4 Hz in level flight and the yokes shook.
-	RollRateDeadzone float64
-	RollInt          float64 // aileron per degree-second of bank error
-	RollIntMax       float64 // aileron
-	RollIntBand      float64 // the integrator runs only within this bank error, degrees
+	MaxRollAccel float64 // deg/s²: how fast the bank profile's roll rate changes
+	// RollDamp is the part of a roll rate the aircraft was not asked for
+	// that the aileron opposes, in the aileron that would give that rate.
+	// Near 1 it is safe whatever the delay of the simulator; the first
+	// servos had 3.5 on the demo aircraft and 9 on a light single in MSFS,
+	// and with the simulator's delay in the loop the aileron turned back
+	// nine times a second (2026-12-04).
+	RollDamp    float64
+	RollPower   float64 // roll rate from full aileron at RefIAS before it is learned, deg/s
+	RollIntTime float64 // integrator time constant, s
+	RollIntMax  float64 // aileron
+	RollIntBand float64 // the integrator runs only within this bank error, degrees
 
 	// pitch: pitch error and pitch rate -> elevator
 	PitchGain   float64 // elevator per degree of pitch error
@@ -99,7 +108,7 @@ type ServoGains struct {
 func DefaultServoGains() ServoGains {
 	return ServoGains{
 		RefIAS:     120,
-		BankToRate: 1.5, MaxRollRate: 8, RollRateGain: 0.07, RollRateDeadzone: 0.2, RollInt: 0.01, RollIntMax: 0.3, RollIntBand: 3,
+		BankToRate: 2, MaxRollRate: 8, MaxRollAccel: 20, RollDamp: 1, RollPower: 80, RollIntTime: 4, RollIntMax: 0.3, RollIntBand: 3,
 		PitchGain: 0.06, PitchDamp: 0.04, PitchInt: 0.03, PitchIntMax: 0.5, PitchIntBand: 1.5, MaxPitchRate: 3,
 		YawDamp: 0.02, YawBall: 0.2, YawBallInt: 0.3, YawIntMax: 0.5,
 		TrimGain: 0.3, TrimRate: 0.05, TrimThreshold: 0.01,
@@ -108,14 +117,26 @@ func DefaultServoGains() ServoGains {
 	}
 }
 
-// rollRateSmooth smooths the commanded roll rate fed forward, seconds.
-const rollRateSmooth = 0.1
+// rollModel is how fast the bank profile follows the commanded bank,
+// rad/s (see step).
+const rollModel = 5.0
+
+// Learning the roll power (rollLearn). A roll counts when the profile
+// moved rollLearnBank and the aircraft followed; one roll moves the figure
+// by at most rollLearnStep.
+const (
+	rollLearnRate = 1.0 // deg/s of profile roll rate that starts a measurement
+	rollLearnBank = 8.0 // deg
+	rollLearnStep = 1.5
+	rollPowerMin  = 25.0
+	rollPowerMax  = 400.0
+)
 
 // rateFilter smooths the roll and pitch rates the servos damp with,
 // seconds. The simulator's body rates jitter from frame to frame (live in
 // MSFS, ±0.1 deg/s in level flight), and the rate gains passed that
-// straight to the surfaces.
-const rateFilter = 0.08
+// straight to the surfaces. It is short: a filter is a delay in the loop.
+const rateFilter = 0.04
 
 // Yaw damper filters, seconds. The yaw rate of a steady turn is not to be
 // damped: what the bank accounts for is taken off, and what is left is
@@ -288,8 +309,8 @@ type servoLoop struct {
 	engagedAt time.Time
 	last      time.Time
 
-	bankCmd, pitchCmd    float64 // rate-limited targets
-	bankRate             float64 // smoothed rate of bankCmd, deg/s
+	bankCmd, pitchCmd    float64 // the bank and pitch profiles: where the aircraft should be now
+	bankRate             float64 // roll rate of the bank profile, deg/s
 	rollRate, pitchRate  float64 // filtered body rates, deg/s
 	yawMean, ball        float64 // the yaw rate's slow part, deg/s; the smoothed ball
 	rollI, pitchI, yawI  float64
@@ -307,6 +328,22 @@ type servoLoop struct {
 	// trim taken for too weak. Too high a figure only trims more slowly.
 	// It is kept between engagements, as the aircraft is the same.
 	trimPower float64
+
+	// rollPower is the roll rate full aileron gives this aircraft at
+	// RefIAS, deg/s, as learned. It turns the roll rate the servos want
+	// into aileron: the profile's roll rate directly (feedforward), and the
+	// corrections. Nothing reports it and it differs by aircraft: the demo
+	// aircraft rolls 50 deg/s, a light single in MSFS about 125. It is
+	// measured in each roll the flight director commands (rollLearn) and
+	// kept between engagements.
+	rollPower float64
+	lrn       struct {
+		on               bool
+		bank0, cmd0, ail float64 // bank and profile at the start; aileron × seconds since, less the trim aileron
+		i0               float64 // the integrator at the start: the aileron that holds the bank
+		n                int     // rolls measured
+	}
+
 	trimDir   int8      // the way the trim last ran a real distance
 	trimExt   float64   // the furthest it got that way
 	trimRevAt time.Time // when it last turned back
@@ -322,7 +359,51 @@ const (
 	trimPowerMax   = 16.0
 )
 
-func newServoLoop(g ServoGains) *servoLoop { return &servoLoop{g: g, trimPower: 1} }
+func newServoLoop(g ServoGains) *servoLoop {
+	return &servoLoop{g: g, trimPower: 1, rollPower: math.Max(g.RollPower, rollPowerMin)}
+}
+
+// rollLearn measures the aircraft's roll power in a commanded roll: the
+// bank it gained over the aileron it took (aileron × seconds, at RefIAS).
+// It reads the bank, not the roll rate, so gusts and rate noise count for
+// little. speed is IAS/RefIAS: the same aileron rolls faster at speed.
+func (s *servoLoop) rollLearn(bank, speed, dt float64) {
+	l := &s.lrn
+	moving := math.Abs(s.bankRate) > rollLearnRate
+	switch {
+	case !l.on && moving:
+		l.on, l.bank0, l.cmd0, l.ail, l.i0 = true, bank, s.bankCmd, 0, s.rollI
+	case l.on && moving:
+		l.ail += (s.ail - l.i0) * speed * dt
+	case l.on:
+		l.on = false
+		d := bank - l.bank0
+		if math.Abs(s.bankCmd-l.cmd0) < rollLearnBank || math.Abs(d) < rollLearnBank/2 || d*l.ail <= 0 {
+			return
+		}
+		// Work in aileron per roll rate, 1/rollPower: there a gust during
+		// the roll is an error that averages out. The first rolls count
+		// for half, to learn a new aircraft quickly; later ones for a
+		// fifth, so gusts move the figure little.
+		inv := 1 / s.rollPower
+		m := math.Max(inv/rollLearnStep, math.Min(inv*rollLearnStep, l.ail/d))
+		w := 0.2
+		if l.n < 3 {
+			w = 0.5
+		}
+		switch {
+		case m <= inv/rollLearnStep:
+			// far stronger than taken: a whole step. Too high a roll
+			// power only makes the servo softer
+			w = 1
+		case l.n >= 3 && m > inv:
+			// a weaker aileron means more gain: believe that more slowly
+			w /= 2
+		}
+		l.n++
+		s.rollPower = math.Max(rollPowerMin, math.Min(rollPowerMax, 1/(inv+(m-inv)*w)))
+	}
+}
 
 // trimHunt watches the trim for hunting, after each move, and learns from
 // it (trimPower). A trim that runs one way, as in a climb, or turns back
@@ -415,6 +496,7 @@ func (s *servoLoop) step(now time.Time, cmd labels.ServoCmdRec, cmdOK bool, cs f
 	// release left it
 	if newAxes&labels.AxisRoll != 0 {
 		s.bankCmd, s.rollI, s.bankRate, s.ail, s.rollRate = cs.BankDeg, 0, 0, 0, cs.RollRate
+		s.lrn.on = false
 	}
 	if newAxes&labels.AxisPitch != 0 {
 		s.pitchCmd, s.pitchI, s.elev, s.pitchRate = cs.PitchDeg, 0, 0, cs.PitchRate
@@ -437,30 +519,48 @@ func (s *servoLoop) step(now time.Time, cmd labels.ServoCmdRec, cmdOK bool, cs f
 	in := &act.in
 	f := math.Min(1, dt/rateFilter)
 	s.rollRate += (cs.RollRate - s.rollRate) * f
-	s.pitchRate += (cs.PitchRate - s.pitchRate) * f
+	// the rate the pitch attitude changes at, from the body rates. In a
+	// turn the banked aircraft feels part of the turn as pitch rate (1 deg/s
+	// in a standard rate turn), and a swing of the nose as more: damping
+	// the body's pitch rate pushed the elevator down in every turn and
+	// shook it with every yaw.
+	sinB, cosB := math.Sincos(cs.BankDeg * math.Pi / 180)
+	s.pitchRate += (cs.PitchRate*cosB - cs.YawRate*sinB - s.pitchRate) * f
 
 	if want&labels.AxisRoll != 0 {
 		maxRate := g.MaxRollRate
 		if cmd.MaxRollRate > 0 {
 			maxRate = float64(cmd.MaxRollRate)
 		}
-		prev := s.bankCmd
-		s.bankCmd = toward(s.bankCmd, float64(cmd.BankDeg), maxRate*dt)
-		// feed the commanded roll rate forward, so the aircraft follows a
-		// turn entry instead of lagging it. Commands arrive in steps at
-		// the flight director's rate, so the rate is smoothed.
-		s.bankRate += ((s.bankCmd-prev)/dt - s.bankRate) * math.Min(1, dt/rollRateSmooth)
+		// The bank profile: where the bank should be now, and its roll
+		// rate. It follows the command smoothly (a critically damped
+		// second-order model, within the roll rate and acceleration
+		// limits), so its roll rate is a clean signal whatever steps and
+		// noise the command has.
+		acc := clamp(rollModel*rollModel*(float64(cmd.BankDeg)-s.bankCmd)-2*rollModel*s.bankRate, g.MaxRollAccel)
+		s.bankRate = clamp(s.bankRate+acc*dt, maxRate)
+		s.bankCmd += s.bankRate * dt
+		// Two ways to the aileron. Forward: the aileron that gives the
+		// profile's roll rate on this aircraft, with nothing read back, so a
+		// turn entry is flown at once and the same way every time. Back:
+		// what the aircraft did is read, the bank error is closed at
+		// BankToRate, and roll rate that was not asked for is opposed.
+		// Both are worked out in roll rate and turned into aileron with the
+		// roll power, which the aileron's effect at this speed scales.
+		speed := math.Max(cs.IASKt, 0.5*g.RefIAS) / g.RefIAS
+		perRate := 1 / (s.rollPower * speed)
 		err := s.bankCmd - cs.BankDeg
-		rateWant := clamp(s.bankRate+g.BankToRate*err, maxRate)
+		kp := g.BankToRate * (1 + g.RollDamp)
 		// integrate only near the target: during a roll-in the error is
 		// large for seconds, and an integrator that ran then carried the
 		// bank 3° past the command in MSFS
 		if math.Abs(err) < g.RollIntBand {
-			s.rollI = clamp(s.rollI+g.RollInt*err*dt*q, g.RollIntMax)
+			s.rollI = clamp(s.rollI+kp*perRate/g.RollIntTime*err*dt, g.RollIntMax)
 		}
-		rateErr := deadzone(rateWant-s.rollRate, g.RollRateDeadzone)
-		s.ail = hold(s.ail, clamp(g.RollRateGain*rateErr*q+s.rollI, g.MaxSurface), g.SurfaceDeadband)
+		rate := s.bankRate + kp*err - g.RollDamp*(s.rollRate-s.bankRate)
+		s.ail = hold(s.ail, clamp(rate*perRate+s.rollI, g.MaxSurface), g.SurfaceDeadband)
 		in.UseAileron, in.Aileron = true, s.ail
+		s.rollLearn(cs.BankDeg, speed, dt)
 	}
 	if want&labels.AxisPitch != 0 {
 		maxRate := g.MaxPitchRate
@@ -544,14 +644,6 @@ func (s *servoLoop) status() labels.ServoStatusRec {
 }
 
 func clamp(v, lim float64) float64 { return math.Max(-lim, math.Min(lim, v)) }
-
-// deadzone takes dz off the size of v, and is zero within it.
-func deadzone(v, dz float64) float64 {
-	if math.Abs(v) <= dz {
-		return 0
-	}
-	return v - math.Copysign(dz, v)
-}
 
 // hold is a servo with a deadband: it stays at pos until cmd is more than
 // db away, then moves to half of db short of it. Moving all the way put

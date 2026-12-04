@@ -447,3 +447,49 @@ func TestIsLOC(t *testing.T) {
 		}
 	}
 }
+
+// GPS roll steering (FAA-H-8083-6 ch. 4, GPS steering): the autopilot
+// follows the path the navigator steers. While the steering course turns
+// at standard rate, as in a fly-by turn or a hold, the flight director
+// commands the bank of that turn with the track on the course, and takes
+// its deviation from the steered path, not from the CDI.
+func TestNAVFollowsRollSteering(t *testing.T) {
+	r := newRig(t)
+	r.in.Nav = NavInput{Source: "GPS", ID: "GPS 5", Valid: true, Course: 90, TrackOK: true, Track: 90, GSKt: 120,
+		SteerOK: true, Steer: 90}
+	r.press("AP", "NAV")
+	r.modes("GPS", PIT)
+	r.run(5 * time.Second)
+	if b := r.out.State.FDBank; math.Abs(float64(b)) > 0.5 {
+		t.Fatalf("FD bank %.1f on a straight leg, want level", b)
+	}
+	// the path turns right at 3°/s and the aircraft is on it
+	for i := 0; i < int(10*time.Second/stepRate); i++ {
+		r.in.Nav.Steer += 3 * stepRate.Seconds()
+		r.in.Nav.Track = r.in.Nav.Steer
+		r.step()
+	}
+	// 120 kt at 3°/s: 18.3° of bank
+	if b := float64(r.out.State.FDBank); b < 16 || b > 20 {
+		t.Fatalf("FD bank %.1f in a standard rate turn of the path, want about 18", b)
+	}
+	// the path straightens: wings level again
+	r.run(8 * time.Second)
+	if b := r.out.State.FDBank; math.Abs(float64(b)) > 1 {
+		t.Fatalf("FD bank %.1f after the turn, want level", b)
+	}
+	// a new leg is a jump of the course, not a turn rate
+	r.in.Nav.Steer += 40
+	r.in.Nav.Track = r.in.Nav.Steer
+	r.run(2 * time.Second)
+	if b := r.out.State.FDBank; math.Abs(float64(b)) > 1 {
+		t.Fatalf("FD bank %.1f after the course jumped with the track on it, want level", b)
+	}
+	// in a hold the CDI is on the inbound course, a mile away, while the
+	// aircraft is on the racetrack: the steered path's deviation counts
+	r.in.Nav.Dev, r.in.Nav.SteerDev = 1, 0
+	r.run(5 * time.Second)
+	if b := r.out.State.FDBank; math.Abs(float64(b)) > 1 {
+		t.Fatalf("FD bank %.1f on the steered path with the CDI at full scale, want level", b)
+	}
+}

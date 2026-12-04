@@ -78,9 +78,15 @@ type NavInput struct {
 	ID     string // changes when the source or the frequency changes
 	Valid  bool
 	Course float64 // desired track or selected course, magnetic
-	// Steer is the GPS roll steering course, when SteerOK.
-	Steer   float64
-	SteerOK bool
+	// Steer is the GPS roll steering course, when SteerOK: the course along
+	// the path the navigator wants flown here, which turns through a
+	// fly-by turn, a hold or a procedure turn. SteerDev is the deviation
+	// from that path, in CDI full scales, positive when the path is to the
+	// right. The CDI (Dev) stays on the leg's course: in a hold it shows
+	// the inbound course while the path goes round the racetrack.
+	Steer    float64
+	SteerDev float64
+	SteerOK  bool
 	// Dev is the course deviation in CDI full scales, positive when the
 	// course is to the right.
 	Dev     float64
@@ -146,6 +152,8 @@ type AFCS struct {
 	iasPrev, iasRate                      float64
 	hdgErr, bugPrev, hdgPrev              float64 // HDG unwrapped error (PG 2.5)
 	bugSeen                               bool
+	steerPrev, steerRate                  float64 // GPS steering course and how fast it turns, deg/s
+	steerSeen                             bool
 
 	fdBank, fdPitch float64
 	last            time.Time
@@ -727,10 +735,16 @@ const (
 	gpGain    = 3.0
 	gpMaxCorr = 600.0
 
-	iasP         = 0.4 // deg of pitch per kt of IAS error
-	iasI         = 0.04
-	iasD         = 2.0 // deg of pitch per kt/s of speed change
-	hdgGain      = 1.5 // deg of bank per degree of heading or track error
+	iasP    = 0.4 // deg of pitch per kt of IAS error
+	iasI    = 0.04
+	iasD    = 2.0 // deg of pitch per kt/s of speed change
+	hdgGain = 1.5 // deg of bank per degree of heading or track error
+	// GPS roll steering: the steering course turns along a curved path, and
+	// the bank that flies that turn is commanded at once (steerSmooth, s,
+	// smooths the turn rate, which arrives in steps). A change of more than
+	// steerJump in one step is a new leg, not a turn.
+	steerSmooth  = 1.0
+	steerJump    = 3.0
 	navGain      = 45.0
 	locGain      = 60.0
 	interceptMax = 45.0
@@ -777,6 +791,9 @@ func (a *AFCS) lateral(in Inputs, dt float64) float64 {
 	}
 	// standard rate at most (PG 2.5: 3°/s)
 	maxBank := math.Min(a.cfg.MaxBank, math.Atan(3*tas/1091)*180/math.Pi)
+	if a.lat != NAV {
+		a.steerSeen, a.steerRate = false, 0
+	}
 	switch a.lat {
 	case ROL:
 		return a.rolRef
@@ -786,9 +803,25 @@ func (a *AFCS) lateral(in Inputs, dt float64) float64 {
 		return clamp(hdgGain*a.headingError(in), maxBank)
 	case NAV:
 		n := in.Nav
-		crs := n.Course
+		crs, dev, lead := n.Course, n.Dev, 0.0
 		if n.SteerOK {
-			crs = n.Steer
+			// follow the navigator's path, not the needle: the deviation
+			// from the path it steers, and the bank its turn needs now
+			// (tan(bank) = ground speed × turn rate / 1091). The track
+			// error alone flies a turn late and wide: it needs 11° of error
+			// to hold a standard rate turn.
+			crs, dev = n.Steer, n.SteerDev
+			if d := norm180(n.Steer - a.steerPrev); a.steerSeen && math.Abs(d) < steerJump {
+				a.steerRate += (d/dt - a.steerRate) * math.Min(1, dt/steerSmooth)
+			}
+			a.steerPrev, a.steerSeen = n.Steer, true
+			gs := n.GSKt
+			if gs < 40 {
+				gs = tas
+			}
+			lead = math.Atan(gs*a.steerRate/1091) * 180 / math.Pi
+		} else {
+			a.steerSeen, a.steerRate = false, 0
 		}
 		gain := navGain
 		if n.Source == "LOC" || a.apr {
@@ -796,12 +829,12 @@ func (a *AFCS) lateral(in Inputs, dt float64) float64 {
 			// navigation (PG 2.5)
 			gain = locGain
 		}
-		want := crs + clamp(n.Dev*gain, interceptMax)
+		want := crs + clamp(dev*gain, interceptMax)
 		track := in.Heading
 		if n.TrackOK {
 			track = n.Track
 		}
-		return clamp(hdgGain*norm180(want-track), maxBank)
+		return clamp(lead+hdgGain*norm180(want-track), maxBank)
 	}
 	return 0
 }

@@ -83,6 +83,15 @@ type Options struct {
 	// (0 = 1, the same). In MSFS the trim of a light single measured about
 	// 2.3 times the elevator (GFC 600 check record, 2026-12-04).
 	TrimPower float64
+	// RollPower is the roll rate full aileron gives at 120 kt, deg/s (0 =
+	// 50), and RollTau the time the roll rate takes to follow the aileron, s
+	// (0 = 0.4). In MSFS a light single rolled about 125 deg/s per unit of
+	// aileron (GFC 600 check record, 2026-12-04).
+	RollPower, RollTau float64
+	// ControlDelay is how long a control input takes to reach the
+	// surfaces. A real simulator takes a frame or two to send its data and
+	// another to take the controls.
+	ControlDelay time.Duration
 }
 
 // Sim is the demo aircraft. Its methods are safe for concurrent use.
@@ -130,14 +139,19 @@ type Sim struct {
 	// flight controls (controls.go)
 	ctl            fs.ControlInput
 	ctlAt          time.Time
-	dynLat, dynLon bool    // the dynamic model flies the axis
-	p, yawRate     float64 // roll and yaw rate, deg/s
-	beta, betaRate float64 // sideslip, deg, and its rate
-	ball           float64 // slip ball, -1..1, right positive
-	theta, gamma   float64 // pitch and flight path angle, deg
-	q              float64 // pitch rate, deg/s
-	trim           float64 // elevator trim, -1..1
-	trimPower      float64 // the trim's strength next to the elevator's
+	dynLat, dynLon bool              // the dynamic model flies the axis
+	p, yawRate     float64           // roll and yaw rate, deg/s
+	beta, betaRate float64           // sideslip, deg, and its rate
+	ball           float64           // slip ball, -1..1, right positive
+	theta, gamma   float64           // pitch and flight path angle, deg
+	q              float64           // pitch rate, deg/s
+	trim           float64           // elevator trim, -1..1
+	trimPower      float64           // the trim's strength next to the elevator's
+	rollPower      float64           // roll rate at full aileron and 120 kt, deg/s
+	rollTau        float64           // roll mode time constant, s
+	act            fs.ControlInput   // the controls at the surfaces: ctl, ctlDelay ago
+	ctlHist        []fs.ControlInput // ctl over the last ctlDelay, one per subStep
+	ctlIdx         int
 	turb           turbulence
 
 	stop chan struct{}
@@ -152,7 +166,14 @@ func New(o Options) *Sim {
 	if o.TrimPower <= 0 {
 		o.TrimPower = 1
 	}
-	s := &Sim{magVarAt: o.MagVar, trimPower: o.TrimPower, pos: o.Start, ias: o.IASKt, iasT: o.IASKt, iasSel: o.IASKt, alt: o.AltFt, altT: o.AltFt,
+	if o.RollPower <= 0 {
+		o.RollPower = maxRollAt1
+	}
+	if o.RollTau <= 0 {
+		o.RollTau = rollTau
+	}
+	s := &Sim{magVarAt: o.MagVar, trimPower: o.TrimPower, rollPower: o.RollPower, rollTau: o.RollTau,
+		ctlHist: make([]fs.ControlInput, int(o.ControlDelay.Seconds()/subStep+0.5)), pos: o.Start, ias: o.IASKt, iasT: o.IASKt, iasSel: o.IASKt, alt: o.AltFt, altT: o.AltFt,
 		altRef: o.AltFt, altHold: true, navGPS: true, xpdr: "1200", xpdrState: fs.TransponderStateStby, stop: make(chan struct{})}
 	s.com = [2]demoRadio{{118100, 121500}, {124000, 121500}}
 	s.nav = [2]demoRadio{{110000, 113000}, {112100, 114700}}

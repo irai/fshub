@@ -118,11 +118,17 @@ func (s *Sim) stepControls(sec float64) (lat, lon bool) {
 	if !lat && !lon {
 		return false, false
 	}
-	if s.ctl.UseTrim {
-		s.trim = clamp1(s.ctl.Trim)
-	}
 	for t := 0.0; t < sec-1e-9; t += subStep {
 		dt := math.Min(subStep, sec-t)
+		// the controls reach the surfaces after the delay
+		s.act = s.ctl
+		if n := len(s.ctlHist); n > 0 {
+			s.act, s.ctlHist[s.ctlIdx] = s.ctlHist[s.ctlIdx], s.ctl
+			s.ctlIdx = (s.ctlIdx + 1) % n
+		}
+		if s.act.UseTrim {
+			s.trim = clamp1(s.act.Trim)
+		}
 		s.turb.step(dt)
 		if lat {
 			s.stepLat(dt)
@@ -135,12 +141,12 @@ func (s *Sim) stepControls(sec float64) (lat, lon bool) {
 }
 
 func (s *Sim) stepLat(dt float64) {
-	ail, rud := clamp1(s.ctl.Aileron), 0.0
-	if s.ctl.UseRudder {
-		rud = clamp1(s.ctl.Rudder)
+	ail, rud := clamp1(s.act.Aileron), 0.0
+	if s.act.UseRudder {
+		rud = clamp1(s.act.Rudder)
 	}
-	pmax := maxRollAt1 * math.Max(0.3, math.Min(2, s.ias/120))
-	s.p += (pmax*ail + spiral*s.roll + rollBias + s.turb.pg - s.p) / rollTau * dt
+	pmax := s.rollPower * math.Max(0.3, math.Min(2, s.ias/120))
+	s.p += (pmax*ail + spiral*s.roll + rollBias + s.turb.pg - s.p) / s.rollTau * dt
 	s.roll = math.Max(-90, math.Min(90, s.roll+s.p*dt))
 	// the sideslip (nose right of the wind positive) swings about where the
 	// rudder, the aileron's adverse yaw and a side gust put it
@@ -160,7 +166,7 @@ func (s *Sim) stepLon(dt float64) {
 	// a vertical gust changes the angle of attack, a gust along the path
 	// the airspeed the wing feels
 	alpha := s.theta - s.gamma + s.turb.gustAOA(tas)
-	aEq := aoaRef + aoaPerCtl*(clamp1(s.ctl.Elevator)+s.trimPower*s.trim)
+	aEq := aoaRef + aoaPerCtl*(clamp1(s.act.Elevator)+s.trimPower*s.trim)
 	s.q += (spOmega*spOmega*(aEq-alpha) - 2*spZeta*spOmega*s.q) * dt
 	s.theta = math.Max(-60, math.Min(60, s.theta+s.q*dt))
 	// load factor from the angle of attack, the lift falling off past the
@@ -197,9 +203,12 @@ func (s *Sim) ControlState() (fs.ControlState, bool) {
 	if s.ctl.UseElevator {
 		elev = s.ctl.Elevator
 	}
-	return fs.ControlState{PitchDeg: pitch, BankDeg: s.roll, PitchRate: s.q, RollRate: s.p,
-		// the body's yaw rate: the heading's, seen from the banked aircraft
-		YawRate:  s.yawRate * math.Cos(s.roll*math.Pi/180),
+	// the body's rates: in a turn the banked aircraft feels part of the
+	// turn as pitch rate, and part of a pitch change as yaw
+	sb, cb := math.Sincos(s.roll * math.Pi / 180)
+	turn := s.yawRate * math.Cos(pitch*math.Pi/180)
+	return fs.ControlState{PitchDeg: pitch, BankDeg: s.roll, PitchRate: s.q*cb + turn*sb, RollRate: s.p,
+		YawRate:  turn*cb - s.q*sb,
 		SlipBall: math.Max(-1, math.Min(1, s.ball)), IASKt: s.ias + s.turb.ug, VSFPM: s.vs,
 		// the demo has no autopilot to fight the servos: the test pilot
 		// lets go when they switch AP_MASTER off, and the dynamic model
@@ -221,6 +230,7 @@ func (s *Sim) ReleaseControls() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.ctl, s.ctlAt = fs.ControlInput{}, time.Time{}
+	clear(s.ctlHist)
 	return nil
 }
 

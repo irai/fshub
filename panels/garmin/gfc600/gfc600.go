@@ -247,6 +247,7 @@ func readNav(port bus.Port, now time.Time) NavInput {
 		return n
 	}
 	n := NavInput{Source: "GPS", ID: "GPS " + strconv.Itoa(int(src.Src))}
+	scale := 0.0
 	if src.Src == 0 {
 		return n
 	}
@@ -257,6 +258,7 @@ func readNav(port bus.Port, now time.Time) NavInput {
 		if s.CDIScaleNM > 0 {
 			// right of course (positive cross-track): the course is left
 			n.Dev = -float64(s.XTKNM / s.CDIScaleNM)
+			scale = float64(s.CDIScaleNM)
 		}
 		n.GSKt, n.Susp = float64(s.GSKt), s.OBSAnnun == "SUSP"
 		if s.GPValid && n.Valid {
@@ -265,7 +267,11 @@ func readNav(port bus.Port, now time.Time) NavInput {
 	}
 	if rec, ok := fresh(port, labels.GPSSteering, bus.Addr(src.Src), now); ok {
 		g := labels.DecodeGPSSteering(rec)
-		n.SteerOK, n.Steer = g.Valid, float64(g.SteerMag)
+		// roll steering needs the CDI scale for its deviation
+		n.SteerOK, n.Steer = g.Valid && scale > 0, float64(g.SteerMag)
+		if n.SteerOK {
+			n.SteerDev = -float64(g.SteerXTKNM) / scale
+		}
 	}
 	return n
 }

@@ -17,7 +17,7 @@ servos, which hold the autopilot computer (PG 1.2). fshub does the same:
 | Part | Where | What it does |
 |---|---|---|
 | GFC panel (`garmin.gfc600`) | any instance | Keys, modes, flight director. Reads attitude, air data, the heading bug and selected altitude, and the selected nav source. Publishes `AFCS_STATE` for displays and `SERVO_CMD` (bank and pitch to hold, axes to drive). |
-| Servos (`sim.Servo`) | the gateway's sim panel | Holds the commanded bank and pitch with the aileron and elevator, damps yaw with the rudder (it opposes the yaw rate the turn does not account for, and centres the slip ball slowly), and moves the trim to unload the elevator. Runs every 20 ms next to the simulator. Publishes `SERVO_STATUS`. |
+| Servos (`sim.Servo`) | the gateway's sim panel | Holds the commanded bank and pitch with the aileron and elevator: the bank follows a smooth profile, the aileron for the profile's roll rate is applied at once and what the aircraft did is read back and corrected, both through the aircraft's roll power, which the servos learn in each commanded roll. Pitch damping uses the rate of the pitch attitude, not the body's pitch rate, so a turn does not move the elevator. Damps yaw with the rudder (it opposes the yaw rate the turn does not account for, and centres the slip ball slowly), and moves the trim to unload the elevator. Runs every 20 ms next to the simulator. Publishes `SERVO_STATUS`. |
 | Simulator handler (`fs.FlightControls`) | gateway | Moves the controls: the demo aircraft's model, MSFS axis events, X-Plane joystick overrides. |
 
 This keeps the network rule that only the sim panel writes to the
@@ -94,7 +94,7 @@ labelled YOKE under the unit.
 | Disconnect | AP key or AP DISC: AP flashes amber for 5 s. AP DISC also turns YD off. Servo fault, attitude limits or lost attitude: AP flashes red until the AP key or AP DISC acknowledges it. | 2.1 |
 | ROL | Levels the wings under 6° of bank, holds 6° to 20°, holds 20° beyond that. Levels the wings after a reversion. | 2.5 |
 | HDG | Flies the heading bug and turns the way the bug was turned, even past 180°. A turn of more than 330° reverses. | 2.5 |
-| NAV | GPS (roll steering when the navigator gives it), VOR, LOC. Arms above half-scale deflection and captures below. Reverts to ROL wings level when the source or frequency changes. | 2.5 |
+| NAV | GPS (roll steering when the navigator gives it: the steered path's course and deviation, and the bank its turn needs, commanded at once), VOR, LOC. Arms above half-scale deflection and captures below. Reverts to ROL wings level when the source or frequency changes. | 2.5 |
 | APR | Approach mode on the selected source: GPS (arms GP), LOC (arms GS), VOR (VAPP, tracked more tightly than VOR NAV). Arms above half scale, captures below; LOC does not capture more than 105° off its course. The other modes stay active while it is armed (HDG and ALT on vectors). APR again cancels it; NAV cancels GS and GP. | 2.5, 1.4 |
 | GP | Armed by APR on GPS. Captures on reaching the navigator's glidepath (within a quarter of full scale) with GPS active, the CDI under full scale and no SUSP, then flies down it. The selected altitude is not captured. Reverts to PIT if the glidepath is lost or GPS is no longer active. | 2.3 |
 | GS | Armed by APR on LOC. Captures on reaching the glideslope once LOC is active, then flies down it; reverts like GP. | 2.3 |
@@ -155,7 +155,7 @@ in `Config`:
   altitude in a storm (the demo aircraft's gusts, `demo.SetTurbulence`)
   with the trim from half to eight times as strong as the elevator
   (`demo.Options.TrimPower`), then checks that nothing is left swinging
-  in calm air. `TestServoYawDamperInTurn` flies a turn on the demo
+  in calm air. `TestServoNoShakeWithDelay` flies an aircraft that rolls fast with 80 ms of control delay, level and in turns, and counts how often the aileron and elevator turn back; `TestServoLearnsRollPower` flies the same turn on aircraft that roll 30 to 250 deg/s. `TestServoYawDamperInTurn` flies a turn on the demo
   aircraft's Dutch roll, in calm air and in a storm.
 - `panels/all/gfc600_test.go`: the whole chain over the bus, about a minute
   of flight. The GFC on one instance and the demo aircraft on the gateway:
