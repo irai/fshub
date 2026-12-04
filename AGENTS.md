@@ -48,8 +48,7 @@ Don't say "node" or "server". Use the terms above.
 
 | Path | What |
 |---|---|
-| `main.go`, `run.go` | The `fshub` command. Run with no arguments; flags only pick a panel or a port. `fshub bus dump` is the one subcommand. |
-| `controller/` | The pre-network hub. No longer started by `fshub`; CSV panels now go through `panels/csvpanel`. |
+| `main.go`, `run.go` | The `fshub` command. Run with no arguments: everything is detected, and every flag is optional. `fshub bus dump` is the one subcommand. |
 | `panel/` | Today's CSV panel transport (serial with crc8, TCP). It becomes a legacy adapter under the network design. |
 | `fs/` | Simulator-neutral types: `FlightSimulatorInterface`, `Variable` table (`variables.go`), panel message structs (`proto.go`, which is copied into panel firmware). |
 | `msfs/`, `simconnect/`, `msfs/bridge/` | MSFS connection, SimConnect binding, EFB bridge (Go side and `wasm/` C side). |

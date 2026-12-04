@@ -28,44 +28,47 @@ fshub bus dump             # watch instances, panels and traffic
 Build for Windows and Raspberry Pi with `install\build.ps1`; install with
 `install\windows\install.ps1` or `install/pi/install.sh`.
 
-## The Go package
+## What is in it
 
-FS Hub is a Go package that provides a set of functions for interacting with Flight Simulator. It includes functions for controlling various aspects of the simulator such as the alternator, heading bug, altitude, flaps, spoiler, and magnetos.
+- **Software avionics**, written clean-room from the published pilot's
+  guides: a GNS 530W-style navigator, GTN 625/635 and GNC 355-style units,
+  a TXi GDU 1210-style PFD/MFD, a GI 275-style MFI and a GFC 600-style
+  autopilot. They are trainers, not certified equipment, and are not made
+  or endorsed by Garmin.
+- **fsbus**, the protocol the panels speak on the LAN and on USB, with a
+  TinyGo library for Raspberry Pi Pico hardware panels (`firmware/`).
+- **Simulator connections**: MSFS 2020/2024 through SimConnect (plus a WASM
+  bridge to the MSFS 2024 EFB) and X-Plane 12 over UDP. With no simulator
+  running, a demo aircraft flies instead.
 
-## Installation
+## Building from source
 
-To install FS Hub, you can use `go get`:
+Go 1.27 or later.
 
-```bash
-go get github.com/irai/fshub
+```powershell
+go build -o fshub.exe .
+.\fshub.exe -panel gtn625      # then open http://localhost:8600
+go test ./...
 ```
 
-```golang
-import "github.com/irai/fshub"
+Tests need no simulator, network or downloaded data. `install\build.ps1`
+cross-builds the Windows and Raspberry Pi binaries.
 
-h:= fs.NewFS2020()
+## Data you supply
 
-// Turn off the alternator
-if err := h.FSSet(fs.Alternator, 0, 1); err != nil{
-    log.Fatal(err)
-}
+fshub ships no navigation, terrain or airspace data. It uses the
+simulator's own database while connected, and otherwise whatever you point
+it at: OurAirports CSVs (`-data`), an FAA CIFP file (`-cifp`), SRTM `.hgt`
+tiles (`-terrain`, or downloaded as you fly) and an OpenAir file
+(`-airspace`). With none of these it runs on a small built-in demo
+database.
 
-// Set the heading bug to 90 degrees
-if err := h.FSet(fs.InstrumentHeadingBug, 0, 90); err != nil {
-    log.Fatal(err)
-}
+## Documentation
 
-// Increase the heading bug 
-if err := h.FSInc(fs.InstrumentHeadingBug, 0, +1); err != nil {
-    log.Fatal(error)
-}
-
-
-// Set the flaps to detent 1
-err = h.FSSet(fs.ControlFlaps, 0, 1)
-
-// Set engine 1 trottle to 30%
-err = h.FSSet(fs.EngineThrottle, 1, 30)
-
-
-```
+| Read | For |
+|---|---|
+| [AGENTS.md](AGENTS.md) | Repository layout, build and test, the rules every change must keep. Start here to contribute. |
+| [docs/network-architecture.md](docs/network-architecture.md) | The design: panels, the gateway, fsbus, systems and primaries. |
+| [gns/README.md](gns/README.md), [gtn/README.md](gtn/README.md) | The navigators, and the clean-room rules. |
+| [msfs/bridge/PROTOCOL.md](msfs/bridge/PROTOCOL.md) | The MSFS bridge protocol. |
+| [docs/realsimgear.md](docs/realsimgear.md) | RealSimGear hardware. |
