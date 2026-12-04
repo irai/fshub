@@ -100,7 +100,7 @@ func TestWaypointInfoNavaids(t *testing.T) {
 		if !ok || p.w == nil || p.w.Kind != tc.kind {
 			t.Fatalf("%v tile opened %q", tc.kind, u.Page())
 		}
-		if near := u.nearest[tc.kind]; len(near) == 0 || near[0].W != p.w {
+		if near := u.nearest.List(tc.kind); len(near) == 0 || near[0].W != p.w {
 			t.Fatalf("%v page opened on %s, want the nearest", tc.kind, p.w.Ident)
 		}
 		shot(t, u, tc.name)

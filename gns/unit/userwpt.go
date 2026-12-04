@@ -53,7 +53,7 @@ func (u *Unit) nextUserName() string { return nav.NextUserIdent(u.DB, 1) }
 // addUserWpt creates and stores a user waypoint. Called with the lock held.
 func (u *Unit) addUserWpt(name string, p geo.LatLon) *navdb.Waypoint {
 	w := u.userWpts.Add(u.DB, name, p)
-	u.nearestAt = u.nearestAt.AddDate(-1, 0, 0) // refresh NRST lists
+	u.nearest.Stale() // refresh NRST lists
 	u.saveCatalog()
 	return w
 }
@@ -68,7 +68,7 @@ func (u *Unit) deleteUserWpt(w *navdb.Waypoint) bool {
 	if u.wptSel[navdb.User] == w {
 		delete(u.wptSel, navdb.User)
 	}
-	u.nearestAt = u.nearestAt.AddDate(-1, 0, 0)
+	u.nearest.Stale()
 	u.saveCatalog()
 	return true
 }

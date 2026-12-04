@@ -76,7 +76,7 @@ func (p *gncSetupPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			}})
 		})
 		group(c, gsGroup, "Runway Criteria (NRST / TER Alerts)")
-		changed := func() { u.nearestAt = time.Time{} }
+		changed := func() { u.nearest.Stale() }
 		u.valueKey(c, gsRow[0], "Runway SRFC", surfaceNames[s.rwySurface], "", true, func() {
 			u.push(&choicePage{heading: "Runway Surface", choices: surfaceNames[:], sel: s.rwySurface,
 				set: func(i int) { s.rwySurface = i; changed() }})
@@ -211,7 +211,7 @@ func (u *Unit) comLookup(khz int) string {
 	if !u.com.lookup || khz <= 0 || !u.state.Valid {
 		return ""
 	}
-	for _, n := range u.nearest[navdb.Airport] {
+	for _, n := range u.nearest.List(navdb.Airport) {
 		var types []string
 		for _, f := range n.W.Freqs {
 			if f.KHz() == khz {

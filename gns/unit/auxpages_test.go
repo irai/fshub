@@ -91,17 +91,17 @@ func TestNearestCriteria(t *testing.T) {
 	u := newTestUnit(t)
 	u.mu.Lock()
 	u.setup.minRwyFt = 5000
-	u.nearestAt = time.Time{}
+	u.nearest.Stale()
 	u.mu.Unlock()
 	u.Update(nav.State{Valid: true, Pos: geo.LatLon{Lat: -33.93, Lon: 151.0}, GSKt: 0, MagVar: 12.8})
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	for _, n := range u.nearest[navdb.Airport] {
+	for _, n := range u.nearest.List(navdb.Airport) {
 		if longest(n.W) < 5000 {
 			t.Fatalf("%s (%d ft) listed with 5000 ft minimum", n.W.Ident, longest(n.W))
 		}
 	}
-	if len(u.nearest[navdb.Airport]) == 0 {
+	if len(u.nearest.List(navdb.Airport)) == 0 {
 		t.Fatal("no airports at all")
 	}
 }

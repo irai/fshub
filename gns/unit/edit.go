@@ -118,10 +118,10 @@ func (e *identEdit) complete(u *Unit, prefix string) {
 // region of the Sydney area fixes), else the first letter of the nearest
 // airport, else nothing (the click then starts the wheel at "A").
 func (u *Unit) seedIdent() string {
-	if n := u.nearest[navdb.Intersection]; len(n) > 0 && isICAORegion(n[0].W.Region) {
+	if n := u.nearest.List(navdb.Intersection); len(n) > 0 && isICAORegion(n[0].W.Region) {
 		return n[0].W.Region
 	}
-	if n := u.nearest[navdb.Airport]; len(n) > 0 && n[0].W.Ident != "" {
+	if n := u.nearest.List(navdb.Airport); len(n) > 0 && n[0].W.Ident != "" {
 		return n[0].W.Ident[:1]
 	}
 	return ""

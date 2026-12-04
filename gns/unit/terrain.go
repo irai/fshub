@@ -130,7 +130,7 @@ func (u *Unit) terrainAlert() terrain.Alert {
 	if t.inhibit || !t.covered {
 		return terrain.NoAlert
 	}
-	return t.db.ForwardAlert(u.state.TerrainAircraft(u.sol.Mode, u.nearestAirport()))
+	return t.db.ForwardAlert(u.state.TerrainAircraft(u.sol.Mode, u.nearest.First(navdb.Airport)))
 }
 
 // terrainAvailable reports whether the page can show terrain.
@@ -328,12 +328,4 @@ func (p *terrainPage) drawAviation(u *Unit, c *gfx.Canvas, v terrainView, rng fl
 // rangeKeyer is a page with its own RNG key ranges.
 type rangeKeyer interface {
 	rangeKey(u *Unit, d int)
-}
-
-// nearestAirport is the first airport of the nearest list, or nil.
-func (u *Unit) nearestAirport() *navdb.Waypoint {
-	if n := u.nearest[navdb.Airport]; len(n) > 0 {
-		return n[0].W
-	}
-	return nil
 }

@@ -80,7 +80,7 @@ func TestGNCAirspaceAlerts(t *testing.T) {
 	// inside TEST CTR (a Class D group, SFC-2500 ft) at 2600 ft: inside only
 	// with the buffer
 	at := func(u *Unit, alt float64) {
-		u.nearestAt = time.Time{}
+		u.nearest.Stale()
 		u.Update(nav.State{Valid: true, Pos: geo.LatLon{Lat: -34.0833, Lon: 150.9167}, GSKt: 100, TrackTrue: 90, MagVar: 12.5, AltFt: alt, Time: time.Now().UTC()})
 	}
 	msg := func(u *Unit) bool {

@@ -85,7 +85,7 @@ func TestUserWaypoints(t *testing.T) {
 	// NRST USER lists them; Direct-To works
 	u.Update(nav.State{Valid: true, Pos: here, GSKt: 0, MagVar: 12.8, Time: time.Unix(1, 0)})
 	u.mu.Lock()
-	n := u.nearest[navdb.User]
+	n := u.nearest.List(navdb.User)
 	u.mu.Unlock()
 	if len(n) != 2 || n[0].W.Ident != "USR001" {
 		t.Fatalf("nearest user %v", n)

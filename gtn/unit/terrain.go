@@ -57,7 +57,7 @@ func (u *Unit) terrainAlert() terrain.Alert {
 	if u.terr.inhibit || !u.terrainAvailable() {
 		return terrain.NoAlert
 	}
-	return u.terrain.ForwardAlert(u.state.TerrainAircraft(u.sol.Mode, u.nearestAirport()))
+	return u.terrain.ForwardAlert(u.state.TerrainAircraft(u.sol.Mode, u.nearest.First(navdb.Airport)))
 }
 
 // updateTerrainAlert runs with each update; a new alert adds a message.
@@ -317,12 +317,4 @@ func (u *Unit) drawRoute(c *gfx.Canvas, v mapView) {
 		a, b := v.project(u.Nav.DirectOrigin()), v.project(d.Pos)
 		c.ThickLine(a.X, a.Y, b.X, b.Y, 3, magenta)
 	}
-}
-
-// nearestAirport is the first airport of the nearest list, or nil.
-func (u *Unit) nearestAirport() *navdb.Waypoint {
-	if n := u.nearest[navdb.Airport]; len(n) > 0 {
-		return n[0].W
-	}
-	return nil
 }

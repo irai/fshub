@@ -160,7 +160,7 @@ func transLabel(s string) string {
 // procAirport is the airport whose procedures of kind k are offered
 // (nav.Engine.ProcAirport).
 func (u *Unit) procAirport(k navdb.ProcKind) *navdb.Waypoint {
-	return u.Nav.ProcAirport(k, u.nearestAirport())
+	return u.Nav.ProcAirport(k, u.nearest.First(navdb.Airport))
 }
 
 // ---- PROC - Departure / Arrival / Approach ----

@@ -131,7 +131,7 @@ func TestAirspace(t *testing.T) {
 	u.SetAirspace(as)
 	// inside TEST CTR (34:00-34:10 S, 150:50-151:00 E, SFC-2500 ft)
 	p := geo.LatLon{Lat: -34.0833, Lon: 150.9167}
-	u.nearestAt = time.Time{}
+	u.nearest.Stale()
 	u.Update(nav.State{Valid: true, Pos: p, GSKt: 100, TrackTrue: 90, MagVar: 12.5, AltFt: 1500, Time: time.Now().UTC()})
 	inside := false
 	for _, al := range u.airAlerts {

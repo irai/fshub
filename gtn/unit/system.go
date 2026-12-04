@@ -325,7 +325,7 @@ func (p *setupNearestPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	fillSlate(c, r)
 	drawTitle(c, r, iconNearest, "System - Setup Nearest Airport")
 	s := &u.setup
-	changed := func() { u.nearestAt = time.Time{} } // search again on the next update
+	changed := func() { u.nearest.Stale() } // search again on the next update
 	u.optionKey(c, 30, "Runway Surface", surfaceNames[s.rwySurface], "", func() {
 		u.push(&choicePage{heading: "Runway Surface", choices: surfaceNames[:], sel: s.rwySurface,
 			set: func(i int) { s.rwySurface = i; changed() }})

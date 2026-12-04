@@ -30,7 +30,7 @@ func (u *Unit) nextUserName() string { return nav.NextUserIdent(u.DB, 0) }
 // addUserWpt adds a user waypoint to the database and the saved file.
 func (u *Unit) addUserWpt(name string, pos geo.LatLon) *navdb.Waypoint {
 	w := u.userWpts.Add(u.DB, name, pos)
-	u.nearestAt = u.nearestAt.AddDate(-1, 0, 0) // refresh the nearest lists
+	u.nearest.Stale() // refresh the nearest lists
 	u.saveCatalog()
 	return w
 }
@@ -43,7 +43,7 @@ func (u *Unit) deleteUserWpt(w *navdb.Waypoint) bool {
 		return false
 	}
 	delete(u.wptSel, navdb.User)
-	u.nearestAt = u.nearestAt.AddDate(-1, 0, 0)
+	u.nearest.Stale()
 	u.saveCatalog()
 	return true
 }

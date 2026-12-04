@@ -58,7 +58,7 @@ func (u *Unit) wptDefault(k navdb.Kind) *navdb.Waypoint {
 			return t
 		}
 	}
-	if n := u.nearest[k]; len(n) > 0 {
+	if n := u.nearest.List(k); len(n) > 0 {
 		return n[0].W
 	}
 	return nil

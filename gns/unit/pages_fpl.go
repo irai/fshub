@@ -120,7 +120,7 @@ func (p *directPage) course(u *Unit) float64 {
 }
 
 func (p *directPage) nrst(u *Unit) []navdb.Near {
-	l := u.nearest[navdb.Airport]
+	l := u.nearest.List(navdb.Airport)
 	if len(l) > maxNrstList {
 		l = l[:maxNrstList]
 	}

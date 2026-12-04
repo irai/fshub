@@ -709,10 +709,10 @@ func (p *setup2Page) turn(u *Unit, k Knob, n int) {
 		u.mapSet.orient = ((u.mapSet.orient+n)%3 + 3) % 3
 	case 1:
 		u.setup.hardOnly = !u.setup.hardOnly
-		u.nearestAt = time.Time{}
+		u.nearest.Stale()
 	case 2:
 		u.setup.minRwyFt = clamp(u.setup.minRwyFt+100*n, 0, 15000)
-		u.nearestAt = time.Time{}
+		u.nearest.Stale()
 	}
 }
 

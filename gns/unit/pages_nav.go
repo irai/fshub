@@ -439,7 +439,7 @@ func (p *navcomPage) airport(u *Unit) *navdb.Waypoint {
 	if d := u.Nav.DirectTarget(); d != nil && d.Kind == navdb.Airport {
 		return d
 	}
-	if n := u.nearest[navdb.Airport]; len(n) > 0 {
+	if n := u.nearest.List(navdb.Airport); len(n) > 0 {
 		return n[0].W
 	}
 	return nil

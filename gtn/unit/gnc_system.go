@@ -5,7 +5,6 @@ import (
 	"image"
 	"math"
 	"strings"
-	"time"
 
 	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/gfx"
@@ -148,7 +147,7 @@ func (p *airAlertsPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	u.valueKey(c, image.Rect(kr.Min.X+2, kr.Min.Y, kr.Max.X-2, kr.Max.Y), "Alt Buffer", fmt.Sprintf("%d", g.airBuffer), "FT", true, func() {
 		u.push(newNumPage("Altitude Buffer", "FT", "", 4, fmt.Sprintf("%d", g.airBuffer), func(d string, _ bool) {
 			g.airBuffer = min(atoi(d), 9999)
-			u.nearestAt = time.Time{} // assess again on the next update
+			u.nearest.Stale() // assess again on the next update
 		}))
 	})
 	toggle(alertRow2[2], gncAlertOther)

@@ -141,7 +141,7 @@ func (p *directPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		p.drawList(u, c, ws, "No flight plan")
 	case 2:
 		var ws []*navdb.Waypoint
-		for _, n := range u.nearest[navdb.Airport] {
+		for _, n := range u.nearest.List(navdb.Airport) {
 			ws = append(ws, n.W)
 		}
 		p.drawList(u, c, ws, "No nearest airports")

@@ -1063,7 +1063,7 @@ func (p *comFindPage) rows(u *Unit) []comFreqRow {
 	}
 	switch p.tab {
 	case 0:
-		for _, n := range u.nearest[navdb.Airport] {
+		for _, n := range u.nearest.List(navdb.Airport) {
 			addApt(n.W)
 		}
 	case 1:

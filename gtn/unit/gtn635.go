@@ -474,7 +474,7 @@ func (p *gtnFreqList) rows(u *Unit) []freqRow {
 	case listNearest:
 		switch p.filter {
 		case filterAirport:
-			for _, n := range u.nearest[navdb.Airport] {
+			for _, n := range u.nearest.List(navdb.Airport) {
 				addApt(n.W)
 			}
 		default:
