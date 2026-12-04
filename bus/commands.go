@@ -2,6 +2,7 @@ package bus
 
 import (
 	"context"
+	"log/slog"
 	"strconv"
 	"time"
 
@@ -40,6 +41,9 @@ func (in *Instance) resolveLocked(sel Selector) (PanelInfo, bool) {
 }
 
 func (in *Instance) command(ctx context.Context, from *localPanel, sel Selector, id labels.Cmd, rec []byte) (Result, error) {
+	if len(rec) > codec.MaxRecord {
+		return Result{Status: labels.StatusError}, ErrTooLarge
+	}
 	in.mu.Lock()
 	if from.pending {
 		in.mu.Unlock()
@@ -127,6 +131,11 @@ func (in *Instance) commandFrame(from, to Addr, id labels.Cmd, reqID, epoch uint
 }
 
 func ackFrame(id labels.Cmd, from Addr, reqID uint32, inst uint64, r Result) []byte {
+	if len(r.Rec) > codec.MaxRecord {
+		// an answer cut short would be wrong: say it failed
+		slog.Warn("bus: command answer too large", "cmd", id, "bytes", len(r.Rec))
+		r = Result{Status: labels.StatusError}
+	}
 	bl := codec.Begin(nil, codec.Header{Flags: codec.FlagAck, Label: uint16(id), Src: uint8(from), Priority: 2})
 	w := codec.Writer{}
 	w.U32(reqID)

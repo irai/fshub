@@ -40,7 +40,7 @@ const (
 // see "Protocol versioning and compatibility" in the architecture doc.
 const (
 	ProtoMajor = 1
-	ProtoMinor = 8 //1.1: sensor panels, sample times, link rates in SIM_INFO; 1.2: engine units, AIRFRAME, FD and selected airspeed in AP_STATE; 1.3: SIM_POSITION, SIM_FAILURE, SIM_FAILURES; 1.4: AFCS_STATE, SERVO_CMD, SERVO_STATUS; 1.5: COM_CMD, NAV_CMD, XPDR_CMD, AP_CMD, the primary flag in NAV_SOLUTION and SERVO_CMD; 1.6: GPS integrity in GPS_POSITION, failures GPS_SBAS and GPS_INTEGRITY; 1.7: SIM_PAUSE, Paused in SIM_INFO set; 1.8: STICK
+	ProtoMinor = 9 //1.1: sensor panels, sample times, link rates in SIM_INFO; 1.2: engine units, AIRFRAME, FD and selected airspeed in AP_STATE; 1.3: SIM_POSITION, SIM_FAILURE, SIM_FAILURES; 1.4: AFCS_STATE, SERVO_CMD, SERVO_STATUS; 1.5: COM_CMD, NAV_CMD, XPDR_CMD, AP_CMD, the primary flag in NAV_SOLUTION and SERVO_CMD; 1.6: GPS integrity in GPS_POSITION, failures GPS_SBAS and GPS_INTEGRITY; 1.7: SIM_PAUSE, Paused in SIM_INFO set; 1.8: STICK; 1.9: long records in reliable requests and responses
 )
 
 // Flags in the frame header. Readers ignore unknown bits.
@@ -147,8 +147,17 @@ func ParseHeader(b []byte) (h Header, rest []byte, err error) {
 	return h, b[h.HeaderLen:], nil
 }
 
-// AppendRecord appends one TLV record.
+// MaxRecord is the longest record value: its length is a u16. AppendRecord,
+// Writer.Str and Writer.Bytes cut a longer value to it, so the records and
+// fields after it still parse. A value that can be longer goes in a long
+// record (AppendLong).
+const MaxRecord = 0xFFFF
+
+// AppendRecord appends one TLV record. A value over MaxRecord is cut to it.
 func AppendRecord(b []byte, tag uint16, val []byte) []byte {
+	if len(val) > MaxRecord {
+		val = val[:MaxRecord]
+	}
 	var rh [4]byte
 	binary.LittleEndian.PutUint16(rh[0:], tag)
 	binary.LittleEndian.PutUint16(rh[2:], uint16(len(val)))
@@ -167,6 +176,71 @@ func NextRecord(b []byte) (tag uint16, val, rest []byte, err error) {
 		return 0, nil, nil, ErrRecord
 	}
 	return tag, b[4 : 4+n], b[4+n:], nil
+}
+
+// AppendLong appends a value of any length as a long record: consecutive
+// records with one tag, each of MaxRecord bytes but the last. A value of
+// MaxRecord bytes or less is one ordinary record. A reader that does not
+// know long records sees only the first part, so a long record is sent only
+// to a reader that has said it reads them, under a tag of its own.
+func AppendLong(b []byte, tag uint16, val []byte) []byte {
+	for {
+		n := len(val)
+		if n > MaxRecord {
+			n = MaxRecord
+		}
+		b = AppendRecord(b, tag, val[:n])
+		val = val[n:]
+		if len(val) == 0 {
+			return b
+		}
+	}
+}
+
+// FindLong returns the value of the long record with the given tag (see
+// AppendLong): its parts joined in order. It allocates only for a value of
+// more than one part.
+func FindLong(body []byte, tag uint16) ([]byte, bool) {
+	var out []byte
+	found, joined := false, false
+	for len(body) > 0 {
+		t, v, rest, err := NextRecord(body)
+		if err != nil {
+			break
+		}
+		body = rest
+		if t != tag {
+			if found {
+				break // the parts are consecutive
+			}
+			continue
+		}
+		switch {
+		case !found:
+			out, found = v, true
+		case !joined:
+			out, joined = append(append([]byte(nil), out...), v...), true
+		default:
+			out = append(out, v...)
+		}
+		if len(v) < MaxRecord {
+			break // a short part is the last
+		}
+	}
+	return out, found
+}
+
+// RecordsEnd reports whether body is whole records with nothing after
+// them. A list from a writer that let a length wrap past MaxRecord is not.
+func RecordsEnd(body []byte) bool {
+	for len(body) > 0 {
+		_, _, rest, err := NextRecord(body)
+		if err != nil {
+			return false
+		}
+		body = rest
+	}
+	return true
 }
 
 // Frame is a decoded frame: its header and its records (still encoded).
@@ -264,14 +338,22 @@ func (w *Writer) F32(v float32) {
 }
 func (w *Writer) F64(v float64) { w.U64(f64bits(v)) }
 
-// Str writes a string with a u16 length prefix.
+// Str writes a string with a u16 length prefix. A string over MaxRecord
+// bytes is cut to it.
 func (w *Writer) Str(s string) {
+	if len(s) > MaxRecord {
+		s = s[:MaxRecord]
+	}
 	w.U16(uint16(len(s)))
 	w.B = append(w.B, s...)
 }
 
-// Bytes writes a byte slice with a u16 length prefix.
+// Bytes writes a byte slice with a u16 length prefix. A slice over
+// MaxRecord bytes is cut to it.
 func (w *Writer) Bytes(b []byte) {
+	if len(b) > MaxRecord {
+		b = b[:MaxRecord]
+	}
 	w.U16(uint16(len(b)))
 	w.B = append(w.B, b...)
 }

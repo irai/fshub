@@ -289,6 +289,17 @@ Three kinds of traffic:
   heartbeat, announce, GPS position, attitude, air data, nav solution,
   vertical solution, GPS steering, COM/NAV, transponder, NAV receiver,
   autopilot state, CDI source, alerts.
+- **Long values.** A record's length is a u16, so a record value is at
+  most 65535 bytes (`codec.MaxRecord`). The codec cuts a longer value to
+  that rather than let the length wrap, so the records after it still parse.
+  Object data and command frames over TCP (`bus/request.go`) can be longer.
+  They go as a *long record*: consecutive records with one tag, every part
+  but the last 65535 bytes long (`codec.AppendLong`, `codec.FindLong`). A
+  requester says it reads them with a flag in its request (since 1.9). An
+  owner sends long data under a tag of its own only to such a requester. It
+  answers any other requester `UNSUPPORTED`, never with part of the data. A
+  command record over 65535 bytes is refused at the sender (`ErrTooLarge`).
+  Put data that large in an object.
 
 ## Unified panel model
 

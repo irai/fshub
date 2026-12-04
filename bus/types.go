@@ -41,6 +41,9 @@ var (
 	ErrTimeout     = errors.New("bus: command not acknowledged")
 	ErrNotReady    = errors.New("bus: panel has no address yet")
 	ErrClosed      = errors.New("bus: instance closed")
+	// ErrTooLarge is a command record over codec.MaxRecord bytes: put data
+	// that large in an object instead.
+	ErrTooLarge = errors.New("bus: command record too large")
 )
 
 // Panel is any device on the bus.
