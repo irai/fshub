@@ -45,21 +45,12 @@ func (u *Unit) OfferEFBRoute(r bridge.Route, query bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.efb.connected = true
-	if fp := u.Nav.Plan(); fp != nil && len(fp.Waypoints) > 0 {
-		if query || efbroute.Key(efbroute.FromPlan(fp)) == efbroute.Key(r) {
-			return
-		}
-	}
-	if len(r.Legs) == 0 && r.DepartureAirport.IsZero() && r.DestinationAirport.IsZero() {
+	imp, msgs := efbroute.Received(r, query, u.Nav.Plan(), u.DB, u.Procs, u.state.Pos)
+	u.msgs = append(u.msgs, msgs...)
+	if imp == nil {
 		return
 	}
-	imp := efbroute.ToPlan(r, u.DB, u.Procs, u.state.Pos)
-	if len(imp.Plan.Waypoints) == 0 {
-		u.msgs = append(u.msgs, imp.Notes...)
-		u.msgs = append(u.msgs, "EFB flight plan not usable")
-		return
-	}
-	u.efb.offer = &imp
+	u.efb.offer = imp
 	u.efb.popup = efbPopupOffer
 }
 
@@ -82,12 +73,11 @@ func (u *Unit) activateEFBOffer() {
 func (u *Unit) EFBRouteRequest(respond func(bridge.Route)) {
 	u.mu.Lock()
 	u.efb.connected = true
-	fp := u.Nav.Plan()
-	if fp == nil || len(fp.Waypoints) == 0 {
+	route, ok := efbroute.Requested(u.Nav.Plan())
+	if !ok {
 		u.mu.Unlock()
 		return
 	}
-	route := efbroute.FromPlan(fp)
 	u.efb.offer = nil // the EFB now has the unit's plan
 	if u.efb.popup == efbPopupOffer {
 		u.efb.popup = efbPopupNone

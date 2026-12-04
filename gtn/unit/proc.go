@@ -157,44 +157,10 @@ func transLabel(s string) string {
 	return s
 }
 
-// procAirport chooses the airport whose procedures are offered: the
-// departure airport (or the nearest when flying direct) for departures; the
-// destination (the direct-to airport, else the last airport of the plan) for
-// arrivals and approaches. The trainer offered YSBK departures and YSCN
-// approaches while parked at YSBK going direct to YSCN.
+// procAirport is the airport whose procedures of kind k are offered
+// (nav.Engine.ProcAirport).
 func (u *Unit) procAirport(k navdb.ProcKind) *navdb.Waypoint {
-	fp := u.Nav.Plan()
-	if r := fp.Procedure(k); r != nil {
-		return r.Proc.Airport
-	}
-	if k == navdb.Departure {
-		if fp != nil && len(fp.Waypoints) > 0 && fp.Waypoints[0].Kind == navdb.Airport && u.Nav.DirectTarget() == nil {
-			return fp.Waypoints[0]
-		}
-		if l := u.nearest[navdb.Airport]; len(l) > 0 {
-			return l[0].W
-		}
-		return nil
-	}
-	for _, other := range []navdb.ProcKind{navdb.Approach, navdb.Arrival} {
-		if r := fp.Procedure(other); r != nil {
-			return r.Proc.Airport
-		}
-	}
-	if d := u.Nav.DirectTarget(); d != nil && d.Kind == navdb.Airport {
-		return d
-	}
-	if fp != nil {
-		for i := len(fp.Waypoints) - 1; i >= 1; i-- {
-			if w := fp.Waypoints[i]; w.Kind == navdb.Airport && fp.Leg(w) == nil {
-				return w
-			}
-		}
-	}
-	if l := u.nearest[navdb.Airport]; len(l) > 0 {
-		return l[0].W
-	}
-	return nil
+	return u.Nav.ProcAirport(k, u.nearestAirport())
 }
 
 // ---- PROC - Departure / Arrival / Approach ----

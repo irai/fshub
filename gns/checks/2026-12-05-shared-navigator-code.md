@@ -31,6 +31,8 @@ same date points here.
 | Forward-looking terrain alerts: a warning when terrain within 30 s is within 100 ft of the aircraft, a caution when terrain within 60 s is inside the flight phase clearance, none below 30 kt or within 2 NM of an airport below 300 ft (`terrain.ForwardAlert`) | GNS PG "Minimum Terrain Clearance Values" | `TestForwardAlert` |
 | Clearance by flight phase: 700 ft en route and oceanic, 350 ft terminal and departure, 150 ft approach (`nav.TerrainClearance`) | GNS PG "Minimum Terrain Clearance Values" | `TestTerrainClearance` |
 | Map, traffic and nav engine local frames place points by `geo.Offset` (exact distance and bearing from the centre) and find them again by `geo.FromOffset`; vectors use `geo.Polar`. The traffic page's off-scale symbols and motion vectors are drawn from the same offsets | ours | `TestOffset`; the map, hold and turn tests |
+| The PROC pages' airport (`nav.Engine.ProcAirport`): a loaded procedure's airport, else the departure airport or the destination, else the nearest airport | GTN trainer (YSBK departures, YSCN approaches going direct to YSCN) | `TestProcAirport` |
+| EFB routes: what is offered (`efbroute.Received`) and the answer to Sync Route From Avionics (`efbroute.Requested`). EFB sync is fshub's own, not a Garmin feature | ours | `TestReceivedAndRequested`; unit `TestEFBSync` |
 | Terrain page colour bands: red within 100 ft below or above, yellow within 1000 ft below (`terrain.RelativeTo`); each unit keeps its own colours | both guides' terrain legends | `TestRelativeTo` |
 
 ## Where the copies differed
@@ -40,9 +42,12 @@ same date points here.
 | Deleting a user waypoint that is in the active flight plan | Refused with "Waypoint in use: X" on both units | The GTN guide says so (PG 7.7.4). The GNS copy deleted it from the database and left the plan holding a waypoint nothing could find. The 530W guide text for this case was not checked; the refusal is the safe choice. Test: nav and gns/unit `TestUserWaypoints` |
 | Terrain clearance in oceanic mode | 700 ft on both | Only the GNS listed OCN. Oceanic is en route flying; the engine does not enter OCN yet, so nothing changes in flight. Test: `TestTerrainClearance` |
 | Distance to the nearest airport for the terrain alert inhibit | Measured from the present position on both | The GTN used the distance stored with the nearest list, which is refreshed only every few seconds. Test: `TestTerrainAircraft` |
+| PROC airport with no plan and no direct-to, for arrivals and approaches | The nearest airport on both | The GNS showed no airport, while its departures already offered the nearest. The GTN offered the nearest for all three, so the pilot always has a list to pick from. Not checked on the 530W trainer. Test: `TestProcAirport` |
+| PROC airport when both an arrival and an approach are loaded | The airport of the procedure kind being opened first | The GNS always took the approach's. They differ only for an arrival and approach at different airports. Test: `TestProcAirport` |
 | A user waypoint's name | GTN "User Waypoint", GNS blank, as before (`UserWaypoints.Name`). A stored plan waypoint that can no longer be found is now named "User Waypoint" on both | The GNS WPT page shows a name under the ident; its own user waypoints keep none. The lost-waypoint case was already "User Waypoint" in crossfill (`nav.Resolve`) |
 
 ## Not done
 
+- The 530W's PROC airport with no flight plan is not checked on its trainer.
 - Whether the 530W refuses or warns when deleting an in-use user waypoint
   is not checked against its guide or the trainer.
