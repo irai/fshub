@@ -11,8 +11,8 @@ import (
 	"github.com/irai/fshub/gns/navdb"
 )
 
-// UserWaypointName is the name a navigator gives the user waypoints it
-// creates and the stored waypoints it can no longer find.
+// UserWaypointName is the name of a stored waypoint that can no longer be
+// found, and of the GTN's user waypoints (UserWaypoints.Name).
 const UserWaypointName = "User Waypoint"
 
 // MaxUserWaypoints is how many user waypoints a navigator keeps (GTN PG
@@ -28,6 +28,10 @@ var ErrWaypointInUse = errors.New("waypoint in use")
 // flight plan catalog. The zero value is empty and ready to use. It is not
 // safe for concurrent use; the unit's lock guards it.
 type UserWaypoints struct {
+	// Name is the name given to the waypoints Add makes: the GTN shows
+	// "User Waypoint" under the ident; the GNS leaves it blank.
+	Name string
+
 	list []*navdb.Waypoint
 }
 
@@ -40,7 +44,7 @@ func (s *UserWaypoints) Len() int { return len(s.list) }
 
 // Add makes a user waypoint called ident at pos and adds it to db.
 func (s *UserWaypoints) Add(db *navdb.DB, ident string, pos geo.LatLon) *navdb.Waypoint {
-	w := navdb.NewUserWaypoint(ident, UserWaypointName, pos)
+	w := navdb.NewUserWaypoint(ident, s.Name, pos)
 	db.Add(w)
 	s.list = append(s.list, w)
 	return w

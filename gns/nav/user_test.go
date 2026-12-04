@@ -13,7 +13,7 @@ import (
 
 func TestUserWaypoints(t *testing.T) {
 	db := navdb.Demo()
-	var s UserWaypoints
+	s := UserWaypoints{Name: UserWaypointName}
 	here := geo.LatLon{Lat: -37.5, Lon: 145.1}
 
 	if got := NextUserIdent(db, 0); got != "USR000" {

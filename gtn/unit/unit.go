@@ -244,6 +244,7 @@ func NewModel(db *navdb.DB, m Model) *Unit {
 		barFields:  defaultBarFields,
 		linkMode:   link.Auto,
 		wptSel:     map[navdb.Kind]*navdb.Waypoint{},
+		userWpts:   nav.UserWaypoints{Name: nav.UserWaypointName}, // PG 7.7
 		now:        time.Now,
 		trip:       tripInputs{ppos: true},
 		setup:      defaultSetup(),

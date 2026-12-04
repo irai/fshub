@@ -24,7 +24,7 @@ same date points here.
 |---|---|---|
 | Stored waypoints (plans and user waypoints) are kept by ident, kind and position, and found again by ident and kind within 1 NM, else made a user waypoint (`nav.SharedWaypoint`, `nav.ResolveWaypoint`). Both catalog file layouts are unchanged | ours | nav `TestUserWaypoints`, `TestResolveWaypointMissing`; gns/unit `TestUserWaypoints`; gtn/unit `TestMapTouchInfoAndUserWaypoint` |
 | User waypoints are made, listed, stored and deleted by `nav.UserWaypoints`; `navdb.NewUserWaypoint` makes every user waypoint (no magnetic variation of its own) | ours | `TestUserWaypoints` |
-| The first free name: the GTN starts at USR000, the GNS at USR001, each as before | GTN PG 7.8; GNS trainer | `TestUserWaypoints` |
+| The first free name: the GTN starts at USR000, the GNS at USR001, each as before | GTN PG 7.8; GNS as before | `TestUserWaypoints` |
 | The catalog file is written by `nav.WriteJSON` (makes its folder first) | ours | `TestWriteJSON` |
 
 ## Where the copies differed
@@ -32,7 +32,7 @@ same date points here.
 | Behaviour | Kept | Why |
 |---|---|---|
 | Deleting a user waypoint that is in the active flight plan | Refused with "Waypoint in use: X" on both units | The GTN guide says so (PG 7.7.4). The GNS copy deleted it from the database and left the plan holding a waypoint nothing could find. The 530W guide text for this case was not checked; the refusal is the safe choice. Test: nav and gns/unit `TestUserWaypoints` |
-| A recreated stored waypoint's name | "User Waypoint" on both | The GNS left it blank. The GNS pages do not show a user waypoint's name, so nothing on screen changes |
+| A user waypoint's name | GTN "User Waypoint", GNS blank, as before (`UserWaypoints.Name`). A stored plan waypoint that can no longer be found is now named "User Waypoint" on both | The GNS WPT page shows a name under the ident; its own user waypoints keep none. The lost-waypoint case was already "User Waypoint" in crossfill (`nav.Resolve`) |
 
 ## Not done
 
