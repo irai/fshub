@@ -358,6 +358,13 @@ func (v MapView) Terrain(elev func(geo.LatLon) (float64, bool), altFt float64, r
 		return
 	}
 	const cell = 8
+	if v.PxPerNM <= 0 {
+		return
+	}
+	// samples go on a flat chart around the aircraft (geo.Local) to within
+	// a quarter of a cell: exact positions cost far more than the drawing
+	here := geo.NewLocal(v.Here, cell/v.PxPerNM/4)
+	upS, upC := math.Sincos(v.Up * math.Pi / 180)
 	b := v.C.Bounds()
 	for y := b.Min.Y; y < b.Max.Y; y += cell {
 		for x := b.Min.X; x < b.Max.X; x += cell {
@@ -365,10 +372,9 @@ func (v MapView) Terrain(elev func(geo.LatLon) (float64, bool), altFt float64, r
 			if v.ClipR > 0 && math.Hypot(cx-float64(v.ClipC.X), cy-float64(v.ClipC.Y)) > v.ClipR {
 				continue // outside a round map
 			}
-			dx, dy := cx-float64(v.AC.X), cy-float64(v.AC.Y)
-			d := math.Hypot(dx, dy) / v.PxPerNM
-			brg := math.Atan2(dx, -dy)*180/math.Pi + v.Up
-			h, ok := elev(geo.Destination(v.Here, brg, d))
+			// NM right and up on the map, turned to east and north
+			r, u := (cx-float64(v.AC.X))/v.PxPerNM, (float64(v.AC.Y)-cy)/v.PxPerNM
+			h, ok := elev(here.Offset(r*upC+u*upS, u*upC-r*upS))
 			if !ok {
 				continue
 			}

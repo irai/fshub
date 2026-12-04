@@ -63,7 +63,7 @@ type state struct {
 
 	db       *navdb.DB                              // airports and navaids, or nil
 	airspace *airspace.Set                          // the user's airspace, or nil
-	terrain  func(geo.LatLon) (ft float64, ok bool) // terrain height, or nil
+	terrain  func(geo.LatLon) (ft float64, ok bool) // terrain height, or nil; not for concurrent use
 
 	tasKt  float64
 	baroMB float64 // altimeter setting shown, hPa
@@ -174,7 +174,8 @@ func (p *Panel) snapshot() state {
 	if env != nil {
 		st.db, st.airspace = env.DB, env.Airspace
 		if env.Terrain != nil {
-			st.terrain = env.Terrain.Elevation
+			// one sampler per frame: it reads a tile without the lock
+			st.terrain = env.Terrain.Sampler()
 		}
 	}
 	if st.airOK {

@@ -368,7 +368,37 @@ func (d *DB) Elevation(p geo.LatLon) (ft float64, ok bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	k := keyOf(p)
-	t := d.tile(k)
+	return d.tile(k).elevation(k, p)
+}
+
+// Sampler returns a function with the same answers as Elevation, for
+// drawing, which looks up thousands of points a frame, most of them in one
+// tile. It takes the lock only when a point is in another tile than the
+// one before: a tile's samples never change once loaded, so it reads them
+// without the lock. A tile loaded or dropped after that is seen by the next
+// Sampler. The function is not safe for concurrent use; make one per frame.
+func (d *DB) Sampler() func(geo.LatLon) (float64, bool) {
+	if d == nil {
+		return d.Elevation
+	}
+	var (
+		k    key
+		t    *tile
+		have bool
+	)
+	return func(p geo.LatLon) (float64, bool) {
+		if pk := keyOf(p); !have || pk != k {
+			d.mu.Lock()
+			k, t, have = pk, d.tile(pk), true
+			d.mu.Unlock()
+		}
+		return t.elevation(k, p)
+	}
+}
+
+// elevation interpolates the tile's samples at p, in tile k. A nil tile
+// has no data.
+func (t *tile) elevation(k key, p geo.LatLon) (ft float64, ok bool) {
 	if t == nil {
 		return 0, false
 	}

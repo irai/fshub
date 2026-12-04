@@ -15,7 +15,7 @@ const n = 121
 
 var peak = geo.LatLon{Lat: -33.5, Lon: 151.5}
 
-func synthetic(t *testing.T) *DB {
+func synthetic(t testing.TB) *DB {
 	t.Helper()
 	dir := t.TempDir()
 	err := WriteHGT(filepath.Join(dir, "S34E151.hgt"), n, func(r, c int) int16 {
@@ -152,6 +152,46 @@ func TestSafeAltitude(t *testing.T) {
 		if got := SafeAltitude(in); got != want {
 			t.Errorf("SafeAltitude(%v) = %v want %v", in, got, want)
 		}
+	}
+}
+
+// TestSampler checks a sampler answers as Elevation does, inside a tile,
+// across tiles, outside them and on a broken tile, and that a nil DB's
+// sampler has no data.
+func TestSampler(t *testing.T) {
+	d := synthetic(t)
+	s := d.Sampler()
+	for _, p := range []geo.LatLon{
+		peak, {Lat: -33.2, Lon: 151.2}, {Lat: -33.5, Lon: 151.5 + 0.5/120},
+		{Lat: -33.5, Lon: 152.5}, {Lat: -33.4, Lon: 151.3}, {Lat: -34.5, Lon: 151.5}, peak,
+		{Lat: -33 - 10.0/120, Lon: 151 + 10.0/120},
+	} {
+		wv, wok := d.Elevation(p)
+		gv, gok := s(p)
+		if wv != gv || wok != gok {
+			t.Errorf("%v: sampler %v %v, Elevation %v %v", p, gv, gok, wv, wok)
+		}
+	}
+	var nilDB *DB
+	if _, ok := nilDB.Sampler()(peak); ok {
+		t.Error("nil DB has data")
+	}
+}
+
+func BenchmarkElevation(b *testing.B) {
+	d := synthetic(b)
+	p := geo.LatLon{Lat: -33.4, Lon: 151.3}
+	for b.Loop() {
+		d.Elevation(p)
+	}
+}
+
+func BenchmarkSampler(b *testing.B) {
+	d := synthetic(b)
+	s := d.Sampler()
+	p := geo.LatLon{Lat: -33.4, Lon: 151.3}
+	for b.Loop() {
+		s(p)
 	}
 }
 

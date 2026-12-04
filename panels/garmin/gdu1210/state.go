@@ -62,7 +62,7 @@ type state struct {
 	trafficOK bool
 	db        *navdb.DB                              // airports and navaids, or nil
 	airspace  *airspace.Set                          // the user's OpenAir airspace, or nil
-	terrain   func(geo.LatLon) (ft float64, ok bool) // terrain height, or nil
+	terrain   func(geo.LatLon) (ft float64, ok bool) // terrain height, or nil; not for concurrent use
 
 	navSources int // navigators on the bus (bearing pointer GPS2 needs two)
 	// engine pages (engmenu.go)
@@ -215,7 +215,9 @@ func (p *Panel) snapshot() state {
 	if env != nil {
 		st.db, st.airspace = env.DB, env.Airspace
 		if env.Terrain != nil {
-			st.terrain = env.Terrain.Elevation
+			// one sampler per frame: it reads a tile without the lock
+			// (SVT and the maps look up thousands of points)
+			st.terrain = env.Terrain.Sampler()
 		}
 	}
 	if port != nil {

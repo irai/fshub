@@ -24,6 +24,10 @@ const (
 	svtFarNM  = 25.0 // farthest terrain drawn
 	svtNearNM = 0.03 // first sample
 	svtSteps  = 30   // distance samples, spaced geometrically
+	// svtTolNM is how far a sample may be from its exact position: the
+	// rays use a flat chart around the aircraft (geo.Local), as exact
+	// positions cost most of a frame
+	svtTolNM = 0.1
 )
 
 var (
@@ -43,7 +47,7 @@ func drawSVT(c *gfx.Canvas, st state, pitch, roll float64) bool {
 		return false
 	}
 	alt := float64(st.air.AltIndFt)
-	here := geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}
+	here := geo.NewLocal(geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}, svtTolNM)
 	hdg := float64(st.att.HeadingTrue)
 	sin, cos := math.Sincos(roll * math.Pi / 180)
 	b := c.Bounds()
@@ -71,11 +75,12 @@ func drawSVT(c *gfx.Canvas, st state, pitch, roll float64) bool {
 // svtRay marches a ray from the aircraft at altFt, on bearing brg and
 // dep degrees below the horizon, and returns the colour of the terrain it
 // meets.
-func svtRay(elev func(geo.LatLon) (float64, bool), here geo.LatLon, altFt, brg, dep float64) (color.Color, bool) {
+func svtRay(elev func(geo.LatLon) (float64, bool), here geo.Local, altFt, brg, dep float64) (color.Color, bool) {
 	slope := math.Tan(dep*math.Pi/180) * 6076.12 // feet of descent per NM
+	east, north := math.Sincos(brg * math.Pi / 180)
 	known := false
 	for d := svtNearNM; d <= svtFarNM; d *= svtStepFactor {
-		h, ok := elev(geo.Destination(here, brg, d))
+		h, ok := elev(here.Offset(d*east, d*north))
 		if !ok {
 			continue
 		}
