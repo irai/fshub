@@ -78,18 +78,11 @@ func (u *Unit) drawAirspace(c *gfx.Canvas, v mapView, ring float64) {
 // segVisible rejects segments wholly off one side of r or absurdly far.
 func segVisible(a, b image.Point, r image.Rectangle) bool {
 	const far = 5000
-	if iabs(a.X) > far || iabs(a.Y) > far || iabs(b.X) > far || iabs(b.Y) > far {
+	if gfx.Abs(a.X) > far || gfx.Abs(a.Y) > far || gfx.Abs(b.X) > far || gfx.Abs(b.Y) > far {
 		return false
 	}
 	return !(a.X < r.Min.X && b.X < r.Min.X || a.X >= r.Max.X && b.X >= r.Max.X ||
 		a.Y < r.Min.Y && b.Y < r.Min.Y || a.Y >= r.Max.Y && b.Y >= r.Max.Y)
-}
-
-func iabs(x int) int {
-	if x < 0 {
-		return -x
-	}
-	return x
 }
 
 // dashLine draws a dashed 2 px line.

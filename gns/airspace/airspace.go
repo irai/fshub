@@ -223,11 +223,7 @@ func (a *Airspace) bounds() {
 // nearBox reports whether p is within radiusNM of the airspace's bounding box.
 func (a *Airspace) nearBox(p geo.LatLon, radiusNM float64) bool {
 	dLat := radiusNM / 60
-	c := math.Cos(geo.Rad(p.Lat))
-	if c < 0.01 {
-		c = 0.01
-	}
-	dLon := radiusNM / (60 * c)
+	dLon := radiusNM * geo.LonPerNM(p.Lat)
 	return p.Lat >= a.minLat-dLat && p.Lat <= a.maxLat+dLat && p.Lon >= a.minLon-dLon && p.Lon <= a.maxLon+dLon
 }
 

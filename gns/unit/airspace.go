@@ -142,18 +142,11 @@ func (u *Unit) drawAirspace(c *gfx.Canvas, v mapView, rangeNM float64, lvl int) 
 // away that rasterising them would be wasteful.
 func segVisible(a, b image.Point, r image.Rectangle) bool {
 	const far = 5000
-	if abs(a.X) > far || abs(a.Y) > far || abs(b.X) > far || abs(b.Y) > far {
+	if gfx.Abs(a.X) > far || gfx.Abs(a.Y) > far || gfx.Abs(b.X) > far || gfx.Abs(b.Y) > far {
 		return false
 	}
 	return !(a.X < r.Min.X && b.X < r.Min.X || a.X >= r.Max.X && b.X >= r.Max.X ||
 		a.Y < r.Min.Y && b.Y < r.Min.Y || a.Y >= r.Max.Y && b.Y >= r.Max.Y)
-}
-
-func abs(x int) int {
-	if x < 0 {
-		return -x
-	}
-	return x
 }
 
 // dashLine draws a 4-on / 3-off dashed line.

@@ -129,7 +129,7 @@ func (p *gncSetupPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		group(c, gsGroup, "Sidetone Volume:")
 		u.toggleKey(c, image.Rect(90, 96, 270, 152), "Link to COM VOL", g.sideLink, true, func() { g.sideLink = !g.sideLink })
 		u.valueKey(c, image.Rect(280, 96, 460, 152), "Offset", fmt.Sprintf("%d%%", g.sideOffset), "", true, func() {
-			np := newNumPage("Sidetone Offset", "%", "", 2, fmt.Sprintf("%d", abs(g.sideOffset)), func(d string, neg bool) {
+			np := newNumPage("Sidetone Offset", "%", "", 2, fmt.Sprintf("%d", gfx.Abs(g.sideOffset)), func(d string, neg bool) {
 				v := min(atoi(d), 10) // PG 2-27: +/-10%
 				if neg {
 					v = -v
@@ -148,13 +148,6 @@ func (p *gncSetupPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		}
 		c.Disc(r.Min.X+r.Dx()/2-10+i*10, r.Max.Y-6, 2, col)
 	}
-}
-
-func abs(v int) int {
-	if v < 0 {
-		return -v
-	}
-	return v
 }
 
 // ---- Page Shortcuts (PG 2-56) ----

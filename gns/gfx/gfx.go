@@ -162,8 +162,8 @@ func (c *Canvas) ThickLine(x0, y0, x1, y1, w int, col color.Color) {
 
 // pline draws a physical line by stamping w x w squares (Bresenham).
 func (c *Canvas) pline(x0, y0, x1, y1, w int, col color.Color) {
-	dx := abs(x1 - x0)
-	dy := -abs(y1 - y0)
+	dx := Abs(x1 - x0)
+	dy := -Abs(y1 - y0)
 	sx, sy := 1, 1
 	if x0 > x1 {
 		sx = -1
@@ -218,7 +218,8 @@ func (c *Canvas) Disc(cx, cy, r int, col color.Color) {
 	}
 }
 
-func abs(x int) int {
+// Abs returns the absolute value of x, for pixel arithmetic.
+func Abs(x int) int {
 	if x < 0 {
 		return -x
 	}

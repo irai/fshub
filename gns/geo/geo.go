@@ -23,6 +23,11 @@ func Rad(d float64) float64 { return d * math.Pi / 180 }
 // Deg converts radians to degrees.
 func Deg(r float64) float64 { return r * 180 / math.Pi }
 
+// LonPerNM returns the degrees of longitude in one nautical mile east or
+// west at latitude lat. The cosine is floored at 0.01 (about 89.4 degrees),
+// so boxes drawn around a point near a pole stay finite.
+func LonPerNM(lat float64) float64 { return 1 / (60 * math.Max(math.Cos(Rad(lat)), 0.01)) }
+
 // Norm360 normalises an angle to [0,360).
 func Norm360(d float64) float64 {
 	d = math.Mod(d, 360)

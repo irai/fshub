@@ -58,3 +58,15 @@ func TestRadDeg(t *testing.T) {
 		t.Fatal("Rad/Deg")
 	}
 }
+
+func TestLonPerNM(t *testing.T) {
+	if got := LonPerNM(0); math.Abs(got-1.0/60) > 1e-12 {
+		t.Errorf("LonPerNM(0) = %v", got)
+	}
+	if got := LonPerNM(60); math.Abs(got-1.0/30) > 1e-9 {
+		t.Errorf("LonPerNM(60) = %v", got)
+	}
+	if got := LonPerNM(90); math.IsInf(got, 0) || got > 1.0/0.6+1e-9 {
+		t.Errorf("LonPerNM(90) = %v, want finite", got)
+	}
+}
