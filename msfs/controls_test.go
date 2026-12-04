@@ -5,6 +5,8 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	"github.com/irai/fshub/fs"
 )
 
 // TestControlStateSigns checks the MSFS block is turned into fs signs:
@@ -46,11 +48,11 @@ func TestAxisEventValue(t *testing.T) {
 		v    float64
 		want int32
 	}{
-		{axisElevator, 1, -16383}, // nose up is stick back
-		{axisElevator, -0.5, 8192},
-		{axisAileron, 1, -16383}, // checked live: positive rolls left
-		{axisRudder, -2, 16383},  // clamped; positive yaws left
-		{axisTrim, 0, 0},
+		{fs.AxisElevator, 1, -16383}, // nose up is stick back
+		{fs.AxisElevator, -0.5, 8192},
+		{fs.AxisAileron, 1, -16383}, // checked live: positive rolls left
+		{fs.AxisRudder, -2, 16383},  // clamped; positive yaws left
+		{fs.AxisTrim, 0, 0},
 	}
 	for _, tt := range tests {
 		if got := axisEventValue(tt.axis, tt.v); got != tt.want {

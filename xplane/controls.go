@@ -1,10 +1,8 @@
 package xplane
 
 import (
-	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"sync"
 	"time"
 
@@ -15,12 +13,8 @@ import (
 //
 // The servos read their own datarefs with RREF rather than the DATA
 // output, whose rate is whatever X-Plane's data output settings say. The
-// sim panel polls ControlState all the time, engaged or not, so the
-// datarefs have three rates: stopped until the first ControlState and
-// again once nobody has asked for controlsIdle; slow while ControlState is
-// polled but the servos are not driving (fresh enough for the servos' age
-// check when they engage); and fast from the first SetControls until
-// controlsLinger after the servos last drove or let go.
+// datarefs have the three rates of fs.ControlsRate; the shared
+// fs.ControlsPacer says which, and which axis moves to write.
 //
 // The servos move the controls by taking the joystick over, one axis at a
 // time (sim/operation/override/override_joystick_pitch and so on), and
@@ -29,14 +23,8 @@ import (
 var _ fs.FlightControls = (*XPlane12)(nil)
 
 const (
-	controlsLinger  = 5 * time.Second  // fast datarefs after the servos last drove
-	controlsIdle    = 10 * time.Second // stop once ControlState is no longer polled
-	controlsWatch   = 2 * time.Second  // how often the rate is checked between calls
-	controlsRefresh = 250 * time.Millisecond
-	// controlsDeadband is the smallest change written, in -1..1 units.
-	controlsDeadband = 0.002
-	controlsFastHz   = 40
-	controlsSlowHz   = 4
+	controlsFastHz = 40
+	controlsSlowHz = 4
 	// slipFullDeg is the ball deflection taken as full scale: slip_deg is
 	// degrees of ball travel, and a turn coordinator's ball has about 8
 	// degrees each way. Check live.
@@ -97,56 +85,33 @@ var xpStateSign = struct {
 	elevator: 1, trim: 1,
 }
 
-// Servo axes, in the order of xpAxes.
-const (
-	axisAileron = iota
-	axisElevator
-	axisRudder
-	axisTrim
-	numAxes
-)
-
 // xpAxes are the dataref each axis writes, the override that hands the
 // axis to fshub ("" for trim, which needs none), and the sign from
 // fs.ControlInput (aileron right wing down, elevator nose up, rudder nose
 // right, trim nose up positive). Check live.
-var xpAxes = [numAxes]struct {
+var xpAxes = [fs.NumAxes]struct {
 	ref, override string
 	sign          float64
 }{
 	// -1 full left, 1 full right
-	axisAileron: {"sim/joystick/yoke_roll_ratio", "sim/operation/override/override_joystick_roll", 1},
+	fs.AxisAileron: {"sim/joystick/yoke_roll_ratio", "sim/operation/override/override_joystick_roll", 1},
 	// -1 full down (push), 1 full up (pull)
-	axisElevator: {"sim/joystick/yoke_pitch_ratio", "sim/operation/override/override_joystick_pitch", 1},
+	fs.AxisElevator: {"sim/joystick/yoke_pitch_ratio", "sim/operation/override/override_joystick_pitch", 1},
 	// -1 full left, 1 full right; overriding it turns auto-coordination off
-	axisRudder: {"sim/joystick/yoke_heading_ratio", "sim/operation/override/override_joystick_heading", 1},
+	fs.AxisRudder: {"sim/joystick/yoke_heading_ratio", "sim/operation/override/override_joystick_heading", 1},
 	// -1 down, 1 up
-	axisTrim: {"sim/cockpit2/controls/elevator_trim", "", 1},
+	fs.AxisTrim: {"sim/cockpit2/controls/elevator_trim", "", 1},
 }
-
-// Dataref rates of the servos' datarefs.
-const (
-	controlsStopped = iota
-	controlsSlow
-	controlsFast
-)
 
 // xpControls is the servos' side of the handler.
 type xpControls struct {
-	mu       sync.Mutex
-	rate     int
-	lastPoll time.Time
-	lastUse  time.Time // last SetControls or ReleaseControls
-	watching bool
+	mu   sync.Mutex
+	pace fs.ControlsPacer
 
 	val   [numCtlRefs]float32
 	have  [numCtlRefs]bool
 	at    time.Time // when theta last arrived
 	valid bool      // values are from the current subscription
-
-	driving [numAxes]bool
-	sent    [numAxes]float64
-	sentAt  [numAxes]time.Time
 }
 
 // controlsValue stores one of the servos' datarefs (processRREF); false if
@@ -164,7 +129,7 @@ func (h *XPlane12) controlsValue(id int32, v float32) bool {
 	}
 	c := &h.ctl
 	c.mu.Lock()
-	if c.rate != controlsStopped {
+	if c.pace.Rate() != fs.ControlsStopped {
 		c.val[i], c.have[i] = v, true
 		if i == ctlTheta {
 			c.at = time.Now()
@@ -184,19 +149,16 @@ func controlState(v [numCtlRefs]float32, at time.Time) fs.ControlState {
 		PitchRate:  sg.pitchRate * f(ctlQ),
 		RollRate:   sg.rollRate * f(ctlP),
 		YawRate:    sg.yawRate * f(ctlR),
-		SlipBall:   clamp1(sg.ball * f(ctlSlip) / slipFullDeg),
+		SlipBall:   fs.Clamp1(sg.ball * f(ctlSlip) / slipFullDeg),
 		IASKt:      f(ctlIAS),
 		VSFPM:      f(ctlVS),
 		OnGround:   v[ctlOnGround] >= 1,
-		Elevator:   clamp1(sg.elevator * f(ctlElevator)),
-		Trim:       clamp1(sg.trim * f(ctlTrim)),
+		Elevator:   fs.Clamp1(sg.elevator * f(ctlElevator)),
+		Trim:       fs.Clamp1(sg.trim * f(ctlTrim)),
 		SimAPOn:    v[ctlServos] >= 1,
 		SampleTime: at,
 	}
 }
-
-// clamp1 limits v to -1..1.
-func clamp1(v float64) float64 { return math.Max(-1, math.Min(1, v)) }
 
 // ControlState implements fs.FlightControls. ok waits for every dataref
 // of the current subscription.
@@ -205,7 +167,7 @@ func (h *XPlane12) ControlState() (fs.ControlState, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := time.Now()
-	c.lastPoll = now
+	c.pace.Polled(now)
 	h.controlsRateLocked(now)
 	if !c.valid {
 		for _, ok := range c.have {
@@ -218,10 +180,10 @@ func (h *XPlane12) ControlState() (fs.ControlState, bool) {
 	return controlState(c.val, c.at), true
 }
 
-// SetControls implements fs.FlightControls. A value is written only when
-// it moved by more than controlsDeadband, or controlsRefresh after it was
-// last written (UDP may drop a packet). An axis the servos stop using is
-// given back, as ReleaseControls does.
+// SetControls implements fs.FlightControls. The axes are written as
+// fs.ControlsPacer.Apply says; the override is written with an axis's
+// first value and again on each refresh, in case UDP dropped it. An axis
+// the servos stop using is given back, as ReleaseControls does.
 func (h *XPlane12) SetControls(in fs.ControlInput) error {
 	if h.conn == nil {
 		return errNotConnected
@@ -230,38 +192,24 @@ func (h *XPlane12) SetControls(in fs.ControlInput) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := time.Now()
-	c.lastUse, c.lastPoll = now, now
+	c.pace.Polled(now)
+	c.pace.Used(now)
 	h.controlsRateLocked(now)
-	use := [numAxes]bool{in.UseAileron, in.UseElevator, in.UseRudder, in.UseTrim}
-	val := [numAxes]float64{in.Aileron, in.Elevator, in.Rudder, in.Trim}
-	var errs []error
-	for i, a := range xpAxes {
-		switch {
-		case use[i]:
-			v := clamp1(val[i])
-			refresh := now.Sub(c.sentAt[i]) >= controlsRefresh
-			if c.driving[i] && math.Abs(v-c.sent[i]) < controlsDeadband && !refresh {
-				continue
-			}
-			// take the axis over (again on a refresh, in case a packet was lost)
-			if a.override != "" && (!c.driving[i] || refresh) {
-				if err := h.sendDREF(a.override, 1); err != nil {
-					errs = append(errs, fmt.Errorf("xplane: %s: %w", a.override, err))
-					continue
-				}
-			}
-			if err := h.sendDREF(a.ref, float32(v*a.sign)); err != nil {
-				errs = append(errs, fmt.Errorf("xplane: %s: %w", a.ref, err))
-				continue
-			}
-			c.driving[i], c.sent[i], c.sentAt[i] = true, v, now
-		case c.driving[i]:
-			if err := h.letGoLocked(i); err != nil {
-				errs = append(errs, err)
-			}
+	return c.pace.Apply(in, now, h.writeAxis, h.letGo)
+}
+
+// writeAxis writes one axis, taking it from the joystick first if asked.
+func (h *XPlane12) writeAxis(axis int, v float64, takeOver bool) error {
+	a := xpAxes[axis]
+	if a.override != "" && takeOver {
+		if err := h.sendDREF(a.override, 1); err != nil {
+			return fmt.Errorf("xplane: %s: %w", a.override, err)
 		}
 	}
-	return errors.Join(errs...)
+	if err := h.sendDREF(a.ref, float32(v*a.sign)); err != nil {
+		return fmt.Errorf("xplane: %s: %w", a.ref, err)
+	}
+	return nil
 }
 
 // ReleaseControls implements fs.FlightControls: every axis fshub took
@@ -273,21 +221,12 @@ func (h *XPlane12) ReleaseControls() error {
 	c := &h.ctl
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.lastUse = time.Now()
-	var errs []error
-	for i := range xpAxes {
-		if c.driving[i] {
-			if err := h.letGoLocked(i); err != nil {
-				errs = append(errs, err)
-			}
-		}
-	}
-	return errors.Join(errs...)
+	c.pace.Used(time.Now())
+	return c.pace.Release(h.letGo)
 }
 
-// letGoLocked gives an axis back to the joystick.
-func (h *XPlane12) letGoLocked(axis int) error {
-	h.ctl.driving[axis] = false
+// letGo gives an axis back to the joystick.
+func (h *XPlane12) letGo(axis int) error {
 	a := xpAxes[axis]
 	if a.override == "" {
 		return nil
@@ -299,48 +238,37 @@ func (h *XPlane12) letGoLocked(axis int) error {
 }
 
 // controlsRateLocked subscribes the servos' datarefs at the rate they are
-// needed now, when that differs from the rate asked for. RREF with the
-// same id changes the rate in place; rate 0 stops it.
+// needed now, when that differs from the rate asked for.
 func (h *XPlane12) controlsRateLocked(now time.Time) {
 	c := &h.ctl
-	want := controlsSlow
-	switch {
-	case h.shutdown || h.conn == nil || c.lastPoll.IsZero() || now.Sub(c.lastPoll) > controlsIdle:
-		want = controlsStopped
-	case !c.lastUse.IsZero() && now.Sub(c.lastUse) < controlsLinger:
-		want = controlsFast
+	changed, watch := c.pace.Update(now, h.shutdown || h.conn == nil, h.subscribeControls)
+	if changed && c.pace.Rate() == fs.ControlsStopped {
+		// the next subscription waits for every value again
+		c.have, c.valid = [numCtlRefs]bool{}, false
 	}
-	if want == c.rate {
-		return
+	if watch {
+		time.AfterFunc(fs.ControlsWatch, h.controlsWatch)
 	}
-	if h.shutdown || h.conn == nil {
-		c.rate = controlsStopped // Close stops the subscriptions
-		return
-	}
+}
+
+// subscribeControls subscribes the servos' datarefs at a rate. RREF with
+// the same id changes the rate in place; rate 0 stops it.
+func (h *XPlane12) subscribeControls(r fs.ControlsRate) error {
 	hz := int32(0)
-	switch want {
-	case controlsSlow:
+	switch r {
+	case fs.ControlsSlow:
 		hz = controlsSlowHz
-	case controlsFast:
+	case fs.ControlsFast:
 		hz = controlsFastHz
 	}
 	for _, d := range controlsRefs {
 		if err := h.sendRREF(hz, d.id, d.name); err != nil {
 			slog.Error("xplane: servo dataref", "dataref", d.name, "error", err)
-			return
+			return err
 		}
 	}
 	slog.Debug("xplane: servo dataref rate", "hz", hz)
-	c.rate = want
-	if want == controlsStopped {
-		// the next subscription waits for every value again
-		c.have, c.valid = [numCtlRefs]bool{}, false
-		return
-	}
-	if !c.watching {
-		c.watching = true
-		time.AfterFunc(controlsWatch, h.controlsWatch)
-	}
+	return nil
 }
 
 // controlsWatch slows and stops the servos' datarefs when the calls that
@@ -350,11 +278,9 @@ func (h *XPlane12) controlsWatch() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	h.controlsRateLocked(time.Now())
-	if c.rate == controlsStopped {
-		c.watching = false
-		return
+	if c.pace.Watched() {
+		time.AfterFunc(fs.ControlsWatch, h.controlsWatch)
 	}
-	time.AfterFunc(controlsWatch, h.controlsWatch)
 }
 
 // stopControls gives every axis back and stops the servos' datarefs
@@ -364,18 +290,14 @@ func (h *XPlane12) stopControls() {
 	c := &h.ctl
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for i := range xpAxes {
-		if c.driving[i] {
-			if err := h.letGoLocked(i); err != nil {
-				slog.Error("xplane: servo release", "error", err)
-			}
-		}
+	if err := c.pace.Release(h.letGo); err != nil {
+		slog.Error("xplane: servo release", "error", err)
 	}
-	if c.rate != controlsStopped {
+	if c.pace.Rate() != fs.ControlsStopped {
 		for _, d := range controlsRefs {
 			h.sendRREF(0, d.id, d.name)
 		}
-		c.rate = controlsStopped
+		c.pace.SetRate(fs.ControlsStopped)
 		c.have, c.valid = [numCtlRefs]bool{}, false
 	}
 }

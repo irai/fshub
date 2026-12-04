@@ -3,6 +3,8 @@ package xplane
 import (
 	"testing"
 	"time"
+
+	"github.com/irai/fshub/fs"
 )
 
 func TestControlState(t *testing.T) {
@@ -35,7 +37,7 @@ func TestControlsValue(t *testing.T) {
 	if !h.controlsValue(controlsRefs[ctlTheta].id, 3) || h.ctl.have[ctlTheta] {
 		t.Error("stopped subscription kept a value")
 	}
-	h.ctl.rate = controlsSlow
+	h.ctl.pace.SetRate(fs.ControlsSlow)
 	h.controlsValue(controlsRefs[ctlTheta].id, 3)
 	if !h.ctl.have[ctlTheta] || h.ctl.val[ctlTheta] != 3 || h.ctl.at.IsZero() {
 		t.Errorf("theta not stored: %v %v", h.ctl.val[ctlTheta], h.ctl.at)
