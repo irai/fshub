@@ -246,7 +246,7 @@ func (p *directPage) key(u *Unit, k Key) bool {
 			} else {
 				u.Nav.DirectTo(p.target)
 			}
-			u.sol = u.Nav.Update(u.state)
+			u.recompute()
 		}
 		u.closeOverlay()
 		return true

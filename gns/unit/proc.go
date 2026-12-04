@@ -180,12 +180,12 @@ func (p *procPage) enter(u *Unit) {
 		switch p.sel {
 		case optVTF:
 			u.Nav.ActivateVTF()
-			u.sol = u.Nav.Update(u.state)
+			u.recompute()
 			u.closeOverlay()
 		case optActivate:
 			activate := func() {
 				u.Nav.ActivateApproach()
-				u.sol = u.Nav.Update(u.state)
+				u.recompute()
 				u.closeOverlay()
 			}
 			// Re-activating the approach being flown, before the MAP, asks first.
@@ -254,7 +254,7 @@ func (p *procPage) load(u *Unit, activate bool) {
 				u.Nav.ActivateApproach()
 			}
 		}
-		u.sol = u.Nav.Update(u.state)
+		u.recompute()
 		// The active flight plan page appears after "Load?" as well as
 		// "Activate?" (trainer).
 		u.setOverlay(newFPLGroup())

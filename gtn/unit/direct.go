@@ -38,7 +38,7 @@ func (p *directPage) keys(u *Unit) frameKeys {
 	return frameKeys{
 		menu: &softKey{label: "Remove", icon: iconRemove, disabled: u.Nav.DirectTarget() == nil, fn: func() {
 			u.Nav.CancelDirect()
-			u.sol = u.Nav.Update(u.state)
+			u.recompute()
 			u.back()
 		}},
 		back:  &softKey{label: "Cancel", icon: iconCancel, fn: u.back},
@@ -53,7 +53,7 @@ func (p *directPage) activate(u *Unit) {
 	}
 	u.Nav.DirectTo(p.wpt)
 	u.vnav.on = true // guide 4.3.3.3: VNAV re-enables on a Direct-To
-	u.sol = u.Nav.Update(u.state)
+	u.recompute()
 	u.showFromHome(&mapPage{})
 }
 

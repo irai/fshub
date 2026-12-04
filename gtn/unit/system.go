@@ -262,7 +262,7 @@ func (p *setupCDIPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	u.optionKey(c, 64, "CDI Scale", name, "", func() {
 		u.push(&choicePage{heading: "CDI Scale", choices: cdiNames, sel: cur, set: func(i int) {
 			u.Nav.CDIScale = cdiChoices[i]
-			u.sol = u.Nav.Update(u.state)
+			u.recompute()
 		}})
 	})
 }

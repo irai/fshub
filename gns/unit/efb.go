@@ -68,7 +68,7 @@ func (u *Unit) activateEFBOffer() {
 	}
 	u.efb.offer = nil
 	u.Nav.ActivatePlan(imp.Plan)
-	u.sol = u.Nav.Update(u.state)
+	u.recompute()
 	u.msgs = append(u.msgs, imp.Notes...)
 	u.setOverlay(newFPLGroup())
 }

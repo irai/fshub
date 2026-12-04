@@ -158,7 +158,7 @@ func (p *gncFPLMenu) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		u.push(&gncConfirm{heading: "FPL Menu", text: "Delete all waypoints in flight plan?", ok: func() {
 			u.back() // the menu
 			u.Nav.DeletePlan()
-			u.sol = u.Nav.Update(u.state)
+			u.recompute()
 			p.fpl.top = 0
 		}})
 	}})
@@ -166,14 +166,14 @@ func (p *gncFPLMenu) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	if u.Nav.ParallelTrack() != 0 {
 		u.bigKey(c, gmPTK, &softKey{label: "Deactivate\nPTK", fn: p.then(u, func() {
 			u.Nav.SetParallelTrack(0)
-			u.sol = u.Nav.Update(u.state)
+			u.recompute()
 		})})
 	} else {
 		u.bigKey(c, gmPTK, &softKey{label: "Parallel\nTrack", disabled: n == 0, fn: p.then(u, func() { u.push(newPTKPage()) })})
 	}
 	u.bigKey(c, gmInvert, &softKey{label: "Invert", disabled: n < 2, fn: p.then(u, func() {
 		u.Nav.InvertPlan()
-		u.sol = u.Nav.Update(u.state)
+		u.recompute()
 	})})
 	fields := gmFields
 	if u.efb.connected {
@@ -305,7 +305,7 @@ func (p *gncWptOptions) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	u.bigKey(c, gwoBefore, &softKey{label: "Insert\nBefore", fn: insert(i)})
 	u.bigKey(c, gwoLeg, &softKey{label: "Activate Leg", disabled: cat || i == 0 || n < 2, fn: then(func() {
 		u.Nav.ActivateLeg(i)
-		u.sol = u.Nav.Update(u.state)
+		u.recompute()
 	})})
 	u.bigKey(c, gwoAfter, &softKey{label: "Insert\nAfter", fn: insert(i + 1)})
 	// user holds are not modelled: the key is there, unavailable
@@ -322,7 +322,7 @@ func (p *gncWptOptions) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		if len(u.Nav.Plan().Waypoints) == 0 {
 			u.Nav.DeletePlan()
 		}
-		u.sol = u.Nav.Update(u.state)
+		u.recompute()
 	})})
 }
 
@@ -506,7 +506,7 @@ func (u *Unit) activateStored(fp *nav.FlightPlan, invert bool) {
 		cp.Invert()
 	}
 	u.Nav.ActivatePlan(cp)
-	u.sol = u.Nav.Update(u.state)
+	u.recompute()
 	u.showFromHome(newFPLPage())
 }
 
@@ -745,7 +745,7 @@ func (p *ptkPage) activate(u *Unit) {
 		p.status = "Bad geometry. Parallel track not activated."
 		return
 	}
-	u.sol = u.Nav.Update(u.state)
+	u.recompute()
 	u.back()
 }
 

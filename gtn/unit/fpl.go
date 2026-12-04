@@ -153,7 +153,7 @@ func (p *fplPage) insert(u *Unit, i int, w *navdb.Waypoint) {
 		u.keepCatalogPlan(p.cat)
 	} else {
 		u.Nav.InsertWaypoint(i, w)
-		u.sol = u.Nav.Update(u.state)
+		u.recompute()
 	}
 	// keep the Add Waypoint row on screen, as the last row
 	for r, it := range p.items(u) {

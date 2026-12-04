@@ -291,7 +291,7 @@ func (p *dnavPage) drawFuncFace(u *Unit, c *gfx.Canvas, kr image.Rectangle, uf u
 		}
 		return func() {
 			u.Nav.PressOBS()
-			u.sol = u.Nav.Update(u.state)
+			u.recompute()
 		}
 	case dfnTAWS:
 		col := capCol
@@ -335,7 +335,7 @@ func (p *dnavPage) drawOBS(u *Unit, c *gfx.Canvas) {
 	obsOn, _ := u.Nav.OBS()
 	k := &softKey{label: "OBS", disabled: !u.sol.Active || p.config, fn: func() {
 		u.Nav.PressOBS()
-		u.sol = u.Nav.Update(u.state)
+		u.recompute()
 	}}
 	drawKeyFace(c, dnavOBS, obsOn)
 	col := white

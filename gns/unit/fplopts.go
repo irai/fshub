@@ -92,7 +92,7 @@ func (p *closestPage) compute(u *Unit) {
 func (p *closestPage) load(u *Unit) {
 	w := u.addUserWpt(p.name, p.cp.Pos)
 	u.Nav.InsertClosestPoint(p.cp.Leg, w)
-	u.sol = u.Nav.Update(u.state)
+	u.recompute()
 	u.setOverlay(newFPLGroup())
 }
 
@@ -203,7 +203,7 @@ func (p *ptkPage) key(u *Unit, k Key) bool {
 		if err := u.Nav.SetParallelTrack(off); errors.Is(err, nav.ErrPTKGeometry) {
 			u.msgs = append(u.msgs, "Bad geometry, parallel offset not activated")
 		}
-		u.sol = u.Nav.Update(u.state)
+		u.recompute()
 		u.setOverlay(newFPLGroup())
 		return true
 	case KeyCLR, KeyRightPush:

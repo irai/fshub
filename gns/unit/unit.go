@@ -383,7 +383,7 @@ func (u *Unit) press(k Key) {
 		return
 	case KeyOBS:
 		u.Nav.PressOBS()
-		u.sol = u.Nav.Update(u.state)
+		u.recompute()
 		return
 	case KeyRNGUp, KeyRNGDown:
 		d := 1

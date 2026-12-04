@@ -17,7 +17,7 @@ func (u *Unit) LoadSharedPlan(r nav.ResolvedPlan) {
 	u.mu.Lock()
 	u.Nav.Load(r)
 	if u.state.Valid {
-		u.sol = u.Nav.Update(u.state)
+		u.recompute()
 	}
 	u.mu.Unlock()
 }
@@ -30,7 +30,11 @@ func (u *Unit) DropLeading(ws []nav.SharedWaypoint, comment string) (wait bool) 
 	defer u.mu.Unlock()
 	removed, wait := u.Nav.DropLeading(ws, comment)
 	if removed && u.state.Valid {
-		u.sol = u.Nav.Update(u.state)
+		u.recompute()
 	}
 	return wait
 }
+
+// recompute brings the navigation solution up to date after the pilot
+// changes the plan or guidance between updates.
+func (u *Unit) recompute() { u.sol = u.Nav.Update(u.state) }

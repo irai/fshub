@@ -72,7 +72,7 @@ func (p *gncSetupPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		u.valueKey(c, gsTop, "CDI Scale", name, "", true, func() {
 			u.push(&choicePage{heading: "CDI Scale", choices: cdiNames, sel: cur, set: func(i int) {
 				u.Nav.CDIScale = cdiChoices[i]
-				u.sol = u.Nav.Update(u.state)
+				u.recompute()
 			}})
 		})
 		group(c, gsGroup, "Runway Criteria (NRST / TER Alerts)")
@@ -243,12 +243,12 @@ func (u *Unit) obsKey() *softKey {
 	}
 	return &softKey{label: lbl, disabled: !u.sol.Active, fn: func() {
 		u.Nav.PressOBS()
-		u.sol = u.Nav.Update(u.state)
+		u.recompute()
 		if now, _ := u.Nav.OBS(); now && !on {
 			_, crs = u.Nav.OBS()
 			u.push(newNumPage("OBS Course", "°", "", 3, geo.FormatBearing(crs), func(d string, _ bool) {
 				u.Nav.SetOBSCourse(float64(atoi(d) % 360))
-				u.sol = u.Nav.Update(u.state)
+				u.recompute()
 			}))
 		}
 	}}

@@ -97,7 +97,7 @@ func (p *procMainPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			fn := a.fn
 			u.hit(kr, func() {
 				fn()
-				u.sol = u.Nav.Update(u.state)
+				u.recompute()
 				u.showFromHome(&mapPage{})
 			})
 		}
@@ -236,7 +236,7 @@ func (p *procSelPage) load(u *Unit, activate bool) {
 	if activate {
 		u.Nav.ActivateApproach() // vectors-to-final when loaded with Vectors
 	}
-	u.sol = u.Nav.Update(u.state)
+	u.recompute()
 	u.showFromHome(newFPLPage()) // trainer: Load shows the Active Flight Plan
 }
 

@@ -29,7 +29,7 @@ func (p *obsPage) turn(u *Unit, k Knob, n int) {
 		step *= 10
 	}
 	u.Nav.SetOBSCourse(crs + step)
-	u.sol = u.Nav.Update(u.state)
+	u.recompute()
 }
 
 func (p *obsPage) key(u *Unit, k Key) bool {
