@@ -11,7 +11,7 @@ func TestControlState(t *testing.T) {
 	var v [numCtlRefs]float32
 	v[ctlTheta], v[ctlPhi] = 5, -20
 	v[ctlQ], v[ctlP], v[ctlR] = 2, -4, 3
-	v[ctlSlip] = 4 // half the ball's travel, right
+	v[ctlSlip] = -4 // half the ball's travel, right (slip_deg is ball left positive)
 	v[ctlIAS], v[ctlVS], v[ctlOnGround] = 110, -500, 1
 	v[ctlElevator], v[ctlTrim], v[ctlServos] = 0.25, -0.5, 0
 	at := time.Unix(100, 0)
@@ -22,7 +22,7 @@ func TestControlState(t *testing.T) {
 	if cs.SlipBall != 0.5 || cs.IASKt != 110 || cs.VSFPM != -500 || !cs.OnGround || cs.Elevator != 0.25 || cs.Trim != -0.5 || cs.SimAPOn || !cs.SampleTime.Equal(at) {
 		t.Errorf("state %+v", cs)
 	}
-	v[ctlSlip] = -20
+	v[ctlSlip] = 20
 	if got := controlState(v, at).SlipBall; got != -1 {
 		t.Errorf("ball past full scale: %v", got)
 	}

@@ -1,8 +1,8 @@
 // Package xplaneudp answers X-Plane's UDP protocol from the bus, so tools
 // written for X-Plane (RREF dataref subscriptions, DREF writes, CMND
 // commands) also work with MSFS through fshub. It runs as an adapter
-// panel (XPUDP#n) listening on UDP 49000 by default; don't run it on the
-// host where X-Plane itself runs (the port is X-Plane's).
+// panel (XPUDP#n) listening on UDP 49000 by default. It does not start on
+// that port while X-Plane runs on the same host (ErrXPlaneHere).
 //
 // Only the datarefs and commands in the tables below are supported;
 // others are ignored (RREF answers 0 for unknown datarefs, like X-Plane
@@ -17,11 +17,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"log/slog"
 	"math"
 	"net"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -184,6 +186,20 @@ type sub struct {
 	last time.Time
 }
 
+// xplanePort is X-Plane's own UDP port, the facade's default.
+const xplanePort = 49000
+
+// ErrXPlaneHere is why the facade does not start on X-Plane's port while
+// X-Plane runs on the same host. Windows lets the facade bind IPv4 port
+// 49000 beside X-Plane's IPv6 socket, and then both get the gateway's
+// X-Plane traffic: the facade answered the gateway's RREF subscriptions
+// with its own values and took its AP writes for pilot input, so the
+// autopilot didn't work (2026-12-05).
+var ErrXPlaneHere = errors.New("xplaneudp: X-Plane runs on this host and uses UDP port 49000; the facade is for making MSFS look like X-Plane, so it is not started. Turn it off on the gateway's page")
+
+// xplaneHere reports whether X-Plane runs on this host (a test sets it).
+var xplaneHere = runsHere
+
 // New listens on addr ("" = :49000).
 func New(addr string) *Panel {
 	if addr == "" {
@@ -228,6 +244,9 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	if err != nil {
 		return err
 	}
+	if ua.Port == xplanePort && xplaneHere() {
+		return ErrXPlaneHere
+	}
 	c, err := net.ListenUDP("udp4", ua)
 	if err != nil {
 		return err // X-Plane itself is probably on this host
@@ -236,13 +255,34 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.mu.Lock()
 	p.conn = c
 	p.mu.Unlock()
-	go func() { <-ctx.Done(); c.Close() }()
+	// X-Plane may start after the facade: stop then, as at the start
+	var beside atomic.Bool
+	go func() {
+		tk := time.NewTicker(recheck)
+		defer tk.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				c.Close()
+				return
+			case <-tk.C:
+			}
+			if ua.Port == xplanePort && xplaneHere() {
+				beside.Store(true)
+				c.Close()
+				return
+			}
+		}
+	}()
 	port.Subscribe(p.Descriptor().Subscribes...)
 	go p.sendLoop(ctx, port)
 	buf := make([]byte, 2048)
 	for {
 		n, from, err := c.ReadFromUDP(buf)
 		if err != nil {
+			if beside.Load() {
+				return ErrXPlaneHere
+			}
 			return nil
 		}
 		p.handle(ctx, port, from, buf[:n])

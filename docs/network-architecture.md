@@ -781,6 +781,15 @@ Adapters, in order of value against effort:
 1. fshub CSV (already planned, phase 3).
 2. EFB output on the gateway: `XGPS`/`XATT` and today's X-Plane `DATA`, then GDL 90 traffic.
 3. X-Plane UDP facade on the gateway (`RREF`/`DREF`/`CMND` served from fsbus).
+   It is for making MSFS look like X-Plane, so it does not start on port
+   49000 while X-Plane runs on the same host, and stops if X-Plane starts
+   later. Windows let it bind beside X-Plane, and then it answered the
+   gateway's X-Plane subscriptions and took its AP writes as pilot input.
+   The gateway's X-Plane link also sends to X-Plane's own address once
+   X-Plane has answered its version probe, and takes `RREF` and `DATA` only
+   from there, so a facade elsewhere on the LAN can't do the same. The EFB
+   output broadcasts `DATA` to port 49002, where the link listens; read as
+   X-Plane's, it made the heading flip to -999 even with X-Plane paused.
 4. MobiFlight board host.
 5. FIX Gateway bridge.
 
@@ -1535,8 +1544,11 @@ systems in the simulator; corpus `bus/testdata/1.3/`:
   `STATIC`, `ELECTRICAL`. Append only, like the others.
 - Handlers: the demo aircraft (all five, one engine); MSFS ("Initial
   Position" datum, `TOGGLE_*_FAILURE` events, state kept by the handler
-  and cleared when a flight loads); X-Plane (`VEHX` and the velocity
-  datarefs, the `rel_*` failure datarefs, read back once a second).
+  and cleared when a flight loads); X-Plane (a move starts a new flight
+  in the air through X-Plane's web API, `POST /api/v3/flight` with
+  `lle_air_start`, X-Plane 12.4 or later; the `rel_*` failure datarefs,
+  read back once a second). A `VEHX` move stopped X-Plane's simulation
+  for good, twice, so the link no longer uses it.
 - Untested with a running simulator: the MSFS and X-Plane handlers are
   covered only by encoding tests so far.
 

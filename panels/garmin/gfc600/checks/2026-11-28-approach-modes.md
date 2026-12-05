@@ -54,14 +54,32 @@
 - **Not flown in X-Plane.** Two problems stopped the live flights:
   - The aircraft the session started with was frozen: X-Plane's
     `override_planepath[0]` was 1 and the sim clock had stopped. A VEHX
-    reposition (fshub's instructor) turns that override on. `SetPosition`
-    now clears it after the VEHX. Not yet seen working live.
+    reposition (fshub's instructor) turns that override on. Clearing it
+    after the VEHX did not help: on 2026-12-05 the clock stopped again
+    with the override off and X-Plane not paused. `SetPosition` now starts
+    a new flight in the air through X-Plane's web API instead.
   - A VEHX reposition from the ground leaves the aircraft "on ground" in
     the air (`onground_any` 1 at 5000 ft, no movement) in X-Plane 12, even
     with the parking brake released and the velocities written. The live
     test needs the aircraft already flying.
 - X-Plane's control and attitude signs (`xplane/controls.go`, "check
-  live") are still unchecked. `TestLiveControlsPulse` is written for it.
+  live") are still unchecked, except the ball. `TestLiveControlsPulse` is
+  written for it. On 2026-12-05 the AP lost the heading in X-Plane: the
+  yaw damper held full right rudder in a 50° right bank, the ailerons full
+  left, and the pitch trim ran to full nose up (ELE TRM UP). X-Plane's
+  `slip_deg` is ball left positive (+4.4 in that skid); fshub read it as
+  ball right, so the yaw damper stepped on the wrong side of the ball. It
+  is negated now (`xpBallSign`), for the servos and the displays' slip
+  indicator. Flown later that day (Baron 58, about 5000 ft, 130 kt): with
+  the ball 4 left the YD put in left rudder and centred it, the rudder
+  never ran to its stop, and in HDG and ALT the AP held the bug within
+  0.3° and the altitude within 15 ft. The roll channel overshot a 17°
+  heading change by about 8° before settling (not tuned).
+- A move by the instructor station kept ALT's old altitude, and the AP
+  dived toward it. The modes now take their references again when the
+  altitude jumps more than an aircraft can climb or descend
+  (`movedTo`, `TestMoveTakesReferencesAgain`). Not in the guide: a real
+  aircraft never jumps.
 - GS has been tested with made-up inputs only. The glideslope's sign and
   full scale from `NAV_RECEIVER` (±119, positive below the path, as the
   GDU 1210 reads it) are not checked against a simulator.

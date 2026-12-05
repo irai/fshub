@@ -66,6 +66,16 @@ var controlsRefs = [numCtlRefs]dataRef{
 	ctlServos:   {id: newDataRefID(), name: "sim/cockpit2/autopilot/servos_on"},
 }
 
+// xpBallSign turns X-Plane's ball (sim/cockpit2/gauges/indicators/
+// slip_deg, ball left positive) into fshub's, ball right positive. Live
+// (2026-12-05, Baron 58): in a 50° right bank with full right rudder,
+// yawing at 9°/s where a coordinated turn yaws at 6°/s, a skid with the ball
+// to the left, slip_deg read +4.4. Taken as ball right, the yaw damper
+// stepped on the wrong side of the ball, ran the rudder to its limit, and
+// the rudder rolled the aircraft against the ailerons: the AP lost the
+// heading and the pitch trim ran to full nose up.
+const xpBallSign = -1
+
 // xpStateSign turns X-Plane signs into the fs.ControlState conventions.
 // X-Plane's flight model uses the usual aircraft signs, so all are 1; they
 // still need a live check.
@@ -77,9 +87,8 @@ var xpStateSign = struct {
 	// P, Q, R are body rates: roll right, pitch up and yaw right positive.
 	// Check live.
 	pitchRate: 1, rollRate: 1, yawRate: 1,
-	// slip_deg is taken as ball right positive, as the core instruments
-	// already take it. Check live.
-	ball: 1,
+	// slip_deg is ball left positive (xpBallSign).
+	ball: xpBallSign,
 	// pitch_ratio and elevator_trim: 1 is full up (nose up), per
 	// DataRefs.txt. Check live.
 	elevator: 1, trim: 1,

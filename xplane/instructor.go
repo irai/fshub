@@ -1,7 +1,7 @@
 package xplane
 
 import (
-	"encoding/binary"
+	"context"
 	"fmt"
 	"log/slog"
 	"math"
@@ -14,11 +14,9 @@ import (
 
 // Instructor controls (fs.Positioner, fs.Pauser, fs.FailureSetter).
 //
-// Repositioning sends a VEHX message ("Exchanging Data with X-Plane":
-// place aircraft p at a latitude, longitude, elevation and attitude),
-// clears the flight model override VEHX turns on, then sets the velocity
-// datarefs so the aircraft flies on along the new heading at the speed
-// asked for, and the directional gyros' drift to zero.
+// Repositioning starts a new flight in the air through X-Plane's web API
+// (webapi.go), with the loaded aircraft, the date and time, and the engines
+// running.
 //
 // Pausing sends the pause_on and pause_off commands; sim/time/paused says
 // whether X-Plane is paused.
@@ -31,8 +29,6 @@ import (
 var _ fs.Positioner = &XPlane12{}
 var _ fs.FailureSetter = &XPlane12{}
 var _ fs.Pauser = &XPlane12{}
-
-var xplaneVEHX = []byte{'V', 'E', 'H', 'X', 0x00}
 
 // X-Plane failure_enum values.
 const (
@@ -65,15 +61,6 @@ var failureRefs = map[int32]fs.FailureKey{
 // varPaused says whether X-Plane is paused; it is changed with the
 // sim/operation/pause_on and pause_off commands.
 var varPaused = dataRef{id: newDataRefID(), freq: 2, name: "sim/time/paused"}
-
-// dgDriftRefs are the differences between the aircraft's heading and each
-// kind of directional gyro.
-var dgDriftRefs = []string{
-	"sim/cockpit/gyros/dg_drift_vac_deg",
-	"sim/cockpit/gyros/dg_drift_vac2_deg",
-	"sim/cockpit/gyros/dg_drift_ele_deg",
-	"sim/cockpit/gyros/dg_drift_ele2_deg",
-}
 
 func init() {
 	aircraftDataRefs = append(aircraftDataRefs, varPaused, varFailVacuum, varFailPitot, varFailStatic, varFailElec)
@@ -184,65 +171,29 @@ func (h *XPlane12) ActiveFailures() []fs.FailureKey {
 	return out
 }
 
-// encodeVEHX builds a VEHX message for the user aircraft (p = 0): lat, lon
-// and elevation (m) as doubles, then true heading, pitch and roll as
-// floats.
-func encodeVEHX(p fs.Position) []byte {
-	b := make([]byte, 5+4+3*8+3*4)
-	copy(b, xplaneVEHX)
-	binary.LittleEndian.PutUint32(b[5:], 0)
-	binary.LittleEndian.PutUint64(b[9:], math.Float64bits(p.Lat))
-	binary.LittleEndian.PutUint64(b[17:], math.Float64bits(p.Lon))
-	binary.LittleEndian.PutUint64(b[25:], math.Float64bits(p.AltFt*0.3048))
-	binary.LittleEndian.PutUint32(b[33:], math.Float32bits(float32(p.HeadingTrue)))
-	binary.LittleEndian.PutUint32(b[37:], 0) // pitch
-	binary.LittleEndian.PutUint32(b[41:], 0) // roll
-	return b
+// tasMS is the true airspeed, in m/s, of iasKt at altFt: about 2% more per
+// 1000 ft, near enough for a start speed.
+func tasMS(iasKt, altFt float64) float64 {
+	return iasKt * (1 + 0.02*math.Max(altFt, 0)/1000) / 1.943844
 }
 
-// SetPosition implements fs.Positioner.
+// SetPosition implements fs.Positioner. X-Plane starts a new flight in the
+// air at p with the loaded aircraft (webapi.go), flying at the airspeed
+// asked for or, with none, the one it had.
 func (h *XPlane12) SetPosition(p fs.Position) error {
 	if h.conn == nil {
 		return ErrNotRunning
 	}
-	if _, err := h.conn.WriteTo(encodeVEHX(p), &udp49000BroadcastAddr); err != nil {
+	ias := p.IASKt
+	if ias <= 0 {
+		ias = h.coreInstruments.IAS
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := startInAir(ctx, p, tasMS(ias, p.AltFt)); err != nil {
 		return err
 	}
-	// VEHX takes the aircraft over: X-Plane sets override_planepath and
-	// stops flying it, so it hangs in the air with the clock stopped (seen
-	// 2026-11-28 after an instructor reposition). Give it back to the
-	// flight model at the new place.
-	time.Sleep(100 * time.Millisecond)
-	if err := h.sendDREF("sim/operation/override/override_planepath[0]", 0); err != nil {
-		return err
-	}
-	// velocity along the new heading, in X-Plane's local frame (x east,
-	// y up, z south); with no speed given, the ground speed it had
-	ms := p.IASKt / 1.943844
-	if p.IASKt <= 0 {
-		ms = float64(h.rref.groundSpeedMS)
-	}
-	r := p.HeadingTrue * math.Pi / 180
-	for _, d := range []struct {
-		name string
-		v    float64
-	}{
-		{"sim/flightmodel/position/local_vx", ms * math.Sin(r)},
-		{"sim/flightmodel/position/local_vy", 0},
-		{"sim/flightmodel/position/local_vz", -ms * math.Cos(r)},
-	} {
-		if err := h.sendDREF(d.name, float32(d.v)); err != nil {
-			return err
-		}
-	}
-	// A directional gyro keeps the heading it had before the move; set it
-	// to the compass, as the pilot would (as on MSFS, msfs/instructor.go).
-	for _, ref := range dgDriftRefs {
-		if err := h.sendDREF(ref, 0); err != nil {
-			return err
-		}
-	}
-	slog.Info("xplane: aircraft repositioned", "lat", p.Lat, "lon", p.Lon, "alt", p.AltFt, "hdg", p.HeadingTrue, "ias", p.IASKt)
+	slog.Info("xplane: aircraft repositioned", "lat", p.Lat, "lon", p.Lon, "alt", p.AltFt, "hdg", p.HeadingTrue, "ias", ias)
 	return nil
 }
 

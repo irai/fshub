@@ -58,6 +58,15 @@ type XPlane12 struct {
 	failures         xpFailures   // instructor failures (instructor.go)
 	paused           atomic.Bool  // sim/time/paused (instructor.go)
 	ctl              xpControls   // fshub's autopilot servos (controls.go)
+
+	// X-Plane's address, from its answer to the version probe (dest,
+	// fromXPlane in xplane_api.go): xp is where the link sends, xpSrc where
+	// X-Plane's RREF data comes from. xpSrc and otherWarned belong to the
+	// reader goroutine.
+	xp          atomic.Pointer[net.UDPAddr]
+	xpSrc       string
+	otherWarned bool
+	dataIgnored map[string]bool // DATA senders logged once each
 }
 
 type xplaneRREFValues struct {
@@ -317,9 +326,19 @@ func (h *XPlane12) ListenAndServe() error {
 		return err
 	}
 
-	// request data refs
+	// find X-Plane's own address (fromXPlane), then request data refs from
+	// it alone
 	go func() {
 		time.Sleep(time.Millisecond * 150) // wait for reader to start
+		for h.xp.Load() == nil {
+			if h.shutdown {
+				return
+			}
+			if err := h.sendRREF(1, probeID, probeDataref); err != nil {
+				slog.Error("xplane: version probe", "err", err)
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
 		for _, dataref := range aircraftDataRefs {
 			if err := h.sendRREF(h.freqOf(dataref), dataref.id, dataref.name); err != nil {
 				slog.Error("error sending RREF", "dataref", dataref, "err", err)
@@ -328,11 +347,14 @@ func (h *XPlane12) ListenAndServe() error {
 
 	}()
 
+	heard := time.Now() // the last packet from X-Plane itself
 	for {
 		buffer := make([]byte, 2048) // RREF replies carry up to 183 values (1469 bytes)
 		// UDP has no disconnect: X-Plane sends RREF and DATA many times a
-		// second, even when paused, so silence means it has quit.
-		h.conn.SetReadDeadline(time.Now().Add(silenceTimeout))
+		// second, even when paused, so silence from X-Plane means it has
+		// quit. Packets from elsewhere don't count: fshub's EFB output
+		// broadcasts DATA to this port for ever.
+		h.conn.SetReadDeadline(heard.Add(silenceTimeout))
 		n, addr, err := h.conn.ReadFrom(buffer)
 		if err != nil {
 			if h.shutdown {
@@ -349,9 +371,15 @@ func (h *XPlane12) ListenAndServe() error {
 		}
 		switch {
 		case bytes.Equal(buffer[:4], xplaneDATA[:4]):
-			h.processDATA(buffer[:n])
+			if h.dataFromXPlane(addr) {
+				heard = time.Now()
+				h.processDATA(buffer[:n])
+			}
 		case bytes.Equal(buffer[:4], xplaneRREF[:4]):
-			h.processRREF(buffer[:n])
+			if h.fromXPlane(addr, buffer[:n]) {
+				heard = time.Now()
+				h.processRREF(buffer[:n])
+			}
 		default:
 			slog.Info("received unknown packet", "from", addr, "len", n, "packet", buffer[:n])
 		}
@@ -492,7 +520,7 @@ func (h *XPlane12) processRREF(b []byte) {
 			h.coreInstruments.VSI = float64(value)
 		case varSlipDeg.id:
 			h.rref.slipDeg = value
-			h.coreInstruments.TurnCoordinator = float64(value)
+			h.coreInstruments.TurnCoordinator = xpBallSign * float64(value) // ball right positive
 		case varTurnRateDeg.id:
 			h.rref.turnRateDeg = value
 			h.coreInstruments.TurnRate = float64(value) * math.Pi / 180 / 6

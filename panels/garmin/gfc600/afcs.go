@@ -157,6 +157,8 @@ type AFCS struct {
 
 	fdBank, fdPitch float64
 	last            time.Time
+	altPrev         float64   // altitude at altPrevAt, to see a move (movedTo)
+	altPrevAt       time.Time // zero: no altitude yet
 
 	alert       string
 	alertLevel  uint8
@@ -550,6 +552,32 @@ func (a *AFCS) resync(in Inputs) {
 	a.pitBase = in.Pitch
 }
 
+// Altitude changes no aircraft makes: more than moveJumpFt, plus
+// moveMaxFPS for each second since the last altitude.
+const (
+	moveJumpFt = 500
+	moveMaxFPS = 200 // 12,000 fpm
+)
+
+// movedTo reports whether the aircraft was moved, not flown, since the last
+// step: the instructor station put it somewhere else (SIM_POSITION). The
+// modes then take their references again where it is now, as CWS does: an
+// ALT held from before a move made the AP dive 4000 ft to the old altitude
+// (X-Plane, 2026-12-05). A real aircraft never jumps, so this is not in the
+// guide.
+func (a *AFCS) movedTo(in Inputs) bool {
+	if !in.AirOK {
+		return false
+	}
+	moved := false
+	if !a.altPrevAt.IsZero() {
+		dt := math.Max(0, in.Now.Sub(a.altPrevAt).Seconds())
+		moved = math.Abs(in.Alt-a.altPrev) > moveJumpFt+moveMaxFPS*dt
+	}
+	a.altPrev, a.altPrevAt = in.Alt, in.Now
+	return moved
+}
+
 // Step runs the flight control system once.
 func (a *AFCS) Step(in Inputs) Output {
 	a.mu.Lock()
@@ -567,6 +595,9 @@ func (a *AFCS) Step(in Inputs) Output {
 	}
 	a.in = in
 	a.monitor(in)
+	if a.movedTo(in) && a.fd {
+		a.resync(in)
+	}
 	if a.fd {
 		a.transitions(in)
 	}

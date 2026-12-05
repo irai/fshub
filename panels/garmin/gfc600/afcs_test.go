@@ -59,6 +59,35 @@ func (r *rig) modes(lat, vert string) {
 	}
 }
 
+// The instructor station moves the aircraft: ALT holds the altitude it was
+// moved to, not the one it held before (X-Plane, 2026-12-05: the AP dived
+// 4000 ft to the old one). A fast descent, or a data gap while the
+// simulator loads the new flight, is not a move.
+func TestMoveTakesReferencesAgain(t *testing.T) {
+	r := newRig(t)
+	r.press("HDG", "ALT")
+	r.modes(HDG, ALT)
+	if r.a.altRef != 5000 {
+		t.Fatalf("ALT holds %v", r.a.altRef)
+	}
+	// 6000 fpm down for 2 s: flown, not moved
+	for i := 0; i < 50; i++ {
+		r.in.Alt -= 100 * stepRate.Seconds()
+		r.step()
+	}
+	if r.a.altRef != 5000 {
+		t.Fatalf("a fast descent changed ALT to %v", r.a.altRef)
+	}
+	// moved, with 3 s of no data while the simulator loaded the flight
+	r.in.Now = r.in.Now.Add(3 * time.Second)
+	r.in.Alt = 1230
+	r.step()
+	r.modes(HDG, ALT)
+	if r.a.altRef != 1230 {
+		t.Fatalf("after the move ALT holds %v, want 1230", r.a.altRef)
+	}
+}
+
 // PG 2.1: AP with the FD off engages in ROL and PIT, with the YD, and
 // arms ALTS; the servos are told to drive every axis.
 func TestEngageDefaults(t *testing.T) {
