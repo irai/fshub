@@ -344,6 +344,9 @@ var PanelTypes = []PanelType{
 	// the flight instructor: runs a lesson and checks the flying
 	{0x0305, "fshub.aiinstructor", "AI"},
 	{0x0108, "garmin.gi275", "GI"}, // standby ADI: attitude, airspeed, altitude, heading
+	// the gateway's MCP endpoint: code agents reading the bus and driving
+	// panels and the simulator (app/mcp.go)
+	{0x0306, "fshub.mcp", "MCP"},
 }
 
 // TypeByName returns the panel type with the given name.

@@ -74,6 +74,7 @@ type App struct {
 	rsg      rsgHost           // RealSimGear units on USB (realsimgear.go)
 	terr     terrainOnce       // terrain folder or download cache (terrain.go)
 	simNav   navCacheOnce      // the simulator's navigation database on disk (demo.go)
+	mcp      mcpState          // the MCP endpoint for code agents (mcp.go)
 
 	bridgeMu    sync.Mutex
 	bridgeNotes []string // fshub bridge install results (bridge.go)

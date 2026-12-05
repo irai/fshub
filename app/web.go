@@ -41,6 +41,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("/controls", a.controlsSetting)
 	mux.HandleFunc("/stop", a.stopApp)
 	mux.HandleFunc("/aircraft", a.aircraftPage)
+	mux.HandleFunc("/mcp", a.serveMCP)
 	return mux
 }
 
