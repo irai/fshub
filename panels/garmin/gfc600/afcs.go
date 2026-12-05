@@ -67,6 +67,8 @@ type Inputs struct {
 	HeadingBug           float64
 	SelAltOK             bool
 	SelAlt               float64
+	PosOK                bool
+	Lat, Lon             float64 // GPS position, to see a move (movedTo)
 	Nav                  NavInput
 	Servo                ServoInput
 }
@@ -117,6 +119,10 @@ type ServoInput struct {
 type Output struct {
 	Servo labels.ServoCmdRec
 	State labels.AFCSStateRec
+	// SyncBug asks for the heading bug to be set to BugTo, degrees
+	// magnetic: after a move, so HDG holds the heading moved to (afterMove).
+	SyncBug bool
+	BugTo   float64
 }
 
 // servoGrace is how long the servos may take to report engaged.
@@ -155,10 +161,15 @@ type AFCS struct {
 	steerPrev, steerRate                  float64 // GPS steering course and how fast it turns, deg/s
 	steerSeen                             bool
 
-	fdBank, fdPitch float64
-	last            time.Time
-	altPrev         float64   // altitude at altPrevAt, to see a move (movedTo)
-	altPrevAt       time.Time // zero: no altitude yet
+	fdBank, fdPitch  float64
+	last             time.Time
+	altPrev          float64   // altitude at altPrevAt, to see a move (movedTo)
+	altPrevAt        time.Time // zero: no altitude yet
+	latPrev, lonPrev float64   // position at posPrevAt
+	posPrevAt        time.Time // zero: no position yet
+	moveUntil        time.Time // after a move, until when AP is engaged in HDG and ALT
+	syncBug          bool      // Output.SyncBug
+	bugTo            float64
 
 	alert       string
 	alertLevel  uint8
@@ -552,30 +563,86 @@ func (a *AFCS) resync(in Inputs) {
 	a.pitBase = in.Pitch
 }
 
-// Altitude changes no aircraft makes: more than moveJumpFt, plus
-// moveMaxFPS for each second since the last altitude.
+// Altitude and position changes no aircraft makes: more than moveJumpFt
+// plus moveMaxFPS for each second since the last altitude, or more than
+// moveJumpNM plus moveMaxNMPS for each second since the last position.
 const (
-	moveJumpFt = 500
-	moveMaxFPS = 200 // 12,000 fpm
+	moveJumpFt  = 500
+	moveMaxFPS  = 200 // 12,000 fpm
+	moveJumpNM  = 1
+	moveMaxNMPS = 0.3 // 1080 kt
+)
+
+// After a move, the AP engages in HDG and ALT within moveEngageFor, once
+// the heading bug is within moveBugTol of the heading.
+const (
+	moveEngageFor = 20 * time.Second
+	moveBugTol    = 3
 )
 
 // movedTo reports whether the aircraft was moved, not flown, since the last
-// step: the instructor station put it somewhere else (SIM_POSITION). The
-// modes then take their references again where it is now, as CWS does: an
-// ALT held from before a move made the AP dive 4000 ft to the old altitude
-// (X-Plane, 2026-12-05). A real aircraft never jumps, so this is not in the
-// guide.
+// step: the instructor station put it somewhere else (SIM_POSITION). A real
+// aircraft never jumps, so this is not in the guide.
 func (a *AFCS) movedTo(in Inputs) bool {
-	if !in.AirOK {
-		return false
-	}
 	moved := false
-	if !a.altPrevAt.IsZero() {
-		dt := math.Max(0, in.Now.Sub(a.altPrevAt).Seconds())
-		moved = math.Abs(in.Alt-a.altPrev) > moveJumpFt+moveMaxFPS*dt
+	if in.AirOK {
+		if !a.altPrevAt.IsZero() {
+			dt := math.Max(0, in.Now.Sub(a.altPrevAt).Seconds())
+			moved = math.Abs(in.Alt-a.altPrev) > moveJumpFt+moveMaxFPS*dt
+		}
+		a.altPrev, a.altPrevAt = in.Alt, in.Now
 	}
-	a.altPrev, a.altPrevAt = in.Alt, in.Now
+	if in.PosOK {
+		if !a.posPrevAt.IsZero() {
+			dt := math.Max(0, in.Now.Sub(a.posPrevAt).Seconds())
+			dLat := in.Lat - a.latPrev
+			dLon := norm180(in.Lon-a.lonPrev) * math.Cos(in.Lat*math.Pi/180)
+			moved = moved || 60*math.Hypot(dLat, dLon) > moveJumpNM+moveMaxNMPS*dt
+		}
+		a.latPrev, a.lonPrev, a.posPrevAt = in.Lat, in.Lon, in.Now
+	}
 	return moved
+}
+
+// afterMove gives the pilot time after a move: the AP flies on at the
+// heading and altitude moved to, in HDG and ALT, until the pilot takes
+// over. The modes held before the move would fly back to the old altitude
+// (an ALT held from before a move made the AP dive 4000 ft, X-Plane,
+// 2026-12-05), and with the AP off the aircraft falls into a spiral dive
+// within a minute (same day).
+//
+// First the heading bug is set to the heading (Output.SyncBug), as the
+// pilot does by pushing the HDG knob, so HDG does not turn to the bug set
+// before the move. The AP engages once the bug shows the heading and the
+// servos answer again: the simulator may send nothing while it loads the
+// new place.
+func (a *AFCS) afterMove(in Inputs) {
+	a.syncBug = false
+	if a.moveUntil.IsZero() {
+		return
+	}
+	if in.Now.After(a.moveUntil) {
+		a.moveUntil = time.Time{}
+		return
+	}
+	if !in.AttOK || !in.AirOK {
+		return
+	}
+	a.syncBug, a.bugTo = true, math.Mod(math.Round(in.Heading)+360, 360)
+	if !in.BugOK || math.Abs(norm180(in.HeadingBug-in.Heading)) > moveBugTol || !a.servoReady(in) {
+		return
+	}
+	if !a.ap {
+		a.engage(in, false)
+		if !a.ap {
+			return // outside the engagement limits: try again next step
+		}
+	}
+	a.setLat(HDG, in.Now, false)
+	a.bugSeen = false
+	a.setVert(ALT, in.Now, false)
+	a.altRef = math.Round(in.Alt/10) * 10
+	a.moveUntil, a.syncBug = time.Time{}, false
 }
 
 // Step runs the flight control system once.
@@ -595,9 +662,13 @@ func (a *AFCS) Step(in Inputs) Output {
 	}
 	a.in = in
 	a.monitor(in)
-	if a.movedTo(in) && a.fd {
-		a.resync(in)
+	if a.movedTo(in) {
+		if a.fd {
+			a.resync(in) // no mode flies back to where it was
+		}
+		a.moveUntil = in.Now.Add(moveEngageFor)
 	}
+	a.afterMove(in)
 	if a.fd {
 		a.transitions(in)
 	}
@@ -609,7 +680,7 @@ func (a *AFCS) Step(in Inputs) Output {
 	} else {
 		a.fdBank, a.fdPitch = in.Bank, in.Pitch
 	}
-	return Output{Servo: a.servoCmd(), State: a.state(in.Now)}
+	return Output{Servo: a.servoCmd(), State: a.state(in.Now), SyncBug: a.syncBug, BugTo: a.bugTo}
 }
 
 // monitor disconnects or reverts modes when what they need fails (PG 2.1).

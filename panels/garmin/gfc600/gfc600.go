@@ -64,12 +64,22 @@ type Panel struct {
 	share *share // settings shared with the GFCs on the same AP system
 	latch avsys.PrimaryLatch
 	heads avsys.Follower[avsys.APCtl] // the AP system's control heads
+	// ctl sets the heading bug after a move (Output.SyncBug). The GFC is
+	// no unit of the AP's controls, so this is the pilot's hand on the
+	// bug: the control heads follow the simulator's read-back.
+	ctl       *avsys.Controls
+	bugSent   float64
+	bugSentAt time.Time
 }
+
+// bugResend is how often a bug sync is sent again while the bug does not
+// show it.
+const bugResend = time.Second
 
 // NewPanel returns a GFC 600 panel.
 func NewPanel(cfg Config) *Panel {
 	a := New(cfg)
-	return &Panel{A: a, share: &share{a: a}}
+	return &Panel{A: a, share: &share{a: a}, ctl: avsys.NewControls("gfc600")}
 }
 
 // Descriptor implements bus.Panel.
@@ -98,6 +108,7 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	navbus.ServeInput(port, p)
 	avsys.Watch(port) // the gateway's choice of AP 1's active unit
 	p.share.start(port)
+	p.ctl.Start(ctx, port)
 	tk := time.NewTicker(stepRate)
 	defer tk.Stop()
 	for {
@@ -128,6 +139,10 @@ func (p *Panel) step(port bus.Port, now time.Time) {
 	p.mu.Unlock()
 	port.Publish(labels.ServoCmd, bus.Normal, out.Servo.Append(nil))
 	port.Publish(labels.AFCSState, bus.Normal, out.State.Append(nil))
+	if out.SyncBug && (out.BugTo != p.bugSent || now.Sub(p.bugSentAt) >= bugResend) {
+		p.ctl.Set("HEADING_BUG", 0, float32(out.BugTo))
+		p.bugSent, p.bugSentAt = out.BugTo, now
+	}
 }
 
 // headKeys are the GMC 605 keys for the modes an autopilot control head
@@ -196,6 +211,10 @@ func readInputs(port bus.Port, now time.Time) Inputs {
 		a := labels.DecodeAPState(s.Rec)
 		in.BugOK, in.HeadingBug = true, float64(a.HeadingLock)
 		in.SelAltOK, in.SelAlt = true, float64(a.AltitudeTarget)
+	}
+	if rec, ok := fresh(port, labels.GPSPosition, 0, now); ok {
+		g := labels.DecodeGPSPosition(rec)
+		in.PosOK, in.Lat, in.Lon = g.Fix, g.Lat, g.Lon
 	}
 	in.Nav = readNav(port, now)
 	if s, ok := port.Latest(labels.ServoStatus, 0); ok && now.Sub(s.At) < servoMaxAge {

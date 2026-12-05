@@ -88,6 +88,54 @@ func TestMoveTakesReferencesAgain(t *testing.T) {
 	}
 }
 
+// After a move the AP flies on in HDG and ALT at the heading and altitude
+// moved to, so the pilot has time to take over. The bug is synced to the
+// heading first, and the AP engages once the bug shows it and the servos
+// answer again. A move at the same altitude counts too.
+func TestMoveEngagesHDGAndALT(t *testing.T) {
+	r := newRig(t)
+	r.in.PosOK, r.in.Lat, r.in.Lon = true, -33.9, 151.0
+	r.run(time.Second)
+	if st := r.out.State; st.AP || st.FD || r.out.SyncBug {
+		t.Fatalf("before the move: %+v, sync %v", st, r.out.SyncBug)
+	}
+	// moved 30 NM at the same altitude, heading 200; the simulator sent
+	// nothing for 2 s, the bug is still at 90 and the servos are not back
+	r.in.Now = r.in.Now.Add(2 * time.Second)
+	r.in.Lat, r.in.Heading, r.in.Servo.OK = -34.4, 200, false
+	r.step()
+	if !r.out.SyncBug || r.out.BugTo != 200 {
+		t.Fatalf("bug sync %v to %v, want 200", r.out.SyncBug, r.out.BugTo)
+	}
+	r.in.HeadingBug = 200 // the bug shows the sync
+	r.run(500 * time.Millisecond)
+	if r.out.State.AP {
+		t.Fatal("engaged before the servos answered")
+	}
+	r.in.Servo.OK = true
+	r.step()
+	r.modes(HDG, ALT)
+	if st := r.out.State; !st.AP || !st.FD || r.a.altRef != 5000 || r.out.SyncBug {
+		t.Fatalf("after the move: %+v, ALT %v, sync %v", st, r.a.altRef, r.out.SyncBug)
+	}
+	// it stays in HDG at the bug
+	r.run(2 * time.Second)
+	if b := r.out.Servo.BankDeg; math.Abs(float64(b)) > 1 {
+		t.Errorf("bank %v holding the heading", b)
+	}
+
+	// a move the bug never follows: nothing is engaged after the time
+	r2 := newRig(t)
+	r2.in.Alt = 9000
+	r2.in.Now = r2.in.Now.Add(time.Second)
+	r2.in.HeadingBug, r2.in.Heading = 10, 270
+	r2.step()
+	r2.run(moveEngageFor + time.Second)
+	if r2.out.State.AP || r2.out.SyncBug {
+		t.Fatalf("engaged without the bug: %+v, sync %v", r2.out.State, r2.out.SyncBug)
+	}
+}
+
 // PG 2.1: AP with the FD off engages in ROL and PIT, with the YD, and
 // arms ALTS; the servos are told to drive every axis.
 func TestEngageDefaults(t *testing.T) {
@@ -212,6 +260,7 @@ func TestAltitudeCapture(t *testing.T) {
 func TestAltitudeChangeDuringCapture(t *testing.T) {
 	r := newRig(t)
 	r.in.SelAlt, r.in.VS, r.in.Alt = 6000, 700, 5920
+	r.in.Now = r.in.Now.Add(3 * time.Second) // flown there, not moved (movedTo)
 	r.press("AP", "VS")
 	r.step()
 	r.modes(ROL, ALTS)

@@ -36,7 +36,7 @@ it has no settings.
 | `sim_set` | `SIM_SET` / `SIM_INC` by sim-variable name. |
 | `sys_set` | `SYS_SET` / `SYS_INC` by system name (the aircraft profile maps it). |
 | `sim_calc` | `SIM_CALC`: run or evaluate calculator code (MSFS with the fshub bridge). |
-| `move_aircraft` | `SIM_POSITION`. |
+| `move_aircraft` | `SIM_POSITION`. With a GFC 600 running, its AP then engages in HDG and ALT at the new heading and altitude. |
 | `pause_sim` | `SIM_PAUSE`. |
 | `sim_failure` | `SIM_FAILURE`. |
 | `fail_label` | `FAIL`: force a panel's label status, as the instructor station does. |

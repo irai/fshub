@@ -247,7 +247,7 @@ func (a *App) mcpTools() []mcp.Tool {
 				"result": enum("none (default): run only; number or string: return the value of the one code.", "none", "number", "string"),
 			}, "code"), Call: a.mcpSimCalc},
 		{Name: "move_aircraft", Title: "Move the aircraft",
-			Description: "Put the user aircraft at a position, in flight (SIM_POSITION). Heading defaults to the present one, airspeed to the present one. Returns the position the bus shows after the move.",
+			Description: "Put the user aircraft at a position, in flight (SIM_POSITION). Heading defaults to the present one, airspeed to the present one. Returns the position the bus shows after the move. A running GFC 600 then sets the heading bug to the new heading and engages its AP in HDG and ALT there, within a few seconds.",
 			Input: object(props{
 				"lat":          num("Latitude, degrees."),
 				"lon":          num("Longitude, degrees."),

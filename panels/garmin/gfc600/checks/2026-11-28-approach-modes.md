@@ -80,6 +80,12 @@
   altitude jumps more than an aircraft can climb or descend
   (`movedTo`, `TestMoveTakesReferencesAgain`). Not in the guide: a real
   aircraft never jumps.
+- After a move the GFC also sets the bug to the new heading and engages AP
+  in HDG and ALT there (`afterMove`, `TestMoveEngagesHDGAndALT`,
+  `TestGFC600EngagesAfterAMove` on the demo aircraft): with the AP off,
+  the Baron moved in X-Plane spiralled into the ground within a minute
+  (2026-12-05). A move at the same altitude is seen by the position jump.
+  Not yet flown in X-Plane.
 - GS has been tested with made-up inputs only. The glideslope's sign and
   full scale from `NAV_RECEIVER` (±119, positive below the path, as the
   GDU 1210 reads it) are not checked against a simulator.

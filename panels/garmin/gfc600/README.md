@@ -107,6 +107,7 @@ labelled YOKE under the unit.
 | Lost data | Lost air data puts the vertical modes in PIT (`AIRDATFAIL`). Lost attitude turns the FD off. | 2.1 |
 | Autotrim | The servos move the trim to unload the elevator, slowly and in proportion to the load. They learn how strong the aircraft's trim is next to its elevator: trim that hunts is taken for stronger, and moved less. `ELE TRM UP` or `DN` shows when the elevator still carries a load. | 2.2 |
 | CWS | Releases pitch and roll, then takes the new references. | 1.4 |
+| After a move | Not in the guide: a real aircraft never jumps. When the instructor station moves the aircraft (an altitude or position change no aircraft can fly), the modes take new references there. The GFC then sets the heading bug to the heading (a `HEADING_BUG` write, as the pilot pushing the HDG knob) and, once the bug shows it and the servos answer, engages AP in HDG and ALT at the new heading and altitude, within 20 s. This gives the pilot time to take over: with the AP off the aircraft spirals within a minute, and the old ALT would fly back to the old altitude. | — |
 | Annunciations | Active modes large, armed modes small; a mode that changed by itself flashes for 10 s; up to four messages; key lights. The GDU 1210 PFD shows the same modes and the flight director. | 1.5 |
 
 ## Not done yet
@@ -160,6 +161,9 @@ in `Config`:
 - `panels/all/gfc600_test.go`: the whole chain over the bus, about a minute
   of flight. The GFC on one instance and the demo aircraft on the gateway:
   HDG, then VS to ALTS to ALT, then NAV onto a GTN direct-to.
+- `panels/all/gfc600_move_test.go`: the instructor moves the demo aircraft
+  with the AP off and the bug elsewhere; the GFC sets the bug, engages AP
+  in HDG and ALT, and holds the new heading and altitude.
 - `panels/all/gfc600_apr_test.go`: the RNAV 36 (LPV) at the fictional
   KXMP on the demo aircraft, coupled to a GTN over the bus: APR armed in
   HDG and ALT, GPS then GP captured, down the glidepath. About 90 s of
