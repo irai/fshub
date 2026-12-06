@@ -719,6 +719,19 @@ func (p *Panel) Handler() http.Handler {
 		}
 		download(w, name+d.Started.Format("-20060102-1504"), b)
 	})
+	// the plates flown, for the debrief's graphs; for the page only, not a
+	// file to keep (they hold the simulator's fixes)
+	mux.HandleFunc("/profile.json", func(w http.ResponseWriter, r *http.Request) {
+		d, _ := p.Debrief()
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		if d.Profiles == nil {
+			d.Profiles = []Profile{}
+		}
+		json.NewEncoder(w).Encode(struct {
+			Profiles []Profile `json:"profiles"`
+		}{d.Profiles})
+	})
 	return mux
 }
 

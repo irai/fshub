@@ -59,6 +59,7 @@ moves the aircraft and fails systems.
 | `monitor.go` | The checks: steps, findings and when each is said. No bus, no clock of its own, so the tests fly it second by second. |
 | `plate.go` | Plates: finding a procedure in an airport's data, and following the aircraft along it. |
 | `debrief.go` | The score of each step and the debrief. |
+| `profile.go` | The record of each plate flown, for the debrief's profile graphs. |
 | `panel.go` | The panel: reads the bus once a second, keeps the feed, takes uploads, serves the page. |
 | `index.html` | The page. It can speak the feed with the browser's own voice. |
 
@@ -214,6 +215,36 @@ The page shows it while the lesson runs and after it ends or is stopped,
 until the next lesson starts. "Save the debrief" downloads it as JSON; the
 instructor's closing line says the score and what to work on.
 
+### Profiles
+
+After the lesson ends or is stopped, the page draws each plate flown, as
+three graphs:
+
+- **Horizontal profile, plan view**: the plate's legs and fixes, with the
+  track flown over them.
+- **Horizontal profile, cross-track**: the distance from the plate's track
+  against the distance to the plate's last fix, with the track tolerance
+  as a band.
+- **Vertical profile**: the altitude against the same distance, with the
+  plate's altitudes at each fix, the descent path and its tolerance, and
+  the altitude not to go below (the plate's, or the lesson's minimum).
+
+Where the aircraft was outside a tolerance, the line is drawn thick in
+amber, and in red where it was below a minimum. Each finding the instructor
+raised is a numbered mark at the point it was first said, and the list under
+the graphs gives its words. The monitor decides all of this
+(`profile.go`): each second on a plate it records where the aircraft was,
+the tolerances there, what was past them, and the findings in effect. The
+page only draws the record.
+
+Steps on one plate (the initial segments, then the final) make one profile
+of the whole plate. A step on the plate begun again starts a new line.
+A leg that is not straight (an arc, a hold, a heading leg) is drawn as a
+dashed straight line, and distances along it are the straight line's.
+
+A profile holds the simulator's fixes, so it stays in memory: it is on the
+page (`profile.json`), not in the saved debrief.
+
 ## The first lesson
 
 `lessons/ysbk-ybth-rnp35.json`: Bankstown to Bathurst on the MECKO ONE
@@ -239,7 +270,9 @@ another name, the instructor says so and lists the names it has. A name the navi
   heard and graded, ATC answering with variations. Until then the page
   shows the calls and can read the feed with the browser's voice.
 - The debrief is kept in memory: save it from the page before the next
-  lesson starts or fshub stops.
+  lesson starts or fshub stops. The profile graphs can't be saved.
+- Profiles are drawn for plates only. An approach written as steps with
+  `from`, `to` and `path` has no graph.
 - Altitude is the indicated altitude, so a path is checked on the
   altimeter as the student has set it. The QNH check is against the
   lesson's number, not the simulator's weather.
@@ -256,7 +289,7 @@ another name, the instructor says so and lists the names it has. A name the navi
 ## Tests
 
 `monitor_test.go` and `limits_test.go` fly the monitor on fictional
-points. `lesson_test.go` covers the format, the user's folder, uploads and
+points; `plate_test.go` and `profile_test.go` fly it on a fictional plate. `lesson_test.go` covers the format, the user's folder, uploads and
 the page's endpoints.
 `panels/all/aiinstructor_test.go` runs the panel on the in-process bus
 against the demo aircraft, with a GTN supplying the flight plan.

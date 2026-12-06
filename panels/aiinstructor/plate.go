@@ -88,6 +88,9 @@ type PlateData struct {
 	Kind   string
 	Fixes  []PlateFix
 	ElevFt float64 // the airport's elevation, or 0
+	// base is the index in the whole plate of Fixes[0], when the plate was
+	// cut to part of it (slice).
+	base int
 }
 
 // PlateSource finds a plate. done is false while the plate is still being
@@ -224,7 +227,31 @@ func (d *PlateData) slice(from, to string) (*PlateData, error) {
 	c := *d
 	c.Fixes = append([]PlateFix{}, d.Fixes[a:b+1]...)
 	c.Fixes[0].Free = true
+	c.base = d.base + a
 	return &c, nil
+}
+
+// pathInto is the descent path into fix i of the plate, when the plate has
+// a descent angle there and an altitude to end it at: the fix's own, or at
+// a missed approach point that has none, 50 ft over the airport (the usual
+// height over the threshold). It caps at the altitude of the fix before.
+func (d *PlateData) pathInto(i int) (Path, bool) {
+	fx := d.Fixes
+	if i <= 0 || i >= len(fx) || fx[i].AngleDeg <= 0 {
+		return Path{}, false
+	}
+	end := fx[i].MinFt
+	if end == 0 && fx[i].MAP && d.ElevFt > 0 {
+		end = d.ElevFt + 50
+	}
+	if end <= 0 {
+		return Path{}, false
+	}
+	p := Path{AngleDeg: fx[i].AngleDeg, ToAltFt: end, FromAltFt: fx[i-1].MinFt}
+	if p.FromAltFt < end {
+		p.FromAltFt = 0
+	}
+	return p, true
 }
 
 // Alt is the fix's altitudes in words, or "".
@@ -247,6 +274,10 @@ func (f PlateFix) Alt() string {
 // one leg to the next: there it is on track when it is on either leg.
 const plateNear = 1.5
 
+// legCloser is how much closer the other leg of a turn must be for the
+// aircraft to be held to it instead of the leg to the fix ahead (NM).
+const legCloser = 0.01
+
 // plateJoin is how far off a leg the aircraft may be and still be taken as
 // flying it when the step begins.
 const plateJoin = 2.0
@@ -263,6 +294,10 @@ type plateRun struct {
 	to int
 	// err is why there is no plate.
 	err string
+	// prof is the record of the flight on the whole plate, for the debrief,
+	// and run the number of this step's pass over it.
+	prof *Profile
+	run  int
 }
 
 // done reports whether the aircraft has flown the plate to its end.
@@ -303,6 +338,7 @@ func (m *Monitor) loadPlate(now time.Time, st State, s *Step) []Event {
 	if !done {
 		return nil
 	}
+	whole := d
 	if err == nil {
 		d, err = d.slice(s.PlateFrom, s.PlateTo)
 	}
@@ -315,6 +351,7 @@ func (m *Monitor) loadPlate(now time.Time, st State, s *Step) []Event {
 		return []Event{{At: now, Who: WhoInstructor, Text: "I can't check you against the plate " + ref.String() + ": " + r.err + "."}}
 	}
 	r.d, r.err = d, ""
+	r.prof, r.run = m.profileFor(s.Plate, whole)
 	// where the aircraft is on it: on the last leg it is abeam and close
 	// to, else joining at the first fix
 	r.to = 0
@@ -337,9 +374,12 @@ type plateCheck struct {
 	// floor is the altitude not to be below, until the fix floorTo; 0: none.
 	floor   float64
 	floorTo string
-	// path is the descent path into the fix `to`, when pathOK.
+	// path is the descent path into the fix pathTo, when pathOK. That is
+	// the fix the aircraft is flying to, which near a fix may not be the
+	// `to` of the leg it is held to.
 	pathOK bool
 	path   Path
+	pathTo PlateFix
 }
 
 // flyPlate moves the aircraft along the plate and returns what the plate
@@ -391,8 +431,10 @@ func (m *Monitor) flyPlate(now time.Time, st State, s *Step, sc *StepScore) (c p
 		from := fx[r.to-1]
 		c.trackOK, c.from, c.to = true, from, to
 		c.xtk = geo.CrossTrack(from.Pos, to.Pos, st.Pos)
+		// the other leg only when it is clearly closer: on a straight-in
+		// the two are one line, and rounding must not pick the tolerance
 		other := func(a, b PlateFix) {
-			if x := geo.CrossTrack(a.Pos, b.Pos, st.Pos); !b.Free && math.Abs(x) < math.Abs(c.xtk) {
+			if x := geo.CrossTrack(a.Pos, b.Pos, st.Pos); !b.Free && math.Abs(x) < math.Abs(c.xtk)-legCloser {
 				c.xtk, c.from, c.to = x, a, b
 			}
 		}
@@ -421,20 +463,11 @@ func (m *Monitor) flyPlate(now time.Time, st State, s *Step, sc *StepScore) (c p
 				break
 			}
 		}
-		if to.AngleDeg > 0 && r.to > 0 {
-			end := to.MinFt
-			if end == 0 && to.MAP && r.d.ElevFt > 0 {
-				end = r.d.ElevFt + 50 // the usual height over the threshold
-			}
-			if end > 0 {
-				c.pathOK, c.path = true, Path{AngleDeg: to.AngleDeg, ToAltFt: end, FromAltFt: fx[r.to-1].MinFt}
-				if c.path.FromAltFt < end {
-					c.path.FromAltFt = 0
-				}
-				// on the path the aircraft is below the fix before but
-				// never below the path's end
-				c.floor, c.floorTo = 0, ""
-			}
+		if p, ok := r.d.pathInto(r.to); ok {
+			c.pathOK, c.path, c.pathTo = true, p, to
+			// on the path the aircraft is below the fix before but never
+			// below the path's end
+			c.floor, c.floorTo = 0, ""
 		}
 	}
 	return c, out

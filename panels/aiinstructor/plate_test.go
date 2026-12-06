@@ -1,6 +1,7 @@
 package aiinstructor
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -234,6 +235,46 @@ func TestPlatePartAndTolerance(t *testing.T) {
 	f.st.Pos = on(xIF, xFF, 5.02)
 	if f.fly(2, nil); !f.m.Done() {
 		t.Fatal("the step did not end at plate_to")
+	}
+}
+
+// Just past a final approach fix with a turn, the track is held to the leg
+// before (the aircraft is on it), but the descent path still ends at the
+// runway, not at the fix just passed.
+func TestPathNearTheFAF(t *testing.T) {
+	ifx := geo.Destination(xFF, 270, 5)
+	f := plateFlight(t, Step{Plate: "app"}, State{Pos: on(ifx, xFF, 4.75), AltFt: 2400})
+	f.m.Plates = func(Plate) (*PlateData, bool, error) {
+		return &PlateData{Title: "XMPA turn at the FAF", Kind: PlateApproach, Fixes: []PlateFix{
+			{Ident: "XMPIF", Pos: ifx, MinFt: 3000, Free: true},
+			{Ident: "XMPFF", Pos: xFF, MinFt: 2400, FAF: true},
+			{Ident: "RW35", Pos: xRW, MinFt: 750, MaxFt: 750, AngleDeg: 3, MAP: true, Final: true}}}, true, nil
+	}
+	if ev := f.fly(8, nil); said(ev, KindPath, "") {
+		t.Fatalf("a path finding at the FAF, on the path:\n%s", texts(ev))
+	}
+	if _, to, _ := f.m.PlateState(); to != 2 {
+		t.Fatalf("flying to fix %d, want RW35", to)
+	}
+	if g := f.m.Gauges(); len(g) == 0 || g[0].Kind != KindPath || math.Abs(g[0].Value) > 100 {
+		t.Fatalf("gauges = %+v", g)
+	}
+}
+
+// On a straight-in the leg before the final approach fix and the final are
+// one line. Before the fix the aircraft is held to the leg it is on, with
+// its tolerance, not the final's.
+func TestStraightInBeforeTheFAF(t *testing.T) {
+	f := plateFlight(t, Step{Plate: "app"}, State{Pos: on(xIF, xFF, 4.2), AltFt: 2500})
+	for i := 0; i < 8; i++ {
+		f.st.Pos = on(xIF, xFF, 4.2+0.02*float64(i))
+		f.fly(1, nil)
+		if i < 2 {
+			continue // the plate is on its way
+		}
+		if g := f.m.Gauges(); len(g) != 1 || g[0].Kind != KindTrack || g[0].Limit != 1 {
+			t.Fatalf("%d s: gauges = %+v", i, g)
+		}
 	}
 }
 

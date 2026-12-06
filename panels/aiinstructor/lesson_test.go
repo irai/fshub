@@ -150,6 +150,9 @@ func TestHandler(t *testing.T) {
 	if s := get("/state.json"); !strings.Contains(s, `"id":"mine"`) || strings.Contains(s, `"run"`) {
 		t.Fatalf("state before a lesson: %s", s)
 	}
+	if s := get("/profile.json"); strings.TrimSpace(s) != `{"profiles":[]}` {
+		t.Fatalf("profiles before a lesson: %s", s)
+	}
 	if c := post("/start", url.Values{"lesson": {"nope"}}); c != http.StatusBadRequest {
 		t.Fatalf("start of an unknown lesson: %d", c)
 	}

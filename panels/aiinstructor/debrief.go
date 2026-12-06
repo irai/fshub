@@ -49,6 +49,9 @@ type Debrief struct {
 	Steps      []StepScore    `json:"steps"`
 	// Summary is the debrief in a sentence or two.
 	Summary string `json:"summary"`
+	// Profiles are the plates flown, for the page's graphs. They hold the
+	// simulator's fixes, so they are not saved with the debrief.
+	Profiles []Profile `json:"-"`
 }
 
 // score is the score of the current step, made on its first tick.
@@ -92,6 +95,11 @@ func (m *Monitor) Debrief(now time.Time) Debrief {
 	}
 	if d.Seconds > 0 {
 		d.Score = int(math.Round(100 * (1 - d.OutSeconds/d.Seconds)))
+	}
+	// a copy of each record: the monitor only appends to them, so the
+	// copy's points never change under a reader
+	for _, p := range m.profiles {
+		d.Profiles = append(d.Profiles, *p)
 	}
 	d.Summary = d.summary()
 	return d

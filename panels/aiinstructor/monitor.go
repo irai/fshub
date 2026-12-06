@@ -157,6 +157,12 @@ type Monitor struct {
 	started, ended, last time.Time
 	scores               []*StepScore
 	scoreAt              map[[2]int]int
+	// profiles are the plates flown, for the debrief's graphs, by plate
+	// key in profileAt; raisedNow are the findings first said in this
+	// tick, to mark on them.
+	profiles  []*Profile
+	profileAt map[string]int
+	raisedNow []Event
 	// Raised counts the findings of the run by kind, for the debrief.
 	Raised map[string]int
 	// Missing are the waypoints of the current step that have no position.
@@ -168,7 +174,8 @@ func NewMonitor(l *Lesson, part int, r Resolver) *Monitor {
 	if part < 0 || part >= len(l.Parts) {
 		part = 0
 	}
-	return &Monitor{L: l, resolve: r, part: part, finds: map[string]*find{}, Raised: map[string]int{}, scoreAt: map[[2]int]int{}, plateSaid: map[string]bool{}}
+	return &Monitor{L: l, resolve: r, part: part, finds: map[string]*find{}, Raised: map[string]int{}, scoreAt: map[[2]int]int{},
+		plateSaid: map[string]bool{}, profileAt: map[string]int{}}
 }
 
 // Done reports whether the lesson has ended.
@@ -306,6 +313,7 @@ func (m *Monitor) check(now time.Time, st State, s *Step, dt float64) []Event {
 	tol := m.L.Tolerances
 	sc := m.score()
 	m.gauges = m.gauges[:0]
+	m.raisedNow = m.raisedNow[:0]
 	var out []Event
 	set := func(kind string, on bool, hold time.Duration, urgent bool, text func() string) {
 		f := m.finds[kind]
@@ -334,8 +342,13 @@ func (m *Monitor) check(now time.Time, st State, s *Step, dt float64) []Event {
 			m.Raised[kind]++
 			sc.Count[kind]++
 		}
+		first := f.said.IsZero()
 		f.said, f.f = now, Finding{Kind: kind, Text: text(), Urgent: urgent}
-		out = append(out, Event{At: now, Who: WhoInstructor, Kind: kind, Text: f.f.Text})
+		ev := Event{At: now, Who: WhoInstructor, Kind: kind, Text: f.f.Text}
+		out = append(out, ev)
+		if first {
+			m.raisedNow = append(m.raisedNow, ev)
+		}
 	}
 
 	// In controlled airspace the pilot flies what ATC cleared; outside it,
@@ -349,6 +362,7 @@ func (m *Monitor) check(now time.Time, st State, s *Step, dt float64) []Event {
 		var ev []Event
 		pc, ev = m.flyPlate(now, st, s, sc)
 		out = append(out, ev...)
+		m.raisedNow = append(m.raisedNow, ev...) // fixes crossed outside their altitudes
 	}
 
 	// below a minimum: at once. The step's own (the MDA) has no tolerance;
@@ -406,18 +420,19 @@ func (m *Monitor) check(now time.Time, st State, s *Step, dt float64) []Event {
 			pathFrom, havePath = m.resolve(s.From, pathEnd)
 		}
 	} else if pc.pathOK {
-		path, pathEnd, pathTo, havePath = pc.path, pc.to.Pos, pc.to.Ident, true
+		path, pathEnd, pathTo, havePath = pc.path, pc.pathTo.Pos, pc.pathTo.Ident, true
 	}
+	pathLim := 0.0
 	if havePath {
-		limit := tol.PathFt
+		pathLim = tol.PathFt
 		if path.TolFt > 0 {
-			limit = path.TolFt
+			pathLim = path.TolFt
 		}
 		pathAlt, pathDist = pathAltAt(path, pathFrom, pathEnd, st.Pos)
 		pathErr = st.AltFt - pathAlt
-		pathOn = math.Abs(pathErr) > limit
+		pathOn = math.Abs(pathErr) > pathLim
 		sc.MaxPathFt = math.Max(sc.MaxPathFt, math.Abs(pathErr))
-		m.gauges = append(m.gauges, Gauge{KindPath, "Descent path", pathErr, limit, "ft"})
+		m.gauges = append(m.gauges, Gauge{KindPath, "Descent path", pathErr, pathLim, "ft"})
 	}
 	set(KindPath, pathOn, altHold, false, func() string {
 		fix := "Reduce your rate of descent."
@@ -542,6 +557,33 @@ func (m *Monitor) check(now time.Time, st State, s *Step, dt float64) []Event {
 	}
 	if off {
 		sc.OutSeconds += dt
+	}
+
+	// the plate's record, for the graphs of the debrief
+	if r := m.plate; r != nil && r.prof != nil && r.d != nil {
+		floor := math.Max(s.MinAltFt, pc.floor)
+		pt := ProfilePoint{Run: r.run, AltFt: st.AltFt, FloorFt: floor}
+		if pc.trackOK {
+			pt.Xtk, pt.XtkLim = pc.xtk, pc.limit
+			if trackOn {
+				pt.Off = append(pt.Off, KindTrack)
+			}
+		}
+		if havePath {
+			pt.PathFt, pt.PathLim = pathAlt, pathLim
+			if pathOn {
+				pt.Off = append(pt.Off, KindPath)
+			}
+		}
+		if belowStep || belowPlate {
+			pt.Off = append(pt.Off, KindMinimum)
+		}
+		for _, k := range kinds {
+			if f := m.finds[k]; f != nil && !f.said.IsZero() {
+				pt.Out = append(pt.Out, k)
+			}
+		}
+		r.prof.add(now.Sub(m.started).Seconds(), r.d.base+r.to, st.Pos, pt, m.raisedNow)
 	}
 	return out
 }

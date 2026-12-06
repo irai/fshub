@@ -38,6 +38,11 @@ th{color:#9ab;font-weight:600;font-size:13px}td.bad{color:#fc6}
 .plate{margin:12px 0;padding:8px 12px;border:1px solid #446;border-radius:6px;background:#161a24}
 .plate tr.act td{color:#fff;font-weight:600}.plate tr.past td{color:#777}
 .score{font-size:28px;font-weight:700;color:#8be08b}.score.mid{color:#fb3}.score.low{color:#f77}
+svg.prof{display:block;margin:12px 0 2px;font:11px system-ui,sans-serif}svg.prof text{fill:#9ab}svg.prof text.t{fill:#ddd;font-size:13.5px;font-weight:600}
+svg.prof text.fix{fill:#ddd;font-weight:600}svg.prof text.n{fill:#111;font-weight:700;font-size:11px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:#9ab;margin:0 0 6px}.legend i{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin-right:5px}
+.legend i.d{border-top-style:dashed}.legend i.b{height:10px;border:0;background:rgba(60,140,80,.35)}
+ol.pnotes{margin:6px 0;padding-left:0;list-style:none}ol.pnotes li{padding:3px 0}ol.pnotes b{display:inline-block;min-width:20px;height:20px;line-height:20px;border-radius:10px;background:#fb3;color:#111;text-align:center;margin-right:8px;font-size:12px}
 </style>
 </head>
 <body>
@@ -53,6 +58,7 @@ th{color:#9ab;font-weight:600;font-size:13px}td.bad{color:#fc6}
 <div id="upmsg"></div>
 </div>
 <div id="debrief"></div>
+<div id="profiles"></div>
 <h2>Feed</h2>
 <label class="muted"><input type="checkbox" id="speak"> Speak the instructor and ATC (this browser's voice)</label>
 <ul id="feed" class="feed"></ul>
@@ -95,6 +101,133 @@ function debrief(d,running){
     h+=`<tr><td>${esc(s.title)}</td><td>${dur(s.seconds)}</td><td class="${s.outSeconds?'bad':''}">${s.outSeconds?dur(s.outSeconds):'-'}</td><td class="${c?'bad':''}">${c||'-'}</td><td>${w||'-'}</td></tr>`;
   });
   return h+`</table><p><a href="debrief.json">Save the debrief</a></p></div>`;
+}
+// The approach profiles: drawn once the lesson has ended or been stopped,
+// from profile.json. fshub decides what was off the profile (off, notes);
+// this only draws it.
+let profKey='';
+function profiles(d,running){
+  const key=!d||running||!(d.steps||[]).length?'':d.started+'|'+d.ended;
+  if(key===profKey)return;
+  profKey=key;
+  if(!key){$('profiles').innerHTML='';return}
+  fetch('profile.json').then(r=>r.json()).then(v=>{
+    if(profKey!==key)return;
+    $('profiles').innerHTML=(v.profiles||[]).filter(p=>(p.points||[]).length>1).map(drawProfile).join('');
+  }).catch(()=>{profKey=''});
+}
+const PC={grid:'#2a2a2a',axis:'#555',ref:'#7cc4ff',acft:'#e8e8e8',off:'#fb3',urgent:'#f55',floor:'#f77',band:'rgba(60,140,80,.35)'};
+let clipN=0;
+function nice(x){const e=Math.pow(10,Math.floor(Math.log10(x))),f=x/e;return (f<1.5?1:f<3?2:f<7?5:10)*e}
+function ticks(lo,hi,n){const s=nice((hi-lo)/n),o=[];for(let v=Math.ceil(lo/s-1e-9)*s;v<=hi+1e-9;v+=s)o.push(+v.toFixed(6));return o}
+const f1=v=>Math.abs(v)<1e-9?'0':String(+v.toFixed(2));
+// plot is a chart's frame: grid, ticks, labels. Data goes in g (clipped).
+function plot(o){
+  const m={l:62,r:16,t:30,b:42},pw=o.w-m.l-m.r,ph=o.h-m.t-m.b,id='pc'+(++clipN);
+  const X=v=>m.l+(v-o.x0)/(o.x1-o.x0)*pw, Y=v=>m.t+ph-(v-o.y0)/(o.y1-o.y0)*ph;
+  let s=`<svg viewBox="0 0 ${o.w} ${o.h}" class="prof" xmlns="http://www.w3.org/2000/svg"><clipPath id="${id}"><rect x="${m.l}" y="${m.t}" width="${pw}" height="${ph}"/></clipPath>`;
+  ticks(o.x0,o.x1,o.nx||8).forEach(v=>{s+=`<line x1="${X(v)}" y1="${m.t}" x2="${X(v)}" y2="${m.t+ph}" stroke="${PC.grid}"/><text x="${X(v)}" y="${m.t+ph+15}" text-anchor="middle">${(o.xf||f1)(v)}</text>`});
+  ticks(o.y0,o.y1,o.ny||6).forEach(v=>{s+=`<line x1="${m.l}" y1="${Y(v)}" x2="${m.l+pw}" y2="${Y(v)}" stroke="${PC.grid}"/><text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">${(o.yf||f1)(v)}</text>`});
+  s+=`<rect x="${m.l}" y="${m.t}" width="${pw}" height="${ph}" fill="none" stroke="${PC.axis}"/>`+
+    `<text class="t" x="${m.l}" y="18">${esc(o.title)}</text><text x="${m.l+pw/2}" y="${o.h-6}" text-anchor="middle">${esc(o.xl)}</text>`+
+    `<text transform="translate(14,${m.t+ph/2}) rotate(-90)" text-anchor="middle">${esc(o.yl)}</text><g clip-path="url(#${id})">`;
+  return {s,X,Y,m,pw,ph};
+}
+const pl=(pts,st)=>pts.length<2?'':`<polyline points="${pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')}" fill="none" stroke-linejoin="round" ${st}/>`;
+// runs splits the points into lines: a new line where a step on the plate
+// began, where the aircraft jumped (moved by the instructor station), and
+// where keep is false.
+function runs(P,keep){
+  const out=[];let cur=[];
+  P.forEach((p,i)=>{
+    const q=P[i-1],brk=!q||q.run!==p.run||Math.hypot(p.x-q.x,p.y-q.y)>1,k=keep(p,i);
+    if(brk||!k){if(cur.length>1)out.push(cur);cur=[]}
+    if(k)cur.push(p);
+  });
+  if(cur.length>1)out.push(cur);
+  return out;
+}
+// offRuns: the points off in kind, with the point before each, so the
+// highlight starts where the line left the tolerance
+const isOff=(p,k)=>(p.off||[]).includes(k);
+const offRuns=(P,k)=>runs(P,(p,i)=>isOff(p,k)||(i+1<P.length&&isOff(P[i+1],k)));
+const marker=(x,y,n)=>`<circle cx="${x}" cy="${y}" r="9" fill="${PC.off}" stroke="#111"/><text class="n" x="${x}" y="${y+4}" text-anchor="middle">${n}</text>`;
+const altTxt=f=>f.minFt&&f.maxFt===f.minFt?Math.round(f.minFt)+'':f.minFt&&f.maxFt?Math.round(f.minFt)+'-'+Math.round(f.maxFt):f.minFt?'≥'+Math.round(f.minFt):f.maxFt?'≤'+Math.round(f.maxFt):'';
+// fixLine is a fix's dashed line across a chart, with its name at the top
+const fixLine=(c,x,id)=>pl([[x,c.m.t],[x,c.m.t+c.ph]],`stroke="#556" stroke-dasharray="3 4"`)+
+  (x>c.m.l+c.pw-50?`<text class="fix" x="${x-4}" y="${c.m.t+13}" text-anchor="end">${id}</text>`:`<text class="fix" x="${x+4}" y="${c.m.t+13}">${id}</text>`);
+const legend=items=>`<div class="legend">${items.map(([c,t,cl])=>`<span><i class="${cl||''}" style="border-color:${c}"></i>${esc(t)}</span>`).join('')}</div>`;
+function drawProfile(p){
+  const P=p.points,F=p.fixes,end=esc(p.end),notes=p.notes||[];
+  const num=new Map(notes.map((n,i)=>[n,i+1]));
+  const lat=notes.filter(n=>n.kind==='track'),vert=notes.filter(n=>n.kind!=='track');
+  let h=`<div class="card"><b>${p.kind==='departure'?'Departure':p.kind==='arrival'?'Arrival':'Approach'} profile: ${esc(p.plate)}</b>`;
+  // the worst of each, in words
+  let wx=null,wp=null;
+  P.forEach(q=>{q.xtk=q.xtk||0});
+  P.forEach(q=>{if(q.xtkLim&&(!wx||Math.abs(q.xtk)>Math.abs(wx.xtk)))wx=q;if(q.pathFt&&(!wp||Math.abs(q.alt-q.pathFt)>Math.abs(wp.alt-wp.pathFt)))wp=q});
+  const worst=[];
+  if(wx)worst.push(`${Math.abs(wx.xtk).toFixed(2)} NM ${wx.xtk>0?'right':'left'} of the track at ${wx.dist.toFixed(1)} NM to ${end}`);
+  if(wp)worst.push(`${Math.round(Math.abs(wp.alt-wp.pathFt))} ft ${wp.alt>wp.pathFt?'above':'below'} the descent path at ${wp.dist.toFixed(1)} NM`);
+  if(worst.length)h+=`<div class="muted">Worst: ${worst.join('; ')}.</div>`;
+
+  // 1. the plan view, the same scale both ways
+  const W=940,H=440,xs=[...F.map(f=>f.x),...P.map(q=>q.x)],ys=[...F.map(f=>f.y),...P.map(q=>q.y)];
+  let x0=Math.min(...xs)-0.6,x1=Math.max(...xs)+0.6,y0=Math.min(...ys)-0.6,y1=Math.max(...ys)+0.6;
+  const k=Math.min((W-78)/(x1-x0),(H-72)/(y1-y0)),cx=(x0+x1)/2,cy=(y0+y1)/2;
+  x0=cx-(W-78)/k/2;x1=cx+(W-78)/k/2;y0=cy-(H-72)/k/2;y1=cy+(H-72)/k/2;
+  let c=plot({w:W,h:H,x0,x1,y0,y1,title:'Horizontal profile: the track flown over the plate',xl:`NM east of ${p.end}`,yl:`NM north of ${p.end}`});
+  let s=c.s;
+  for(let i=1;i<F.length;i++)s+=pl([[c.X(F[i-1].x),c.Y(F[i-1].y)],[c.X(F[i].x),c.Y(F[i].y)]],`stroke="${PC.ref}" stroke-width="2"${F[i].free?' stroke-dasharray="6 5"':''}`);
+  runs(P,()=>true).forEach(r=>s+=pl(r.map(q=>[c.X(q.x),c.Y(q.y)]),`stroke="${PC.acft}" stroke-width="1.6"`));
+  offRuns(P,'track').forEach(r=>s+=pl(r.map(q=>[c.X(q.x),c.Y(q.y)]),`stroke="${PC.off}" stroke-width="4.5" opacity=".9"`));
+  F.forEach(f=>{const x=c.X(f.x),y=c.Y(f.y);
+    s+=`<path d="M${x},${y-6}L${x+5.5},${y+4}L${x-5.5},${y+4}Z" fill="#111" stroke="${PC.ref}" stroke-width="1.5"/>`+
+      `<text class="fix" x="${x+9}" y="${y-6}">${esc(f.ident)}${f.faf?' (FAF)':f.map?' (MAP)':''}</text><text x="${x+9}" y="${y+8}">${altTxt(f)}</text>`});
+  lat.forEach(n=>{const q=P[n.i];s+=marker(c.X(q.x),c.Y(q.y),num.get(n))});
+  h+=s+'</g></svg>'+legend([[PC.ref,'Plate legs'],[PC.ref,'Not a straight leg (arc, hold, heading)','d'],[PC.acft,'Track flown'],[PC.off,'Outside the track tolerance']]);
+
+  // 2. cross-track along the plate, the end on the right
+  const dmax=Math.max(F[0].dist,...P.map(q=>q.dist)),dmin=Math.min(0,...P.map(q=>q.dist));
+  const xa=-dmax-0.3,xb=-dmin+0.3,xf=v=>f1(-v);
+  const chk=P.filter(q=>q.xtkLim);
+  const ym=Math.max(0.3,...chk.map(q=>Math.abs(q.xtk)),...chk.map(q=>q.xtkLim))*1.25;
+  c=plot({w:W,h:280,x0:xa,x1:xb,y0:-ym,y1:ym,ny:6,xf,title:"Horizontal profile: distance from the plate's track (right +)",xl:`NM to ${p.end} along the plate`,yl:'NM off track'});
+  s=c.s;
+  runs(P,q=>q.xtkLim>0).forEach(r=>{s+=`<polygon points="${[...r.map(q=>c.X(-q.dist)+','+c.Y(q.xtkLim)),...r.slice().reverse().map(q=>c.X(-q.dist)+','+c.Y(-q.xtkLim))].join(' ')}" fill="${PC.band}"/>`});
+  s+=pl([[c.X(xa),c.Y(0)],[c.X(xb),c.Y(0)]],`stroke="${PC.ref}" stroke-width="1.5"`);
+  F.forEach(f=>{s+=fixLine(c,c.X(-f.dist),esc(f.ident))});
+  runs(P,q=>q.xtkLim>0).forEach(r=>s+=pl(r.map(q=>[c.X(-q.dist),c.Y(q.xtk)]),`stroke="${PC.acft}" stroke-width="1.6"`));
+  offRuns(P,'track').forEach(r=>s+=pl(r.map(q=>[c.X(-q.dist),c.Y(q.xtk)]),`stroke="${PC.off}" stroke-width="4.5"`));
+  lat.forEach(n=>{const q=P[n.i];s+=marker(c.X(-q.dist),c.Y(q.xtk),num.get(n))});
+  h+=s+'</g></svg>'+legend([[PC.ref,'The plate\'s track'],['','Track tolerance','b'],[PC.acft,'Aircraft'],[PC.off,'Outside the tolerance']]);
+
+  // 3. the vertical profile
+  const alts=[...P.map(q=>q.alt),...P.filter(q=>q.floorFt).map(q=>q.floorFt),...(p.path||[]).flat().map(a=>a[1]),...F.flatMap(f=>[f.minFt,f.maxFt].filter(v=>v))];
+  const lo=Math.min(...alts),hi=Math.max(...alts),pad=Math.max(150,(hi-lo)*0.08);
+  c=plot({w:W,h:380,x0:xa,x1:xb,y0:lo-pad,y1:hi+2*pad,xf,yf:v=>String(Math.round(v)),title:`Vertical profile: altitude against distance to ${p.end}`,xl:`NM to ${p.end} along the plate`,yl:'Altitude (ft)'});
+  s=c.s;
+  runs(P,q=>q.pathFt>0).forEach(r=>{s+=`<polygon points="${[...r.map(q=>c.X(-q.dist)+','+c.Y(q.pathFt+q.pathLim)),...r.slice().reverse().map(q=>c.X(-q.dist)+','+c.Y(q.pathFt-q.pathLim))].join(' ')}" fill="${PC.band}"/>`});
+  (p.path||[]).forEach(line=>s+=pl(line.map(a=>[c.X(-a[0]),c.Y(a[1])]),`stroke="${PC.ref}" stroke-width="2" stroke-dasharray="8 5"`));
+  F.forEach(f=>{const x=c.X(-f.dist);
+    s+=fixLine(c,x,esc(f.ident));
+    if(f.minFt){const y=c.Y(f.minFt);s+=pl([[x-9,y],[x+9,y]],`stroke="${PC.ref}" stroke-width="2"`)+`<path d="M${x},${y+2}L${x+5},${y+10}L${x-5},${y+10}Z" fill="${PC.ref}"/>`}
+    if(f.maxFt&&f.maxFt!==f.minFt){const y=c.Y(f.maxFt);s+=pl([[x-9,y],[x+9,y]],`stroke="${PC.ref}" stroke-width="2"`)+`<path d="M${x},${y-2}L${x+5},${y-10}L${x-5},${y-10}Z" fill="${PC.ref}"/>`}
+    const t=altTxt(f),ty=c.Y(f.maxFt||f.minFt)+4;
+    if(t)s+=x>c.m.l+c.pw-50?`<text x="${x-12}" y="${ty}" text-anchor="end">${t}</text>`:`<text x="${x+12}" y="${ty}">${t}</text>`});
+  // the altitude not to be below, as steps
+  runs(P,q=>q.floorFt>0).forEach(r=>{const pts=[];r.forEach((q,i)=>{if(i&&q.floorFt!==r[i-1].floorFt)pts.push([c.X(-q.dist),c.Y(r[i-1].floorFt)]);pts.push([c.X(-q.dist),c.Y(q.floorFt)])});s+=pl(pts,`stroke="${PC.floor}" stroke-width="1.3" stroke-dasharray="4 3"`)});
+  runs(P,()=>true).forEach(r=>s+=pl(r.map(q=>[c.X(-q.dist),c.Y(q.alt)]),`stroke="${PC.acft}" stroke-width="1.6"`));
+  offRuns(P,'path').forEach(r=>s+=pl(r.map(q=>[c.X(-q.dist),c.Y(q.alt)]),`stroke="${PC.off}" stroke-width="4.5"`));
+  offRuns(P,'minimum').forEach(r=>s+=pl(r.map(q=>[c.X(-q.dist),c.Y(q.alt)]),`stroke="${PC.urgent}" stroke-width="4.5"`));
+  vert.forEach(n=>{const q=P[n.i];s+=marker(c.X(-q.dist),c.Y(q.alt),num.get(n))});
+  h+=s+'</g></svg>'+legend([[PC.ref,'Descent path','d'],['','Path tolerance','b'],[PC.ref,'Altitudes on the plate'],[PC.floor,'Not below','d'],[PC.acft,'Aircraft'],[PC.off,'Off the path'],[PC.urgent,'Below the minimum']]);
+
+  if(notes.length)h+='<b>What the instructor said</b><ol class="pnotes">'+notes.map((n,i)=>{const q=P[n.i];
+    return `<li><b>${i+1}</b>${q.dist.toFixed(1)} NM to ${end}, ${q.alt} ft. ${esc(kindNames[n.kind]||n.kind)}: ${esc(n.text)}</li>`}).join('')+'</ol>';
+  else h+='<p>No corrections on this plate.</p>';
+  if(p.full)h+='<p class="muted">The record stopped after two hours.</p>';
+  return h+'</div>';
 }
 function line(c){return `<li class="${esc(c.who)}"><span class="who">${names[c.who]||esc(c.who)}</span>${esc(c.text)}</li>`}
 function say(ev){
@@ -156,6 +289,7 @@ function render(v){
   }
   $('upload').hidden=!!r;
   $('debrief').innerHTML=debrief(v.debrief,r&&!r.done);
+  profiles(v.debrief,r&&!r.done);
   if(v.seq!==shownSeq){
     const feed=v.feed||[];
     $('feed').innerHTML=feed.slice().reverse().map(e=>`<li class="${esc(e.who)}${e.kind?' find':''}"><span class="t">${new Date(e.at).toLocaleTimeString()}</span><span class="who">${names[e.who]||esc(e.who)}</span>${esc(e.text)}</li>`).join('');
