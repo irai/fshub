@@ -36,11 +36,25 @@ var webAPI = "http://127.0.0.1:8086"
 // network settings.
 var ErrNoWebAPI = errors.New("xplane: the web API did not answer (X-Plane 12.4 or later is needed, with incoming traffic allowed in Settings > Network)")
 
-var webClient = &http.Client{Timeout: 5 * time.Second}
+// webTimeout is how long a request to the web API may take. Starting a
+// flight has webFlightTimeout: X-Plane answers it once it has loaded the
+// flight, about 20 s later, and a move was reported as failed although
+// it was made. Tests shorten them.
+var (
+	webTimeout       = 5 * time.Second
+	webFlightTimeout = 45 * time.Second
+)
+
+var webClient = &http.Client{}
 
 // webDo sends a request to the web API and decodes the JSON answer into out
 // (if not nil).
 func webDo(ctx context.Context, method, p string, body, out any) error {
+	return webDoWait(ctx, webTimeout, method, p, body, out)
+}
+
+// webDoWait is webDo with the time the request may take.
+func webDoWait(ctx context.Context, wait time.Duration, method, p string, body, out any) error {
 	var r io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -49,6 +63,8 @@ func webDo(ctx context.Context, method, p string, body, out any) error {
 		}
 		r = bytes.NewReader(b)
 	}
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, webAPI+p, r)
 	if err != nil {
 		return err
@@ -172,7 +188,7 @@ func startInAir(ctx context.Context, p fs.Position, speedMS float64) error {
 		ErrorCode string `json:"error_code"`
 	}
 	body := newAirStart(p, strings.ReplaceAll(acf, `\`, "/"), liveryName(livery), speedMS, at)
-	if err := webDo(ctx, http.MethodPost, "/api/v3/flight", body, &res); err != nil {
+	if err := webDoWait(ctx, webFlightTimeout, http.MethodPost, "/api/v3/flight", body, &res); err != nil {
 		return err
 	}
 	if res.ErrorCode != "" && res.ErrorCode != "success" {

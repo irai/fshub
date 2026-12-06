@@ -209,6 +209,10 @@ With no heading it flies toward the waypoint, or keeps its heading.</p>
 	}
 }
 
+// moveWait is how long a move (SIM_POSITION) may take to be answered: more
+// than the 45 s the X-Plane connection gives its web API to load the flight.
+const moveWait = 50 * time.Second
+
 // errNoSim is returned when no sim panel is on the bus.
 var errNoSim = errors.New("no simulator is connected")
 
@@ -224,7 +228,14 @@ func (p *Panel) simCommand(id labels.Cmd, rec []byte) error {
 	if !ok {
 		return errNoSim
 	}
-	cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	wait := 3 * time.Second
+	if id == labels.CmdSimPosition {
+		// X-Plane answers a move once it has loaded the new flight, about
+		// 20 s later (xplane SetPosition): the move must not be reported as
+		// failed before then
+		wait = moveWait
+	}
+	cctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	r, err := port.Command(cctx, bus.To(sp.Addr), id, rec)
 	if err != nil {

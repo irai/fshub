@@ -957,7 +957,11 @@ func (a *App) simCommand(ctx context.Context, id labels.Cmd, body []byte) (bus.R
 	if err != nil {
 		return bus.Result{}, err
 	}
-	cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	wait := 3 * time.Second
+	if id == labels.CmdSimPosition {
+		wait = 50 * time.Second // X-Plane answers a move after loading the flight, about 20 s
+	}
+	cctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	res, err := port.Command(cctx, bus.To(sims[0].Addr), id, body)
 	return res, resultErr("the simulator", id, res, err)

@@ -12,13 +12,14 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/irai/fshub/fs"
 )
 
 // fakeWebAPI serves the datarefs startInAir reads and records the flight
-// it is asked to start.
-func fakeWebAPI(t *testing.T, status int) (got *map[string]any) {
+// it is asked to start, answering it after flightDelay (none if not given).
+func fakeWebAPI(t *testing.T, status int, flightDelay ...time.Duration) (got *map[string]any) {
 	t.Helper()
 	refs := map[string]struct {
 		id  int
@@ -55,6 +56,9 @@ func fakeWebAPI(t *testing.T, status int) (got *map[string]any) {
 			b, _ := io.ReadAll(r.Body)
 			if err := json.Unmarshal(b, got); err != nil {
 				t.Errorf("body %s: %v", b, err)
+			}
+			for _, d := range flightDelay {
+				time.Sleep(d) // X-Plane loading the flight
 			}
 			w.WriteHeader(status)
 			fmt.Fprint(w, `{"error_code":"success"}`)
@@ -122,6 +126,25 @@ func TestStartInAirNoSpeedNoAPI(t *testing.T) {
 	webAPI = "http://127.0.0.1:1"
 	if err := startInAir(context.Background(), fs.Position{}, 50); !errors.Is(err, ErrNoWebAPI) {
 		t.Errorf("no server: %v", err)
+	}
+}
+
+// X-Plane answers a new flight once it has loaded it, about 20 s later,
+// longer than any other request may take. The move used to be reported as
+// failed (the web API "did not answer") although X-Plane made it.
+func TestStartInAirWaitsForTheFlight(t *testing.T) {
+	oldWeb, oldFlight := webTimeout, webFlightTimeout
+	t.Cleanup(func() { webTimeout, webFlightTimeout = oldWeb, oldFlight })
+	webTimeout, webFlightTimeout = 100*time.Millisecond, 2*time.Second
+
+	fakeWebAPI(t, http.StatusOK, 300*time.Millisecond)
+	if err := startInAir(context.Background(), fs.Position{Lat: 1, Lon: 2, AltFt: 3000}, 50); err != nil {
+		t.Fatalf("slow flight start: %v", err)
+	}
+
+	webFlightTimeout = 150 * time.Millisecond
+	if err := startInAir(context.Background(), fs.Position{Lat: 1, Lon: 2, AltFt: 3000}, 50); !errors.Is(err, ErrNoWebAPI) {
+		t.Errorf("flight start past its time: %v", err)
 	}
 }
 

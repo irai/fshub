@@ -7,7 +7,6 @@ import (
 	"math"
 	"sort"
 	"sync"
-	"time"
 
 	"github.com/irai/fshub/fs"
 )
@@ -179,7 +178,8 @@ func tasMS(iasKt, altFt float64) float64 {
 
 // SetPosition implements fs.Positioner. X-Plane starts a new flight in the
 // air at p with the loaded aircraft (webapi.go), flying at the airspeed
-// asked for or, with none, the one it had.
+// asked for or, with none, the one it had. X-Plane answers once it has
+// loaded the flight, about 20 s later.
 func (h *XPlane12) SetPosition(p fs.Position) error {
 	if h.conn == nil {
 		return ErrNotRunning
@@ -188,7 +188,7 @@ func (h *XPlane12) SetPosition(p fs.Position) error {
 	if ias <= 0 {
 		ias = h.coreInstruments.IAS
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), webFlightTimeout)
 	defer cancel()
 	if err := startInAir(ctx, p, tasMS(ias, p.AltFt)); err != nil {
 		return err
