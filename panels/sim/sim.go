@@ -472,12 +472,28 @@ func (p *Panel) updateDemand(port bus.Port) {
 	}
 }
 
+// minTrackKt is the ground speed below which a track means nothing: the
+// velocity of a stopped aircraft is noise, and its direction turns at
+// random (X-Plane's hpath does), so the navigators' maps and track fields
+// spin.
+const minTrackKt = 2
+
 // Track returns ground speed (kt) and true track. It uses the simulator's
 // flight model values when the handler reports them
 // (fs.GroundVelocityReporter): working them out from successive positions
 // jumps by several knots and degrees, because positions arrive at uneven
-// times and MSFS sends them only after an 11 m change.
+// times and MSFS sends them only after an 11 m change. Below minTrackKt the
+// track is the true heading, which is steady on the ground and right after
+// the aircraft is moved.
 func (p *Panel) Track() (gs, trk float64) {
+	gs, trk = p.rawTrack()
+	if gs < minTrackKt {
+		trk = geo.Norm360(p.Sim.GetCoreInstruments().HeadingIndicatorTrue)
+	}
+	return gs, trk
+}
+
+func (p *Panel) rawTrack() (gs, trk float64) {
 	if r, ok := p.Sim.(fs.GroundVelocityReporter); ok {
 		if gs, trk, ok := r.GroundVelocity(); ok {
 			return gs, trk

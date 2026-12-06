@@ -29,3 +29,27 @@ func TestTrackPrefersSimValues(t *testing.T) {
 		t.Fatalf("fallback Track = %v kt %v°, want 90 kt 10°", gs, trk)
 	}
 }
+
+// A stopped aircraft's track is noise (X-Plane's hpath turns at random), so
+// below 2 kt the sim panel publishes the true heading: the navigators'
+// track-up maps and track fields stay still on the ground.
+func TestTrackStoppedIsHeading(t *testing.T) {
+	s := &velSim{FakeSim: simtest.New(), ok: true}
+	s.CI.HeadingIndicatorTrue = 165
+	p := &Panel{Sim: s, done: make(chan struct{})}
+	for _, noise := range []float64{12, 250, 97, 331} {
+		s.gs, s.trk = 0.3, noise
+		if gs, trk := p.Track(); gs != 0.3 || trk != 165 {
+			t.Fatalf("stopped, sim track %v°: Track = %v kt %v°, want 0.3 kt 165°", noise, gs, trk)
+		}
+	}
+	s.gs, s.trk = 2.5, 170 // taxiing: the sim's track again
+	if _, trk := p.Track(); trk != 170 {
+		t.Fatalf("taxiing: track %v°, want 170°", trk)
+	}
+	s.ok = false // derived values stopped: also the heading
+	p.gs, p.trk = 0.1, 300
+	if _, trk := p.Track(); trk != 165 {
+		t.Fatalf("derived, stopped: track %v°, want 165°", trk)
+	}
+}

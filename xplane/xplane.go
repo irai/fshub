@@ -312,8 +312,20 @@ func (h *XPlane12) FSInc(variable fs.Variable, index uint32, value float32) erro
 // GroundVelocity implements fs.GroundVelocityReporter: groundspeed and
 // hpath (the true track the aircraft flies) from the flight model.
 func (h *XPlane12) GroundVelocity() (gsKt, trackTrue float64, ok bool) {
-	t := math.Mod(float64(h.rref.groundTrack)+360, 360)
-	return float64(h.rref.groundSpeedMS) * 1.943844, t, h.rref.haveGroundSpeed
+	return float64(h.rref.groundSpeedMS) * 1.943844, h.trackTrue(), h.rref.haveGroundSpeed
+}
+
+// minTrackMS is the ground speed (1 m/s, about 2 kt) below which hpath is
+// noise: it is the direction of the velocity, which turns at random when
+// the aircraft is stopped.
+const minTrackMS = 1
+
+// trackTrue is the true ground track, or the true heading below minTrackMS.
+func (h *XPlane12) trackTrue() float64 {
+	if h.rref.groundSpeedMS < minTrackMS {
+		return math.Mod(h.coreInstruments.HeadingIndicatorTrue+360, 360)
+	}
+	return math.Mod(float64(h.rref.groundTrack)+360, 360)
 }
 
 func (h *XPlane12) ListenAndServe() error {
@@ -773,7 +785,7 @@ func (h *XPlane12) rebuildNavigation() {
 		BearingValid:    r.gpsBearing > 0,
 		DistanceNM:      float64(r.gpsDistance), // gps_dme_dist_m is in NM despite its name (DataRefs.txt)
 		CrossTrackM:     float64(r.gpsXtk) * 1852,
-		GroundTrackMag:  xplaneTrueToMag(float64(r.groundTrack), h.coreInstruments.MagneticVariation),
+		GroundTrackMag:  xplaneTrueToMag(h.trackTrue(), h.coreInstruments.MagneticVariation),
 		GlideslopeDev:   xplaneDotsToNeedle(r.gpsVdefDots),
 		GlideslopeValid: math.Abs(float64(r.gpsVdefDots)) <= 2.5,
 		// no FlightPhase: X-Plane has no dataref for the GPS approach phase
