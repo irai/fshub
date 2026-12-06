@@ -23,6 +23,17 @@ type SharedPlan struct {
 	// to the same waypoint (which restarts the course) would not be sent at
 	// all, leaving the partners on different courses.
 	DirectFrom *SharedPos `json:"directFrom,omitempty"`
+	// DirectAt and ActiveAt are the 1-based index, in the whole plan with the
+	// procedures' waypoints in it, of the direct-to waypoint and of the
+	// active TO waypoint (0: not a plan waypoint). An ident alone is not
+	// enough: an approach's first fix is often a fix the en route part of the
+	// plan already has (ESGID is both, in the RNAV 11C Z at YSBK), and a
+	// partner that took the first of that ident flew the en route leg after
+	// it (to PILAK) instead of the approach. A partner uses the index only
+	// when the waypoint there has the ident it was sent. Older senders leave
+	// them out, and older readers ignore them.
+	DirectAt int `json:"directAt,omitempty"`
+	ActiveAt int `json:"activeAt,omitempty"`
 	// Legs is every waypoint of the plan as the navigator shows it, the
 	// procedures' legs included (an altitude leg ends where the climb is
 	// expected to reach it), and ActiveLeg the index of the active TO
@@ -95,6 +106,9 @@ func (e *Engine) Share() SharedPlan {
 		if e.directOrigin != (geo.LatLon{}) {
 			sp.DirectFrom = &SharedPos{Lat: e.directOrigin.Lat, Lon: e.directOrigin.Lon}
 		}
+		if i := e.planIndex(e.direct); i >= 0 {
+			sp.DirectAt = i + 1
+		}
 	}
 	fp := e.plan
 	if fp == nil {
@@ -115,6 +129,7 @@ func (e *Engine) Share() SharedPlan {
 	if e.planNav && e.activeIdx >= 0 && e.activeIdx < len(fp.Waypoints) {
 		sp.Active = fp.Waypoints[e.activeIdx].Ident
 		sp.ActiveLeg = e.activeIdx
+		sp.ActiveAt = e.activeIdx + 1
 	}
 	sp.VTF = e.vtf && e.direct == nil
 	return sp
@@ -127,7 +142,9 @@ type ResolvedPlan struct {
 	Plan   *FlightPlan
 	Procs  []ProcRef
 	Active string
-	Direct *navdb.Waypoint
+	// DirectAt and ActiveAt are SharedPlan's: 1-based plan indexes, 0 for none.
+	DirectAt, ActiveAt int
+	Direct             *navdb.Waypoint
 	// DirectFrom is where the direct-to course starts; zero means the
 	// present position.
 	DirectFrom geo.LatLon
@@ -139,6 +156,10 @@ type ResolvedPlan struct {
 	PTK       float64
 	CDIScale  CDIScale
 	VTF       bool
+
+	// shared is the plan as it was sent, when it came from Resolve: Load
+	// compares it with the plan the engine already has.
+	shared *SharedPlan
 }
 
 // ResolveWaypoint finds a shared waypoint in db (same ident and kind within
@@ -166,7 +187,7 @@ func resolveWaypoint(db *navdb.DB, procs *navdb.ProcDB, s SharedWaypoint) *navdb
 
 // Resolve matches sp to db and procs (procs may be nil).
 func Resolve(sp SharedPlan, db *navdb.DB, procs *navdb.ProcDB) ResolvedPlan {
-	r := ResolvedPlan{OBS: sp.OBS, OBSCourse: sp.OBSCourse, Susp: sp.Susp, PTK: sp.PTK, VTF: sp.VTF}
+	r := ResolvedPlan{OBS: sp.OBS, OBSCourse: sp.OBSCourse, Susp: sp.Susp, PTK: sp.PTK, VTF: sp.VTF, shared: &sp}
 	if sp.CDIScale >= int(CDIAuto) && sp.CDIScale <= int(CDI2_0) {
 		r.CDIScale = CDIScale(sp.CDIScale) // a scale this version does not know stays Auto
 	}
@@ -195,7 +216,9 @@ func Resolve(sp SharedPlan, db *navdb.DB, procs *navdb.ProcDB) ResolvedPlan {
 		r.Procs = append(r.Procs, ProcRef{Proc: proc, Trans: p.Trans, Runway: p.Runway})
 	}
 	r.Active = sp.Active
+	r.ActiveAt = sp.ActiveAt
 	if sp.Direct != nil {
+		r.DirectAt = sp.DirectAt
 		r.Direct = resolveWaypoint(db, procs, *sp.Direct)
 		if r.Plan != nil {
 			// the plan's own waypoint, so DirectTo continues the plan after it
@@ -215,8 +238,109 @@ func Resolve(sp SharedPlan, db *navdb.DB, procs *navdb.ProcDB) ResolvedPlan {
 }
 
 // Load makes r the active plan: the plan with its procedures, navigating
-// the leg to the same waypoint as the sender, or the same direct-to.
+// the leg to the same waypoint as the sender, or the same direct-to. When
+// r is the plan the engine already has, only the leg or direct-to changes
+// (follow).
 func (e *Engine) Load(r ResolvedPlan) {
+	if !e.follow(r) {
+		e.load(r)
+	}
+	// the guidance last, as loading the plan reset it
+	// (vectors to final: the flag only, which shapes the leg into the FAF
+	// and the approach scaling; the active leg came with the plan, and
+	// ActivateVTF would move it back to the FAF)
+	e.CDIScale = r.CDIScale
+	e.vtf = r.VTF && r.Direct == nil && e.plan != nil && e.plan.Procedure(navdb.Approach) != nil
+	e.obs, e.susp, e.ptk = r.OBS, r.Susp, r.PTK
+	if r.OBS {
+		e.obsCourse = geo.Norm360(r.OBSCourse)
+	}
+}
+
+// follow takes the sender's active leg or direct-to when r is the plan the
+// engine already flies (the same waypoints and procedures), without loading
+// the plan again. Each navigator of a system sends its plan when it
+// sequences a waypoint, so the plan comes back after every leg, and loading
+// it anew reset what this engine keeps of the leg being flown: the fly-by
+// arc it was rolling out of (the cross-track jumped by a mile after an IAF),
+// a hold's laps, where a DF or heading leg started, the turn onto a
+// direct-to, and an approach downgrade, which stays for the rest of the
+// approach. It reports false when r must be loaded.
+func (e *Engine) follow(r ResolvedPlan) bool {
+	if r.shared == nil || r.Plan == nil || e.plan == nil || len(r.Missing) > 0 || !samePlan(e.Share(), *r.shared) {
+		return false
+	}
+	wps := e.plan.Waypoints
+	if r.Direct != nil {
+		// this plan's waypoint: r.Direct is one of r.Plan's
+		w := r.Direct
+		if i := r.DirectAt - 1; i >= 0 && i < len(wps) && strings.EqualFold(wps[i].Ident, w.Ident) && geo.Distance(wps[i].Pos, w.Pos) < 0.01 {
+			w = wps[i]
+		} else if i := e.planIndex(w); i >= 0 {
+			w = wps[i]
+		}
+		same := e.direct != nil && (e.direct == w ||
+			e.planIndex(w) < 0 && strings.EqualFold(e.direct.Ident, w.Ident) && geo.Distance(e.direct.Pos, w.Pos) < 0.01)
+		if !same || r.DirectFrom != (geo.LatLon{}) && r.DirectFrom != e.directOrigin {
+			// a new direct-to, or the same one started again
+			e.DirectTo(w)
+			if r.DirectFrom != (geo.LatLon{}) {
+				e.directOrigin = r.DirectFrom
+			}
+		}
+		return true
+	}
+	if r.Active == "" {
+		return false
+	}
+	i := -1
+	if j := r.ActiveAt - 1; j > 0 && j < len(wps) && strings.EqualFold(wps[j].Ident, r.Active) {
+		i = j
+	} else {
+		for j, w := range wps {
+			if j > 0 && strings.EqualFold(w.Ident, r.Active) {
+				i = j
+				break
+			}
+		}
+	}
+	if i < 1 {
+		return false
+	}
+	// flying the plan here, on the leg or direct to its waypoint
+	onPlan := e.planNav && e.activeIdx >= 0 && e.activeIdx < len(wps) && (e.direct == nil || e.direct == wps[e.activeIdx])
+	switch {
+	case onPlan && e.direct == nil && i == e.activeIdx:
+		// the same leg
+	case onPlan && i == e.activeIdx+1:
+		e.sequence() // the sender passed the waypoint first
+	default:
+		e.ActivateLeg(i)
+	}
+	return true
+}
+
+// samePlan reports whether a and b have the same waypoints and procedures,
+// whatever their guidance and active leg.
+func samePlan(a, b SharedPlan) bool {
+	if a.Comment != b.Comment || len(a.Waypoints) != len(b.Waypoints) || len(a.Procs) != len(b.Procs) {
+		return false
+	}
+	for i := range a.Waypoints {
+		if a.Waypoints[i] != b.Waypoints[i] {
+			return false
+		}
+	}
+	for i := range a.Procs {
+		if a.Procs[i] != b.Procs[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// load replaces the plan with r's.
+func (e *Engine) load(r ResolvedPlan) {
 	switch {
 	case r.Plan == nil && r.Direct == nil:
 		e.DeletePlan()
@@ -230,29 +354,30 @@ func (e *Engine) Load(r ResolvedPlan) {
 		}
 		e.PlanChanged()
 		if r.Active != "" && r.Direct == nil {
-			for i, w := range e.plan.Waypoints {
-				if i > 0 && strings.EqualFold(w.Ident, r.Active) {
-					e.ActivateLeg(i)
-					break
+			if i := r.ActiveAt - 1; i > 0 && i < len(e.plan.Waypoints) && strings.EqualFold(e.plan.Waypoints[i].Ident, r.Active) {
+				e.ActivateLeg(i) // the sender's own leg, among equal idents
+			} else {
+				for i, w := range e.plan.Waypoints {
+					if i > 0 && strings.EqualFold(w.Ident, r.Active) {
+						e.ActivateLeg(i)
+						break
+					}
 				}
 			}
 		}
 	}
 	if r.Direct != nil {
+		// the sender's own waypoint among equal idents (SharedPlan.DirectAt),
+		// as the plan's value so DirectTo continues the plan after it
+		if i := r.DirectAt - 1; e.plan != nil && i >= 0 && i < len(e.plan.Waypoints) {
+			if w := e.plan.Waypoints[i]; strings.EqualFold(w.Ident, r.Direct.Ident) && geo.Distance(w.Pos, r.Direct.Pos) < 0.01 {
+				r.Direct = w
+			}
+		}
 		e.DirectTo(r.Direct)
 		if r.DirectFrom != (geo.LatLon{}) {
 			e.directOrigin = r.DirectFrom
 		}
-	}
-	// the guidance last, as loading the plan reset it
-	// (vectors to final: the flag only, which shapes the leg into the FAF
-	// and the approach scaling; the active leg came with the plan, and
-	// ActivateVTF would move it back to the FAF)
-	e.CDIScale = r.CDIScale
-	e.vtf = r.VTF && r.Direct == nil && e.plan != nil && e.plan.Procedure(navdb.Approach) != nil
-	e.obs, e.susp, e.ptk = r.OBS, r.Susp, r.PTK
-	if r.OBS {
-		e.obsCourse = geo.Norm360(r.OBSCourse)
 	}
 }
 
@@ -302,7 +427,7 @@ func (e *Engine) DropLeading(ws []SharedWaypoint, comment string) (removed, wait
 
 // Equal reports whether two shared plans are the same.
 func (a SharedPlan) Equal(b SharedPlan) bool {
-	if a.Comment != b.Comment || a.Active != b.Active || len(a.Waypoints) != len(b.Waypoints) || len(a.Procs) != len(b.Procs) {
+	if !samePlan(a, b) || a.Active != b.Active || a.DirectAt != b.DirectAt || a.ActiveAt != b.ActiveAt {
 		return false
 	}
 	if a.OBS != b.OBS || a.OBSCourse != b.OBSCourse || a.Susp != b.Susp || a.PTK != b.PTK || a.CDIScale != b.CDIScale || a.VTF != b.VTF {
@@ -313,16 +438,6 @@ func (a SharedPlan) Equal(b SharedPlan) bool {
 	}
 	if (a.DirectFrom == nil) != (b.DirectFrom == nil) || a.DirectFrom != nil && *a.DirectFrom != *b.DirectFrom {
 		return false
-	}
-	for i := range a.Waypoints {
-		if a.Waypoints[i] != b.Waypoints[i] {
-			return false
-		}
-	}
-	for i := range a.Procs {
-		if a.Procs[i] != b.Procs[i] {
-			return false
-		}
 	}
 	if a.ActiveLeg != b.ActiveLeg || len(a.Legs) != len(b.Legs) {
 		return false

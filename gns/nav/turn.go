@@ -287,6 +287,42 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 	}
 }
 
+// sequence moves to the next leg because a partner of the same system did
+// (Load): as passing the waypoint here would, keeping the fly-by arc for the
+// roll-out when the turn had begun. The partners compute the same turn from
+// the same aircraft state, and whichever passes the bisector first sends
+// the next leg to the others.
+func (e *Engine) sequence() {
+	var t *turnGeom
+	if s := e.last; s.Valid && !e.obs {
+		if cur := e.curLeg(); cur == nil || !cur.MAP || cur.Seg != SegApproach {
+			from, _ := e.legOrigin()
+			t = e.turnAt(e.activeIdx, from, s.GSKt)
+		}
+		if t != nil && t.remaining(s.Pos) > t.lead {
+			t = nil // not in the turn yet: nothing to roll out of
+		}
+	}
+	e.advance()
+	if t != nil {
+		e.rollout, e.rolloutPlan, e.rolloutNext = t, e.plan, e.plan.Waypoints[e.activeIdx]
+	}
+}
+
+// approachEntry reports whether plan waypoint i is the first fix of an
+// approach that follows the destination airport. The plan has no leg from
+// the airport to it: the approach is flown from a direct-to its first fix
+// (Activate Approach) or from vectors, so no turn is built into it from the
+// airport. A STAR's first fix, which the en route plan does lead to, is not
+// one.
+func (e *Engine) approachEntry(i int) bool {
+	if e.plan == nil || i < 1 || i >= len(e.plan.Waypoints) || i != e.approachStart() {
+		return false
+	}
+	prev := e.plan.Waypoints[i-1]
+	return e.plan.Leg(prev) == nil && prev.Kind == navdb.Airport
+}
+
 // rolloutTurn is the fly-by arc onto the active leg, for guidance after the
 // waypoint sequenced at the bisector: the arc that was being flown when it
 // sequenced, while the plan still has those waypoints either side of it,
@@ -302,7 +338,10 @@ func (e *Engine) rolloutTurn(gs float64) *turnGeom {
 		e.plan.Waypoints[e.activeIdx] == e.rolloutNext && e.plan.Waypoints[e.activeIdx-1] == t.wp {
 		return t
 	}
-	if e.activeIdx < 2 {
+	if e.activeIdx < 2 || e.approachEntry(e.activeIdx-1) {
+		// no leg into the waypoint just passed, so no arc from it: a unit
+		// that loaded the plan after an approach's first fix sequenced
+		// built one from the airport, a mile off
 		return nil
 	}
 	return e.turnAt(e.activeIdx-1, e.legFrom(e.activeIdx-1), gs)

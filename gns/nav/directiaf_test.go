@@ -2,7 +2,6 @@ package nav
 
 import (
 	"math"
-	"os"
 	"testing"
 
 	"github.com/irai/fshub/gns/geo"
@@ -16,6 +15,13 @@ import (
 // largest distance from the next leg once rolled out.
 func directIAFRun(t *testing.T, e *Engine, turn float64, goDirect func(iaf *navdb.Waypoint)) (startNM, maxXTK, maxOff float64) {
 	t.Helper()
+	return directIAFRunHook(t, e, turn, goDirect, nil)
+}
+
+// directIAFRunHook is directIAFRun with onSeq called once, as the IAF
+// sequences (a partner's crossfill arriving at that moment, say).
+func directIAFRunHook(t *testing.T, e *Engine, turn float64, goDirect func(iaf *navdb.Waypoint), onSeq func()) (startNM, maxXTK, maxOff float64) {
+	t.Helper()
 	wps := e.Plan().Waypoints
 	iaf, next := wps[1], wps[2]
 	out := geo.Bearing(iaf.Pos, next.Pos)
@@ -26,6 +32,11 @@ func directIAFRun(t *testing.T, e *Engine, turn float64, goDirect func(iaf *navd
 	startNM = -1
 	for i := 0; i < 600; i++ {
 		sol := m.step()
+		if onSeq != nil && e.ActiveIndex() == 2 {
+			onSeq()
+			onSeq = nil
+			sol = m.step()
+		}
 		if math.Abs(sol.XTKNM) > maxXTK {
 			maxXTK = math.Abs(sol.XTKNM)
 		}
@@ -78,18 +89,7 @@ func TestDirectToIAFTurn(t *testing.T) {
 // gets a different waypoint value for the IAF; going direct to it used to
 // leave the plan, and the partner turned only at the fix.
 func TestSharedDirectToIAF(t *testing.T) {
-	f, err := os.Open("../navdb/testdata/kxmp.cifp")
-	if err != nil {
-		t.Fatal(err)
-	}
-	pdb, err := navdb.LoadCIFP(f, nil)
-	f.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
-	ap := pdb.Airport("KXMP")
-	db := navdb.New()
-	db.Add(ap.Airport)
+	ap, db, pdb := kxmpShared(t)
 
 	a := approachEngine(t, ap)
 	b := New()
@@ -103,5 +103,62 @@ func TestSharedDirectToIAF(t *testing.T) {
 	})
 	if start < 0.3 || xtk > 0.05 || off > 0.05 {
 		t.Errorf("partner: started %.2f NM before the IAF, cross-track up to %.2f NM, %.2f NM off the leg after", start, xtk, off)
+	}
+}
+
+// TestDirectToIAFReloadAtBisector: a partner that sequenced a moment later
+// crossfills the plan back as the IAF sequences. Loading it replaces the
+// plan, and the arc the unit was flying must go on: it was rebuilt from the
+// plan's previous waypoint (the end of the en route plan, not connected to
+// the approach), and the cross-track jumped by a mile.
+func TestDirectToIAFReloadAtBisector(t *testing.T) {
+	ap, db, pdb := kxmpShared(t)
+
+	for _, turn := range []float64{60, 90, 120} {
+		e := approachEngine(t, ap)
+		_, xtk, off := directIAFRunHook(t, e, turn, func(iaf *navdb.Waypoint) { e.DirectTo(iaf) }, func() {
+			e.Load(Resolve(e.Share().WithoutLegs(), db, pdb))
+		})
+		if xtk > 0.05 || off > 0.05 {
+			t.Errorf("%v° turn: cross-track up to %.2f NM, %.2f NM off the leg after the reload", turn, xtk, off)
+		}
+	}
+}
+
+// TestPartnerAfterIAFSequenced: a partner that loads the plan after the IAF
+// sequenced has no arc to roll out of. Its guidance runs on the leg from the
+// IAF; it must not build an arc from the end of the en route plan.
+func TestPartnerAfterIAFSequenced(t *testing.T) {
+	ap, db, pdb := kxmpShared(t)
+
+	e := approachEngine(t, ap)
+	wps := e.Plan().Waypoints
+	iaf, next := wps[1], wps[2]
+	out := geo.Bearing(iaf.Pos, next.Pos)
+	in := geo.Norm360(out - 90)
+	m := newSim(t, e, geo.Destination(iaf.Pos, in+180, 15), in, 140)
+	m.step()
+	e.DirectTo(iaf)
+	for i := 0; i < 600 && e.ActiveIndex() != 2; i++ {
+		m.step()
+	}
+	if e.ActiveIndex() != 2 {
+		t.Fatal("the IAF did not sequence")
+	}
+	b := New()
+	b.Load(Resolve(e.Share().WithoutLegs(), db, pdb))
+	if b.ActiveIndex() != 2 {
+		t.Fatalf("partner active index %d", b.ActiveIndex())
+	}
+	for i := 0; i < 40; i++ {
+		m.step()
+		sol := b.Update(m.s)
+		if sol.ToIdent != next.Ident {
+			t.Fatalf("partner flies to %s", sol.ToIdent)
+		}
+		// the leg from the IAF: the aircraft rolls out onto it, never a mile off
+		if math.Abs(sol.XTKNM) > 0.35 {
+			t.Fatalf("step %d: partner cross-track %.2f NM", i, sol.XTKNM)
+		}
 	}
 }

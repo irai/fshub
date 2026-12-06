@@ -151,3 +151,59 @@ func TestDropLeading(t *testing.T) {
 		t.Fatal("changed the pilot's own plan")
 	}
 }
+
+// An approach whose first fix is also in the en route plan (ESGID in the
+// RNAV 11C Z at YSBK: RAKSO ESGID PILAK YSBK, then the approach from ESGID).
+// Activate Approach is a direct-to the approach's own ESGID. A partner that
+// resolved it by ident took the en route ESGID, so the plan continued to
+// PILAK, and the primary unit steered the autopilot toward PILAK until the
+// aircraft reached the fix.
+func TestSharedDirectToIAFAlsoEnRoute(t *testing.T) {
+	ap, db, pdb := kxmpShared(t)
+	probe := New()
+	probe.DirectTo(ap.Airport)
+	if err := probe.LoadProcedure(ProcRef{Proc: findProc(t, ap.Approaches, "RNAV 36"), Trans: "WESTT"}); err != nil {
+		t.Fatal(err)
+	}
+	var iaf *navdb.Waypoint
+	for _, w := range probe.Plan().Waypoints {
+		if probe.Plan().Leg(w) != nil {
+			iaf = w
+			break
+		}
+	}
+	if iaf == nil || iaf.Ident != "WESTT" {
+		t.Fatalf("first approach waypoint %v", iaf)
+	}
+
+	a, b := New(), New()
+	a.ActivatePlan(&FlightPlan{Waypoints: []*navdb.Waypoint{
+		pw("OUTSD", iaf.Pos.Lat-0.2, iaf.Pos.Lon-0.2),
+		pw(iaf.Ident, iaf.Pos.Lat, iaf.Pos.Lon),
+		pw("AFTER", iaf.Pos.Lat+0.1, iaf.Pos.Lon+0.2),
+		ap.Airport}})
+	if err := a.LoadProcedure(ProcRef{Proc: findProc(t, ap.Approaches, "RNAV 36"), Trans: "WESTT"}); err != nil {
+		t.Fatal(err)
+	}
+	if !a.ActivateApproach() {
+		t.Fatal("ActivateApproach failed")
+	}
+	if l := a.Plan().Leg(a.Plan().Waypoints[a.ActiveIndex()]); l == nil {
+		t.Fatalf("sender: active index %d is not an approach waypoint", a.ActiveIndex())
+	}
+
+	b.Load(Resolve(a.Share().WithoutLegs(), db, pdb))
+	if b.ActiveIndex() != a.ActiveIndex() {
+		t.Fatalf("partner active index %d, sender %d: the partner flies the en route %s", b.ActiveIndex(), a.ActiveIndex(), iaf.Ident)
+	}
+	if d := b.DirectTarget(); d == nil || b.Plan().Leg(d) == nil {
+		t.Fatalf("partner direct-to %v is not the approach's waypoint", d)
+	}
+
+	// the same for an active leg that is not a direct-to
+	a.ActivateLeg(a.ActiveIndex())
+	b.Load(Resolve(a.Share().WithoutLegs(), db, pdb))
+	if b.ActiveIndex() != a.ActiveIndex() {
+		t.Fatalf("partner active leg %d, sender %d", b.ActiveIndex(), a.ActiveIndex())
+	}
+}
