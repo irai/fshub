@@ -293,8 +293,9 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 				sol.Alert = nextDTKAdvisory(toMag(nc, s.MagVar), secs)
 			}
 		}
-		// no turn (straight on, fly-over, or too slow): sequence on passing
-		if remaining <= 0 {
+		// no turn (straight on, fly-over, or too slow): sequence on passing,
+		// but not taxiing or stopped (minSequenceKt)
+		if remaining <= 0 && s.GSKt >= minSequenceKt {
 			e.advance()
 		}
 		return
@@ -433,6 +434,15 @@ func (t *turnGeom) points(n int) []geo.LatLon {
 	}
 	return pts
 }
+
+// minSequenceKt is the ground speed below which the plan never sequences
+// by itself. On the ground the aircraft is often past the first legs along
+// their track (parked at the airport the route leaves from), and sequencing
+// there skipped every leg as the pilot entered the plan, leaving the last
+// one active, and undid Activate Leg at once (user report 2026-12-07). The
+// engine already treats 30 kt as too slow for turn anticipation and alerts.
+// An fshub choice: the pilot's guides do not give the real units' figure.
+const minSequenceKt = 30
 
 func (e *Engine) advance() {
 	e.direct = nil
