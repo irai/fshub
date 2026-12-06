@@ -278,6 +278,7 @@ func readNav(port bus.Port, now time.Time) NavInput {
 			// right of course (positive cross-track): the course is left
 			n.Dev = -float64(s.XTKNM / s.CDIScaleNM)
 			scale = float64(s.CDIScaleNM)
+			n.ScaleNM = scale
 		}
 		n.GSKt, n.Susp = float64(s.GSKt), s.OBSAnnun == "SUSP"
 		if s.GPValid && n.Valid {
@@ -290,6 +291,7 @@ func readNav(port bus.Port, now time.Time) NavInput {
 		n.SteerOK, n.Steer = g.Valid && scale > 0, float64(g.SteerMag)
 		if n.SteerOK {
 			n.SteerDev = -float64(g.SteerXTKNM) / scale
+			n.TurnRateOK, n.TurnRate = g.TurnRateOK, float64(g.TurnRateDegS)
 		}
 	}
 	return n

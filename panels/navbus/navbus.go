@@ -127,7 +127,7 @@ func Records(in link.Input) (labels.NavSolutionRec, labels.GPSSteeringRec) {
 		GSKt: f32(s.GSKt), ToFrom: toFrom(s.ToFrom), OBSAnnun: s.OBSAnnun, Phase: string(s.Mode),
 		GPValid: in.Valid && s.GPValid, GPDevFt: f32(s.GPDevFt), GPFullScaleFt: f32(s.GPFullScaleFt), GPAngleDeg: f32(s.GPAngleDeg)}
 	gs := labels.GPSSteeringRec{Valid: in.Valid && s.Active, SteerMag: f32(s.SteerMag), SteerXTKNM: f32(s.SteerXTKNM),
-		Mode: uint8(in.Mode), HSICourse: in.HSICourse, VLOC: in.VLOC}
+		Mode: uint8(in.Mode), HSICourse: in.HSICourse, VLOC: in.VLOC, TurnRateOK: s.SteerRateOK, TurnRateDegS: f32(s.SteerRate)}
 	return ns, gs
 }
 

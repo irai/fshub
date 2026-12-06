@@ -1994,6 +1994,25 @@ hand instead of through autopilot modes; corpus `bus/testdata/1.8/`:
 - Not yet tried on MSFS or X-Plane. Two flight test panels holding the
   stick at once fight: the newest record wins each time.
 
+#### Protocol minor 1.10 (turn rate ahead)
+
+Added so an autopilot rolls into a fly-by arc on time; corpus
+`bus/testdata/1.10/`:
+
+- `GPS_STEERING` grows two fields at its end: `TurnRateOK` and
+  `TurnRateDegS`. The rate is the turn rate of the steered path 2 s
+  ahead of the aircraft for a 15° arc (half the roll-in at 5°/s, plus half
+  a second), positive to the right (`Solution.SteerRate`, `gns/nav`). It
+  is given on straight legs (0) and in fly-by turns. In holds, procedure
+  turns, DME arcs and the turn onto a direct-to, `TurnRateOK` is false.
+- The GFC 600 commands the bank of that rate when it is given, and
+  otherwise takes it from how fast the steering course turns, as before.
+  Taking it from the course, it rolled in after the arc had started. It
+  then ran 0.03 NM wide of the arc at its standard-rate bank limit, and
+  went 12 degrees past the final course (X-Plane, YSBK, 2026-12-06).
+- An older navigator sends no rate (`TurnRateOK` decodes as false); an
+  older GFC ignores it.
+
 ### Testing with MSFS
 
 **Automated, with MSFS running** (`go test -tags integration ./...`):

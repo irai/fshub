@@ -272,13 +272,22 @@ func DecodeVertSolution(b []byte) (v VertSolutionRec) {
 
 // GPSSteeringRec is GPS_STEERING: roll steering and the navigator's
 // coupling preferences, used by the gateway's coupler.
+//
+// TurnRateDegS (protocol 1.10) is the turn rate of the steered path a
+// roll-in time ahead of the aircraft, degrees per second, positive to the
+// right: the turn an autopilot should be rolling into now, so it is on a
+// fly-by arc's bank where the arc starts and wings level where it ends.
+// TurnRateOK says the navigator gives it; without it (an older navigator,
+// a hold), an autopilot takes the turn rate from how SteerMag changes.
 type GPSSteeringRec struct {
-	Valid      bool
-	SteerMag   float32
-	SteerXTKNM float32
-	Mode       uint8 // gns/link.Mode
-	HSICourse  bool
-	VLOC       bool
+	Valid        bool
+	SteerMag     float32
+	SteerXTKNM   float32
+	Mode         uint8 // gns/link.Mode
+	HSICourse    bool
+	VLOC         bool
+	TurnRateOK   bool
+	TurnRateDegS float32
 }
 
 func (v GPSSteeringRec) Append(b []byte) []byte {
@@ -289,6 +298,8 @@ func (v GPSSteeringRec) Append(b []byte) []byte {
 	w.U8(v.Mode)
 	w.Bool(v.HSICourse)
 	w.Bool(v.VLOC)
+	w.Bool(v.TurnRateOK)
+	w.F32(v.TurnRateDegS)
 	return w.B
 }
 
@@ -298,6 +309,7 @@ func DecodeGPSSteering(b []byte) (v GPSSteeringRec) {
 	v.SteerMag, v.SteerXTKNM = r.F32(), r.F32()
 	v.Mode = r.U8()
 	v.HSICourse, v.VLOC = r.Bool(), r.Bool()
+	v.TurnRateOK, v.TurnRateDegS = r.Bool(), r.F32()
 	return v
 }
 

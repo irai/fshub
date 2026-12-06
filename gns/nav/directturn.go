@@ -151,4 +151,5 @@ func (e *Engine) steerDirectTurn(s State, sol *Solution) {
 	}
 	sol.SteerXTKNM, sol.steerTrue = t.steer(s.Pos)
 	sol.steerXTK = true
+	sol.SteerRate, sol.SteerRateOK = 0, false
 }

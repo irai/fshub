@@ -201,6 +201,10 @@ Implemented:
   A Direct-To pressed while tracking away from the waypoint starts its
   course where the turn onto it can end, and roll steering flies the turn
   (fshub's own; gns/checks/2026-11-29-direct-to-turn.md).
+  With roll steering the engine gives a fly-by arc's turn rate 2 s ahead
+  (`Solution.SteerRate`, half the roll-in plus half a second), so an
+  autopilot is banked where the arc starts and level where it ends
+  (fshub's own; panels/garmin/gfc600/checks/2026-12-06-ysbk-rnav-11c-z.md).
   Distances are on the WGS-84 ellipsoid, as the trainer shows them
   (gns/checks/2026-11-24-turns-and-distances.md).
 - VNAV page (target altitude, offset, profile, VSR, messages) and VSR/FLOW fields.

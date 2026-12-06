@@ -34,7 +34,7 @@ var golden = []struct {
 		return NavSolutionRec{Valid: true, Active: true, ToIdent: "YSCN", DTKMag: 220, BRGMag: 221, DISNM: 12.3, XTKNM: -0.2, CDIScaleNM: 1, TRKMag: 219, GSKt: 120, ToFrom: ToFromTo, Phase: "TERM"}.Append(nil)
 	}, func(b []byte) any { return DecodeNavSolution(b) }},
 	{"gps_steering", func() []byte {
-		return GPSSteeringRec{Valid: true, SteerMag: 224, SteerXTKNM: -0.2, Mode: 1, HSICourse: true}.Append(nil)
+		return GPSSteeringRec{Valid: true, SteerMag: 224, SteerXTKNM: -0.2, Mode: 1, HSICourse: true, TurnRateOK: true, TurnRateDegS: -2.7}.Append(nil)
 	}, func(b []byte) any { return DecodeGPSSteering(b) }},
 	{"com_nav", func() []byte {
 		return ComNavRec{ComName: "COM1", Com1A: "118.100", Com1S: "121.500", NavName: "NAV1", Nav1A: "110.30"}.Append(nil)
@@ -94,7 +94,7 @@ var golden = []struct {
 		func(b []byte) any { return DecodeSimPause(b) }},
 }
 
-const corpusVersion = "1.8"
+const corpusVersion = "1.10"
 
 func TestGoldenCorpus(t *testing.T) {
 	dir := filepath.Join("..", "testdata", corpusVersion)

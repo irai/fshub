@@ -89,9 +89,19 @@ type NavInput struct {
 	Steer    float64
 	SteerDev float64
 	SteerOK  bool
+	// TurnRate is the turn rate of the steered path a roll-in time ahead,
+	// degrees per second, positive to the right, when TurnRateOK
+	// (GPS_STEERING, protocol 1.10): the turn to be rolling into now.
+	// Without it the turn rate is taken from how Steer changes, which only
+	// starts to roll in once the path has started to turn.
+	TurnRate   float64
+	TurnRateOK bool
 	// Dev is the course deviation in CDI full scales, positive when the
 	// course is to the right.
-	Dev     float64
+	Dev float64
+	// ScaleNM is the CDI full scale in NM on GPS, 0 when not known (VOR
+	// and LOC, whose scale is an angle).
+	ScaleNM float64
 	TrackOK bool
 	Track   float64 // ground track, magnetic
 	GSKt    float64 // ground speed, 0 if unknown
@@ -842,15 +852,38 @@ const (
 	iasD    = 2.0 // deg of pitch per kt/s of speed change
 	hdgGain = 1.5 // deg of bank per degree of heading or track error
 	// GPS roll steering: the steering course turns along a curved path, and
-	// the bank that flies that turn is commanded at once (steerSmooth, s,
-	// smooths the turn rate, which arrives in steps). A change of more than
+	// the bank that flies that turn is commanded at once: the navigator's
+	// turn rate ahead, or else how fast the course turns (steerSmooth, s,
+	// smooths that rate, which arrives in steps). A change of more than
 	// steerJump in one step is a new leg, not a turn.
 	steerSmooth  = 1.0
 	steerJump    = 3.0
 	navGain      = 45.0
 	locGain      = 60.0
 	interceptMax = 45.0
+	// xtkDamping is the damping of the cross-track loop that xtkGain keeps.
+	// Below 1, as the aircraft lags the bank it is given.
+	xtkDamping = 0.9
 )
+
+// xtkGain is the cross-track gain, degrees of intercept per NM off the
+// path, at ground speed gs for gain degrees per CDI full scale of scaleNM:
+// at most what keeps the cross-track loop damped (xtkDamping).
+//
+// The bank, hdgGain times the track error, turns the track toward the
+// course at a = hdgGain·1091/gs·π/180 per second. With k degrees of
+// intercept per NM, the cross-track answers as a second-order system with
+// natural frequency ω = √(hdgGain·k/10833) and damping a/(2ω). On an
+// approach the CDI scale narrows to an angle, 0.108 NM 3 NM from the
+// threshold, where 60° per full scale is 555°/NM and a damping of 0.4.
+// There, 176 ft off the path after a turn asked for a 16° intercept. The
+// aircraft went 14° past the final course and across it (X-Plane, YSBK
+// RNAV 11C Z, 2026-12-06).
+func xtkGain(gain, scaleNM, gs float64) float64 {
+	a := hdgGain * 1091 * math.Pi / 180 / gs
+	kMax := math.Pow(a/(2*xtkDamping), 2) * 10833 / hdgGain
+	return math.Min(gain/scaleNM, kMax)
+}
 
 func (a *AFCS) vertical(in Inputs, dt float64) float64 {
 	up, down := a.cfg.MaxPitchUp, -a.cfg.MaxPitchDown
@@ -906,6 +939,10 @@ func (a *AFCS) lateral(in Inputs, dt float64) float64 {
 	case NAV:
 		n := in.Nav
 		crs, dev, lead := n.Course, n.Dev, 0.0
+		gs := n.GSKt
+		if gs < 40 {
+			gs = tas
+		}
 		if n.SteerOK {
 			// follow the navigator's path, not the needle: the deviation
 			// from the path it steers, and the bank its turn needs now
@@ -917,11 +954,13 @@ func (a *AFCS) lateral(in Inputs, dt float64) float64 {
 				a.steerRate += (d/dt - a.steerRate) * math.Min(1, dt/steerSmooth)
 			}
 			a.steerPrev, a.steerSeen = n.Steer, true
-			gs := n.GSKt
-			if gs < 40 {
-				gs = tas
+			rate := a.steerRate
+			if n.TurnRateOK {
+				// the navigator's rate ahead: banked where its arc starts,
+				// level where it ends
+				rate = n.TurnRate
 			}
-			lead = math.Atan(gs*a.steerRate/1091) * 180 / math.Pi
+			lead = math.Atan(gs*rate/1091) * 180 / math.Pi
 		} else {
 			a.steerSeen, a.steerRate = false, 0
 		}
@@ -931,7 +970,11 @@ func (a *AFCS) lateral(in Inputs, dt float64) float64 {
 			// navigation (PG 2.5)
 			gain = locGain
 		}
-		want := crs + clamp(dev*gain, interceptMax)
+		corr := dev * gain
+		if n.ScaleNM > 0 {
+			corr = dev * n.ScaleNM * xtkGain(gain, n.ScaleNM, gs)
+		}
+		want := crs + clamp(corr, interceptMax)
 		track := in.Heading
 		if n.TrackOK {
 			track = n.Track

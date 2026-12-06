@@ -40,7 +40,7 @@ const (
 // see "Protocol versioning and compatibility" in the architecture doc.
 const (
 	ProtoMajor = 1
-	ProtoMinor = 9 //1.1: sensor panels, sample times, link rates in SIM_INFO; 1.2: engine units, AIRFRAME, FD and selected airspeed in AP_STATE; 1.3: SIM_POSITION, SIM_FAILURE, SIM_FAILURES; 1.4: AFCS_STATE, SERVO_CMD, SERVO_STATUS; 1.5: COM_CMD, NAV_CMD, XPDR_CMD, AP_CMD, the primary flag in NAV_SOLUTION and SERVO_CMD; 1.6: GPS integrity in GPS_POSITION, failures GPS_SBAS and GPS_INTEGRITY; 1.7: SIM_PAUSE, Paused in SIM_INFO set; 1.8: STICK; 1.9: long records in reliable requests and responses
+	ProtoMinor = 10 //1.1: sensor panels, sample times, link rates in SIM_INFO; 1.2: engine units, AIRFRAME, FD and selected airspeed in AP_STATE; 1.3: SIM_POSITION, SIM_FAILURE, SIM_FAILURES; 1.4: AFCS_STATE, SERVO_CMD, SERVO_STATUS; 1.5: COM_CMD, NAV_CMD, XPDR_CMD, AP_CMD, the primary flag in NAV_SOLUTION and SERVO_CMD; 1.6: GPS integrity in GPS_POSITION, failures GPS_SBAS and GPS_INTEGRITY; 1.7: SIM_PAUSE, Paused in SIM_INFO set; 1.8: STICK; 1.9: long records in reliable requests and responses; 1.10: turn rate ahead in GPS_STEERING
 )
 
 // Flags in the frame header. Readers ignore unknown bits.

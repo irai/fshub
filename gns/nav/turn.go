@@ -156,6 +156,43 @@ func (t *turnGeom) onArc(p geo.LatLon) (xtk, tangent float64) {
 	return t.r - d, geo.Norm360(phi + 90)
 }
 
+// arcLen is the length of the arc, NM.
+func (t *turnGeom) arcLen() float64 {
+	return t.r * geo.Rad(math.Min(math.Abs(t.change), maxTurnDeg))
+}
+
+// along is how far p is along the turn's path from where the arc starts,
+// NM: negative on the inbound leg before it, more than arcLen on the
+// outbound leg after it.
+func (t *turnGeom) along(p geo.LatLon) float64 {
+	switch past := t.pastBisector(p); {
+	case !past && t.remaining(p) > t.lead:
+		return t.lead - t.remaining(p)
+	case past && t.outboundDist(p) > t.lead:
+		return t.arcLen() + t.outboundDist(p) - t.lead
+	}
+	_, tan := t.onArc(p)
+	return t.r * geo.Rad(math.Min(math.Abs(geo.Norm180(tan-t.inTrue)), math.Abs(t.change)))
+}
+
+// aheadSecs is how far ahead, in flight time, the turn rate given to an
+// autopilot looks (Solution.SteerRate): half the time to roll into the
+// arc's bank at rollRateDegS, so that the bank is half in where the arc
+// starts and half out where it ends, plus half a second for the autopilot
+// to answer. For a 15° arc, 2 s.
+func (t *turnGeom) aheadSecs() float64 { return 0.5 + t.bank/(2*rollRateDegS) }
+
+// rateAhead is the turn rate of the turn's path aheadSecs ahead of p at
+// gsKt, degrees per second, positive to the right: the arc's rate where
+// that point is on the arc, else 0.
+func (t *turnGeom) rateAhead(p geo.LatLon, gsKt float64) float64 {
+	a := t.along(p) + gsKt/3600*t.aheadSecs()
+	if a < 0 || a > t.arcLen() {
+		return 0
+	}
+	return math.Copysign(geo.Deg(gsKt/3600/t.r), t.change)
+}
+
 // turnAdvisory formats the lower-right turn cue.
 func turnAdvisory(change, nextMag float64, secs float64) string {
 	if math.Abs(change) < 5 {
@@ -196,6 +233,7 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 		if t := e.rolloutTurn(s.GSKt); t != nil &&
 			t.outboundDist(s.Pos) < t.lead && t.pastBisector(s.Pos) {
 			sol.XTKNM, sol.steerTrue = t.onArc(s.Pos)
+			sol.SteerRate = t.rateAhead(s.Pos, s.GSKt)
 			if e.turnLeg == e.activeIdx-1 && !e.turnStart.IsZero() && s.Time.Sub(e.turnStart).Seconds() < t.nowAfter() {
 				sol.Alert = turnAdvisory(t.change, toMag(t.outTrue, s.MagVar), 0)
 			}
@@ -263,6 +301,9 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 	}
 
 	nextMag := toMag(t.outTrue, s.MagVar)
+	if r := t.rateAhead(s.Pos, s.GSKt); r != 0 {
+		sol.SteerRate = r // the next turn, even while rolling out of the last
+	}
 	switch {
 	case remaining > t.lead:
 		// countdown to the "now" cue, which leads the arc by t.nowLead()

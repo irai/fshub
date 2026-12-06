@@ -200,6 +200,15 @@ type Solution struct {
 	// on the inbound course but steering follows the racetrack.
 	SteerXTKNM float64
 	steerXTK   bool
+	// SteerRate is the turn rate of the steering path a roll-in time ahead
+	// of the aircraft (turnGeom.aheadSecs), degrees per second, positive to
+	// the right: the turn an autopilot should be rolling into now, so its
+	// bank is the fly-by arc's where the arc starts and level where it
+	// ends. An autopilot that waits for SteerMag to turn rolls in late and
+	// runs wide of the arc. SteerRateOK is false where the engine does not
+	// give it (holds, procedure turns, DME arcs, the turn onto a direct-to).
+	SteerRate   float64
+	SteerRateOK bool
 
 	// Holding is set while flying a holding pattern (after crossing the
 	// fix); HoldTimer is the time since the last abeam / inbound reset,
@@ -763,6 +772,7 @@ func (e *Engine) Update(s State) Solution {
 	sol.steerTrue = dtkTrue
 	solIdx := e.activeIdx
 	if !e.procStep(s, &sol, pl, to) {
+		sol.SteerRateOK = true // a straight leg, unless applyTurn finds a turn
 		e.applyTurn(s, &sol, from, to, legLen)
 	}
 	if e.susp && !e.obs {
