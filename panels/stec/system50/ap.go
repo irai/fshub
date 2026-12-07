@@ -9,19 +9,17 @@ import (
 	"github.com/irai/fshub/bus/labels"
 )
 
-// Mode selector positions.
+// Lateral modes, as the MODES window shows them.
 const (
-	ST = "ST" // stabilizer: wings level, the TURN knob commands a turn
-	HD = "HD" // heading: flies the heading bug
-	LO = "LO" // track, low sensitivity: VOR and GPS en route
-	HI = "HI" // track, high sensitivity: localizer and approaches
+	STB = "STB" // stabilizer: wings level, the knob commands a turn
+	HDG = "HDG" // heading: flies the heading bug
+	NAV = "NAV" // tracks the CDI, en route sensitivity
+	APR = "APR" // tracks the CDI, approach sensitivity
+	REV = "REV" // tracks a localizer back course, approach sensitivity, sensing reversed
 )
 
-// Selector is the mode selector's positions, counter-clockwise first.
-var Selector = []string{ST, HD, LO, HI}
-
-// TurnClicks is how far the TURN knob turns each way from its centre
-// detent. At full travel it commands a standard rate turn.
+// TurnClicks is how far the knob turns each way from wings level. At full
+// travel it commands a standard rate turn.
 const TurnClicks = 10
 
 // Config holds the numbers the installation leaves to the aircraft.
@@ -31,19 +29,19 @@ type Config struct {
 	MaxPitchDown float64
 	MaxRollRate  float64 // degrees per second
 	MaxPitchRate float64
-	// Intercept gains, degrees of intercept per CDI full scale, for TRK LO
-	// and TRK HI, and the largest intercept angle.
-	LoGain, HiGain float64
-	MaxIntercept   float64
+	// Intercept gains, degrees of intercept per CDI full scale, for NAV and
+	// for APR and REV, and the largest intercept angle.
+	NavGain, AprGain float64
+	MaxIntercept     float64
 	// TrimLight is the elevator load the trim has not taken that lights a
-	// TRIM arrow.
+	// TRIM light.
 	TrimLight float64
 }
 
 // DefaultConfig is for a light single.
 func DefaultConfig() Config {
 	return Config{MaxBank: 25, MaxPitchUp: 15, MaxPitchDown: 10, MaxRollRate: 4, MaxPitchRate: 2,
-		LoGain: 30, HiGain: 60, MaxIntercept: 45, TrimLight: 0.15}
+		NavGain: 30, AprGain: 60, MaxIntercept: 45, TrimLight: 0.15}
 }
 
 // Inputs is what the autopilot reads each step.
@@ -64,7 +62,7 @@ type Inputs struct {
 	Servo                ServoInput
 }
 
-// CDIInput is the selected CDI source (CDI_SOURCE): what TRK LO and TRK HI
+// CDIInput is the selected CDI source (CDI_SOURCE): what NAV, APR and REV
 // fly.
 type CDIInput struct {
 	Valid  bool
@@ -72,7 +70,7 @@ type CDIInput struct {
 	Dev    float64 // full scales, positive when the course is to the right
 }
 
-// SteerInput is the GPS roll steering the GNSS switch passes to HD mode
+// SteerInput is the GPS roll steering the GNSS switch passes to HDG mode
 // (GPS_STEERING from the navigator coupled to the CDI).
 type SteerInput struct {
 	OK         bool
@@ -94,18 +92,39 @@ type ServoInput struct {
 // Status is what the programmer shows.
 type Status struct {
 	AP      bool
-	Mode    string // selector position
-	Turn    int    // TURN knob, -TurnClicks..TurnClicks
+	Mode    string // lateral mode
+	Turn    int    // knob, -TurnClicks..TurnClicks
 	ALT     bool
 	AltRef  float64
-	GNSS    bool // the GNSS switch: HD mode flies GPS roll steering
+	GNSS    bool // the GNSS switch: HDG mode flies GPS roll steering
 	RDY     bool // attitude and servos are there: the AP can engage
 	TrimUp  bool // trim nose up
 	TrimDn  bool
-	NoNav   bool // the selected mode has no valid signal (TRK without a CDI, GNSS without steering)
-	Fault   bool // the AP let go by itself; cleared by the AP key or DISC
+	NoNav   bool // the mode has no valid signal (NAV without a CDI, GNSS without steering)
+	Fault   bool // the AP let go by itself; cleared by ON/OFF or AP DISC
 	BankCmd float64
 }
+
+// Lit reports whether the MODES window lights a mode's annunciation. APR
+// shows with NAV, and REV with NAV and APR.
+func (s Status) Lit(m string) bool {
+	if m == ALT {
+		return s.ALT
+	}
+	if !s.AP {
+		return false
+	}
+	switch m {
+	case NAV:
+		return s.Mode == NAV || s.Mode == APR || s.Mode == REV
+	case APR:
+		return s.Mode == APR || s.Mode == REV
+	}
+	return s.Mode == m
+}
+
+// ALT is the altitude hold annunciation.
+const ALT = "ALT"
 
 // servoGrace is how long the servos may take to report engaged.
 const servoGrace = 1500 * time.Millisecond
@@ -133,8 +152,8 @@ type AP struct {
 	noNav   bool
 }
 
-// New returns an autopilot with the AP off and the selector on ST.
-func New(cfg Config) *AP { return &AP{cfg: cfg, mode: ST} }
+// New returns an autopilot with the AP off.
+func New(cfg Config) *AP { return &AP{cfg: cfg, mode: STB} }
 
 // LastInputs returns the inputs of the latest step.
 func (a *AP) LastInputs() Inputs {
@@ -143,17 +162,17 @@ func (a *AP) LastInputs() Inputs {
 	return a.in
 }
 
-// Press acts on a control: "AP" (engage, or disengage when engaged),
-// "DISC" (the yoke's disconnect), "ALT" (altitude hold on and off),
-// "GNSS" (the GPS steering switch), "MODE+" and "MODE-" (the selector one
-// position clockwise or counter-clockwise), the selector positions "ST",
-// "HD", "LO" and "HI", "TURN+", "TURN-" and "TURN0" (centre the knob).
+// Press acts on a control: "ON/OFF" (or "AP": engages in STB, or
+// disengages), "ALT" (altitude hold on and off), "NAV", "APR", "REV"
+// (the mode; its key again goes back to HDG), "PUSH" (the knob pushed:
+// HDG/STB), "DISC" (the yoke's disconnect), "GNSS" (the GPS steering
+// switch), and "TURN+", "TURN-" to turn the knob one click.
 func (a *AP) Press(key string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	in := a.in
 	switch k := strings.ToUpper(key); k {
-	case "AP":
+	case "ON/OFF", "ONOFF", "AP":
 		switch {
 		case a.ap:
 			a.disengage(false)
@@ -174,52 +193,59 @@ func (a *AP) Press(key string) {
 		}
 	case "GNSS", "GPSS":
 		a.gnss = !a.gnss
-	case "MODE+", "MODE-":
-		a.selector(map[bool]int{true: 1, false: -1}[k == "MODE+"])
-	case ST, HD, LO, HI:
-		a.mode = k
+	case "PUSH", "HDG/STB":
+		if !a.ap {
+			return
+		}
+		if a.mode == STB {
+			a.mode = HDG
+		} else {
+			a.setSTB()
+		}
+	case NAV, APR, REV:
+		if !a.ap {
+			return
+		}
+		if a.mode == k {
+			a.mode = HDG
+		} else {
+			a.mode = k
+		}
+	case STB:
+		a.setSTB()
+	case HDG:
+		a.mode = HDG
 	case "TURN+":
 		a.turnKnob(1)
 	case "TURN-":
 		a.turnKnob(-1)
-	case "TURN0":
-		a.turn = 0
 	}
 }
 
-// Knob turns "MODE" n positions or "TURN" n clicks, clockwise positive.
+// Knob turns "TURN" n clicks, clockwise (right) positive.
 func (a *AP) Knob(name string, n int) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	switch strings.ToUpper(name) {
-	case "MODE":
-		a.selector(n)
-	case "TURN":
+	if strings.ToUpper(name) == "TURN" {
 		a.turnKnob(n)
 	}
 }
 
-func (a *AP) selector(n int) {
-	i := 0
-	for j, m := range Selector {
-		if m == a.mode {
-			i = j
-		}
-	}
-	i = max(0, min(len(Selector)-1, i+n))
-	a.mode = Selector[i]
-}
+// setSTB selects STB with the knob at wings level.
+func (a *AP) setSTB() { a.mode, a.turn = STB, 0 }
 
 func (a *AP) turnKnob(n int) { a.turn = max(-TurnClicks, min(TurnClicks, a.turn+n)) }
 
 func (a *AP) ready(in Inputs) bool { return in.AttOK && in.Servo.OK && in.Servo.Supported }
 
+// engage engages the AP in STB, wings level.
 func (a *AP) engage(in Inputs) {
 	if !a.ready(in) {
 		return
 	}
 	a.ap, a.engAt, a.fault = true, in.Now, false
 	a.bank, a.pitch = in.Bank, in.Pitch
+	a.setSTB()
 }
 
 // disengage lets go of the controls. Altitude hold goes off with the AP.
@@ -307,9 +333,9 @@ func (a *AP) lateral(in Inputs) float64 {
 		track = in.Track
 	}
 	switch a.mode {
-	case ST:
+	case STB:
 		return maxBank * float64(a.turn) / TurnClicks
-	case HD:
+	case HDG:
 		if a.gnss {
 			// the GPS steering converter: the navigator's path in place of
 			// the heading bug
@@ -333,16 +359,21 @@ func (a *AP) lateral(in Inputs) float64 {
 			return 0
 		}
 		return clamp(hdgGain*norm180(in.HeadingBug-in.Heading), maxBank)
-	case LO, HI:
+	case NAV, APR, REV:
 		if !in.CDI.Valid {
 			a.noNav = true
 			return 0
 		}
-		gain := a.cfg.LoGain
-		if a.mode == HI {
-			gain = a.cfg.HiGain
+		gain := a.cfg.AprGain
+		if a.mode == NAV {
+			gain = a.cfg.NavGain
 		}
 		want := in.CDI.Course + clamp(in.CDI.Dev*gain, a.cfg.MaxIntercept)
+		if a.mode == REV {
+			// the back course: the reciprocal of the front course set on
+			// the CDI, with the localizer's sensing reversed
+			want = in.CDI.Course + 180 - clamp(in.CDI.Dev*gain, a.cfg.MaxIntercept)
+		}
 		return clamp(hdgGain*norm180(want-track), maxBank)
 	}
 	return 0
@@ -396,21 +427,24 @@ func (a *AP) status() Status {
 }
 
 // State is the AFCS_STATE for status, a display's view of the autopilot:
-// ST is ROL, HD is HDG (GPS with the GNSS switch on), TRK is NAV, and ALT
-// hold is ALT. There is no flight director.
+// STB is ROL, HDG is HDG (GPS with the GNSS switch on), NAV is NAV, APR
+// and REV are approaches (VAPP), and altitude hold is ALT. There is no
+// flight director.
 func (s Status) State() labels.AFCSStateRec {
 	r := labels.AFCSStateRec{AP: s.AP}
 	if s.AP {
 		switch s.Mode {
-		case ST:
+		case STB:
 			r.LatActive = "ROL"
-		case HD:
+		case HDG:
 			r.LatActive = "HDG"
 			if s.GNSS {
 				r.LatActive = "GPS"
 			}
-		case LO, HI:
+		case NAV:
 			r.LatActive = "NAV"
+		case APR, REV:
+			r.LatActive = "VAPP"
 		}
 		if s.ALT {
 			r.VertActive, r.SelAltFt = "ALT", int32(math.Round(s.AltRef))

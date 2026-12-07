@@ -23,8 +23,8 @@ import (
 )
 
 // The S-TEC System 50 flies the demo aircraft through the gateway's
-// servos: wings level in ST, a turn to the bug in HD with altitude hold,
-// then the GNSS switch puts the GTN's GPS steering on HD and the aircraft
+// servos: wings level in STB, a turn to the bug in HDG with altitude hold,
+// then the GNSS switch puts the GTN's GPS steering on HDG and the aircraft
 // turns onto the GTN's direct-to.
 func TestSTEC50FliesTheDemo(t *testing.T) {
 	synctest.Test(t, stec50FliesTheDemo)
@@ -72,17 +72,17 @@ func stec50FliesTheDemo(t *testing.T) {
 	bug := geo.Norm360(math.Round(dtk) - 20) // 60° left of the heading
 	plane().FSSet(fs.InstrumentHeadingBug, 0, float32(bug))
 
-	ap.Key("AP", false)
-	waitFor(t, "AP in ST, the servos on the roll axis only, the aircraft shows AP on", 3*time.Second, func() bool {
+	ap.Key("ON/OFF", false)
+	waitFor(t, "AP in STB, the servos on the roll axis only, the aircraft shows AP on", 3*time.Second, func() bool {
 		s := ap.Status()
 		st := ap.A.LastInputs().Servo
-		return s.AP && s.Mode == system50.ST && st.Engaged == 1 && plane().GetAutopilot().Master
+		return s.AP && s.Mode == system50.STB && st.Engaged == 1 && plane().GetAutopilot().Master
 	})
 	ap.Key("ALT", false)
-	ap.Knob("MODE", 1)
-	waitFor(t, "HD and ALT", 3*time.Second, func() bool {
+	ap.Key("PUSH", false) // HDG/STB
+	waitFor(t, "HDG and ALT", 3*time.Second, func() bool {
 		s := ap.Status()
-		return s.Mode == system50.HD && s.ALT && plane().GetAutopilot().HeadingHold && plane().GetAutopilot().AltitudeHold
+		return s.Mode == system50.HDG && s.ALT && plane().GetAutopilot().HeadingHold && plane().GetAutopilot().AltitudeHold
 	})
 	alt := ap.Status().AltRef
 	waitFor(t, "on the bug, altitude held", 60*time.Second, func() bool {

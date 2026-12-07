@@ -7,15 +7,17 @@ import (
 	"testing"
 )
 
-// TestDraw draws the programmer engaged in HD with GPSS and ALT, and the
-// trim light on. Set STEC_SCREENSHOTS to a folder to save the PNG.
+// TestDraw draws the programmer engaged in HDG with the GNSS switch on and
+// ALT, the knob turned and the trim light on. Set STEC_SCREENSHOTS to a folder to save the PNG.
 func TestDraw(t *testing.T) {
 	p := NewPanel(DefaultConfig())
 	in := level(0, true)
 	in.Steer = SteerInput{OK: true, Course: 100}
 	in.Servo.Load = 0.3
 	p.A.Step(in)
-	for _, k := range []string{"AP", "HD", "GNSS", "ALT"} {
+	p.A.Press("ON/OFF")
+	p.A.Knob("TURN", 3)
+	for _, k := range []string{"PUSH", "GNSS", "ALT"} {
 		p.A.Press(k)
 	}
 	_, st := p.A.Step(in)

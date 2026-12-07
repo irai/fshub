@@ -1,6 +1,6 @@
 // Package system50 is an S-TEC System 50-style autopilot (STEC#n): a
-// two-axis rate autopilot with a roll axis (stabilizer, heading and nav
-// tracking) and altitude hold, with the remote GNSS switch that feeds the
+// two-axis rate autopilot with a roll axis (STB, HDG, NAV, APR and REV)
+// and altitude hold, with the remote GNSS switch that feeds the
 // navigator's GPS roll steering to its heading mode.
 //
 // Like the GFC 600 panel it flies through the gateway's servos (SERVO_CMD,
@@ -171,20 +171,19 @@ func readInputs(port bus.Port, now time.Time) Inputs {
 // Key implements bus.Input: the controls AP.Press takes.
 func (p *Panel) Key(name string, hold bool) { p.A.Press(name) }
 
-// Knob implements bus.Input: "MODE" (the selector) or "TURN", clockwise
-// positive.
+// Knob implements bus.Input: "TURN", clockwise (right) positive.
 func (p *Panel) Knob(name string, n int) { p.A.Knob(name, n) }
 
-// Touch implements bus.Input: a key, or a knob's left or right half to
-// turn it one step that way. A touch on the TURN knob's centre centres it.
+// Touch implements bus.Input: a key; the knob's cap pushes it (HDG/STB),
+// its ring left or right of centre turns it one click that way.
 func (p *Panel) Touch(x, y int) {
 	if k := keyAt(x, y); k != "" {
 		p.A.Press(k)
 	}
 }
 
-// Drag implements bus.Input: dragging sideways on a knob turns it, one step
-// per 12 pixels.
+// Drag implements bus.Input: dragging sideways on the knob turns it, one
+// click per 12 pixels.
 func (p *Panel) Drag(x, y, dx, dy int) {
 	name := knobAt(x, y)
 	if name == "" || dx == 0 {
