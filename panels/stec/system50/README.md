@@ -2,15 +2,21 @@
 
 A two-axis rate autopilot in the style of the S-TEC System 50: a roll
 axis with STB, HDG, NAV, APR and REV modes, and altitude hold. With it
-comes the panel's GNSS switch, found in aircraft with a GPS steering
-converter. In HDG mode the autopilot takes its heading from the heading
-bug; with the GNSS switch on (GPSS) it takes its steering from the GPS
-navigator instead.
+comes the panel's GNSS switch, which selects GPS steering (GPSS). In HDG
+mode the autopilot takes its heading from the heading bug; with GPSS
+selected it takes its steering from the GPS navigator instead.
 
 It is here so a pilot can practise with the autopilot in their own
-aircraft. The face and its controls follow a photograph of the user's
-unit. How each mode behaves is written from general knowledge and has
-**not** been checked against the S-TEC pilot's operating handbook yet.
+aircraft. The face follows a photograph of the user's unit.
+
+## Sources
+
+- S-TEC System Forty / Fifty Pilot's Operating Handbook, PN 8780, 3rd
+  Ed., Mar 15, 07: cited as "POH".
+- A System 50 Aircraft Flight Manual Supplement for a PA-28 with an Aspen
+  PFD: cited as "AFMS". It gives the controls' descriptions (4-1) and the
+  GPS tracking procedure (4-3).
+
 No S-TEC artwork, logo or font is used; the logo's place is left blank.
 
 ## How it flies
@@ -21,11 +27,10 @@ works out a bank and a pitch and sends `SERVO_CMD`. The gateway's servos
 autopilot off. So it couples to fshub's navigators the same way in MSFS,
 X-Plane and the demo aircraft.
 
-- The roll axis is always driven while the AP is engaged.
-- The pitch axis is driven only in altitude hold. Otherwise the pilot
-  flies pitch.
-- No autotrim and no yaw damper. In altitude hold the TRIM UP and DN
-  lights show which way to trim when the elevator carries a load.
+- The roll axis is driven while the AP is engaged; the pitch axis only in
+  altitude hold (POH 1.3).
+- No autotrim and no yaw damper (the yaw damper is an option, POH 3.3).
+  In altitude hold the TRIM UP and DN lights prompt a manual trim.
 
 It is a unit of an AP system (`panels/avsys`), AP 1 unless the cockpit
 profile moves it. Turn off the GFC 600 when you use it: the servos take
@@ -42,45 +47,64 @@ panel's GNSS switch with its light.
 
 ## Controls
 
-| Control | What it does |
-|---|---|
-| `ON/OFF` | Engages in STB, wings level, when RDY is lit. Pressed again, disengages. After an abnormal disconnect the first press stops RDY flashing. |
-| Knob, turned (`TURN`) | In STB, commands a turn: wings level at the centre, a standard rate turn at full travel (10 clicks). |
-| Knob, pushed (`PUSH`) | HDG/STB: from STB to HDG; from any other mode to STB, wings level. |
-| `NAV`, `APR`, `REV` | Selects the mode. Its key again goes back to HDG. |
-| `ALT` | Altitude hold on or off, at the altitude when pressed. Needs the AP engaged. |
-| `AP DISC` (yoke) | Disengages the AP and altitude hold. |
-| `GNSS` (panel) | The GPS steering switch. Its light shows it on. |
+| Control | What it does | Source |
+|---|---|---|
+| `ON/OFF` | Engages the roll axis in STB, when RDY is lit. When operating, disengages and puts out every annunciation. | POH 1.4.1, 3.4; AFMS 4-1 item 3 |
+| Knob, turned (`TURN`) | In STB only, a turn in proportion to how far the knob is from its index, up to the largest turn rate, with a dead zone of about 10° at the index. The knob stays where it is turned. | POH 3.1.1; AFMS 4-1 item 6 |
+| Knob, pushed (`PUSH`) | HDG/STB: STB and HDG alternate; from NAV, APR or REV it goes to HDG. | POH 1.4.1; AFMS 4-1 item 6 |
+| `NAV`, `APR`, `REV` | Engage their mode. | POH 1.4.1 |
+| `ALT` | Engages and disengages altitude hold, alternately. It needs a roll mode engaged. | POH 1.4.2, 3.1.6 |
+| `AP DISC` (yoke) | Disengages the autopilot. | POH 3.4 |
+| `GNSS` (panel) | Selects GPSS. Its light shows it on. | AFMS 4-3 |
 
 On a screen, touch the knob's cap to push it, or its ring left or right
 of centre to turn it a click; dragging sideways on it turns it too.
 
 ## Modes
 
-| Mode | Lit | Behaviour |
-|---|---|---|
-| STB | STB | Bank in proportion to the knob, up to standard rate. |
-| HDG | HDG | Turns the short way to the heading bug, 1.5° of bank per degree of error, up to standard rate. |
-| HDG, GNSS on (GPSS) | HDG | Flies the GPS steering (`GPS_STEERING`) of the navigator coupled to the CDI: the steered path's course, an intercept for the cross-track, and the bank for the path's turn ahead. HDG and the GNSS light stay steady. With no valid steering (no flight plan) the wings stay level. |
-| NAV | NAV | Tracks what the CDI shows (`CDI_SOURCE`: the navigator on GPS, NAV 1 on VLOC). Intercepts at 30° per full-scale deflection, at most 45°, and corrects for wind on the ground track. |
-| APR | NAV APR | As NAV, at approach sensitivity: 60° per full scale. |
-| REV | NAV APR REV | A localizer back course with the front course set on the CDI: flies its reciprocal with the sensing reversed, at approach sensitivity. |
-| ALT | ALT | Holds the altitude when engaged, with a smooth level-off at most 500 fpm, pitch +15° / −10°. |
+Each roll mode lights alone in the MODES window, and ALT lights beside it
+(POH 2.1.2). Nothing flashes but a TRIM light.
 
-NAV flashes, and the wings stay level, when NAV, APR or REV has no valid
-course. Lost attitude or a servo fault disconnects; RDY then flashes until
-ON/OFF or AP DISC acknowledges it.
+| Mode | Behaviour | Source |
+|---|---|---|
+| STB | Wings level, or the knob's turn. | POH 3.1.1 |
+| HDG | Turns the short way to the heading bug and holds it, 1.5° of bank per degree of error. | POH 3.1.2 |
+| HDG with GPSS | Flies the GPS steering (`GPS_STEERING`) of the navigator coupled to the CDI, with turn anticipation: the steered path's course, an intercept for the cross-track, and the bank for the path's turn ahead. With no steering (no flight plan) the wings stay level. | AFMS 4-3 |
+| NAV | Tracks the CDI with low gain (30° of intercept per full scale), smoothing the needle over 5 s so a short swing at VOR station passage is ignored. | POH 3.1.3; AFMS 4-1 item 9 |
+| APR | Tracks a LOC, GPS or VOR course with high gain (60° per full scale). | POH 3.1.4; AFMS 4-1 item 5 |
+| REV | APR's gain with the needle's sensing reversed: the localizer back course inbound, or the front course outbound. | POH 3.1.5; AFMS 4-1 item 7, 4-3 |
+| ALT | Holds the altitude when engaged, with a smooth level-off at most 500 fpm, pitch +15° / −10°. | POH 3.1.6 |
+| TRIM | In ALT, a load the trim has not taken lights TRIM UP or DN after 3 s; 4 s later the light flashes; it goes out once trimmed. | POH 3.1.7 |
+
+The largest turn rate is 90% of standard rate, as on a piston aircraft
+(`Config.TurnRate`, 0.75 for a turboprop; POH 4.1). Lost attitude or a
+servo fault disengages, as the unit does on a low gyro RPM (AFMS 4-1); the
+handbook gives no annunciation for it.
 
 Displays see the modes as `AFCS_STATE`: STB is ROL, HDG is HDG (GPS with
-the GNSS switch on), NAV is NAV, APR and REV are VAPP, and altitude hold
-is ALT. There is no flight director.
+GPSS), NAV is NAV, APR and REV are VAPP, and altitude hold is ALT. There
+is no flight director.
+
+## Differences from the unit
+
+- NAV, APR and REV use the CDI's course as well as its needle: set the
+  course pointer or OBS to the course, also on a localizer. The handbook
+  sets the course pointer "for reference only" on a localizer (POH
+  3.2.1.2), which suggests the unit tracks the needle alone. The handbook
+  has the aircraft within one needle width and 10° of the course before
+  engaging; this panel intercepts from further out, at most 45°.
+- The handbook gives no gains or trim threshold. They are this panel's
+  (`Config`).
+- The power-up self test (all lights, the TRIM light sequence, RDY within
+  3 minutes; POH 2.1.2, AFMS 4-2) is not drawn: RDY lights as soon as the
+  attitude and the servos are there.
+- The handbook does not say what NAV, APR or REV pressed again does. Here
+  the mode stays.
+- The optional control-wheel ALT ENG/DSNG switch and the yaw damper are
+  not drawn.
 
 ## Not done yet
 
-- Not checked against the S-TEC POH: the engagement in STB, what NAV, APR
-  and REV pressed again do, the gains and the fault indication are
-  assumptions to check against the user's aircraft.
-- No glideslope and no VS.
 - Several S-TECs on one AP system don't share their state (the GFCs do,
   `avsys.ObjectShare`). Use one per cockpit.
 - No hardware (Pico) version yet. A hardware panel would send the same
@@ -89,11 +113,12 @@ is ALT. There is no flight director.
 
 ## Testing
 
-- `ap_test.go`: engagement, PUSH HDG/STB, the annunciations, each lateral
-  mode's bank (REV included), altitude hold, trim lights, servo faults and
-  touch areas, with made-up inputs.
+- `ap_test.go`: engagement, PUSH HDG/STB, the annunciations, each roll
+  mode's bank (REV included), NAV's smoothing against APR, altitude hold,
+  the trim prompt timing, servo faults and touch areas, with made-up
+  inputs.
 - `draw_test.go`: the screen. Set `STEC_SCREENSHOTS` to a folder to save a
   PNG.
 - `panels/all/stec_test.go`: the whole chain on the bus with the demo
-  aircraft and a GTN: STB, HDG to the bug with ALT, then GNSS onto a GTN
+  aircraft and a GTN: STB, HDG to the bug with ALT, then GPSS onto a GTN
   direct-to, then AP DISC.

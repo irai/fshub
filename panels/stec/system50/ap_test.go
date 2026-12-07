@@ -21,26 +21,29 @@ func level(at time.Duration, pitch bool) Inputs {
 		BugOK: true, HeadingBug: 90, Servo: ServoInput{OK: true, Supported: true, Engaged: eng}}
 }
 
-// settle steps the autopilot long enough for the bank command to reach
-// its target, and returns the last command.
-func settle(a *AP, in Inputs) (labels.ServoCmdRec, Status) {
+// settle steps the autopilot for 16 s, long enough for the bank command
+// to reach its target, and returns the last command.
+func settle(a *AP, in *Inputs) (labels.ServoCmdRec, Status) {
 	var c labels.ServoCmdRec
 	var s Status
 	for i := 0; i < 400; i++ {
 		in.Now = in.Now.Add(40 * time.Millisecond)
-		c, s = a.Step(in)
+		c, s = a.Step(*in)
 	}
 	return c, s
 }
 
-func TestEngageNeedsServosAndAttitude(t *testing.T) {
+// maxBank is the bank for 90% of standard rate at 125 kt TAS (POH 4.1).
+var maxBank = math.Atan(0.9*3*125.0/1091) * 180 / math.Pi
+
+func TestEngageNeedsRDY(t *testing.T) {
 	a := New(DefaultConfig())
 	in := level(0, false)
 	in.Servo = ServoInput{}
 	a.Step(in)
 	a.Press("ON/OFF")
 	if c, s := a.Step(in); s.AP || s.RDY || c.Engage != 0 {
-		t.Fatalf("engaged without servos: %+v", s)
+		t.Fatalf("engaged without RDY: %+v", s)
 	}
 	in = level(time.Second, false)
 	a.Step(in)
@@ -52,12 +55,15 @@ func TestEngageNeedsServosAndAttitude(t *testing.T) {
 	if st := s.State(); !st.AP || st.LatActive != "ROL" || st.VertActive != "" || st.FD {
 		t.Fatalf("state %+v", st)
 	}
+	a.Press("ALT")
 	a.Press("ON/OFF")
-	if c, s := a.Step(in); s.AP || c.Engage != 0 {
-		t.Fatalf("ON/OFF again did not disengage: %+v", s)
+	if c, s := a.Step(in); s.AP || s.ALT || c.Engage != 0 || s.Lit(STB) || s.Lit(ALT) || !s.RDY {
+		t.Fatalf("ON/OFF again: %+v, want everything out but RDY", s)
 	}
 }
 
+// PUSH HDG/STB alternates STB and HDG, and from NAV, APR or REV goes to
+// HDG (POH 1.4.1). The knob stays where it was turned.
 func TestPushHdgStb(t *testing.T) {
 	a := New(DefaultConfig())
 	a.Step(level(0, false))
@@ -67,26 +73,29 @@ func TestPushHdgStb(t *testing.T) {
 	}
 	a.Press("ON/OFF")
 	a.Knob("TURN", 4)
-	a.Press("PUSH")
-	if s := a.status(); s.Mode != HDG {
-		t.Fatalf("PUSH in STB: %s, want HDG", s.Mode)
+	for i, want := range []string{HDG, STB, HDG} {
+		a.Press("PUSH")
+		if s := a.status(); s.Mode != want || s.Turn != 4 {
+			t.Fatalf("push %d: %s turn %d, want %s with the knob left at 4", i+1, s.Mode, s.Turn, want)
+		}
 	}
-	a.Press("PUSH")
-	if s := a.status(); s.Mode != STB || s.Turn != 0 {
-		t.Fatalf("PUSH in HDG: %s turn %d, want STB wings level", s.Mode, s.Turn)
-	}
-	a.Press("NAV")
-	a.Press("PUSH")
-	if s := a.status(); s.Mode != STB {
-		t.Fatalf("PUSH in NAV: %s, want STB", s.Mode)
-	}
-	a.Press("APR")
-	a.Press("APR")
-	if s := a.status(); s.Mode != HDG {
-		t.Fatalf("APR twice: %s, want HDG", s.Mode)
+	for _, m := range []string{NAV, APR, REV} {
+		a.Press(m)
+		if s := a.status(); s.Mode != m {
+			t.Fatalf("%s key: %s", m, s.Mode)
+		}
+		a.Press(m) // pressed again, the mode stays
+		if s := a.status(); s.Mode != m {
+			t.Fatalf("%s key again: %s, want %s", m, s.Mode, m)
+		}
+		a.Press("PUSH")
+		if s := a.status(); s.Mode != HDG {
+			t.Fatalf("PUSH in %s: %s, want HDG", m, s.Mode)
+		}
 	}
 }
 
+// Each roll mode lights alone (POH 2.1.2), with ALT beside it.
 func TestAnnunciations(t *testing.T) {
 	for _, tc := range []struct {
 		s    Status
@@ -96,8 +105,8 @@ func TestAnnunciations(t *testing.T) {
 		{Status{AP: true, Mode: STB}, []string{STB}},
 		{Status{AP: true, Mode: HDG, ALT: true}, []string{HDG, ALT}},
 		{Status{AP: true, Mode: NAV}, []string{NAV}},
-		{Status{AP: true, Mode: APR}, []string{NAV, APR}},
-		{Status{AP: true, Mode: REV}, []string{NAV, APR, REV}},
+		{Status{AP: true, Mode: APR}, []string{APR}},
+		{Status{AP: true, Mode: REV, ALT: true}, []string{REV, ALT}},
 	} {
 		lit := map[string]bool{}
 		for _, m := range tc.want {
@@ -112,46 +121,46 @@ func TestAnnunciations(t *testing.T) {
 }
 
 func TestLateralModes(t *testing.T) {
-	stdRate := math.Atan(3*125.0/1091) * 180 / math.Pi // about 19°
 	cases := []struct {
-		name  string
-		keys  []string
-		knob  int
-		in    func(*Inputs)
-		bank  float64 // want, within 0.5°
-		lat   string
-		noNav bool
+		name string
+		keys []string
+		knob int
+		in   func(*Inputs)
+		bank float64 // want, within 0.5°
+		lat  string
 	}{
-		{"STB knob centred: wings level", nil, 0, func(*Inputs) {}, 0, "ROL", false},
-		{"STB knob half right", nil, 5, func(*Inputs) {}, stdRate / 2, "ROL", false},
-		{"STB knob full left", nil, -30, func(*Inputs) {}, -stdRate, "ROL", false},
-		{"HDG: 60° right is a standard rate turn", []string{"PUSH"}, 0, func(in *Inputs) { in.HeadingBug = 150 }, stdRate, "HDG", false},
-		{"HDG: 4° left", []string{"PUSH"}, 0, func(in *Inputs) { in.HeadingBug = 86 }, -6, "HDG", false},
-		{"HDG: the short way across north", []string{"PUSH"}, 0, func(in *Inputs) { in.Heading, in.HeadingBug = 350, 20 }, stdRate, "HDG", false},
-		{"NAV: on course", []string{"NAV"}, 0, func(in *Inputs) { in.CDI = CDIInput{Valid: true, Course: 90} }, 0, "NAV", false},
+		{"STB knob at its index: wings level", nil, 0, func(*Inputs) {}, 0, "ROL"},
+		{"STB knob one click: just past the dead zone", nil, 1, func(*Inputs) {}, maxBank * 2 / 110, "ROL"},
+		{"STB knob half right", nil, 5, func(*Inputs) {}, maxBank * 50 / 110, "ROL"},
+		{"STB knob full left: 90% standard rate", nil, -30, func(*Inputs) {}, -maxBank, "ROL"},
+		{"HDG: 60° right is the largest turn", []string{"PUSH"}, 0, func(in *Inputs) { in.HeadingBug = 150 }, maxBank, "HDG"},
+		{"HDG: 4° left", []string{"PUSH"}, 0, func(in *Inputs) { in.HeadingBug = 86 }, -6, "HDG"},
+		{"HDG: the short way across north", []string{"PUSH"}, 0, func(in *Inputs) { in.Heading, in.HeadingBug = 350, 20 }, maxBank, "HDG"},
+		{"HDG: the knob does nothing", []string{"PUSH"}, 10, func(*Inputs) {}, 0, "HDG"},
+		{"NAV: on course", []string{"NAV"}, 0, func(in *Inputs) { in.CDI = CDIInput{Valid: true, Course: 90} }, 0, "NAV"},
 		{"NAV: full scale right intercepts at 30°", []string{"NAV"}, 0, func(in *Inputs) {
 			in.CDI = CDIInput{Valid: true, Course: 90, Dev: 1}
 			in.Heading = 120
-		}, 0, "NAV", false},
+		}, 0, "NAV"},
 		{"APR: full scale right intercepts at 45°", []string{"APR"}, 0, func(in *Inputs) {
 			in.CDI = CDIInput{Valid: true, Course: 90, Dev: 1}
 			in.Heading = 135
-		}, 0, "VAPP", false},
+		}, 0, "VAPP"},
 		{"REV: back course, sensing reversed", []string{"REV"}, 0, func(in *Inputs) {
 			// front course 090 set; flying 270 with the needle right is a
 			// turn left, toward the localizer seen from behind
 			in.CDI = CDIInput{Valid: true, Course: 90, Dev: 0.1}
 			in.Heading = 270
-		}, -9, "VAPP", false},
-		{"NAV with no CDI: wings level, flashing", []string{"NAV"}, 0, func(*Inputs) {}, 0, "NAV", true},
-		{"GNSS: steering 10° right", []string{"PUSH", "GNSS"}, 0, func(in *Inputs) {
+		}, -9, "VAPP"},
+		{"NAV with no CDI: wings level", []string{"NAV"}, 0, func(*Inputs) {}, 0, "NAV"},
+		{"GPSS: steering 10° right", []string{"PUSH", "GNSS"}, 0, func(in *Inputs) {
 			in.Steer = SteerInput{OK: true, Course: 100}
-		}, 15, "GPS", false},
-		{"GNSS: the path's turn ahead is rolled into at once", []string{"PUSH", "GNSS"}, 0, func(in *Inputs) {
+		}, 15, "GPS"},
+		{"GPSS: the path's turn ahead is rolled into at once", []string{"PUSH", "GNSS"}, 0, func(in *Inputs) {
 			in.Steer = SteerInput{OK: true, Course: 90, TurnRateOK: true, TurnRate: 3}
 			in.GSKt = 125
-		}, stdRate, "GPS", false},
-		{"GNSS: no steering, wings level, nothing flashes", []string{"PUSH", "GNSS"}, 0, func(in *Inputs) { in.HeadingBug = 150 }, 0, "GPS", false},
+		}, maxBank, "GPS"},
+		{"GPSS: no steering, wings level", []string{"PUSH", "GNSS"}, 0, func(in *Inputs) { in.HeadingBug = 150 }, 0, "GPS"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -164,17 +173,43 @@ func TestLateralModes(t *testing.T) {
 				a.Press(k)
 			}
 			a.Knob("TURN", tc.knob)
-			c, s := settle(a, in)
+			c, s := settle(a, &in)
 			if math.Abs(float64(c.BankDeg)-tc.bank) > 0.5 {
 				t.Errorf("bank %.1f, want %.1f", c.BankDeg, tc.bank)
 			}
 			if st := s.State(); st.LatActive != tc.lat {
 				t.Errorf("lateral %q, want %q", st.LatActive, tc.lat)
 			}
-			if s.NoNav != tc.noNav {
-				t.Errorf("no nav %v, want %v", s.NoNav, tc.noNav)
-			}
 		})
+	}
+}
+
+// NAV ignores a short needle swing, as at VOR station passage; APR follows
+// it (POH 3.1.3, 3.1.4).
+func TestNavIgnoresShortSwings(t *testing.T) {
+	bankAfterSwing := func(mode string) float64 {
+		cfg := DefaultConfig()
+		cfg.MaxRollRate = 1000 // compare the commands, not the roll rate limit
+		a := New(cfg)
+		in := level(0, false)
+		in.CDI = CDIInput{Valid: true, Course: 90}
+		a.Step(in)
+		a.Press("ON/OFF")
+		a.Press(mode)
+		settle(a, &in)
+		in.CDI.Dev = 1 // a full-scale swing for one second
+		var c labels.ServoCmdRec
+		for i := 0; i < 25; i++ {
+			in.Now = in.Now.Add(40 * time.Millisecond)
+			c, _ = a.Step(in)
+		}
+		return float64(c.BankDeg)
+	}
+	nav, apr := bankAfterSwing(NAV), bankAfterSwing(APR)
+	// APR takes a 45° intercept at once (the largest bank); NAV has seen a
+	// fifth of the swing
+	if nav > 10 || apr < maxBank-0.5 || apr < 1.8*nav {
+		t.Fatalf("bank after a 1 s swing: NAV %.1f, APR %.1f; want NAV small and APR far more", nav, apr)
 	}
 }
 
@@ -184,7 +219,7 @@ func TestAltitudeHold(t *testing.T) {
 	a.Step(in)
 	a.Press("ALT")
 	if _, s := a.Step(in); s.ALT {
-		t.Fatal("ALT engaged with the AP off")
+		t.Fatal("ALT engaged with no roll mode")
 	}
 	a.Press("ON/OFF")
 	a.Press("ALT")
@@ -197,23 +232,53 @@ func TestAltitudeHold(t *testing.T) {
 	}
 	// 100 ft low: pitch up
 	in.Alt = 3900
-	if c, _ := settle(a, in); c.PitchDeg <= 0 {
+	if c, _ := settle(a, &in); c.PitchDeg <= 0 {
 		t.Fatalf("pitch %.1f 100 ft low, want nose up", c.PitchDeg)
-	}
-	// the elevator carries a nose-up load: TRIM UP
-	in.Alt, in.Servo.Load = 4000, 0.3
-	if _, s := a.Step(in); !s.TrimUp || s.TrimDn || s.State().Message != "TRIM UP" {
-		t.Fatalf("trim lights %+v", s)
 	}
 	a.Press("ALT")
 	if c, s := a.Step(in); s.ALT || c.Engage != labels.AxisRoll {
 		t.Fatalf("ALT off: %+v, engage %b", s, c.Engage)
 	}
-	// DISC takes ALT with it
+	// AP DISC takes ALT with it
 	a.Press("ALT")
 	a.Press("DISC")
 	if c, s := a.Step(in); s.AP || s.ALT || c.Engage != 0 {
 		t.Fatalf("after DISC: %+v", s)
+	}
+}
+
+// A load over the threshold lights its TRIM light after 3 s, which
+// flashes after 4 s more, and goes out once trimmed (POH 3.1.7).
+func TestTrimPrompts(t *testing.T) {
+	a := New(DefaultConfig())
+	in := level(0, true)
+	a.Step(in)
+	a.Press("ON/OFF")
+	a.Press("ALT")
+	in.Servo.Load = -0.3 // the elevator holds the nose down: trim down
+	at := func(d time.Duration) Status {
+		x := in
+		x.Now = in.Now.Add(d)
+		_, s := a.Step(x)
+		return s
+	}
+	for _, tc := range []struct {
+		at            time.Duration
+		up, dn, flash bool
+	}{
+		{0, false, false, false},
+		{2900 * time.Millisecond, false, false, false},
+		{3100 * time.Millisecond, false, true, false},
+		{6900 * time.Millisecond, false, true, false},
+		{7100 * time.Millisecond, false, true, true},
+	} {
+		if s := at(tc.at); s.TrimUp != tc.up || s.TrimDn != tc.dn || s.TrimFlash != tc.flash {
+			t.Fatalf("at %v: up %v dn %v flash %v, want %v %v %v", tc.at, s.TrimUp, s.TrimDn, s.TrimFlash, tc.up, tc.dn, tc.flash)
+		}
+	}
+	in.Servo.Load = 0.05 // trimmed
+	if s := at(8 * time.Second); s.TrimUp || s.TrimDn || s.TrimFlash {
+		t.Fatalf("after trimming: %+v", s)
 	}
 }
 
@@ -222,19 +287,15 @@ func TestServoFaultDisconnects(t *testing.T) {
 	in := level(0, false)
 	a.Step(in)
 	a.Press("ON/OFF")
-	settle(a, in)
+	settle(a, &in)
 	in = level(time.Minute, false)
 	in.Servo.Engaged, in.Servo.Fault = 0, labels.ServoLimits
 	_, s := a.Step(in)
-	if s.AP || !s.Fault {
+	if s.AP || s.Lit(STB) {
 		t.Fatalf("after a servo fault: %+v", s)
 	}
-	if st := s.State(); st.Alert != "AP" || st.AlertLevel != labels.AlertWarning {
-		t.Fatalf("state %+v", st)
-	}
-	a.Press("ON/OFF") // acknowledges
-	if _, s := a.Step(level(time.Minute+time.Second, false)); s.Fault || s.AP {
-		t.Fatalf("after acknowledging: %+v", s)
+	if st := s.State(); st.AP || st.Alert != "" {
+		t.Fatalf("state %+v, want no annunciation", st)
 	}
 }
 

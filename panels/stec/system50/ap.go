@@ -9,40 +9,73 @@ import (
 	"github.com/irai/fshub/bus/labels"
 )
 
-// Lateral modes, as the MODES window shows them.
+// The behaviour follows the S-TEC System Forty / Fifty Pilot's Operating
+// Handbook, PN 8780, 3rd Ed. (Mar 15, 07), cited as "POH", and a System
+// 50 Aircraft Flight Manual Supplement for a PA-28 with an Aspen PFD,
+// cited as "AFMS".
+
+// Roll modes, as the MODES window shows them (POH 1.4.1).
 const (
 	STB = "STB" // stabilizer: wings level, the knob commands a turn
 	HDG = "HDG" // heading: flies the heading bug
-	NAV = "NAV" // tracks the CDI, en route sensitivity
-	APR = "APR" // tracks the CDI, approach sensitivity
-	REV = "REV" // tracks a localizer back course, approach sensitivity, sensing reversed
+	NAV = "NAV" // tracks a VOR course with low gain
+	APR = "APR" // tracks a LOC, GPS or VOR course with high gain
+	REV = "REV" // tracks a localizer back course: APR gain, sensing reversed
 )
 
-// TurnClicks is how far the knob turns each way from wings level. At full
-// travel it commands a standard rate turn.
-const TurnClicks = 10
+// ALT is the altitude hold annunciation (POH 1.4.2).
+const ALT = "ALT"
+
+// TurnClicks is how far the knob turns each way from its index, at
+// knobDeg degrees a click. At full travel it commands the largest turn
+// rate.
+const (
+	TurnClicks = 10
+	knobDeg    = 12.0
+	// knobDead is the dead zone at the index, degrees of knob travel
+	// (AFMS 4-1 item 6: "approximately 10 degrees").
+	knobDead = 10.0
+)
 
 // Config holds the numbers the installation leaves to the aircraft.
 type Config struct {
-	MaxBank      float64 // never more than this bank, degrees (the turns are standard rate at most)
+	// TurnRate is the largest turn rate, as a part of standard rate
+	// (3°/s): 0.9 on a piston aircraft, 0.75 on a turboprop (POH 4.1).
+	TurnRate     float64
 	MaxPitchUp   float64 // ALT hold pitch limits, degrees
 	MaxPitchDown float64
 	MaxRollRate  float64 // degrees per second
 	MaxPitchRate float64
-	// Intercept gains, degrees of intercept per CDI full scale, for NAV and
-	// for APR and REV, and the largest intercept angle.
+	// Course gains, degrees of intercept per CDI full scale, for NAV and
+	// for APR and REV (APR and REV have the same gain, AFMS 4-1 item 7),
+	// and the largest intercept angle. The handbook has the aircraft
+	// within one needle width and 10° of the course before NAV, APR or REV
+	// is engaged (POH 3.1.3 to 3.1.5).
 	NavGain, AprGain float64
 	MaxIntercept     float64
-	// TrimLight is the elevator load the trim has not taken that lights a
-	// TRIM light.
-	TrimLight float64
+	// NavSmooth is how long, in seconds, NAV smooths the needle over: it
+	// tracks with minimum authority and ignores short needle swings, so
+	// the aircraft does not scallop past a VOR (POH 3.1.3).
+	NavSmooth float64
+	// TrimLoad is the elevator load the trim has not taken that prompts a
+	// manual trim. The handbook gives no number ("a preset threshold",
+	// POH 3.1.7).
+	TrimLoad float64
 }
 
-// DefaultConfig is for a light single.
+// DefaultConfig is for a piston single.
 func DefaultConfig() Config {
-	return Config{MaxBank: 25, MaxPitchUp: 15, MaxPitchDown: 10, MaxRollRate: 4, MaxPitchRate: 2,
-		NavGain: 30, AprGain: 60, MaxIntercept: 45, TrimLight: 0.15}
+	return Config{TurnRate: 0.9, MaxPitchUp: 15, MaxPitchDown: 10, MaxRollRate: 4, MaxPitchRate: 2,
+		NavGain: 30, AprGain: 60, MaxIntercept: 45, NavSmooth: 5, TrimLoad: 0.15}
 }
+
+// Trim prompt timing (POH 3.1.7): a TRIM light comes on after the load
+// has been over the threshold for trimOn, and flashes if it is still
+// there trimFlash after that.
+const (
+	trimOn    = 3 * time.Second
+	trimFlash = 4 * time.Second
+)
 
 // Inputs is what the autopilot reads each step.
 type Inputs struct {
@@ -91,40 +124,27 @@ type ServoInput struct {
 
 // Status is what the programmer shows.
 type Status struct {
-	AP      bool
-	Mode    string // lateral mode
-	Turn    int    // knob, -TurnClicks..TurnClicks
-	ALT     bool
-	AltRef  float64
-	GNSS    bool // the GNSS switch: HDG mode flies GPS roll steering
-	RDY     bool // attitude and servos are there: the AP can engage
-	TrimUp  bool // trim nose up
-	TrimDn  bool
-	NoNav   bool // NAV, APR or REV has no valid course
-	Fault   bool // the AP let go by itself; cleared by ON/OFF or AP DISC
-	BankCmd float64
+	AP        bool
+	Mode      string // roll mode
+	Turn      int    // knob, -TurnClicks..TurnClicks
+	ALT       bool
+	AltRef    float64
+	GNSS      bool // the GNSS switch: HDG mode flies GPS roll steering
+	RDY       bool // attitude and servos are there: the AP can engage
+	TrimUp    bool // trim nose up
+	TrimDn    bool
+	TrimFlash bool // the lit TRIM light flashes: the prompt was not acted on
+	BankCmd   float64
 }
 
-// Lit reports whether the MODES window lights a mode's annunciation. APR
-// shows with NAV, and REV with NAV and APR.
+// Lit reports whether the MODES window lights an annunciation: the
+// engaged roll mode alone (POH 2.1.2, steps 8 to 33), and ALT with it.
 func (s Status) Lit(m string) bool {
 	if m == ALT {
 		return s.ALT
 	}
-	if !s.AP {
-		return false
-	}
-	switch m {
-	case NAV:
-		return s.Mode == NAV || s.Mode == APR || s.Mode == REV
-	case APR:
-		return s.Mode == APR || s.Mode == REV
-	}
-	return s.Mode == m
+	return s.AP && s.Mode == m
 }
-
-// ALT is the altitude hold annunciation.
-const ALT = "ALT"
 
 // servoGrace is how long the servos may take to report engaged.
 const servoGrace = 1500 * time.Millisecond
@@ -134,22 +154,24 @@ const servoGrace = 1500 * time.Millisecond
 type AP struct {
 	cfg Config
 
-	mu      sync.Mutex
-	in      Inputs
-	ap      bool
-	mode    string
-	turn    int
-	alt     bool
-	altRef  float64
-	gnss    bool
-	fault   bool
-	engAt   time.Time
-	altAt   time.Time
-	pitBase float64
-	bank    float64 // the bank commanded, rate limited
-	pitch   float64
-	last    time.Time
-	noNav   bool
+	mu        sync.Mutex
+	in        Inputs
+	ap        bool
+	mode      string
+	turn      int
+	alt       bool
+	altRef    float64
+	gnss      bool
+	engAt     time.Time
+	altAt     time.Time
+	pitBase   float64
+	bank      float64 // the bank commanded, rate limited
+	pitch     float64
+	last      time.Time
+	navDev    float64 // NAV's smoothed needle
+	navSeen   bool
+	trimDir   int       // the way the load asks to trim, 0 when under the threshold
+	trimSince time.Time // since when
 }
 
 // New returns an autopilot with the AP off.
@@ -162,29 +184,29 @@ func (a *AP) LastInputs() Inputs {
 	return a.in
 }
 
-// Press acts on a control: "ON/OFF" (or "AP": engages in STB, or
-// disengages), "ALT" (altitude hold on and off), "NAV", "APR", "REV"
-// (the mode; its key again goes back to HDG), "PUSH" (the knob pushed:
-// HDG/STB), "DISC" (the yoke's disconnect), "GNSS" (the GPS steering
-// switch), and "TURN+", "TURN-" to turn the knob one click.
+// Press acts on a control: "ON/OFF" (or "AP"), "ALT", "NAV", "APR", "REV",
+// "PUSH" (the knob pushed: HDG/STB), "DISC" (the yoke's AP DISC switch),
+// "GNSS" (the GPS steering switch), and "TURN+", "TURN-" to turn the knob
+// one click.
 func (a *AP) Press(key string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	in := a.in
 	switch k := strings.ToUpper(key); k {
 	case "ON/OFF", "ONOFF", "AP":
-		switch {
-		case a.ap:
-			a.disengage(false)
-		case a.fault:
-			a.fault = false
-		default:
+		// engages the roll axis in STB once RDY is lit; when operating,
+		// disengages and cancels every annunciation (AFMS 4-1 item 3)
+		if a.ap {
+			a.disengage()
+		} else {
 			a.engage(in)
 		}
 	case "DISC":
-		a.disengage(false)
-		a.fault = false
+		a.disengage() // POH 3.4
 	case "ALT":
+		// alternately engages and disengages altitude hold, which needs a
+		// roll mode engaged first, and holds the altitude when engaged
+		// (POH 1.4.2, 3.1.6)
 		switch {
 		case a.alt:
 			a.alt = false
@@ -194,27 +216,24 @@ func (a *AP) Press(key string) {
 	case "GNSS", "GPSS":
 		a.gnss = !a.gnss
 	case "PUSH", "HDG/STB":
+		// STB and HDG alternate; from NAV, APR or REV the push goes to HDG
+		// (POH 1.4.1; AFMS 4-1 item 6)
 		if !a.ap {
 			return
 		}
-		if a.mode == STB {
-			a.mode = HDG
+		if a.mode == HDG {
+			a.mode = STB
 		} else {
-			a.setSTB()
+			a.mode = HDG
 		}
 	case NAV, APR, REV:
-		if !a.ap {
-			return
+		if a.ap {
+			a.setMode(k)
 		}
-		if a.mode == k {
-			a.mode = HDG
-		} else {
-			a.mode = k
+	case STB, HDG:
+		if a.ap {
+			a.setMode(k)
 		}
-	case STB:
-		a.setSTB()
-	case HDG:
-		a.mode = HDG
 	case "TURN+":
 		a.turnKnob(1)
 	case "TURN-":
@@ -222,7 +241,15 @@ func (a *AP) Press(key string) {
 	}
 }
 
-// Knob turns "TURN" n clicks, clockwise (right) positive.
+func (a *AP) setMode(m string) {
+	if m == NAV && a.mode != NAV {
+		a.navSeen = false
+	}
+	a.mode = m
+}
+
+// Knob turns "TURN" n clicks, clockwise (right) positive. The knob stays
+// where it is turned; it acts only in STB (POH 3.1.1).
 func (a *AP) Knob(name string, n int) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -231,30 +258,22 @@ func (a *AP) Knob(name string, n int) {
 	}
 }
 
-// setSTB selects STB with the knob at wings level.
-func (a *AP) setSTB() { a.mode, a.turn = STB, 0 }
-
 func (a *AP) turnKnob(n int) { a.turn = max(-TurnClicks, min(TurnClicks, a.turn+n)) }
 
 func (a *AP) ready(in Inputs) bool { return in.AttOK && in.Servo.OK && in.Servo.Supported }
 
-// engage engages the AP in STB, wings level.
+// engage engages the roll axis in STB (POH 1.4.1). The AP can't be engaged
+// unless RDY is lit (AFMS 4-1).
 func (a *AP) engage(in Inputs) {
 	if !a.ready(in) {
 		return
 	}
-	a.ap, a.engAt, a.fault = true, in.Now, false
+	a.ap, a.engAt, a.mode = true, in.Now, STB
 	a.bank, a.pitch = in.Bank, in.Pitch
-	a.setSTB()
 }
 
-// disengage lets go of the controls. Altitude hold goes off with the AP.
-// abnormal: the AP let go by itself, which the programmer shows until the
-// pilot acknowledges it.
-func (a *AP) disengage(abnormal bool) {
-	a.ap, a.alt = false, false
-	a.fault = abnormal
-}
+// disengage lets go of both axes and cancels the annunciations.
+func (a *AP) disengage() { a.ap, a.alt = false, false }
 
 // Step runs the autopilot once and returns the servo command and what the
 // programmer shows.
@@ -269,7 +288,7 @@ func (a *AP) Step(in Inputs) (labels.ServoCmdRec, Status) {
 	a.monitor(in)
 	var cmd labels.ServoCmdRec
 	if a.ap {
-		bank := a.lateral(in)
+		bank := a.lateral(in, dt)
 		a.bank = toward(a.bank, bank, a.cfg.MaxRollRate*dt)
 		cmd.Engage = labels.AxisRoll
 		if a.alt {
@@ -281,12 +300,15 @@ func (a *AP) Step(in Inputs) (labels.ServoCmdRec, Status) {
 	} else {
 		a.bank, a.pitch = in.Bank, in.Pitch
 	}
+	a.trimPrompt(in)
 	cmd.BankDeg, cmd.PitchDeg = float32(a.bank), float32(a.pitch)
 	cmd.MaxRollRate, cmd.MaxPitchRate = float32(a.cfg.MaxRollRate), float32(a.cfg.MaxPitchRate)
 	return cmd, a.status()
 }
 
-// monitor lets go when the servos fail or the attitude is lost.
+// monitor lets go when the servos fail or the attitude is lost, as the
+// unit disconnects on a low gyro RPM (AFMS 4-1). The handbook gives no
+// annunciation for it: everything goes out.
 func (a *AP) monitor(in Inputs) {
 	if !a.ap {
 		return
@@ -301,45 +323,68 @@ func (a *AP) monitor(in Inputs) {
 	}
 	switch {
 	case !in.AttOK:
-		a.disengage(true)
+		a.disengage()
 	case in.Servo.OK && in.Servo.Fault != labels.ServoOK && in.Now.Sub(a.engAt) > servoGrace:
-		a.disengage(true)
+		a.disengage()
 	case (!in.Servo.OK || in.Servo.Engaged&want != want) && in.Now.Sub(since) > servoGrace:
-		a.disengage(true)
+		a.disengage()
 	}
 	if a.alt && !in.AirOK {
 		a.alt = false
 	}
 }
 
-// standardRate is the bank for a standard rate turn (3°/s) at this speed,
-// at most the configured bank: the System 50 is a rate autopilot.
-func (a *AP) standardRate(in Inputs) float64 {
+// trimPrompt keeps the time the elevator load has been over the threshold
+// one way (POH 3.1.7).
+func (a *AP) trimPrompt(in Inputs) {
+	dir := 0
+	if a.alt && in.Servo.OK {
+		switch {
+		case in.Servo.Load > a.cfg.TrimLoad:
+			dir = 1
+		case in.Servo.Load < -a.cfg.TrimLoad:
+			dir = -1
+		}
+	}
+	if dir != a.trimDir {
+		a.trimDir, a.trimSince = dir, in.Now
+	}
+}
+
+// maxBank is the bank for the largest turn rate at this speed (POH 4.1).
+func (a *AP) maxBank(in Inputs) float64 {
 	tas := in.TAS
 	if tas < 40 {
 		tas = math.Max(in.IAS, 60)
 	}
-	return math.Min(a.cfg.MaxBank, math.Atan(3*tas/1091)*180/math.Pi)
+	return math.Atan(a.cfg.TurnRate*3*tas/1091) * 180 / math.Pi
 }
 
 // hdgGain is degrees of bank per degree of heading or track error.
 const hdgGain = 1.5
 
-func (a *AP) lateral(in Inputs) float64 {
-	maxBank := a.standardRate(in)
-	a.noNav = false
+func (a *AP) lateral(in Inputs, dt float64) float64 {
+	maxBank := a.maxBank(in)
 	track := in.Heading
 	if in.TrackOK {
 		track = in.Track
 	}
 	switch a.mode {
 	case STB:
-		return maxBank * float64(a.turn) / TurnClicks
+		// a turn in proportion to the knob's travel past its dead zone
+		// (AFMS 4-1 item 6)
+		deg := math.Abs(float64(a.turn)) * knobDeg
+		if deg <= knobDead {
+			return 0
+		}
+		f := (deg - knobDead) / (TurnClicks*knobDeg - knobDead)
+		return math.Copysign(maxBank*f, float64(a.turn))
 	case HDG:
 		if a.gnss {
-			// the GPS steering converter: the navigator's path in place of
-			// the heading bug. HDG and the GNSS light stay steady; with no
-			// steering (no flight plan) the wings stay level.
+			// GPSS: the steering of the GPS in place of the heading bug,
+			// flown in HDG mode, with turn anticipation (AFMS 4-3, GPS
+			// tracking). With no steering (no flight plan) the wings stay
+			// level.
 			s := in.Steer
 			if !s.OK {
 				return 0
@@ -361,18 +406,23 @@ func (a *AP) lateral(in Inputs) float64 {
 		return clamp(hdgGain*norm180(in.HeadingBug-in.Heading), maxBank)
 	case NAV, APR, REV:
 		if !in.CDI.Valid {
-			a.noNav = true
+			a.navSeen = false
 			return 0
 		}
-		gain := a.cfg.AprGain
+		dev, gain := in.CDI.Dev, a.cfg.AprGain
 		if a.mode == NAV {
-			gain = a.cfg.NavGain
+			if !a.navSeen {
+				a.navDev, a.navSeen = dev, true
+			}
+			a.navDev += (dev - a.navDev) * math.Min(1, dt/a.cfg.NavSmooth)
+			dev, gain = a.navDev, a.cfg.NavGain
 		}
-		want := in.CDI.Course + clamp(in.CDI.Dev*gain, a.cfg.MaxIntercept)
+		want := in.CDI.Course + clamp(dev*gain, a.cfg.MaxIntercept)
 		if a.mode == REV {
-			// the back course: the reciprocal of the front course set on
-			// the CDI, with the localizer's sensing reversed
-			want = in.CDI.Course + 180 - clamp(in.CDI.Dev*gain, a.cfg.MaxIntercept)
+			// the back course, or the front course outbound: the
+			// reciprocal of the front course, with the needle's sensing
+			// reversed (AFMS 4-1 item 7, 4-3)
+			want = in.CDI.Course + 180 - clamp(dev*gain, a.cfg.MaxIntercept)
 		}
 		return clamp(hdgGain*norm180(want-track), maxBank)
 	}
@@ -390,7 +440,9 @@ func xtkGain(gs float64) float64 {
 
 // Altitude hold: the vertical speed toward the altitude held falls at a
 // steady rate as it nears, and in proportion to the feet to go in the last
-// feet, at most altMaxVS. The pitch follows that vertical speed.
+// feet, at most altMaxVS. The pitch follows that vertical speed. The
+// handbook limits the pitch axis to 0.6 g (POH 4.2), far more than this
+// asks for.
 const (
 	levelDecel = 60.0 // fpm per second
 	levelLin   = 15.0 // fpm per foot
@@ -414,14 +466,13 @@ func (a *AP) vertical(in Inputs, dt float64) float64 {
 }
 
 func (a *AP) status() Status {
-	in := a.in
 	s := Status{AP: a.ap, Mode: a.mode, Turn: a.turn, ALT: a.alt, AltRef: a.altRef, GNSS: a.gnss,
-		RDY: a.ready(in), Fault: a.fault, BankCmd: a.bank}
-	if a.ap {
-		s.NoNav = a.noNav
-	}
-	if a.alt && in.Servo.OK {
-		s.TrimUp, s.TrimDn = in.Servo.Load > a.cfg.TrimLight, in.Servo.Load < -a.cfg.TrimLight
+		RDY: a.ready(a.in), BankCmd: a.bank}
+	if a.trimDir != 0 {
+		held := a.in.Now.Sub(a.trimSince)
+		on := held >= trimOn
+		s.TrimUp, s.TrimDn = on && a.trimDir > 0, on && a.trimDir < 0
+		s.TrimFlash = held >= trimOn+trimFlash
 	}
 	return s
 }
@@ -449,9 +500,6 @@ func (s Status) State() labels.AFCSStateRec {
 		if s.ALT {
 			r.VertActive, r.SelAltFt = "ALT", int32(math.Round(s.AltRef))
 		}
-	}
-	if s.Fault {
-		r.Alert, r.AlertLevel, r.Flash = "AP", labels.AlertWarning, true
 	}
 	switch {
 	case s.TrimUp:

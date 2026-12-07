@@ -143,24 +143,24 @@ func (p *Panel) DrawScaled(s int) image.Image {
 	c := gfx.NewScaled(W, H, s)
 	c.Fill(c.Bounds(), color.Black)
 	drawFace(c)
-	drawWindow(c, st, blink)
+	drawWindow(c, st)
 	for _, k := range keys[:5] {
 		drawPlate(c, k)
 	}
 
-	// RDY: flashes after the AP let go by itself, until acknowledged
-	rdy := st.RDY && !(st.Fault && !blink)
-	drawLamp(c, rdyC, rdy, greenLit, greenOff)
+	drawLamp(c, rdyC, st.RDY, greenLit, greenOff)
 	c.TextC(rdyC.X, rdyC.Y+16, "RDY", printText, gfx.BoldLabel)
 
-	// TRIM: UP over its light, TRIM printed down the face, the DN light
+	// TRIM: UP over its light, TRIM printed down the face, the DN light. A
+	// prompt not acted on flashes (POH 3.1.7).
+	trimOff := st.TrimFlash && !blink
 	c.TextC(upC.X, upC.Y-36, "UP", printText, gfx.BoldBody)
-	drawLamp(c, upC, st.TrimUp, lampAmber, lampOff)
+	drawLamp(c, upC, st.TrimUp && !trimOff, lampAmber, lampOff)
 	lh := gfx.LineH(gfx.BoldLabel)
 	for i, r := range "TRIM" {
 		c.TextC(upC.X, 168+i*(lh+4), string(r), printText, gfx.BoldLabel)
 	}
-	drawLamp(c, dnC, st.TrimDn, lampAmber, lampOff)
+	drawLamp(c, dnC, st.TrimDn && !trimOff, lampAmber, lampOff)
 	c.TextC(dnC.X, dnC.Y+16, "DN", printText, gfx.BoldBody)
 
 	// the knob, its index and its markings
@@ -222,9 +222,9 @@ func drawScrew(c *gfx.Canvas, at image.Point) {
 	c.ThickLine(at.X-4, at.Y+4, at.X+4, at.Y-4, 2, d)
 }
 
-// drawWindow draws the MODES window. NAV flashes when NAV, APR or REV has
-// no valid course.
-func drawWindow(c *gfx.Canvas, st Status, blink bool) {
+// drawWindow draws the MODES window: the engaged roll mode and ALT, lit
+// steady.
+func drawWindow(c *gfx.Canvas, st Status) {
 	c.FillRound(winOut, 10, winFrame)
 	c.RoundRect(winOut, 10, 1, winFrameHi)
 	c.FillRound(winIn, 5, winBack)
@@ -241,9 +241,8 @@ func drawWindow(c *gfx.Canvas, st Status, blink bool) {
 
 	for row, names := range annuns {
 		for col, m := range names {
-			on := st.Lit(m) && !(m == NAV && st.NoNav && !blink)
 			col2 := amberOff
-			if on {
+			if st.Lit(m) {
 				col2 = amberLit
 			}
 			c.TextC(annunXs[col], annunYs[row], m, col2, gfx.BoldIdent)

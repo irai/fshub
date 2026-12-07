@@ -5,10 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // TestDraw draws the programmer engaged in HDG with the GNSS switch on and
-// ALT, the knob turned and the trim light on. Set STEC_SCREENSHOTS to a folder to save the PNG.
+// ALT, the knob turned and the TRIM UP light on. Set STEC_SCREENSHOTS to a
+// folder to save the PNG.
 func TestDraw(t *testing.T) {
 	p := NewPanel(DefaultConfig())
 	in := level(0, true)
@@ -20,7 +22,12 @@ func TestDraw(t *testing.T) {
 	for _, k := range []string{"PUSH", "GNSS", "ALT"} {
 		p.A.Press(k)
 	}
+	p.A.Step(in)
+	in.Now = in.Now.Add(4 * time.Second) // the load lights TRIM UP after 3 s
 	_, st := p.A.Step(in)
+	if !st.TrimUp || st.TrimFlash {
+		t.Fatalf("trim lights %+v, want TRIM UP steady", st)
+	}
 	p.mu.Lock()
 	p.st = st
 	p.mu.Unlock()
