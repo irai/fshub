@@ -347,6 +347,9 @@ var PanelTypes = []PanelType{
 	// the gateway's MCP endpoint: code agents reading the bus and driving
 	// panels and the simulator (app/mcp.go)
 	{0x0306, "fshub.mcp", "MCP"},
+	// a two-axis rate autopilot (roll and altitude hold) with a GPS
+	// steering switch, flying through the servos like the GFC 600
+	{0x0501, "stec.system50", "STEC"},
 }
 
 // TypeByName returns the panel type with the given name.

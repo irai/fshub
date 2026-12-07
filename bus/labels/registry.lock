@@ -88,6 +88,7 @@ type 0x0107 garmin.gfc600 GFC
 type 0x0305 fshub.aiinstructor AI
 type 0x0108 garmin.gi275 GI
 type 0x0306 fshub.mcp MCP
+type 0x0501 stec.system50 STEC
 simvar 1 HEADING_BUG
 simvar 2 PRESSURE_ALTITUDE
 simvar 3 BARO_SETTING_MB

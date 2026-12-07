@@ -23,4 +23,5 @@ import (
 	_ "github.com/irai/fshub/panels/navdata"
 	_ "github.com/irai/fshub/panels/sim"
 	_ "github.com/irai/fshub/panels/simple"
+	_ "github.com/irai/fshub/panels/stec/system50"
 )
