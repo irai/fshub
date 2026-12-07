@@ -248,15 +248,17 @@ page (`profile.json`), not in the saved debrief.
 ## The first lesson
 
 `lessons/ysbk-ybth-rnp35.json`: Bankstown to Bathurst on the MECKO ONE
-departure, NOLAN transition, direct KADAM; airwork on the RNP runway 35
+departure, NOLEM transition, direct KADOM; airwork on the RNP runway 35
 approach; return to Bankstown via RNP Z. Not in the lesson yet:
 
 - the frequencies of Bankstown Ground and Tower and the Bathurst CTAF;
-- the levels after KADAM, and the approach's minimum;
+- the approach's minimum;
 - the return leg and the RNP Z approach (placeholder parts).
 
-The climb is flown on the plate `YSBK` `MECKO1`, `NOLAN` transition, from
-lift-off to 4000 ft. It names no runway transition, so the legs from the
+The climb is flown on the plate `YSBK` `MECKO1`, `NOLEM` transition, from
+lift-off to 4000 ft. Once the aircraft is with Melbourne Centre, the
+instructor asks for 6000 ft for the terrain on the way to Bathurst, and the
+level is held there to the Bathurst airwork. It names no runway transition, so the legs from the
 runway to the departure's common route are not checked. The approach is
 flown on the plate `YBTH` `RNAV 35`, `BTHSG` transition.
 Those names and the waypoint names are as the student gave them and need

@@ -1,7 +1,7 @@
 {
   "id": "ysbk-ybth-rnp35",
   "title": "Bankstown to Bathurst, RNP runway 35, return via RNP Z",
-  "summary": "IFR from Bankstown on the MECKO ONE departure, NOLAN transition, direct KADAM, to Bathurst. Airwork on the RNP runway 35 approach, then back to Bankstown.",
+  "summary": "IFR from Bankstown on the MECKO ONE departure, NOLEM transition, direct KADOM, to Bathurst. Airwork on the RNP runway 35 approach, then back to Bankstown.",
   "callsign": "Victor India Quebec",
   "squawk": "3241",
   "frequencies": {
@@ -13,7 +13,7 @@
     "ctaf": {"name": "Bathurst CTAF"}
   },
   "plates": {
-    "mecko1": {"airport": "YSBK", "kind": "departure", "name": "MECKO1", "transition": "NOLAN"},
+    "mecko1": {"airport": "YSBK", "kind": "departure", "name": "MECKO1", "transition": "NOLEM"},
     "rnp35": {"airport": "YBTH", "kind": "approach", "name": "RNAV 35", "transition": "BTHSG"}
   },
   "tolerances": {"alt_ft": 100, "track_nm": 1},
@@ -25,7 +25,7 @@
         {
           "id": "setup",
           "title": "Set up the aircraft",
-          "do": "Park the Archer at Bankstown, taxiway Lima. Enter the flight plan: YSBK, the MECKO ONE departure with the NOLAN transition, KADAM, YBTH, and the RNP runway 35 approach from BTHSG. Get the ATIS.",
+          "do": "Park the Archer at Bankstown, taxiway Lima. Enter the flight plan: YSBK, the MECKO ONE departure with the NOLEM transition, KADOM, YBTH, and the RNP runway 35 approach from BTHSG. Get the ATIS.",
           "until": {"plan_has": ["YSBK", "YBTH"]}
         },
         {
@@ -54,8 +54,8 @@
           "calls": [
             {"who": "atc", "text": "{callsign}, clearance available."},
             {"who": "you", "text": "{callsign}, go ahead."},
-            {"who": "atc", "text": "{callsign}, cleared to Bathurst via NOLAN, MECKO ONE departure, NOLAN transition, climb via SID 3000, squawk {squawk}."},
-            {"who": "you", "text": "Cleared to Bathurst via NOLAN, MECKO ONE departure, NOLAN transition, 3000, squawk {squawk}, {callsign}."},
+            {"who": "atc", "text": "{callsign}, cleared to Bathurst via NOLEM, MECKO ONE departure, NOLEM transition, climb via SID 3000, squawk {squawk}."},
+            {"who": "you", "text": "Cleared to Bathurst via NOLEM, MECKO ONE departure, NOLEM transition, 3000, squawk {squawk}, {callsign}."},
             {"who": "atc", "text": "{callsign}, report ready in the bay."}
           ],
           "until": {"squawk": true}
@@ -85,7 +85,7 @@
         {
           "id": "climb-1500",
           "title": "Climb via the SID",
-          "do": "You are cleared via the MECKO ONE departure to 3000. The instructor checks your track against the plate from here to NOLAN.",
+          "do": "You are cleared via the MECKO ONE departure to 3000. The instructor checks your track against the plate from here to NOLEM.",
           "com": "tower",
           "squawk": true,
           "alt_ft": 3000,
@@ -133,23 +133,23 @@
           "until": {"alt_above": 3900}
         },
         {
-          "id": "direct-kadam",
-          "title": "Direct KADAM",
+          "id": "direct-kadom",
+          "title": "Direct KADOM",
           "com": "departures",
           "alt_ft": 4000,
-          "to": "KADAM",
+          "to": "KADOM",
           "calls": [
-            {"who": "atc", "text": "{callsign}, cleared direct KADAM."},
-            {"who": "you", "text": "Direct KADAM, {callsign}."}
+            {"who": "atc", "text": "{callsign}, cleared direct KADOM."},
+            {"who": "you", "text": "Direct KADOM, {callsign}."}
           ],
-          "until": {"within_nm": 5, "of": "KADAM"}
+          "until": {"within_nm": 5, "of": "KADOM"}
         },
         {
           "id": "leaving-cta",
           "title": "Leaving controlled airspace",
           "com": "departures",
           "alt_ft": 4000,
-          "to": "KADAM",
+          "to": "KADOM",
           "calls": [
             {"who": "atc", "text": "{callsign}, leaving controlled airspace in 5 miles, control services terminated, contact Melbourne Centre {f.centre}."},
             {"who": "you", "text": "{f.centre}, {callsign}."}
@@ -168,11 +168,25 @@
           ]
         },
         {
-          "id": "airwork-details",
-          "title": "Airwork details",
-          "do": "Note the time you gave for ops normal.",
+          "id": "climb-6000",
+          "title": "Climb to 6000 for the terrain",
+          "do": "The terrain on the way to Bathurst is too high for 4000. Climb to 6000 and keep the track direct to Bathurst Sierra Golf.",
           "com": "centre",
           "to": "BTHSG",
+          "alt_ft": 6000,
+          "calls": [
+            {"who": "instructor", "text": "Climb to 6000 now. The terrain on the way to Bathurst is too high for 4000."},
+            {"who": "you", "text": "Climbing to 6000, {callsign}."}
+          ],
+          "until": {"alt_above": 5900}
+        },
+        {
+          "id": "airwork-details",
+          "title": "Airwork details",
+          "do": "Note the time you gave for ops normal. Hold 6000.",
+          "com": "centre",
+          "to": "BTHSG",
+          "alt_ft": 6000,
           "calls": [
             {"who": "you", "text": "Melbourne Centre, {callsign}, airwork details."},
             {"who": "atc", "text": "{callsign}, Melbourne Centre, go ahead."},
