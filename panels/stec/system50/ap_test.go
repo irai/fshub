@@ -151,7 +151,7 @@ func TestLateralModes(t *testing.T) {
 			in.Steer = SteerInput{OK: true, Course: 90, TurnRateOK: true, TurnRate: 3}
 			in.GSKt = 125
 		}, stdRate, "GPS", false},
-		{"GNSS: no steering, wings level, flashing", []string{"PUSH", "GNSS"}, 0, func(in *Inputs) { in.HeadingBug = 150 }, 0, "GPS", true},
+		{"GNSS: no steering, wings level, nothing flashes", []string{"PUSH", "GNSS"}, 0, func(in *Inputs) { in.HeadingBug = 150 }, 0, "GPS", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

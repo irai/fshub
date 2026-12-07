@@ -172,7 +172,7 @@ func (p *Panel) DrawScaled(s int) image.Image {
 	drawKnob(c, knobC, 12*float64(st.Turn))
 	c.TextC(knobC.X, 360, "PUSH HDG/STB", printText, gfx.BoldBody)
 
-	drawStrip(c, st, blink)
+	drawStrip(c, st)
 	return c.Img
 }
 
@@ -222,8 +222,8 @@ func drawScrew(c *gfx.Canvas, at image.Point) {
 	c.ThickLine(at.X-4, at.Y+4, at.X+4, at.Y-4, 2, d)
 }
 
-// drawWindow draws the MODES window. A mode flashes when its signal is not
-// valid (NAV without a CDI, HDG on GNSS without steering).
+// drawWindow draws the MODES window. NAV flashes when NAV, APR or REV has
+// no valid course.
 func drawWindow(c *gfx.Canvas, st Status, blink bool) {
 	c.FillRound(winOut, 10, winFrame)
 	c.RoundRect(winOut, 10, 1, winFrameHi)
@@ -239,17 +239,9 @@ func drawWindow(c *gfx.Canvas, st Status, blink bool) {
 	c.VLine(winIn.Min.X+24, ly, ly+5, winPrint)
 	c.VLine(winIn.Max.X-24, ly, ly+5, winPrint)
 
-	flashing := map[string]bool{}
-	if st.NoNav {
-		if st.Mode == HDG {
-			flashing[HDG] = true
-		} else {
-			flashing[NAV] = true
-		}
-	}
 	for row, names := range annuns {
 		for col, m := range names {
-			on := st.Lit(m) && !(flashing[m] && !blink)
+			on := st.Lit(m) && !(m == NAV && st.NoNav && !blink)
 			col2 := amberOff
 			if on {
 				col2 = amberLit
@@ -319,9 +311,8 @@ func drawKnob(c *gfx.Canvas, at image.Point, angle float64) {
 }
 
 // drawStrip draws the controls mounted elsewhere: the yoke's AP DISC and
-// the panel's GNSS switch, whose light shows it on (flashing in HDG with
-// no steering).
-func drawStrip(c *gfx.Canvas, st Status, blink bool) {
+// the panel's GNSS switch, whose light shows it on.
+func drawStrip(c *gfx.Canvas, st Status) {
 	c.FillRound(strip, 8, stripBack)
 	c.RoundRect(strip, 8, 1, frameLine)
 	ty := strip.Min.Y + (strip.Dy()-gfx.LineH(gfx.Label))/2
@@ -338,8 +329,7 @@ func drawStrip(c *gfx.Canvas, st Status, blink bool) {
 		c.TextC(k.r.Min.X+k.r.Dx()/2, k.r.Min.Y+(k.r.Dy()-gfx.LineH(gfx.BoldBody))/2, k.label, printText, gfx.BoldBody)
 	}
 	g := keys[6].r
-	on := st.GNSS && !(st.AP && st.NoNav && st.Mode == HDG && !blink)
-	drawLamp(c, image.Pt(g.Max.X+24, g.Min.Y+g.Dy()/2), on, greenLit, greenOff)
+	drawLamp(c, image.Pt(g.Max.X+24, g.Min.Y+g.Dy()/2), st.GNSS, greenLit, greenOff)
 }
 
 func mix(a, b color.RGBA, t float64) color.RGBA {

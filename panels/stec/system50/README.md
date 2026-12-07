@@ -61,7 +61,7 @@ of centre to turn it a click; dragging sideways on it turns it too.
 |---|---|---|
 | STB | STB | Bank in proportion to the knob, up to standard rate. |
 | HDG | HDG | Turns the short way to the heading bug, 1.5° of bank per degree of error, up to standard rate. |
-| HDG, GNSS on (GPSS) | HDG | Flies the GPS steering (`GPS_STEERING`) of the navigator coupled to the CDI: the steered path's course, an intercept for the cross-track, and the bank for the path's turn ahead. HDG and the GNSS light flash, and the wings stay level, while there is no valid steering. |
+| HDG, GNSS on (GPSS) | HDG | Flies the GPS steering (`GPS_STEERING`) of the navigator coupled to the CDI: the steered path's course, an intercept for the cross-track, and the bank for the path's turn ahead. HDG and the GNSS light stay steady. With no valid steering (no flight plan) the wings stay level. |
 | NAV | NAV | Tracks what the CDI shows (`CDI_SOURCE`: the navigator on GPS, NAV 1 on VLOC). Intercepts at 30° per full-scale deflection, at most 45°, and corrects for wind on the ground track. |
 | APR | NAV APR | As NAV, at approach sensitivity: 60° per full scale. |
 | REV | NAV APR REV | A localizer back course with the front course set on the CDI: flies its reciprocal with the sensing reversed, at approach sensitivity. |

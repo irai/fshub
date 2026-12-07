@@ -100,7 +100,7 @@ type Status struct {
 	RDY     bool // attitude and servos are there: the AP can engage
 	TrimUp  bool // trim nose up
 	TrimDn  bool
-	NoNav   bool // the mode has no valid signal (NAV without a CDI, GNSS without steering)
+	NoNav   bool // NAV, APR or REV has no valid course
 	Fault   bool // the AP let go by itself; cleared by ON/OFF or AP DISC
 	BankCmd float64
 }
@@ -338,10 +338,10 @@ func (a *AP) lateral(in Inputs) float64 {
 	case HDG:
 		if a.gnss {
 			// the GPS steering converter: the navigator's path in place of
-			// the heading bug
+			// the heading bug. HDG and the GNSS light stay steady; with no
+			// steering (no flight plan) the wings stay level.
 			s := in.Steer
 			if !s.OK {
-				a.noNav = true
 				return 0
 			}
 			gs := in.GSKt
