@@ -234,6 +234,7 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.env.SyncSim(ctx, port) // the gateway's airports and fixes, for the map
 	port.Subscribe(p.Descriptor().Subscribes...)
 	navbus.ServeInput(port, p)
+	avsys.Watch(port) // AP 1's active unit: the autopilot whose modes are shown
 	p.ctl().Start(ctx, port)
 	navbus.WatchPlans(port, func(owner bus.Addr, sp nav.SharedPlan) {
 		p.mu.Lock()

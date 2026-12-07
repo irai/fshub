@@ -121,9 +121,7 @@ func (p *Panel) snapshot() state {
 		st.profile = efis.ProfileFor(st.sim.Aircraft)
 		st.engPr = efis.EngineFor(st.profile.Name)
 	}
-	if rec, ok := fresh(labels.AFCSState); ok {
-		st.afcs, st.afcsOK = labels.DecodeAFCSState(rec), true
-	}
+	st.afcs, st.afcsOK = efis.AFCS(port)
 	if rec, ok := fresh(labels.APState); ok {
 		st.ap, st.apOK = labels.DecodeAPState(rec), true
 		efis.APBugs(&st.ap, p.ctl())

@@ -5,6 +5,7 @@ import (
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sensor"
 )
@@ -31,6 +32,26 @@ func Latest(port bus.Port, l labels.Label, src bus.Addr) (bus.Signal, bool) {
 func Fresh(port bus.Port, l labels.Label, src bus.Addr) ([]byte, bool) {
 	s, ok := Latest(port, l, src)
 	return s.Rec, ok
+}
+
+// AFCS returns the state of the flight control system flying AP 1: its
+// active unit's AFCS_STATE (panels/avsys). A display must not take the
+// newest AFCS_STATE from anyone: with two flight control systems on the bus
+// (a GFC 600 in FD and an S-TEC in AP) the bar would flip between them.
+// Where the gateway has named no active unit (an older gateway, or no unit
+// sending), it reads the only unit that sends.
+func AFCS(port bus.Port) (labels.AFCSStateRec, bool) {
+	if port == nil {
+		return labels.AFCSStateRec{}, false
+	}
+	if _, ok := avsys.ActiveUnit(port, avsys.AP, 1); ok {
+		return avsys.ActiveAFCS(port, 1)
+	}
+	rec, ok := Fresh(port, labels.AFCSState, 0)
+	if !ok {
+		return labels.AFCSStateRec{}, false
+	}
+	return labels.DecodeAFCSState(rec), true
 }
 
 // VLOC is what a course deviation indicator shows for the NAV receiver:

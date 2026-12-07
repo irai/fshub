@@ -17,6 +17,7 @@ import (
 	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/csvpanel"
+	"github.com/irai/fshub/panels/garmin/efis"
 	"github.com/irai/fshub/panels/garmin/gfc600"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/simtest"
@@ -455,6 +456,62 @@ func testAPControlsWithAFlightControlSystem(t *testing.T) {
 	}
 	if n := countSets(r.sim, "set AP_"); n != 0 {
 		t.Fatalf("the aircraft's own autopilot was written with a flight control system flying: %v", r.sim.SetsCopy())
+	}
+}
+
+// rivalAFCS is a second flight control system on the bus (an S-TEC with the
+// autopilot on), sending its own AFCS_STATE.
+type rivalAFCS struct{}
+
+func (rivalAFCS) Descriptor() bus.Descriptor {
+	d := bus.NewDescriptor("test.rival", bus.KindSoftware)
+	d.Roles = []string{avsys.RoleAFCS}
+	d.Publishes = []bus.LabelRate{
+		{Label: labels.ServoCmd, MaxHz: labels.Info(labels.ServoCmd).MaxHz},
+		{Label: labels.AFCSState, MaxHz: labels.Info(labels.AFCSState).MaxHz},
+	}
+	return d
+}
+
+func (rivalAFCS) Run(ctx context.Context, port bus.Port) error {
+	tk := time.NewTicker(40 * time.Millisecond)
+	defer tk.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-tk.C:
+			port.Publish(labels.ServoCmd, bus.Normal, labels.ServoCmdRec{}.Append(nil))
+			port.Publish(labels.AFCSState, bus.Normal, labels.AFCSStateRec{AP: true, LatActive: "GPS"}.Append(nil))
+		}
+	}
+}
+
+// Two flight control systems on AP 1: a GFC 600 (first in, so AP 1's
+// active unit) with its flight director on, and a second sending AP and GPS.
+// A display must show the GFC's modes all the time, not the newest AFCS_STATE
+// of the two, which made the mode bar flip between AP and FD.
+func TestDisplayFollowsAP1ActiveUnit(t *testing.T) { synctest.Test(t, testDisplayFollowsAP1ActiveUnit) }
+
+func testDisplayFollowsAP1ActiveUnit(t *testing.T) {
+	r := newRig(t, 3)
+	gfc := gfc600.NewPanel(gfc600.DefaultConfig())
+	r.ins[1].AddPanel("gfc", gfc)
+	head := addUnits(r.ins[2], "ap", avsys.APC)
+	waitFor(t, "the GFC flies AP 1", 10*time.Second, func() bool {
+		_, ok := avsys.ActiveAFCS(head.port, 1)
+		return ok
+	})
+	gfc.Key("FD", false)
+	waitFor(t, "the GFC's FD on", 5*time.Second, func() bool { return gfc.State().FD })
+	r.ins[2].AddPanel("rival", rivalAFCS{})
+	time.Sleep(time.Second)
+	for i := 0; i < 50; i++ {
+		s, ok := efis.AFCS(head.port)
+		if !ok || !s.FD || s.AP || s.LatActive == "GPS" {
+			t.Fatalf("sample %d: %+v ok %v, want the GFC's state (FD on, AP off)", i, s, ok)
+		}
+		time.Sleep(30 * time.Millisecond)
 	}
 }
 

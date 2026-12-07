@@ -112,11 +112,14 @@ const vnavFullScaleFt = 500
 
 // latest reads a label from the bus: from the GPS, ADC or AHRS this
 // display reads when src is 0 (efis.Latest).
-func (p *Panel) latest(l labels.Label, src bus.Addr) (bus.Signal, bool) {
+func (p *Panel) portNow() bus.Port {
 	p.mu.Lock()
-	port := p.port
-	p.mu.Unlock()
-	return efis.Latest(port, l, src)
+	defer p.mu.Unlock()
+	return p.port
+}
+
+func (p *Panel) latest(l labels.Label, src bus.Addr) (bus.Signal, bool) {
+	return efis.Latest(p.portNow(), l, src)
 }
 
 func (p *Panel) fresh(l labels.Label, src bus.Addr) ([]byte, bool) {
@@ -153,9 +156,7 @@ func (p *Panel) snapshot() state {
 	}
 	// fshub's own autopilot (garmin.gfc600), when there is one: its modes
 	// and flight director replace the simulator's
-	if rec, ok := p.fresh(labels.AFCSState, 0); ok {
-		st.afcs, st.afcsOK = labels.DecodeAFCSState(rec), true
-	}
+	st.afcs, st.afcsOK = efis.AFCS(p.portNow())
 	if s, ok := p.latest(labels.Engines, 0); ok {
 		for _, it := range s.Items() {
 			st.eng = append(st.eng, efis.EngineFrom(labels.DecodeEngine(it)))
