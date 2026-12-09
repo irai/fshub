@@ -23,8 +23,9 @@ import (
 // closes stays closed. When Run ends, display.Run returns and each window
 // closes but stays wanted.
 
-// menuControls is the window menu's "Show controls" tick.
-const menuControls = 1
+// menuScreenOnly is the window menu's "Screen only" tick: the bezel off
+// (Controls false).
+const menuScreenOnly = 1
 
 // windowKey is the store key of a panel type's window: its placement as
 // JSON while the window is wanted, "" when not.
@@ -40,15 +41,17 @@ func (a *App) WindowWanted(typ string) bool {
 	return v != ""
 }
 
-// Controls reports whether a panel type's window shows its bezel keys and
-// knobs. Panels without a face (they draw their whole front) have none.
+// Controls reports whether a panel type shows its bezel keys and knobs, in
+// its window and on its browser page; off is "screen only". Panels without
+// a face (they draw their whole front) have none.
 func (a *App) Controls(typ string) bool {
 	v, _ := a.Opts.Store.Get(controlsKey(typ))
 	return v != "0" && face.Has(typ)
 }
 
-// SetControls turns a panel type's bezel on or off in its window, and
-// resizes an open window so the panel keeps its size on the screen.
+// SetControls turns a panel type's bezel on or off ("screen only"), and
+// resizes an open window so the panel keeps its size on the screen. An
+// open browser page follows by itself (panelPage, webscreen.Script).
 func (a *App) SetControls(typ string, on bool) {
 	if !face.Has(typ) || a.Controls(typ) == on {
 		return
@@ -65,7 +68,7 @@ func (a *App) SetControls(typ string, on bool) {
 	if win == nil {
 		return
 	}
-	win.Check(menuControls, on)
+	win.Check(menuScreenOnly, !on)
 	if nw := a.windowNative(typ); old.X > 0 && old.Y > 0 && nw.X > 0 {
 		cw, ch := win.Size()
 		k := min(float64(cw)/float64(old.X), float64(ch)/float64(old.Y))
@@ -153,10 +156,10 @@ func (a *App) OpenWindow(typ string) error {
 		o.W, o.H = n.X, n.Y // opens at 100%
 	}
 	if face.Has(typ) {
-		o.Items = []display.MenuItem{{ID: menuControls, Text: "Show controls", Checked: a.Controls(typ)}}
+		o.Items = []display.MenuItem{{ID: menuScreenOnly, Text: "Screen only", Checked: !a.Controls(typ)}}
 		o.OnItem = func(id int, on bool) {
-			if id == menuControls {
-				a.SetControls(typ, on)
+			if id == menuScreenOnly {
+				a.SetControls(typ, !on)
 			}
 		}
 	}
@@ -260,9 +263,9 @@ func (a *App) windowSetting(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
-// controlsSetting serves POST /controls?type=<type>[&on=1]: the cockpit
-// page's "controls" tick. An unticked box sends no "on".
-func (a *App) controlsSetting(w http.ResponseWriter, r *http.Request) {
+// screenOnlySetting serves POST /screenonly?type=<type>[&on=1]: the
+// cockpit page's "screen only" tick. An unticked box sends no "on".
+func (a *App) screenOnlySetting(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
 		return
@@ -272,7 +275,7 @@ func (a *App) controlsSetting(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	a.SetControls(info.Type, r.FormValue("on") == "1")
+	a.SetControls(info.Type, r.FormValue("on") != "1")
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 

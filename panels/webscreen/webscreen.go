@@ -135,15 +135,27 @@ func ServeScript(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(Script))
 }
 
+// ViewHeader is a reply header saying which page a panel's address shows
+// now ("true" for the screen alone, "false" for its page with the bezel).
+// The app sets it; Script reloads the page when it changes, so an open
+// browser follows the "screen only" setting without a click.
+const ViewHeader = "X-Fshub-Screen-Only"
+
 // Script is the browser side (served by ServeScript). It defines
 // fetchScreen(img, url, done): it asks for url with the last frame's ETag,
 // shows a new frame in img only when one comes back, and calls done() when
-// the request is over either way.
+// the request is over either way. When the ViewHeader of the replies
+// changes, it reloads the page.
 const Script = `
-let screenVer = '';
+let screenVer = '', screenView = null;
 function fetchScreen(img, url, done) {
   fetch(url + (url.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(screenVer), {cache: 'no-store'})
     .then(r => {
+      const view = r.headers.get('` + ViewHeader + `');
+      if (view !== null) {
+        if (screenView !== null && view !== screenView) { location.reload(); return; }
+        screenView = view;
+      }
       if (r.status !== 200) { done(); return; }
       const v = r.headers.get('ETag') || '';
       return r.blob().then(b => {

@@ -150,16 +150,13 @@ func TestServicesOnlyOnGateway(t *testing.T) {
 
 // A panel with a screen has a screen-only page: no bezel, the native size
 // on the page, frames at the asked render scale, and taps reaching the
-// panel. The cockpit page links to it.
+// panel.
 func TestScreenOnlyPage(t *testing.T) {
 	a := newTestApp(t, bus.NewMemStore(), false)
 	h := a.Handler()
 	key, err := a.OpenPanel("garmin.gtn625")
 	if err != nil {
 		t.Fatal(err)
-	}
-	if page := get(t, h, "/").Body.String(); !strings.Contains(page, `href="/screen/`+key+`/"`) {
-		t.Fatalf("cockpit page lacks the screen-only link:\n%s", page)
 	}
 	if rec := get(t, h, "/screen/"+key); rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/screen/"+key+"/" {
 		t.Fatalf("no trailing slash: %d %s", rec.Code, rec.Header().Get("Location"))

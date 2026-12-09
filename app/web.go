@@ -38,7 +38,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("/addr/", a.addrScreen)
 	mux.HandleFunc("/mirror", a.mirrorSetting)
 	mux.HandleFunc("/window", a.windowSetting)
-	mux.HandleFunc("/controls", a.controlsSetting)
+	mux.HandleFunc("/screenonly", a.screenOnlySetting)
 	mux.HandleFunc("/stop", a.stopApp)
 	mux.HandleFunc("/aircraft", a.aircraftPage)
 	mux.HandleFunc("/mcp", a.serveMCP)
@@ -163,9 +163,6 @@ func (a *App) cockpitPage(w http.ResponseWriter, r *http.Request) {
 				if info.Screen && wins {
 					link = fmt.Sprintf(`<a href="/open/%s">open</a> &middot; <a href="/panel/%s/">in browser</a>`, info.Type, k)
 				}
-				if info.Screen {
-					link += fmt.Sprintf(` &middot; <a href="/screen/%s/" title="the screen alone, for a display behind a hardware bezel">screen only</a>`, k)
-				}
 			}
 		} else if u, ok := web[p.Instance]; ok {
 			link = fmt.Sprintf(`<a href="%s">on %s</a>`, u, html.EscapeString(p.Host))
@@ -227,14 +224,27 @@ func (a *App) host() string {
 }
 
 // panelPage serves /panel/<key>/...: the panel's own page if it has one,
-// else a generic screen page.
+// else a generic screen page. A panel with a bezel set to "screen only"
+// gets the screen-only page instead of its own. Every reply says which in
+// a header, so an open page reloads itself when the setting changes
+// (webscreen.Script).
 func (a *App) panelPage(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/panel/")
 	key, sub, _ := strings.Cut(rest, "/")
-	panel, _, found := a.Instance.Panel(key)
+	panel, port, found := a.Instance.Panel(key)
 	if !found {
 		http.NotFound(w, r)
 		return
+	}
+	if typ := panel.Descriptor().Type; face.Has(typ) {
+		only := !a.Controls(typ)
+		w.Header().Set(webscreen.ViewHeader, strconv.FormatBool(only))
+		if only && sub == "" {
+			if !a.serveScreenOnly(w, key, panel, port, "/screen/"+key+"/") {
+				http.NotFound(w, r)
+			}
+			return
+		}
 	}
 	if h, ok := panel.(interface{ Handler() http.Handler }); ok {
 		http.StripPrefix("/panel/"+key, h.Handler()).ServeHTTP(w, r)
@@ -292,9 +302,9 @@ func (a *App) openPanel(w http.ResponseWriter, r *http.Request) {
 
 // enableRow writes one row of the panel or service table: its title (a
 // link that opens it), on/off, and the switch. With wins (this computer,
-// with windows) the title opens the panel in a window, "in browser" opens
-// its page, and a "controls" tick says whether the window shows the
-// bezel's keys and knobs.
+// with windows) the title opens the panel in a window and "in browser"
+// opens its page. A panel with a bezel has a "screen only" tick, which
+// takes the bezel's keys and knobs off its window and its browser page.
 func (a *App) enableRow(w http.ResponseWriter, i panels.Info, running, wins bool) {
 	title := html.EscapeString(i.Title)
 	wins = wins && i.Screen
@@ -310,9 +320,6 @@ func (a *App) enableRow(w http.ResponseWriter, i panels.Info, running, wins bool
 		if wins {
 			title += fmt.Sprintf(` <a class=muted href="/open/%s?in=browser">in browser</a>`, i.Type)
 		}
-		if k := a.keyOfType(i.Type); running && i.Screen && k != "" {
-			title += fmt.Sprintf(` <a class=muted href="/screen/%s/" title="the screen alone, for a display behind a hardware bezel">screen only</a>`, k)
-		}
 	}
 	state, button, to := "off", "turn on", "1"
 	if a.Enabled(i.Type) {
@@ -322,12 +329,12 @@ func (a *App) enableRow(w http.ResponseWriter, i panels.Info, running, wins bool
 		}
 	}
 	win := ""
-	if wins && face.Has(i.Type) {
+	if i.Screen && face.Has(i.Type) {
 		checked := ""
-		if a.Controls(i.Type) {
+		if !a.Controls(i.Type) {
 			checked = " checked"
 		}
-		win += fmt.Sprintf(` <form method=post action="/controls?type=%s" style="display:inline"><label title="show the bezel's keys and knobs in the window"><input type=checkbox name=on value=1 onchange="this.form.submit()"%s> controls</label></form>`, i.Type, checked)
+		win += fmt.Sprintf(` <form method=post action="/screenonly?type=%s" style="display:inline"><label title="the screen alone, without the bezel's keys and knobs, in the window and the browser (for a display behind a hardware bezel)"><input type=checkbox name=on value=1 onchange="this.form.submit()"%s> screen only</label></form>`, i.Type, checked)
 	}
 	if wins && a.windowOpen(i.Type) {
 		win += fmt.Sprintf(` <form method=post action="/window?type=%s&amp;on=0" style="display:inline"><button>close window</button></form>`, i.Type)

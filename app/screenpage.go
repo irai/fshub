@@ -8,6 +8,7 @@ import (
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/display"
+	"github.com/irai/fshub/panels/face"
 	"github.com/irai/fshub/panels/webscreen"
 )
 
@@ -35,6 +36,11 @@ func (a *App) screenPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if typ := panel.Descriptor().Type; face.Has(typ) {
+		// a panel's own page set to "screen only" takes its frames from
+		// here, and reloads to its bezel page when the setting goes back
+		w.Header().Set(webscreen.ViewHeader, strconv.FormatBool(!a.Controls(typ)))
+	}
 	if !slash {
 		// relative URLs on the page need the trailing slash
 		http.Redirect(w, r, "/screen/"+key+"/", http.StatusMovedPermanently)
@@ -42,13 +48,7 @@ func (a *App) screenPage(w http.ResponseWriter, r *http.Request) {
 	}
 	switch sub {
 	case "":
-		b := scr.Draw().Bounds()
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		strings.NewReplacer(
-			"{TITLE}", html.EscapeString(a.panelName(key, port)),
-			"{W}", strconv.Itoa(b.Dx()),
-			"{H}", strconv.Itoa(b.Dy()),
-		).WriteString(w, screenOnlyHTML)
+		a.serveScreenOnly(w, key, panel, port, "")
 	case "screen.png":
 		s, _ := strconv.Atoi(r.URL.Query().Get("s"))
 		s = max(1, min(maxRenderScale, s))
@@ -85,6 +85,26 @@ func (a *App) screenPage(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// serveScreenOnly writes the screen-only page for a panel. base is where
+// its frames and taps go: "" (next to the page, under /screen/<key>/), or
+// /screen/<key>/ when the page is the panel's own page set to "screen
+// only". It reports false for a panel with no screen.
+func (a *App) serveScreenOnly(w http.ResponseWriter, key string, panel bus.Panel, port bus.Port, base string) bool {
+	scr, ok := panel.(bus.Screen)
+	if !ok {
+		return false
+	}
+	b := scr.Draw().Bounds()
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	strings.NewReplacer(
+		"{TITLE}", html.EscapeString(a.panelName(key, port)),
+		"{W}", strconv.Itoa(b.Dx()),
+		"{H}", strconv.Itoa(b.Dy()),
+		"{BASE}", base,
+	).WriteString(w, screenOnlyHTML)
+	return true
+}
+
 // panelName is the name people see for a local panel (GTN625#1, see
 // modelName), else its key.
 func (a *App) panelName(key string, port bus.Port) string {
@@ -111,7 +131,7 @@ body.idle,body.idle img{cursor:none}
 img{display:block;image-rendering:auto;-webkit-user-drag:none}
 </style></head><body>
 <img id=s alt="{TITLE} screen">
-<script src="screen.js"></script>
+<script src="{BASE}screen.js"></script>
 <script>
 const W = {W}, H = {H};
 const img = document.getElementById('s');
@@ -129,10 +149,10 @@ function fit() {
 function refresh() {
   if (busy) return;
   busy = true;
-  fetchScreen(img, 'screen.png?s=' + scale + '&w=' + deviceW, () => { busy = false; });
+  fetchScreen(img, '{BASE}screen.png?s=' + scale + '&w=' + deviceW, () => { busy = false; });
 }
 
-const post = path => fetch(path, {method: 'POST'}).then(refresh);
+const post = path => fetch('{BASE}' + path, {method: 'POST'}).then(refresh);
 
 function pt(e) {
   const r = img.getBoundingClientRect();

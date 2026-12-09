@@ -810,19 +810,23 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
     change via server-sent events.
   - `fb`: Linux framebuffer or DRM for output and evdev for touch, so a Pi
     needs no Chromium. The renderer is already pure Go.
-  - `window` (built 2026-11-28, `display/window_windows.go`): on Windows,
-    a panel in its own desktop window, drawn with plain Win32 calls (no
-    cgo, no new module).
+  - `window` (built 2026-11-28, `display/window_windows.go`; Linux
+    desktops 2026-12-10, `display/x11window.go`): a panel in its own
+    desktop window, drawn with plain Win32 calls on Windows and a pure-Go
+    X11 client on Linux (no cgo, no new module).
     - Clicking a panel on the cockpit page from this computer opens its
       window and brings it to the front; "in browser" opens its page
       instead. From another device the browser stays the default, because
       a window would open on this host, not where the person is.
     - The window shows the panel's bezel with its keys and knobs
-      (`panels/face`, below) when "Show controls" is ticked: in the
+      (`panels/face`, below) unless "Screen only" is ticked: in the
       window's menu (its title bar icon, or a right-click anywhere in it)
-      and on the cockpit page. It is on by default and saved per panel
-      type; turning it off leaves the bare screen, for a monitor behind a
-      hardware bezel.
+      and on the cockpit page. It is off by default and saved per panel
+      type; ticking it leaves the bare screen, for a monitor behind a
+      hardware bezel. The panel's browser page follows the same tick: its
+      address serves the screen-only page instead, and an open page
+      reloads itself when the tick changes (`webscreen.ViewHeader`).
+      Nothing opens in the browser by itself.
     - The screen keeps the unit's own pixel size (GTN 600 x 266, GNC 355
       600 x 195, GNS 530 320 x 234, GDU 1210 1280 x 800) with or without
       controls. The bezel is outside it, so a window opens at the screen
