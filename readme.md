@@ -1,17 +1,17 @@
 # fshub
 
-fshub connects a home cockpit to a flight simulator. It runs software
-avionics (navigators, flight displays, autopilots) as panels you can show
-in a browser, in a window, or full screen on a Raspberry Pi. It also
-connects USB hardware panels. Every computer on your network that runs
-fshub joins the same cockpit, with no setup.
+**Fly every aircraft with your own panels.**
 
-It works with:
+fshub gives you stand-alone avionics units for Microsoft Flight Simulator
+(2020 and 2024) and X-Plane 12: navigators, flight displays, autopilots and
+an audio panel. You choose the units once, and they stay the same whatever
+aircraft you load. Put a GTN in the panel of a Cub, fly a Cessna with a
+GI 275 and a GFC 600, or keep the same cockpit layout from one aircraft to
+the next.
 
-- Microsoft Flight Simulator 2020 and 2024 (SimConnect);
-- X-Plane 12 (UDP, and the web API in 12.4 and later);
-- no simulator at all: a demo aircraft flies instead, so you can try the
-  panels first.
+Each unit runs on its own screen: a window on the simulator PC, a Windows
+or Linux tablet, or a Raspberry Pi with a touch screen. All of them are
+connected over your home network, with no setup.
 
 > **Not for real-world navigation.** fshub is a training and simulation
 > tool. Its avionics are written from the published pilot's guides. They
@@ -21,11 +21,12 @@ It works with:
 
 ## Contents
 
-- [Quick start](#quick-start)
+- [How it works](#how-it-works)
 - [The panels](#the-panels)
-- [Install on the simulator computer (Windows)](#install-on-the-simulator-computer-windows)
-- [Add a Raspberry Pi panel](#add-a-raspberry-pi-panel)
-- [Connect the simulator](#connect-the-simulator)
+- [Get started](#get-started)
+- [Add more screens](#add-more-screens)
+- [Fly with your panels](#fly-with-your-panels)
+- [Network ports](#network-ports)
 - [Hardware panels](#hardware-panels)
 - [Navigation, terrain and airspace data](#navigation-terrain-and-airspace-data)
 - [Command-line options](#command-line-options)
@@ -34,96 +35,119 @@ It works with:
 - [Documentation](#documentation)
 - [License](#license)
 
-## Quick start
+## How it works
 
-You need Windows 10 or 11. A simulator is optional.
+```
+  Simulator PC                    home network
+  MSFS or X-Plane  ─┐
+  fshub (gateway)   ├───────────┬─────────────────┬────────────────┐
+  GTN 625 window   ─┘           │                 │                │
+                          Windows tablet     Linux tablet     Raspberry Pi
+                          fshub: GI 275      fshub: GDU 1210  fshub: GFC 600
+```
 
-1. Get `fshub.exe`: download it from the project's Releases page, or
-   [build it from source](#build-from-source).
-2. Run it:
-
-   ```powershell
-   .\fshub.exe -panel gtn625
-   ```
-
-3. Open <http://localhost:8600> in a browser. This is the **cockpit page**.
-4. If no simulator is running, turn on the **demo aircraft** on the cockpit
-   page. The GTN now shows a moving aircraft.
-
-When Windows asks whether fshub may use the network, allow it on
-**private** networks. Other fshub computers need this to find this one.
+- **Every unit is a real program, not a copy of a screen.** fshub is not
+  screen sharing or a remote view of the simulator's cockpit. Each screen
+  runs its own unit: its own pages, knobs, flight plan and alerts. Each unit
+  gets the aircraft's state from the simulator and sends its commands back.
+- **The units do not depend on the aircraft.** They read standard
+  simulator data (position, attitude, radios, engine), so they work in any
+  aircraft, including ones with no GPS or glass cockpit of their own.
+  fshub drives the simulator's GPS and course needle from its own
+  navigator, so the aircraft's autopilot and HSI follow it.
+- **Every screen is a peer on the network.** Run fshub on each device and
+  they find each other. The one on the simulator PC connects to the
+  simulator and becomes the **gateway**; the others reach the simulator
+  through it. Each device can show different panels. Two units of the same
+  kind (two GTNs, say) share one flight plan and one set of radios, as in a
+  real aircraft.
+- **Nothing to configure.** There are no IP addresses to type and no
+  aircraft profiles to write. Start fshub on each device, and choose which
+  panel it shows.
 
 ## The panels
 
-Turn panels on and off on the cockpit page, or name them with `-panel` when
-you start fshub. Short names work: `-panel gtn625,gfc600`.
-
-| Panel | `-panel` name | What it is |
+| Panel | Name | What it is |
 |---|---|---|
-| GNS 530 | `gns530` | GNS 530W-style GPS/NAV/COM navigator. |
 | GTN 625 | `gtn625` | GTN 625-style touch-screen GPS navigator. |
 | GTN 635 | `gtn635` | GTN 635-style GPS/COM, with transponder control. |
 | GNC 355 | `gnc355` | GNC 355-style GPS/COM. |
+| GNS 530 | `gns530` | GNS 530W-style GPS/NAV/COM navigator. |
 | GDU 1210 | `gdu1210` | TXi-style PFD, MFD and engine display. See [its README](panels/garmin/gdu1210/README.md). |
-| GI 275 | `gi275` | GI 275-style round display: attitude, HSI, map or standby. See [its README](panels/garmin/gi275/README.md). |
-| GFC 600 | `gfc600` | GFC 600-style autopilot. fshub flies the aircraft itself. See [its README](panels/garmin/gfc600/README.md). |
+| GI 275 | `gi275` | GI 275-style round display: attitude, HSI, map, or standby. See [its README](panels/garmin/gi275/README.md). |
+| GFC 600 | `gfc600` | GFC 600-style autopilot. It flies any aircraft through the controls, even one with no autopilot of its own. See [its README](panels/garmin/gfc600/README.md). |
 | S-TEC System 50 | `system50` | S-TEC System 50-style two-axis autopilot. See [its README](panels/stec/system50/README.md). |
 | Audio panel | `audio` | Audio panel. |
+
+Tools for training and setup:
+
+| Panel | Name | What it is |
+|---|---|---|
+| Flight instructor | `aiinstructor` | Runs a lesson, checks how you fly it, and gives a debrief. See [its README](panels/aiinstructor/README.md). |
 | Instructor station | `instructor` | Move the aircraft and set failures. |
-| Flight instructor | `aiinstructor` | Runs a lesson and gives a debrief. See [its README](panels/aiinstructor/README.md). |
-| Flight test | `flightctl` | Fly by hand from a browser, for testing. |
 | EFB output | `efbout` | Sends position to ForeFlight or AvPlan. |
 | FIX Gateway | `fixgw` | Feeds pyEfis. |
 | X-Plane UDP | `xplaneudp` | Lets programs written for X-Plane's UDP read this simulator. |
 
-Each panel can show in three places:
+## Get started
 
-- **a browser**: every panel has a page linked from the cockpit page. A
-  tablet on the same network works well;
-- **a window** on Windows: the panel opens in its own window with its
-  bezel. Click the keys and knobs, or use the mouse wheel on the knobs;
-- **full screen on a Raspberry Pi** with a touch screen. See
-  [Add a Raspberry Pi panel](#add-a-raspberry-pi-panel).
+You need Windows 10 or 11 on the simulator PC. You don't need to be an
+administrator.
 
-Two panels of the same kind (two GTNs, say) work together at once. They
-share one flight plan and one set of radios, as in a real aircraft.
+1. **Get `fshub.exe`.** Download it from the project's Releases page, or
+   [build it from source](#build-from-source). Put it in any folder.
+2. **Run it.** Double-click `fshub.exe`.
+3. **Allow it on your network.** The first time, Windows Defender Firewall
+   asks whether fshub may use the network. Tick **Private networks** and
+   click **Allow**. This lets the other screens find this PC. The ports it
+   uses are listed in [Network ports](#network-ports).
+4. **Open a panel.** Open <http://localhost:8600>. This is the **cockpit
+   page**, where you choose the panels for this computer. Click a panel's
+   name, and it opens in its own window, with its bezel, keys
+   and knobs. Click the keys, and turn the knobs with the mouse wheel.
+   Drag the window to where you want it, on any monitor.
+5. **Start the simulator** and load any aircraft. fshub connects by itself;
+   it doesn't matter which you start first.
 
-## Install on the simulator computer (Windows)
+fshub remembers which windows were open and where. Next time, just run
+`fshub.exe` and they come back in the same places.
 
-The installer copies fshub to `C:\Program Files\fshub`, adds a firewall
-rule for private networks, and starts fshub when you log in.
+To start fshub when you log in, put a shortcut to `fshub.exe` in your
+Startup folder: press Win+R, type `shell:startup`, and drag a shortcut
+there.
 
-1. Open PowerShell **as administrator** in the folder with `fshub.exe` and
-   the `install` folder.
-2. Run:
+On a PC with MSFS 2024, fshub also adds a small bridge package to the
+simulator's Community folder. It lets the EFB send flight plans to the
+fshub navigators and back. After the first time, restart the simulator
+once.
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File install\windows\install.ps1 -Exe .\fshub.exe
-   ```
+## Add more screens
 
-3. Check that your network is set to **Private** in Windows Settings >
-   Network. The firewall rule does not apply on Public networks.
-4. Log out and in again, or start `C:\Program Files\fshub\fshub.exe`.
+Any device on the same network can show panels. Each one runs its own
+copy of fshub and shows the panels you choose for it, whatever aircraft is
+loaded.
 
-On a computer with MSFS 2024, fshub also installs a small bridge package
-into the simulator's Community folder. It lets the EFB send flight plans to
-the fshub navigators and back. Start fshub before the simulator. After the
-first install, restart the simulator once.
+### Windows PC or tablet
 
-## Add a Raspberry Pi panel
+Do the same as on the simulator PC: run `fshub.exe`, allow it on Private
+networks, open <http://localhost:8600> on that device, and open the panels
+you want there. On a touch screen, touch the keys and knobs.
 
-A Raspberry Pi with a touch screen makes a stand-alone panel. Any Pi from
-the Pi 3 on works.
+### Raspberry Pi or Linux tablet
 
-1. Install **Raspberry Pi OS Lite** (no desktop). 64-bit is best on a Pi 3,
-   4 or 5.
-2. Connect the Pi to the same network as the simulator computer.
-3. Copy these files to the Pi (from a release, or from `dist\` after
+On Linux, fshub shows one panel full screen on the device's own screen,
+with touch. This works on a device that runs **without a desktop**: for
+example a Raspberry Pi with Raspberry Pi OS Lite, or a Linux tablet booted
+to the console. Any Raspberry Pi from the Pi 3 on works.
+
+1. Connect the device to the same network as the simulator PC.
+2. Copy these files to it (from a release, or from `dist\` after
    [building](#build-from-source)):
-   - `fshub-linux-arm64` (64-bit OS) or `fshub-linux-arm` (32-bit OS);
+   - `fshub-linux-arm64` (64-bit Raspberry Pi OS) or `fshub-linux-arm`
+     (32-bit);
    - `install.sh`;
    - `fshub.service`.
-4. On the Pi, in the folder with those files:
+3. In the folder with those files, install fshub as a service:
 
    ```sh
    chmod +x install.sh
@@ -131,45 +155,68 @@ the Pi 3 on works.
    sudo reboot
    ```
 
-5. On first start the screen asks which panel this Pi is. Touch one.
+4. On first start, the screen lists the panels. Touch the one this device
+   should be. It shows that panel from then on.
 
-The Pi finds the simulator computer by itself. To see its log:
+To see its log:
 
 ```sh
 journalctl -u fshub -f
 ```
 
-You can also add more Windows computers in the same way as the simulator
-computer. Each one joins the cockpit.
+## Fly with your panels
 
-## Connect the simulator
+- **Use your panels instead of the aircraft's.** The aircraft's own
+  avionics keep running in the simulator. Fly from your fshub units and
+  ignore the ones in the 3D cockpit, or pick an aircraft with simple
+  gauges.
+- **The aircraft's autopilot can follow fshub.** fshub's navigator drives
+  the simulator's GPS and course needle. Set the aircraft's autopilot to
+  NAV or GPS and it flies the fshub flight plan.
+- **Or let fshub fly.** The GFC 600 and S-TEC System 50 panels move the
+  flight controls themselves, so they work in aircraft with no autopilot.
+- **Change aircraft freely.** Your panels, flight plan and window layout
+  stay as they are.
 
-fshub connects to a simulator that runs **on the same computer**. Start
-either one first; fshub connects when the simulator is ready. The other
-fshub computers reach the simulator through this one.
+For testing without a simulator, the cockpit page has a demo aircraft that
+flies a simple model. It is there to check that the panels work. It is not
+a way to fly.
 
-### MSFS 2020 and 2024
+## Network ports
 
-Nothing to set up. fshub uses SimConnect on `127.0.0.1` port 500, which MSFS
-opens by default.
+The fshub computers talk to each other on your local network. Windows
+Defender Firewall asks once to allow `fshub.exe`. Allow it on **Private
+networks**: some of the ports below are chosen by Windows each time fshub
+starts, so a rule for the program works where a rule for fixed ports would
+not.
 
-### X-Plane 12
+Between fshub computers (allow these on the network):
 
-Nothing to set up for normal flying. fshub talks to X-Plane on UDP.
+| Port | Protocol | Why |
+|---|---|---|
+| 4570 | UDP multicast, group 239.70.83.1 | Finding the other fshub computers, and each panel's live data (position, attitude, radios, flight plan state) to every screen. |
+| 4570 | UDP broadcast | Finding the other fshub computers when the network blocks multicast (some Wi-Fi access points do). |
+| Chosen by Windows | UDP | Commands sent to one computer, such as a knob turn that tunes a radio through the gateway. |
+| Chosen by Windows | TCP | Larger replies: flight plans, airport and procedure records. |
+| 8600 | TCP | The cockpit page, to choose panels and change settings. |
+| 8080 | TCP | Older CSV panels over the network. Only used by those panels. |
 
-To move the aircraft from the instructor station, X-Plane 12.4 or later is
-needed, with incoming network traffic allowed in X-Plane's
-**Settings > Network**.
+On the simulator PC only, to the simulator on the same computer (no
+firewall rule needed):
 
-### No simulator
+| Port | Protocol | Why |
+|---|---|---|
+| 500 | TCP, 127.0.0.1 | MSFS SimConnect. |
+| 49000, 49002 | UDP | X-Plane data and commands. |
+| 8086 | TCP, 127.0.0.1 | X-Plane's web API, used to move the aircraft from the instructor station (X-Plane 12.4 or later). |
 
-Turn on the demo aircraft on the cockpit page. It flies a simple aircraft
-model, so every panel can be tried and set up on the ground.
+Only when you turn on the matching panel: 49002 UDP broadcast (EFB
+output), 3490 TCP (FIX Gateway), 49000 UDP (X-Plane UDP).
 
 ## Hardware panels
 
-Plug USB panels into **any** fshub computer, not only the simulator
-computer. fshub finds them by itself.
+Plug USB panels into **any** fshub computer, not only the simulator PC.
+fshub finds them by itself.
 
 | Hardware | Notes |
 |---|---|
@@ -183,59 +230,71 @@ screen.
 
 ## Navigation, terrain and airspace data
 
-fshub ships with no real navigation data.
+fshub ships with no navigation data. It uses your simulator's, so the
+navigators have the same airports, waypoints and procedures as the
+simulator:
 
-- **While connected to MSFS**, the navigators use the simulator's own
-  airports, waypoints and procedures. fshub keeps a copy in your user cache
-  folder, so the navigators still have them when the simulator is not
-  running. This copy stays on the simulator computer.
-- **With no simulator**, fshub uses a small built-in demo database, or data
-  you give it:
+- **With MSFS**, it takes them from the simulator. The gateway keeps a copy
+  in your user cache folder, so the navigators have them when the
+  simulator is not running. This copy stays on the simulator PC.
+- **With X-Plane**, it reads the navigation data of the X-Plane installed
+  on the simulator PC. Data you bought (in X-Plane's `Custom Data` folder)
+  is used before the data X-Plane ships with.
+
+To add or replace data, give fshub these files:
 
 | Data | Option | Where to get it |
 |---|---|---|
 | Airports and navaids | `-data <folder>` | [OurAirports](https://ourairports.com/data/) CSV files. You can add X-Plane's `earth_fix.dat` to the same folder. |
 | US procedures | `-cifp <file>` | The FAA's free CIFP download. |
-| Terrain | `-terrain <folder>` | SRTM `.hgt` tiles. Without this option, tiles are downloaded as you fly; turn this off on the cockpit page. |
+| Terrain | `-terrain <folder>` | SRTM `.hgt` tiles. Without this option, tiles are downloaded as you fly; you can turn this off on the cockpit page. |
 | Airspace | `-airspace <file>` | An OpenAir file. |
 
 ## Command-line options
 
-Every option is optional. `fshub -h` lists them all.
+None are needed. `fshub -h` lists them all.
 
 ```powershell
 fshub                         # start; everything is found by itself
-fshub -panel gtn625,gfc600    # also run these panels here
-fshub -web :9000              # cockpit page on another port (- for none)
+fshub -panel gtn625,gfc600    # run these panels on this computer
 fshub -nosim                  # never connect to a simulator on this computer
 fshub -nohw                   # don't look for USB panels here
-fshub -display none           # browser only: no windows, no Pi screen
+fshub -iface Ethernet         # use this network interface
 fshub -l info                 # show more in the log (error, warn, info, debug)
-fshub bus dump                # watch the fshub computers, panels and traffic
+fshub bus dump                # list the fshub computers and panels it can see
 ```
 
 ## Troubleshooting
 
-**Other computers don't see the simulator computer.** Check that Windows
-calls the network Private, and that the installer's firewall rule is there
-(`Get-NetFirewallRule -DisplayName fshub`). All the computers must be on
-the same network (the same subnet). Run `fshub bus dump` on any of them to
-see what it can see.
+**A screen doesn't see the simulator PC.**
+- Check that Windows calls the network **Private** (Settings > Network &
+  internet), on every Windows device.
+- Check that fshub is allowed: Windows Security > Firewall & network
+  protection > Allow an app through firewall. `fshub` must be ticked for
+  Private.
+- All devices must be on the same network (the same subnet). A guest Wi-Fi
+  network usually keeps devices apart.
+- Run `fshub bus dump` on any device to see which fshub computers it can
+  see.
 
-**fshub doesn't connect to MSFS.** Start with `-l info` and look at the
-log. MSFS must offer SimConnect on `127.0.0.1` port 500; if you have edited
-your `SimConnect.xml`, keep an IPv4 entry on that port.
+**The wrong network is used.** A PC with a VPN, WSL or both Wi-Fi and
+Ethernet may pick the wrong one. Name it with `-iface`, for example
+`fshub -iface Ethernet`.
+
+**fshub doesn't connect to MSFS.** Start it with `-l info` and read the log.
+MSFS must offer SimConnect on `127.0.0.1` port 500, as it does by default.
+If you have edited your `SimConnect.xml`, keep an IPv4 entry on that port.
 
 **The EFB doesn't send routes to the navigator (MSFS 2024).** Start fshub
 first, then restart the simulator once, so it loads the bridge package from
 the Community folder.
 
-**Running two copies on one computer.** Give the second copy its own config
-folder, or it takes the first one's identity: set `APPDATA` to another
-folder before starting it, and start it with `-nosim -nohw`.
+**Running two copies on one computer.** Give the second copy its own
+config folder, or it takes the first one's identity: set `APPDATA` to
+another folder before starting it, and start it with `-nosim -nohw`.
 
 **Where are the settings?** In `%APPDATA%\fshub` on Windows and
-`/var/lib/fshub/fshub` on a Pi.
+`/var/lib/fshub/fshub` on a Raspberry Pi.
 
 ## Build from source
 
@@ -245,13 +304,19 @@ You need [Go](https://go.dev/dl/) 1.27 or later.
 git clone https://github.com/irai/fshub
 cd fshub
 go build -o fshub.exe .
-.\fshub.exe -panel gtn625
+.\fshub.exe
 ```
 
 To build the Windows and Raspberry Pi binaries into `dist\`:
 
 ```powershell
 powershell -File install\build.ps1
+```
+
+For a Linux tablet with an Intel or AMD processor, build `fshub-linux-amd64`:
+
+```powershell
+$env:GOOS="linux"; $env:GOARCH="amd64"; $env:CGO_ENABLED="0"; go build -o dist\fshub-linux-amd64 .; Remove-Item Env:GOOS, Env:GOARCH, Env:CGO_ENABLED
 ```
 
 To run the tests (no simulator, network or downloaded data needed):
@@ -277,7 +342,7 @@ The MSFS 2024 bridge is a prebuilt WASM module in
 
 ## License
 
-See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
 
 fshub uses these libraries, each under its own license:
 [go.bug.st/serial](https://github.com/bugst/go-serial) (BSD 3-Clause),
