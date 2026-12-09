@@ -35,8 +35,9 @@ type Options struct {
 	NoHardware bool
 	// Web is the HTTP listen address ("" = :8600; "-" = none).
 	Web string
-	// Display: "auto" (the framebuffer on a Pi with a screen and no
-	// desktop; panel windows on Windows), "fb", or "none" (browser only:
+	// Display: "auto" (the framebuffer on a Linux device with a screen and
+	// no desktop; panel windows on a Windows or Linux desktop), "fb", or
+	// "none" (browser only:
 	// no framebuffer and no windows).
 	Display string
 	FB      string // framebuffer device (default /dev/fb0)

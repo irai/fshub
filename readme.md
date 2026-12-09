@@ -133,12 +133,37 @@ Do the same as on the simulator PC: run `fshub.exe`, allow it on Private
 networks, open <http://localhost:8600> on that device, and open the panels
 you want there. On a touch screen, touch the keys and knobs.
 
-### Raspberry Pi or Linux tablet
+### Linux PC or tablet with a desktop
 
-On Linux, fshub shows one panel full screen on the device's own screen,
-with touch. This works on a device that runs **without a desktop**: for
-example a Raspberry Pi with Raspberry Pi OS Lite, or a Linux tablet booted
-to the console. Any Raspberry Pi from the Pi 3 on works.
+Panels open in windows, as on Windows. This works on any desktop: GNOME,
+KDE, Xfce, or the Raspberry Pi OS desktop, on X11 or on Wayland (through
+XWayland, which these desktops include).
+
+1. Copy the fshub file for your device to `~/.local/bin/fshub` (from a
+   release, or from `dist\` after [building](#build-from-source)):
+   `fshub-linux-amd64` for Intel and AMD, `fshub-linux-arm64` for 64-bit
+   ARM such as a Raspberry Pi 4 or 5.
+2. Make it executable and start it:
+
+   ```sh
+   chmod +x ~/.local/bin/fshub
+   ~/.local/bin/fshub
+   ```
+
+3. Open <http://localhost:8600> in a browser on that device, and click a
+   panel's name to open its window. Touch screens work as on Windows.
+4. To start fshub when you log in, copy `fshub.desktop` to
+   `~/.config/autostart/`. Its windows come back where they were.
+
+Most Linux desktops have no firewall turned on. If yours has one (`ufw`,
+for example), allow traffic from your local network.
+
+### Raspberry Pi or Linux device without a desktop
+
+Without a desktop, fshub shows one panel full screen on the device's own
+screen, with touch: for example a Raspberry Pi with Raspberry Pi OS Lite,
+or a Linux tablet booted to the console. Any Raspberry Pi from the Pi 3 on
+works.
 
 1. Connect the device to the same network as the simulator PC.
 2. Copy these files to it (from a release, or from `dist\` after
@@ -307,16 +332,10 @@ go build -o fshub.exe .
 .\fshub.exe
 ```
 
-To build the Windows and Raspberry Pi binaries into `dist\`:
+To build the Windows, Raspberry Pi and Linux binaries into `dist\`:
 
 ```powershell
 powershell -File install\build.ps1
-```
-
-For a Linux tablet with an Intel or AMD processor, build `fshub-linux-amd64`:
-
-```powershell
-$env:GOOS="linux"; $env:GOARCH="amd64"; $env:CGO_ENABLED="0"; go build -o dist\fshub-linux-amd64 .; Remove-Item Env:GOOS, Env:GOARCH, Env:CGO_ENABLED
 ```
 
 To run the tests (no simulator, network or downloaded data needed):

@@ -13,7 +13,8 @@ import (
 	"github.com/irai/fshub/panels/face"
 )
 
-// Panels in desktop windows (Windows): a panel drawn straight into its own
+// Panels in desktop windows (Windows, and Linux desktops through X11): a
+// panel drawn straight into its own
 // window, without a browser, with its bezel keys and knobs (panels/face)
 // unless "Show controls" is off. Opening a panel from the cockpit page on
 // this computer opens its window; the browser is the alternative. Which

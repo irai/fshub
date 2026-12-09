@@ -1,16 +1,16 @@
-//go:build !windows
+//go:build !windows && !linux
 
 package display
 
 import "image"
 
-// Window is a desktop window; it exists on Windows only.
+// Window is a desktop window; it exists on Windows and Linux only.
 type Window struct{}
 
 // WindowsAvailable reports whether this host can open desktop windows.
 func WindowsAvailable() bool { return false }
 
-// OpenWindow fails off Windows: use the framebuffer or the browser.
+// OpenWindow fails here: use the browser.
 func OpenWindow(WindowOptions) (*Window, error) { return nil, ErrNoWindows }
 
 func (*Window) Size() (int, int)        { return 0, 0 }

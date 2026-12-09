@@ -1,0 +1,12 @@
+[Desktop Entry]
+# Starts fshub when you log in to a Linux desktop, so its panel windows
+# come back where they were. Copy fshub to ~/.local/bin and this file to
+# ~/.config/autostart (see the README). A desktop needs fshub to run as
+# you, not as a system service: a service can't open windows on your
+# desktop.
+Type=Application
+Name=fshub
+Comment=Cockpit panels for MSFS and X-Plane
+Exec=sh -c '"$HOME/.local/bin/fshub"'
+Terminal=false
+X-GNOME-Autostart-enabled=true

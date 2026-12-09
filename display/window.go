@@ -3,11 +3,12 @@ package display
 import "errors"
 
 // ErrNoWindows: no desktop windows on this platform.
-var ErrNoWindows = errors.New("display: desktop windows are Windows only")
+var ErrNoWindows = errors.New("display: desktop windows are Windows and Linux only")
 
-// Placement is where a window sits on the desktop, in screen pixels: its
-// outer rectangle when not full screen, and whether it is full screen.
-// The zero value lets the system place it.
+// Placement is where a window sits on the desktop, in screen pixels, when
+// not full screen, and whether it is full screen. On Windows it is the
+// outer rectangle; on X11 it is the panel's own area, as X places a window
+// by that. The zero value lets the system place it.
 type Placement struct {
 	X, Y, W, H int
 	Full       bool

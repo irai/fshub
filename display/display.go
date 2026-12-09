@@ -1,8 +1,9 @@
 // Package display shows a panel's screen on a device the host drives
-// directly, without a browser: on a Raspberry Pi the Linux framebuffer
-// for output and evdev for touch, and on Windows a desktop window with the
-// mouse as touch. A panel's Draw is pure Go (gns/gfx), so this needs
-// nothing else installed and no cgo.
+// directly, without a browser: on a Linux device with no desktop (a
+// Raspberry Pi) the framebuffer for output and evdev for touch, and on a
+// Windows or Linux desktop a window with the mouse as touch (Win32 calls,
+// or the X11 protocol on Linux). A panel's Draw is pure Go (gns/gfx), so
+// this needs nothing else installed and no cgo.
 package display
 
 import (
