@@ -21,3 +21,7 @@ dist/
 
 # Editor settings
 .vscode/
+
+# Claude Code: worktrees, local tools and launch settings. The project's
+# rules for agents are in CLAUDE.md and AGENTS.md.
+.claude/
