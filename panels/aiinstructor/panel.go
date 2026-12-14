@@ -1,6 +1,7 @@
 // Package aiinstructor is the flight instructor panel (AI#n). The student
-// loads a flight plan in a navigator and picks "Fly your plan" on its page
-// (plan.go), or picks a lesson an instructor wrote, and flies. The panel follows the flight and says what a
+// loads a flight plan in a navigator and the instructor flies it with them
+// (plan.go), or picks a lesson an instructor wrote. The panel follows the
+// flight and says what a
 // flight instructor and ATC would: the calls to make, what ATC answers, and
 // a correction when the aircraft leaves the planned track or altitude, is
 // on the wrong frequency or has the wrong squawk.
@@ -87,6 +88,14 @@ type Panel struct {
 	planSig string
 	// prog follows the plan leg by leg (progress.go), while planRun
 	prog *Progress
+	// planStopped is the plan the student stopped: it is not started again
+	// on its own. planSeen is the plan last seen and planSeenAt when it
+	// changed, so a plan being typed in is flown only once it settles.
+	// asked: the instructor has asked for a flight plan.
+	planStopped string
+	planSeen    string
+	planSeenAt  time.Time
+	asked       bool
 }
 
 // New returns a flight instructor. env may be nil: waypoints are then
@@ -214,7 +223,9 @@ func (p *Panel) read(port bus.Port) State {
 	}
 	p.mu.Lock()
 	for _, ids := range p.plans {
-		st.Plans = append(st.Plans, ids)
+		if len(ids) > 0 { // a navigator with no plan is not one seen
+			st.Plans = append(st.Plans, ids)
+		}
 	}
 	st.Leg = planLeg(p.plan)
 	p.mu.Unlock()
@@ -226,6 +237,10 @@ func (p *Panel) tick(now time.Time, port bus.Port) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.st = st
+	if k := planKey(p.plan); k != p.planSeen {
+		p.planSeen, p.planSeenAt = k, now
+	}
+	p.autoPlan(now)
 	if p.planRun && p.mon != nil {
 		p.followPlan(now, st)
 	}
@@ -243,7 +258,7 @@ func (p *Panel) tick(now time.Time, port bus.Port) {
 // rest of a departure, to an approach's first fix). It never goes back:
 // Back is the student's. The caller holds mu.
 func (p *Panel) followPlan(now time.Time, st State) {
-	if sig := planKey(p.plan); sig != p.planSig && hasPlan(p.plan) {
+	if sig := planKey(p.plan); sig != p.planSig && hasPlan(p.plan) && now.Sub(p.planSeenAt) >= planSettle {
 		l, err := PlanLesson(p.plan, p.planMin, p.plateTitle)
 		if err != nil {
 			return
@@ -258,6 +273,78 @@ func (p *Panel) followPlan(now time.Time, st State) {
 	for part, _ := p.mon.Position(); part < want && !p.mon.Done(); part, _ = p.mon.Position() {
 		p.mon.Next()
 	}
+}
+
+// planSettle is how long a flight plan must stay the same before the
+// instructor flies it: a plan being typed into the navigator changes with
+// each waypoint, and each change would start the lesson again.
+const planSettle = 8 * time.Second
+
+// askPlan is what the instructor says while there is no flight plan.
+const askPlan = "Load your flight plan in a navigator (a GTN or GNS panel): a departure, a few waypoints, an arrival or an approach. Anything you want to fly. We start as soon as it is in."
+
+// autoPlan makes the flight plan the way into a lesson: with nothing
+// running, the instructor asks for a plan, and flies it once it has
+// settled. A plan the student stopped is not started again until it
+// changes. The caller holds mu.
+func (p *Panel) autoPlan(now time.Time) {
+	if p.mon != nil || p.port == nil {
+		return
+	}
+	if !hasPlan(p.plan) {
+		if !p.asked {
+			p.asked = true
+			p.add(Event{At: now, Who: WhoInstructor, Text: askPlan})
+		}
+		return
+	}
+	k := planKey(p.plan)
+	if k == p.planStopped || now.Sub(p.planSeenAt) < planSettle {
+		return
+	}
+	l, err := PlanLesson(p.plan, p.planMin, p.plateTitle)
+	if err != nil {
+		return
+	}
+	p.last = nil
+	p.prog = NewProgress(p.planMin, l.Tolerances.AltFt)
+	p.startPlan(l, now, "")
+}
+
+// SetMinimum sets the approach minimum (DA or MDA) of "Fly your plan", 0
+// for none: of the running flight, or of the next. It is not in the
+// navigation data, so the student gives it, at the latest at the approach
+// brief.
+func (p *Panel) SetMinimum(minFt float64) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if minFt < 0 || minFt > 20000 {
+		return errors.New("aiinstructor: the minimum is an altitude in feet")
+	}
+	p.planMin = minFt
+	if !p.planRun || p.mon == nil {
+		return nil
+	}
+	if p.prog != nil {
+		p.prog.minFt = minFt
+	}
+	// the running lesson's approach steps, as PlanLesson makes them
+	if nl, err := PlanLesson(p.plan, minFt, p.plateTitle); err == nil && len(nl.Parts) == len(p.mon.L.Parts) {
+		for i := range nl.Parts {
+			for j := range nl.Parts[i].Steps {
+				if j < len(p.mon.L.Parts[i].Steps) {
+					s := &p.mon.L.Parts[i].Steps[j]
+					s.MinAltFt, s.Do = nl.Parts[i].Steps[j].MinAltFt, nl.Parts[i].Steps[j].Do
+				}
+			}
+		}
+	}
+	text := "Minimum cleared."
+	if minFt > 0 {
+		text = "Minimum " + feet(minFt) + ". Don't go below it before the missed approach point."
+	}
+	p.add(Event{At: time.Now(), Who: WhoInstructor, Text: text})
+	return nil
 }
 
 // plateFixes gives the fixes of a plan lesson's plates that the gateway
@@ -452,6 +539,7 @@ func (p *Panel) Stop() {
 		}
 	}
 	p.mon, p.planRun, p.prog = nil, false, nil
+	p.planStopped = planKey(p.plan)
 }
 
 // Debrief is the record of the running lesson, or of the last one stopped.
@@ -583,8 +671,13 @@ type PlanView struct {
 	Ready    bool   `json:"ready"`
 	Route    string `json:"route,omitempty"`
 	Approach bool   `json:"approach,omitempty"`
-	// Min is the minimum of the running plan lesson, or 0.
+	// Min is the approach minimum the student gave, or 0.
 	Min float64 `json:"min,omitempty"`
+	// Starting: the plan starts on its own once it stops changing.
+	// Stopped: the student stopped this plan; it starts again from the
+	// page, or on its own when it changes.
+	Starting bool `json:"starting,omitempty"`
+	Stopped  bool `json:"stopped,omitempty"`
 }
 
 // LessonView is a lesson in the list.
@@ -689,9 +782,13 @@ func (p *Panel) Snapshot() View {
 	if l, err := PlanLesson(p.plan, 0, p.plateTitle); err == nil {
 		_, app := l.Plates[partApproach]
 		v.Plan = PlanView{Ready: true, Route: l.Summary, Approach: app}
+		if p.mon == nil {
+			v.Plan.Stopped = planKey(p.plan) == p.planStopped
+			v.Plan.Starting = !v.Plan.Stopped
+		}
 	}
+	v.Plan.Min = p.planMin
 	if p.planRun {
-		v.Plan.Min = p.planMin
 		if p.prog != nil {
 			fv := p.prog.View(p.st)
 			v.Flight = &fv
@@ -869,6 +966,17 @@ func (p *Panel) Handler() http.Handler {
 			minFt = v
 		}
 		return p.StartPlan(minFt)
+	})
+	post("/min", func(r *http.Request) error {
+		minFt := 0.0
+		if s := strings.TrimSpace(r.FormValue("min")); s != "" {
+			v, err := strconv.ParseFloat(s, 64)
+			if err != nil {
+				return errors.New("the minimum is an altitude in feet")
+			}
+			minFt = v
+		}
+		return p.SetMinimum(minFt)
 	})
 	post("/stop", func(*http.Request) error { p.Stop(); return nil })
 	post("/next", func(*http.Request) error { p.Next(); return nil })

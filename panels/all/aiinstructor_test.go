@@ -181,11 +181,14 @@ func flightInstructorFliesYourPlan(t *testing.T) {
 
 	gtn := gtn625.New(env, "screen")
 	ins[1].AddPanel("gtn", gtn)
-	gtn.U.Do(func(e *nav.Engine) { e.DirectTo(procs.Airport) })
-	waitFor(t, "the plan on the page", 10*time.Second, func() bool { return cfi.Snapshot().Plan.Ready })
-	if err := cfi.StartPlan(0); err != nil {
-		t.Fatal(err)
+	// with no plan, the instructor asks for one
+	if f := cfi.Snapshot().Feed; len(f) == 0 || !strings.HasPrefix(f[0].Text, "Load your flight plan in a navigator") {
+		t.Fatalf("feed = %+v", f)
 	}
+	// the plan is flown on its own once it settles: no button
+	gtn.U.Do(func(e *nav.Engine) { e.DirectTo(procs.Airport) })
+	waitFor(t, "the plan on the page", 10*time.Second, func() bool { v := cfi.Snapshot(); return v.Plan.Ready && v.Plan.Starting })
+	waitFor(t, "the plan flown on its own", 20*time.Second, func() bool { return cfi.Snapshot().Run != nil })
 	var v aiinstructor.View
 	waitFor(t, "a track finding against the direct-to", 3*time.Minute, func() bool {
 		v = cfi.Snapshot()
@@ -241,6 +244,36 @@ func flightInstructorFliesYourPlan(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("groups = %+v", fl.Groups)
+	}
+
+	// the minimum is given in flight
+	if err := cfi.SetMinimum(1100); err != nil {
+		t.Fatal(err)
+	}
+	if v = cfi.Snapshot(); v.Plan.Min != 1100 || !strings.HasPrefix(v.Feed[len(v.Feed)-1].Text, "Minimum 1100 ft.") {
+		t.Fatalf("minimum: %v, %+v", v.Plan.Min, v.Feed[len(v.Feed)-1])
+	}
+	// stopped, the same plan is not flown again on its own
+	cfi.Stop()
+	time.Sleep(20 * time.Second)
+	if v = cfi.Snapshot(); v.Run != nil || !v.Plan.Stopped {
+		t.Fatalf("after Stop: run %+v, plan %+v", v.Run, v.Plan)
+	}
+	// a changed plan is
+	var other string
+	for _, tr := range rnav.TransitionNames() {
+		if tr != navdb.VectorsOption {
+			other = tr
+		}
+	}
+	gtn.U.Do(func(e *nav.Engine) {
+		if err := e.LoadProcedure(nav.ProcRef{Proc: rnav, Trans: other}); err != nil {
+			t.Error(err)
+		}
+	})
+	waitFor(t, "the changed plan flown on its own", 30*time.Second, func() bool { return cfi.Snapshot().Run != nil })
+	if v = cfi.Snapshot(); v.Plan.Min != 1100 {
+		t.Fatalf("the minimum is kept: %v", v.Plan.Min)
 	}
 }
 

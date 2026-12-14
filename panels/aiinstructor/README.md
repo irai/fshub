@@ -3,10 +3,11 @@
 The flight instructor follows a flight and says what an instructor would.
 The student either:
 
-- loads a flight plan in a navigator and presses **Fly your plan** on the
-  panel's page. No lesson file is needed: see "Fly your plan" below. Or
-- picks a lesson an instructor wrote: the steps, the ATC calls and what
-  the student is held to.
+- loads a flight plan in a navigator. That is all: the instructor asks for
+  one, and starts on it by itself. See "Fly your plan" below. Or
+- picks a scripted lesson an instructor wrote: the steps, the ATC calls
+  and what the student is held to. They are folded under "Scripted
+  lessons" on the page.
 
 With a lesson the panel says what a flight instructor and ATC would:
 
@@ -26,9 +27,13 @@ An instructor writes a lesson as a JSON file and uploads it on the page.
 
 The student loads any flight plan in a navigator on the bus (a GTN or a
 GNS): a departure, en route waypoints, an arrival, an approach, or just a
-direct-to. The page shows what the instructor will check. The student can
-give the approach's minimum (DA or MDA), which the navigation data lacks,
-then presses "Fly your plan". The instructor makes a lesson from the plan
+direct-to. Until there is one, the instructor asks for it. The flight starts
+by itself once the plan has stayed the same for 8 s (`planSettle`), so a plan
+being typed in is not started at each waypoint. The student can give the
+approach's minimum (DA or MDA), which the navigation data lacks, at any time,
+also in flight; the approach brief asks for it. A plan the student stops is
+not started again until it changes, or from the page's "Fly it again".
+The instructor makes a lesson from the plan
 (`plan.go`) with a part for each thing the plan has, in the order flown:
 
 | Part | Held to |

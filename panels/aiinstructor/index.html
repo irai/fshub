@@ -55,6 +55,8 @@ svg.prof text.fix{fill:#ddd;font-weight:600}svg.prof text.n{fill:#111;font-weigh
 .tt{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;padding:5px 0;border-bottom:1px solid #262626;font-size:14px;color:#666}
 .tt.on{color:#ddd}.tt.on b{color:#ffd166}.tt b{font-weight:600}
 .ready{display:inline-block;background:#4a3a10;color:#ffd166;border-radius:10px;padding:1px 9px;font-size:12px;margin-left:8px}
+details#scripted{margin:18px 0}details#scripted>summary{cursor:pointer;font-weight:600;font-size:15px;margin:6px 0}
+.say{font-size:15px;margin:2px 0 6px}.say b{color:#8be08b}
 ol.pnotes{margin:6px 0;padding-left:0;list-style:none}ol.pnotes li{padding:3px 0}ol.pnotes b{display:inline-block;min-width:20px;height:20px;line-height:20px;border-radius:10px;background:#fb3;color:#111;text-align:center;margin-right:8px;font-size:12px}
 </style>
 </head>
@@ -64,12 +66,17 @@ ol.pnotes{margin:6px 0;padding-left:0;list-style:none}ol.pnotes li{padding:3px 0
 <div id="notes"></div>
 <div id="run"></div>
 <div id="pick"></div>
-<div id="upload" class="card" hidden>
+<details id="scripted">
+<summary>Scripted lessons</summary>
+<p class="muted">For instructors: a lesson written as a file, step by step, for one route. Most flights need none: load a flight plan and the instructor flies it with you.</p>
+<div id="lessons"></div>
+<div id="upload" class="card">
 <b>Upload a lesson</b>
 <div class="muted">A lesson is a JSON file: the steps, and the altitudes, tracks, approach paths and limits the student is held to. Download one above to start from. A lesson with the id of one already here replaces it.</div>
 <div class="row"><input type="file" id="file" accept=".json,application/json"><button onclick="upload()">Upload</button></div>
 <div id="upmsg"></div>
 </div>
+</details>
 <div id="debrief"></div>
 <div id="profiles"></div>
 <h2>Feed</h2>
@@ -87,7 +94,12 @@ async function startPlan(){
   planErr=r.ok?'':(await r.text()).replace('aiinstructor: ','');
   refresh();
 }
-let planErr='',pickHTML='';
+let planErr='',pickHTML='',lessonsHTML='',headHTML='';
+async function setMin(){
+  const m=$('runmin'),r=await fetch('min',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'min='+encodeURIComponent(m?m.value:'')});
+  planErr=r.ok?'':(await r.text()).replace('aiinstructor: ','');
+  refresh();
+}
 async function upload(){
   const f=$('file').files[0],m=$('upmsg');
   if(!f){m.innerHTML='<p class="note">Choose a lesson file first.</p>';return}
@@ -314,9 +326,16 @@ function render(v){
   if(r&&v.flight){
     // Fly your plan: the legs move on with the navigator; no Next or Back
     const ph=(v.flight.phases||[]).find(p=>p.state==='now');
-    let h=`<div class="card"><div class="lesson"><div><b>Fly your plan</b> <span class="muted">${ph?esc(ph.name):''}${v.plan.min?' · minimum '+v.plan.min+' ft':''}</span></div>`+
-      `<button onclick="post('stop')">Stop</button></div>${flight(v.flight,r,v.feed)}</div>`;
-    $('run').innerHTML=h;$('pick').innerHTML=pickHTML='';
+    if(!$('runhead')){$('run').innerHTML='<div class="card"><div id="runhead"></div><div id="runbody"></div></div>';headHTML=''}
+    // the header holds the minimum field: rebuilt only when it changes, so
+    // what the student types stays
+    let hh=`<div class="lesson"><div><b>Fly your plan</b> <span class="muted" id="runph"></span></div><div class="row" style="margin:0">`;
+    if(v.plan.approach)hh+=`<label class="muted">Minimum (DA or MDA) <input id="runmin" type="number" min="0" step="10" style="width:80px" placeholder="ft" value="${v.plan.min||''}"></label><button onclick="setMin()">Set</button>`;
+    hh+=`<button onclick="post('stop')">Stop</button></div></div>`;
+    if(hh!==headHTML)$('runhead').innerHTML=headHTML=hh;
+    $('runph').textContent=(ph?ph.name:'')+(v.plan.min?' · minimum '+v.plan.min+' ft':'');
+    $('runbody').innerHTML=(planErr?`<p class="note">${esc(planErr)}</p>`:'')+flight(v.flight,r,v.feed);
+    $('pick').innerHTML=pickHTML='';
   }else if(r){
     let h=`<div class="card"><div class="muted">${esc(r.lesson)} · part ${r.partN} of ${r.parts}: ${esc(r.part)} · step ${r.stepN} of ${r.steps}</div>`;
     if(r.done){
@@ -349,16 +368,22 @@ function render(v){
     // keep what the student typed while the page refreshes
     const minKeep=$('planmin')?$('planmin').value:'';
     let h='<h2>Fly your plan</h2><div class="card">';
-    if(pv.ready){
-      h+=`<div>Load your flight plan in a navigator and fly it. The instructor holds you to it: <b>${esc(pv.route)}</b>.</div>`+
-        '<div class="muted">Departures, arrivals and approaches are checked against their plates; en route, the active leg and the level you settle at.</div><div class="row">';
-      if(pv.approach)h+='<label>Approach minimum (DA or MDA) <input id="planmin" type="number" min="0" step="10" style="width:90px" placeholder="ft"></label> <span class="muted">optional: it is not in the navigation data</span>';
-      h+=`<button class="main" onclick="startPlan()">Fly your plan</button></div>`;
+    if(pv.ready&&pv.stopped){
+      h+=`<div>Your flight plan: <b>${esc(pv.route)}</b>. Stopped.</div>`+
+        '<div class="muted">It starts again by itself when you change the plan, or now:</div><div class="row">';
+      if(pv.approach)h+=`<label>Approach minimum (DA or MDA) <input id="planmin" type="number" min="0" step="10" style="width:90px" placeholder="ft" value="${pv.min||''}"></label>`;
+      h+=`<button class="main" onclick="startPlan()">Fly it again</button></div>`;
       if(planErr)h+=`<p class="note">${esc(planErr)}</p>`;
+    }else if(pv.ready){
+      h+=`<div class="say"><b>Instructor:</b> Your flight plan: ${esc(pv.route)}. We start as soon as you stop changing it.</div>`;
     }else{
-      h+='<div class="muted">No flight plan yet. Load one in a navigator (a GTN or GNS panel): a departure, waypoints, an arrival or an approach. Then fly it here.</div>';
+      h+='<div class="say"><b>Instructor:</b> Load your flight plan in a navigator (a GTN or GNS panel): a departure, a few waypoints, an arrival or an approach. Anything you want to fly. We start as soon as it is in.</div>'+
+        '<div class="muted">The lesson follows your plan leg by leg: departure, en route, arrival and approach, with what to do at each fix and how each leg went.</div>';
     }
-    h+='</div><h2>Lessons</h2>';
+    h+='</div>';
+    // rebuilt only when it changes, so what the student is typing stays put
+    if(h!==pickHTML){$('pick').innerHTML=pickHTML=h;if($('planmin')&&minKeep)$('planmin').value=minKeep}
+    h='';
     (v.lessons||[]).forEach((l,i)=>{
       h+=`<div class="card lesson"><div><b>${esc(l.title)}</b> <span class="muted">${l.user?'(yours)':''}</span><div class="muted">${esc(l.summary||'')}</div>`+
         `<a href="lesson.json?id=${encodeURIComponent(l.id)}">Download</a></div><div>`+
@@ -369,14 +394,13 @@ function render(v){
     h+=`<p class="muted">Your own lessons go in ${esc(v.dir||'the lessons folder')}. <button onclick="post('reload')">Read lesson files again</button></p>`;
     // rebuilt only when it changes, so what the student is typing or has
     // picked stays put
-    if(h!==pickHTML){
-      const keep=[...document.querySelectorAll('#pick select')].map(s=>s.value);
-      $('pick').innerHTML=pickHTML=h;
-      document.querySelectorAll('#pick select').forEach((s,i)=>{if(keep[i])s.value=keep[i]});
-      if($('planmin'))$('planmin').value=minKeep;
+    if(h!==lessonsHTML){
+      const keep=[...document.querySelectorAll('#lessons select')].map(s=>s.value);
+      $('lessons').innerHTML=lessonsHTML=h;
+      document.querySelectorAll('#lessons select').forEach((s,i)=>{if(keep[i])s.value=keep[i]});
     }
   }
-  $('upload').hidden=!!r;
+  $('scripted').hidden=!!r;
   $('debrief').innerHTML=debrief(v.debrief,r&&!r.done);
   profiles(v.debrief,r&&!r.done);
   if(v.seq!==shownSeq){
