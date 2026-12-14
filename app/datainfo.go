@@ -3,7 +3,7 @@ package app
 import (
 	"fmt"
 	"html"
-	"net/http"
+	"io"
 	"runtime"
 	"sort"
 
@@ -14,7 +14,7 @@ import (
 // use and the navigation data by source. On a Pi it answers whether this
 // host can hold its own data or should ask another host for it
 // (docs/network-architecture.md, "Data services").
-func (a *App) dataSection(w http.ResponseWriter) {
+func (a *App) dataSection(w io.Writer) {
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
 	fmt.Fprintf(w, "<h2>This host's data</h2><table><tr><td>Memory</td><td>%.0f MB in use, %.0f MB from the system</td></tr><tr><td>Goroutines</td><td>%d</td></tr>",

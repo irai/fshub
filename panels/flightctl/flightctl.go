@@ -78,7 +78,7 @@ const (
 )
 
 func init() {
-	panels.Register(panels.Info{Type: Type, Title: "Flight test panel", Screen: true, User: true,
+	panels.Register(panels.Info{Type: Type, Title: "Flight test panel", Group: panels.GroupTools, Screen: true, User: true,
 		New: func(panels.Config) (bus.Panel, error) { return New(), nil }})
 }
 

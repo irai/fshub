@@ -30,7 +30,7 @@ import (
 const Type = "garmin.gns530"
 
 func init() {
-	panels.Register(panels.Info{Type: Type, Title: "GNS 530 navigator", Screen: true, User: true, New: navpanel.Factory("gns530", New)})
+	panels.Register(panels.Info{Type: Type, Title: "GNS 530 navigator", Group: panels.GroupNavigators, Screen: true, User: true, New: navpanel.Factory("gns530", New)})
 }
 
 // Panel is a GNS on the bus.

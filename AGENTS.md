@@ -81,7 +81,7 @@ go build -o fshub.exe .; .\fshub.exe -panel gtn625       # http://localhost:8600
 ```
 
 - To see a unit with no simulator, turn the demo aircraft on from the
-  cockpit page.
+  Flight page (http://localhost:8600/).
 
 - Tests must pass without a simulator, network data or user data. Use the
   demo data (`navdb.Demo()`) and the hand-written fixtures in `testdata/`.

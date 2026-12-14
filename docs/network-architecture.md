@@ -814,14 +814,14 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
     desktops 2026-12-10, `display/x11window.go`): a panel in its own
     desktop window, drawn with plain Win32 calls on Windows and a pure-Go
     X11 client on Linux (no cgo, no new module).
-    - Clicking a panel on the cockpit page from this computer opens its
+    - Clicking Open on a panel on the Flight page from this computer opens its
       window and brings it to the front; "in browser" opens its page
       instead. From another device the browser stays the default, because
       a window would open on this host, not where the person is.
     - The window shows the panel's bezel with its keys and knobs
       (`panels/face`, below) unless "Screen only" is ticked: in the
       window's menu (its title bar icon, or a right-click anywhere in it)
-      and on the cockpit page. It is off by default and saved per panel
+      and on the Setup page. It is off by default and saved per panel
       type; ticking it leaves the bare screen, for a monitor behind a
       hardware bezel. The panel's browser page follows the same tick
       without a reload: each frame's reply carries the size of what it

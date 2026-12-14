@@ -1,0 +1,95 @@
+package app
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/panels"
+)
+
+// The Flight page has what a pilot uses on every flight and none of the
+// setup; the Setup and Status pages have the rest. Every page has the tabs.
+func TestPagesSplit(t *testing.T) {
+	a := newTestApp(t, bus.NewMemStore(), false)
+	h := a.Handler()
+	if _, err := a.OpenPanel("garmin.gtn625"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		path      string
+		want, not []string
+	}{
+		{"/", []string{`href="/open/garmin.gtn625"`, "Add a panel", `action="/demo?on=1"`, "No simulator"},
+			[]string{"<h2>Terrain", "<h2>Services", `action="/stop"`, "screen only", "<h2>On the bus"}},
+		{"/setup", []string{"<h2>Terrain", "<h2>Services", "screen only", `<a href="#terrain">`, `id=display`},
+			[]string{`action="/stop"`, "Add a panel", "<h2>On the bus"}},
+		{"/status", []string{"<h2>On the bus", "<h2>Instances", `action="/stop"`},
+			[]string{"<h2>Terrain", "Add a panel"}},
+	} {
+		page := get(t, h, c.path).Body.String()
+		for _, s := range append(c.want, `<nav class=tabs>`) {
+			if !strings.Contains(page, s) {
+				t.Errorf("%s lacks %q", c.path, s)
+			}
+		}
+		for _, s := range c.not {
+			if strings.Contains(page, s) {
+				t.Errorf("%s has %q", c.path, s)
+			}
+		}
+	}
+}
+
+// Panels are grouped by job, the groups in panels.Groups order, and a type
+// with no group or an unknown one is under Other.
+func TestByGroup(t *testing.T) {
+	got := byGroup([]panels.Info{
+		{Type: "x.b", Title: "B", Group: panels.GroupTools},
+		{Type: "x.z", Title: "Z", Group: panels.GroupNavigators},
+		{Type: "x.a", Title: "A", Group: panels.GroupNavigators},
+		{Type: "x.n", Title: "N"},
+		{Type: "x.q", Title: "Q", Group: "Quirky"},
+	})
+	var s []string
+	for _, g := range got {
+		var titles []string
+		for _, i := range g {
+			titles = append(titles, i.Title)
+		}
+		s = append(s, g[0].GroupOf()+":"+strings.Join(titles, ","))
+	}
+	if want := "Navigators:A,Z|Test and tools:B|Other:N,Q"; strings.Join(s, "|") != want {
+		t.Fatalf("got %s, want %s", strings.Join(s, "|"), want)
+	}
+	for _, i := range panels.List() {
+		if i.User && i.Viewable() && i.GroupOf() == panels.GroupOther {
+			t.Errorf("%s has no group", i.Type)
+		}
+	}
+}
+
+// A form goes back to the tab that sent it; anything else to the Flight page.
+func TestRedirectBack(t *testing.T) {
+	h := newTestApp(t, bus.NewMemStore(), false).Handler()
+	for referer, want := range map[string]string{
+		"http://example.com/setup":           "/setup#display",
+		"http://example.com/status?x=1":      "/status#display",
+		"http://example.com/":                "/#display",
+		"http://example.com/panel/gtn/":      "/#display",
+		"http://elsewhere.example.org/setup": "/#display",
+		"":                                   "/#display",
+	} {
+		r := httptest.NewRequest(http.MethodPost, "http://example.com/screenonly?type=garmin.gtn625", nil)
+		if referer != "" {
+			r.Header.Set("Referer", referer)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if got := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || got != want {
+			t.Errorf("referer %q: %d %q, want %q", referer, rec.Code, got, want)
+		}
+	}
+}

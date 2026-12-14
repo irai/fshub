@@ -51,7 +51,7 @@ var (
 )
 
 func init() {
-	panels.Register(panels.Info{Type: Type, Title: "GDU 1210 (TXi PFD/MFD/EIS)", Screen: true, User: true,
+	panels.Register(panels.Info{Type: Type, Title: "GDU 1210 (TXi PFD/MFD/EIS)", Group: panels.GroupDisplays, Screen: true, User: true,
 		New: func(cfg panels.Config) (bus.Panel, error) {
 			env, _ := cfg.Env.(*navbus.Env)
 			return NewWithEnv(env), nil

@@ -18,7 +18,7 @@ import (
 // real audio panel to replace it.
 
 func init() {
-	panels.Register(panels.Info{Type: "fshub.audio", Title: "Audio panel", Screen: true, User: true,
+	panels.Register(panels.Info{Type: "fshub.audio", Title: "Audio panel", Group: panels.GroupRadios, Screen: true, User: true,
 		New: func(panels.Config) (bus.Panel, error) { return NewAudio(), nil }})
 }
 

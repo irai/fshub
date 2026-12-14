@@ -41,7 +41,7 @@ import (
 const Type = "fshub.aiinstructor"
 
 func init() {
-	panels.Register(panels.Info{Type: Type, Title: "Flight instructor (lessons)", User: true, Page: true,
+	panels.Register(panels.Info{Type: Type, Title: "Flight instructor (lessons)", Group: panels.GroupTraining, User: true, Page: true,
 		New: func(cfg panels.Config) (bus.Panel, error) {
 			env, _ := cfg.Env.(*navbus.Env)
 			dir := ""
