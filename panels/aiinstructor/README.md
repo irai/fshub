@@ -1,9 +1,14 @@
 # Flight instructor panel (`fshub.aiinstructor`, AI#n)
 
-The flight instructor runs a lesson. The student picks one on the panel's
-page, sets the aircraft and the flight plan up in the simulator, and flies.
-The panel follows the flight and says what a flight instructor and ATC
-would:
+The flight instructor follows a flight and says what an instructor would.
+The student either:
+
+- loads a flight plan in a navigator and presses **Fly your plan** on the
+  panel's page. No lesson file is needed: see "Fly your plan" below. Or
+- picks a lesson an instructor wrote: the steps, the ATC calls and what
+  the student is held to.
+
+With a lesson the panel says what a flight instructor and ATC would:
 
 - the briefing for each step, the calls to make and what ATC answers;
 - a correction when the aircraft leaves the planned track, the cleared
@@ -16,6 +21,53 @@ The page also shows how far the aircraft is from each thing it is held to
 speaks, and a debrief: the time flown within the limits, step by step.
 
 An instructor writes a lesson as a JSON file and uploads it on the page.
+
+## Fly your plan
+
+The student loads any flight plan in a navigator on the bus (a GTN or a
+GNS): a departure, en route waypoints, an arrival, an approach, or just a
+direct-to. The page shows what the instructor will check. The student can
+give the approach's minimum (DA or MDA), which the navigation data lacks,
+then presses "Fly your plan". The instructor makes a lesson from the plan
+(`plan.go`) with a part for each thing the plan has, in the order flown:
+
+| Part | Held to |
+|---|---|
+| Departure | The departure's plate: its track and its altitudes, as in "Plates" below. |
+| En route | The navigator's active leg (`follow_plan`), and the level the student settles at (`hold_level`). |
+| Arrival | The arrival's plate. |
+| Approach | The approach's plate, its descent path, and the minimum, if one was given. |
+
+Bank more than 30° is a finding throughout. Nothing else is assumed: there
+are no ATC calls, frequencies, squawk or QNH, because the plan does not
+have them.
+
+- **The plan comes from the bus.** The panel reads the plan each navigator
+  shares (the `fpl.view` object, `nav.SharedPlan`): its procedures by reference, its
+  legs and the active leg. Navigators of one GPS system share one plan;
+  the panel takes the latest one sent. The procedures are fetched from the
+  gateway as plates, as a lesson's are.
+- **It starts where the aircraft is.** The first part is the one the
+  navigator's active leg is on. A plan of only procedures does not say
+  which one a leg is on, so the plates' fixes decide.
+- **It follows the navigator, forward only.** A direct-to past the rest of
+  a departure, or to an approach's first fix, moves the lesson on to that
+  part. Back is the student's.
+- **A changed plan is a new lesson.** When the student changes the plan's
+  waypoints or procedures (loads an approach, picks another transition),
+  the instructor says so and starts the new plan's lesson where the
+  aircraft is. The leg being flown is not a change.
+
+The en route part ends when the active leg is on the arrival or the
+approach, or at the plan's last waypoint. The plate parts end at their
+plate's last fix, as in a lesson.
+
+### Two checks a lesson can use too
+
+| Field | Check |
+|---|---|
+| `follow_plan` | The track is the navigator's active leg, whatever the plan is. Not on the ground (below 30 kt) and not in OBS mode. A direct-to with no start the navigator gave is not checked. With no `until` the step ends as the en route part above. A step with `follow_plan` sets no `plate`, `to` or `hdg_deg`. |
+| `hold_level` | Once the aircraft has been level (under 300 ft/min) for 20 s, that altitude rounded to 100 ft is its level. More than the altitude tolerance off it for 5 s while level is a finding. Climbing or descending at 300 ft/min or more for 5 s leaves the level, and the next level-off is the new one. Not on the ground. A step with `hold_level` sets no `alt_ft` or `path`. |
 
 ## Who says what
 
@@ -55,6 +107,7 @@ moves the aircraft and fails systems.
 | File | What |
 |---|---|
 | `lesson.go` | The lesson format, its checks, and loading. |
+| `plan.go` | "Fly your plan": a lesson made from the navigator's flight plan, and where on it the aircraft is. |
 | `lessons/*.json` | The built-in lessons, embedded in the binary. |
 | `monitor.go` | The checks: steps, findings and when each is said. No bus, no clock of its own, so the tests fly it second by second. |
 | `plate.go` | Plates: finding a procedure in an airport's data, and following the aircraft along it. |
@@ -245,9 +298,10 @@ dashed straight line, and distances along it are the straight line's.
 A profile holds the simulator's fixes, so it stays in memory: it is on the
 page (`profile.json`), not in the saved debrief.
 
-## The first lesson
+## The example lesson
 
-`lessons/ysbk-ybth-rnp35.json`: Bankstown to Bathurst on the MECKO ONE
+`lessons/ysbk-ybth-rnp35.json` is an example of a scripted lesson to start
+from, and is not finished. Bankstown to Bathurst on the MECKO ONE
 departure, NOLEM transition, direct KADOM; airwork on the RNP runway 35
 approach; return to Bankstown via RNP Z. Not in the lesson yet:
 
@@ -287,11 +341,19 @@ another name, the instructor says so and lists the names it has. A name the navi
 - The speed limits do not know the flap or gear position.
 - The intercept heading does not allow for wind.
 - An upload is not sent to other hosts: each host has its own lessons.
+- Fly your plan: a changed plan starts a new lesson, so the debrief covers
+  only the flight since the last change. The minimum is checked down to
+  the missed approach point, so a visual descent below it to a runway
+  threshold MAP is a finding. With two GPS systems on different plans, the
+  instructor follows whichever navigator sent its plan last.
 
 ## Tests
 
 `monitor_test.go` and `limits_test.go` fly the monitor on fictional
-points; `plate_test.go` and `profile_test.go` fly it on a fictional plate. `lesson_test.go` covers the format, the user's folder, uploads and
+points; `plate_test.go` and `profile_test.go` fly it on a fictional plate;
+`plan_test.go` covers the plan lesson, the active leg and `hold_level`. `lesson_test.go` covers the format, the user's folder, uploads and
 the page's endpoints.
 `panels/all/aiinstructor_test.go` runs the panel on the in-process bus
-against the demo aircraft, with a GTN supplying the flight plan.
+against the demo aircraft, with a GTN supplying the flight plan, for a
+lesson and for "Fly your plan" (a direct-to, then an approach loaded in
+flight).

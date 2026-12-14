@@ -45,6 +45,10 @@ func (p Plate) String() string {
 	if p.Kind != PlateApproach {
 		s += " " + p.Kind
 	}
+	// vectors to final is the final segments only: no transition to name
+	if strings.EqualFold(p.Transition, navdb.VectorsOption) {
+		p.Transition = ""
+	}
 	if p.Runway != "" {
 		s += ", " + p.Runway
 	}
@@ -152,7 +156,13 @@ func BuildPlate(ap *navdb.AirportProcs, p Plate) (*PlateData, error) {
 	if kind == navdb.Approach {
 		legs = legs[:navdb.MissedIndex(legs)]
 	}
-	d := &PlateData{Title: p.String(), Kind: p.Kind}
+	// the title in the plate's own name when p gives its ident (a flight
+	// plan's procedure); an author's spelling of the name is kept
+	shown := p
+	if plateKey(p.Name) != plateKey(proc.Name) && proc.Name != "" {
+		shown.Name = proc.Name
+	}
+	d := &PlateData{Title: shown.String(), Kind: p.Kind}
 	if ap.Airport != nil {
 		d.ElevFt = ap.Airport.ElevFt
 	}

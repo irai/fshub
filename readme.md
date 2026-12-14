@@ -83,7 +83,7 @@ Tools for training and setup:
 
 | Panel | Name | What it is |
 |---|---|---|
-| Flight instructor | `aiinstructor` | Runs a lesson, checks how you fly it, and gives a debrief. See [its README](panels/aiinstructor/README.md). |
+| Flight instructor | `aiinstructor` | Holds you to the flight plan in your navigator, or runs a lesson; checks how you fly it and gives a debrief. See [its README](panels/aiinstructor/README.md). |
 | Instructor station | `instructor` | Move the aircraft and set failures. |
 | EFB output | `efbout` | Sends position to ForeFlight or AvPlan. |
 | FIX Gateway | `fixgw` | Feeds pyEfis. |

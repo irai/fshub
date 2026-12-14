@@ -1,6 +1,6 @@
 // Package aiinstructor is the flight instructor panel (AI#n). The student
-// picks a lesson on its page, sets the aircraft and the flight plan up in
-// the simulator, and flies. The panel follows the flight and says what a
+// loads a flight plan in a navigator and picks "Fly your plan" on its page
+// (plan.go), or picks a lesson an instructor wrote, and flies. The panel follows the flight and says what a
 // flight instructor and ATC would: the calls to make, what ATC answers, and
 // a correction when the aircraft leaves the planned track or altitude, is
 // on the wrong frequency or has the wrong squawk.
@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -41,7 +42,7 @@ import (
 const Type = "fshub.aiinstructor"
 
 func init() {
-	panels.Register(panels.Info{Type: Type, Title: "Flight instructor (lessons)", User: true, Page: true,
+	panels.Register(panels.Info{Type: Type, Title: "Flight instructor (your flight plan, lessons)", User: true, Page: true,
 		New: func(cfg panels.Config) (bus.Panel, error) {
 			env, _ := cfg.Env.(*navbus.Env)
 			dir := ""
@@ -75,6 +76,15 @@ type Panel struct {
 	// waypoints are
 	plans   map[bus.Addr][]string
 	planPos map[string]geo.LatLon
+	// plan is the flight plan last sent by a navigator, for "Fly your
+	// plan". Navigators of one GPS system share one plan, so the latest is
+	// the cockpit's.
+	plan nav.SharedPlan
+	// planRun: the running lesson is made from the plan; planMin is the
+	// minimum the student gave, planSig the plan it was made from.
+	planRun bool
+	planMin float64
+	planSig string
 }
 
 // New returns a flight instructor. env may be nil: waypoints are then
@@ -155,6 +165,9 @@ func (p *Panel) setPlan(owner bus.Addr, sp nav.SharedPlan) {
 		}
 	}
 	p.plans[owner] = ids
+	if hasPlan(sp) {
+		p.plan = sp
+	}
 }
 
 // read gathers the state from the bus.
@@ -197,6 +210,7 @@ func (p *Panel) read(port bus.Port) State {
 	for _, ids := range p.plans {
 		st.Plans = append(st.Plans, ids)
 	}
+	st.Leg = planLeg(p.plan)
 	p.mu.Unlock()
 	return st
 }
@@ -206,9 +220,100 @@ func (p *Panel) tick(now time.Time, port bus.Port) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.st = st
+	if p.planRun && p.mon != nil {
+		p.followPlan(now, st)
+	}
 	if p.mon != nil {
 		p.add(p.mon.Tick(now, st)...)
 	}
+}
+
+// followPlan keeps a plan lesson with the cockpit: a new lesson when the
+// student changes the plan's route or procedures, and the part the
+// navigator is flying when the student skips ahead (a direct-to past the
+// rest of a departure, to an approach's first fix). It never goes back:
+// Back is the student's. The caller holds mu.
+func (p *Panel) followPlan(now time.Time, st State) {
+	if sig := planKey(p.plan); sig != p.planSig && hasPlan(p.plan) {
+		l, err := PlanLesson(p.plan, p.planMin, p.plateTitle)
+		if err != nil {
+			return
+		}
+		p.startPlan(l, now, "Your flight plan changed. ")
+		return
+	}
+	if !st.Leg.Valid || p.mon.Done() {
+		return
+	}
+	want := planStart(p.mon.L, st.Leg, p.plateFixes(p.mon.L))
+	for part, _ := p.mon.Position(); part < want && !p.mon.Done(); part, _ = p.mon.Position() {
+		p.mon.Next()
+	}
+}
+
+// plateFixes gives the fixes of a plan lesson's plates that the gateway
+// has sent, for planStart. The caller holds mu.
+func (p *Panel) plateFixes(l *Lesson) func(part string) ([]string, bool) {
+	return func(part string) ([]string, bool) {
+		pl, ok := l.Plates[part]
+		if !ok {
+			return nil, false
+		}
+		d, done, err := p.plateSource(pl)
+		if !done || err != nil || d == nil {
+			return nil, false
+		}
+		ids := make([]string, len(d.Fixes))
+		for i, f := range d.Fixes {
+			ids[i] = f.Ident
+		}
+		return ids, true
+	}
+}
+
+// StartPlan begins "Fly your plan": a lesson made from the flight plan in
+// the cockpit (PlanLesson), started at the part the navigator is flying.
+// minFt is the approach's minimum, or 0. A lesson already running is
+// replaced.
+func (p *Panel) StartPlan(minFt float64) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	l, err := PlanLesson(p.plan, minFt, p.plateTitle)
+	if err != nil {
+		return err
+	}
+	p.feed, p.last = nil, nil
+	p.planMin = minFt
+	p.startPlan(l, time.Now(), "")
+	return nil
+}
+
+// startPlan runs plan lesson l. The caller holds mu.
+func (p *Panel) startPlan(l *Lesson, now time.Time, why string) {
+	p.prefetch(l)
+	part := planStart(l, planLeg(p.plan), p.plateFixes(l))
+	p.mon = NewMonitor(l, part, p.resolver(l))
+	p.mon.Plates = p.plateSource
+	p.planRun, p.planSig = true, planKey(p.plan)
+	p.add(Event{At: now, Who: WhoInstructor, Text: why + "Flying your plan: " + l.Summary + "."})
+	var names []string
+	for _, part := range l.Parts {
+		if s := part.Steps[0]; s.Plate != "" {
+			names = append(names, strings.TrimPrefix(s.Title, part.Title+": "))
+		}
+	}
+	if len(names) > 0 {
+		p.add(Event{At: now, Who: WhoInstructor, Text: "Have these plates out: " + strings.Join(names, "; ") + "."})
+	}
+}
+
+// plateTitle is a plate in words as the gateway's data names it, or ""
+// while the gateway has not sent it. The caller holds mu.
+func (p *Panel) plateTitle(pl Plate) string {
+	if d, done, err := p.plateSource(pl); done && err == nil && d != nil {
+		return d.Title
+	}
+	return ""
 }
 
 // add appends to the feed. The caller holds mu.
@@ -292,7 +397,7 @@ func (p *Panel) Start(lessonID, partID string) error {
 		p.mon = NewMonitor(l, part, p.resolver(l))
 		p.mon.Plates = p.plateSource
 		p.prefetch(l)
-		p.feed, p.last = nil, nil
+		p.feed, p.last, p.planRun = nil, nil, false
 		p.add(Event{At: time.Now(), Who: WhoInstructor, Text: "Lesson: " + l.Title + ". " + l.Parts[part].Title + "."})
 		if names := plateNames(l); len(names) > 0 {
 			p.add(Event{At: time.Now(), Who: WhoInstructor, Text: "Have these plates out: " + strings.Join(names, "; ") + "."})
@@ -314,7 +419,7 @@ func (p *Panel) Stop() {
 			p.add(Event{At: time.Now(), Who: WhoInstructor, Text: "Lesson stopped. " + d.Summary})
 		}
 	}
-	p.mon = nil
+	p.mon, p.planRun = nil, false
 }
 
 // Debrief is the record of the running lesson, or of the last one stopped.
@@ -429,9 +534,23 @@ type View struct {
 	// Debrief is the record of the running lesson, or of the last one.
 	Debrief *Debrief `json:"debrief,omitempty"`
 	Bus     bool     `json:"bus"` // the panel has joined the bus
-	Acft    AcftView `json:"acft"`
-	Feed    []Event  `json:"feed"`
-	Seq     int      `json:"seq"`
+	// Plan is the flight plan in the cockpit, for "Fly your plan".
+	Plan PlanView `json:"plan"`
+	Acft AcftView `json:"acft"`
+	Feed []Event  `json:"feed"`
+	Seq  int      `json:"seq"`
+}
+
+// PlanView is the flight plan "Fly your plan" would fly.
+type PlanView struct {
+	// Ready: there is a plan to fly. Route is what the instructor would
+	// check, in words; Approach: the plan has an approach, so a minimum
+	// can be given.
+	Ready    bool   `json:"ready"`
+	Route    string `json:"route,omitempty"`
+	Approach bool   `json:"approach,omitempty"`
+	// Min is the minimum of the running plan lesson, or 0.
+	Min float64 `json:"min,omitempty"`
 }
 
 // LessonView is a lesson in the list.
@@ -533,6 +652,13 @@ func (p *Panel) Snapshot() View {
 	} else if p.last != nil {
 		v.Debrief = p.last
 	}
+	if l, err := PlanLesson(p.plan, 0, p.plateTitle); err == nil {
+		_, app := l.Plates[partApproach]
+		v.Plan = PlanView{Ready: true, Route: l.Summary, Approach: app}
+	}
+	if p.planRun {
+		v.Plan.Min = p.planMin
+	}
 	for _, l := range p.lessons {
 		lv := LessonView{ID: l.ID, Title: l.Title, Summary: l.Summary, User: l.user}
 		for _, pt := range l.Parts {
@@ -552,11 +678,28 @@ func (p *Panel) Snapshot() View {
 				r.Calls = append(r.Calls, Call{Who: c.Who, Text: l.Text(c.Text)})
 			}
 			r.Targets = targets(l, s)
+			if s.HoldLevel {
+				if lv := m.Level(); lv > 0 {
+					r.Targets = append([]string{"Level " + feet(lv)}, r.Targets...)
+				} else {
+					r.Targets = append([]string{"The level you settle at"}, r.Targets...)
+				}
+			}
+			if s.FollowPlan && s.Until.IsZero() {
+				r.Ends = "your flight plan's active leg is on the arrival or the approach, or you reach its last waypoint"
+			}
 			if s.Plate != "" {
 				pv := &PlateView{Title: l.Plates[s.Plate].String()}
 				d, to, note := m.PlateState()
 				pv.Note = note
 				if d != nil {
+					// the procedure's own name, here and in the targets
+					for i, t := range r.Targets {
+						if t == "Plate "+pv.Title {
+							r.Targets[i] = "Plate " + d.Title
+						}
+					}
+					pv.Title = d.Title
 					for i, f := range d.Fixes {
 						fv := PlateFixView{Ident: f.Ident, Alt: f.Alt(), Angle: f.AngleDeg, Active: i == to, Passed: i < to}
 						if f.FAF {
@@ -621,6 +764,9 @@ func targets(l *Lesson, s *Step) []string {
 	if q := l.QNHFor(s); q != 0 {
 		out = append(out, fmt.Sprintf("QNH %.0f", q))
 	}
+	if s.FollowPlan {
+		out = append(out, "Track: your flight plan's active leg")
+	}
 	if s.To != "" {
 		from := "present position"
 		if s.From != "" {
@@ -675,6 +821,17 @@ func (p *Panel) Handler() http.Handler {
 		})
 	}
 	post("/start", func(r *http.Request) error { return p.Start(r.FormValue("lesson"), r.FormValue("part")) })
+	post("/plan", func(r *http.Request) error {
+		minFt := 0.0
+		if s := strings.TrimSpace(r.FormValue("min")); s != "" {
+			v, err := strconv.ParseFloat(s, 64)
+			if err != nil {
+				return errors.New("the minimum is an altitude in feet")
+			}
+			minFt = v
+		}
+		return p.StartPlan(minFt)
+	})
 	post("/stop", func(*http.Request) error { p.Stop(); return nil })
 	post("/next", func(*http.Request) error { p.Next(); return nil })
 	post("/back", func(*http.Request) error { p.Back(); return nil })

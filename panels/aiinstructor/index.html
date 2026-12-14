@@ -68,6 +68,13 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const names={you:'You',atc:'ATC',instructor:'Instructor'};
 let spoken=-1, shownSeq=-1;
 async function post(path,body){await fetch(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body||''});refresh()}
+async function startPlan(){
+  const m=$('planmin'),body='min='+encodeURIComponent(m?m.value:'');
+  const r=await fetch('plan',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
+  planErr=r.ok?'':(await r.text()).replace('aiinstructor: ','');
+  refresh();
+}
+let planErr='',pickHTML='';
 async function upload(){
   const f=$('file').files[0],m=$('upmsg');
   if(!f){m.innerHTML='<p class="note">Choose a lesson file first.</p>';return}
@@ -270,10 +277,23 @@ function render(v){
       h+=`<p class="muted">This step ends when ${esc(r.ends)}.</p>`;
     }
     h+=`<div class="row">${r.done?'':'<button class="main" onclick="post(\'next\')">Next</button>'}<button onclick="post('back')">Back</button><button onclick="post('stop')">Stop lesson</button></div></div>`;
-    $('run').innerHTML=h;$('pick').innerHTML='';
+    $('run').innerHTML=h;$('pick').innerHTML=pickHTML='';
   }else{
     $('run').innerHTML='';
-    let h='<h2>Choose a lesson</h2>';
+    const pv=v.plan||{};
+    // keep what the student typed while the page refreshes
+    const minKeep=$('planmin')?$('planmin').value:'';
+    let h='<h2>Fly your plan</h2><div class="card">';
+    if(pv.ready){
+      h+=`<div>Load your flight plan in a navigator and fly it. The instructor holds you to it: <b>${esc(pv.route)}</b>.</div>`+
+        '<div class="muted">Departures, arrivals and approaches are checked against their plates; en route, the active leg and the level you settle at.</div><div class="row">';
+      if(pv.approach)h+='<label>Approach minimum (DA or MDA) <input id="planmin" type="number" min="0" step="10" style="width:90px" placeholder="ft"></label> <span class="muted">optional: it is not in the navigation data</span>';
+      h+=`<button class="main" onclick="startPlan()">Fly your plan</button></div>`;
+      if(planErr)h+=`<p class="note">${esc(planErr)}</p>`;
+    }else{
+      h+='<div class="muted">No flight plan yet. Load one in a navigator (a GTN or GNS panel): a departure, waypoints, an arrival or an approach. Then fly it here.</div>';
+    }
+    h+='</div><h2>Lessons</h2>';
     (v.lessons||[]).forEach((l,i)=>{
       h+=`<div class="card lesson"><div><b>${esc(l.title)}</b> <span class="muted">${l.user?'(yours)':''}</span><div class="muted">${esc(l.summary||'')}</div>`+
         `<a href="lesson.json?id=${encodeURIComponent(l.id)}">Download</a></div><div>`+
@@ -282,10 +302,14 @@ function render(v){
     });
     if(!(v.lessons||[]).length)h+='<p class="muted">No lessons.</p>';
     h+=`<p class="muted">Your own lessons go in ${esc(v.dir||'the lessons folder')}. <button onclick="post('reload')">Read lesson files again</button></p>`;
-    // keep the part the student picked while the page refreshes
-    const keep=[...document.querySelectorAll('#pick select')].map(s=>s.value);
-    $('pick').innerHTML=h;
-    document.querySelectorAll('#pick select').forEach((s,i)=>{if(keep[i])s.value=keep[i]});
+    // rebuilt only when it changes, so what the student is typing or has
+    // picked stays put
+    if(h!==pickHTML){
+      const keep=[...document.querySelectorAll('#pick select')].map(s=>s.value);
+      $('pick').innerHTML=pickHTML=h;
+      document.querySelectorAll('#pick select').forEach((s,i)=>{if(keep[i])s.value=keep[i]});
+      if($('planmin'))$('planmin').value=minKeep;
+    }
   }
   $('upload').hidden=!!r;
   $('debrief').innerHTML=debrief(v.debrief,r&&!r.done);
