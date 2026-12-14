@@ -65,6 +65,13 @@ func blank(img *image.RGBA, w, h, s int) *Canvas {
 	return c
 }
 
+// Wrap returns a canvas drawing on img, whose physical pixels are logical
+// r at scale s (img.Rect is r scaled by s). It is not cleared: a layer to
+// draw on and lay over another canvas later.
+func Wrap(img *image.RGBA, r image.Rectangle, s int) *Canvas {
+	return &Canvas{Img: img, S: max(s, 1), clip: r}
+}
+
 // Sub returns a canvas sharing the same pixels, clipped to logical r.
 func (c *Canvas) Sub(r image.Rectangle) *Canvas {
 	return &Canvas{Img: c.Img, S: c.S, clip: r.Intersect(c.clip)}

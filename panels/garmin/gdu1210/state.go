@@ -10,6 +10,7 @@ import (
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/gns/terrain/relief"
 	"github.com/irai/fshub/panels/garmin/efis"
 	"github.com/irai/fshub/panels/navbus"
 )
@@ -63,6 +64,7 @@ type state struct {
 	db        *navdb.DB                              // airports and navaids, or nil
 	airspace  *airspace.Set                          // the user's OpenAir airspace, or nil
 	terrain   func(geo.LatLon) (ft float64, ok bool) // terrain height, or nil; not for concurrent use
+	terrCache *relief.Cache                          // the terrain kept between frames, or nil
 
 	navSources int // navigators on the bus (bearing pointer GPS2 needs two)
 	// engine pages (engmenu.go)
@@ -219,6 +221,7 @@ func (p *Panel) snapshot() state {
 			// one sampler per frame: it reads a tile without the lock
 			// (SVT and the maps look up thousands of points)
 			st.terrain = env.Terrain.Sampler()
+			st.terrCache = &p.terr
 		}
 	}
 	if port != nil {

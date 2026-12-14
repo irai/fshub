@@ -20,6 +20,7 @@ import (
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/terrain"
+	"github.com/irai/fshub/gns/terrain/relief"
 )
 
 // GTN 625 screen size (pilot's guide 1.3: "600 x 266 pixel, 4.9 inch
@@ -134,6 +135,8 @@ type hit struct {
 // Unit is one navigator. All exported methods are safe for concurrent use.
 type Unit struct {
 	mu sync.Mutex
+
+	terrCache relief.Cache // the terrain the map and terrain pages drew, kept between frames
 
 	model Model
 	g     *geometry       // the model's screen layout

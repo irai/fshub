@@ -13,6 +13,7 @@ import (
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/gns/terrain/relief"
 )
 
 // The moving map the Garmin flight displays share: the GDU 1210's MFD map,
@@ -49,6 +50,9 @@ type MapView struct {
 	PxPerNM float64
 	ClipR   float64 // 0: the canvas clip only
 	ClipC   image.Point
+	// Cache, when set, keeps the terrain between frames (the display's
+	// own; relief.Cache).
+	Cache *relief.Cache
 }
 
 // XY returns the screen point of p.
@@ -349,80 +353,63 @@ func TerrainLegend(c *gfx.Canvas, r image.Rectangle, rim color.Color) {
 	}
 }
 
-// Terrain shades the map. Topographic shading goes dark green low to brown
-// high; relative shading, as on a terrain display, colours terrain red
-// within 100 ft below the aircraft or above it and yellow within 1000 ft
-// below (altFt is the aircraft's altitude). It samples every 8 pixels.
+// Terrain shades the map through the shared terrain renderer
+// (gns/terrain/relief), smooth and hill shaded. Topographic shading goes
+// dark green low to brown high; relative shading, as on a terrain display,
+// colours terrain red within 100 ft below the aircraft or above it and
+// yellow within 1000 ft below (altFt is the aircraft's altitude). Water
+// (0 ft and below) is the map background.
 func (v MapView) Terrain(elev func(geo.LatLon) (float64, bool), altFt float64, relative bool) {
 	if elev == nil {
 		return
 	}
-	const cell = 8
-	if v.PxPerNM <= 0 {
-		return
+	m := relief.Map{Here: v.Here, X: float64(v.AC.X), Y: float64(v.AC.Y), Up: v.Up, PxPerNM: v.PxPerNM,
+		Relief: relief.ReliefTopo}
+	r := v.C.Bounds()
+	if v.ClipR > 0 {
+		cx, cy, r2 := float64(v.ClipC.X), float64(v.ClipC.Y), v.ClipR*v.ClipR
+		m.In = func(x, y float64) bool { return (x-cx)*(x-cx)+(y-cy)*(y-cy) <= r2 }
+		k := int(math.Ceil(v.ClipR))
+		r = r.Intersect(image.Rect(v.ClipC.X-k, v.ClipC.Y-k, v.ClipC.X+k, v.ClipC.Y+k))
 	}
-	// samples go on a flat chart around the aircraft (geo.Local) to within
-	// a quarter of a cell: exact positions cost far more than the drawing
-	here := geo.NewLocal(v.Here, cell/v.PxPerNM/4)
-	upS, upC := math.Sincos(v.Up * math.Pi / 180)
-	b := v.C.Bounds()
-	for y := b.Min.Y; y < b.Max.Y; y += cell {
-		for x := b.Min.X; x < b.Max.X; x += cell {
-			cx, cy := float64(x+cell/2), float64(y+cell/2)
-			if v.ClipR > 0 && math.Hypot(cx-float64(v.ClipC.X), cy-float64(v.ClipC.Y)) > v.ClipR {
-				continue // outside a round map
+	col, key := topo, relief.Key{Tag: terrainTag{v.ClipR, v.ClipC, relative}}
+	if relative {
+		key.AltFt = altFt
+		rel := relief.Relative(altFt, TerrainRed, TerrainYellow, TerrainBlack)
+		col = func(ft float64) color.RGBA {
+			if ft <= 0 {
+				return color.RGBA{} // water
 			}
-			// NM right and up on the map, turned to east and north
-			r, u := (cx-float64(v.AC.X))/v.PxPerNM, (float64(v.AC.Y)-cy)/v.PxPerNM
-			h, ok := elev(here.Offset(r*upC+u*upS, u*upC-r*upS))
-			if !ok {
-				continue
-			}
-			if h <= 0 {
-				continue // water: the map background
-			}
-			col := TopoColour(h)
-			if relative {
-				switch {
-				case h > altFt-100:
-					col = TerrainRed
-				case h > altFt-1000:
-					col = TerrainYellow
-				default:
-					col = TerrainBlack
-				}
-			}
-			v.C.FillRGBA(image.Rect(x, y, x+cell, y+cell), col)
+			return rel(ft)
 		}
+		m.Relief, m.Conservative = relief.ReliefRelative, true
 	}
+	v.Cache.Draw(v.C, r, m, key, elev, col)
 }
 
-// TopoColour is the map's topographic shade for a terrain height: dark
-// green near sea level through olive to brown on high ground.
-func TopoColour(h float64) color.RGBA {
-	stops := []struct {
-		ft  float64
-		col color.RGBA
-	}{
-		{0, color.RGBA{0x16, 0x3a, 0x18, 0xff}},
-		{1500, color.RGBA{0x34, 0x4a, 0x1c, 0xff}},
-		{4000, color.RGBA{0x5a, 0x4a, 0x24, 0xff}},
-		{9000, color.RGBA{0x6a, 0x50, 0x3a, 0xff}},
-	}
-	for i := 1; i < len(stops); i++ {
-		if h <= stops[i].ft {
-			f := (h - stops[i-1].ft) / (stops[i].ft - stops[i-1].ft)
-			return LerpRGBA(stops[i-1].col, stops[i].col, f)
-		}
-	}
-	return stops[len(stops)-1].col
+// terrainTag tells apart the maps a display draws in one place.
+type terrainTag struct {
+	clipR    float64
+	clipC    image.Point
+	relative bool
 }
+
+// topo is the map's topographic shading: dark green near sea level through
+// olive to brown on high ground; water undrawn.
+var topo = relief.Ramp([]relief.Stop{
+	{Ft: 0, Col: color.RGBA{0x1c, 0x44, 0x1e, 0xff}},
+	{Ft: 1500, Col: color.RGBA{0x3a, 0x54, 0x20, 0xff}},
+	{Ft: 4000, Col: color.RGBA{0x62, 0x54, 0x2a, 0xff}},
+	{Ft: 9000, Col: color.RGBA{0x76, 0x5c, 0x44, 0xff}},
+	{Ft: 14000, Col: color.RGBA{0x8c, 0x84, 0x7c, 0xff}},
+})
+
+// TopoColour is the map's topographic shade for a terrain height, before
+// hill shading.
+func TopoColour(h float64) color.RGBA { return topo(h) }
 
 // LerpRGBA mixes a and b: f 0 is a, 1 is b.
-func LerpRGBA(a, b color.RGBA, f float64) color.RGBA {
-	l := func(x, y uint8) uint8 { return uint8(float64(x) + (float64(y)-float64(x))*f) }
-	return color.RGBA{l(a.R, b.R), l(a.G, b.G), l(a.B, b.B), 0xff}
-}
+func LerpRGBA(a, b color.RGBA, f float64) color.RGBA { return relief.Lerp(a, b, f) }
 
 // AltitudeArc draws the range to altitude arc: where the aircraft reaches
 // the selected altitude sel at the present vertical speed and ground

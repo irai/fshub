@@ -47,6 +47,7 @@ func (v mapView) terrain(st state, elev func(geo.LatLon) (float64, bool), relati
 	if relative && !st.airOK {
 		return
 	}
+	v.Cache = st.terrCache
 	v.Terrain(elev, float64(st.air.AltIndFt), relative)
 }
 

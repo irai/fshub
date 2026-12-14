@@ -25,6 +25,7 @@ import (
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/nav"
+	"github.com/irai/fshub/gns/terrain/relief"
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/garmin/efis"
@@ -70,7 +71,9 @@ type Panel struct {
 	knob  string // the PFD knob's function (bottom bar): HDG, ALT, VS, CRS, BARO
 	now   func() time.Time
 	env   *navbus.Env // navigation data and terrain for the map, or nil
-	set   settings
+	// terr keeps the maps' and synthetic vision's terrain between frames
+	terr relief.Cache
+	set  settings
 	// pend holds values the panel just sent, shown until the simulator
 	// reports them, so a fast knob builds on its own steps (input.go)
 	pend     map[string]pending

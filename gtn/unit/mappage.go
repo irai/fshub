@@ -178,7 +178,7 @@ func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	// touching the map (not a field or key, drawn later) moves the cursor
 	u.hit(r, func() { p.tap(u, u.touchPt) })
 	if u.terr.onMap && u.terrainAvailable() {
-		u.shadeTerrain(c, v, r, 4, nil)
+		u.shadeTerrain(c, v, r, nil, "map")
 	}
 	if u.mapAirspace {
 		u.drawAirspace(c, v, mapRanges[u.mapRange])
