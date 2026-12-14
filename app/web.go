@@ -15,7 +15,6 @@ import (
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/face"
 	"github.com/irai/fshub/panels/sim"
-	"github.com/irai/fshub/panels/webscreen"
 )
 
 // WebPort is the default HTTP port of every instance.
@@ -29,7 +28,6 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("/", a.cockpitPage)
 	mux.HandleFunc("/open/", a.openPanel)
 	mux.HandleFunc("/panel/", a.panelPage)
-	mux.HandleFunc("/screen/", a.screenPage)
 	mux.HandleFunc("/enable", a.enablePanel)
 	mux.HandleFunc("/realsimgear", a.realSimGearSwitch)
 	mux.HandleFunc("/terrain", a.terrainSetting)
@@ -223,58 +221,31 @@ func (a *App) host() string {
 	return "this host"
 }
 
-// panelPage serves /panel/<key>/...: the panel's own page if it has one,
-// else a generic screen page. A panel with a bezel set to "screen only"
-// gets the screen-only page instead of its own. Every reply says which in
-// a header, so an open page reloads itself when the setting changes
-// (webscreen.Script).
+// panelPage serves /panel/<key>/...: the page of a panel that has its own
+// (the instructor stations, which have no screen), else the browser page
+// every panel with a screen shares (facepage.go).
 func (a *App) panelPage(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/panel/")
-	key, sub, _ := strings.Cut(rest, "/")
+	key, sub, slash := strings.Cut(rest, "/")
 	panel, port, found := a.Instance.Panel(key)
 	if !found {
 		http.NotFound(w, r)
 		return
 	}
-	if typ := panel.Descriptor().Type; face.Has(typ) {
-		only := !a.Controls(typ)
-		w.Header().Set(webscreen.ViewHeader, strconv.FormatBool(only))
-		if only && sub == "" {
-			if !a.serveScreenOnly(w, key, panel, port, "/screen/"+key+"/") {
-				http.NotFound(w, r)
-			}
-			return
-		}
-	}
 	if h, ok := panel.(interface{ Handler() http.Handler }); ok {
 		http.StripPrefix("/panel/"+key, h.Handler()).ServeHTTP(w, r)
 		return
 	}
-	scr, ok := panel.(bus.Screen)
-	if !ok {
+	if _, ok := panel.(bus.Screen); !ok {
 		http.NotFound(w, r)
 		return
 	}
-	switch sub {
-	case "":
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprint(w, genericScreen)
-	case "screen.png":
-		// one encoder per panel key, so each panel's last frame is kept
-		enc, _ := a.screens.LoadOrStore(key, new(webscreen.Encoder))
-		enc.(*webscreen.Encoder).Serve(w, r, scr.Draw(), 1)
-	case "screen.js":
-		webscreen.ServeScript(w, r)
-	case "touch":
-		if in, ok := panel.(bus.Input); ok && r.Method == http.MethodPost {
-			x, _ := strconv.Atoi(r.URL.Query().Get("x"))
-			y, _ := strconv.Atoi(r.URL.Query().Get("y"))
-			in.Touch(x, y)
-		}
-		w.WriteHeader(http.StatusNoContent)
-	default:
-		http.NotFound(w, r)
+	if !slash {
+		// relative URLs on the page need the trailing slash
+		http.Redirect(w, r, "/panel/"+key+"/", http.StatusMovedPermanently)
+		return
 	}
+	a.facePage(w, r, key, sub, port, a.webViewOf(key, panel))
 }
 
 // openPanel serves /open/<type>: the panel in a window on this computer
@@ -422,13 +393,3 @@ addEventListener("DOMContentLoaded", function () {
   } catch (e) {}
 });
 </script>`
-
-const genericScreen = `<!doctype html><html><head><meta charset=utf-8><title>panel</title>
-<style>body{margin:0;background:#000}img{width:100vw;height:100vh;object-fit:contain}</style></head><body>
-<img id=s><script src="screen.js"></script><script>
-const s=document.getElementById('s');
-let busy=false;
-const refresh=()=>{if(busy)return;busy=true;fetchScreen(s,'screen.png',()=>{busy=false})};
-refresh();setInterval(refresh,200);
-s.onclick=e=>{const r=s.getBoundingClientRect();fetch('touch?x='+Math.round((e.clientX-r.left)*s.naturalWidth/r.width)+'&y='+Math.round((e.clientY-r.top)*s.naturalHeight/r.height),{method:'POST'})};
-</script></body></html>`

@@ -84,9 +84,8 @@ type Panel struct {
 	// the G-meter's attained extremes since power-up or Reset Min/Max
 	gMin, gMax float64
 	gSeen      bool
-	engc       engineComp // fuel computer, hours, advisories (engmenu.go)
-	webState
-	frames gfx.FramePool // frames handed back (Recycle), drawn into again
+	engc       engineComp    // fuel computer, hours, advisories (engmenu.go)
+	frames     gfx.FramePool // frames handed back (Recycle), drawn into again
 }
 
 // settings are the pilot's display choices.

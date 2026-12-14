@@ -1,5 +1,6 @@
 // Package webscreen serves a panel's screen to a browser as PNG frames,
-// sending a frame only when the screen has changed.
+// sending a frame only when the screen has changed, and defines the sounds
+// a panel gives its browser page to play.
 //
 // Panels draw their screen in Go, and the browser page polls for it a few
 // times a second. Most of the time nothing on the screen moves, so the
@@ -128,48 +129,16 @@ func Resize(img image.Image, width int) *image.RGBA {
 	return out
 }
 
-// ServeScript serves Script; panels mount it as screen.js next to
-// screen.png.
-func ServeScript(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-	w.Write([]byte(Script))
+// Sound is one voice message or tone a panel asks its browser page to
+// play. Seq numbers a panel's sounds from 1 up.
+type Sound struct {
+	Seq  int    `json:"seq"`
+	Text string `json:"text,omitempty"` // spoken
+	Tone bool   `json:"tone,omitempty"` // an alert tone
 }
 
-// ViewHeader is a reply header saying which page a panel's address shows
-// now ("true" for the screen alone, "false" for its page with the bezel).
-// The app sets it; Script reloads the page when it changes, so an open
-// browser follows the "screen only" setting without a click.
-const ViewHeader = "X-Fshub-Screen-Only"
-
-// Script is the browser side (served by ServeScript). It defines
-// fetchScreen(img, url, done): it asks for url with the last frame's ETag,
-// shows a new frame in img only when one comes back, and calls done() when
-// the request is over either way. When the ViewHeader of the replies
-// changes, it reloads the page.
-const Script = `
-let screenVer = '', screenView = null;
-function fetchScreen(img, url, done) {
-  fetch(url + (url.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(screenVer), {cache: 'no-store'})
-    .then(r => {
-      const view = r.headers.get('` + ViewHeader + `');
-      if (view !== null) {
-        if (screenView !== null && view !== screenView) { location.reload(); return; }
-        screenView = view;
-      }
-      if (r.status !== 200) { done(); return; }
-      const v = r.headers.get('ETag') || '';
-      return r.blob().then(b => {
-        const u = URL.createObjectURL(b), pre = new Image();
-        pre.onload = () => {
-          const old = img.src;
-          img.src = u; screenVer = v;
-          if (old.startsWith('blob:')) URL.revokeObjectURL(old);
-          done();
-        };
-        pre.onerror = () => { URL.revokeObjectURL(u); done(); };
-        pre.src = u;
-      });
-    })
-    .catch(done);
+// Speaker is a panel with sounds (the GDU 1210's aural alerts). Sounds
+// returns those after seq and the last one's number; the page plays them.
+type Speaker interface {
+	Sounds(after int) (seq int, msgs []Sound)
 }
-`

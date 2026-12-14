@@ -11,13 +11,12 @@ func init() {
 	face.Register(Type, Face)
 }
 
-// Face is the GDU 1210 bezel for a window or a Pi's screen, laid out as the
-// browser page (index.html, whose CSS percentages are 1400 x 1110 units
-// here): the screen with the PFD knob below its left corner and the MFD
-// knob below its right one. The knobs' size and place follow the trainer:
-// about 7% of the screen's width across, in the bezel's bottom corners
-// under the screen's edges. A click held on a ring repeats, as on the
-// browser page, and the wheel turns the ring under the pointer.
+// Face is the GDU 1210 bezel for a window, a Pi's screen or the browser,
+// 1400 x 1110 units: the screen with the PFD knob below its left corner
+// and the MFD knob below its right one. The knobs' size and place follow
+// the trainer: about 7% of the screen's width across, in the bezel's
+// bottom corners under the screen's edges. A click held on a ring
+// repeats, and the wheel turns the ring under the pointer.
 func Face() face.Face {
 	return face.Face{
 		W: 1400, H: 1110, Radius: 18,

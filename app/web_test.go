@@ -2,8 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
-	"image/png"
 	"io"
 	"log/slog"
 	"net/http"
@@ -145,46 +143,6 @@ func TestServicesOnlyOnGateway(t *testing.T) {
 	}
 	if page := get(t, g.Handler(), "/").Body.String(); !strings.Contains(page, "type=adapter.efbout&amp;on=0") {
 		t.Fatalf("gateway page lacks the service switch:\n%s", page)
-	}
-}
-
-// A panel with a screen has a screen-only page: no bezel, the native size
-// on the page, frames at the asked render scale, and taps reaching the
-// panel.
-func TestScreenOnlyPage(t *testing.T) {
-	a := newTestApp(t, bus.NewMemStore(), false)
-	h := a.Handler()
-	key, err := a.OpenPanel("garmin.gtn625")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rec := get(t, h, "/screen/"+key); rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/screen/"+key+"/" {
-		t.Fatalf("no trailing slash: %d %s", rec.Code, rec.Header().Get("Location"))
-	}
-	page := get(t, h, "/screen/"+key+"/").Body.String()
-	if !strings.Contains(page, "const W = 600, H = 266;") || strings.Contains(page, "bezel") {
-		t.Fatalf("screen-only page:\n%s", page)
-	}
-	for _, s := range []int{1, 2} {
-		rec := get(t, h, fmt.Sprintf("/screen/%s/screen.png?s=%d", key, s))
-		img, err := png.Decode(rec.Body)
-		if err != nil {
-			t.Fatalf("s=%d: %v", s, err)
-		}
-		if b := img.Bounds(); b.Dx() != 600*s || b.Dy() != 266*s {
-			t.Fatalf("s=%d: frame is %v", s, b)
-		}
-	}
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/screen/"+key+"/touch?x=10&y=10", nil))
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("touch: %d", rec.Code)
-	}
-	if rec := get(t, h, "/screen/"+key+"/touch?x=1&y=1"); rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("touch by GET: %d", rec.Code)
-	}
-	if rec := get(t, h, "/screen/nosuch/"); rec.Code != http.StatusNotFound {
-		t.Fatalf("unknown panel: %d", rec.Code)
 	}
 }
 

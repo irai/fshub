@@ -8,7 +8,7 @@ import (
 	"github.com/irai/fshub/gns/gfx"
 )
 
-// Colours, close to the browser bezels'.
+// Colours of the bezel.
 var (
 	bodyTop    = rgb(0x46, 0x48, 0x4d)
 	bodyBottom = rgb(0x1d, 0x1e, 0x21)
@@ -227,7 +227,7 @@ func knurling(c *gfx.Canvas, x, y, r0, r1, n int) {
 }
 
 // arrows draws the turn arrows on a ring of radius r: left and right,
-// pointing outwards, as on the browser bezel.
+// pointing outwards.
 func arrows(c *gfx.Canvas, x, y, r int) {
 	tip := float64(r) * 0.14
 	base := tip + math.Max(6, float64(r)*0.15)

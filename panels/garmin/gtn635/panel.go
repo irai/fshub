@@ -7,8 +7,6 @@
 package gtn635
 
 import (
-	_ "embed"
-
 	"github.com/irai/fshub/gtn/unit"
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/face"
@@ -18,9 +16,6 @@ import (
 
 // Type is the panel type name.
 const Type = "garmin.gtn635"
-
-//go:embed index.html
-var indexHTML []byte
 
 func init() {
 	panels.Register(panels.Info{Type: Type, Title: "GTN 635 GPS/COM", Screen: true, User: true, New: navpanel.Factory("gtn635", New)})
@@ -38,6 +33,6 @@ func New(env *navbus.Env, key string) *Panel {
 	return navpanel.NewGTN(env, key, navpanel.GTNModel{
 		Type: Type, Name: "gtn635", Plans: "gtn635", Model: unit.GTN635,
 		Startup: true, COM: true, XPDR: true,
-		Page: indexHTML, Caps: []string{"screen.600x266", "radio.com1"},
+		Caps: []string{"screen.600x266", "radio.com1"},
 	})
 }

@@ -806,8 +806,8 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
 - **Panel registry**: see "Unified panel model". `cmd/gns` and `cmd/gtn`
   became `panels/garmin/gns530` and `panels/garmin/gtn625`, and are removed.
 - **Display backends**:
-  - `browser`: today's HTTP server and `screen.png`, sending frames only on
-    change via server-sent events.
+  - `browser`: the HTTP server and `screen.png`, sending frames only on
+    change (the page polls; `webscreen`). See the browser page below.
   - `fb`: Linux framebuffer or DRM for output and evdev for touch, so a Pi
     needs no Chromium. The renderer is already pure Go.
   - `window` (built 2026-11-28, `display/window_windows.go`; Linux
@@ -823,10 +823,9 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
       window's menu (its title bar icon, or a right-click anywhere in it)
       and on the cockpit page. It is off by default and saved per panel
       type; ticking it leaves the bare screen, for a monitor behind a
-      hardware bezel. The panel's browser page follows the same tick: its
-      address serves the screen-only page instead, and an open page
-      reloads itself when the tick changes (`webscreen.ViewHeader`).
-      Nothing opens in the browser by itself.
+      hardware bezel. The panel's browser page follows the same tick
+      without a reload: each frame's reply carries the size of what it
+      shows (`app.SizeHeader`). Nothing opens in the browser by itself.
     - The screen keeps the unit's own pixel size (GTN 600 x 266, GNC 355
       600 x 195, GNS 530 320 x 234, GDU 1210 1280 x 800) with or without
       controls. The bezel is outside it, so a window opens at the screen
@@ -836,7 +835,7 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
       and the panel is drawn to fit it.
     - The mouse is touch. The wheel turns the knob under the pointer (the
       ring under it; Shift turns the other ring). Keyboard keys follow
-      each panel's browser page (arrows turn the knobs, Enter pushes).
+      each face's `Keyboard` map (arrows turn the knobs, Enter pushes).
       F11, also in the window's menu, toggles full screen on the window's
       monitor, and Esc leaves it.
     - Which windows are open, and where, is saved per panel type, so they
@@ -852,16 +851,28 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
     `gns/gfx` at the size it is shown, so it stays sharp and a pressed key
     shows. A face is scaled so its screen area is exactly the panel's own
     screen (`Face.PixelSize`): the screen is drawn without resampling and
-    a touch lands on the same screen pixel as without the bezel. Clicks, the wheel and keyboard keys on it become the panel's
-    own `Key` and `Knob` calls, with the browser page's names and long
-    presses. Each panel type with a bezel registers its face from its own
-    package (GTN 625, GTN 635, GNC 355, GNS 530, GDU 1210); the layouts
-    follow the browser bezels, and the GNS 530's is read from the same
-    `layout.json` its page uses. Panels that draw their whole front (the
-    radios, the GDU, the flight test panel) have none. The browser pages
-    keep their own SVG bezels for now, so each layout other than the
-    GNS's is written twice; generating the browser SVG from the Go
-    description would make it one.
+    a touch lands on the same screen pixel as without the bezel. Clicks,
+    the wheel and keyboard keys on it become the panel's own `Key` and
+    `Knob` calls, with its bus command names and long presses. Each panel
+    type with a bezel registers its face from its own package (GTN 625,
+    GTN 635, GNC 355, GNS 530, GDU 1210, GI 275); the GNS 530's is read
+    from its `layout.json`. Panels that draw their whole front (the audio
+    panel, the flight test panel, the autopilots) have none. The face is
+    the only drawing of a bezel: the window, the Pi and the browser all
+    show it.
+  - The browser page (rebuilt 2026-12-14, `app/facepage.go`): one page
+    for every panel with a screen, at `/panel/<key>/`. It shows the same
+    picture as the panel's window, the panel inside its face, or the
+    screen alone with "screen only", and sends the pointer, the wheel and
+    keyboard keys the way `display.Run` does for a window (press: Touch;
+    move while pressed: Drag; let go: Release). It is for a device that
+    cannot run fshub, such as a tablet or a phone, and for opening a panel
+    from another computer. A new panel type gets it with no code of its
+    own. A panel with sounds (`webscreen.Speaker`, the GDU 1210's aural
+    alerts) gets a sound switch on the page. Panels with a page and no
+    screen (the instructor stations) keep their own pages. The per-panel
+    pages with SVG bezels that came before it were removed, so a bezel is
+    no longer written twice.
 - **Pi**: `GOOS=linux GOARCH=arm GOARM=7`, one static binary, a systemd unit
   and a ready-made SD image. Render only on change, capped at 10–20 fps.
   Profile the map pages early on a Pi 3.
@@ -946,7 +957,11 @@ Release 1.0 is the compatibility baseline.
    - services with nothing to look at (EFB output, the X-Plane facade, the
      FIX Gateway feed) are off by default and are turned on the same way.
      They run only on the gateway, because they send the simulator's data
-     to other programs. Other instances link to the gateway's page.
+     to other programs. Other instances link to the gateway's page;
+   - every panel with a screen has one browser page, the same for every
+     panel type: its face and screen as drawn in Go, the same as its
+     window (revised 2026-12-14; each panel type had its own page and
+     SVG bezel before).
 
 ## Revision (2026-11-26)
 

@@ -9,7 +9,6 @@ import (
 	"io"
 	"log/slog"
 	"math"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"sort"
@@ -419,24 +418,19 @@ func TestHomePage(t *testing.T) {
 	savePNG(t, "gdu1210-mapmenu.png", draw(st))
 }
 
-// TestWebPage serves the browser page and turns the PFD knob through it.
-func TestWebPage(t *testing.T) {
+// TestSounds: the aural alerts go to the browser page in order, each once.
+func TestSounds(t *testing.T) {
 	p := New()
-	h := p.Handler()
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "GDU 1210") {
-		t.Fatalf("page: %d", rec.Code)
+	p.mu.Lock()
+	p.aural.say("", true)
+	p.aural.say("Traffic", false)
+	p.mu.Unlock()
+	seq, msgs := p.Sounds(0)
+	if seq != 2 || len(msgs) != 2 || !msgs[0].Tone || msgs[1].Text != "Traffic" {
+		t.Fatalf("Sounds(0): %d %+v", seq, msgs)
 	}
-	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("POST", "/knob?name=PFD_OUTER&n=2", nil))
-	if rec.Code != 204 || p.knob != "VS" {
-		t.Errorf("knob: %d, function %s; want VS", rec.Code, p.knob)
-	}
-	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/screen.png?s=1", nil))
-	if rec.Code != 200 {
-		t.Errorf("screen: %d", rec.Code)
+	if seq, msgs := p.Sounds(seq); seq != 2 || len(msgs) != 0 {
+		t.Errorf("Sounds(2): %d %+v", seq, msgs)
 	}
 }
 

@@ -1,6 +1,6 @@
 // Package realsimgear hosts RealSimGear hardware bezels. A bezel on USB
 // becomes an adapter panel that drives a software navigator anywhere on the
-// bus with KEY and KNOB commands, the way the browser bezel does.
+// bus with KEY and KNOB commands, the way the panel's own face does.
 //
 // The protocol was observed on the user's own GNS530 gen4 by listening to
 // its serial port (docs/realsimgear.md). It is plain text, one
@@ -31,7 +31,7 @@ const Type = "adapter.realsimgear"
 const VID = "32B6"
 
 // HoldTime is how long a key is held for its long-press action. It matches
-// the browser bezel (panels/garmin/gns530/index.html).
+// the GNS 530's face (panels/garmin/gns530/face.go).
 const HoldTime = time.Second
 
 // coalesce merges knob detents that arrive this close together into one
@@ -274,7 +274,7 @@ func (b *Bezel) handle(e Event) {
 }
 
 // button sends KEY on release, or KEY with hold after HoldTime, so a long
-// press does only its long-press action, as on the browser bezel.
+// press does only its long-press action, as on the panel's face.
 func (b *Bezel) button(key string, down bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
