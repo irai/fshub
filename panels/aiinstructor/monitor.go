@@ -31,6 +31,19 @@ type State struct {
 	Plans [][]string
 	// Leg is the navigator's active leg, for a step that follows the plan.
 	Leg PlanLeg
+	// GSKt is the ground speed, 0 when unknown.
+	GSKt float64
+	// Nav is what the navigator says of its active leg (NAV_SOLUTION).
+	Nav NavState
+}
+
+// NavState is the navigator's solution: the waypoint it flies to, the
+// distance to it, and its CDI phase ("ENR", "TERM", "LPV", ...).
+type NavState struct {
+	Valid bool
+	To    string
+	DisNM float64
+	Phase string
 }
 
 // Resolver finds a waypoint's position, the nearest to near when several

@@ -85,6 +85,8 @@ type Panel struct {
 	planRun bool
 	planMin float64
 	planSig string
+	// prog follows the plan leg by leg (progress.go), while planRun
+	prog *Progress
 }
 
 // New returns a flight instructor. env may be nil: waypoints are then
@@ -105,7 +107,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 }
 
 // reads are the labels the panel reads.
-var reads = []labels.Label{labels.GPSPosition, labels.AirData, labels.Attitude, labels.SimInfo, labels.ComNav, labels.Xpdr, labels.SimFlightPlan}
+var reads = []labels.Label{labels.GPSPosition, labels.AirData, labels.Attitude, labels.SimInfo, labels.ComNav, labels.Xpdr, labels.SimFlightPlan, labels.NavSolution}
 
 // Run implements bus.Panel.
 func (p *Panel) Run(ctx context.Context, port bus.Port) error {
@@ -175,7 +177,11 @@ func (p *Panel) read(port bus.Port) State {
 	var st State
 	if s, ok := port.Latest(labels.GPSPosition, 0); ok && s.Status == bus.Normal {
 		g := labels.DecodeGPSPosition(s.Rec)
-		st.Valid, st.Pos, st.AltFt = true, geo.LatLon{Lat: g.Lat, Lon: g.Lon}, float64(g.AltFt)
+		st.Valid, st.Pos, st.AltFt, st.GSKt = true, geo.LatLon{Lat: g.Lat, Lon: g.Lon}, float64(g.AltFt), float64(g.GSKt)
+	}
+	if s, ok := port.Latest(labels.NavSolution, 0); ok && s.Status == bus.Normal {
+		n := labels.DecodeNavSolution(s.Rec)
+		st.Nav = NavState{Valid: n.Valid && n.Active, To: strings.ToUpper(n.ToIdent), DisNM: float64(n.DISNM), Phase: n.Phase}
 	}
 	if s, ok := port.Latest(labels.AirData, 0); ok && s.Status == bus.Normal {
 		d := labels.DecodeAirData(s.Rec)
@@ -225,6 +231,9 @@ func (p *Panel) tick(now time.Time, port bus.Port) {
 	}
 	if p.mon != nil {
 		p.add(p.mon.Tick(now, st)...)
+	}
+	if p.planRun && p.prog != nil && p.mon != nil {
+		p.add(p.prog.Update(now, p.plan, p.planPlates(p.mon.L), st, raisedTotal(p.mon))...)
 	}
 }
 
@@ -284,6 +293,7 @@ func (p *Panel) StartPlan(minFt float64) error {
 	}
 	p.feed, p.last = nil, nil
 	p.planMin = minFt
+	p.prog = NewProgress(minFt, l.Tolerances.AltFt)
 	p.startPlan(l, time.Now(), "")
 	return nil
 }
@@ -305,6 +315,28 @@ func (p *Panel) startPlan(l *Lesson, now time.Time, why string) {
 	if len(names) > 0 {
 		p.add(Event{At: now, Who: WhoInstructor, Text: "Have these plates out: " + strings.Join(names, "; ") + "."})
 	}
+}
+
+// planPlates are the plates of plan lesson l the gateway has sent, by
+// part (departure, arrival, approach), for the progress. The caller holds
+// mu.
+func (p *Panel) planPlates(l *Lesson) map[string]*PlateData {
+	out := map[string]*PlateData{}
+	for part, pl := range l.Plates {
+		if d, done, err := p.plateSource(pl); done && err == nil && d != nil {
+			out[part] = d
+		}
+	}
+	return out
+}
+
+// raisedTotal is how many findings the run has raised.
+func raisedTotal(m *Monitor) int {
+	n := 0
+	for _, v := range m.Raised {
+		n += v
+	}
+	return n
 }
 
 // plateTitle is a plate in words as the gateway's data names it, or ""
@@ -419,7 +451,7 @@ func (p *Panel) Stop() {
 			p.add(Event{At: time.Now(), Who: WhoInstructor, Text: "Lesson stopped. " + d.Summary})
 		}
 	}
-	p.mon, p.planRun = nil, false
+	p.mon, p.planRun, p.prog = nil, false, nil
 }
 
 // Debrief is the record of the running lesson, or of the last one stopped.
@@ -536,9 +568,11 @@ type View struct {
 	Bus     bool     `json:"bus"` // the panel has joined the bus
 	// Plan is the flight plan in the cockpit, for "Fly your plan".
 	Plan PlanView `json:"plan"`
-	Acft AcftView `json:"acft"`
-	Feed []Event  `json:"feed"`
-	Seq  int      `json:"seq"`
+	// Flight is the progress of a "Fly your plan" flight, leg by leg.
+	Flight *FlightView `json:"flight,omitempty"`
+	Acft   AcftView    `json:"acft"`
+	Feed   []Event     `json:"feed"`
+	Seq    int         `json:"seq"`
 }
 
 // PlanView is the flight plan "Fly your plan" would fly.
@@ -658,6 +692,10 @@ func (p *Panel) Snapshot() View {
 	}
 	if p.planRun {
 		v.Plan.Min = p.planMin
+		if p.prog != nil {
+			fv := p.prog.View(p.st)
+			v.Flight = &fv
+		}
 	}
 	for _, l := range p.lessons {
 		lv := LessonView{ID: l.ID, Title: l.Title, Summary: l.Summary, User: l.user}

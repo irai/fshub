@@ -88,10 +88,16 @@ type PlateFix struct {
 // PlateData is a plate as fetched: its fixes in the order flown. An
 // approach ends at its missed approach point.
 type PlateData struct {
-	Title  string
+	Title string
+	// Name is the procedure's own name ("RNAV 35"), as said on the radio.
+	Name   string
 	Kind   string
 	Fixes  []PlateFix
 	ElevFt float64 // the airport's elevation, or 0
+	// MissedAltFt is the first altitude of an approach's missed approach
+	// and MissedTo its last fix, for the approach brief; 0 and "": none.
+	MissedAltFt float64
+	MissedTo    string
 	// base is the index in the whole plate of Fixes[0], when the plate was
 	// cut to part of it (slice).
 	base int
@@ -153,8 +159,10 @@ func BuildPlate(ap *navdb.AirportProcs, p Plate) (*PlateData, error) {
 		return nil, err
 	}
 	legs := proc.Legs(strings.ToUpper(p.Transition), strings.ToUpper(p.Runway))
+	var missed []navdb.Leg
 	if kind == navdb.Approach {
-		legs = legs[:navdb.MissedIndex(legs)]
+		mi := navdb.MissedIndex(legs)
+		legs, missed = legs[:mi], legs[mi:]
 	}
 	// the title in the plate's own name when p gives its ident (a flight
 	// plan's procedure); an author's spelling of the name is kept
@@ -162,9 +170,17 @@ func BuildPlate(ap *navdb.AirportProcs, p Plate) (*PlateData, error) {
 	if plateKey(p.Name) != plateKey(proc.Name) && proc.Name != "" {
 		shown.Name = proc.Name
 	}
-	d := &PlateData{Title: shown.String(), Kind: p.Kind}
+	d := &PlateData{Title: shown.String(), Name: proc.Name, Kind: p.Kind}
 	if ap.Airport != nil {
 		d.ElevFt = ap.Airport.ElevFt
+	}
+	for _, l := range missed {
+		if d.MissedAltFt == 0 && l.Alt1 > 0 {
+			d.MissedAltFt = l.Alt1
+		}
+		if l.Fix != nil {
+			d.MissedTo = l.Fix.Ident
+		}
 	}
 	free, final := false, false
 	for i := range legs {

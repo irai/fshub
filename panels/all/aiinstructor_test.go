@@ -219,6 +219,29 @@ func flightInstructorFliesYourPlan(t *testing.T) {
 	if !strings.Contains(feed, "Your flight plan changed. Flying your plan: ") || !strings.Contains(feed, "Have these plates out: KXMP RNAV 36.") {
 		t.Fatalf("feed:\n%s", feed)
 	}
+	// the page follows the flight leg by leg: the phase, the legs of the
+	// approach, and the next fix with its 5Ts
+	waitFor(t, "the flight's progress", 10*time.Second, func() bool {
+		v = cfi.Snapshot()
+		return v.Flight != nil && v.Flight.Next != nil && len(v.Flight.Next.Ts) == 5
+	})
+	fl := v.Flight
+	now := ""
+	for _, ph := range fl.Phases {
+		if ph.State == "now" {
+			now = ph.Name
+		}
+	}
+	if now != aiinstructor.PhApproach || fl.Next.ToGoNM <= 0 {
+		t.Fatalf("phase %q, next %+v", now, fl.Next)
+	}
+	found := false
+	for _, g := range fl.Groups {
+		found = found || strings.HasPrefix(g.Title, "Approach: KXMP RNAV 36")
+	}
+	if !found {
+		t.Fatalf("groups = %+v", fl.Groups)
+	}
 }
 
 // plateLesson holds the student to an approach the lesson only names: the

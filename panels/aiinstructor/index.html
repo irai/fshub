@@ -42,6 +42,19 @@ svg.prof{display:block;margin:12px 0 2px;font:11px system-ui,sans-serif}svg.prof
 svg.prof text.fix{fill:#ddd;font-weight:600}svg.prof text.n{fill:#111;font-weight:700;font-size:11px}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:#9ab;margin:0 0 6px}.legend i{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin-right:5px}
 .legend i.d{border-top-style:dashed}.legend i.b{height:10px;border:0;background:rgba(60,140,80,.35)}
+.phases{display:flex;gap:4px;margin:8px 0 12px}.phases div{flex:1;text-align:center;font-size:12.5px;padding:6px 2px;border-radius:4px;background:#1c1c1c;color:#888;border:1px solid #2a2a2a}
+.phases .done{background:#16301f;color:#8be08b;border-color:#24502f}.phases .now{background:#1d3550;color:#fff;border-color:#4a86c5;font-weight:600}
+.fl{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px}@media(max-width:760px){.fl{grid-template-columns:1fr}}
+.grp{margin:4px 0 8px}.grp>.gt{font-size:13px;color:#9ab;margin:6px 0 2px;display:flex;justify-content:space-between}
+.leg{display:grid;grid-template-columns:16px 84px minmax(0,1fr) 96px;gap:8px;align-items:center;padding:6px 6px;border-bottom:1px solid #262626;font-size:13.5px}
+.leg.done{color:#888}.leg.done .ok{color:#8be08b}.leg.done .bad{color:#fc6}
+.leg.now{background:#1d3550;border:1px solid #4a86c5;border-radius:6px;color:#fff}
+.leg .r{text-align:right;font-variant-numeric:tabular-nums}.leg .sub{font-size:12px;color:#9ab}
+.pbar{height:6px;background:#0f1a26;border-radius:3px;overflow:hidden;margin-top:4px}.pbar i{display:block;height:6px;background:#4a86c5}
+.next .nt{font-size:18px;font-weight:600;margin:2px 0 8px}.next .cd{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+.tt{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;padding:5px 0;border-bottom:1px solid #262626;font-size:14px;color:#666}
+.tt.on{color:#ddd}.tt.on b{color:#ffd166}.tt b{font-weight:600}
+.ready{display:inline-block;background:#4a3a10;color:#ffd166;border-radius:10px;padding:1px 9px;font-size:12px;margin-left:8px}
 ol.pnotes{margin:6px 0;padding-left:0;list-style:none}ol.pnotes li{padding:3px 0}ol.pnotes b{display:inline-block;min-width:20px;height:20px;line-height:20px;border-radius:10px;background:#fb3;color:#111;text-align:center;margin-right:8px;font-size:12px}
 </style>
 </head>
@@ -236,6 +249,52 @@ function drawProfile(p){
   if(p.full)h+='<p class="muted">The record stopped after two hours.</p>';
   return h+'</div>';
 }
+// The flight's progress: the phases, the legs by part of the plan, and the
+// next fix with its 5Ts. fshub decides all of it (progress.go).
+const mmss=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function legRow(l){
+  const icon=l.state==='done'?'✓':l.state==='now'?'✈':'○';
+  const what=[l.course?String(Math.round(l.course)).padStart(3,'0')+'°':'',l.constraint||''].filter(x=>x).join(' · ');
+  let mid=`${esc(what||(l.role||''))}${l.role&&what?` <span class="sub">${esc(l.role)}</span>`:''}`;
+  let right=l.distNM?l.distNM.toFixed(1)+' NM':'';
+  if(l.state==='done'){mid=`<span class="${l.good?'ok':'bad'}">${esc(l.result||'')}</span>`;right=''}
+  if(l.state==='now'){
+    mid+=`<div class="pbar"><i style="width:${Math.round((l.progress||0)*100)}%"></i></div>`;
+    right=`${l.toGoNM.toFixed(1)} NM${l.toGoSec?'<br><b>'+mmss(l.toGoSec)+'</b>':''}`;
+  }
+  return `<div class="leg ${l.state}"><span>${icon}</span><b>${esc(l.ident)}</b><div>${mid}</div><span class="r">${right}</span></div>`;
+}
+function flight(f,r,feed){
+  let h=`<div class="phases">${(f.phases||[]).map(p=>`<div class="${p.state}">${esc(p.name)}</div>`).join('')}</div>`;
+  (r.findings||[]).forEach(x=>{h+=`<div class="finding${x.urgent?' urgent':''}">${esc(x.text)}</div>`});
+  if(r.gauges)h+=`<div class="gauges">${r.gauges.map(gauge).join('')}</div>`;
+  h+='<div class="fl"><div class="card" style="margin:0">';
+  // parts flown fold to one line; the part flown now and the next are open
+  const gs=f.groups||[],cur=gs.findIndex(g=>g.state==='now');
+  gs.forEach((g,i)=>{
+    const open=g.state==='now'||i===cur+1||cur<0;
+    const bad=g.legs.filter(l=>l.state==='done'&&!l.good).length;
+    const sum=g.state==='done'?(bad?`${bad} of ${g.legs.length} legs with corrections`:`${g.legs.length} legs within limits`):`${g.legs.length} legs`;
+    h+=`<div class="grp"><div class="gt"><span>${esc(g.title)}</span><span>${open&&g.state!=='done'?'':esc(sum)}</span></div>`;
+    if(open)h+=g.legs.map(legRow).join('');
+    h+='</div>';
+  });
+  if(f.now)h+=`<div class="muted" style="font-size:12.5px;margin-top:6px">${esc(f.now)}</div>`;
+  h+='</div><div class="card next" style="margin:0">';
+  const n=f.next;
+  if(n){
+    h+=`<div class="muted">Next${n.ready?'<span class="ready">Get ready</span>':''}</div><div class="nt">${esc(n.ident)} <span class="muted" style="font-size:14px;font-weight:400">${esc(n.title)}</span></div>`;
+    h+=`<div class="cd">${n.toGoSec?mmss(n.toGoSec):'--:--'}</div><div class="muted" style="margin-bottom:8px">${n.toGoNM.toFixed(1)} NM</div>`;
+    (n.ts||[]).forEach(t=>{h+=`<div class="tt${t.on?' on':''}"><b>${esc(t.name)}</b><span>${esc(t.text)}</span></div>`});
+    if((n.ts||[]).length)h+='<div class="muted" style="font-size:12px;margin-top:6px">Only what needs doing at this fix is lit. The instructor says it about a minute before.</div>';
+  }else h+='<div class="muted">No active leg. Fly to the first waypoint of your plan, or go direct to one.</div>';
+  h+='</div></div>';
+  // the instructor's last lines, newest first and strongest
+  const last=(feed||[]).filter(e=>e.who!=='you').slice(-3).reverse();
+  if(last.length)h+='<div class="card" style="margin:12px 0 0"><div class="muted">Instructor</div>'+last.map((e,i)=>
+    `<div style="padding:3px 0;${i?'color:#999':'font-weight:600'}"><span class="muted" style="margin-right:8px;font-weight:400">${new Date(e.at).toLocaleTimeString()}</span>${esc(e.text)}</div>`).join('')+'</div>';
+  return h;
+}
 function line(c){return `<li class="${esc(c.who)}"><span class="who">${names[c.who]||esc(c.who)}</span>${esc(c.text)}</li>`}
 function say(ev){
   if(!$('speak').checked||!window.speechSynthesis||ev.who==='you')return;
@@ -252,7 +311,13 @@ function render(v){
     `<span>COM 1 <b>${esc(a.com1||'-')}</b></span><span>Squawk <b>${esc(a.squawk||'-')}</b></span><span>Flight plans seen <b>${a.plans}</b></span>`;
   $('notes').innerHTML=(v.notes||[]).map(n=>`<p class="note">Lesson file not used: ${esc(n)}</p>`).join('');
   const r=v.run;
-  if(r){
+  if(r&&v.flight){
+    // Fly your plan: the legs move on with the navigator; no Next or Back
+    const ph=(v.flight.phases||[]).find(p=>p.state==='now');
+    let h=`<div class="card"><div class="lesson"><div><b>Fly your plan</b> <span class="muted">${ph?esc(ph.name):''}${v.plan.min?' · minimum '+v.plan.min+' ft':''}</span></div>`+
+      `<button onclick="post('stop')">Stop</button></div>${flight(v.flight,r,v.feed)}</div>`;
+    $('run').innerHTML=h;$('pick').innerHTML=pickHTML='';
+  }else if(r){
     let h=`<div class="card"><div class="muted">${esc(r.lesson)} · part ${r.partN} of ${r.parts}: ${esc(r.part)} · step ${r.stepN} of ${r.steps}</div>`;
     if(r.done){
       h+=`<div class="step">Lesson complete</div>`;

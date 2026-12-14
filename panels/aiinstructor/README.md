@@ -62,6 +62,51 @@ The en route part ends when the active leg is on the arrival or the
 approach, or at the plan's last waypoint. The plate parts end at their
 plate's last fix, as in a lesson.
 
+### Following the flight leg by leg
+
+While "Fly your plan" runs, the page shows the flight's progress
+(`progress.go`). It follows the navigator; there is no Next button.
+
+- **Phases of flight**: taxi, takeoff, departure, en route, descent,
+  arrival, approach, then landing or the missed approach. Only the phases
+  the plan has are shown. The phase comes from the navigator's active leg
+  and the aircraft: on the ground below 40 kt is taxi; faster, or less than
+  400 ft above the field, is takeoff; descending at 300 ft/min or more for
+  20 s in the en route part is the descent. A phase is never left for an
+  earlier one, except for the missed approach.
+- **Legs**, grouped by the part of the plan they are in. Each shows its
+  course, length and what the plate asks at its fix. The active leg shows
+  how far along it the aircraft is, and the distance and time to go (from
+  the navigator's distance and the ground speed). A leg flown shows the
+  altitude at its fix and whether it had corrections. A part flown folds to
+  one line.
+- **The next fix** with a countdown and its 5Ts: turn, time, twist,
+  throttle, talk. Only what the fix asks for is lit:
+
+| T | Lit when |
+|---|---|
+| Turn | The next leg's course is 15° or more from this one's, with the new course. At the missed approach point it is "if you go around". |
+| Time | At the final approach fix of an approach with no descent path. |
+| Twist | At the approach's first fix (approach loaded, terminal scale), the final approach fix (approach scale and mode), the missed approach point (start the missed approach). |
+| Throttle | The next fix has an altitude the aircraft is 200 ft or more outside, with the rate to make it; a descent path, with its rate at the ground speed; the missed approach altitude. |
+| Talk | Starting the approach, "Final", "Going around", the end of the departure. |
+
+**The instructor speaks only at decision points**, so a student flying well
+hears little:
+
+- the departure brief before the takeoff, and the approach brief about
+  150 s before the approach (final approach fix, minimum, missed approach);
+- the top of descent, a minute before a 3° path down to the first altitude
+  of the arrival or the approach, or at once when past it;
+- "*fix* coming up" about 75 s before a fix, once, with the lit Ts. A fix
+  with nothing lit gets no prompt;
+- "*fix* at 3520 ft. Good." at a fix crossed within its altitudes. A fix
+  crossed outside them is the monitor's finding, said once.
+
+The 5Ts and the briefs use only the plan, the plates and the aircraft. The
+calls are general ("Final, RNAV 36"): the plan has no ATC units. The rates
+are worked out from the ground speed, not from the aircraft's performance.
+
 ### Two checks a lesson can use too
 
 | Field | Check |
@@ -108,6 +153,7 @@ moves the aircraft and fails systems.
 |---|---|
 | `lesson.go` | The lesson format, its checks, and loading. |
 | `plan.go` | "Fly your plan": a lesson made from the navigator's flight plan, and where on it the aircraft is. |
+| `progress.go` | The flight leg by leg: phases, legs, the next fix's 5Ts, the briefs and prompts. |
 | `lessons/*.json` | The built-in lessons, embedded in the binary. |
 | `monitor.go` | The checks: steps, findings and when each is said. No bus, no clock of its own, so the tests fly it second by second. |
 | `plate.go` | Plates: finding a procedure in an airport's data, and following the aircraft along it. |
@@ -351,7 +397,9 @@ another name, the instructor says so and lists the names it has. A name the navi
 
 `monitor_test.go` and `limits_test.go` fly the monitor on fictional
 points; `plate_test.go` and `profile_test.go` fly it on a fictional plate;
-`plan_test.go` covers the plan lesson, the active leg and `hold_level`. `lesson_test.go` covers the format, the user's folder, uploads and
+`plan_test.go` covers the plan lesson, the active leg and `hold_level`;
+`progress_test.go` flies a plan for the phases, the legs, the 5Ts and when
+the instructor speaks. `lesson_test.go` covers the format, the user's folder, uploads and
 the page's endpoints.
 `panels/all/aiinstructor_test.go` runs the panel on the in-process bus
 against the demo aircraft, with a GTN supplying the flight plan, for a
