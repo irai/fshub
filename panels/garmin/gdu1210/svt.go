@@ -1,44 +1,47 @@
 package gdu1210
 
 import (
-	"image"
 	"image/color"
 	"math"
 
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/gns/terrain/relief"
 	"github.com/irai/fshub/panels/garmin/efis"
 )
 
 // Synthetic vision (PG 4-13): the ground on the attitude display is drawn
-// from terrain heights instead of a flat brown. This is a basic version:
-// each block of the screen below the horizon casts a ray from the
-// aircraft along its line of sight, marches out until the ray meets the
-// terrain, and is shaded by the height it hits, fading with distance.
-// Without terrain data, a position or air data, the plain ground stays.
+// from terrain heights instead of a flat brown, through the shared terrain
+// renderer (gns/terrain/relief.View). Hills nearer the aircraft hide the
+// ground behind them, high ground stands up above the horizon, slopes are
+// lit, and the terrain fades with distance. Without terrain data, a
+// position or air data, the plain ground stays.
 
 // SVT tuning.
 const (
-	svtBlock  = 8    // screen pixels per sample
 	svtFarNM  = 25.0 // farthest terrain drawn
-	svtNearNM = 0.03 // first sample
-	svtSteps  = 30   // distance samples, spaced geometrically
+	svtNearNM = 0.02 // first sample
+	svtSteps  = 110  // distance samples a column, spaced geometrically
 	// svtTolNM is how far a sample may be from its exact position: the
-	// rays use a flat chart around the aircraft (geo.Local), as exact
+	// columns use a flat chart around the aircraft (geo.Local), as exact
 	// positions cost most of a frame
 	svtTolNM = 0.1
 )
 
-var (
-	svtLow   = color.RGBA{0x3d, 0x6d, 0x41, 0xff} // low ground: the trainer's green
-	svtHigh  = color.RGBA{0x7a, 0x70, 0x48, 0xff} // high ground
-	svtWater = color.RGBA{0x10, 0x28, 0x9a, 0xff}
-	svtHaze  = color.RGBA{0x5a, 0x7e, 0x6a, 0xff} // distance fade, slight as on the trainer
-)
+// svtGround is the colour of land by height: the trainer's green low,
+// through olive, to brown and grey-brown on high ground.
+var svtGround = relief.Ramp([]relief.Stop{
+	{Ft: 0, Col: color.RGBA{0x3d, 0x6d, 0x41, 0xff}},
+	{Ft: 2000, Col: color.RGBA{0x58, 0x72, 0x42, 0xff}},
+	{Ft: 5000, Col: color.RGBA{0x7a, 0x70, 0x48, 0xff}},
+	{Ft: 10000, Col: color.RGBA{0x86, 0x7c, 0x68, 0xff}},
+})
 
-// svtStepFactor is the ratio between successive sample distances.
-var svtStepFactor = math.Pow(svtFarNM/svtNearNM, 1.0/svtSteps)
+var (
+	svtWater = color.RGBA{0x10, 0x28, 0x9a, 0xff}
+	svtHaze  = color.RGBA{0x6a, 0x8a, 0x86, 0xff} // distance fade, toward the sky's colour
+)
 
 // drawSVT shades the ground of the attitude display from terrain. It
 // reports whether it drew anything.
@@ -46,60 +49,15 @@ func drawSVT(c *gfx.Canvas, st state, pitch, roll float64) bool {
 	if !st.svt || st.terrain == nil || !st.gpsOK || !st.airOK || !st.attOK {
 		return false
 	}
-	alt := float64(st.air.AltIndFt)
-	here := geo.NewLocal(geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}, svtTolNM)
-	hdg := float64(st.att.HeadingTrue)
-	sin, cos := math.Sincos(roll * math.Pi / 180)
-	b := c.Bounds()
-	drew := false
-	for y := b.Min.Y; y < b.Max.Y; y += svtBlock {
-		for x := b.Min.X; x < b.Max.X; x += svtBlock {
-			rx, ry := float64(x+svtBlock/2-attCX), float64(y+svtBlock/2-attCY)
-			u := rx*cos - ry*sin      // along the horizon
-			o := rx*sin + ry*cos      // below the aircraft's pitch line
-			dep := o/pxPerDeg - pitch // degrees below the horizon
-			if dep <= 0.05 {
-				continue
-			}
-			col, ok := svtRay(st.terrain, here, alt, hdg+u/pxPerDeg, dep)
-			if !ok {
-				continue
-			}
-			c.FillRGBA(image.Rect(x, y, x+svtBlock, y+svtBlock), col)
-			drew = true
-		}
+	v := relief.View{
+		Here: geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}, AltFt: float64(st.air.AltIndFt),
+		Heading: float64(st.att.HeadingTrue), Pitch: pitch, Roll: roll,
+		CX: attCX, CY: attCY, PxPerDeg: pxPerDeg,
+		FarNM: svtFarNM, NearNM: svtNearNM, Steps: svtSteps, ShadeTolNM: svtTolNM,
+		Ground: svtGround, Water: svtWater, Haze: svtHaze, HazeMax: 0.3, Exaggeration: 6,
+		Cache: st.terrCache,
 	}
-	return drew
-}
-
-// svtRay marches a ray from the aircraft at altFt, on bearing brg and
-// dep degrees below the horizon, and returns the colour of the terrain it
-// meets.
-func svtRay(elev func(geo.LatLon) (float64, bool), here geo.Local, altFt, brg, dep float64) (color.RGBA, bool) {
-	slope := math.Tan(dep*math.Pi/180) * 6076.12 // feet of descent per NM
-	east, north := math.Sincos(brg * math.Pi / 180)
-	known := false
-	for d := svtNearNM; d <= svtFarNM; d *= svtStepFactor {
-		h, ok := elev(here.Offset(d*east, d*north))
-		if !ok {
-			continue
-		}
-		known = true
-		if altFt-d*slope > h {
-			continue
-		}
-		var col color.RGBA
-		if h <= 0 {
-			col = svtWater
-		} else {
-			col = efis.LerpRGBA(svtLow, svtHigh, math.Min(1, h/6000))
-		}
-		return efis.LerpRGBA(col, svtHaze, math.Min(0.4, d/svtFarNM)), true
-	}
-	if !known {
-		return color.RGBA{}, false
-	}
-	return svtHaze, true // beyond the terrain drawn
+	return v.Draw(c, st.terrain)
 }
 
 // svtPoint is the screen point of a direction az degrees right of the

@@ -38,6 +38,7 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/gns/terrain/relief"
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/garmin/efis"
@@ -220,6 +221,8 @@ type Panel struct {
 	in install
 
 	env *navbus.Env // navigation data and terrain for the maps, or nil
+	// terr keeps the maps' terrain between frames
+	terr relief.Cache
 
 	mu       sync.Mutex
 	port     bus.Port

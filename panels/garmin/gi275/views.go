@@ -188,6 +188,7 @@ func drawHSIMapPage(c *gfx.Canvas, st state) {
 			ClipR: in, ClipC: image.Pt(cx, hsiCY)}
 		alt := float64(st.air.AltIndFt)
 		if st.hsiTerrain && st.terrain != nil && st.airOK {
+			v.Cache = st.terrCache
 			v.Terrain(st.terrain, alt, true)
 		}
 		if st.hasPlan {
@@ -263,6 +264,7 @@ func drawMapPage(c *gfx.Canvas, st state) {
 	v, up := mapView(c, st)
 	rng := st.mapRange * float64(R) / mapPxPerRange
 	if st.mapTopo && st.terrain != nil {
+		v.Cache = st.terrCache
 		v.Terrain(st.terrain, 0, false)
 	}
 	if st.mapAirspc && st.airspace != nil {
@@ -370,6 +372,7 @@ func drawTerrainPage(c *gfx.Canvas, st state) {
 	}
 	v := efis.MapView{C: c, Here: st.here(), AC: image.Pt(cx, cx), Up: up, PxPerNM: mapPxPerRange / st.terrRange,
 		ClipR: R - 2, ClipC: image.Pt(cx, cx)}
+	v.Cache = st.terrCache
 	v.Terrain(st.terrain, float64(st.air.AltIndFt), true)
 	efis.RangeRing(c, image.Pt(cx, cx), mapPxPerRange, st.terrRange, black)
 	efis.Ownship(c, cx, cx)

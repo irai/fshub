@@ -11,6 +11,7 @@ import (
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/gns/terrain/relief"
 	"github.com/irai/fshub/panels/garmin/efis"
 )
 
@@ -61,9 +62,10 @@ type state struct {
 	afr   labels.AirframeRec
 	afrOK bool
 
-	db       *navdb.DB                              // airports and navaids, or nil
-	airspace *airspace.Set                          // the user's airspace, or nil
-	terrain  func(geo.LatLon) (ft float64, ok bool) // terrain height, or nil; not for concurrent use
+	db        *navdb.DB                              // airports and navaids, or nil
+	airspace  *airspace.Set                          // the user's airspace, or nil
+	terrain   func(geo.LatLon) (ft float64, ok bool) // terrain height, or nil; not for concurrent use
+	terrCache *relief.Cache                          // the terrain kept between frames, or nil
 
 	tasKt  float64
 	baroMB float64 // altimeter setting shown, hPa
@@ -174,6 +176,7 @@ func (p *Panel) snapshot() state {
 		if env.Terrain != nil {
 			// one sampler per frame: it reads a tile without the lock
 			st.terrain = env.Terrain.Sampler()
+			st.terrCache = &p.terr
 		}
 	}
 	if st.airOK {
