@@ -59,8 +59,10 @@ func (a *App) writeTop(w io.Writer, path, title string) {
 const pageEnd = "</main></body></html>"
 
 // redirectBack answers a form with a redirect to the page that sent it,
-// one of the tabs, and frag (an anchor on it, or ""). Anything else goes
-// to the Flight page.
+// one of the tabs, else the Flight page. frag is the form's part of the
+// Setup page ("#terrain"), added only when going back there: a setting
+// such as "screen only" is also on the Flight page, which has no such
+// anchor.
 func redirectBack(w http.ResponseWriter, r *http.Request, frag string) {
 	to := "/"
 	if u, err := url.Parse(r.Referer()); err == nil && u.Host == r.Host {
@@ -69,6 +71,9 @@ func redirectBack(w http.ResponseWriter, r *http.Request, frag string) {
 				to = t.path
 			}
 		}
+	}
+	if to != "/setup" {
+		frag = ""
 	}
 	http.Redirect(w, r, to+frag, http.StatusSeeOther)
 }
@@ -197,7 +202,10 @@ func (a *App) simBox(w io.Writer) {
 
 // panelCard is one panel type that is on here: its names, whether it runs,
 // and what to do with it. With wins (this computer, with windows) Open
-// opens its window, and its page is a second choice.
+// opens its window, and its page is a second choice. A panel with a bezel
+// has its "screen only" tick here as well as on the Setup page: it is
+// what makes the panel fit a case or a hardware bezel, so it belongs next
+// to the panel.
 func (a *App) panelCard(w io.Writer, i panels.Info, wins bool) {
 	names := a.namesOfType(i.Type)
 	running := a.keyOfType(i.Type) != ""
@@ -215,7 +223,11 @@ func (a *App) panelCard(w io.Writer, i panels.Info, wins bool) {
 	for _, n := range names {
 		fmt.Fprintf(w, ` <b class=tag>%s</b>`, html.EscapeString(n))
 	}
-	fmt.Fprintf(w, `</div><div class="state%s">%s</div><div class=acts><a class="btn primary" href="/open/%s">Open</a>`, cls, state, i.Type)
+	fmt.Fprintf(w, `</div><div class="state%s">%s</div>`, cls, state)
+	if i.Screen && face.Has(i.Type) {
+		fmt.Fprint(w, screenOnlyTick(i.Type, !a.Controls(i.Type)))
+	}
+	fmt.Fprintf(w, `<div class=acts><a class="btn primary" href="/open/%s">Open</a>`, i.Type)
 	if wins {
 		fmt.Fprintf(w, `<a class=btn href="/open/%s?in=browser">In browser</a>`, i.Type)
 		if a.windowOpen(i.Type) {
@@ -357,15 +369,22 @@ func (a *App) displaySection(w io.Writer) {
 	for _, g := range byGroup(list) {
 		fmt.Fprintf(w, `<tr><th colspan=2>%s</th></tr>`, html.EscapeString(g[0].GroupOf()))
 		for _, i := range g {
-			checked := ""
-			if !a.Controls(i.Type) {
-				checked = " checked"
-			}
-			fmt.Fprintf(w, `<tr><td>%s</td><td><form method=post action="/screenonly?type=%s"><label><input type=checkbox name=on value=1 onchange="this.form.submit()"%s> screen only</label></form></td></tr>`,
-				html.EscapeString(i.Title), i.Type, checked)
+			fmt.Fprintf(w, `<tr><td>%s</td><td>%s</td></tr>`, html.EscapeString(i.Title), screenOnlyTick(i.Type, !a.Controls(i.Type)))
 		}
 	}
 	fmt.Fprint(w, `</table>`)
+}
+
+// screenOnlyTick is the "screen only" tick of a panel type with a bezel:
+// ticked, its window and browser page show the screen alone, without the
+// bezel's keys and knobs, for a display in a case or behind a hardware
+// bezel. It posts as soon as it changes.
+func screenOnlyTick(typ string, on bool) string {
+	checked := ""
+	if on {
+		checked = " checked"
+	}
+	return fmt.Sprintf(`<form method=post action="/screenonly?type=%s" class=tick><label title="the screen alone, without the bezel's keys and knobs, in the window and the browser (for a display in a case or behind a hardware bezel)"><input type=checkbox name=on value=1 onchange="this.form.submit()"%s> screen only (no bezel)</label></form>`, typ, checked)
 }
 
 // servicesSection turns services on or off. They run only on the gateway,
@@ -503,6 +522,7 @@ details.box>summary h2{margin:14px 0}details.box>summary::before{content:"\25B8"
 .card{background:var(--box);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
 .card .head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.card .t{font-weight:600;margin-right:auto}
 .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:auto}
+.tick{font-size:13px;color:var(--muted)}.tick label{cursor:pointer}.tick input{vertical-align:-2px;margin:0 4px 0 0}
 .state{font-size:13px;color:var(--muted)}.state::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:var(--ok);vertical-align:1px}
 .state.wait::before{background:var(--warn)}.state.bad{color:var(--bad)}.state.bad::before{background:var(--bad)}
 .sim{display:flex;flex-direction:column;gap:6px;padding:14px 18px}.sim .state{font-size:14px;color:var(--text)}.sim .big{font-size:18px;font-weight:600}
