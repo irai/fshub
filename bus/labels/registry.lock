@@ -89,6 +89,8 @@ type 0x0305 fshub.aiinstructor AI
 type 0x0108 garmin.gi275 GI
 type 0x0306 fshub.mcp MCP
 type 0x0501 stec.system50 STEC
+type 0x0109 garmin.g1000pfd PFD
+type 0x010A garmin.g1000mfd MFD
 simvar 1 HEADING_BUG
 simvar 2 PRESSURE_ALTITUDE
 simvar 3 BARO_SETTING_MB
