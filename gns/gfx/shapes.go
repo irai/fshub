@@ -40,21 +40,74 @@ func (c *Canvas) FillRound(r image.Rectangle, rad int, col color.Color) {
 // picture); opaque ones replace it.
 func (c *Canvas) FillRoundGrad(r image.Rectangle, rad int, top, bottom color.Color) {
 	pr := c.phys(r)
-	pc := pr.Intersect(c.pclip())
+	pc := pr.Intersect(c.pclip()).Intersect(c.Img.Rect)
 	prad := rad * c.S
 	t := color.RGBAModel.Convert(top).(color.RGBA)
 	b := color.RGBAModel.Convert(bottom).(color.RGBA)
+	// a radius wider than half the shape: the corner test pixel by pixel
+	slow := prad > 0 && (2*prad > pr.Dx() || 2*prad > pr.Dy())
+	r2 := float64(prad*prad) + float64(prad)*0.5 // inRound's limit
 	for y := pc.Min.Y; y < pc.Max.Y; y++ {
 		f := 0.0
 		if pr.Dy() > 1 {
 			f = float64(y-pr.Min.Y) / float64(pr.Dy()-1)
 		}
 		col := lerp(t, b, f)
-		for x := pc.Min.X; x < pc.Max.X; x++ {
-			if prad == 0 || inRound(x, y, pr, prad) {
-				c.blend(x, y, col)
+		if slow {
+			for x := pc.Min.X; x < pc.Max.X; x++ {
+				if inRound(x, y, pr, prad) {
+					c.blend(x, y, col)
+				}
+			}
+			continue
+		}
+		// the row's span inside the shape: all of it, except in the corner
+		// rows, where it is cut to the corner circles as inRound cuts it
+		x0, x1 := pc.Min.X, pc.Max.X
+		if prad > 0 {
+			dy := 0
+			switch {
+			case y < pr.Min.Y+prad:
+				dy = pr.Min.Y + prad - y
+			case y >= pr.Max.Y-prad:
+				dy = y - (pr.Max.Y - prad - 1)
+			}
+			if dy > 0 {
+				k := int(math.Sqrt(r2 - float64(dy*dy)))
+				for float64((k+1)*(k+1)+dy*dy) <= r2 {
+					k++
+				}
+				for k > 0 && float64(k*k+dy*dy) > r2 {
+					k--
+				}
+				x0 = max(x0, pr.Min.X+prad-k)
+				x1 = min(x1, pr.Max.X-prad+k)
 			}
 		}
+		c.span(x0, x1, y, col)
+	}
+}
+
+// span paints physical pixels x0 to x1 (not included) of row y with
+// premultiplied col, as blend paints each.
+func (c *Canvas) span(x0, x1, y int, s color.RGBA) {
+	if x1 <= x0 || s.A == 0 {
+		return
+	}
+	pix := c.Img.Pix[c.Img.PixOffset(x0, y):c.Img.PixOffset(x1, y)]
+	if s.A == 0xff {
+		pix[0], pix[1], pix[2], pix[3] = s.R, s.G, s.B, s.A
+		for n := 4; n < len(pix); n *= 2 {
+			copy(pix[n:], pix[:n])
+		}
+		return
+	}
+	a := 255 - uint32(s.A)
+	for i := 0; i < len(pix); i += 4 {
+		pix[i] = uint8(uint32(s.R) + uint32(pix[i])*a/255)
+		pix[i+1] = uint8(uint32(s.G) + uint32(pix[i+1])*a/255)
+		pix[i+2] = uint8(uint32(s.B) + uint32(pix[i+2])*a/255)
+		pix[i+3] = uint8(uint32(s.A) + uint32(pix[i+3])*a/255)
 	}
 }
 
@@ -123,7 +176,7 @@ func (c *Canvas) FillPoly(pts [][2]float64, col color.Color) {
 		minY = math.Min(minY, p[1]*S)
 		maxY = math.Max(maxY, p[1]*S)
 	}
-	clip := c.pclip()
+	clip := c.pclip().Intersect(c.Img.Rect)
 	rgba := color.RGBAModel.Convert(col).(color.RGBA)
 	y0 := int(math.Max(math.Floor(minY), float64(clip.Min.Y)))
 	y1 := int(math.Min(math.Ceil(maxY), float64(clip.Max.Y)))
@@ -146,9 +199,7 @@ func (c *Canvas) FillPoly(pts [][2]float64, col color.Color) {
 		for i := 0; i+1 < len(xs); i += 2 {
 			xa := int(math.Max(math.Round(xs[i]), float64(clip.Min.X)))
 			xb := int(math.Min(math.Round(xs[i+1]), float64(clip.Max.X)))
-			for x := xa; x < xb; x++ {
-				c.blend(x, y, rgba)
-			}
+			c.span(xa, xb, y, rgba)
 		}
 	}
 }

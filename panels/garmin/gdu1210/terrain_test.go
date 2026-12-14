@@ -2,6 +2,7 @@ package gdu1210
 
 import (
 	"math"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -68,6 +69,10 @@ func hillTiles(tb testing.TB) *terrain.DB {
 // 200 ms.
 func BenchmarkTerrain(b *testing.B) {
 	db := hillTiles(b)
+	scale := 1
+	if s := os.Getenv("GDU_SCALE"); s == "2" {
+		scale = 2
+	}
 	for _, tc := range []struct {
 		name  string
 		setup func(*state)
@@ -87,7 +92,7 @@ func BenchmarkTerrain(b *testing.B) {
 				var k relief.Cache
 				clk := time.Unix(1e9, 0)
 				k.Now = func() time.Time { return clk }
-				c := gfx.New(W, H)
+				c := gfx.NewScaled(W, H, scale)
 				for b.Loop() {
 					st.terrain = db.Sampler()
 					if mode != "fresh" {

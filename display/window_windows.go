@@ -3,6 +3,7 @@
 package display
 
 import (
+	"encoding/binary"
 	"fmt"
 	"image"
 	"runtime"
@@ -784,10 +785,12 @@ func (win *Window) Show(img *image.RGBA) error {
 	}
 	win.pix = win.pix[:n]
 	for y := 0; y < h; y++ {
-		src := img.Pix[img.PixOffset(b.Min.X, b.Min.Y+y):]
-		dst := win.pix[y*w*4:]
-		for x := 0; x < w; x++ {
-			dst[4*x], dst[4*x+1], dst[4*x+2], dst[4*x+3] = src[4*x+2], src[4*x+1], src[4*x], 0xff
+		src := img.Pix[img.PixOffset(b.Min.X, b.Min.Y+y):][:4*w]
+		dst := win.pix[y*w*4:][:4*w]
+		// RGBA to BGRA, a pixel at a time
+		for x := 0; x < 4*w; x += 4 {
+			v := binary.LittleEndian.Uint32(src[x:])
+			binary.LittleEndian.PutUint32(dst[x:], v&0x0000ff00|v>>16&0xff|(v&0xff)<<16|0xff000000)
 		}
 	}
 	win.pw, win.ph = w, h
