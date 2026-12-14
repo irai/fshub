@@ -56,7 +56,7 @@ Don't say "node" or "server". Use the terms above.
 | `xplane/` | X-Plane 12 UDP connection (RREF/DREF/CMND, BECN). |
 | `gns/` | GNS 530W unit plus shared packages: `geo`, `navdb`, `nav`, `link` (sim coupling), `simnav`, `terrain`, `airspace`, `gfx`, `efbroute`. |
 | `gtn/unit/` | GTN 625 unit, with the GNC 355 (`gnc.go`) and GTN 635 (`gtn635.go`) as further models. It reuses the shared `gns/...` packages. |
-| `cmd/gns/bezelgen` | Draws the GNS bezel artwork for `panels/garmin/gns530`. There are no stand-alone unit commands: the units run as panels of `fshub`, and nothing under `cmd/` may connect to a simulator. |
+| `cmd/` | There are no stand-alone unit commands: the units run as panels of `fshub`, and nothing under `cmd/` may connect to a simulator. |
 | `cmd/tcppanel` | A CLI test client for the CSV panel protocol. |
 | `hardware/` | 3D-printable hardware (CadQuery script and STL). |
 | `docs/` | Cross-cutting design docs. |
@@ -81,7 +81,7 @@ go build -o fshub.exe .; .\fshub.exe -panel gtn625       # http://localhost:8600
 ```
 
 - To see a unit with no simulator, turn the demo aircraft on from the
-  cockpit page.
+  Flight page (http://localhost:8600/).
 
 - Tests must pass without a simulator, network data or user data. Use the
   demo data (`navdb.Demo()`) and the hand-written fixtures in `testdata/`.

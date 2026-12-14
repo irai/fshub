@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/irai/fshub/bus"
-	"github.com/irai/fshub/panels/webscreen"
 )
 
 // "Screen only" is off by default for a panel with a bezel, is saved, and
@@ -23,9 +22,9 @@ func TestScreenOnlySetting(t *testing.T) {
 	if a.Controls("fshub.audio") {
 		t.Fatal("the audio panel has no bezel to show")
 	}
-	page := get(t, h, "/").Body.String() // from another device
-	if !strings.Contains(page, `action="/screenonly?type=garmin.gtn625"`) || strings.Contains(page, `href="/screen/`) {
-		t.Fatalf("cockpit page: want the screen only tick and no screen page link:\n%s", page)
+	page := get(t, h, "/setup").Body.String() // from another device
+	if !strings.Contains(page, `action="/screenonly?type=garmin.gtn625"`) {
+		t.Fatalf("setup page: want the screen only tick:\n%s", page)
 	}
 	post(t, h, "/screenonly?type=garmin.gtn625&on=1")
 	if a.Controls("garmin.gtn625") {
@@ -37,45 +36,6 @@ func TestScreenOnlySetting(t *testing.T) {
 	post(t, h, "/screenonly?type=garmin.gtn625") // the tick cleared: no "on"
 	if !a.Controls("garmin.gtn625") {
 		t.Fatal("bezel not back")
-	}
-}
-
-// The panel's browser page follows "screen only": the screen-only page at
-// the panel's own address, with its frames from /screen/, and a header on
-// every reply so an open page reloads when the setting changes.
-func TestScreenOnlyBrowserPage(t *testing.T) {
-	a := newTestApp(t, bus.NewMemStore(), false)
-	h := a.Handler()
-	key, err := a.OpenPanel("garmin.gtn625")
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec := get(t, h, "/panel/"+key+"/")
-	if v := rec.Header().Get(webscreen.ViewHeader); v != "false" {
-		t.Fatalf("bezel page: view header %q", v)
-	}
-	bezelPage := rec.Body.String()
-	if strings.Contains(bezelPage, "/screen/"+key+"/screen.png") {
-		t.Fatal("bezel page is the screen-only page")
-	}
-
-	a.SetControls("garmin.gtn625", false)
-	rec = get(t, h, "/panel/"+key+"/")
-	page := rec.Body.String()
-	if v := rec.Header().Get(webscreen.ViewHeader); v != "true" ||
-		!strings.Contains(page, `'/screen/`+key+`/screen.png?s='`) || !strings.Contains(page, `src="/screen/`+key+`/screen.js"`) {
-		t.Fatalf("screen only: header %q, page:\n%s", v, page)
-	}
-	// the frames it polls say the view too, so it goes back to the bezel
-	if v := get(t, h, "/screen/"+key+"/screen.png").Header().Get(webscreen.ViewHeader); v != "true" {
-		t.Fatalf("screen frames: view header %q", v)
-	}
-	a.SetControls("garmin.gtn625", true)
-	if v := get(t, h, "/screen/"+key+"/screen.png").Header().Get(webscreen.ViewHeader); v != "false" {
-		t.Fatalf("screen frames after the bezel came back: view header %q", v)
-	}
-	if rec := get(t, h, "/panel/"+key+"/"); rec.Body.String() != bezelPage {
-		t.Fatal("bezel page not back")
 	}
 }
 

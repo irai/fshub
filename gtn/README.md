@@ -1,7 +1,8 @@
 # gtn — clean-room GTN 625-style navigator in Go
 
 This package reimplements the behaviour of a Garmin GTN 625 style
-touchscreen GPS navigator. It runs in a browser and can be driven from
+touchscreen GPS navigator. It runs as a panel of fshub (in a window, on a
+Pi's screen or in a browser) and can be driven from
 fshub's simulator connections (MSFS, X-Plane). It shares the navigation
 engine, databases and simulator output with the GNS 530W-style unit:
 `gns/nav`, `gns/navdb`, `gns/geo`, `gns/link` and the `gns/gfx` canvas.
@@ -78,7 +79,7 @@ Never used:
 | Package | Role |
 |---|---|
 | `gtn/unit` | The device (GTN 625 or, in `gnc.go`, GNC 355): HOME and Direct-To keys, dual concentric knob, touch targets and page stack (`unit.go`), the screen frame of left keys, right data column and annunciator bar (`frame.go`), and the Home, Map, Default Navigation (`dnav.go`, with its user fields), Direct-To, keypad, Flight Plan (`fpl.go`; its menu, waypoint options, data fields and catalog pages in `gtn_fpl.go` and `catalog.go`), Procedures (`proc.go`), Nearest, Waypoint Info (`wptinfo.go`), Utilities (`util.go`, `trip.go`, `dalt.go`) and System (`system.go`, `gtn_system.go`, with the Weather and Services menus) pages. The Traffic page is shared with the GNC (`gnc_hazard.go`). The screen is 600 x 266. |
-| `panels/garmin/gtn625` | The unit as a panel of the fshub app (SVG bezel and live screen in a browser). It reaches the simulator only through the gateway. `gtn635` and `gnc355` are the other models. |
+| `panels/garmin/gtn625` | The unit as a panel of the fshub app (its bezel is `panels/garmin/navpanel/face.go`). It reaches the simulator only through the gateway. `gtn635` and `gnc355` are the other models. |
 
 ## Run it
 
@@ -95,7 +96,7 @@ fshub -panel gtn625 -airspace au.txt   # OpenAir airspace: map, Nearest Airspace
 
 Open http://localhost:8600 and pick the GTN. With MSFS or X-Plane running on
 the gateway the unit follows it; with none, turn the demo aircraft on from
-the cockpit page for a flight from Bankstown.
+the Flight page for a flight from Bankstown.
 
 Stored flight plans are kept in `<user config dir>/fshub/gtn-flightplans.json`.
 The XPDR window sets the simulator's transponder.

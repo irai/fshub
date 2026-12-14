@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"html"
+	"io"
 	"net/http"
 	"strconv"
 	"sync"
@@ -123,13 +124,13 @@ func (a *App) terrainSetting(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	http.Redirect(w, r, "/#terrain", http.StatusSeeOther)
+	redirectBack(w, r, "#terrain")
 }
 
-// terrainSection is the Terrain part of the cockpit page: downloads on or
+// terrainSection is the Terrain part of the Setup page: downloads on or
 // off, the source, the cache size limit, what is cached, and the credits.
-func (a *App) terrainSection(w http.ResponseWriter) {
-	fmt.Fprint(w, `<h2 id=terrain>Terrain</h2>`)
+func (a *App) terrainSection(w io.Writer) {
+	fmt.Fprint(w, `<h2>Terrain</h2>`)
 	db, err := a.Terrain()
 	if err != nil {
 		fmt.Fprintf(w, "<p class=note>No terrain: %s</p>", html.EscapeString(err.Error()))

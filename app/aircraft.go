@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"html"
+	"io"
 	"net/http"
 	"path/filepath"
 	"time"
@@ -53,12 +54,12 @@ func (a *App) profileInUse() string {
 // links to the list of its input events, which is what someone writing a
 // profile for it needs. Panels never see these names: they use neutral
 // system names, and the profile maps them (panels/sim/aircraft).
-func (a *App) aircraftSection(w http.ResponseWriter) {
+func (a *App) aircraftSection(w io.Writer) {
 	s, ok := a.gatewaySim()
 	if !ok {
 		return
 	}
-	fmt.Fprint(w, "<h2>Aircraft</h2><table>")
+	fmt.Fprint(w, "<h2>Aircraft profiles</h2><table>")
 	if t := aircraftTitle(s); t != "" {
 		fmt.Fprintf(w, "<tr><td>Aircraft</td><td>%s</td></tr>", html.EscapeString(t))
 	}
@@ -87,9 +88,9 @@ func (a *App) aircraftPage(w http.ResponseWriter, r *http.Request) {
 	}
 	events, err := l.InputEvents(10 * time.Second)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprint(w, pageHead("fshub aircraft"))
+	a.writeTop(w, "/setup", "fshub aircraft")
 	title := aircraftTitle(s)
-	fmt.Fprintf(w, `<h1>Aircraft input events</h1><p><a href="/">cockpit page</a></p><p class=muted>%s</p>`, html.EscapeString(title))
+	fmt.Fprintf(w, `<h1>Aircraft input events</h1><p><a href="/setup#aircraft">Setup</a></p><p class=muted>%s</p>`, html.EscapeString(title))
 	if err != nil {
 		fmt.Fprintf(w, "<p class=note>The simulator did not list the input events: %s. Input events need MSFS 2024 and an aircraft loaded.</p></body></html>", html.EscapeString(err.Error()))
 		return

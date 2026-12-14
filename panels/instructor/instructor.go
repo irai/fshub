@@ -30,7 +30,7 @@ import (
 const Type = "fshub.instructor"
 
 func init() {
-	panels.Register(panels.Info{Type: Type, Title: "Instructor station (position, failures)", User: true, Page: true,
+	panels.Register(panels.Info{Type: Type, Title: "Instructor station (position, failures)", Group: panels.GroupTraining, User: true, Page: true,
 		New: func(cfg panels.Config) (bus.Panel, error) {
 			env, _ := cfg.Env.(*navbus.Env)
 			return New(env), nil

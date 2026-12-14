@@ -64,7 +64,7 @@ pixel as before.
 | `views.go` | The other pages. |
 | `menu.go`, `options.go` | The knob, the push, touches, drags, the menu tree and each page's options. |
 | `touch.go` | The ADI's touch fields. |
-| `face.go`, `web.go`, `index.html` | The bezel for a window or a Pi, and the browser page. |
+| `face.go` | The bezel for a window, a Pi or the browser page (`panels/face`). |
 
 ## The ADI's round layout
 
@@ -139,10 +139,10 @@ the ADI page on any unit that has it.
 | Knob `LARGE` | The page: clockwise right, counter-clockwise left. The ring stops at the first and last pages; a turn past them flashes a white half circle at that side of the screen for 1.2 s, and the pilot turns the other way. The page bar shows the page's name and a dot for each page for 3 s. A rapid counter-clockwise turn: the ADI page. In the menu: the selection. |
 | Knob `SMALL` | The field or button last touched on the page, which stays highlighted; else the page's own: BARO on the ADI (1 hPa a detent), the heading bug on the HSI, the course on the CDI, the range on the maps (clockwise zooms in). In the menu: the selected value, else the selection. |
 | Key `PUSH` | Sync the Small knob's function: STD BARO and back, the heading bug to the heading, the selected altitude to the altitude (to 100 ft), the course to the VOR; on the Map, back over the aircraft. In the menu: the selected item. |
-| Key `PUSH`, held | Open or close the menu. The browser page and the face send it after 0.7 s. |
+| Key `PUSH`, held | Open or close the menu. The face sends it after 0.7 s. |
 | Key `BACK` | The menu's Back button. |
 | Touch | A page's field or button; an alert banner (to its page); on MFD Data a field's list; on an EIS page, RPM or MAP to Main EIS and the fuel to Fuel. In the menu: an item, its ◀ ▶ arrows, or Back; on the half-screen menu, its scroll arrows, and a touch above it closes it. |
-| Touch and hold | On a field or button, the sync (as a push after a touch); on the menu's Back, the menu closes (PG p. 7, 9). Held still for 0.7 s on the browser page and the face; `TOUCH_HOLD` on the bus. |
+| Touch and hold | On a field or button, the sync (as a push after a touch); on the menu's Back, the menu closes (PG p. 7, 9). Held still for 0.7 s on the face; `TOUCH_HOLD` on the bus. |
 | Drag | Up from the foot of the screen: the menu. On the Map page: pans. In the full-screen menu, up or down: the selection; in the half-screen menu, side to side. |
 
 Touch fields and buttons (PG p. 43 to 52):

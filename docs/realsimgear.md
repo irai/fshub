@@ -130,7 +130,7 @@ in `app/realsimgear.go`.
 - **Detection.** Every 5 s the app lists USB serial ports and picks those
   with vendor id `32B6`. It does not open a port to see it, so a unit is
   listed even when it is turned off or another program has it.
-- **Cockpit page.** A RealSimGear section appears on the cockpit page only
+- **Setup page.** A RealSimGear section appears on the Setup page only
   when a unit is plugged in. Each unit has a switch. Units are on by
   default, so no setting is needed. The choice is saved per unit, by USB
   serial number, as `realsimgear.<serial>` in the instance's settings.
@@ -138,14 +138,14 @@ in `app/realsimgear.go`.
   once, so RealSimGear's own connector can use it.
 - **Capture.** For a unit that is on, the app opens the port and waits up
   to 4 s for the identification line. If the port is in use, it tries
-  again quietly every 5 s and shows "waiting" on the cockpit page.
+  again quietly every 5 s and shows "waiting" on the Setup page.
 - **Driving the navigator.** The bezel sends `KEY` and `KNOB` commands to a
   panel with the `keys.gns530` capability. It picks the one whose unit
   number matches the bezel's (`GNS#1` for unit 1), else the lowest unit. It
   chooses again for every command, so it follows the GNS to another host.
 - **Holds.** A button sends `KEY` when released. If it is held for 1 s, it
   sends `KEY` with hold instead, and the release sends nothing. This
-  matches the browser bezel.
+  matches the GNS 530's face.
 - **Knob coalescing.** Detents less than 30 ms apart go out as one `KNOB`
   command with a step count.
 - Commands go out in order on one goroutine.

@@ -28,7 +28,6 @@ import (
 	"context"
 	"image"
 	"math"
-	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -72,14 +71,14 @@ const (
 )
 
 // Hold to repeat: a control held down acts again after repeatDelay, then
-// every repeatEvery, until it is let go (as the browser page does).
+// every repeatEvery, until it is let go (Release).
 const (
 	repeatDelay = 400 * time.Millisecond
 	repeatEvery = 120 * time.Millisecond
 )
 
 func init() {
-	panels.Register(panels.Info{Type: Type, Title: "Flight test panel", Screen: true, User: true,
+	panels.Register(panels.Info{Type: Type, Title: "Flight test panel", Group: panels.GroupTools, Screen: true, User: true,
 		New: func(panels.Config) (bus.Panel, error) { return New(), nil }})
 }
 
@@ -95,13 +94,12 @@ type Panel struct {
 	ctlOnce  sync.Once
 	controls *avsys.Controls // ctl()
 
-	mu     sync.Mutex
-	port   bus.Port
-	now    func() time.Time
-	crs    pending
-	speed  pending
-	stick  labels.StickRec
-	handle http.Handler
+	mu    sync.Mutex
+	port  bus.Port
+	now   func() time.Time
+	crs   pending
+	speed pending
+	stick labels.StickRec
 
 	rmu    sync.Mutex // the control held down on a local screen
 	rgen   int
@@ -117,9 +115,7 @@ type pending struct {
 
 // New returns a flight test panel.
 func New() *Panel {
-	p := &Panel{now: time.Now}
-	p.handle = p.newHandler()
-	return p
+	return &Panel{now: time.Now}
 }
 
 // Descriptor implements bus.Panel.
@@ -170,9 +166,6 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 		}
 	}
 }
-
-// Handler serves the panel's browser page.
-func (p *Panel) Handler() http.Handler { return p.handle }
 
 // ctl returns the panel's units of the systems it controls: the heading
 // bug and the AP disconnect are the autopilot system's; the throttle and

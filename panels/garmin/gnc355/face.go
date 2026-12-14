@@ -10,8 +10,8 @@ func init() {
 	face.Register(Type, Face)
 }
 
-// Face is the GNC 355 bezel for a window or a Pi's screen, laid out as the
-// browser page (index.html, 1000 x 320 units): the Home key and the dual
+// Face is the GNC 355 bezel for a window, a Pi's screen or the browser,
+// 1000 x 320 units: the Home key and the dual
 // concentric knob right of the screen, with the photo sensor and the card
 // slot. The knob push held 0.5 s is the COM flip-flop.
 func Face() face.Face {

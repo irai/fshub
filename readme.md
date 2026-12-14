@@ -203,7 +203,7 @@ journalctl -u fshub -f
 - **Change aircraft freely.** Your panels, flight plan and window layout
   stay as they are.
 
-For testing without a simulator, the cockpit page has a demo aircraft that
+For testing without a simulator, the Flight page has a demo aircraft that
 flies a simple model. It is there to check that the panels work. It is not
 a way to fly.
 
@@ -223,7 +223,7 @@ Between fshub computers (allow these on the network):
 | 4570 | UDP broadcast | Finding the other fshub computers when the network blocks multicast (some Wi-Fi access points do). |
 | Chosen by Windows | UDP | Commands sent to one computer, such as a knob turn that tunes a radio through the gateway. |
 | Chosen by Windows | TCP | Larger replies: flight plans, airport and procedure records. |
-| 8600 | TCP | The cockpit page, to choose panels and change settings. |
+| 8600 | TCP | The cockpit pages: Flight (open and close panels), Setup (settings) and Status. |
 | 8080 | TCP | Older CSV panels over the network. Only used by those panels. |
 
 On the simulator PC only, to the simulator on the same computer (no
@@ -272,7 +272,7 @@ To add or replace data, give fshub these files:
 |---|---|---|
 | Airports and navaids | `-data <folder>` | [OurAirports](https://ourairports.com/data/) CSV files. You can add X-Plane's `earth_fix.dat` to the same folder. |
 | US procedures | `-cifp <file>` | The FAA's free CIFP download. |
-| Terrain | `-terrain <folder>` | SRTM `.hgt` tiles. Without this option, tiles are downloaded as you fly; you can turn this off on the cockpit page. |
+| Terrain | `-terrain <folder>` | SRTM `.hgt` tiles. Without this option, tiles are downloaded as you fly; you can turn this off on the Setup page. |
 | Airspace | `-airspace <file>` | An OpenAir file. |
 
 ## Command-line options

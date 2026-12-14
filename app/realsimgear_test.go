@@ -77,7 +77,7 @@ func TestRealSimGearSwitch(t *testing.T) {
 	go a.startRealSimGear(ctx)
 	h := a.Handler()
 
-	if page := get(t, h, "/").Body.String(); strings.Contains(page, "<h2>RealSimGear") {
+	if page := get(t, h, "/setup").Body.String(); strings.Contains(page, "<h2>RealSimGear") {
 		t.Fatal("RealSimGear section shown with no unit plugged in")
 	}
 
@@ -89,7 +89,7 @@ func TestRealSimGearSwitch(t *testing.T) {
 	usb.mu.Unlock()
 	a.SetRealSimGear("SN42", true) // look now instead of in 5 s
 	waitFor(t, "the bezel on the bus", func() bool { return a.keyOfType("adapter.realsimgear") != "" })
-	page := get(t, h, "/").Body.String()
+	page := get(t, h, "/setup").Body.String()
 	for _, want := range []string{"<h2>RealSimGear</h2>", "RealSimGear GNS530", "COM4", "SN42", "/realsimgear?id=SN42&amp;on=0"} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("cockpit page lacks %q:\n%s", want, page)
@@ -99,7 +99,7 @@ func TestRealSimGearSwitch(t *testing.T) {
 	post(t, h, "/realsimgear?id=SN42&on=0")
 	waitFor(t, "the bezel off the bus", func() bool { return a.keyOfType("adapter.realsimgear") == "" })
 	waitFor(t, "the port closed", usb.portClosed)
-	page = get(t, h, "/").Body.String()
+	page = get(t, h, "/setup").Body.String()
 	if !strings.Contains(page, "/realsimgear?id=SN42&amp;on=1") || !strings.Contains(page, ">off<") {
 		t.Fatalf("unit not shown as off:\n%s", page)
 	}
@@ -131,7 +131,7 @@ func TestRealSimGearSwitch(t *testing.T) {
 	usb.mu.Unlock()
 	waitFor(t, "the bezel gone", func() bool { return b.keyOfType("adapter.realsimgear") == "" })
 	b.SetRealSimGear("SN42", true) // look now
-	waitFor(t, "the section gone", func() bool { return !strings.Contains(get(t, b.Handler(), "/").Body.String(), "<h2>RealSimGear") })
+	waitFor(t, "the section gone", func() bool { return !strings.Contains(get(t, b.Handler(), "/setup").Body.String(), "<h2>RealSimGear") })
 }
 
 // A port another program holds is shown as waiting and not on the bus.

@@ -44,7 +44,7 @@ const Type = "garmin.gfc600"
 const Role = avsys.RoleAFCS
 
 func init() {
-	panels.Register(panels.Info{Type: Type, Title: "GFC 600 autopilot", Screen: true, User: true,
+	panels.Register(panels.Info{Type: Type, Title: "GFC 600 autopilot", Group: panels.GroupAutopilots, Screen: true, User: true,
 		New: func(panels.Config) (bus.Panel, error) { return NewPanel(DefaultConfig()), nil }})
 }
 

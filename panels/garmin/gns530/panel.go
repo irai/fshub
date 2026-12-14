@@ -30,7 +30,7 @@ import (
 const Type = "garmin.gns530"
 
 func init() {
-	panels.Register(panels.Info{Type: Type, Title: "GNS 530 navigator", Screen: true, User: true, New: navpanel.Factory("gns530", New)})
+	panels.Register(panels.Info{Type: Type, Title: "GNS 530 navigator", Group: panels.GroupNavigators, Screen: true, User: true, New: navpanel.Factory("gns530", New)})
 }
 
 // Panel is a GNS on the bus.
@@ -51,7 +51,7 @@ func New(env *navbus.Env, key string) *Panel {
 	p := &Panel{U: u, ctl: avsys.NewControls("gns530", avsys.COM, avsys.NAV)}
 	p.Base = navpanel.NewBase(env, key, navpanel.Config{
 		Type: Type, Name: "gns530", Plans: "gns",
-		Unit: u, Procs: &u.Procs, Input: p, Handler: Handler(u, p.radio),
+		Unit: u, Procs: &u.Procs, Input: p,
 		Subscribes: []labels.Label{labels.ComNav, labels.NavReceiver},
 		// keys.gns530: it takes the GNS 530 key and knob names (unit.Key), so a
 		// hardware bezel such as a RealSimGear GNS530 can drive it.
@@ -84,6 +84,12 @@ func (p *Panel) Key(name string, hold bool) {
 	case unit.KeyVLOCFlip:
 		p.radio(false, 0, 0, true)
 	}
+}
+
+// knobs are the unit's knobs by their input names.
+var knobs = map[string]unit.Knob{
+	"LeftOuter": unit.LeftOuter, "LeftInner": unit.LeftInner,
+	"RightOuter": unit.RightOuter, "RightInner": unit.RightInner,
 }
 
 // Knob implements bus.Input: LeftOuter, LeftInner, RightOuter, RightInner.

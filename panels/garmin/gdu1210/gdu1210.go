@@ -51,7 +51,7 @@ var (
 )
 
 func init() {
-	panels.Register(panels.Info{Type: Type, Title: "GDU 1210 (TXi PFD/MFD/EIS)", Screen: true, User: true,
+	panels.Register(panels.Info{Type: Type, Title: "GDU 1210 (TXi PFD/MFD/EIS)", Group: panels.GroupDisplays, Screen: true, User: true,
 		New: func(cfg panels.Config) (bus.Panel, error) {
 			env, _ := cfg.Env.(*navbus.Env)
 			return NewWithEnv(env), nil
@@ -84,9 +84,8 @@ type Panel struct {
 	// the G-meter's attained extremes since power-up or Reset Min/Max
 	gMin, gMax float64
 	gSeen      bool
-	engc       engineComp // fuel computer, hours, advisories (engmenu.go)
-	webState
-	frames gfx.FramePool // frames handed back (Recycle), drawn into again
+	engc       engineComp    // fuel computer, hours, advisories (engmenu.go)
+	frames     gfx.FramePool // frames handed back (Recycle), drawn into again
 }
 
 // settings are the pilot's display choices.

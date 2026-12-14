@@ -16,7 +16,8 @@ import (
 	"github.com/irai/fshub/panels/navbus"
 )
 
-// The cockpit page shows the profile and changes it.
+// The setup page shows the profile and changes it; the flight and status
+// pages name the running GTN with its model.
 func TestCockpitSetup(t *testing.T) {
 	a := newTestApp(t, bus.NewMemStore(), false)
 	a.Instance.AddPanel(CockpitKey, cockpit.New(a.Opts.Store))
@@ -29,17 +30,23 @@ func TestCockpitSetup(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "the GTN on the bus", func() bool { return len(navbus.NavSources(a.Instance.Directory())) == 1 })
-	page := get(t, h, "/").Body.String()
-	for _, want := range []string{"Cockpit setup", "shared by all navigators", "HSI 1 shows", "GPS navigators", "GTN625#1",
-		"GTN 625 navigator</a> <b>GTN625#1</b>", // the panel list names the running panel
-		"<tr><td>GTN625#1</td>",                 // and so does the bus list
+	for _, c := range []struct {
+		path string
+		want []string
+	}{
+		{"/setup", []string{"Cockpit setup", "shared by all navigators", "HSI 1 shows", "GPS navigators", "GTN625#1"}},
+		{"/", []string{"GTN 625 navigator</span> <b class=tag>GTN625#1</b>", "<h3>Navigators</h3>"}}, // the panel card, in its group
+		{"/status", []string{"<tr><td>GTN625#1</td>"}},                                               // the bus list
 	} {
-		if !strings.Contains(page, want) {
-			t.Fatalf("cockpit page lacks %q:\n%s", want, page)
+		page := get(t, h, c.path).Body.String()
+		for _, want := range c.want {
+			if !strings.Contains(page, want) {
+				t.Fatalf("%s lacks %q:\n%s", c.path, want, page)
+			}
 		}
-	}
-	if strings.Contains(page, "GTN#1") {
-		t.Fatalf("the page names the GTN by its bus name somewhere:\n%s", page)
+		if strings.Contains(page, "GTN#1") {
+			t.Fatalf("%s names the GTN by its bus name somewhere:\n%s", c.path, page)
+		}
 	}
 	waitFor(t, "cockpit panel running", func() bool {
 		rec := httptest.NewRecorder()

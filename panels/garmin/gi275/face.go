@@ -11,8 +11,8 @@ func init() {
 	face.Register(Type, Face)
 }
 
-// Face is the GI 275 bezel for a window or a Pi's screen, laid out as the
-// browser page (index.html, 600 x 640 units): the round screen in a square
+// Face is the GI 275 bezel for a window, a Pi's screen or the browser,
+// 600 x 640 units: the round screen in a square
 // bezel, with the dual concentric knob in the lower left corner (PG 1-2).
 // The push held for 0.7 s opens or closes the menu.
 func Face() face.Face {

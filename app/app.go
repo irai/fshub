@@ -71,7 +71,8 @@ type App struct {
 	openMu   sync.Mutex // one OpenPanel or sync at a time, so two clicks start one panel
 	syncMu   sync.Mutex
 	syncErr  map[string]string // panel type -> last start error, logged once
-	screens  sync.Map          // panel key -> *webscreen.Encoder for the generic screen page
+	screens  sync.Map          // panel key -> *webscreen.Encoder for the browser page and mirrors
+	webViews sync.Map          // panel key -> *webView, what its browser page shows (facepage.go)
 	rsg      rsgHost           // RealSimGear units on USB (realsimgear.go)
 	terr     terrainOnce       // terrain folder or download cache (terrain.go)
 	simNav   navCacheOnce      // the simulator's navigation database on disk (demo.go)

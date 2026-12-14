@@ -8,8 +8,6 @@ import (
 	"io"
 	"log/slog"
 	"math"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -402,52 +400,31 @@ func testHSIShowsTheNavSource(t *testing.T) {
 	savePNG(t, "flightctl-vloc.png", p)
 }
 
-func TestBrowserEndpoints(t *testing.T) {
+// TestTouchHits: what each control does with a touch held down, and the
+// screen at twice its size.
+func TestTouchHits(t *testing.T) {
 	p := New()
-	srv := httptest.NewServer(p.Handler())
-	defer srv.Close()
-	touch := func(x, y int) string {
-		res, err := http.Post(fmt.Sprintf("%s/touch?x=%d&y=%d", srv.URL, x, y), "", nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer res.Body.Close()
-		b, _ := io.ReadAll(res.Body)
-		return string(b)
-	}
 	for _, c := range []struct {
 		name string
 		x, y int
-		want string
+		want hit
 	}{
-		{"ROLL L", rollLBtn.Min.X + 5, rollLBtn.Min.Y + 5, "once"},
-		{"ROLL R", rollRBtn.Min.X + 5, rollRBtn.Min.Y + 5, "once"},
-		{"PITCH UP", pitchUpBtn.Min.X + 5, pitchUpBtn.Min.Y + 5, "repeat"},
-		{"PITCH DN", pitchDnBtn.Min.X + 5, pitchDnBtn.Min.Y + 5, "repeat"},
-		{"LEVEL", levelBtn.Min.X + 5, levelBtn.Min.Y + 5, "once"},
-		{"CRS knob", crsKnob.X - 5, crsKnob.Y, "repeat"},
-		{"HDG knob", hdgKnob.X + 5, hdgKnob.Y, "repeat"},
-		{"slider", sliderSlot.Min.X + 8, sliderSlot.Min.Y + 40, "drag"},
-		{"nothing", 5, 5, "none"},
+		{"ROLL L", rollLBtn.Min.X + 5, rollLBtn.Min.Y + 5, hitOnce},
+		{"ROLL R", rollRBtn.Min.X + 5, rollRBtn.Min.Y + 5, hitOnce},
+		{"PITCH UP", pitchUpBtn.Min.X + 5, pitchUpBtn.Min.Y + 5, hitRepeat},
+		{"PITCH DN", pitchDnBtn.Min.X + 5, pitchDnBtn.Min.Y + 5, hitRepeat},
+		{"LEVEL", levelBtn.Min.X + 5, levelBtn.Min.Y + 5, hitOnce},
+		{"CRS knob", crsKnob.X - 5, crsKnob.Y, hitRepeat},
+		{"HDG knob", hdgKnob.X + 5, hdgKnob.Y, hitRepeat},
+		{"slider", sliderSlot.Min.X + 8, sliderSlot.Min.Y + 40, hitDrag},
+		{"nothing", 5, 5, hitNone},
 	} {
-		if got := touch(c.x, c.y); got != c.want {
-			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		if got := p.touch(c.x, c.y); got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
 		}
 	}
-	res, err := http.Get(srv.URL + "/screen.png?s=2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	img, err := png.Decode(res.Body)
-	res.Body.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b := img.Bounds(); b.Dx() != 2*W || b.Dy() != 2*H {
+	if b := p.DrawScaled(2).Bounds(); b.Dx() != 2*W || b.Dy() != 2*H {
 		t.Fatalf("screen %v", b)
-	}
-	if res, _ := http.Get(srv.URL + "/touch?x=1&y=1"); res.StatusCode != http.StatusMethodNotAllowed {
-		t.Fatalf("GET touch: %d", res.StatusCode)
 	}
 }
 

@@ -42,6 +42,10 @@ it into every MSFS 2024 Community folder it finds (`msfs/bridge/install`):
 - It installs when the package is missing and updates when the installed
   `package_version` is older. Raise `package_version` in
   `package/manifest.json` for every release that changes the bridge.
+- `minimum_game_version` is the oldest MSFS 2024 the bridge was run on
+  (1.9.24, see "Verified in the sim"). MSFS doesn't load it on an older
+  version, and fshub then works without it. Lower it only after a run on
+  the older version.
 - It only writes the `fshub-bridge` folder, and never replaces one whose
   manifest has another `creator`. The copy is made beside Community, then
   swapped in: MSFS would load a stray copy inside Community.

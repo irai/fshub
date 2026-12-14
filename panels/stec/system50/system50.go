@@ -34,7 +34,7 @@ const Type = "stec.system50"
 const Role = avsys.RoleAFCS
 
 func init() {
-	panels.Register(panels.Info{Type: Type, Title: "S-TEC System 50 autopilot", Screen: true, User: true,
+	panels.Register(panels.Info{Type: Type, Title: "S-TEC System 50 autopilot", Group: panels.GroupAutopilots, Screen: true, User: true,
 		New: func(panels.Config) (bus.Panel, error) { return NewPanel(DefaultConfig()), nil }})
 }
 

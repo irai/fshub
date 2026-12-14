@@ -2,8 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
-	"image/png"
 	"io"
 	"log/slog"
 	"net/http"
@@ -97,7 +95,7 @@ func TestPanelsStartWhenOpened(t *testing.T) {
 	if a.keyOfType("garmin.gtn625") == "" || a.keyOfType("fshub.audio") == "" {
 		t.Fatalf("opened panels not running: %v", a.Instance.LocalKeys())
 	}
-	if page := get(t, h, "/").Body.String(); !strings.Contains(page, "turn off") {
+	if page := get(t, h, "/").Body.String(); !strings.Contains(page, ">Turn off<") {
 		t.Fatalf("cockpit page lacks the switch to turn a running panel off:\n%s", page)
 	}
 
@@ -130,7 +128,7 @@ func TestServicesOnlyOnGateway(t *testing.T) {
 	if a.keyOfType("adapter.efbout") != "" {
 		t.Fatal("a service runs on an instance that is not the gateway")
 	}
-	if page := get(t, h, "/").Body.String(); strings.Contains(page, "type=adapter.") {
+	if page := get(t, h, "/setup").Body.String(); strings.Contains(page, "type=adapter.") {
 		t.Fatal("services can be switched on an instance that is not the gateway")
 	}
 
@@ -143,60 +141,20 @@ func TestServicesOnlyOnGateway(t *testing.T) {
 	if g.keyOfType("adapter.efbout") == "" {
 		t.Fatal("the service did not start on the gateway")
 	}
-	if page := get(t, g.Handler(), "/").Body.String(); !strings.Contains(page, "type=adapter.efbout&amp;on=0") {
+	if page := get(t, g.Handler(), "/setup").Body.String(); !strings.Contains(page, "type=adapter.efbout&amp;on=0") {
 		t.Fatalf("gateway page lacks the service switch:\n%s", page)
 	}
 }
 
-// A panel with a screen has a screen-only page: no bezel, the native size
-// on the page, frames at the asked render scale, and taps reaching the
-// panel.
-func TestScreenOnlyPage(t *testing.T) {
-	a := newTestApp(t, bus.NewMemStore(), false)
-	h := a.Handler()
-	key, err := a.OpenPanel("garmin.gtn625")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rec := get(t, h, "/screen/"+key); rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/screen/"+key+"/" {
-		t.Fatalf("no trailing slash: %d %s", rec.Code, rec.Header().Get("Location"))
-	}
-	page := get(t, h, "/screen/"+key+"/").Body.String()
-	if !strings.Contains(page, "const W = 600, H = 266;") || strings.Contains(page, "bezel") {
-		t.Fatalf("screen-only page:\n%s", page)
-	}
-	for _, s := range []int{1, 2} {
-		rec := get(t, h, fmt.Sprintf("/screen/%s/screen.png?s=%d", key, s))
-		img, err := png.Decode(rec.Body)
-		if err != nil {
-			t.Fatalf("s=%d: %v", s, err)
-		}
-		if b := img.Bounds(); b.Dx() != 600*s || b.Dy() != 266*s {
-			t.Fatalf("s=%d: frame is %v", s, b)
-		}
-	}
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/screen/"+key+"/touch?x=10&y=10", nil))
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("touch: %d", rec.Code)
-	}
-	if rec := get(t, h, "/screen/"+key+"/touch?x=1&y=1"); rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("touch by GET: %d", rec.Code)
-	}
-	if rec := get(t, h, "/screen/nosuch/"); rec.Code != http.StatusNotFound {
-		t.Fatalf("unknown panel: %d", rec.Code)
-	}
-}
-
-// The cockpit page has a stop button; a POST to /stop answers with a page
+// The status page has a stop button; a POST to /stop answers with a page
 // and then ends Run's context. A GET does not stop anything.
 func TestStopFromCockpit(t *testing.T) { synctest.Test(t, testStopFromCockpit) }
 
 func testStopFromCockpit(t *testing.T) {
 	a := newTestApp(t, bus.NewMemStore(), false)
 	h := a.Handler()
-	if page := get(t, h, "/").Body.String(); !strings.Contains(page, `action="/stop"`) {
-		t.Fatalf("cockpit page lacks the stop button:\n%s", page)
+	if page := get(t, h, "/status").Body.String(); !strings.Contains(page, `action="/stop"`) {
+		t.Fatalf("status page lacks the stop button:\n%s", page)
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/stop", nil))
