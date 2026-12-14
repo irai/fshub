@@ -124,35 +124,32 @@ func (a *App) flightPage(w http.ResponseWriter, r *http.Request) {
 	}
 	a.simBox(w)
 
-	var on, off []panels.Info
+	var list []panels.Info
+	anyOn := false
 	for _, i := range panels.List() {
 		if !i.User || !i.Viewable() {
 			continue // services are set up on the Setup page
 		}
-		if a.Enabled(i.Type) || a.keyOfType(i.Type) != "" {
-			on = append(on, i)
-		} else {
-			off = append(off, i)
-		}
+		list = append(list, i)
+		anyOn = anyOn || a.isOn(i.Type)
 	}
 	fmt.Fprintf(w, `<div class=bar><h2>Panels on %s</h2>`, html.EscapeString(a.host()))
-	if len(on)+len(off) >= filterMin {
+	if len(list) >= filterMin {
 		fmt.Fprint(w, `<input type=search id=filter placeholder="Find a panel" aria-label="Find a panel" oninput="fshubFilter(this.value)">`)
 	}
 	fmt.Fprint(w, `</div>`)
-	if len(on) == 0 {
-		fmt.Fprint(w, `<p class=muted>No panel runs here yet. Open one below: it starts, and stays on across restarts until you turn it off.</p>`)
+	if !anyOn {
+		fmt.Fprint(w, `<p class=muted>No panel runs here yet. Flick a panel's switch to turn it on: it stays on, across restarts, until you turn it off.</p>`)
 	}
 	wins := a.windowsFor(r)
-	// each group is a band of its own, its panels across it
-	for _, g := range byGroup(on) {
+	// each group is a band of its own, its panels across it, on or off
+	for _, g := range byGroup(list) {
 		fmt.Fprintf(w, `<section class="box grp"><h3>%s</h3><div class=cards>`, html.EscapeString(g[0].GroupOf()))
 		for _, i := range g {
 			a.panelCard(w, i, wins)
 		}
 		fmt.Fprint(w, `</div></section>`)
 	}
-	addBox(w, off, len(on) == 0)
 	a.elsewhereBox(w)
 	fmt.Fprint(w, pageEnd)
 }
@@ -197,15 +194,38 @@ func (a *App) simBox(w io.Writer) {
 	fmt.Fprint(w, `</section>`)
 }
 
-// panelCard is one panel type that is on here. Its title, with a light for
-// whether it runs, is what the eye finds first and opens the panel; one
-// quiet line under it gives its bus names, its state and, for a panel with
-// a bezel, the "no bezel" tick (also on the Setup page, but it is what
-// fits a panel to a case or a hardware bezel, so it belongs by the panel).
-// Open is the one coloured button; the other actions are plain text, and
-// turning the panel off is set apart at the end. With wins (this computer,
-// with windows) Open opens its window, and its page is a second choice.
+// isOn reports whether a panel type is on here: turned on, or running.
+func (a *App) isOn(typ string) bool {
+	return a.Enabled(typ) || a.keyOfType(typ) != ""
+}
+
+// panelSwitch is the on/off switch of a panel type. Flicking it posts at
+// once: on starts the panel here, off stops it, and either stays across
+// restarts.
+func panelSwitch(typ string, on bool) string {
+	to, cls, label := "1", "sw", "Turn on"
+	if on {
+		to, cls, label = "0", "sw on", "Turn off"
+	}
+	return fmt.Sprintf(`<form method=post action="/enable?type=%s&amp;on=%s"><button class="%s" role=switch aria-checked=%t aria-label="%s" title="%s"></button></form>`,
+		typ, to, cls, on, label, label)
+}
+
+// panelCard is one panel type, in its group, on or off, with its switch at
+// the top right. An off panel is a dimmed title and its switch, nothing
+// else. On, its title, with a light for whether it runs, is what the eye
+// finds first and opens the panel; one quiet line under it gives its bus
+// names, its state and, for a panel with a bezel, the "no bezel" tick (also
+// on the Setup page, but it is what fits a panel to a case or a hardware
+// bezel, so it belongs by the panel). Open is the one coloured button; the
+// other actions are plain text. With wins (this computer, with windows)
+// Open opens its window, and its page is a second choice.
 func (a *App) panelCard(w io.Writer, i panels.Info, wins bool) {
+	if !a.isOn(i.Type) {
+		fmt.Fprintf(w, `<div class="card off" data-name="%s"><div class=head><span class=t><span class=led></span>%s</span>%s</div><div class=sub><span>off</span></div></div>`,
+			filterKey(i, nil), html.EscapeString(i.Title), panelSwitch(i.Type, false))
+		return
+	}
 	names := a.namesOfType(i.Type)
 	running := a.keyOfType(i.Type) != ""
 	wins = wins && i.Screen
@@ -226,8 +246,8 @@ func (a *App) panelCard(w io.Writer, i panels.Info, wins bool) {
 		}
 		sub += fmt.Sprintf(`<span class=%s>%s</span>`, led, state)
 	}
-	fmt.Fprintf(w, `<div class=card data-name="%s"><a class=t href="/open/%s"><span class="led %s"></span>%s</a><div class=sub><span>%s</span>`,
-		filterKey(i, names), i.Type, led, html.EscapeString(i.Title), sub)
+	fmt.Fprintf(w, `<div class=card data-name="%s"><div class=head><a class=t href="/open/%s"><span class="led %s"></span>%s</a>%s</div><div class=sub><span>%s</span>`,
+		filterKey(i, names), i.Type, led, html.EscapeString(i.Title), panelSwitch(i.Type, true), sub)
 	if i.Screen && face.Has(i.Type) {
 		fmt.Fprint(w, screenOnlyTick(i.Type, !a.Controls(i.Type)))
 	}
@@ -238,32 +258,7 @@ func (a *App) panelCard(w io.Writer, i panels.Info, wins bool) {
 			fmt.Fprintf(w, `<form method=post action="/window?type=%s&amp;on=0"><button class=lnk>Close window</button></form>`, i.Type)
 		}
 	}
-	fmt.Fprintf(w, `<form method=post action="/enable?type=%s&amp;on=0" class=end><button class="lnk off" title="Stop this panel. It stays off, across restarts, until you open it again.">Turn off</button></form></div></div>`, i.Type)
-}
-
-// addBox lists the panel types that are off here, by group. Opening one
-// starts it; "turn on" starts it without opening it, for a host whose
-// panels are seen elsewhere. It is folded away once panels run, since a
-// cockpit is built once and then flown many times.
-func addBox(w io.Writer, off []panels.Info, open bool) {
-	if len(off) == 0 {
-		return
-	}
-	o := ""
-	if open {
-		o = " open"
-	}
-	fmt.Fprintf(w, `<details class=box id=add%s><summary><h2>Add a panel</h2> <span class=muted>%d more</span></summary>`, o, len(off))
-	fmt.Fprint(w, `<p class=muted>A panel starts here when you open it, and then stays on, across restarts, until you turn it off.</p><div class=groups>`)
-	for _, g := range byGroup(off) {
-		fmt.Fprintf(w, `<div class=grp><h3>%s</h3><ul class=avail>`, html.EscapeString(g[0].GroupOf()))
-		for _, i := range g {
-			fmt.Fprintf(w, `<li data-name="%s"><a href="/open/%s">%s</a><form method=post action="/enable?type=%s&amp;on=1"><button class=quiet title="Start it here without opening it">turn on</button></form></li>`,
-				filterKey(i, nil), i.Type, html.EscapeString(i.Title), i.Type)
-		}
-		fmt.Fprint(w, `</ul></div>`)
-	}
-	fmt.Fprint(w, `</div></details>`)
+	fmt.Fprint(w, `</div></div>`)
 }
 
 // elsewhereBox lists the panels on other hosts, by host, with a link to
@@ -518,8 +513,6 @@ nav.tabs{display:flex;gap:2px}nav.tabs a{padding:6px 14px;border-radius:8px;colo
 .tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;background:#232835;color:var(--muted)}
 .box{background:var(--box);border:1px solid var(--line);border-radius:12px;padding:2px 18px 16px;margin:16px 0}
 .box>h2:first-child{margin-top:16px}
-details.box>summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:10px}details.box>summary::-webkit-details-marker{display:none}
-details.box>summary h2{margin:14px 0}details.box>summary::before{content:"\25B8";color:var(--muted)}details.box[open]>summary::before{content:"\25BE"}
 .bar{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.bar input{margin-left:auto;min-width:220px}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
 .box.grp{padding:2px 14px 14px;margin:12px 0}.box.grp>h3{margin:12px 2px 10px}
@@ -530,7 +523,6 @@ details.box>summary h2{margin:14px 0}details.box>summary::before{content:"\25B8"
 .sub .bad{color:var(--bad)}.sub .wait{color:var(--warn)}
 .btn.open{background:#6cc4ff1f;border-color:transparent;color:var(--accent);font-weight:600;padding:4px 14px}.btn.open:hover{background:#6cc4ff33}
 button.lnk,a.lnk{background:none;border:0;padding:4px 2px;font:inherit;font-size:13px;color:var(--muted);cursor:pointer}button.lnk:hover,a.lnk:hover{color:var(--text);text-decoration:none}
-.acts .end{margin-left:auto}button.lnk.off:hover{color:var(--bad)}
 .card{background:var(--box);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
 .card .head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.card .t{font-weight:600;margin-right:auto}
 .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:auto}
@@ -538,8 +530,13 @@ button.lnk,a.lnk{background:none;border:0;padding:4px 2px;font:inherit;font-size
 .state{font-size:13px;color:var(--muted)}.state::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:var(--ok);vertical-align:1px}
 .state.wait::before{background:var(--warn)}.state.bad{color:var(--bad)}.state.bad::before{background:var(--bad)}
 .sim{display:flex;flex-direction:column;gap:6px;padding:14px 18px}.sim .state{font-size:14px;color:var(--text)}.sim .big{font-size:18px;font-weight:600}
-.groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 24px}
-ul.avail{list-style:none;margin:0;padding:0}ul.avail li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid var(--line)}
+.card .head{flex-wrap:nowrap;align-items:flex-start}
+button.sw{position:relative;flex:none;width:38px;height:22px;padding:0;border-radius:999px;background:#2a303c;border:1px solid #3a4252}
+button.sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#8b93a3;transition:left .15s}
+button.sw.on{background:var(--ok);border-color:var(--ok)}button.sw.on::after{left:18px;background:#fff}
+button.sw:hover{border-color:var(--accent)}
+.grp .card.off{background:transparent;border:1px dashed #2a303c}.card.off .t{color:var(--muted);font-weight:500}
+.card.off .led{background:none;border:1.5px solid #555c6a}
 nav.jump{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}nav.jump a{padding:3px 10px;border:1px solid var(--line);border-radius:999px;font-size:13px}
 [hidden]{display:none!important}
 .grid{width:auto}.grid th,.grid td+td{text-align:center;min-width:6em}.grid th{font-weight:normal}
@@ -549,8 +546,7 @@ pre{background:#0b0d11;padding:10px;border-radius:8px;overflow:auto}`
 
 // pageScript keeps the page where it was when a button posts a change (the
 // server answers with a redirect to the page, which a browser would show
-// from the top), keeps "Add a panel" open or folded as it was, and filters
-// the panels by name. The position is kept for the page that sent the
+// from the top), and filters the panels by name. The position is kept for the page that sent the
 // form only, and only once.
 const pageScript = `<script>
 addEventListener("submit", function () {
@@ -560,11 +556,6 @@ addEventListener("DOMContentLoaded", function () {
   try {
     var s = JSON.parse(sessionStorage.getItem("fshub.scroll") || "null");
     sessionStorage.removeItem("fshub.scroll");
-    var d = document.getElementById("add"), o = sessionStorage.getItem("fshub.add");
-    if (d) {
-      if (o !== null) d.open = o === "1";
-      d.addEventListener("toggle", function () { sessionStorage.setItem("fshub.add", d.open ? "1" : "0") });
-    }
     if (s && s.p === location.pathname) scrollTo(0, s.y);
   } catch (e) {}
 });
@@ -572,7 +563,5 @@ function fshubFilter(q) {
   q = q.trim().toLowerCase();
   document.querySelectorAll("[data-name]").forEach(function (e) { e.hidden = q !== "" && e.dataset.name.indexOf(q) < 0 });
   document.querySelectorAll(".grp").forEach(function (g) { g.hidden = !g.querySelector("[data-name]:not([hidden])") });
-  var d = document.getElementById("add");
-  if (d && q !== "") d.open = true;
 }
 </script>`
