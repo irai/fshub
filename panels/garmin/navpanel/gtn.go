@@ -25,7 +25,6 @@ type GTNModel struct {
 	// ExternalOBS: the HSI's course knob sets the OBS course in OBS mode
 	// (PG 3-35).
 	ExternalOBS bool
-	Page        []byte   // the bezel page (index.html)
 	Caps        []string // the descriptor's capabilities
 }
 
@@ -65,7 +64,7 @@ func NewGTN(env *navbus.Env, key string, m GTNModel) *GTN {
 	}
 	g.Base = NewBase(env, key, Config{
 		Type: m.Type, Name: m.Name, Plans: m.Plans,
-		Unit: u, Procs: &u.Procs, Input: g, Handler: handler(u, m.Page),
+		Unit: u, Procs: &u.Procs, Input: g,
 		Subscribes: subs, Caps: m.Caps,
 		Describe: g.sim.Describe,
 		Start:    g.sim.Start,

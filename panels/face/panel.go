@@ -13,7 +13,7 @@ import (
 	xdraw "golang.org/x/image/draw"
 )
 
-// Repeat timing for a held ring click, as on the GDU browser page.
+// Repeat timing for a held ring click.
 const (
 	repeatDelay = 350 * time.Millisecond
 	repeatEvery = 90 * time.Millisecond

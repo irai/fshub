@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/irai/fshub/panels/garmin/efis"
+	"github.com/irai/fshub/panels/webscreen"
 )
 
 // Traffic and terrain alerting.
@@ -44,20 +45,14 @@ func terrainAlert(st state) int {
 	return efis.TerrainAlert(o, st.terrain, st.db)
 }
 
-// aural is one voice message or tone for the browser page to play.
-type aural struct {
-	Seq  int    `json:"seq"`
-	Text string `json:"text,omitempty"` // spoken
-	Tone bool   `json:"tone,omitempty"` // the altitude alert tone
-}
-
 // auralState follows the alert conditions and queues a message when one
-// starts (PG 2-47: some alerts come with a voice message).
+// starts (PG 2-47: some alerts come with a voice message), for the browser
+// page to play (Sounds). A tone is the altitude alert tone.
 type auralState struct {
 	seq     int
-	queue   []aural // newest last, at most auralKeep
-	alt     int     // last selected altitude alert seen
-	aboveMn bool    // above minimums at the last look
+	queue   []webscreen.Sound // newest last, at most auralKeep
+	alt     int               // last selected altitude alert seen
+	aboveMn bool              // above minimums at the last look
 	mnKnown bool
 	tas     int
 	terrain int
@@ -71,7 +66,7 @@ const (
 
 func (a *auralState) say(text string, tone bool) {
 	a.seq++
-	a.queue = append(a.queue, aural{Seq: a.seq, Text: text, Tone: tone})
+	a.queue = append(a.queue, webscreen.Sound{Seq: a.seq, Text: text, Tone: tone})
 	if len(a.queue) > auralKeep {
 		a.queue = a.queue[len(a.queue)-auralKeep:]
 	}
@@ -116,9 +111,17 @@ func (a *auralState) observe(st state, tas, terrain int) {
 	a.terrain = terrain
 }
 
+// Sounds implements webscreen.Speaker: the aural alerts after seq, and the
+// last one's number.
+func (p *Panel) Sounds(after int) (int, []webscreen.Sound) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.aural.seq, p.aural.since(after)
+}
+
 // since returns the messages after seq.
-func (a *auralState) since(seq int) []aural {
-	var out []aural
+func (a *auralState) since(seq int) []webscreen.Sound {
+	var out []webscreen.Sound
 	for _, m := range a.queue {
 		if m.Seq > seq {
 			out = append(out, m)

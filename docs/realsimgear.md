@@ -145,7 +145,7 @@ in `app/realsimgear.go`.
   chooses again for every command, so it follows the GNS to another host.
 - **Holds.** A button sends `KEY` when released. If it is held for 1 s, it
   sends `KEY` with hold instead, and the release sends nothing. This
-  matches the browser bezel.
+  matches the GNS 530's face.
 - **Knob coalescing.** Detents less than 30 ms apart go out as one `KNOB`
   command with a step count.
 - Commands go out in order on one goroutine.

@@ -100,7 +100,7 @@ func TestFacesFit(t *testing.T) {
 	}
 }
 
-// The GNS keys come from the browser layout: all of them, with their
+// The GNS keys come from its layout.json: all of them, with their
 // long press.
 func TestGNSFaceFromLayout(t *testing.T) {
 	f, _ := face.For(gns530.Type)

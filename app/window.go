@@ -51,7 +51,7 @@ func (a *App) Controls(typ string) bool {
 
 // SetControls turns a panel type's bezel on or off ("screen only"), and
 // resizes an open window so the panel keeps its size on the screen. An
-// open browser page follows by itself (panelPage, webscreen.Script).
+// open browser page follows by itself (SizeHeader).
 func (a *App) SetControls(typ string, on bool) {
 	if !face.Has(typ) || a.Controls(typ) == on {
 		return

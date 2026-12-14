@@ -1,18 +1,17 @@
 // Package face draws a panel's front, the bezel around its screen with its
-// keys and knobs, in Go, for a screen fshub drives itself (a desktop window
-// or a Pi's framebuffer). Clicks, the mouse wheel and keyboard keys on it
-// become the panel's own Key, Knob, Touch and Drag calls, with the same
-// names the panel's browser page sends.
+// keys and knobs, in Go, for a desktop window, a Pi's framebuffer and the
+// panel's browser page, which all show the same face. Clicks, the mouse
+// wheel and keyboard keys on it become the panel's own Key, Knob, Touch and
+// Drag calls, with the names the panel's bus commands use.
 //
 // A face is a description (Face), not artwork: the shared renderer draws
 // it at the size it is shown, so it stays sharp at any size and a pressed
 // key shows. Each panel type with a bezel registers its face from its own
 // package (Register); panels that draw their whole front themselves (the
-// radios, the GDU) need none.
+// audio panel, the flight test panel) need none.
 //
-// The layouts follow each panel's browser bezel and use its units, so the
-// two stay easy to compare. The artwork is our own: no manufacturer logos
-// or fonts (gns/README.md, clean-room rules).
+// The face is the only drawing of a panel's bezel. The artwork is our own:
+// no manufacturer logos or fonts (gns/README.md, clean-room rules).
 package face
 
 import (

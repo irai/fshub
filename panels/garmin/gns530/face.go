@@ -1,6 +1,7 @@
 package gns530
 
 import (
+	_ "embed"
 	"encoding/json"
 	"image"
 	"log/slog"
@@ -14,13 +15,18 @@ func init() {
 	face.Register(Type, Face)
 }
 
-// layout is static/layout.json, written by cmd/gns/bezelgen: the browser
-// bezel's size, the screen and every control.
+// layoutJSON is the bezel: its size, the screen and every control, in
+// bezel units.
+//
+//go:embed layout.json
+var layoutJSON []byte
+
+// layout is layoutJSON.
 type layout struct {
 	W, H     int
 	Screen   [4]int // x, y, w, h
 	Controls []struct {
-		ID, Img     string
+		ID          string
 		X, Y, W, H  int
 		Key, Wheel  string
 		Knob, Title string
@@ -36,17 +42,13 @@ var keyLooks = map[string]face.Key{
 	"DIRECT":   {Icon: face.IconDirect},
 }
 
-// Face is the GNS 530 bezel for a window or a Pi's screen. Positions come
-// from the browser bezel's layout.json, so the two cannot drift apart:
-// every key (each has a long press after 1 s, as on the browser page), the
-// two dual concentric knobs with their pushes, the power knob, and the
-// lettering bezelgen draws.
+// Face is the GNS 530 bezel for a window, a Pi's screen or the browser.
+// Positions come from layout.json: every key (each has a long press after
+// 1 s), the two dual concentric knobs with their pushes, the power knob,
+// and the lettering.
 func Face() face.Face {
 	var L layout
-	b, err := staticFS.ReadFile("static/layout.json")
-	if err == nil {
-		err = json.Unmarshal(b, &L)
-	}
+	err := json.Unmarshal(layoutJSON, &L)
 	if err != nil || L.W == 0 {
 		slog.Error("gns530: bezel layout", "error", err)
 		return face.Face{W: 400, H: 300, Screen: image.Rect(40, 33, 360, 267)}
@@ -82,7 +84,7 @@ func Face() face.Face {
 			})
 		case c.ID == "pwr": // not modelled
 			f.Knobs = append(f.Knobs, face.Knob{C: ctr, R: c.W/2 - 2})
-		case c.Key != "" && c.Img != "":
+		case c.Key != "" && !strings.HasSuffix(c.ID, "-push"):
 			k := keyLooks[c.Key]
 			if k.Label == "" && k.Icon == face.IconNone {
 				k.Label = c.Key
@@ -91,7 +93,7 @@ func Face() face.Face {
 			f.Keys = append(f.Keys, k)
 		}
 	}
-	// lettering, as bezelgen draws it (y is the top of the text)
+	// lettering (y is the top of the text)
 	label := face.RGB(0xc9, 0xcc, 0xd1)
 	f.Text = []face.Text{
 		{X: sx, Y: 17, S: "NAV / COM / GPS", Align: -1, Col: label},

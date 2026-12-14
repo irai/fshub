@@ -246,7 +246,6 @@ type Panel struct {
 	store bus.Store
 	key   string
 	saved string
-	webState
 }
 
 // pending is a value the panel sent and when.

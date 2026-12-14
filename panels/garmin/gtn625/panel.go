@@ -1,13 +1,11 @@
 // Package gtn625 is the GTN 625-style navigator (gtn/unit) as a panel on
 // the bus: position from the sim panel, its solution and steering out to
 // the gateway's coupler, its XPDR window a unit of a transponder system,
-// and its screen in a browser or on a Pi. What it shares with the other
-// navigators is in panels/garmin/navpanel.
+// and its screen in a window, a browser or on a Pi. What it shares with the
+// other navigators is in panels/garmin/navpanel.
 package gtn625
 
 import (
-	_ "embed"
-
 	"github.com/irai/fshub/gtn/unit"
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/face"
@@ -17,9 +15,6 @@ import (
 
 // Type is the panel type name.
 const Type = "garmin.gtn625"
-
-//go:embed index.html
-var indexHTML []byte
 
 func init() {
 	panels.Register(panels.Info{Type: Type, Title: "GTN 625 navigator", Screen: true, User: true, New: navpanel.Factory("gtn625", New)})
@@ -35,6 +30,6 @@ func New(env *navbus.Env, key string) *Panel {
 	return navpanel.NewGTN(env, key, navpanel.GTNModel{
 		Type: Type, Name: "gtn625", Plans: "gtn", Model: unit.GTN625,
 		Startup: true, XPDR: true,
-		Page: indexHTML, Caps: []string{"screen.600x266"},
+		Caps: []string{"screen.600x266"},
 	})
 }

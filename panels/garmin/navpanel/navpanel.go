@@ -14,7 +14,6 @@ import (
 	"errors"
 	"image"
 	"log/slog"
-	"net/http"
 	"path/filepath"
 	"strings"
 	"time"
@@ -62,8 +61,7 @@ type Config struct {
 	// it with the sim panel's when the simulator has procedures.
 	Procs **navdb.ProcDB
 	// Input is the panel itself, for its key and knob commands.
-	Input   bus.Input
-	Handler http.Handler
+	Input bus.Input
 	// Subscribes are labels the panel reads beyond the base's.
 	Subscribes []labels.Label
 	Caps       []string
@@ -176,9 +174,6 @@ func (b *Base) Draw() image.Image { return b.cfg.Unit.DrawScaled(1) }
 
 // DrawScaled renders at s device pixels per screen pixel (display.ScaledScreen).
 func (b *Base) DrawScaled(s int) image.Image { return b.cfg.Unit.DrawScaled(s) }
-
-// Handler serves the unit's browser page.
-func (b *Base) Handler() http.Handler { return b.cfg.Handler }
 
 // Touch implements bus.Input; a unit with no touch screen ignores it.
 func (b *Base) Touch(x, y int) {

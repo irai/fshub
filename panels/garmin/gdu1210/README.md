@@ -37,7 +37,7 @@ the display and drive it.
 | `input.go`, `ctlmenu.go` | Knobs, keys, touches, and the control menus with their keypad. |
 | `menus.go`, `pfdmenu.go`, `mfdmenu.go` | The menu system (keys with on/off bars and values, frames, pick lists, pages), the PFD menu tree and the MFD page menus with Map Setup. |
 | `engmenu.go` | The Engine Menu's pages: the fuel computer, engine hours, zero fuel weight, engine advisories, lean assist alerts, the MFD keypad and the fuel range rings. |
-| `web.go`, `index.html` | The browser page with the bezel and knobs. |
+| `face.go` | The bezel and knobs for a window, a Pi or the browser page (`panels/face`). |
 
 The attitude display, the colours and type, the drawing helpers, TAS, the
 airspeed profiles, the sensor-bound bus reading and the NAV receiver view
@@ -46,8 +46,8 @@ the profiles stays here (`profiles.go`).
 
 ## Inputs
 
-The unit has two dual concentric knobs (PG section 1). On the browser
-page they sit at the bottom corners of the bezel; hardware sends the same
+The unit has two dual concentric knobs (PG section 1). On its face they
+sit at the bottom corners of the bezel; hardware sends the same
 names as bus KEY and KNOB commands.
 
 | Input | Does |
@@ -63,7 +63,7 @@ names as bus KEY and KNOB commands.
 | Keys `CDI`, `MENU`, `FULL`, `HSI_MAP`, `MAP_ORIENT`, `BARO_STD`, `MFD` | As their names say. |
 | Drag | A sideways swipe turns a PFD menu page (PFD Setup 1 of 2); an up or down swipe scrolls an MFD list. Touching the page dots turns the page too. |
 | Touch | The CDI, Menu and Full keys; the HDG, CRS and VS controls, selected airspeed and altitude boxes and baro box take the knob and open their menu at the foot of the PFD (SYNC or STD BARO on the left, the value in the middle; the value opens a keypad, Enter sets it; Close shuts the menu; the knob goes back to heading 10 s after the last input, PG 3-12 to 3-14); the lower half of the altitude tape opens the minimums keypad (PG 3-41); the bottom bar picks the knob function and the MFD page; the PFD menu's keys; Lean Assist on the ENG page. On the MFD: the Home page's keys open pages; Back, Home and the map's Menu at the foot of each page; the map menu's orientation and overlay keys. In the full layout the MFD key, where the Full key was, brings back the split layout. |
-| Sound | The page starts silent (browsers only play sound after a tap). Tap "Sound off" under the bezel to hear the aural alerts. |
+| Sound | The browser page plays the aural alerts (`Sounds`). It starts silent, because browsers only play sound after a tap: tap "Sound off" in its lower left corner. Windows and the Pi play no sound yet. |
 
 ## Build phases
 
