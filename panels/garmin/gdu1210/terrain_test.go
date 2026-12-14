@@ -63,8 +63,9 @@ func hillTiles(tb testing.TB) *terrain.DB {
 }
 
 // BenchmarkTerrain times a frame of each terrain display with hills read
-// from tiles: with nothing kept between frames (fresh), with the terrain
-// kept and the aircraft still (kept), flying straight at 120 knots and
+// from tiles: with nothing kept between frames (fresh), the frame that
+// draws the terrain to keep (first), with the terrain kept and the
+// aircraft still (kept), flying straight at 120 knots and
 // 500 fpm (cruise), and turning at the standard rate (turn), a frame every
 // 200 ms.
 func BenchmarkTerrain(b *testing.B) {
@@ -85,7 +86,7 @@ func BenchmarkTerrain(b *testing.B) {
 		{"terrain", func(s *state) { s.mfdPage = pageTerr }},
 		{"terrain-nosvt", func(s *state) { s.mfdPage, s.svt = pageTerr, false }},
 	} {
-		for _, mode := range []string{"fresh", "kept", "cruise", "turn"} {
+		for _, mode := range []string{"fresh", "first", "kept", "cruise", "turn"} {
 			b.Run(tc.name+"/"+mode, func(b *testing.B) {
 				st := cruise()
 				tc.setup(&st)
@@ -95,7 +96,11 @@ func BenchmarkTerrain(b *testing.B) {
 				c := gfx.NewScaled(W, H, scale)
 				for b.Loop() {
 					st.terrain = db.Sampler()
-					if mode != "fresh" {
+					switch mode {
+					case "fresh":
+					case "first": // a frame that draws the kept layer
+						st.terrCache = &relief.Cache{}
+					default:
 						st.terrCache = &k
 					}
 					switch mode {
