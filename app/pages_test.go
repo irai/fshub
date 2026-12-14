@@ -10,7 +10,8 @@ import (
 	"github.com/irai/fshub/panels"
 )
 
-// The Flight page has what a pilot uses on every flight and none of the
+// The Flight page has what a pilot uses on every flight, with each
+// panel's "screen only" tick for a panel in a case, and none of the other
 // setup; the Setup and Status pages have the rest. Every page has the tabs.
 func TestPagesSplit(t *testing.T) {
 	a := newTestApp(t, bus.NewMemStore(), false)
@@ -22,8 +23,9 @@ func TestPagesSplit(t *testing.T) {
 		path      string
 		want, not []string
 	}{
-		{"/", []string{`href="/open/garmin.gtn625"`, "Add a panel", `action="/demo?on=1"`, "No simulator"},
-			[]string{"<h2>Terrain", "<h2>Services", `action="/stop"`, "screen only", "<h2>On the bus"}},
+		{"/", []string{`href="/open/garmin.gtn625"`, "Add a panel", `action="/demo?on=1"`, "No simulator",
+			`action="/screenonly?type=garmin.gtn625"`}, // the bezel tick, next to the panel
+			[]string{"<h2>Terrain", "<h2>Services", `action="/stop"`, "<h2>On the bus"}},
 		{"/setup", []string{"<h2>Terrain", "<h2>Services", "screen only", `<a href="#terrain">`, `id=display`},
 			[]string{`action="/stop"`, "Add a panel", "<h2>On the bus"}},
 		{"/status", []string{"<h2>On the bus", "<h2>Instances", `action="/stop"`},
@@ -71,16 +73,17 @@ func TestByGroup(t *testing.T) {
 	}
 }
 
-// A form goes back to the tab that sent it; anything else to the Flight page.
+// A form goes back to the tab that sent it, to its part of the Setup page;
+// anything else goes to the Flight page.
 func TestRedirectBack(t *testing.T) {
 	h := newTestApp(t, bus.NewMemStore(), false).Handler()
 	for referer, want := range map[string]string{
 		"http://example.com/setup":           "/setup#display",
-		"http://example.com/status?x=1":      "/status#display",
-		"http://example.com/":                "/#display",
-		"http://example.com/panel/gtn/":      "/#display",
-		"http://elsewhere.example.org/setup": "/#display",
-		"":                                   "/#display",
+		"http://example.com/status?x=1":      "/status",
+		"http://example.com/":                "/",
+		"http://example.com/panel/gtn/":      "/",
+		"http://elsewhere.example.org/setup": "/",
+		"":                                   "/",
 	} {
 		r := httptest.NewRequest(http.MethodPost, "http://example.com/screenonly?type=garmin.gtn625", nil)
 		if referer != "" {
