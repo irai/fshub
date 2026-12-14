@@ -350,6 +350,11 @@ var PanelTypes = []PanelType{
 	// a two-axis rate autopilot (roll and altitude hold) with a GPS
 	// steering switch, flying through the servos like the GFC 600
 	{0x0501, "stec.system50", "STEC"},
+	// the G1000 integrated flight deck's two displays, each with its own
+	// FMS (crossfilled) and its units of the radios, transponder and
+	// autopilot controls
+	{0x0109, "garmin.g1000pfd", "PFD"},
+	{0x010A, "garmin.g1000mfd", "MFD"},
 }
 
 // TypeByName returns the panel type with the given name.
