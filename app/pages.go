@@ -144,17 +144,14 @@ func (a *App) flightPage(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `<p class=muted>No panel runs here yet. Open one below: it starts, and stays on across restarts until you turn it off.</p>`)
 	}
 	wins := a.windowsFor(r)
-	// groups sit side by side, each as wide as its cards (up to three
-	// across), so a few small groups do not take a row each
-	fmt.Fprint(w, `<div class=grps>`)
+	// each group is a band of its own, its panels across it
 	for _, g := range byGroup(on) {
-		fmt.Fprintf(w, `<div class=grp style="--n:%d"><h3>%s</h3><div class=cards>`, min(len(g), 3), html.EscapeString(g[0].GroupOf()))
+		fmt.Fprintf(w, `<section class="box grp"><h3>%s</h3><div class=cards>`, html.EscapeString(g[0].GroupOf()))
 		for _, i := range g {
 			a.panelCard(w, i, wins)
 		}
-		fmt.Fprint(w, `</div></div>`)
+		fmt.Fprint(w, `</div></section>`)
 	}
-	fmt.Fprint(w, `</div>`)
 	addBox(w, off, len(on) == 0)
 	a.elsewhereBox(w)
 	fmt.Fprint(w, pageEnd)
@@ -200,42 +197,48 @@ func (a *App) simBox(w io.Writer) {
 	fmt.Fprint(w, `</section>`)
 }
 
-// panelCard is one panel type that is on here: its names, whether it runs,
-// and what to do with it. With wins (this computer, with windows) Open
-// opens its window, and its page is a second choice. A panel with a bezel
-// has its "screen only" tick here as well as on the Setup page: it is
-// what makes the panel fit a case or a hardware bezel, so it belongs next
-// to the panel.
+// panelCard is one panel type that is on here. Its title, with a light for
+// whether it runs, is what the eye finds first and opens the panel; one
+// quiet line under it gives its bus names, its state and, for a panel with
+// a bezel, the "no bezel" tick (also on the Setup page, but it is what
+// fits a panel to a case or a hardware bezel, so it belongs by the panel).
+// Open is the one coloured button; the other actions are plain text, and
+// turning the panel off is set apart at the end. With wins (this computer,
+// with windows) Open opens its window, and its page is a second choice.
 func (a *App) panelCard(w io.Writer, i panels.Info, wins bool) {
 	names := a.namesOfType(i.Type)
 	running := a.keyOfType(i.Type) != ""
 	wins = wins && i.Screen
-	state, cls := "running", ""
+	win := wins && a.windowOpen(i.Type)
+	state, led := "", "ok"
 	switch {
 	case !running:
-		state, cls = "on, not running: see the log", " bad" // a start error
+		state, led = "not running: see the log", "bad" // a start error
 	case len(names) == 0:
-		state, cls = "starting", " wait"
-	case wins && a.windowOpen(i.Type):
+		state, led = "starting", "wait"
+	case win:
 		state = "in a window"
 	}
-	fmt.Fprintf(w, `<div class=card data-name="%s"><div class=head><span class=t>%s</span>`, filterKey(i, names), html.EscapeString(i.Title))
-	for _, n := range names {
-		fmt.Fprintf(w, ` <b class=tag>%s</b>`, html.EscapeString(n))
+	sub := html.EscapeString(strings.Join(names, ", "))
+	if state != "" {
+		if sub != "" {
+			sub += " &middot; "
+		}
+		sub += fmt.Sprintf(`<span class=%s>%s</span>`, led, state)
 	}
-	// the tick shares the state's row, to keep the card short
-	fmt.Fprintf(w, `</div><div class=row><span class="state%s">%s</span>`, cls, state)
+	fmt.Fprintf(w, `<div class=card data-name="%s"><a class=t href="/open/%s"><span class="led %s"></span>%s</a><div class=sub><span>%s</span>`,
+		filterKey(i, names), i.Type, led, html.EscapeString(i.Title), sub)
 	if i.Screen && face.Has(i.Type) {
 		fmt.Fprint(w, screenOnlyTick(i.Type, !a.Controls(i.Type)))
 	}
-	fmt.Fprintf(w, `</div><div class=acts><a class="btn primary" href="/open/%s">Open</a>`, i.Type)
+	fmt.Fprintf(w, `</div><div class=acts><a class="btn open" href="/open/%s">Open</a>`, i.Type)
 	if wins {
-		fmt.Fprintf(w, `<a class=btn href="/open/%s?in=browser">In browser</a>`, i.Type)
-		if a.windowOpen(i.Type) {
-			fmt.Fprintf(w, `<form method=post action="/window?type=%s&amp;on=0"><button>Close window</button></form>`, i.Type)
+		fmt.Fprintf(w, `<a class=lnk href="/open/%s?in=browser">In browser</a>`, i.Type)
+		if win {
+			fmt.Fprintf(w, `<form method=post action="/window?type=%s&amp;on=0"><button class=lnk>Close window</button></form>`, i.Type)
 		}
 	}
-	fmt.Fprintf(w, `<form method=post action="/enable?type=%s&amp;on=0"><button class=quiet title="Stop this panel. It stays off, across restarts, until you open it again.">Turn off</button></form></div></div>`, i.Type)
+	fmt.Fprintf(w, `<form method=post action="/enable?type=%s&amp;on=0" class=end><button class="lnk off" title="Stop this panel. It stays off, across restarts, until you open it again.">Turn off</button></form></div></div>`, i.Type)
 }
 
 // addBox lists the panel types that are off here, by group. Opening one
@@ -518,12 +521,19 @@ nav.tabs{display:flex;gap:2px}nav.tabs a{padding:6px 14px;border-radius:8px;colo
 details.box>summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:10px}details.box>summary::-webkit-details-marker{display:none}
 details.box>summary h2{margin:14px 0}details.box>summary::before{content:"\25B8";color:var(--muted)}details.box[open]>summary::before{content:"\25BE"}
 .bar{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.bar input{margin-left:auto;min-width:220px}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
-.grps{display:flex;flex-wrap:wrap;gap:0 16px}.grps>.grp{flex:1 1 calc(var(--n) * 262px - 12px);min-width:250px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.box.grp{padding:2px 14px 14px;margin:12px 0}.box.grp>h3{margin:12px 2px 10px}
+.grp .card{background:#1c2029;border-color:transparent;gap:6px;padding:12px 14px 10px}.grp .card:hover{border-color:#2f3644}
+.card a.t{color:var(--text);font-weight:600;font-size:15px;line-height:1.3}.card a.t:hover{color:var(--accent);text-decoration:none}
+.led{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;vertical-align:2px;background:var(--ok)}.led.wait{background:var(--warn)}.led.bad{background:var(--bad)}
+.sub{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--muted);min-height:20px}
+.sub .bad{color:var(--bad)}.sub .wait{color:var(--warn)}
+.btn.open{background:#6cc4ff1f;border-color:transparent;color:var(--accent);font-weight:600;padding:4px 14px}.btn.open:hover{background:#6cc4ff33}
+button.lnk,a.lnk{background:none;border:0;padding:4px 2px;font:inherit;font-size:13px;color:var(--muted);cursor:pointer}button.lnk:hover,a.lnk:hover{color:var(--text);text-decoration:none}
+.acts .end{margin-left:auto}button.lnk.off:hover{color:var(--bad)}
 .card{background:var(--box);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
 .card .head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.card .t{font-weight:600;margin-right:auto}
 .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:auto}
-.card .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .tick{font-size:13px;color:var(--muted)}.tick label{cursor:pointer}.tick input{vertical-align:-2px;margin:0 4px 0 0}
 .state{font-size:13px;color:var(--muted)}.state::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:var(--ok);vertical-align:1px}
 .state.wait::before{background:var(--warn)}.state.bad{color:var(--bad)}.state.bad::before{background:var(--bad)}
