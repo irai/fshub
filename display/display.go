@@ -238,18 +238,26 @@ func Fit(sw, sh, w, h int) image.Rectangle {
 // the sizes match, else a bilinear resample, which keeps anti-aliased text
 // smooth (render draws src at least as large as r).
 func Blit(dst *image.RGBA, src image.Image, r image.Rectangle) {
-	for i := range dst.Pix {
-		dst.Pix[i] = 0
-	}
-	for i := 3; i < len(dst.Pix); i += 4 {
-		dst.Pix[i] = 0xff
-	}
+	clearOutside(dst, r)
 	sb := src.Bounds()
+	rgba, isRGBA := src.(*image.RGBA)
 	if sb.Dx() != r.Dx() || sb.Dy() != r.Dy() {
-		xdraw.BiLinear.Scale(dst, r, src, sb, xdraw.Src, nil)
+		if isRGBA {
+			scale(dst, r, rgba, sb)
+		} else {
+			xdraw.BiLinear.Scale(dst, r, src, sb, xdraw.Src, nil)
+		}
 		return
 	}
-	rgba, isRGBA := src.(*image.RGBA)
+	if isRGBA {
+		c := r.Intersect(dst.Rect)
+		for y := c.Min.Y; y < c.Max.Y; y++ {
+			o := dst.PixOffset(c.Min.X, y)
+			so := rgba.PixOffset(sb.Min.X+c.Min.X-r.Min.X, sb.Min.Y+y-r.Min.Y)
+			copy(dst.Pix[o:o+4*c.Dx()], rgba.Pix[so:so+4*c.Dx()])
+		}
+		return
+	}
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		sy := sb.Min.Y + (y-r.Min.Y)*sb.Dy()/r.Dy()
 		for x := r.Min.X; x < r.Max.X; x++ {

@@ -181,10 +181,17 @@ func paint(lv []color.RGBA, nu, no, iu int, row, top, lastRow float64, last, col
 	first := int(math.Floor(row + 0.5))
 	end := min(int(math.Floor(top+0.5)), no-1) // the old top pixel, now covered
 	span := lastRow - row
-	for io := max(first, 0); io <= end; io++ {
+	// the mix towards last, 256 = all of it, in 1/256ths: stepped by row
+	start := max(first, 0)
+	var t, dt int64
+	if span > 0 {
+		t = int64((float64(start) - row) / span * 65536)
+		dt = int64(65536 / span)
+	}
+	for io := start; io <= end; io, t = io+1, t+dt {
 		p := col
 		if span > 0 {
-			p = mix(col, last, uint32(math.Min(256, math.Max(0, (float64(io)-row)/span*256))))
+			p = mix(col, last, uint32(min(256, max(0, t>>8))))
 		}
 		k := io*nu + iu
 		if io == first {
@@ -209,23 +216,31 @@ func (v View) blit(c *gfx.Canvas, lv []color.RGBA, nu, no int, umin, omin, sin, 
 	pr = pr.Intersect(c.Img.Rect)
 	inv := 1 / float64(s)
 	pix := c.Img.Pix
+	// the level view's point for each pixel, in 1/65536ths of a pixel,
+	// stepped along the row
+	const one = 1 << 16
+	du, do := int64(cos*inv*one), int64(sin*inv*one)
+	maxU, maxO := int64(nu-1)<<16, int64(no-1)<<16
 	for py := pr.Min.Y; py < pr.Max.Y; py++ {
 		ry := (float64(py)+0.5)*inv - v.CY
 		rx := (float64(pr.Min.X)+0.5)*inv - v.CX
-		u, o := rx*cos-ry*sin-umin, rx*sin+ry*cos-omin
-		du, do := cos*inv, sin*inv
+		u, o := int64((rx*cos-ry*sin-umin)*one), int64((rx*sin+ry*cos-omin)*one)
 		off := c.Img.PixOffset(pr.Min.X, py)
 		for px := pr.Min.X; px < pr.Max.X; px, off, u, o = px+1, off+4, u+du, o+do {
-			iu, io := int(u), int(o)
-			if iu < 0 || io < 0 || iu >= nu-1 || io >= no-1 {
+			if u < 0 || o < 0 || u >= maxU || o >= maxO {
 				continue
 			}
+			iu, io := int(u>>16), int(o>>16)
 			k := io*nu + iu
 			p0, p1, p2, p3 := lv[k], lv[k+1], lv[k+nu], lv[k+nu+1]
 			if p0.A|p1.A|p2.A|p3.A == 0 {
 				continue
 			}
-			fu, fo := uint32((u-float64(iu))*256), uint32((o-float64(io))*256)
+			if p0 == p1 && p0 == p2 && p0 == p3 && p0.A == 0xff { // the haze, a flat field
+				pix[off], pix[off+1], pix[off+2], pix[off+3] = p0.R, p0.G, p0.B, 0xff
+				continue
+			}
+			fu, fo := uint32(u>>8)&0xff, uint32(o>>8)&0xff
 			w0, w1, w2, w3 := (256-fu)*(256-fo), fu*(256-fo), (256-fu)*fo, fu*fo // sum 65536
 			a := (uint32(p0.A)*w0 + uint32(p1.A)*w1 + uint32(p2.A)*w2 + uint32(p3.A)*w3 + 32768) >> 16
 			r := (uint32(p0.R)*w0 + uint32(p1.R)*w1 + uint32(p2.R)*w2 + uint32(p3.R)*w3 + 32768) >> 16

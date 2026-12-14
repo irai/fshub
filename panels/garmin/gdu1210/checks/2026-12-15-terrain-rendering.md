@@ -69,18 +69,28 @@ a frame every 200 ms:
 
 | Screen | Before | Fresh | Kept | Cruise | Turn |
 |---|---|---|---|---|---|
-| Home page, SVT on | 8.1 ms | 17.6 ms | 14.4 ms | 14.4 ms | 16.4 ms |
-| Home page, SVT off (HSI map TOPO) | 6.3 ms | 8.1 ms | 6.6 ms | 7.0 ms | 8.5 ms |
-| Map page, 20 NM | 7.8 ms | 24.0 ms | 14.8 ms | 17.6 ms | 24.1 ms |
-| Map page, 20 NM, SVT off | | 14.8 ms | 7.0 ms | 9.6 ms | 16.5 ms |
-| Map page, 80 NM | 9.1 ms | 22.7 ms | 14.5 ms | 16.1 ms | 17.4 ms |
-| Terrain page | 7.6 ms | 24.6 ms | 14.5 ms | 16.6 ms | 24.7 ms |
-| Terrain page, SVT off | | 15.0 ms | 7.0 ms | 8.8 ms | 16.5 ms |
+| Home page, SVT on | 8.1 ms | 13.8 ms | 11.1 ms | 11.7 ms | 12.9 ms |
+| Home page, SVT off (HSI map TOPO) | 6.3 ms | 5.1 ms | 3.5 ms | 3.9 ms | 5.5 ms |
+| Map page, 20 NM | 7.8 ms | 20.8 ms | 11.5 ms | 14.4 ms | 21.5 ms |
+| Map page, 20 NM, SVT off | | 12.0 ms | 4.3 ms | 7.0 ms | 13.6 ms |
+| Map page, 80 NM | 9.1 ms | 19.4 ms | 11.5 ms | 12.2 ms | 14.0 ms |
+| Terrain page | 7.6 ms | 21.6 ms | 11.9 ms | 13.3 ms | 21.3 ms |
+| Terrain page, SVT off | | 12.3 ms | 4.2 ms | 6.1 ms | 13.9 ms |
 
 A map's terrain costs about 8 ms drawn fresh and almost nothing kept;
 in straight flight it is drawn again every few frames. SVT costs about
-7 ms a frame kept, 9 ms fresh: it changes with every attitude change, so
-only its heights are kept.
+7 ms a frame: it changes with every attitude change, so only its heights
+are kept. The rest of the screen costs about 3.5 ms. Rounded and
+gradient fills (`gfx.FillRoundGrad`, `FillPoly`) are painted a row at a
+time, with the same pixels as before, which took about 3 ms off every
+frame.
+
+A window bigger than the display draws it at 2x (about 28 ms for the
+home page with SVT) and shrinks it to the window. The shrink took about
+100 ms a changed frame with `x/image/draw`'s BiLinear filter at
+2560 x 1600 to 1920 x 1200. `display.Blit` now does the same filter in
+integer arithmetic, a pixel at a time, in about 19 ms, within two levels
+of BiLinear's result (`TestScaleMatchesBiLinear`, `BenchmarkBlit`).
 
 ## What matches
 
