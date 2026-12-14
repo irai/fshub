@@ -1,6 +1,7 @@
 package relief
 
 import (
+	"encoding/binary"
 	"image/color"
 	"math"
 	"sync"
@@ -51,6 +52,66 @@ const levelBias = 0.6
 // buffers holds the level view between frames.
 var buffers sync.Pool
 
+// The level view's pixels are packed in a uint32 as image.RGBA keeps them
+// in memory (R in the low byte, A in the high), premultiplied. Two
+// channels are mixed in one multiply: R and B in the even bytes, G and A
+// in the odd ones, each with 16 bits of room.
+const evenBytes = 0x00ff00ff
+
+// pack is c as a packed pixel.
+func pack(c color.RGBA) uint32 {
+	return uint32(c.R) | uint32(c.G)<<8 | uint32(c.B)<<16 | uint32(c.A)<<24
+}
+
+// mix mixes a and b: t 0 is a, 256 is b.
+func mix(a, b, t uint32) uint32 {
+	s := 256 - t
+	rb := ((a&evenBytes)*s + (b&evenBytes)*t + 0x00800080) >> 8 & evenBytes
+	ga := ((a>>8&evenBytes)*s + (b>>8&evenBytes)*t + 0x00800080) &^ evenBytes
+	return rb | ga
+}
+
+// mul is p times t/256 (t up to 256).
+func mul(p, t uint32) uint32 {
+	rb := ((p&evenBytes)*t + 0x00800080) >> 8 & evenBytes
+	ga := ((p>>8&evenBytes)*t + 0x00800080) &^ evenBytes
+	return rb | ga
+}
+
+// over is premultiplied p laid over d.
+func over(p, d uint32) uint32 {
+	a := p >> 24
+	return p + mul(d, 256-(a+a>>7))
+}
+
+// scale is an opaque colour made brighter or darker by k, each channel
+// at most 255.
+func scale(p uint32, k float64) uint32 {
+	f := uint32(k * 256)
+	m := func(x uint32) uint32 { return min(255, (x*f+128)>>8) }
+	return m(p&0xff) | m(p>>8&0xff)<<8 | m(p>>16&0xff)<<16 | p&0xff000000
+}
+
+// atanDeg is the arctangent of x in degrees, to within about 0.001°: the
+// row of every sample is one, and math.Atan2 was a sixth of the view's
+// time.
+func atanDeg(x float64) float64 {
+	const toDeg = 180 / math.Pi
+	ax, inv := math.Abs(x), false
+	if ax > 1 {
+		ax, inv = 1/ax, true
+	}
+	z := ax * ax
+	a := ax * (0.99997726 + z*(-0.33262347+z*(0.19354346+z*(-0.11643287+z*(0.05265332+z*-0.01172120)))))
+	if inv {
+		a = math.Pi/2 - a
+	}
+	if x < 0 {
+		a = -a
+	}
+	return a * toDeg
+}
+
 // Draw draws the view on the canvas and reports whether it drew anything.
 // Where there is no terrain data the canvas is left as it is.
 func (v View) Draw(c *gfx.Canvas, elev Elev) bool {
@@ -75,9 +136,9 @@ func (v View) Draw(c *gfx.Canvas, elev Elev) bool {
 	if nu <= 0 || no <= 0 || nu*no > 1<<23 {
 		return false
 	}
-	buf, _ := buffers.Get().(*[]color.RGBA)
+	buf, _ := buffers.Get().(*[]uint32)
 	if buf == nil || cap(*buf) < nu*no {
-		s := make([]color.RGBA, nu*no)
+		s := make([]uint32, nu*no)
 		buf = &s
 	}
 	lv := (*buf)[:nu*no]
@@ -94,17 +155,22 @@ func (v View) Draw(c *gfx.Canvas, elev Elev) bool {
 		return false
 	}
 	// per step: the pyramid level it reads (its grid as far apart as the
-	// steps), the haze, and the highest row the highest terrain reaches, so
-	// a step that can't show above the ground drawn is not looked up
+	// steps), the haze, the highest row the highest terrain reaches, so a
+	// step that can't show above the ground drawn is not looked up, and
+	// one over its distance in feet
 	lvl := make([]float64, steps+1)
 	haze := make([]uint32, steps+1)
 	reach := make([]float64, steps+1)
+	invFt := make([]float64, steps+1)
+	pitchRow := v.Pitch*v.PxPerDeg - omin // the row of the horizon
 	for i, d := range dist {
 		lvl[i] = math.Max(0, math.Log2(d*(f-1)/pyr.base)-levelBias)
 		haze[i] = uint32(256 * math.Min(1, v.HazeMax*math.Pow(d/v.FarNM, 0.8)))
-		reach[i] = (math.Atan2(v.AltFt-pyr.hi, d*ftPerNM)*180/math.Pi+v.Pitch)*v.PxPerDeg - omin
+		invFt[i] = 1 / (d * ftPerNM)
+		reach[i] = atanDeg((v.AltFt-pyr.hi)*invFt[i])*v.PxPerDeg + pitchRow
 	}
 	ground := newTable(v.Ground, pyr.lo, pyr.hi)
+	water, hazeCol := pack(v.Water), pack(v.Haze)
 	e := v.Exaggeration
 	if e <= 0 {
 		e = 2
@@ -113,13 +179,12 @@ func (v View) Draw(c *gfx.Canvas, elev Elev) bool {
 	const lr, lf, lu = -0.45, -0.55, 0.70
 	ln := math.Sqrt(lr*lr + lf*lf + lu*lu)
 	flat := lu / ln
-	horizon := v.Pitch*v.PxPerDeg - omin // the row of the horizon
 	drew := false
 	for iu := 0; iu < nu; iu++ {
 		az := (umin + float64(iu)) / v.PxPerDeg
 		east, north := math.Sincos((v.Heading + az) * math.Pi / 180)
 		top := float64(no) // the painted top, a fractional row
-		var last color.RGBA
+		var last uint32
 		lastRow := float64(no)
 		known := false
 		for s, d := range dist {
@@ -132,23 +197,21 @@ func (v View) Draw(c *gfx.Canvas, elev Elev) bool {
 				continue
 			}
 			known = true
-			dft := d * ftPerNM
-			row := (math.Atan2(v.AltFt-hv, dft)*180/math.Pi+v.Pitch)*v.PxPerDeg - omin
+			row := atanDeg((v.AltFt-hv)*invFt[s])*v.PxPerDeg + pitchRow
 			if row >= top {
 				continue // hidden behind nearer ground
 			}
 			// the colour, lit by the slope along and across the line of sight
-			var col color.RGBA
+			var col uint32
 			if hv <= 0 {
-				col = v.Water
+				col = water
 			} else {
-				col = ground.col(float32(hv))
 				al := (ge*east + gn*north) * e // rising away from the aircraft
 				ar := (ge*north - gn*east) * e // rising to the right
 				k := (-ar*lr - al*lf + lu) / (ln * math.Sqrt(al*al+ar*ar+1)) / flat
-				col = scale(col, math.Max(0.45, math.Min(1.4, k)))
+				col = scale(pack(ground.col(float32(hv))), math.Max(0.45, math.Min(1.4, k)))
 			}
-			col = mix(col, v.Haze, haze[s])
+			col = mix(col, hazeCol, haze[s])
 			if top >= float64(no) {
 				last, lastRow = col, float64(no)
 			}
@@ -158,12 +221,12 @@ func (v View) Draw(c *gfx.Canvas, elev Elev) bool {
 				break
 			}
 		}
-		if known && top > horizon {
+		if known && top > pitchRow {
 			// beyond the farthest terrain: the haze down to the horizon
 			if top >= float64(no) {
-				last = v.Haze
+				last = hazeCol
 			}
-			paint(lv, nu, no, iu, horizon, top, lastRow, last, v.Haze)
+			paint(lv, nu, no, iu, pitchRow, top, lastRow, last, hazeCol)
 		}
 		drew = drew || known
 	}
@@ -177,38 +240,46 @@ func (v View) Draw(c *gfx.Canvas, elev Elev) bool {
 // fractional; a row's pixel is centred on it). The colour goes from col
 // at row to last at lastRow. The pixel the edge at row crosses is covered
 // in part, so the ridge line is smooth.
-func paint(lv []color.RGBA, nu, no, iu int, row, top, lastRow float64, last, col color.RGBA) {
+func paint(lv []uint32, nu, no, iu int, row, top, lastRow float64, last, col uint32) {
 	first := int(math.Floor(row + 0.5))
 	end := min(int(math.Floor(top+0.5)), no-1) // the old top pixel, now covered
-	span := lastRow - row
-	// the mix towards last, 256 = all of it, in 1/256ths: stepped by row
 	start := max(first, 0)
+	if start > end {
+		return
+	}
+	// the mix towards last, in 1/65536ths, stepped by row
+	span := lastRow - row
 	var t, dt int64
 	if span > 0 {
 		t = int64((float64(start) - row) / span * 65536)
 		dt = int64(65536 / span)
 	}
-	for io := start; io <= end; io, t = io+1, t+dt {
+	k := start*nu + iu
+	if start == first {
+		// the edge pixel: covered in part, over what it had (the hill
+		// nearer, behind it)
 		p := col
 		if span > 0 {
 			p = mix(col, last, uint32(min(256, max(0, t>>8))))
 		}
-		k := io*nu + iu
-		if io == first {
-			cov := math.Min(1, float64(io)+0.5-row)
-			old := lv[k]
-			p = premul(p, cov)
-			// over what the pixel had: the hill nearer, behind it
-			a := 255 - uint32(p.A)
-			p = color.RGBA{p.R + uint8(uint32(old.R)*a/255), p.G + uint8(uint32(old.G)*a/255), p.B + uint8(uint32(old.B)*a/255), p.A + uint8(uint32(old.A)*a/255)}
+		cov := uint32(256 * math.Min(1, math.Max(0, float64(first)+0.5-row)))
+		lv[k] = over(mul(p, cov), lv[k])
+		start, k, t = start+1, k+nu, t+dt
+	}
+	if span <= 0 || col == last {
+		for io := start; io <= end; io, k = io+1, k+nu {
+			lv[k] = col
 		}
-		lv[k] = p
+		return
+	}
+	for io := start; io <= end; io, k, t = io+1, k+nu, t+dt {
+		lv[k] = mix(col, last, uint32(min(256, max(0, t>>8))))
 	}
 }
 
 // blit turns the level view back to the bank angle onto the canvas,
 // mixing the four pixels around each point.
-func (v View) blit(c *gfx.Canvas, lv []color.RGBA, nu, no int, umin, omin, sin, cos float64) {
+func (v View) blit(c *gfx.Canvas, lv []uint32, nu, no int, umin, omin, sin, cos float64) {
 	s := c.S
 	b := c.Bounds()
 	pr := b
@@ -216,6 +287,7 @@ func (v View) blit(c *gfx.Canvas, lv []color.RGBA, nu, no int, umin, omin, sin, 
 	pr = pr.Intersect(c.Img.Rect)
 	inv := 1 / float64(s)
 	pix := c.Img.Pix
+	le := binary.LittleEndian
 	// the level view's point for each pixel, in 1/65536ths of a pixel,
 	// stepped along the row
 	const one = 1 << 16
@@ -230,55 +302,27 @@ func (v View) blit(c *gfx.Canvas, lv []color.RGBA, nu, no int, umin, omin, sin, 
 			if u < 0 || o < 0 || u >= maxU || o >= maxO {
 				continue
 			}
-			iu, io := int(u>>16), int(o>>16)
-			k := io*nu + iu
-			p0, p1, p2, p3 := lv[k], lv[k+1], lv[k+nu], lv[k+nu+1]
-			if p0.A|p1.A|p2.A|p3.A == 0 {
-				continue
+			k := int(o>>16)*nu + int(u>>16)
+			p0, p1 := lv[k], lv[k+1]
+			p2, p3 := lv[k+nu], lv[k+nu+1]
+			if (p0|p1|p2|p3)>>24 == 0 {
+				continue // sky
 			}
-			if p0 == p1 && p0 == p2 && p0 == p3 && p0.A == 0xff { // the haze, a flat field
-				pix[off], pix[off+1], pix[off+2], pix[off+3] = p0.R, p0.G, p0.B, 0xff
-				continue
+			var q uint32
+			if p0 == p1 && p0 == p2 && p0 == p3 {
+				q = p0 // a flat field: the haze, the sea
+			} else {
+				fu, fo := uint32(u>>8)&0xff, uint32(o>>8)&0xff
+				w1, w2, w3 := fu*(256-fo)>>8, (256-fu)*fo>>8, fu*fo>>8
+				w0 := 256 - w1 - w2 - w3
+				rb := ((p0&evenBytes)*w0 + (p1&evenBytes)*w1 + (p2&evenBytes)*w2 + (p3&evenBytes)*w3 + 0x00800080) >> 8 & evenBytes
+				ga := ((p0>>8&evenBytes)*w0 + (p1>>8&evenBytes)*w1 + (p2>>8&evenBytes)*w2 + (p3>>8&evenBytes)*w3 + 0x00800080) &^ evenBytes
+				q = rb | ga
 			}
-			fu, fo := uint32(u>>8)&0xff, uint32(o>>8)&0xff
-			w0, w1, w2, w3 := (256-fu)*(256-fo), fu*(256-fo), (256-fu)*fo, fu*fo // sum 65536
-			a := (uint32(p0.A)*w0 + uint32(p1.A)*w1 + uint32(p2.A)*w2 + uint32(p3.A)*w3 + 32768) >> 16
-			r := (uint32(p0.R)*w0 + uint32(p1.R)*w1 + uint32(p2.R)*w2 + uint32(p3.R)*w3 + 32768) >> 16
-			g := (uint32(p0.G)*w0 + uint32(p1.G)*w1 + uint32(p2.G)*w2 + uint32(p3.G)*w3 + 32768) >> 16
-			bl := (uint32(p0.B)*w0 + uint32(p1.B)*w1 + uint32(p2.B)*w2 + uint32(p3.B)*w3 + 32768) >> 16
-			if a >= 255 {
-				pix[off], pix[off+1], pix[off+2], pix[off+3] = uint8(min(r, 255)), uint8(min(g, 255)), uint8(min(bl, 255)), 255
-				continue
+			if q>>24 != 0xff {
+				q = over(q, le.Uint32(pix[off:]))
 			}
-			na := 255 - a
-			pix[off] = uint8(min(255, r+uint32(pix[off])*na/255))
-			pix[off+1] = uint8(min(255, g+uint32(pix[off+1])*na/255))
-			pix[off+2] = uint8(min(255, bl+uint32(pix[off+2])*na/255))
-			pix[off+3] = uint8(min(255, a+uint32(pix[off+3])*na/255))
+			le.PutUint32(pix[off:], q)
 		}
 	}
-}
-
-// mix mixes a and b: t 0 is a, 256 is b.
-func mix(a, b color.RGBA, t uint32) color.RGBA {
-	l := func(x, y uint8) uint8 { return uint8((uint32(x)*(256-t) + uint32(y)*t + 128) >> 8) }
-	return color.RGBA{l(a.R, b.R), l(a.G, b.G), l(a.B, b.B), l(a.A, b.A)}
-}
-
-// premul is an opaque colour covering a fraction f of a pixel,
-// premultiplied.
-func premul(p color.RGBA, f float64) color.RGBA {
-	if f >= 1 {
-		return p
-	}
-	f = math.Max(0, f)
-	m := func(x uint8) uint8 { return uint8(float64(x)*f + 0.5) }
-	return color.RGBA{m(p.R), m(p.G), m(p.B), m(p.A)}
-}
-
-// scale is an opaque colour made brighter or darker by k.
-func scale(p color.RGBA, k float64) color.RGBA {
-	f := uint32(k * 256)
-	m := func(x uint8) uint8 { return uint8(min(255, (uint32(x)*f+128)>>8)) }
-	return color.RGBA{m(p.R), m(p.G), m(p.B), p.A}
 }

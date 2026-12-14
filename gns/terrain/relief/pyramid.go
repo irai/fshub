@@ -21,13 +21,19 @@ type pyramid struct {
 }
 
 // grid is one level: n x n points, centred on the aircraft, spacing NM
-// apart; h is the height, ge and gn the slope east and north (ft per ft),
-// NaN where there is no data.
+// apart, a row at a time from the north.
 type grid struct {
-	n         int
-	spacing   float64
-	h, ge, gn []float32
+	n       int
+	spacing float64
+	inv     float64 // 1 / spacing
+	pt      []point
+	h       []float32 // the heights, while the level is built
 }
+
+// point is one point of a grid: the height, and the slope east and north
+// (ft per ft); h is NaN where there is no data. The three are kept
+// together, so reading a point touches one place in memory.
+type point struct{ h, ge, gn float32 }
 
 const (
 	// pyramidBaseNM is the spacing of the finest level: about the SRTM3
@@ -47,9 +53,9 @@ func newPyramid(elev Elev, here geo.Local, farNM, step, margin float64) *pyramid
 		// spacing per step
 		reach := math.Min(farNM, 2*s/step)
 		half := int(math.Ceil((reach+margin)/s)) + 2
-		g := grid{n: 2*half + 1, spacing: s}
+		g := grid{n: 2*half + 1, spacing: s, inv: 1 / s}
 		nn := g.n * g.n
-		g.h, g.ge, g.gn = make([]float32, nn), make([]float32, nn), make([]float32, nn)
+		g.h, g.pt = make([]float32, nn), make([]point, nn)
 		q := s / 4
 		r2 := (reach + margin + 2*s) * (reach + margin + 2*s) // the square's corners are never read
 		for j := 0; j < g.n; j++ {
@@ -89,21 +95,22 @@ func newPyramid(elev Elev, here geo.Local, farNM, step, margin float64) *pyramid
 	return p
 }
 
-// slopes sets the grid's slopes from its heights.
+// slopes sets the grid's points from its heights and their slopes.
 func (g *grid) slopes() {
 	ft := float32(g.spacing * ftPerNM)
+	nan := float32(math.NaN())
 	for j := 0; j < g.n; j++ {
 		for i := 0; i < g.n; i++ {
 			k := j*g.n + i
 			if g.h[k] != g.h[k] {
-				g.ge[k], g.gn[k] = float32(math.NaN()), float32(math.NaN())
+				g.pt[k] = point{nan, nan, nan}
 				continue
 			}
 			// rows run north to south
-			g.ge[k] = float32(diff(g.h, k, i, g.n, 1)) / ft
-			g.gn[k] = -float32(diff(g.h, k, j, g.n, g.n)) / ft
+			g.pt[k] = point{g.h[k], float32(diff(g.h, k, i, g.n, 1)) / ft, -float32(diff(g.h, k, j, g.n, g.n)) / ft}
 		}
 	}
+	g.h = nil
 }
 
 // at is the height and slopes at a point east and north NM of the
@@ -130,13 +137,35 @@ func (p *pyramid) at(east, north, l float64) (h, ge, gn float64, ok bool) {
 // those with data.
 func (g *grid) at(east, north float64) (h, ge, gn float64, ok bool) {
 	half := float64(g.n / 2)
-	x, y := east/g.spacing+half, half-north/g.spacing
-	i, j := int(math.Floor(x)), int(math.Floor(y))
-	if i < 0 || j < 0 || i >= g.n-1 || j >= g.n-1 {
+	x, y := east*g.inv+half, half-north*g.inv
+	if x < 0 || y < 0 {
+		return 0, 0, 0, false
+	}
+	i, j := int(x), int(y)
+	if i >= g.n-1 || j >= g.n-1 {
 		return 0, 0, 0, false
 	}
 	wx, wy := float32(x-float64(i)), float32(y-float64(j))
 	k := j*g.n + i
-	hv, sv, gv, ok := bilerp(g.h, g.ge, g.gn, k, g.n, wx, wy)
-	return float64(hv), float64(sv), float64(gv), ok
+	p0, p1, p2, p3 := g.pt[k], g.pt[k+1], g.pt[k+g.n], g.pt[k+g.n+1]
+	w0, w1, w2, w3 := (1-wx)*(1-wy), wx*(1-wy), (1-wx)*wy, wx*wy
+	if p0.h == p0.h && p1.h == p1.h && p2.h == p2.h && p3.h == p3.h {
+		return float64(p0.h*w0 + p1.h*w1 + p2.h*w2 + p3.h*w3),
+			float64(p0.ge*w0 + p1.ge*w1 + p2.ge*w2 + p3.ge*w3),
+			float64(p0.gn*w0 + p1.gn*w1 + p2.gn*w2 + p3.gn*w3), true
+	}
+	// only the points with data, as the maps mix them (bilerp)
+	var sh, se, sn, sw float32
+	for _, q := range [4]struct {
+		p point
+		w float32
+	}{{p0, w0}, {p1, w1}, {p2, w2}, {p3, w3}} {
+		if q.p.h == q.p.h {
+			sh, se, sn, sw = sh+q.p.h*q.w, se+q.p.ge*q.w, sn+q.p.gn*q.w, sw+q.w
+		}
+	}
+	if sw < 0.5 {
+		return 0, 0, 0, false
+	}
+	return float64(sh / sw), float64(se / sw), float64(sn / sw), true
 }

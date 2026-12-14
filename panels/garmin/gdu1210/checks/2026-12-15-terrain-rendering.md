@@ -69,18 +69,22 @@ a frame every 200 ms:
 
 | Screen | Before | Fresh | Kept | Cruise | Turn |
 |---|---|---|---|---|---|
-| Home page, SVT on | 8.1 ms | 13.8 ms | 11.1 ms | 11.7 ms | 12.9 ms |
+| Home page, SVT on | 8.1 ms | 11.5 ms | 8.1 ms | 8.5 ms | 10.1 ms |
 | Home page, SVT off (HSI map TOPO) | 6.3 ms | 5.1 ms | 3.5 ms | 3.9 ms | 5.5 ms |
-| Map page, 20 NM | 7.8 ms | 20.8 ms | 11.5 ms | 14.4 ms | 21.5 ms |
+| Map page, 20 NM | 7.8 ms | 18.0 ms | 9.0 ms | 11.8 ms | 18.1 ms |
 | Map page, 20 NM, SVT off | | 12.0 ms | 4.3 ms | 7.0 ms | 13.6 ms |
-| Map page, 80 NM | 9.1 ms | 19.4 ms | 11.5 ms | 12.2 ms | 14.0 ms |
-| Terrain page | 7.6 ms | 21.6 ms | 11.9 ms | 13.3 ms | 21.3 ms |
+| Map page, 80 NM | 9.1 ms | 16.8 ms | 8.9 ms | 9.8 ms | 11.3 ms |
+| Terrain page | 7.6 ms | 18.3 ms | 8.8 ms | 10.6 ms | 18.7 ms |
 | Terrain page, SVT off | | 12.3 ms | 4.2 ms | 6.1 ms | 13.9 ms |
 
 A map's terrain costs about 8 ms drawn fresh and almost nothing kept;
 in straight flight it is drawn again every few frames. SVT costs about
-7 ms a frame: it changes with every attitude change, so only its heights
-are kept. The rest of the screen costs about 3.5 ms. Rounded and
+4.7 ms a frame: it changes with every attitude change, so only its
+heights are kept. Its pixels are packed in 32-bit words and mixed two
+channels a multiply, each height is stored with its slopes, and a
+sample's row comes from a polynomial arctangent (within 0.001°); the
+screens it draws are within two levels of the earlier code's, and it
+costs two thirds of what it did (7 ms). The rest of the screen costs about 3.5 ms. Rounded and
 gradient fills (`gfx.FillRoundGrad`, `FillPoly`) are painted a row at a
 time, with the same pixels as before, which took about 3 ms off every
 frame.
@@ -114,5 +118,5 @@ of BiLinear's result (`TestScaleMatchesBiLinear`, `BenchmarkBlit`).
 - A heading-up or track-up map in a turn is drawn again every frame, at
   the fresh cost. Turning the kept layer instead would need a layer
   bigger than the screen, so its corners have terrain.
-- SVT is drawn every frame (about 7 ms here); on a slower computer, such
-  as a Raspberry Pi, it may limit the frame rate.
+- SVT is drawn every frame (about 4.7 ms here); on a slower computer,
+  such as a Raspberry Pi, it may limit the frame rate.
