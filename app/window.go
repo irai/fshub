@@ -260,11 +260,11 @@ func (a *App) windowSetting(w http.ResponseWriter, r *http.Request) {
 	} else {
 		a.CloseWindow(typ)
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	redirectBack(w, r, "")
 }
 
 // screenOnlySetting serves POST /screenonly?type=<type>[&on=1]: the
-// cockpit page's "screen only" tick. An unticked box sends no "on".
+// Setup page's "screen only" tick. An unticked box sends no "on".
 func (a *App) screenOnlySetting(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
@@ -276,7 +276,7 @@ func (a *App) screenOnlySetting(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.SetControls(info.Type, r.FormValue("on") != "1")
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	redirectBack(w, r, "#display")
 }
 
 // windowsFor reports whether a request should open panels in windows:

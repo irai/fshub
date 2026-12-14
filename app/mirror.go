@@ -233,7 +233,7 @@ func (m *Mirror) Drag(x, y, dx, dy int) {
 
 // mirrorSection lets this host's screen mirror a panel on another host.
 // It shows only on a host with a screen of its own.
-func (a *App) mirrorSection(w http.ResponseWriter) {
+func (a *App) mirrorSection(w io.Writer) {
 	if !a.hasScreen {
 		return
 	}
@@ -269,7 +269,7 @@ func (a *App) mirrorSetting(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.setMirror(r.FormValue("panel"))
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	redirectBack(w, r, "#screen")
 }
 
 // setMirror saves the mirror choice and starts or stops the mirror.

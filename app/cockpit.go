@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"html"
+	"io"
 	"net/http"
 	"net/url"
 	"sort"
@@ -144,7 +145,7 @@ type gridRow struct {
 
 // writeGrid writes one grid: a heading, then a row per panel with its dot
 // in its column and a circle in each other column to move it there.
-func writeGrid(w http.ResponseWriter, title string, cols []gridCol, rows []gridRow) {
+func writeGrid(w io.Writer, title string, cols []gridCol, rows []gridRow) {
 	fmt.Fprintf(w, "<h3>%s</h3><table class=grid><tr><th></th>", html.EscapeString(title))
 	for _, c := range cols {
 		fmt.Fprintf(w, "<th>%s", html.EscapeString(c.title))
@@ -176,7 +177,7 @@ func writeGrid(w http.ResponseWriter, title string, cols []gridCol, rows []gridR
 }
 
 // cockpitSection shows the profile with controls to change it.
-func (a *App) cockpitSection(w http.ResponseWriter) {
+func (a *App) cockpitSection(w io.Writer) {
 	cp, ok := a.cockpitPanel()
 	if !ok {
 		return
@@ -231,7 +232,7 @@ var functionTitles = map[string]string{
 // systemGrids writes a grid for each function with units (panels/avsys):
 // its systems as columns, with what each drives in the aircraft, and its
 // units as rows.
-func (a *App) systemGrids(w http.ResponseWriter, dir bus.Directory, prof cockpit.Profile, active avsys.Active) {
+func (a *App) systemGrids(w io.Writer, dir bus.Directory, prof cockpit.Profile, active avsys.Active) {
 	for _, fn := range avsys.Functions {
 		units := dir.ByRole(avsys.Role(fn))
 		if len(units) == 0 {
@@ -333,7 +334,7 @@ var sensorTitles = map[string]string{
 
 // sensorGrids writes a grid for each kind of sensor the cockpit has more
 // than one of: which sensor each panel reads.
-func (a *App) sensorGrids(w http.ResponseWriter, dir bus.Directory, prof cockpit.Profile) {
+func (a *App) sensorGrids(w io.Writer, dir bus.Directory, prof cockpit.Profile) {
 	for _, role := range []string{sensor.RoleGPS, sensor.RoleADC, sensor.RoleAHRS} {
 		units := dir.ByRole(role)
 		if len(units) < 2 {
@@ -388,5 +389,5 @@ func (a *App) cockpitEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// the gateway's coupler reads the nav source from the profile
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	redirectBack(w, r, "#cockpit")
 }

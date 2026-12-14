@@ -57,7 +57,7 @@ const (
 )
 
 func init() {
-	panels.Register(panels.Info{Type: Type, Title: "GI 275 (MFI)", Screen: true, User: true,
+	panels.Register(panels.Info{Type: Type, Title: "GI 275 (MFI)", Group: panels.GroupDisplays, Screen: true, User: true,
 		New: func(cfg panels.Config) (bus.Panel, error) {
 			p := NewWith(installFrom(cfg.Options))
 			p.env, _ = cfg.Env.(*navbus.Env)
