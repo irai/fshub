@@ -26,7 +26,7 @@ func TestPagesSplit(t *testing.T) {
 		{"/", []string{`href="/open/garmin.gtn625"`, "Add a panel", `action="/demo?on=1"`, "No simulator",
 			`action="/screenonly?type=garmin.gtn625"`}, // the bezel tick, next to the panel
 			[]string{"<h2>Terrain", "<h2>Services", `action="/stop"`, "<h2>On the bus"}},
-		{"/setup", []string{"<h2>Terrain", "<h2>Services", "screen only", `<a href="#terrain">`, `id=display`},
+		{"/setup", []string{"<h2>Terrain", "<h2>Services", `action="/screenonly?type=garmin.gtn625"`, `<a href="#terrain">`, `id=display`},
 			[]string{`action="/stop"`, "Add a panel", "<h2>On the bus"}},
 		{"/status", []string{"<h2>On the bus", "<h2>Instances", `action="/stop"`},
 			[]string{"<h2>Terrain", "Add a panel"}},

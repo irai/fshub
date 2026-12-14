@@ -223,11 +223,12 @@ func (a *App) panelCard(w io.Writer, i panels.Info, wins bool) {
 	for _, n := range names {
 		fmt.Fprintf(w, ` <b class=tag>%s</b>`, html.EscapeString(n))
 	}
-	fmt.Fprintf(w, `</div><div class="state%s">%s</div>`, cls, state)
+	// the tick shares the state's row, to keep the card short
+	fmt.Fprintf(w, `</div><div class=row><span class="state%s">%s</span>`, cls, state)
 	if i.Screen && face.Has(i.Type) {
 		fmt.Fprint(w, screenOnlyTick(i.Type, !a.Controls(i.Type)))
 	}
-	fmt.Fprintf(w, `<div class=acts><a class="btn primary" href="/open/%s">Open</a>`, i.Type)
+	fmt.Fprintf(w, `</div><div class=acts><a class="btn primary" href="/open/%s">Open</a>`, i.Type)
 	if wins {
 		fmt.Fprintf(w, `<a class=btn href="/open/%s?in=browser">In browser</a>`, i.Type)
 		if a.windowOpen(i.Type) {
@@ -365,7 +366,7 @@ func (a *App) displaySection(w io.Writer) {
 	if len(list) == 0 {
 		return
 	}
-	fmt.Fprint(w, `<h2>Panel display</h2><p class=muted>Screen only draws a panel's screen alone, without its bezel's keys and knobs, in its window and its browser page: for a display behind a hardware bezel.</p><table>`)
+	fmt.Fprint(w, `<h2>Panel display</h2><p class=muted>No bezel draws a panel's screen alone, without its bezel's keys and knobs, in its window and its browser page: for a display behind a hardware bezel.</p><table>`)
 	for _, g := range byGroup(list) {
 		fmt.Fprintf(w, `<tr><th colspan=2>%s</th></tr>`, html.EscapeString(g[0].GroupOf()))
 		for _, i := range g {
@@ -384,7 +385,7 @@ func screenOnlyTick(typ string, on bool) string {
 	if on {
 		checked = " checked"
 	}
-	return fmt.Sprintf(`<form method=post action="/screenonly?type=%s" class=tick><label title="the screen alone, without the bezel's keys and knobs, in the window and the browser (for a display in a case or behind a hardware bezel)"><input type=checkbox name=on value=1 onchange="this.form.submit()"%s> screen only (no bezel)</label></form>`, typ, checked)
+	return fmt.Sprintf(`<form method=post action="/screenonly?type=%s" class=tick><label title="the screen alone, without the bezel's keys and knobs, in the window and the browser (for a display in a case or behind a hardware bezel)"><input type=checkbox name=on value=1 onchange="this.form.submit()"%s> no bezel</label></form>`, typ, checked)
 }
 
 // servicesSection turns services on or off. They run only on the gateway,
@@ -522,6 +523,7 @@ details.box>summary h2{margin:14px 0}details.box>summary::before{content:"\25B8"
 .card{background:var(--box);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
 .card .head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.card .t{font-weight:600;margin-right:auto}
 .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:auto}
+.card .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .tick{font-size:13px;color:var(--muted)}.tick label{cursor:pointer}.tick input{vertical-align:-2px;margin:0 4px 0 0}
 .state{font-size:13px;color:var(--muted)}.state::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:var(--ok);vertical-align:1px}
 .state.wait::before{background:var(--warn)}.state.bad{color:var(--bad)}.state.bad::before{background:var(--bad)}
