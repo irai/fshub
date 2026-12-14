@@ -23,13 +23,15 @@ func TestPagesSplit(t *testing.T) {
 		path      string
 		want, not []string
 	}{
-		{"/", []string{`href="/open/garmin.gtn625"`, "Add a panel", `action="/demo?on=1"`, "No simulator",
-			`action="/screenonly?type=garmin.gtn625"`}, // the bezel tick, next to the panel
+		{"/", []string{`href="/open/garmin.gtn625"`, `action="/demo?on=1"`, "No simulator",
+			`action="/screenonly?type=garmin.gtn625"`,                                                   // the bezel tick, next to the panel
+			`action="/enable?type=garmin.gtn625&amp;on=0"`,                                              // its switch, on
+			`<div class="card off" data-name="gfc 600`, `action="/enable?type=garmin.gfc600&amp;on=1"`}, // an off panel, in its group, with its switch
 			[]string{"<h2>Terrain", "<h2>Services", `action="/stop"`, "<h2>On the bus"}},
 		{"/setup", []string{"<h2>Terrain", "<h2>Services", `action="/screenonly?type=garmin.gtn625"`, `<a href="#terrain">`, `id=display`},
-			[]string{`action="/stop"`, "Add a panel", "<h2>On the bus"}},
+			[]string{`action="/stop"`, "<h2>On the bus", "role=switch"}},
 		{"/status", []string{"<h2>On the bus", "<h2>Instances", `action="/stop"`},
-			[]string{"<h2>Terrain", "Add a panel"}},
+			[]string{"<h2>Terrain", "role=switch"}},
 	} {
 		page := get(t, h, c.path).Body.String()
 		for _, s := range append(c.want, `<nav class=tabs>`) {
