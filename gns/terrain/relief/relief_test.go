@@ -173,3 +173,29 @@ func BenchmarkMap(b *testing.B) {
 		m.Draw(c, image.Rect(0, 0, 500, 650), wave, col)
 	}
 }
+
+// TestAtanDeg checks the view's arctangent against math.Atan over the
+// slopes a view sees, steep ones included: within 0.001 degree, a
+// hundredth of a pixel at 10 pixels a degree.
+func TestAtanDeg(t *testing.T) {
+	for x := -50.0; x <= 50; x += 0.0137 {
+		if d := math.Abs(atanDeg(x) - math.Atan(x)*180/math.Pi); d > 0.001 {
+			t.Fatalf("atanDeg(%g) is %g degrees out", x, d)
+		}
+	}
+}
+
+// TestPackedMix checks the packed pixel arithmetic against the channel by
+// channel sums it stands for.
+func TestPackedMix(t *testing.T) {
+	a, b := pack(color.RGBA{10, 200, 30, 255}), pack(color.RGBA{250, 0, 128, 255})
+	for _, tc := range []struct{ t, want uint32 }{{0, a}, {256, b}, {128, pack(color.RGBA{130, 100, 79, 255})}} {
+		if got := mix(a, b, tc.t); got != tc.want {
+			t.Errorf("mix t %d: %08x, want %08x", tc.t, got, tc.want)
+		}
+	}
+	half := mul(pack(color.RGBA{200, 100, 50, 255}), 128) // half covered
+	if got, want := over(half, pack(color.RGBA{0, 0, 255, 255})), pack(color.RGBA{100, 50, 152, 255}); got != want {
+		t.Errorf("over: %08x, want %08x", got, want)
+	}
+}
