@@ -36,7 +36,7 @@ func TestCockpitSetup(t *testing.T) {
 	}{
 		{"/setup", []string{"Cockpit setup", "shared by all navigators", "HSI 1 shows", "GPS navigators", "GTN625#1"}},
 		{"/", []string{`<div class=sub><span>GTN625#1`, "<h3>Navigators</h3>"}}, // the panel card, in its group
-		{"/status", []string{"<tr><td>GTN625#1</td>"}},                                               // the bus list
+		{"/status", []string{"<tr><td>GTN625#1</td>"}},                          // the bus list
 	} {
 		page := get(t, h, c.path).Body.String()
 		for _, want := range c.want {

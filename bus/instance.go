@@ -389,6 +389,56 @@ func (in *Instance) Peers() []PeerInfo {
 	return out
 }
 
+// Self describes this instance as Peers describes the others. Addr is "".
+func (in *Instance) Self() PeerInfo {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	return PeerInfo{ID: in.ID(), Host: in.cfg.Host, App: in.cfg.App, ProtoMajor: codec.ProtoMajor, ProtoMinor: in.cfg.ProtoMinor,
+		Role: in.el.role, Epoch: in.el.epoch, Sim: in.el.sim, Relay: in.el.wantRelayLocked()}
+}
+
+// Failure is a failure set on a local panel with FAIL: the status forced on
+// one label, or on all of them (Label 0: the whole panel has failed).
+type Failure struct {
+	Addr   Addr
+	Label  labels.Label
+	Status Status
+}
+
+// Failures lists the failures set on this instance's panels, by address
+// and label.
+func (in *Instance) Failures() []Failure {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	var out []Failure
+	for _, lp := range in.local {
+		for l, st := range lp.fail {
+			out = append(out, Failure{lp.addr, l, st})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Addr != out[j].Addr {
+			return out[i].Addr < out[j].Addr
+		}
+		return out[i].Label < out[j].Label
+	})
+	return out
+}
+
+// PanelFailed reports whether the local panel under key has failed as a
+// whole (FAIL on label 0).
+func (in *Instance) PanelFailed(key string) bool {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	for _, lp := range in.local {
+		if lp.key == key {
+			_, ok := lp.fail[0]
+			return ok
+		}
+	}
+	return false
+}
+
 // Directory returns the cockpit's panel directory.
 func (in *Instance) Directory() Directory { return dir{in} }
 

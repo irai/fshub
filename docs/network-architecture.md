@@ -125,7 +125,7 @@ setup page, not from a file.
 |---|---|
 | Finding each other | Every instance multicasts a heartbeat. Instances that hear each other form one cockpit. |
 | Who connects to the sim | Gateway election (below). |
-| What a Pi shows | On first boot with a screen and no panel chosen, a full-screen picker: "This screen is a GTN 650 / GNS 530 / GDU…". The choice is saved on the device. With one known screen size, the likely choice is pre-selected. |
+| What a Pi shows | The system screen, as on every other host, until a panel is turned on for it from this screen or another host. The choice is saved on the device. Holding the top left corner for 3 s returns to the system screen. |
 | Hardware panels | Plug-and-play USB. The host instance identifies the panel and gives it a panel address and name. |
 | Unit numbers (`#1`, `#2`) | The lowest free number for that panel type, kept on the panel's instance so a restart gets the same number. A clash (two saved `GTN#1`s) goes to the lower instance id, and the other takes the next free number. |
 | Crossfill | Navigators of the same family pair up by default (`GTN#1` ↔ `GTN#2`, GNS likewise), as on a real dual installation. |
@@ -797,7 +797,7 @@ Adapters, in order of value against effort:
 
 ```
 fshub                      # zero-config: discover, elect, host USB panels (CSV or native);
-                           #   on a Pi with a screen, show the saved panel or the first-boot picker
+                           #   on a Pi with a screen, show the saved panel or the system screen
 fshub -panel gtn625        # also run a software panel here (on this host's screen if it has one)
 fshub -web :8700           # serve the browser pages on another port
 fshub bus dump             # tool: watch frames, the instance table and the election
@@ -814,10 +814,10 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
     desktops 2026-12-10, `display/x11window.go`): a panel in its own
     desktop window, drawn with plain Win32 calls on Windows and a pure-Go
     X11 client on Linux (no cgo, no new module).
-    - Clicking Open on a panel on the Flight page from this computer opens its
-      window and brings it to the front; "in browser" opens its page
-      instead. From another device the browser stays the default, because
-      a window would open on this host, not where the person is.
+    - Turning a panel on opens its window on the panel's own host, and
+      closing the window turns the panel off. There is no panel that is on
+      with its window closed, except one only ever opened in a browser
+      ("in browser" on the Flight page). See "The system screen" below.
     - The window shows the panel's bezel with its keys and knobs
       (`panels/face`, below) unless "Screen only" is ticked: in the
       window's menu (its title bar icon, or a right-click anywhere in it)
@@ -838,14 +838,39 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
       each face's `Keyboard` map (arrows turn the knobs, Enter pushes).
       F11, also in the window's menu, toggles full screen on the window's
       monitor, and Esc leaves it.
-    - Which windows are open, and where, is saved per panel type, so they
-      come back at the next start with no flag. A window saved on a
-      monitor that is gone opens where Windows puts it, and a large panel
-      starts within the desktop. Closing the window forgets it; the panel
-      keeps running.
+    - Where each window is, is saved per panel type, so the panels that
+      are on come back there at the next start with no flag. A window
+      saved on a monitor that is gone opens where Windows puts it, and a
+      large panel starts within the desktop.
     - Not done: a window cannot show a panel that runs on another host
       (the mirror is for the Pi's screen only), and the GDU 1210's alert
       sounds play only in its browser page.
+  - **The system screen** (built 2026-12-16, `app/sysui` draws it,
+    `app/system.go` reads the bus for it): one screen, the same on every
+    host, showing the whole cockpit: the simulator and whether it is
+    connected, the gateway with its sensors, the bus, and a row for each
+    host with the panels that are on. It is drawn in Go, opens in its own
+    window at start, and is what a Pi's screen shows until a panel is
+    turned on for it. Starting fshub again on the same computer raises the
+    window of the one already running (`POST /system`, loopback only).
+    - Each instance's cockpit panel publishes the object `host`
+      (capability `host.panels`): the panel types it can run, which are
+      on, and the FAILs in force on its panels. It is sent on a change and
+      every 10 s, so a restarted instance is heard.
+    - `PANEL_POWER`, `PANEL_RAISE` and `DEMO_AIRCRAFT`, sent to a host's
+      cockpit panel, turn a panel on or off there, bring its window
+      forward, or start and stop the demo aircraft. An instance without
+      the capability is listed, but its panels can't be switched.
+    - Sensors fail with `SIM_FAILURE`, offered only when the sim panel has
+      the capability, or with `FAIL` on the panel that publishes the data.
+      A panel is shown as affected when its descriptor subscribes to the
+      failed data. A panel failed as a whole (`FAIL` on label 0) has a
+      dark screen until it is restored.
+    - Not done: the temperature probe, the magnetometer, the COM radios
+      and the transponder can't fail on their own. The displays don't
+      check the status of that data yet.
+    - Settings still opens the browser's Setup page. Small pictures of
+      another host's panels assume it serves on port 8600.
   - `panels/face` (built 2026-11-28): a panel's bezel described in Go
     (keys, knobs, lettering, the screen's place) and drawn live with
     `gns/gfx` at the size it is shown, so it stays sharp and a pressed key

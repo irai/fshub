@@ -60,6 +60,9 @@ func (a *App) addrScreen(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		enc, _ := a.screens.LoadOrStore("addr:"+k, new(webscreen.Encoder))
+		if d, dark := a.asSeen(k, p).(*darkPanel); dark {
+			scr = d // it has failed
+		}
 		enc.(*webscreen.Encoder).Serve(w, r, scr.Draw(), 1)
 		return
 	}
@@ -286,17 +289,4 @@ func (a *App) setMirror(name string) {
 	}
 	ctx, cancel := context.WithCancel(a.runCtx)
 	a.mirror, a.mirrorStop = a.NewMirror(ctx, name), cancel
-}
-
-// screenShown is what this host's screen shows: the mirror, else the local
-// screen panel.
-func (a *App) screenShown() bus.Panel {
-	a.mirrorMu.Lock()
-	m := a.mirror
-	a.mirrorMu.Unlock()
-	if m != nil {
-		return m
-	}
-	p, _, _ := a.Instance.Panel(ScreenKey)
-	return p
 }

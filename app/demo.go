@@ -9,7 +9,6 @@ import (
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
-	"github.com/irai/fshub/panels/flightctl"
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/demo"
@@ -134,13 +133,8 @@ func (a *App) demoSwitch(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
 		return
 	}
-	on := r.FormValue("on") == "1"
-	a.SetDemo(on)
-	if on {
-		// the demo is flown from the flight test panel: start it here
-		if err := a.SetEnabled(flightctl.Type, true); err != nil {
-			a.Opts.Logger.Warn("fshub: starting the flight test panel", "error", err)
-		}
+	if err := a.PowerDemo(r.FormValue("on") == "1"); err != nil {
+		a.Opts.Logger.Warn("fshub: starting the flight test panel", "error", err)
 	}
 	redirectBack(w, r, "")
 }

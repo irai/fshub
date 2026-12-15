@@ -103,16 +103,26 @@ administrator.
    asks whether fshub may use the network. Tick **Private networks** and
    click **Allow**. This lets the other screens find this PC. The ports it
    uses are listed in [Network ports](#network-ports).
-4. **Open a panel.** Open <http://localhost:8600>. This is the **cockpit
-   page**, where you choose the panels for this computer. Click a panel's
-   name, and it opens in its own window, with its bezel, keys
-   and knobs. Click the keys, and turn the knobs with the mouse wheel.
-   Drag the window to where you want it, on any monitor.
+4. **Turn a panel on.** The fshub window shows the whole system: the
+   simulator, the gateway with its sensors, and a row for each computer
+   running fshub. Click **Turn panels on**, or a computer's name, and
+   switch on the panels you want. Each opens in its own window, with its
+   bezel, keys and knobs. Click the keys, and turn the knobs with the
+   mouse wheel. Drag the window to where you want it, on any monitor.
+   Closing a panel's window turns the panel off.
 5. **Start the simulator** and load any aircraft. fshub connects by itself;
    it doesn't matter which you start first.
 
-fshub remembers which windows were open and where. Next time, just run
-`fshub.exe` and they come back in the same places.
+fshub remembers which panels were on and where. Next time, just run
+`fshub.exe` and they come back in the same places. Closing the fshub
+window leaves fshub and its panels running; run `fshub.exe` again to bring
+the window back. To stop fshub, click **Settings**, then
+**Status**, and **Stop fshub**.
+
+The fshub window also simulates failures. Click a sensor, such as the
+pitot tube, to fail it, and click it again to restore it. Click a panel
+and then **Fail this unit** to make its screen go dark. **Restore
+everything** clears all failures.
 
 To start fshub when you log in, put a shortcut to `fshub.exe` in your
 Startup folder: press Win+R, type `shell:startup`, and drag a shortcut
@@ -127,13 +137,14 @@ once.
 
 Any device on the same network can show panels. Each one runs its own
 copy of fshub and shows the panels you choose for it, whatever aircraft is
-loaded.
+loaded. A new device appears in the fshub window on every computer by
+itself, and you can turn its panels on from any of them.
 
 ### Windows PC or tablet
 
 Do the same as on the simulator PC: run `fshub.exe`, allow it on Private
-networks, open <http://localhost:8600> on that device, and open the panels
-you want there. On a touch screen, touch the keys and knobs.
+networks, and turn on the panels you want there. On a touch screen, touch
+the keys and knobs.
 
 ### Linux PC or tablet with a desktop
 
@@ -152,8 +163,7 @@ XWayland, which these desktops include).
    ~/.local/bin/fshub
    ```
 
-3. Open <http://localhost:8600> in a browser on that device, and click a
-   panel's name to open its window. Touch screens work as on Windows.
+3. Turn panels on in the fshub window. Touch screens work as on Windows.
 4. To start fshub when you log in, copy `fshub.desktop` to
    `~/.config/autostart/`. Its windows come back where they were.
 
@@ -182,8 +192,10 @@ works.
    sudo reboot
    ```
 
-4. On first start, the screen lists the panels. Touch the one this device
-   should be. It shows that panel from then on.
+4. On first start, the screen shows the whole system, as on a PC. Turn on
+   the panel this device should be, here or from any other computer. It
+   shows that panel from then on. To get back to the system, hold a finger
+   in the top left corner of the screen for three seconds.
 
 To see its log:
 
@@ -205,8 +217,8 @@ journalctl -u fshub -f
 - **Change aircraft freely.** Your panels, flight plan and window layout
   stay as they are.
 
-For testing without a simulator, the Flight page has a demo aircraft that
-flies a simple model. It is there to check that the panels work. It is not
+For testing without a simulator, click **Fly the demo aircraft** in the
+fshub window. It flies a simple model. It is there to check that the panels work. It is not
 a way to fly.
 
 ## Network ports
@@ -225,7 +237,7 @@ Between fshub computers (allow these on the network):
 | 4570 | UDP broadcast | Finding the other fshub computers when the network blocks multicast (some Wi-Fi access points do). |
 | Chosen by Windows | UDP | Commands sent to one computer, such as a knob turn that tunes a radio through the gateway. |
 | Chosen by Windows | TCP | Larger replies: flight plans, airport and procedure records. |
-| 8600 | TCP | The cockpit pages: Flight (open and close panels), Setup (settings) and Status. |
+| 8600 | TCP | The cockpit pages: Flight (turn panels on and off), Setup (settings) and Status. |
 | 8080 | TCP | Older CSV panels over the network. Only used by those panels. |
 
 On the simulator PC only, to the simulator on the same computer (no

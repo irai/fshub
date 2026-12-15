@@ -34,7 +34,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("/cockpit", a.cockpitEdit)
 	mux.HandleFunc("/addr/", a.addrScreen)
 	mux.HandleFunc("/mirror", a.mirrorSetting)
-	mux.HandleFunc("/window", a.windowSetting)
+	mux.HandleFunc("/system", a.showSystem)
 	mux.HandleFunc("/screenonly", a.screenOnlySetting)
 	mux.HandleFunc("/stop", a.stopApp)
 	mux.HandleFunc("/aircraft", a.aircraftPage)
@@ -138,7 +138,7 @@ func (a *App) panelPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/panel/"+key+"/", http.StatusMovedPermanently)
 		return
 	}
-	a.facePage(w, r, key, sub, port, a.webViewOf(key, panel))
+	a.facePage(w, r, key, sub, port, a.webViewOf(key, a.asSeen(key, panel)))
 }
 
 // openPanel serves /open/<type>: the panel in a window on this computer
@@ -211,7 +211,7 @@ func (a *App) enablePanel(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
 		return
 	}
-	if err := a.SetEnabled(r.FormValue("type"), r.FormValue("on") == "1"); err != nil {
+	if err := a.PowerPanel(r.FormValue("type"), r.FormValue("on") == "1"); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}

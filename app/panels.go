@@ -178,7 +178,7 @@ func (a *App) SetEnabled(typ string, on bool) error {
 	}
 	a.Opts.Store.Set(enabledKey(info.Type), v)
 	if !on {
-		a.CloseWindow(info.Type) // a window of a stopped panel would show a frozen screen
+		a.closeWindow(info.Type) // a window of a stopped panel would show a frozen screen
 	}
 	a.syncPanels()
 	return nil
@@ -211,9 +211,7 @@ func (a *App) syncPanels() {
 			a.logSyncError(i.Type, err)
 		case !want:
 			for _, k := range keys {
-				if k != ScreenKey { // this host's own screen stays
-					a.Instance.RemovePanel(k)
-				}
+				a.Instance.RemovePanel(k)
 			}
 		}
 	}

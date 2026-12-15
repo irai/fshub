@@ -254,9 +254,6 @@ func (a *App) panelCard(w io.Writer, i panels.Info, wins bool) {
 	fmt.Fprintf(w, `</div><div class=acts><a class="btn open" href="/open/%s">Open</a>`, i.Type)
 	if wins {
 		fmt.Fprintf(w, `<a class=lnk href="/open/%s?in=browser">In browser</a>`, i.Type)
-		if win {
-			fmt.Fprintf(w, `<form method=post action="/window?type=%s&amp;on=0"><button class=lnk>Close window</button></form>`, i.Type)
-		}
 	}
 	fmt.Fprint(w, `</div></div>`)
 }

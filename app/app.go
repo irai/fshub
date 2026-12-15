@@ -95,6 +95,11 @@ type App struct {
 	// panels in desktop windows, by panel type (window.go)
 	winMu sync.Mutex
 	wins  map[string]*display.Window
+
+	sys     systemState // the system screen (system.go)
+	dark    darks       // stand-ins for failed panels (dark.go)
+	corner  cornerCache // the panel on this host's own screen (screen.go)
+	webPort string      // the port of the pages, "" when off
 }
 
 // ConfigDir is where fshub keeps its settings.
@@ -156,9 +161,14 @@ func (a *App) Run(ctx context.Context) error {
 		}
 		var err error
 		if ln, err = net.Listen("tcp", addr); err != nil {
+			if a.windowsOK() && askRunning(portOf(addr)) {
+				fmt.Println("fshub is already running on this computer: here it is.")
+				return nil
+			}
 			return fmt.Errorf("fshub: can't use web port %s (is fshub already running?): %w", portOf(addr), err)
 		}
 		defer ln.Close() // early returns below; harmless after the server closes it
+		a.webPort = portOf(ln.Addr().String())
 	}
 	defer a.closeTerrain()
 	log.Info("fshub: on the bus", "instance", strconv.FormatUint(a.Instance.ID(), 16))
@@ -175,7 +185,9 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	go a.shareNavData(ctx)
 	// this instance's copy of the cockpit profile (panels/cockpit)
-	a.Instance.AddPanel(CockpitKey, cockpit.New(a.Opts.Store))
+	cp := cockpit.New(a.Opts.Store)
+	cp.SetHost(a) // any host switches this one's panels (hostctl.go)
+	a.Instance.AddPanel(CockpitKey, cp)
 	panelsToAdd := a.Opts.Panels
 	if a.useFB() {
 		rest, err := a.startScreen(ctx)
@@ -191,6 +203,11 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	a.syncPanels()
 	a.startWindows()
+	if a.windowsOK() && !a.hasScreen {
+		if err := a.openSystem(); err != nil {
+			log.Error("fshub: the system window; use the browser", "error", err)
+		}
+	}
 	go a.watchGateway(ctx)
 	if ln != nil {
 		printURLs(portOf(ln.Addr().String()))
