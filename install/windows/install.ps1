@@ -35,5 +35,5 @@ $s.TargetPath = $prog
 $s.WindowStyle = 7 # minimised
 $s.Save()
 
-Write-Host "fshub installed in $Dir; it starts when you log in. Panels: http://localhost:8600"
+Write-Host "fshub installed in $Dir; it starts when you log in. Run fshub.exe to see its window."
 Write-Host "If your network is set to Public, change it to Private (Settings > Network) so the rule applies."

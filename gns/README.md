@@ -60,7 +60,7 @@ fshub -panel gns530 -airspace D:\navdata\airspace.txt   # OpenAir airspace file
 
 Open http://localhost:8600 and pick the GNS. With MSFS or X-Plane running on
 the gateway the unit follows it; with none, turn the demo aircraft on from
-the Flight page for a flight near Sydney. Keyboard: arrows turn the right knobs, Enter = ENT,
+the fshub window for a flight near Sydney. Keyboard: arrows turn the right knobs, Enter = ENT,
 Esc = CLR, d = Direct-To, f = FPL, m = MENU, c = cursor.
 
 ## Simulator output
@@ -436,13 +436,13 @@ size limit (1 GB by default). Then the tiles used longest ago are removed, so
 places you fly often are not downloaded again. Tiles used in the last half
 hour are never removed. Downloads are stored at 3" (the highest of each 3x3
 block of the 1" source, so peaks are kept), gzipped, about 2 MB a tile. In
-`fshub`, the Setup page (Terrain) turns downloads on or off, picks the
+`fshub`, the host's settings page (Terrain) turns downloads on or off, picks the
 source, sets the size limit, clears the cache and shows the data credits.
 
 The one source today is the AWS Open Data Terrain Tiles (`skadi` layout,
 worldwide, land and sea floor, no account). Its data comes from USGS, NOAA
 and national agencies, and the credits their licences ask for are listed in
-`gns/terrain/sources.go` and on the Setup page. More sources can be added
+`gns/terrain/sources.go` and in the settings. More sources can be added
 there: each gets its own ID, cache folder and credits.
 
 To use your own tiles instead, point `-terrain <dir>` at a folder (searched

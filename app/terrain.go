@@ -2,18 +2,18 @@ package app
 
 import (
 	"fmt"
-	"html"
-	"io"
-	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/irai/fshub/gns/terrain"
+	"github.com/irai/fshub/panels/cockpit"
 )
 
-// Terrain for this instance's navigators, and its settings on the cockpit
-// page. With no -terrain folder, tiles are downloaded around the aircraft
+// Terrain for this instance's navigators, and its settings. With no -terrain folder, tiles are downloaded around the aircraft
 // and kept in a cache on this host (gns/terrain, cache.go). The settings
 // are saved in the store, so no flag is needed.
 
@@ -33,6 +33,7 @@ type terrainOnce struct {
 	once sync.Once
 	db   *terrain.DB
 	err  error
+	done atomic.Bool // opened, or failed to: the settings don't open it
 }
 
 // Terrain returns this instance's terrain: the -terrain folder, or the
@@ -40,6 +41,7 @@ type terrainOnce struct {
 func (a *App) Terrain() (*terrain.DB, error) {
 	t := &a.terr
 	t.once.Do(func() {
+		defer t.done.Store(true)
 		if dir := a.Opts.Env.TerrainDir; dir != "" {
 			t.db, t.err = terrain.Open(dir)
 			return
@@ -114,100 +116,79 @@ func (a *App) SetTerrain(setting, value string) error {
 	return nil
 }
 
-// terrainSetting serves POST /terrain?do=<setting>&value=<value>.
-func (a *App) terrainSetting(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
-		return
+// terrainSettings is terrain in the settings: downloads on or off, the
+// source, the cache size limit, what is cached, and the credits. Looking at
+// the settings does not open the terrain, so a host with no panel that uses
+// it never reads the cache; it then shows what is saved.
+func (a *App) terrainSettings() []cockpit.Section {
+	sec := cockpit.Section{Title: "Terrain"}
+	if !a.terr.done.Load() {
+		if dir := a.Opts.Env.TerrainDir; dir != "" {
+			sec.Note = "Terrain comes from the folder " + dir + " (the -terrain option). Nothing is downloaded."
+			return []cockpit.Section{sec}
+		}
+		src := terrain.Sources()[0]
+		for _, s := range terrain.Sources() {
+			if s.ID == a.terrainSource() {
+				src = s
+			}
+		}
+		return a.terrainCacheSettings(terrain.Stats{Source: src, Download: a.terrainDownload(), MaxBytes: a.terrainCacheMB() << 20}, false)
 	}
-	if err := a.SetTerrain(r.FormValue("do"), r.FormValue("value")); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	redirectBack(w, r, "#terrain")
-}
-
-// terrainSection is the Terrain part of the Setup page: downloads on or
-// off, the source, the cache size limit, what is cached, and the credits.
-func (a *App) terrainSection(w io.Writer) {
-	fmt.Fprint(w, `<h2>Terrain</h2>`)
 	db, err := a.Terrain()
 	if err != nil {
-		fmt.Fprintf(w, "<p class=note>No terrain: %s</p>", html.EscapeString(err.Error()))
-		return
+		sec.Items = []cockpit.Setting{{Title: "No terrain", Value: err.Error(), Bad: true}}
+		return []cockpit.Section{sec}
 	}
 	s := db.Stats()
 	if s.Folder != "" {
-		fmt.Fprintf(w, "<p class=muted>Terrain comes from the folder %s (the -terrain option): %d tiles. Nothing is downloaded. Start fshub without -terrain to download terrain instead.</p>",
-			html.EscapeString(s.Folder), s.Tiles)
-		return
+		sec.Note = fmt.Sprintf("Terrain comes from the folder %s (the -terrain option): %d tiles. Nothing is downloaded. Start fshub without -terrain to download terrain instead.", s.Folder, s.Tiles)
+		return []cockpit.Section{sec}
 	}
-	fmt.Fprint(w, "<p class=muted>Terrain is used by the navigators' Terrain pages, the terrain map layer, and MSA and ESA. Tiles are downloaded around the aircraft as it flies and kept on this host, so places you fly often are not downloaded again. When the cache is full, the tiles used longest ago are removed.</p><table>")
-
-	state, button, to := "off: only tiles already cached are used", "turn on", "1"
-	if s.Download {
-		state, button, to = "on", "turn off", "0"
-	}
-	fmt.Fprintf(w, `<tr><td>Download tiles</td><td class=muted>%s</td><td>%s</td></tr>`, state, terrainButton("download", to, button, ""))
-
-	fmt.Fprintf(w, `<tr><td>Source</td><td>%s<br><span class=muted>%s</span></td><td>`, html.EscapeString(s.Source.Title), html.EscapeString(s.Source.About))
-	if list := terrain.Sources(); len(list) > 1 {
-		fmt.Fprint(w, `<form method=post action="/terrain" style="display:inline"><input type=hidden name=do value=source><select name=value>`)
-		for _, src := range list {
-			sel := ""
-			if src.ID == s.Source.ID {
-				sel = " selected"
-			}
-			fmt.Fprintf(w, `<option value="%s"%s>%s</option>`, html.EscapeString(src.ID), sel, html.EscapeString(src.Title))
-		}
-		fmt.Fprint(w, `</select> <button>use</button></form>`)
-	}
-	fmt.Fprint(w, `</td></tr>`)
-
-	fmt.Fprint(w, `<tr><td>Cache size limit</td><td><form method=post action="/terrain" style="display:inline"><input type=hidden name=do value=cache><select name=value>`)
-	cur := s.MaxBytes >> 20
-	listed := false
-	for _, mb := range terrainCacheMB {
-		sel := ""
-		if mb == cur {
-			sel, listed = " selected", true
-		}
-		fmt.Fprintf(w, `<option value="%d"%s>%s</option>`, mb, sel, fmtBytes(mb<<20))
-	}
-	if !listed {
-		fmt.Fprintf(w, `<option value="%d" selected>%s</option>`, cur, fmtBytes(cur<<20))
-	}
-	fmt.Fprint(w, `</select> <button>set</button></form></td><td></td></tr>`)
-
-	fmt.Fprintf(w, `<tr><td>Cached</td><td class=muted>%d tiles, %s<br>%s</td><td>%s</td></tr>`,
-		s.Tiles, fmtBytes(s.Bytes), html.EscapeString(s.CacheDir),
-		terrainButton("clear", "", "clear", "Delete every cached terrain tile? They are downloaded again when needed."))
-
-	dl := fmt.Sprintf("%d downloaded since fshub started", s.Downloaded)
-	if s.Pending > 0 {
-		dl = fmt.Sprintf("%d waiting &middot; %s", s.Pending, dl)
-	}
-	if s.LastError != "" && time.Since(s.LastErrAt) < 10*time.Minute {
-		dl += "<br>Last error " + s.LastErrAt.Format("15:04") + ": " + html.EscapeString(s.LastError)
-	}
-	fmt.Fprintf(w, `<tr><td>Downloads</td><td class=muted>%s</td><td></td></tr></table>`, dl)
-
-	fmt.Fprintf(w, "<details><summary>Terrain data credits</summary><p class=muted>%s:</p><ul>", html.EscapeString(s.Source.Title))
-	for _, c := range s.Source.Credits {
-		fmt.Fprintf(w, "<li>%s</li>", html.EscapeString(c))
-	}
-	fmt.Fprint(w, "</ul><p class=muted>Terrain is for simulation only. It is not for navigation.</p></details>")
+	return a.terrainCacheSettings(s, true)
 }
 
-// terrainButton is a one-button form posting a terrain setting, with an
-// optional confirmation question.
-func terrainButton(do, value, label, confirm string) string {
-	onsubmit := ""
-	if confirm != "" {
-		onsubmit = fmt.Sprintf(` onsubmit="return confirm('%s')"`, html.EscapeString(confirm))
+// terrainCacheSettings is the settings of downloaded terrain. opened: s has
+// what is cached.
+func (a *App) terrainCacheSettings(s terrain.Stats, opened bool) []cockpit.Section {
+	sec := cockpit.Section{Title: "Terrain",
+		Note: "Terrain is downloaded around the aircraft as it flies and kept on this host. When the cache is full, the tiles used longest ago are removed."}
+	dl := cockpit.Setting{ID: setTerrain + "download", Kind: cockpit.KindSwitch, Title: "Download tiles", On: s.Download}
+	if !s.Download {
+		dl.Note = "Only tiles already cached are used."
 	}
-	return fmt.Sprintf(`<form method=post action="/terrain" style="display:inline"%s><input type=hidden name=do value=%s><input type=hidden name=value value="%s"><button>%s</button></form>`,
-		onsubmit, do, value, label)
+	source := cockpit.Setting{Title: "Source", Note: s.Source.About, Value: s.Source.Title}
+	if list := terrain.Sources(); len(list) > 1 {
+		source.ID, source.Kind, source.Value = setTerrain+"source", cockpit.KindChoice, s.Source.ID
+		for _, src := range list {
+			source.Options = append(source.Options, cockpit.Option{Value: src.ID, Title: src.Title})
+		}
+	}
+	cur := s.MaxBytes >> 20
+	size := cockpit.Setting{ID: setTerrain + "cache", Kind: cockpit.KindChoice, Title: "Cache size limit", Value: strconv.FormatInt(cur, 10)}
+	sizes := terrainCacheMB
+	if !slices.Contains(sizes, cur) {
+		sizes = append(slices.Clone(sizes), cur)
+		slices.Sort(sizes)
+	}
+	for _, mb := range sizes {
+		size.Options = append(size.Options, cockpit.Option{Value: strconv.FormatInt(mb, 10), Title: fmtBytes(mb << 20)})
+	}
+	sec.Items = []cockpit.Setting{dl, source, size}
+	if opened {
+		sec.Items = append(sec.Items, cockpit.Setting{ID: setTerrain + "clear", Kind: cockpit.KindAction, Title: fmt.Sprintf("Cached: %d tiles, %s", s.Tiles, fmtBytes(s.Bytes)),
+			Note: s.CacheDir, Button: "Clear", Confirm: "Delete every cached tile?"})
+		n := fmt.Sprintf("%d since fshub started", s.Downloaded)
+		if s.Pending > 0 {
+			n = fmt.Sprintf("%d waiting, ", s.Pending) + n
+		}
+		sec.Items = append(sec.Items, cockpit.Setting{Title: "Downloads", Value: n})
+		if s.LastError != "" && time.Since(s.LastErrAt) < 10*time.Minute {
+			sec.Items = append(sec.Items, cockpit.Setting{Title: "Last error, " + s.LastErrAt.Format("15:04"), Value: s.LastError, Bad: true})
+		}
+	}
+	return []cockpit.Section{sec, {Title: "Terrain data credits",
+		Note: s.Source.Title + "\n" + strings.Join(s.Source.Credits, "\n") + "\nTerrain is for simulation only. It is not for navigation."}}
 }
 
 // fmtBytes shows a size in MB or GB.

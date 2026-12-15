@@ -273,7 +273,7 @@ func (a *App) mcpTools() []mcp.Tool {
 				"status": enum("New status.", "normal", "ncd", "test", "fail"),
 			}, "panel", "status"), Call: a.mcpFailLabel},
 		{Name: "enable_panel", Title: "Start or stop a panel",
-			Description: "Turn a panel type on or off on this instance (the gateway), as its switch on the cockpit page does. The choice is kept across restarts. hub_status lists the types.",
+			Description: "Turn a panel type on or off on this instance (the gateway), as its switch in the fshub window does. The choice is kept across restarts. hub_status lists the types.",
 			Input: object(props{
 				"type": str("Panel type, for example garmin.gtn625 or gtn625."),
 				"on":   boolean("true starts it, false stops it."),

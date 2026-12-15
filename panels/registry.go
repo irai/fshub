@@ -31,7 +31,7 @@ type Factory func(cfg Config) (bus.Panel, error)
 // Info describes a registered panel type.
 type Info struct {
 	Type string // bus/labels panel type name
-	// Title is shown on the browser's cockpit page and the Pi picker.
+	// Title is shown on the system screen and the Pi's panel picker.
 	Title string
 	// Screen: the panel draws a screen (can be a Pi's or a browser panel).
 	Screen bool
@@ -43,7 +43,7 @@ type Info struct {
 	// hardware proxies, which the app creates itself).
 	User bool
 	// Group is the job the panel does in the cockpit, one of Groups. The
-	// cockpit page lists panels by group, so a long list stays easy to
+	// system screen lists panels by group, so a long list stays easy to
 	// read. Empty is GroupOther.
 	Group string
 	New   Factory

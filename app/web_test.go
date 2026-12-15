@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/simtest"
@@ -54,13 +55,34 @@ func get(t *testing.T, h http.Handler, path string) *httptest.ResponseRecorder {
 	return rec
 }
 
-func post(t *testing.T, h http.Handler, path string) {
+// set changes a setting of an app's own host.
+func set(t *testing.T, a *App, id, value string) {
 	t.Helper()
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, nil))
-	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("POST %s: %d %s", path, rec.Code, rec.Body)
+	if _, err := a.SetSetting(id, value); err != nil {
+		t.Fatalf("set %s %q: %v", id, value, err)
 	}
+}
+
+// setting finds one of an app's own settings.
+func setting(a *App, id string) (cockpit.Setting, bool) {
+	for _, s := range a.HostSettings().Sections {
+		for _, it := range s.Items {
+			if it.ID == id {
+				return it, true
+			}
+		}
+	}
+	return cockpit.Setting{}, false
+}
+
+// section finds a section of an app's own settings by its title.
+func section(a *App, title string) (cockpit.Section, bool) {
+	for _, s := range a.HostSettings().Sections {
+		if s.Title == title {
+			return s, true
+		}
+	}
+	return cockpit.Section{}, false
 }
 
 func waitFor(t *testing.T, what string, ok func() bool) {
@@ -74,124 +96,128 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 	}
 }
 
-// Nothing runs until opened; an opened panel stays on across a restart;
-// turning one off stops it and is remembered; opening it turns it back on.
-func TestPanelsStartWhenOpened(t *testing.T) {
+// Nothing runs until turned on; a panel that is on stays on across a
+// restart; turning one off stops it and is remembered.
+func TestPanelsStartWhenTurnedOn(t *testing.T) {
 	store := bus.NewMemStore()
 	a := newTestApp(t, store, false)
-	h := a.Handler()
 	if len(a.Instance.LocalKeys()) != 0 {
-		t.Fatalf("panels running before anything was opened: %v", a.Instance.LocalKeys())
-	}
-	page := get(t, h, "/").Body.String()
-	if !strings.Contains(page, `action="/enable?type=garmin.gtn625&amp;on=1"`) {
-		t.Fatalf("cockpit page lacks the GTN link or switch:\n%s", page)
+		t.Fatalf("panels running before anything was turned on: %v", a.Instance.LocalKeys())
 	}
 	for _, typ := range []string{"garmin.gtn625", "garmin.gma340"} {
-		if rec := get(t, h, "/open/"+typ); rec.Code != http.StatusSeeOther {
-			t.Fatalf("open %s: %d", typ, rec.Code)
+		if err := a.PowerPanel(typ, true); err != nil {
+			t.Fatal(err)
 		}
 	}
 	if a.keyOfType("garmin.gtn625") == "" || a.keyOfType("garmin.gma340") == "" {
-		t.Fatalf("opened panels not running: %v", a.Instance.LocalKeys())
+		t.Fatalf("panels that are on not running: %v", a.Instance.LocalKeys())
 	}
-	if page := get(t, h, "/").Body.String(); !strings.Contains(page, `action="/enable?type=garmin.gtn625&amp;on=0"`) {
-		t.Fatalf("cockpit page lacks the switch to turn a running panel off:\n%s", page)
-	}
-
-	post(t, h, "/enable?type=garmin.gtn625&on=0")
-	if a.keyOfType("garmin.gtn625") != "" {
-		t.Fatal("GTN still runs after it was turned off")
+	if err := a.PowerPanel("garmin.gtn625", false); err != nil || a.keyOfType("garmin.gtn625") != "" {
+		t.Fatalf("GTN still runs after it was turned off: %v", err)
 	}
 	b := newTestApp(t, store, false) // restart with the same settings
 	if b.keyOfType("garmin.gtn625") != "" || b.keyOfType("garmin.gma340") == "" {
 		t.Fatalf("after restart: %v", b.Instance.LocalKeys())
 	}
+	if _, err := b.OpenPanel("garmin.gtn625"); err != nil || !b.Enabled("garmin.gtn625") || len(b.keysOfType("garmin.gtn625")) != 1 {
+		t.Fatalf("opening a panel that is off does not turn it on once: %v", err)
+	}
+}
 
-	rec := get(t, b.Handler(), "/open/garmin.gtn625")
-	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/panel/gtn625-1/" {
-		t.Fatalf("open: %d %s", rec.Code, rec.Header().Get("Location"))
+// The browser has links to the panels that are on and nothing to change:
+// the control pages are gone.
+func TestBrowserOnlyShowsPanels(t *testing.T) {
+	a := newTestApp(t, bus.NewMemStore(), false)
+	h := a.Handler()
+	if page := get(t, h, "/").Body.String(); !strings.Contains(page, "No panel is on here") {
+		t.Fatalf("page with nothing on:\n%s", page)
 	}
-	if !b.Enabled("garmin.gtn625") || len(b.keysOfType("garmin.gtn625")) != 1 {
-		t.Fatal("opening a panel that is off does not turn it on once")
+	key, err := a.OpenPanel("garmin.gtn625")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if rec := get(t, h, "/open/nosuch"); rec.Code != http.StatusNotFound {
-		t.Fatalf("unknown type: %d", rec.Code)
+	page := get(t, h, "/").Body.String()
+	if !strings.Contains(page, `href="/panel/`+key+`/">GTN 625<`) {
+		t.Fatalf("no link to the GTN:\n%s", page)
+	}
+	if strings.Contains(page, "<form") || strings.Contains(page, "<button") {
+		t.Fatalf("the page changes something:\n%s", page)
+	}
+	if rec := get(t, h, "/panel/"+key+"/"); rec.Code != http.StatusOK {
+		t.Fatalf("the GTN's page: %d", rec.Code)
+	}
+	for _, gone := range []string{"/setup", "/status", "/open/garmin.gtn625", "/enable", "/cockpit", "/terrain", "/mirror", "/realsimgear", "/screenonly", "/demo", "/stop", "/aircraft"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, gone, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s still answers: %d", gone, rec.Code)
+		}
 	}
 }
 
 // Services are listed and run only on the gateway.
 func TestServicesOnlyOnGateway(t *testing.T) {
+	const efb = setService + "adapter.efbout"
 	a := newTestApp(t, bus.NewMemStore(), false)
-	h := a.Handler()
-	post(t, h, "/enable?type=adapter.efbout&on=1")
-	if a.keyOfType("adapter.efbout") != "" {
+	if _, err := a.SetSetting(efb, "1"); err == nil || a.keyOfType("adapter.efbout") != "" {
 		t.Fatal("a service runs on an instance that is not the gateway")
 	}
-	if page := get(t, h, "/setup").Body.String(); strings.Contains(page, "type=adapter.") {
+	if _, ok := section(a, "Services"); ok {
 		t.Fatal("services can be switched on an instance that is not the gateway")
 	}
 
 	g := newTestApp(t, bus.NewMemStore(), true)
 	waitFor(t, "the gateway", g.IsGateway)
+	if it, ok := setting(g, efb); !ok || it.On || g.keyOfType("adapter.efbout") != "" {
+		t.Fatalf("the service at the start: %+v %t", it, ok)
+	}
+	set(t, g, efb, "1")
+	if it, _ := setting(g, efb); !it.On || it.Bad || g.keyOfType("adapter.efbout") == "" {
+		t.Fatalf("the service did not start on the gateway: %+v", it)
+	}
+	set(t, g, efb, "0")
 	if g.keyOfType("adapter.efbout") != "" {
-		t.Fatal("a service is on by default")
+		t.Fatal("the service still runs")
 	}
-	post(t, g.Handler(), "/enable?type=adapter.efbout&on=1")
-	if g.keyOfType("adapter.efbout") == "" {
-		t.Fatal("the service did not start on the gateway")
-	}
-	if page := get(t, g.Handler(), "/setup").Body.String(); !strings.Contains(page, "type=adapter.efbout&amp;on=0") {
-		t.Fatalf("gateway page lacks the service switch:\n%s", page)
+	if _, err := g.SetSetting(setService+"garmin.gtn625", "1"); err == nil {
+		t.Fatal("a panel turned on as a service")
 	}
 }
 
-// The status page has a stop button; a POST to /stop answers with a page
-// and then ends Run's context. A GET does not stop anything.
-func TestStopFromCockpit(t *testing.T) { synctest.Test(t, testStopFromCockpit) }
+// Stop fshub answers, and then ends Run's context. It asks first.
+func TestStopFromSettings(t *testing.T) { synctest.Test(t, testStopFromSettings) }
 
-func testStopFromCockpit(t *testing.T) {
+func testStopFromSettings(t *testing.T) {
 	a := newTestApp(t, bus.NewMemStore(), false)
-	h := a.Handler()
-	if page := get(t, h, "/status").Body.String(); !strings.Contains(page, `action="/stop"`) {
-		t.Fatalf("status page lacks the stop button:\n%s", page)
+	if it, ok := setting(a, setStop); !ok || it.Confirm == "" {
+		t.Fatalf("stop: %+v %t", it, ok)
 	}
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/stop", nil))
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("stop before Run: %d", rec.Code)
+	if _, err := a.SetSetting(setStop, ""); err == nil {
+		t.Fatal("stopped before Run")
 	}
-
-	ctx, cancel := context.WithCancel(context.Background())
 	stopped := make(chan struct{})
-	a.stop = func() { cancel(); close(stopped) }
-	if rec := get(t, h, "/stop"); rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("stop by GET: %d", rec.Code)
-	}
-	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/stop", nil))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "fshub stopped") {
-		t.Fatalf("stop: %d %s", rec.Code, rec.Body)
+	a.stop = func() { close(stopped) }
+	set(t, a, setStop, "")
+	select {
+	case <-stopped:
+		t.Fatal("stopped before the answer left")
+	default:
 	}
 	select {
 	case <-stopped:
 	case <-time.After(5 * time.Second):
 		t.Fatal("stop did not end the app")
 	}
-	if ctx.Err() == nil {
-		t.Fatal("context not cancelled")
-	}
 }
 
-// The bridge install result shows on the cockpit page, escaped.
-func TestCockpitShowsBridgeNotes(t *testing.T) {
+// The bridge install result is in the settings.
+func TestSettingsShowBridgeNotes(t *testing.T) {
 	a := newTestApp(t, bus.NewMemStore(), false)
-	a.bridgeNotes = []string{"Installed the fshub bridge 0.1.0 for MSFS 2024. If MSFS is running, restart it to load the bridge.", "<b>x</b>"}
-	page := get(t, a.Handler(), "/").Body.String()
-	if !strings.Contains(page, `<p class=note>Installed the fshub bridge 0.1.0`) {
-		t.Fatalf("no install note:\n%s", page)
+	if _, ok := section(a, "MSFS bridge"); ok {
+		t.Fatal("a bridge section with nothing to say")
 	}
-	if strings.Contains(page, "<b>x</b>") {
-		t.Fatal("note not escaped")
+	a.bridgeNotes = []string{"Installed the fshub bridge 0.1.0 for MSFS 2024."}
+	if s, _ := section(a, "MSFS bridge"); s.Note != a.bridgeNotes[0] {
+		t.Fatalf("section %+v", s)
 	}
 }

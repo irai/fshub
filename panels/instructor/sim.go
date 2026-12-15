@@ -456,7 +456,7 @@ func (p *Panel) handleSimFail(w http.ResponseWriter, r *http.Request) {
 // The Location stays relative: the app serves the panel under
 // /panel/<key>/ with that prefix stripped, so http.Redirect, which makes
 // it absolute from the stripped path, would send the browser to "/", the
-// cockpit page.
+// list of panels.
 func backToPage(w http.ResponseWriter) {
 	w.Header().Set("Location", "./")
 	w.WriteHeader(http.StatusSeeOther)

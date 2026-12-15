@@ -40,7 +40,7 @@ it has no settings.
 | `pause_sim` | `SIM_PAUSE`. |
 | `sim_failure` | `SIM_FAILURE`. |
 | `fail_label` | `FAIL`: force a panel's label status, as the instructor station does. |
-| `enable_panel` | Turn a panel type on or off on the gateway, as the cockpit page does. |
+| `enable_panel` | Turn a panel type on or off on the gateway, as its switch in the fshub window does. |
 | `demo_aircraft` | Turn the demo aircraft on or off. |
 
 Read-only tools are marked so (`readOnlyHint`), so a client can run them
@@ -49,8 +49,8 @@ without asking.
 ## How it fits the architecture
 
 - The endpoint is a panel on the bus, `fshub.mcp` (`MCP#n`, role `agent`).
-  It is added the first time a tool needs the bus, so the cockpit page
-  shows that an agent is connected, and every command carries its address.
+  It is added the first time a tool needs the bus, so the Status
+  page of the settings shows that an agent is connected, and every command carries its address.
 - It reaches panels and the simulator only through its `Port`: commands to
   the sim panel and to the target panel. Only the sim panel writes to the
   simulator.
@@ -72,7 +72,7 @@ stream (GET answers 405) and no session. Batches are accepted.
 
 ## Security
 
-The endpoint has the same access as the cockpit page: anyone on the LAN who
+The endpoint has no password: anyone on the LAN who
 can open port 8600 can use it. It refuses requests whose `Origin` header is
 another site, so a web page in the user's browser can't drive the
 simulator. The tools that write act on the user's real simulator; the

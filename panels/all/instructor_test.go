@@ -55,7 +55,7 @@ func TestInstructorPositionAndFailures(t *testing.T) {
 	ios := instructor.New(env)
 	ins[1].AddPanel("ios", ios)
 	// served as the app serves it, under /panel/<key>/ with the prefix
-	// stripped, so a form that sends the browser to the cockpit page
+	// stripped, so a form that sends the browser to the list of panels
 	// instead of back here shows
 	const base = "/panel/instructor-1"
 	mux := http.NewServeMux()
@@ -81,7 +81,7 @@ func TestInstructorPositionAndFailures(t *testing.T) {
 		if r.StatusCode != http.StatusSeeOther {
 			t.Fatalf("POST %s: %s", path, r.Status)
 		}
-		// the browser comes back to the station's page, not the cockpit page
+		// the browser comes back to the station's page, not the list of panels
 		loc, err := r.Request.URL.Parse(r.Header.Get("Location"))
 		if err != nil || loc.Path != base+"/" {
 			t.Fatalf("POST %s: sent back to %q, want %s/", path, r.Header.Get("Location"), base)
