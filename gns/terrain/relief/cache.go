@@ -311,18 +311,28 @@ func (l *layer) copy(c *gfx.Canvas, ix, iy int) {
 		in := l.inRow(py)
 		off := c.Img.PixOffset(pr.Min.X, py)
 		so := src.PixOffset(pr.Min.X+ix*s, py+iy*s)
+		dp, sp := c.Img.Pix, src.Pix
+		// runs of opaque pixels inside the map are copied whole
+		run := -1 // where the run started, as an offset into sp; off-so is the shift
 		for px := pr.Min.X; px < pr.Max.X; px, off, so = px+1, off+4, so+4 {
-			if in != nil && !in[px-l.r.Min.X*s] {
+			q := le.Uint32(sp[so:])
+			if q>>24 == 0xff && (in == nil || in[px-l.r.Min.X*s]) {
+				if run < 0 {
+					run = so
+				}
 				continue
 			}
-			q := le.Uint32(src.Pix[so:])
-			if q>>24 == 0 {
+			if run >= 0 {
+				copy(dp[off-(so-run):off], sp[run:so])
+				run = -1
+			}
+			if q>>24 == 0 || in != nil && !in[px-l.r.Min.X*s] {
 				continue
 			}
-			if q>>24 != 0xff {
-				q = over(q, le.Uint32(c.Img.Pix[off:]))
-			}
-			le.PutUint32(c.Img.Pix[off:], q)
+			le.PutUint32(dp[off:], over(q, le.Uint32(dp[off:])))
+		}
+		if run >= 0 {
+			copy(dp[off-(so-run):off], sp[run:so])
 		}
 	}
 }
@@ -333,31 +343,60 @@ func (l *layer) turn(c *gfx.Canvas, p place) {
 	s := c.S
 	src := l.img
 	pr := image.Rect(l.r.Min.X*s, l.r.Min.Y*s, l.r.Max.X*s, l.r.Max.Y*s).Intersect(c.Img.Rect)
-	inv, fs := 1/float64(s), float64(s)
-	m := l.m
-	le := binary.LittleEndian
 	// a frame's point, from the aircraft, is the layer's point turned by
 	// the turn about the aircraft and moved
 	const one = 1 << 16
 	du, dv := int64(p.cos*one), int64(p.sin*one) // per physical pixel along a row, in layer pixels
 	sw, sh := int64(src.Rect.Dx()-1)<<16, int64(src.Rect.Dy()-1)<<16
-	for py := pr.Min.Y; py < pr.Max.Y; py++ {
+	// in strips a few hundred pixels wide: a turned row crosses hundreds
+	// of the layer's rows, which a strip's rows then read again while they
+	// are in the cache
+	const strip = 256
+	for sx := pr.Min.X; sx < pr.Max.X; sx += strip {
+		ex := min(sx+strip, pr.Max.X)
+		for py := pr.Min.Y; py < pr.Max.Y; py++ {
+			l.turnRow(c, p, sx, ex, py, du, dv, sw, sh)
+		}
+	}
+}
+
+// turnRow lays physical pixels x0 to x1 (not included) of row py, for
+// turn.
+func (l *layer) turnRow(c *gfx.Canvas, p place, x0, x1, py int, du, dv, sw, sh int64) {
+	const one = 1 << 16
+	s := c.S
+	src := l.img
+	inv, fs := 1/float64(s), float64(s)
+	m := l.m
+	le := binary.LittleEndian
+	{
 		in := l.inRow(py)
 		y := (float64(py)+0.5)*inv - m.Y
-		x := (float64(pr.Min.X)+0.5)*inv - m.X
+		x := (float64(x0)+0.5)*inv - m.X
 		// the layer's physical point, from its corner, less half a pixel to
 		// mix between pixel centres
 		lx := (m.X+x*p.cos-y*p.sin+p.dx)*fs - 0.5 - float64(src.Rect.Min.X)
 		ly := (m.Y+x*p.sin+y*p.cos+p.dy)*fs - 0.5 - float64(src.Rect.Min.Y)
 		u, v := int64(lx*one), int64(ly*one)
-		off := c.Img.PixOffset(pr.Min.X, py)
-		for px := pr.Min.X; px < pr.Max.X; px, off, u, v = px+1, off+4, u+du, v+dv {
-			if u < 0 || v < 0 || u >= sw || v >= sh || (in != nil && !in[px-l.r.Min.X*s]) {
+		// the pixels of the row whose four are in the layer
+		n := int64(x1 - x0)
+		lo, hi := inside(u, du, sw, n)
+		if lo2, hi2 := inside(v, dv, sh, n); lo2 > lo || hi2 < hi {
+			lo, hi = max(lo, lo2), min(hi, hi2)
+		}
+		if lo >= hi {
+			return
+		}
+		u, v = u+lo*du, v+lo*dv
+		off := c.Img.PixOffset(x0+int(lo), py)
+		pix, st := src.Pix, src.Stride
+		for px := x0 + int(lo); px < x0+int(hi); px, off, u, v = px+1, off+4, u+du, v+dv {
+			if in != nil && !in[px-l.r.Min.X*s] {
 				continue
 			}
-			k := int(v>>16)*src.Stride + int(u>>16)*4
-			p0, p1 := le.Uint32(src.Pix[k:]), le.Uint32(src.Pix[k+4:])
-			p2, p3 := le.Uint32(src.Pix[k+src.Stride:]), le.Uint32(src.Pix[k+src.Stride+4:])
+			k := int(v>>16)*st + int(u>>16)*4
+			a, b := le.Uint64(pix[k:k+8]), le.Uint64(pix[k+st:k+st+8])
+			p0, p1, p2, p3 := uint32(a), uint32(a>>32), uint32(b), uint32(b>>32)
 			if (p0|p1|p2|p3)>>24 == 0 {
 				continue
 			}

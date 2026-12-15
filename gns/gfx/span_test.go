@@ -30,6 +30,24 @@ func (c *Canvas) fillRoundGradRef(r image.Rectangle, rad int, top, bottom color.
 	}
 }
 
+// roundRectRef is RoundRect as it was, pixel by pixel.
+func (c *Canvas) roundRectRef(r image.Rectangle, rad, w int, col color.Color) {
+	pr := c.phys(r)
+	pc := pr.Intersect(c.pclip())
+	prad, pw := rad*c.S, w*c.S
+	in := image.Rect(pr.Min.X+pw, pr.Min.Y+pw, pr.Max.X-pw, pr.Max.Y-pw)
+	irad := max(0, prad-pw)
+	rgba := color.RGBAModel.Convert(col).(color.RGBA)
+	for y := pc.Min.Y; y < pc.Max.Y; y++ {
+		for x := pc.Min.X; x < pc.Max.X; x++ {
+			if !inRound(x, y, pr, prad) || image.Pt(x, y).In(in) && inRound(x, y, in, irad) {
+				continue
+			}
+			c.blend(x, y, rgba)
+		}
+	}
+}
+
 // fillPolyRef is FillPoly as it was, pixel by pixel.
 func (c *Canvas) fillPolyRef(pts [][2]float64, col color.Color) {
 	S := float64(c.S)
@@ -69,8 +87,8 @@ func (c *Canvas) fillPolyRef(pts [][2]float64, col color.Color) {
 
 // TestSpanFills fills random rounded rectangles, gradients and polygons,
 // opaque and translucent, at scales 1 to 3, cut by the clip and on a
-// translated canvas: the row spans paint exactly the pixels the pixel by
-// pixel code painted.
+// translated canvas, and rounded outlines: the row spans paint exactly
+// the pixels the pixel by pixel code painted.
 func TestSpanFills(t *testing.T) {
 	rnd := rand.New(rand.NewPCG(1, 2))
 	colour := func() color.RGBA {
@@ -99,7 +117,12 @@ func TestSpanFills(t *testing.T) {
 		}
 		x, y := rnd.IntN(100)-10, rnd.IntN(80)-10
 		r := image.Rect(x, y, x+rnd.IntN(50), y+rnd.IntN(40))
-		if n%5 == 4 {
+		if n%5 == 3 && n%2 == 1 {
+			rad, w := rnd.IntN(25), 1+rnd.IntN(4)
+			col := colour()
+			gc.RoundRect(r, rad, w, col)
+			wc.roundRectRef(r, rad, w, col)
+		} else if n%5 == 4 {
 			pts := make([][2]float64, 3+rnd.IntN(4))
 			for i := range pts {
 				pts[i] = [2]float64{rnd.Float64()*100 - 10, rnd.Float64()*80 - 10}

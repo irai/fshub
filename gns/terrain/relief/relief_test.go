@@ -199,3 +199,20 @@ func TestPackedMix(t *testing.T) {
 		t.Errorf("over: %08x, want %08x", got, want)
 	}
 }
+
+// TestInside checks inside against stepping through every point.
+func TestInside(t *testing.T) {
+	for v := int64(-12); v <= 12; v++ {
+		for dv := int64(-4); dv <= 4; dv++ {
+			for _, n := range []int64{0, 1, 5, 9} {
+				lo, hi := inside(v, dv, 7, n)
+				for i := int64(0); i < n; i++ {
+					p := v + i*dv
+					if want, got := p >= 0 && p < 7, i >= lo && i < hi; want != got {
+						t.Fatalf("inside(%d, %d, 7, %d) = %d, %d: step %d", v, dv, n, lo, hi, i)
+					}
+				}
+			}
+		}
+	}
+}

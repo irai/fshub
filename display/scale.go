@@ -87,9 +87,38 @@ func tentsFor(n, m int) []taps {
 	return tents.t[i]
 }
 
-var scratch sync.Pool // []uint32, the pass along rows
+// four is how many taps the fast path mixes: a shrink to between half
+// and the whole size, as a panel drawn at 2x for a window smaller than
+// that, needs no more.
+const four = 4
+
+// taps4 pads each of ts to four taps, moved left where they would run off
+// the m source pixels, or reports that some need more than four or there
+// are fewer than four source pixels.
+func taps4(ts []taps, m int) ([]int, [][four]uint32, bool) {
+	if m < four {
+		return nil, nil, false
+	}
+	first := make([]int, len(ts))
+	w := make([][four]uint32, len(ts))
+	for i, t := range ts {
+		if len(t.w) > four {
+			return nil, nil, false
+		}
+		f := min(t.first, m-four)
+		for k, v := range t.w {
+			w[i][t.first-f+k] = v
+		}
+		first[i] = f
+	}
+	return first, w, true
+}
 
 // scale draws src's sr scaled into dst's dr, replacing what is there.
+// Each source row is mixed along once, into a ring of the last few rows,
+// and each destination row mixed down from the ring while they are in the
+// cache; the result is the same as mixing all the rows and then the
+// columns.
 func scale(dst *image.RGBA, dr image.Rectangle, src *image.RGBA, sr image.Rectangle) {
 	dr = dr.Intersect(dst.Rect)
 	sr = sr.Intersect(src.Rect)
@@ -98,6 +127,63 @@ func scale(dst *image.RGBA, dr image.Rectangle, src *image.RGBA, sr image.Rectan
 	}
 	dw, dh, sw, sh := dr.Dx(), dr.Dy(), sr.Dx(), sr.Dy()
 	xt, yt := tentsFor(dw, sw), tentsFor(dh, sh)
+	xf, xw, okx := taps4(xt, sw)
+	yf, yw, oky := taps4(yt, sh)
+	if !okx || !oky {
+		scaleAny(dst, dr, src, sr, xt, yt)
+		return
+	}
+	le := binary.LittleEndian
+	// the ring: source row j along at slot j%four
+	n := four * dw
+	bp, _ := scratch.Get().(*[]uint32)
+	if bp == nil || cap(*bp) < n {
+		b := make([]uint32, n)
+		bp = &b
+	}
+	ring := (*bp)[:n]
+	defer scratch.Put(bp)
+	var held [four]int
+	for i := range held {
+		held[i] = -1
+	}
+	along := func(j int) []uint32 {
+		out := ring[(j%four)*dw:][:dw]
+		if held[j%four] == j {
+			return out
+		}
+		held[j%four] = j
+		row := src.Pix[src.PixOffset(sr.Min.X, sr.Min.Y+j):]
+		for x := range out {
+			p := row[4*xf[x]:][:16]
+			w := &xw[x]
+			v0, v1, v2, v3 := le.Uint32(p), le.Uint32(p[4:]), le.Uint32(p[8:]), le.Uint32(p[12:])
+			rb := (v0&0x00ff00ff)*w[0] + (v1&0x00ff00ff)*w[1] + (v2&0x00ff00ff)*w[2] + (v3&0x00ff00ff)*w[3] + 0x00800080
+			ga := (v0>>8&0x00ff00ff)*w[0] + (v1>>8&0x00ff00ff)*w[1] + (v2>>8&0x00ff00ff)*w[2] + (v3>>8&0x00ff00ff)*w[3] + 0x00800080
+			out[x] = (rb>>8)&0x00ff00ff | ga&0xff00ff00
+		}
+		return out
+	}
+	for y := range yt {
+		f, w := yf[y], yw[y]
+		r0, r1, r2, r3 := along(f), along(f+1), along(f+2), along(f+3)
+		r1, r2, r3 = r1[:len(r0)], r2[:len(r0)], r3[:len(r0)]
+		out := dst.Pix[dst.PixOffset(dr.Min.X, dr.Min.Y+y):][:4*dw]
+		for x, v0 := range r0 {
+			v1, v2, v3 := r1[x], r2[x], r3[x]
+			rb := (v0&0x00ff00ff)*w[0] + (v1&0x00ff00ff)*w[1] + (v2&0x00ff00ff)*w[2] + (v3&0x00ff00ff)*w[3] + 0x00800080
+			ga := (v0>>8&0x00ff00ff)*w[0] + (v1>>8&0x00ff00ff)*w[1] + (v2>>8&0x00ff00ff)*w[2] + (v3>>8&0x00ff00ff)*w[3] + 0x00800080
+			le.PutUint32(out[4*x:], (rb>>8)&0x00ff00ff|ga&0xff00ff00)
+		}
+	}
+}
+
+var scratch sync.Pool // []uint32, the pass along rows
+
+// scaleAny is scale for any shrink or stretch: all the rows mixed along,
+// then the columns down.
+func scaleAny(dst *image.RGBA, dr image.Rectangle, src *image.RGBA, sr image.Rectangle, xt, yt []taps) {
+	dw, sh := dr.Dx(), sr.Dy()
 	// along rows: every source row, at the destination's width
 	n := dw * sh
 	bp, _ := scratch.Get().(*[]uint32)

@@ -246,23 +246,53 @@ func TextW(s string, size int) int {
 	return font.MeasureString(f.f, s).Ceil()
 }
 
-// maskPool holds glyph masks for Text: a frame draws hundreds of strings,
-// and each needed a mask of its own. Canvases may be drawn on several
-// goroutines at once, so the masks are pooled rather than shared.
-var maskPool = sync.Pool{New: func() any { return new(image.Alpha) }}
+// textKey names a string drawn at a size and scale.
+type textKey struct {
+	size, scale int
+	str         string
+}
 
-// getMask returns a clear w x h mask from the pool, reusing its pixels
-// when they are big enough.
-func getMask(w, h int) *image.Alpha {
-	m := maskPool.Get().(*image.Alpha)
-	n := w * h
-	if cap(m.Pix) < n {
-		m.Pix = make([]byte, n)
-	} else {
-		m.Pix = m.Pix[:n]
-		clear(m.Pix)
+// textCache keeps the glyph masks of strings drawn lately. A frame draws
+// hundreds of strings, mostly the same as the frame before, and laying
+// out and filling their glyphs again cost a fifth of a frame drawn at
+// twice the size. The masks are kept in two generations: when the newer
+// one is full it becomes the older, and the strings not drawn since are
+// dropped. A kept mask is never changed, so it is used outside the lock.
+var textCache struct {
+	sync.Mutex
+	cur, old map[textKey]*image.Alpha
+}
+
+// textCacheMax is how many strings a generation keeps.
+const textCacheMax = 4096
+
+// textMask returns the mask of s drawn with face f: its glyphs, opaque,
+// with the baseline at f.ascent, on a box w wide and f.height+2*scale
+// high.
+func textMask(k textKey, f face, w int) *image.Alpha {
+	textCache.Lock()
+	m, ok := textCache.cur[k]
+	if !ok {
+		if m, ok = textCache.old[k]; ok {
+			textCache.cur[k] = m
+		}
 	}
-	m.Stride, m.Rect = w, image.Rect(0, 0, w, h)
+	textCache.Unlock()
+	if ok {
+		return m
+	}
+	h := f.height + 2*k.scale
+	m = image.NewAlpha(image.Rect(0, 0, w, h))
+	faceMu.Lock()
+	d := font.Drawer{Dst: m, Src: image.Opaque, Face: f.f, Dot: fixed.P(0, f.ascent)}
+	d.DrawString(k.str)
+	faceMu.Unlock()
+	textCache.Lock()
+	if textCache.cur == nil || len(textCache.cur) >= textCacheMax {
+		textCache.old, textCache.cur = textCache.cur, make(map[textKey]*image.Alpha, textCacheMax)
+	}
+	textCache.cur[k] = m
+	textCache.Unlock()
 	return m
 }
 
@@ -281,14 +311,17 @@ func (c *Canvas) Text(x, y int, s string, col color.Color, size int) {
 	f := faceAt(size, S)
 	// physical origin: top of the logical line, baseline at the scaled ascent
 	px, py := x*S, (y+oy)*S+(lf.ascent*S-f.ascent)
-	faceMu.Lock()
-	w := font.MeasureString(f.f, s).Ceil() + 2*S
-	h := f.height + 2*S
-	mask := getMask(w, h)
-	defer maskPool.Put(mask)
-	d := font.Drawer{Dst: mask, Src: image.Opaque, Face: f.f, Dot: fixed.P(0, f.ascent)}
-	d.DrawString(s)
-	faceMu.Unlock()
+	k := textKey{size: norm(size), scale: S, str: s}
+	textCache.Lock()
+	mask, ok := textCache.cur[k]
+	textCache.Unlock()
+	if !ok {
+		faceMu.Lock()
+		w := font.MeasureString(f.f, s).Ceil() + 2*S
+		faceMu.Unlock()
+		mask = textMask(k, f, w)
+	}
+	w, h := mask.Rect.Dx(), mask.Rect.Dy()
 
 	clip := c.pclip()
 	if S == 1 && !smoothSize(size) {

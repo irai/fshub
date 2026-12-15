@@ -297,14 +297,22 @@ func (v View) blit(c *gfx.Canvas, lv []uint32, nu, no int, umin, omin, sin, cos 
 		ry := (float64(py)+0.5)*inv - v.CY
 		rx := (float64(pr.Min.X)+0.5)*inv - v.CX
 		u, o := int64((rx*cos-ry*sin-umin)*one), int64((rx*sin+ry*cos-omin)*one)
-		off := c.Img.PixOffset(pr.Min.X, py)
-		for px := pr.Min.X; px < pr.Max.X; px, off, u, o = px+1, off+4, u+du, o+do {
-			if u < 0 || o < 0 || u >= maxU || o >= maxO {
-				continue
-			}
+		// the pixels of the row inside the level view, worked out once
+		n := int64(pr.Dx())
+		lo, hi := inside(u, du, maxU, n)
+		if lo2, hi2 := inside(o, do, maxO, n); lo2 > lo || hi2 < hi {
+			lo, hi = max(lo, lo2), min(hi, hi2)
+		}
+		if lo >= hi {
+			continue
+		}
+		u, o = u+lo*du, o+lo*do
+		off := c.Img.PixOffset(pr.Min.X+int(lo), py)
+		for i := lo; i < hi; i, off, u, o = i+1, off+4, u+du, o+do {
 			k := int(o>>16)*nu + int(u>>16)
-			p0, p1 := lv[k], lv[k+1]
-			p2, p3 := lv[k+nu], lv[k+nu+1]
+			q4 := lv[k : k+nu+2 : k+nu+2]
+			p0, p1 := q4[0], q4[1]
+			p2, p3 := q4[nu], q4[nu+1]
 			if (p0|p1|p2|p3)>>24 == 0 {
 				continue // sky
 			}
@@ -325,4 +333,30 @@ func (v View) blit(c *gfx.Canvas, lv []uint32, nu, no int, umin, omin, sin, cos 
 			le.PutUint32(pix[off:], q)
 		}
 	}
+}
+
+// inside returns the steps i, from lo up to but not including hi, of the
+// n steps v+i*dv that are at least 0 and below end.
+func inside(v, dv, end, n int64) (lo, hi int64) {
+	lo, hi = 0, n
+	switch {
+	case dv == 0:
+		if v < 0 || v >= end {
+			return 0, 0
+		}
+	case dv > 0:
+		if v < 0 {
+			lo = (-v + dv - 1) / dv
+		}
+		hi = min(n, max(0, (end-v+dv-1)/dv))
+	default:
+		if v < 0 {
+			return 0, 0
+		}
+		if v >= end {
+			lo = (v-end)/-dv + 1
+		}
+		hi = min(n, max(0, v/-dv+1))
+	}
+	return lo, max(lo, hi)
 }
