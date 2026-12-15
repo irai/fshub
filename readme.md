@@ -75,7 +75,7 @@ connected over your home network, with no setup.
 | GNS 530 | `gns530` | GNS 530W-style GPS/NAV/COM navigator. |
 | GDU 1210 | `gdu1210` | TXi-style PFD, MFD and engine display. See [its README](panels/garmin/gdu1210/README.md). |
 | G1000 PFD / MFD | `g1000pfd`, `g1000mfd` | G1000-style PFD and MFD with softkeys, FMS, radios, transponder and autopilot keys. See [its README](panels/garmin/g1000/README.md). |
-| GI 275 | `gi275` | GI 275-style round display: attitude, HSI, map, or standby. See [its README](panels/garmin/gi275/README.md). |
+| GI 275 PFD / MFD | `gi275pfd`, `gi275` | GI 275-style round display: the PFD is the primary ADI; the MFD is the standby ADI with the HSI, map, traffic, terrain, data and engine pages. See [its README](panels/garmin/gi275/README.md). |
 | GFC 600 | `gfc600` | GFC 600-style autopilot. It flies any aircraft through the controls, even one with no autopilot of its own. See [its README](panels/garmin/gfc600/README.md). |
 | S-TEC System 50 | `system50` | S-TEC System 50-style two-axis autopilot. See [its README](panels/stec/system50/README.md). |
 | Audio panel | `audio` | Audio panel. |

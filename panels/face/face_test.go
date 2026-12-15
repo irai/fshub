@@ -64,7 +64,7 @@ var faces = []struct {
 	w, h int
 }{
 	{gtn625.Type, 600, 266}, {gtn635.Type, 600, 266}, {gnc355.Type, 600, 195},
-	{gns530.Type, 320, 234}, {gdu1210.Type, 1280, 800}, {gi275.Type, 480, 480},
+	{gns530.Type, 320, 234}, {gdu1210.Type, 1280, 800}, {gi275.Type, 480, 480}, {gi275.TypePFD, 480, 480},
 	{g1000.TypePFD, 1024, 768}, {g1000.TypeMFD, 1024, 768},
 }
 
