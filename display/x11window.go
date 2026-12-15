@@ -455,7 +455,7 @@ func (win *xWindow) placed() {
 
 // Raise brings the window to the front and asks the window manager to
 // activate it (EWMH _NET_ACTIVE_WINDOW, as a pager would: the user asked
-// for this window on the cockpit page). Mapping again restores a minimised
+// for this window on the system screen). Mapping again restores a minimised
 // window.
 func (win *xWindow) Raise() {
 	win.mu.Lock()

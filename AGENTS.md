@@ -83,12 +83,12 @@ go build -o fshub.exe .; .\fshub.exe -panel gtn625       # http://localhost:8600
 ```
 
 - To see a unit with no simulator, click Fly the demo aircraft in
-  the fshub window (or on http://localhost:8600/).
+  the fshub window.
 
 - Tests must pass without a simulator, network data or user data. Use the
   demo data (`navdb.Demo()`) and the hand-written fixtures in `testdata/`.
 - Run `gofmt` on everything you change. Run `go vet` before committing.
-- For a UI change, look at it running (the demo flight in a browser), not
+- For a UI change, look at it running (the demo flight in its window), not
   just at the test results.
 
 ## Rules that must not be broken

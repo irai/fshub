@@ -44,6 +44,10 @@ type Host interface {
 	RaisePanel(typ string) error
 	// PowerDemo flies the demo aircraft from this host, or stops it.
 	PowerDemo(on bool) error
+	// HostSettings is what can be set on this host (settings.go).
+	HostSettings() HostSettings
+	// SetSetting changes one setting, and may say what it did.
+	SetSetting(id, value string) (string, error)
 }
 
 // HostState is the object "host": one instance's panels. Fields are only

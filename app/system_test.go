@@ -14,6 +14,7 @@ import (
 
 	"github.com/irai/fshub/app/sysui"
 	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/msfs"
 	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/navbus"
 )
@@ -206,6 +207,61 @@ func TestWholeCockpitFromAnyHost(t *testing.T) {
 	}
 	if simPC.DemoOn() {
 		t.Fatal("the demo still flies")
+	}
+}
+
+// Any host shows every host's settings and changes them; a refusal comes
+// back with its reason.
+func TestSettingsFromAnyHost(t *testing.T) {
+	simPC, tablet := twoHosts(t)
+	act := systemActions{tablet}
+	page := sysui.Page{Kind: sysui.PageHost, Host: simPC.Instance.ID()}
+	const gtn = setBezel + "garmin.gtn625"
+	find := func(p sysui.Page, id string) (cockpit.Setting, bool) {
+		secs, _ := act.Settings(p)
+		for _, s := range secs {
+			for _, it := range s.Items {
+				if it.ID == id {
+					return it, true
+				}
+			}
+		}
+		return cockpit.Setting{}, false
+	}
+	waitFor(t, "sim-pc's settings on the tablet", func() bool { it, ok := find(page, gtn); return ok && it.On })
+	if _, err := act.Set(page, gtn, "0"); err != nil {
+		t.Fatal(err)
+	}
+	if simPC.Controls("garmin.gtn625") || !tablet.Controls("garmin.gtn625") {
+		t.Fatal("the bezel went off on the wrong host")
+	}
+	waitFor(t, "the change on the tablet", func() bool { it, _ := find(page, gtn); return !it.On })
+	if _, err := act.Set(page, setService+"adapter.efbout", "1"); err == nil || !strings.Contains(err.Error(), "only on the gateway") {
+		t.Fatalf("a service on a host that is not the gateway: %v", err)
+	}
+	if it, ok := find(sysui.Page{Kind: sysui.PageHost, Host: tablet.Instance.ID()}, gtn); !ok || !it.On {
+		t.Fatalf("the tablet's own: %+v %t", it, ok)
+	}
+	if _, ok := act.Settings(sysui.Page{Kind: sysui.PageHost, Host: 12345}); ok {
+		t.Fatal("settings of a host that is not there")
+	}
+
+	// stopping another host: it answers before it goes
+	stopped := make(chan struct{})
+	simPC.stop = func() { close(stopped) }
+	if said, err := act.Set(page, setStop, ""); err != nil || !strings.Contains(said, "stopping on sim-pc") {
+		t.Fatalf("%q %v", said, err)
+	}
+	<-stopped
+}
+
+// The guide to writing a profile has the aircraft's input events.
+func TestProfileGuide(t *testing.T) {
+	g := profileGuide("Cessna 172", []msfs.InputEvent{{Name: "LIGHTING_LANDING", Params: ";FLOAT64"}})
+	for _, want := range []string{`"match": ["Cessna"]`, "LIGHT_LANDING\n", "Input events (1)", "LIGHTING_LANDING  number  ;FLOAT64"} {
+		if !strings.Contains(g, want) {
+			t.Errorf("the guide lacks %q:\n%s", want, g)
+		}
 	}
 }
 

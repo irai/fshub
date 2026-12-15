@@ -130,7 +130,7 @@ in `app/realsimgear.go`.
 - **Detection.** Every 5 s the app lists USB serial ports and picks those
   with vendor id `32B6`. It does not open a port to see it, so a unit is
   listed even when it is turned off or another program has it.
-- **Setup page.** A RealSimGear section appears on the Setup page only
+- **Settings.** A RealSimGear section appears on the host's settings page only
   when a unit is plugged in. Each unit has a switch. Units are on by
   default, so no setting is needed. The choice is saved per unit, by USB
   serial number, as `realsimgear.<serial>` in the instance's settings.
@@ -138,7 +138,7 @@ in `app/realsimgear.go`.
   once, so RealSimGear's own connector can use it.
 - **Capture.** For a unit that is on, the app opens the port and waits up
   to 4 s for the identification line. If the port is in use, it tries
-  again quietly every 5 s and shows "waiting" on the Setup page.
+  again quietly every 5 s and shows "waiting" in the settings.
 - **Driving the navigator.** The bezel sends `KEY` and `KNOB` commands to a
   panel with the `keys.gns530` capability. It picks the one whose unit
   number matches the bezel's (`GNS#1` for unit 1), else the lowest unit. It

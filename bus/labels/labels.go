@@ -161,6 +161,7 @@ const (
 	CmdPanelPower   Cmd = 0x0042 // turn a panel type on or off (TextCmd: type name, on)
 	CmdPanelRaise   Cmd = 0x0043 // bring a panel type to the front (TextCmd: type name)
 	CmdDemoAircraft Cmd = 0x0044 // fly the demo aircraft on that host, or stop it (TextCmd: on)
+	CmdHostSetting  Cmd = 0x0045 // change a setting of that host (JSON cockpit.SettingEdit)
 	CmdFail         Cmd = 0x0050
 	CmdSysSet       Cmd = 0x0060 // set an aircraft system by neutral name (SysNames)
 	CmdSysInc       Cmd = 0x0061 // step an aircraft system by neutral name
@@ -202,6 +203,7 @@ var Commands = []CmdInfo{
 	{CmdPanelPower, "PANEL_POWER"},
 	{CmdPanelRaise, "PANEL_RAISE"},
 	{CmdDemoAircraft, "DEMO_AIRCRAFT"},
+	{CmdHostSetting, "HOST_SETTING"},
 }
 
 // SimFailureNames lists the failures the simulator can be told to inject

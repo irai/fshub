@@ -103,8 +103,12 @@ type Actions interface {
 	RestoreAll() error
 	// Demo flies the demo aircraft, or stops it.
 	Demo(on bool) error
-	// Settings opens the settings.
-	Settings() error
+	// Settings is what a settings page shows, and false while its host has
+	// not said. It must return at once.
+	Settings(p Page) ([]Section, bool)
+	// Set changes a setting on a page, by its ID. The host may say what it
+	// did.
+	Set(p Page, id, value string) (string, error)
 	// Picture is a small picture of a unit's screen, nil while there is
 	// none. It must return at once.
 	Picture(host uint64, addr uint8) image.Image

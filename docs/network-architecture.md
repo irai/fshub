@@ -816,12 +816,11 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
     X11 client on Linux (no cgo, no new module).
     - Turning a panel on opens its window on the panel's own host, and
       closing the window turns the panel off. There is no panel that is on
-      with its window closed, except one only ever opened in a browser
-      ("in browser" on the Flight page). See "The system screen" below.
+      with its window closed. See "The system screen" below.
     - The window shows the panel's bezel with its keys and knobs
       (`panels/face`, below) unless "Screen only" is ticked: in the
       window's menu (its title bar icon, or a right-click anywhere in it)
-      and on the Setup page. It is off by default and saved per panel
+      and as the panel's bezel switch in the settings. It is off by default and saved per panel
       type; ticking it leaves the bare screen, for a monitor behind a
       hardware bezel. The panel's browser page follows the same tick
       without a reload: each frame's reply carries the size of what it
@@ -869,8 +868,28 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
     - Not done: the temperature probe, the magnetometer, the COM radios
       and the transponder can't fail on their own. The displays don't
       check the status of that data yet.
-    - Settings still opens the browser's Setup page. Small pictures of
-      another host's panels assume it serves on port 8600.
+    - **Settings** (built 2026-12-16, `app/settings.go`, drawn by
+      `app/sysui/settings.go`) replaced the browser's Flight, Setup and
+      Status pages. It has a page for the cockpit profile (edited through
+      this instance's cockpit panel), a page for each host, and a status
+      page with the hosts and everything on the bus.
+      - A host's cockpit panel publishes its settings as the object
+        `settings` (capability `host.settings`) and takes `HOST_SETTING`
+        with the setting's id and new value as JSON. The object says how
+        each setting is shown (text, switch, choice or action), so a host
+        can show and change settings it does not know. It is compared
+        every 2 s and sent on a change; the load and memory figures in it
+        are read every 10 s.
+      - Looking at the settings never opens the terrain cache or waits
+        for navigation data to load.
+      - The list of an MSFS 2024 aircraft's input events, for writing an
+        aircraft profile, is saved as `input-events.txt` in the profile
+        folder of the gateway.
+      - The browser now only shows panels: `/` links to the pages of the
+        panels that are on and to the other hosts, and changes nothing. A
+        host with no screen is set from another host.
+    - Small pictures of another host's panels assume it serves on port
+      8600.
   - `panels/face` (built 2026-11-28): a panel's bezel described in Go
     (keys, knobs, lettering, the screen's place) and drawn live with
     `gns/gfx` at the size it is shown, so it stays sharp and a pressed key
@@ -970,9 +989,9 @@ Release 1.0 is the compatibility baseline.
    hand over cleanly. Remote sim connection is out of scope.
 3. **Browser panels are on by default.** Every instance serves HTTP on port
    8600:
-   - `/` has three parts: the panels on this instance, the services, and
-     every panel on the bus (with a link to the instance that hosts each
-     one);
+   - `/` links to the pages of the panels that are on, and to the other
+     hosts (revised 2026-12-16: turning panels on and the settings moved to
+     the system screen);
    - panels are not added. Every panel type with a screen or a page is
      listed on each instance and starts the first time it is opened (in a
      browser, on the host's screen, or by a bezel that drives it). It then
@@ -982,7 +1001,7 @@ Release 1.0 is the compatibility baseline.
    - services with nothing to look at (EFB output, the X-Plane facade, the
      FIX Gateway feed) are off by default and are turned on the same way.
      They run only on the gateway, because they send the simulator's data
-     to other programs. Other instances link to the gateway's page;
+     to other programs;
    - every panel with a screen has one browser page, the same for every
      panel type: its face and screen as drawn in Go, the same as its
      window (revised 2026-12-14; each panel type had its own page and
@@ -1318,8 +1337,8 @@ smoothly on a browser on another host.
 5. Navigators take their COM and NAV index from the profile
    (`navbus/com.go`).
 6. `navbus.Source` (R2) reads sensor bindings from the profile.
-7. A setup page on each instance's `/` edits the profile through
-   `PANEL_SETUP`. The instructor panel can too.
+7. The Cockpit page of the settings, on any instance, edits the profile
+   through `COCKPIT_EDIT`. The instructor panel can too.
 8. Repeater mode: a second screen shows another host's panel. Add screen
    fetch for a remote panel (`Screen` over the instance's HTTP port) and
    send input with the existing `KEY`, `KNOB`, `TOUCH`, `DRAG` commands.
@@ -1336,15 +1355,14 @@ on one instance reaches the others and survives a restart; mixed minors
   panel's id). A cockpit panel adopts another copy only when its revision
   is newer, so re-announcing a copy never starts another round.
 - Edits are `COCKPIT_EDIT` commands (navsource, sensor, group, radio) to
-  any cockpit panel, or the "Cockpit setup" section on each instance's
-  page. `PANEL_SETUP` is unchanged.
+  any cockpit panel, or the Cockpit page of the settings on any
+  instance. `PANEL_SETUP` is unchanged.
 - Repeater mode is not a crossfill mode. A second display of one unit is a
   mirror instead: a host with a screen can show a panel that runs on
   another host and drive it (touches and keys go as `TOUCH`, `KEY`, `KNOB`,
   `DRAG`). Frames come over HTTP from `/addr/<address>/screen.png`. A
   mirror shows the same unit, so there is no second state to keep in step.
-  It assumes the other host serves on port 8600. In the browser, the "On
-  the bus" table already links to each panel's own host.
+  It assumes the other host serves on port 8600.
 - The coupler follows the profile's nav source; a `NAV_SOURCE_SELECT`
   applies at once and is written to the profile, which wins again after
   3 s.
@@ -1770,7 +1788,7 @@ only: its units share their state and nothing reaches the simulator.
 
 **Membership.** Nothing is assigned automatically. Every unit is on
 system 1 of its function unless the cockpit profile moves it (a `systems`
-entry; a function's grid on the cockpit setup page). The profile's older
+entry; a function's grid on the Cockpit page of the settings). The profile's older
 `radios` entries are read as the COM and NAV system of a panel that has no
 `systems` entry for them, so saved profiles keep their meaning. Setting a
 unit's COM or NAV system replaces that binding.
@@ -1781,7 +1799,7 @@ autopilot, so a second transponder panel is a standby unit of XPDR 1, a
 second GFC 600 a standby computer of AP 1, and every panel with autopilot
 keys drives AP 1. The profile refuses to move such a unit
 (`cockpit.MaxSystemOf`), an older profile's entry for system 2 is read as
-system 1, and the setup page shows these functions as one-column grids.
+system 1, and the settings show these functions as one-column grids.
 
 **A panel is a set of units.** A panel with several functions is one unit
 of each, with its own system number and its own primary per function:
@@ -1953,7 +1971,7 @@ Where it differs from the proposal:
   The stepping fallback of `navbus/com.go` is used only with an older
   gateway.
 - **CSV panels and the X-Plane UDP facade** are units of every function,
-  because they can write any variable. The cockpit setup page leaves
+  because they can write any variable. The Cockpit page of the settings leaves
   them out of its grids while they are on system 1, even as the primary:
   they have no display or state of their own, and listed they filled
   every grid.

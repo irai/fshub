@@ -86,6 +86,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	d.Accepts = []labels.Cmd{labels.CmdCockpitEdit}
 	if p.host != nil {
 		describeHost(&d)
+		describeSettings(&d)
 	}
 	return d
 }
@@ -109,6 +110,7 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 		return bus.OK
 	})
 	if p.host != nil {
+		go p.runSettings(ctx, port)
 		p.runHost(ctx, port)
 	}
 	<-ctx.Done()

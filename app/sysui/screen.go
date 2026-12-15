@@ -84,6 +84,9 @@ type Screen struct {
 	pending map[string]pend
 	toast   string
 	toastAt time.Time
+	toastOK bool // the toast is not an error
+
+	set settings
 }
 
 // unitRef names a unit across updates.
@@ -133,6 +136,10 @@ func (s *Screen) DrawFlex(w, h, scale int) image.Image {
 		s.sys = s.get()
 		s.drawn = now
 		s.settle(now)
+		if s.set.open {
+			s.readSettings(now)
+			s.drawn = now
+		}
 	}
 	s.w, s.h, s.s, s.dirty = w, h, scale, false
 	c := gfx.NewScaled(w, h, scale)
@@ -200,7 +207,7 @@ func (s *Screen) do(fn func() error, failed func()) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if err != nil {
-			s.toast, s.toastAt = strings.TrimPrefix(err.Error(), "fshub: "), time.Now()
+			s.toast, s.toastAt, s.toastOK = strings.TrimPrefix(err.Error(), "fshub: "), time.Now(), false
 			if failed != nil {
 				failed()
 			}
@@ -249,7 +256,7 @@ func (s *Screen) Drag(x, y, dx, dy int) {
 		s.dragged, s.press = true, ""
 		dy = y - s.pressAt.Y
 	}
-	s.scrollBy(-dy)
+	s.scrollBy(s.pressAt.X, -dy)
 }
 
 // Release implements display.Releaser: a click.
@@ -270,11 +277,14 @@ func (s *Screen) Release(x, y int) {
 func (s *Screen) Wheel(x, y, n int, shift bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.scrollBy(-n * 48)
+	s.scrollBy(x, -n*48)
 }
 
-func (s *Screen) scrollBy(d int) {
-	if s.dialog != 0 {
+// scrollBy scrolls what is at x.
+func (s *Screen) scrollBy(x, d int) {
+	if s.set.open {
+		s.scrollSettings(x, d)
+	} else if s.dialog != 0 {
 		s.dscroll = max(0, min(s.dscrolM, s.dscroll+d))
 	} else {
 		s.scroll = max(0, min(s.scrollM, s.scroll+d))
@@ -283,24 +293,28 @@ func (s *Screen) scrollBy(d int) {
 }
 
 // KeyPress implements display.KeyPresser: Escape or Enter closes a host's
-// panels, and the arrow and page keys scroll.
+// panels, Escape the settings, and the arrow and page keys scroll.
 func (s *Screen) KeyPress(name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch name {
 	case "Escape", "Enter":
+		if s.set.open && name == "Escape" {
+			s.set.open, s.dirty = false, true
+			return true
+		}
 		if s.dialog == 0 {
 			return false
 		}
 		s.dialog, s.dirty = 0, true
 	case "Up":
-		s.scrollBy(-48)
+		s.scrollBy(s.w, -48)
 	case "Down":
-		s.scrollBy(48)
+		s.scrollBy(s.w, 48)
 	case "PageUp":
-		s.scrollBy(-s.h / 2)
+		s.scrollBy(s.w, -s.h/2)
 	case "PageDown":
-		s.scrollBy(s.h / 2)
+		s.scrollBy(s.w, s.h/2)
 	default:
 		return false
 	}
@@ -380,6 +394,10 @@ func (s *Screen) link(c *gfx.Canvas, id string, x int, r image.Rectangle, t stri
 
 func (s *Screen) draw(c *gfx.Canvas) {
 	s.hits = s.hits[:0]
+	if s.set.open {
+		s.drawSettings(c)
+		return
+	}
 	w, h := c.W(), c.H()
 	c.Fill(c.Bounds(), colGround)
 	body := image.Rect(0, 0, w, h-footerH)
@@ -476,7 +494,7 @@ func (s *Screen) drawTop(c *gfx.Canvas, r image.Rectangle) {
 		line = colDead
 	}
 
-	left := s.button(c, "settings", r.Max.X, r.Min.Y+3, "Settings", false, func() { s.do(s.act.Settings, nil) })
+	left := s.button(c, "settings", r.Max.X, r.Min.Y+3, "Settings", false, func() { s.openSettings(Page{}) })
 	strip := image.Rect(r.Min.X, r.Min.Y, left-12, r.Min.Y+stripH)
 	c.FillRound(strip, 8, colCard)
 	name := sys.Sim
@@ -843,7 +861,11 @@ func (s *Screen) drawFooter(c *gfx.Canvas, r image.Rectangle, m int) {
 		}
 	}
 	if s.toast != "" {
-		mid(c, x, r, clip(s.toast, gfx.UIText, right-x), colFault, gfx.UIText)
+		col := colFault
+		if s.toastOK {
+			col = colText
+		}
+		mid(c, x, r, clip(s.toast, gfx.UIText, right-x), col, gfx.UIText)
 		return
 	}
 	on := 0
@@ -962,7 +984,8 @@ func (s *Screen) drawDialog(c *gfx.Canvas, h Host) {
 
 	c.Fill(image.Rect(r.Min.X+1, r.Max.Y-footH, r.Max.X-1, r.Max.Y-footH+1), colLine)
 	by := r.Max.Y - footH + (footH-30)/2
-	s.button(c, "done", head.Max.X, by, "Done", true, func() { s.dialog = 0 })
+	bx := s.button(c, "done", head.Max.X, by, "Done", true, func() { s.dialog = 0 })
+	s.button(c, "host-settings", bx-8, by, "Settings", false, func() { s.openSettings(Page{PageHost, h.ID}) })
 	if on > 0 && h.Switch {
 		bw := gfx.TextW("Turn all off", gfx.UIText) + 28
 		s.button(c, "all-off", head.Min.X+bw, by, "Turn all off", false, func() {
@@ -995,9 +1018,7 @@ func (s *Screen) drawSwitch(c *gfx.Canvas, r image.Rectangle, h Host, t Type) {
 	if on {
 		col = colText
 	}
-	const sw, sh = 34, 18
-	k := image.Rect(r.Max.X-sw-6, r.Min.Y+(r.Dy()-sh)/2, r.Max.X-6, r.Min.Y+(r.Dy()-sh)/2+sh)
-	right := k.Min.X - 12
+	right := drawToggle(c, r.Max.X-6, r, on) - 12
 	if on && t.Err != "" {
 		e := "did not start"
 		ew := gfx.TextW(e, gfx.UISmall)
@@ -1005,13 +1026,5 @@ func (s *Screen) drawSwitch(c *gfx.Canvas, r image.Rectangle, h Host, t Type) {
 		right -= ew + 8
 	}
 	mid(c, r.Min.X+6, r, clip(t.Title, gfx.UIText, right-r.Min.X-6), col, gfx.UIText)
-	if on {
-		c.FillRound(k, sh/2, colOK)
-		c.Disc(k.Max.X-sh/2, k.Min.Y+sh/2, sh/2-3, colText)
-	} else {
-		c.FillRound(k, sh/2, colRow)
-		c.RoundRect(k, sh/2, 1, colEdge)
-		c.Disc(k.Min.X+sh/2, k.Min.Y+sh/2, sh/2-4, colMuted)
-	}
 	s.add(c, id, r, func() { s.power(h.ID, t.Type, !on) })
 }

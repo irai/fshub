@@ -423,8 +423,6 @@ func (s systemActions) Demo(on bool) error {
 	return s.a.hostCommand(host, labels.CmdDemoAircraft, "", on)
 }
 
-func (s systemActions) Settings() error { return s.a.openPage("/setup") }
-
 // FailItem implements sysui.Actions, by the ids failItem.id makes.
 func (s systemActions) FailItem(id string, failed bool) error {
 	f := strings.Split(id, ":")

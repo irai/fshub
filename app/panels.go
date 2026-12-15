@@ -153,7 +153,7 @@ func lookupType(typ string) (panels.Info, error) {
 // stays on, across restarts, until turned off. So an instance runs only
 // the panels someone uses, and the gateway, which usually nobody looks at,
 // runs only the sim panel. Services (EFB output, X-Plane facade...) are
-// turned on the same way, from the gateway's page.
+// turned on in the gateway's settings.
 func (a *App) Enabled(typ string) bool {
 	info, ok := panels.Lookup(typ)
 	if !ok || !info.User {

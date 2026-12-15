@@ -116,8 +116,12 @@ administrator.
 fshub remembers which panels were on and where. Next time, just run
 `fshub.exe` and they come back in the same places. Closing the fshub
 window leaves fshub and its panels running; run `fshub.exe` again to bring
-the window back. To stop fshub, click **Settings**, then
-**Status**, and **Stop fshub**.
+the window back. To stop fshub, click **Settings**, then the computer's
+name, and **Stop fshub** at the end of its page.
+
+**Settings** has a page for how the panels work together (which radio each
+one tunes, for example), a page for each computer running fshub, and a
+status page. You can change any computer's settings from any other.
 
 The fshub window also simulates failures. Click a sensor, such as the
 pitot tube, to fail it, and click it again to restore it. Click a panel
@@ -237,7 +241,7 @@ Between fshub computers (allow these on the network):
 | 4570 | UDP broadcast | Finding the other fshub computers when the network blocks multicast (some Wi-Fi access points do). |
 | Chosen by Windows | UDP | Commands sent to one computer, such as a knob turn that tunes a radio through the gateway. |
 | Chosen by Windows | TCP | Larger replies: flight plans, airport and procedure records. |
-| 8600 | TCP | The cockpit pages: Flight (turn panels on and off), Setup (settings) and Status. |
+| 8600 | TCP | The panels' pages in a browser, and their pictures for the other fshub computers. |
 | 8080 | TCP | Older CSV panels over the network. Only used by those panels. |
 
 On the simulator PC only, to the simulator on the same computer (no
@@ -286,7 +290,7 @@ To add or replace data, give fshub these files:
 |---|---|---|
 | Airports and navaids | `-data <folder>` | [OurAirports](https://ourairports.com/data/) CSV files. You can add X-Plane's `earth_fix.dat` to the same folder. |
 | US procedures | `-cifp <file>` | The FAA's free CIFP download. |
-| Terrain | `-terrain <folder>` | SRTM `.hgt` tiles. Without this option, tiles are downloaded as you fly; you can turn this off on the Setup page. |
+| Terrain | `-terrain <folder>` | SRTM `.hgt` tiles. Without this option, tiles are downloaded as you fly; you can turn this off in **Settings**, on the computer's page. |
 | Airspace | `-airspace <file>` | An OpenAir file. |
 
 ## Command-line options

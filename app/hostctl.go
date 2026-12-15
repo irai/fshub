@@ -51,6 +51,30 @@ func viewablePanels() []panels.Info {
 	return out
 }
 
+// byGroup sorts panel types into their groups, in panels.Groups order,
+// each by title. Empty groups are left out.
+func byGroup(list []panels.Info) [][]panels.Info {
+	m := map[string][]panels.Info{}
+	for _, i := range list {
+		m[i.GroupOf()] = append(m[i.GroupOf()], i)
+	}
+	var out [][]panels.Info
+	for _, g := range panels.Groups {
+		l := m[g]
+		if len(l) == 0 {
+			continue
+		}
+		sort.Slice(l, func(i, j int) bool { return l[i].Title < l[j].Title })
+		out = append(out, l)
+	}
+	return out
+}
+
+// isOn reports whether a panel type is on here: turned on, or running.
+func (a *App) isOn(typ string) bool {
+	return a.Enabled(typ) || a.keyOfType(typ) != ""
+}
+
 // shortTitle is a panel type's title without what its group already says:
 // "GTN 625 navigator" is "GTN 625".
 func shortTitle(t string) string {

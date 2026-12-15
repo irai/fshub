@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"html"
 	"image"
 	"image/color"
 	"image/draw"
@@ -232,47 +231,6 @@ func (m *Mirror) TouchHold(x, y int) {
 // Drag implements bus.Input.
 func (m *Mirror) Drag(x, y, dx, dy int) {
 	m.send(labels.CmdDrag, labels.PointerCmd{X: int16(x), Y: int16(y), DX: int16(dx), DY: int16(dy)}.Append(nil))
-}
-
-// mirrorSection lets this host's screen mirror a panel on another host.
-// It shows only on a host with a screen of its own.
-func (a *App) mirrorSection(w io.Writer) {
-	if !a.hasScreen {
-		return
-	}
-	cur, _ := a.Opts.Store.Get(keyMirror)
-	fmt.Fprint(w, "<h2>This host's screen</h2><p class=muted>Show a panel that runs on another host, and drive it from this screen: a second display of the same unit.</p><table>")
-	row := func(label, name string) {
-		on := cur == name
-		btn := fmt.Sprintf(`<form method=post action="/mirror?panel=%s" style="display:inline"><button>show here</button></form>`, url.QueryEscape(name))
-		if on {
-			btn = "<b>shown</b>"
-		}
-		fmt.Fprintf(w, "<tr><td>%s</td><td>%s</td></tr>", html.EscapeString(label), btn)
-	}
-	row("This host's own panel", "")
-	for _, p := range a.Instance.Directory().List() {
-		if p.Local || p.Desc == nil {
-			continue
-		}
-		for _, c := range p.Desc.Caps {
-			if strings.HasPrefix(c, "screen.") {
-				row(modelName(p)+" on "+p.Host, p.Name())
-				break
-			}
-		}
-	}
-	fmt.Fprint(w, "</table>")
-}
-
-// mirrorSetting serves POST /mirror?panel=<name> ("" for this host's own).
-func (a *App) mirrorSetting(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
-		return
-	}
-	a.setMirror(r.FormValue("panel"))
-	redirectBack(w, r, "#screen")
 }
 
 // setMirror saves the mirror choice and starts or stops the mirror.

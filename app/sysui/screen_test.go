@@ -21,6 +21,8 @@ type fake struct {
 	sys  System
 	did  []string
 	fail error
+	said string
+	none bool // no host says its settings
 }
 
 func (f *fake) get() System { f.mu.Lock(); defer f.mu.Unlock(); return f.sys }
@@ -40,7 +42,6 @@ func (f *fake) FailItem(id string, failed bool) error  { return f.note("item %s 
 func (f *fake) FailUnit(addr uint8, failed bool) error { return f.note("unit %d %t", addr, failed) }
 func (f *fake) RestoreAll() error                      { return f.note("restore") }
 func (f *fake) Demo(on bool) error                     { return f.note("demo %t", on) }
-func (f *fake) Settings() error                        { return f.note("settings") }
 
 func (f *fake) Picture(h uint64, addr uint8) image.Image {
 	img := image.NewRGBA(image.Rect(0, 0, 120, 60))
@@ -71,7 +72,7 @@ func mkHost(id uint64, name string, on ...string) Host {
 	return h
 }
 
-func cockpit() System {
+func cockpitSys() System {
 	sys := System{Link: LinkUp, Sim: "MSFS 2024", Aircraft: "Cessna Skyhawk G1000", Gateway: "SIM-PC",
 		Groups: []Group{
 			{"Air data", []Item{{ID: "pitot", Name: "Pitot tube"}, {ID: "static", Name: "Static port"}, {ID: "adc", Name: "Computer"}}},
@@ -164,7 +165,7 @@ func (s *Screen) rect(id string) (image.Rectangle, bool) {
 // at any width and however many panels it has.
 func TestHostsHaveTheirOwnRow(t *testing.T) {
 	for _, w := range []int{800, 1024, 1600, 2560} {
-		s, _ := open(cockpit())
+		s, _ := open(cockpitSys())
 		s.DrawFlex(w, 2000, 1)
 		type span struct{ top, bottom int }
 		rows := map[uint64]span{}
@@ -192,7 +193,7 @@ func TestHostsHaveTheirOwnRow(t *testing.T) {
 
 // Clicks do what they say, and only on release in the same place.
 func TestClicks(t *testing.T) {
-	s, f := open(cockpit())
+	s, f := open(cockpitSys())
 	s.click(t, "item:pitot")
 	f.wait(t, "item pitot true")
 	s.click(t, "group:GPS receiver")
@@ -206,8 +207,6 @@ func TestClicks(t *testing.T) {
 	s.DrawFlex(1024, 768, 1)
 	s.click(t, "unit-off")
 	f.wait(t, "power 2 gtn625 false")
-	s.click(t, "settings")
-	f.wait(t, "settings")
 
 	// a press that moves away is not a click
 	r, _ := s.rect("item:pitot")
@@ -223,7 +222,7 @@ func TestClicks(t *testing.T) {
 // A host's panels open over the screen, flick at once, and go back when
 // the host refuses.
 func TestHostDialog(t *testing.T) {
-	s, f := open(cockpit())
+	s, f := open(cockpitSys())
 	s.click(t, "host:3")
 	shot(t, "dialog", s.DrawFlex(1024, 768, 1))
 	if _, ok := s.rect("item:pitot"); ok {
@@ -270,7 +269,7 @@ func TestHostDialog(t *testing.T) {
 
 // More hosts than fit scroll under a gateway that stays.
 func TestScroll(t *testing.T) {
-	sys := cockpit()
+	sys := cockpitSys()
 	for i := 4; i < 12; i++ {
 		sys.Hosts = append(sys.Hosts, mkHost(uint64(i), fmt.Sprintf("pi-%d", i), "G5 ADI", "G5 HSI"))
 	}
@@ -301,7 +300,7 @@ func TestScroll(t *testing.T) {
 
 // The states of the cockpit, drawn, with a picture of each on request.
 func TestStates(t *testing.T) {
-	faults := cockpit()
+	faults := cockpitSys()
 	faults.Groups[0].Items[0].Failed = true
 	faults.Failures = 2
 	for i := range faults.Hosts[1].Units {
@@ -310,13 +309,13 @@ func TestStates(t *testing.T) {
 		}
 	}
 	faults.Hosts[1].Units[7].Failed = true
-	lost := cockpit()
+	lost := cockpitSys()
 	lost.Link = LinkLost
 	first := System{Hosts: []Host{mkHost(1, "DESKTOP-1")}}
 	first.Hosts[0].This = true
-	old := cockpit()
+	old := cockpitSys()
 	old.Hosts[2].Switch, old.Hosts[2].New, old.Demo, old.Sim = false, false, true, "Demo aircraft"
-	for name, sys := range map[string]System{"system": cockpit(), "faults": faults, "lost": lost, "first": first, "old": old} {
+	for name, sys := range map[string]System{"system": cockpitSys(), "faults": faults, "lost": lost, "first": first, "old": old} {
 		s, f := open(sys)
 		for _, size := range [][2]int{{1024, 768}, {800, 480}} {
 			img := s.DrawFlex(size[0], size[1], 1)

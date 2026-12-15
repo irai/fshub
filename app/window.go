@@ -20,8 +20,8 @@ import (
 // closing the window turns the panel off, so a panel is on or off and
 // nothing else (hostctl.go). Where each window was is saved per panel
 // type, so the panels that are on come back where they were at the next
-// start with no flag. A panel that was only ever opened in a browser is on
-// without a window until it is brought to the front.
+// start with no flag. A panel turned on with no desktop is on without
+// a window until it is brought to the front.
 
 // menuScreenOnly is the window menu's "Screen only" tick: the bezel off
 // (Controls false).
@@ -231,43 +231,11 @@ func (a *App) closeWindow(typ string) {
 	}
 }
 
-// windowOpen reports whether a panel type's window is open now.
-func (a *App) windowOpen(typ string) bool {
-	a.winMu.Lock()
-	defer a.winMu.Unlock()
-	_, ok := a.wins[typ]
-	return ok
-}
-
 // saveWindow records where a panel type's window is. The value is never
 // "", so a saved window is a wanted window.
 func (a *App) saveWindow(typ string, p display.Placement) {
 	b, _ := json.Marshal(p)
 	a.Opts.Store.Set(windowKey(typ), string(b))
-}
-
-// screenOnlySetting serves POST /screenonly?type=<type>[&on=1]: the
-// Setup page's "screen only" tick. An unticked box sends no "on".
-func (a *App) screenOnlySetting(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
-		return
-	}
-	info, err := lookupType(r.FormValue("type"))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	a.SetControls(info.Type, r.FormValue("on") != "1")
-	redirectBack(w, r, "#display")
-}
-
-// windowsFor reports whether a request should open panels in windows:
-// windows work here and the request comes from this computer. From another
-// device the window would open on this host, not where the person is, so
-// the browser stays the way in.
-func (a *App) windowsFor(r *http.Request) bool {
-	return a.windowsOK() && isLocal(r)
 }
 
 // isLocal reports whether a request comes from this computer.

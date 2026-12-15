@@ -16,7 +16,7 @@ import (
 
 // rsgHost finds RealSimGear units on USB and captures the ones that are
 // turned on. A unit is seen by its USB vendor id without opening its port,
-// so one that is turned off is still listed on the cockpit page and its
+// so one that is turned off is still listed in the settings and its
 // port stays free for RealSimGear's own connector.
 type rsgHost struct {
 	mu    sync.Mutex
@@ -33,12 +33,12 @@ type rsgUnit struct {
 	ID      string // USB serial number, or the port name when it has none
 	Port    string
 	Ident   realsimgear.Ident // empty until the unit identified itself
-	State   string            // shown on the cockpit page
+	State   string            // shown in the settings
 	running bool
 	cancel  context.CancelFunc
 }
 
-// Title is the unit's name on the cockpit page.
+// Title is the unit's name in the settings.
 func (u rsgUnit) Title() string {
 	if u.Ident.Model == "" {
 		return "RealSimGear unit"
@@ -90,8 +90,8 @@ func (a *App) RealSimGearUnits() []rsgUnit {
 	return out
 }
 
-// startRealSimGear looks for units every 5 s (and at once after a switch on
-// the cockpit page) until ctx ends.
+// startRealSimGear looks for units every 5 s (and at once after a switch in
+// the settings) until ctx ends.
 func (a *App) startRealSimGear(ctx context.Context) {
 	h := &a.rsg
 	h.mu.Lock()

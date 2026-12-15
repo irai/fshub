@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"log/slog"
-	"strings"
 	"testing"
 	"testing/synctest"
 
@@ -16,7 +15,7 @@ import (
 	"github.com/irai/fshub/panels/sim/demo"
 )
 
-// The demo aircraft is switched on from the cockpit page. With it on, an
+// The demo aircraft is switched on from the system screen. With it on, an
 // instance started with -nosim becomes the gateway flying it, and the
 // flight test panel, which turning the demo on starts, sees it.
 func TestDemoAircraft(t *testing.T) { synctest.Test(t, testDemoAircraft) }
@@ -38,15 +37,12 @@ func testDemoAircraft(t *testing.T) {
 	go in.Run(ctx)
 	a.syncPanels()
 	go a.watchGateway(ctx)
-	h := a.Handler()
-
-	if page := get(t, h, "/").Body.String(); !strings.Contains(page, `action="/demo?on=1"`) || !strings.Contains(page, "Flight test panel") {
-		t.Fatalf("cockpit page lacks the demo switch or the flight test panel:\n%s", page)
-	}
 	if a.DemoOn() {
 		t.Fatal("the demo is on by default")
 	}
-	post(t, h, "/demo?on=1")
+	if err := a.PowerDemo(true); err != nil {
+		t.Fatal(err)
+	}
 	if !a.DemoOn() {
 		t.Fatal("demo switch did not turn it on")
 	}
@@ -73,7 +69,9 @@ func testDemoAircraft(t *testing.T) {
 	if d := geo.Distance(demoStart, geo.LatLon{Lat: pos.Lat, Lon: pos.Lon}); d > 5 {
 		t.Fatalf("demo started %.1f NM from Bankstown", d)
 	}
-	post(t, h, "/demo?on=0")
+	if err := a.PowerDemo(false); err != nil {
+		t.Fatal(err)
+	}
 	if a.DemoOn() {
 		t.Fatal("demo switch did not turn it off")
 	}
