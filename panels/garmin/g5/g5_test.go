@@ -264,10 +264,11 @@ func TestWind(t *testing.T) {
 }
 
 // The menu: open with a push, move with the knob, select with a push; the
-// HSI item changes page; Setup and Back (PG 1.5.2, 2.2, 2.2.1.1).
+// HSI item changes page; Setup (on the HSI page) and Back (PG 1.5.2, 2.2,
+// 2.2.1.1). The attitude indicator's HSI page is off unless the installer
+// enables it (IM 5.3.1).
 func TestMenu(t *testing.T) {
-	p := New()
-	labelsOf := func() []string {
+	labelsOf := func(p *Panel) string {
 		var out []string
 		st := p.snapshot()
 		for _, it := range menuItems(st) {
@@ -277,38 +278,44 @@ func TestMenu(t *testing.T) {
 			}
 			out = append(out, it.label(st))
 		}
-		return out
+		return strings.Join(out, ",")
 	}
+	if q := New(); true {
+		q.Key("PUSH", false)
+		if got := labelsOf(q); got != "Heading,Altitude,Back" {
+			t.Fatalf("default ADI menu %q", got)
+		}
+	}
+	p := NewWith(installFrom(map[string]string{"hsi": "on"}))
 	p.Key("PUSH", false)
-	if got := strings.Join(labelsOf(), ","); got != "Heading,Altitude,HSI,Setup,Back" {
+	if got := labelsOf(p); got != "Heading,Altitude,HSI,Back" {
 		t.Fatalf("PFD menu %q", got)
 	}
-	img := p.Draw().(*image.RGBA)
-	savePNG(t, "g5-menu.png", img)
+	savePNG(t, "g5-menu.png", p.Draw())
 	p.Knob("KNOB", 2)
 	p.Key("PUSH", false) // HSI
 	if st := p.snapshot(); st.page != pageHSI || st.menu.open {
 		t.Fatalf("after HSI: page %s, menu open %v", st.page, st.menu.open)
 	}
 	p.Key("PUSH", false)
-	if got := strings.Join(labelsOf(), ","); got != "Heading,PFD,Setup,Back" {
+	if got := labelsOf(p); got != "Heading,PFD,Setup,Back" {
 		t.Fatalf("HSI menu %q", got)
 	}
 	p.Knob("KNOB", 2)
 	p.Key("PUSH", false) // Setup
-	if got := strings.Join(labelsOf(), ","); got != "Bearing Pointer 1,Bearing Pointer 2,Baro Units,GPS Status,About,Back" {
+	if got := labelsOf(p); got != "Bearing Pointer 1,Bearing Pointer 2,Back" {
 		t.Fatalf("Setup %q", got)
 	}
 	p.Key("PUSH", false) // Bearing Pointer 1: edit
 	p.Knob("KNOB", 1)    // GPS
 	p.Key("PUSH", false) // done
-	p.Knob("KNOB", 2)
+	p.Knob("KNOB", 1)
 	p.Key("PUSH", false)
-	p.Knob("KNOB", 1) // hPa
+	p.Knob("KNOB", 2) // VLOC
 	p.Key("PUSH", false)
 	st := p.snapshot()
-	if st.brg[0] != brgGPS || st.baroUnit != unitHPa || st.menu.editing {
-		t.Fatalf("settings: brg %q, unit %q, editing %v", st.brg[0], st.baroUnit, st.menu.editing)
+	if st.brg != [2]string{brgGPS, brgVLOC} || st.menu.editing {
+		t.Fatalf("settings: brg %q, editing %v", st.brg, st.menu.editing)
 	}
 	savePNG(t, "g5-setup.png", p.Draw())
 	p.Knob("KNOB", 10)   // the cursor stops on Back
@@ -322,49 +329,137 @@ func TestMenu(t *testing.T) {
 	if p.snapshot().menu.open {
 		t.Fatal("menu still open")
 	}
-	// HSI disabled: no HSI item
-	q := NewWith(install{battery: battOnBattery})
-	q.Key("PUSH", false)
-	for _, it := range menuItems(q.snapshot()) {
-		if it.line == "" && it.label(q.snapshot()) == "HSI" {
-			t.Error("HSI item with the HSI page disabled")
-		}
+	// the G5 HSI starts on the HSI page (IM 5.9.2)
+	if h := NewHSI(); h.snapshot().page != pageHSI {
+		t.Error("G5 HSI not on the HSI page")
+	}
+}
+
+// Installer settings from panel options (IM 5.3.1).
+func TestInstallOptions(t *testing.T) {
+	in := installFrom(nil)
+	if in.hsiPage || !in.gpsData || in.baro != unitInHg || !in.autoOff || !in.tone || in.hdgSync || in.stdTurn {
+		t.Errorf("defaults %+v", in)
+	}
+	in = installFrom(map[string]string{"hsi": "on", "gpsdata": "hide", "baro": "hPa", "autooff": "never", "tone": "off",
+		"hdgsync": "on", "stdturn": "show", "pointer": "sky", "espbank": "55"})
+	if !in.hsiPage || in.gpsData || in.baro != unitHPa || in.autoOff || in.tone || !in.hdgSync || !in.stdTurn ||
+		!in.skyPointer || in.espBank != 55 {
+		t.Errorf("options %+v", in)
+	}
+	st := cruise()
+	st.in.baro = unitHPa
+	st.in.gpsData = false
+	st.in.stdTurn = true
+	img := draw(st)
+	savePNG(t, "g5-options.png", img)
+	if anyIn(img, gsBox, isMagenta) {
+		t.Error("ground speed shown with the GPS data field hidden")
+	}
+}
+
+// The CDI is above the slip/skid ball and is not displayed when the
+// deviation is not valid (PG 2.3.1).
+func TestCDI(t *testing.T) {
+	st := cruise()
+	img := draw(st)
+	if !anyIn(img, image.Rect(adiCX-40, cdiY-6, adiCX+40, cdiY+6), isGreen) {
+		t.Error("no green VOR deviation bar")
+	}
+	if cdiY >= slipY || slipY >= turnY {
+		t.Errorf("order: CDI %d, ball %d, turn rate %d", cdiY, slipY, turnY)
+	}
+	st.nav.Valid = false
+	img = draw(st)
+	if anyIn(img, image.Rect(adiCX-40, cdiY-6, adiCX+40, cdiY+6), isGreen) {
+		t.Error("CDI shown with no valid deviation")
+	}
+}
+
+// The altitude alert tone: once as each alert starts (PG 2.1.3.2).
+func TestTone(t *testing.T) {
+	var a aural
+	for _, s := range []int{efis.AlertNone, efis.Alert1000, efis.Alert1000, efis.AlertNone, efis.Alert200, efis.AlertDeviate} {
+		a.observe(s)
+	}
+	if a.seq != 3 || len(a.queue) != 3 || !a.queue[0].Tone {
+		t.Errorf("tones %d %+v", a.seq, a.queue)
+	}
+}
+
+// Heading Bug Auto Sync Mode (PG 3.3.5.2.1): allowed with the autopilot
+// engaged in a navigation lateral mode; Heading reads SYNC; HDG SYNC shows.
+func TestAutoSync(t *testing.T) {
+	st := cruise()
+	st.afcs = labels.AFCSStateRec{AP: true, FD: true, LatActive: "GPS", VertActive: "ALT"}
+	st.afcsOK = true
+	if !st.autoSyncAllowed() {
+		t.Error("not allowed in GPS with the AP on")
+	}
+	st.afcs.LatActive = "HDG"
+	if st.autoSyncAllowed() {
+		t.Error("allowed in HDG")
+	}
+	st.afcs.LatActive, st.afcs.AP = "LOC", false
+	if st.autoSyncAllowed() {
+		t.Error("allowed with the AP off")
+	}
+	st.afcs.AP = true
+	st.syncing = true
+	if v := headingItem().value(st); v != "SYNC" {
+		t.Errorf("Heading value %q", v)
+	}
+	img := draw(st)
+	savePNG(t, "g5-hdg-sync.png", img)
+	if !anyIn(img, image.Rect(2, 28, 48, 44), isCyan) {
+		t.Error("no HDG SYNC annunciator")
+	}
+	// without the installer's setting a hold syncs once
+	p := New()
+	p.setSyncing(false)
+	headingItem().edit.sync(p, st)
+	if p.snapshot().syncing {
+		t.Error("Auto Sync without the installer's setting")
 	}
 }
 
 // The settings survive a restart (they are saved as JSON).
 func TestSaved(t *testing.T) {
 	s := defaultSettings
-	s.baroUnit, s.brg, s.backlight, s.blAuto, s.esp, s.gpssOn = unitMB, [2]string{brgVLOC, brgGPS}, 40, false, false, true
-	var back settings
-	back = defaultSettings
+	s.brg, s.backlight, s.blAuto, s.esp, s.gpssOn = [2]string{brgVLOC, brgGPS}, 40, false, false, true
+	back := defaultSettings
 	savedOf(s).apply(&back)
 	back.page = s.page
 	if back != s {
 		t.Errorf("round trip %+v, want %+v", back, s)
 	}
-	bad := saved{BaroUnit: "bananas", Brg: [2]string{"x", "y"}, Backlight: 500}
+	bad := saved{Brg: [2]string{"x", "y"}, Backlight: 500}
 	back = defaultSettings
 	bad.apply(&back)
-	if back.baroUnit != unitInHg || back.brg != defaultSettings.brg || back.backlight > 100 {
+	if back.brg != defaultSettings.brg || back.backlight > 100 {
 		t.Errorf("bad values taken: %+v", back)
 	}
 }
 
-// Power: the battery drains with external power lost and shows; a hold
-// turns the unit off; a press turns it on, aligning (PG 1.3, 2.1.7).
+// tick moves p's power on a second.
+func tick(p *Panel, now *time.Time, external, ground bool) {
+	*now = now.Add(time.Second)
+	p.mu.Lock()
+	p.updatePower(*now, external, ground)
+	p.mu.Unlock()
+}
+
+// Power: the battery drains with external power lost in flight and shows;
+// a hold turns the unit off; a press turns it on, aligning (PG 1.3, 2.1.7).
 func TestPower(t *testing.T) {
 	now := time.Unix(1000, 0)
 	p := New()
 	p.now = func() time.Time { return now }
 	for i := 0; i < 60; i++ {
-		now = now.Add(time.Second)
-		p.mu.Lock()
-		p.updatePower(now, false)
-		p.mu.Unlock()
+		tick(p, &now, false, false)
 	}
 	st := p.snapshot()
-	if !st.power.onBatt || st.power.battPct >= 100 || !st.showBattery() {
+	if !st.power.on || !st.power.onBatt || st.power.battPct >= 100 || !st.showBattery() {
 		t.Fatalf("on battery: %+v, shown %v", st.power, st.showBattery())
 	}
 	if len(st.msgs) == 0 || st.msgs[0] != "External Power Lost" || !st.msgNew {
@@ -372,10 +467,7 @@ func TestPower(t *testing.T) {
 	}
 	savePNG(t, "g5-battery.png", p.Draw())
 	// external power back: charging
-	now = now.Add(time.Second)
-	p.mu.Lock()
-	p.updatePower(now, true)
-	p.mu.Unlock()
+	tick(p, &now, true, false)
 	if st := p.snapshot(); st.power.onBatt || !st.power.charging || st.showBattery() {
 		t.Errorf("charging: %+v", st.power)
 	}
@@ -410,15 +502,41 @@ func TestPower(t *testing.T) {
 	if p.snapshot().aligning() {
 		t.Error("still aligning")
 	}
-	// no battery: off with the aircraft's power
+	// no battery: off with the aircraft's power, on when it is back
 	q := NewWith(install{battery: battNone})
 	q.now = func() time.Time { return now }
-	q.mu.Lock()
-	q.updatePower(now, false)
-	q.mu.Unlock()
+	tick(q, &now, false, false)
 	q.Key("POWER", false)
 	if q.snapshot().power.on {
 		t.Error("no battery: on without power")
+	}
+	tick(q, &now, true, false)
+	if !q.snapshot().power.on {
+		t.Error("no battery: not on when power is applied")
+	}
+}
+
+// Automatic Power Off, On Ground Only (IM 5.3.1): power lost on the
+// ground turns the unit off; turned on again it runs on the battery.
+func TestAutoOff(t *testing.T) {
+	now := time.Unix(1000, 0)
+	p := New()
+	p.now = func() time.Time { return now }
+	tick(p, &now, true, true)
+	tick(p, &now, false, true)
+	if p.snapshot().power.on {
+		t.Fatal("still on after power lost on the ground")
+	}
+	p.Key("POWER", false)
+	tick(p, &now, false, true)
+	if st := p.snapshot(); !st.power.on || !st.power.onBatt {
+		t.Errorf("turned on again: %+v", st.power)
+	}
+	q := NewWith(installFrom(map[string]string{"autooff": "never"}))
+	q.now = func() time.Time { return now }
+	tick(q, &now, false, true)
+	if !q.snapshot().power.on {
+		t.Error("autooff=never: off on the ground")
 	}
 }
 
@@ -437,9 +555,6 @@ func TestScreens(t *testing.T) {
 	savePNG(t, "g5-hsi-gps.png", draw(st))
 	st.in.gpss, st.gpssOn = true, true
 	savePNG(t, "g5-hsi-gpss.png", draw(st))
-	st = cruise()
-	st.menu = menuState{open: true, list: listGPS}
-	savePNG(t, "g5-gps-status.png", draw(st))
 }
 
 // rig is a gateway whose sim panel runs a fake simulator, and a second

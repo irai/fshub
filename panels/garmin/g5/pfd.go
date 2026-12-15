@@ -36,9 +36,9 @@ var (
 const (
 	adiCX   = 118         // the aircraft symbol, between the tapes
 	adiCY   = 153         // and level with the readouts
-	turnY   = 282         // the turn rate indicator's line
-	slipY   = 293         // the slip/skid ball's centre
-	cdiY    = 310         // the CDI's centre line
+	cdiY    = 280         // the CDI's centre line, above the slip/skid ball (PG 2.3.1)
+	slipY   = 296         // the slip/skid ball's centre
+	turnY   = 311         // the turn rate indicator's line, at the bottom (PG 2.1.4)
 	vdiX    = 166         // the vertical deviation scale, left of the altimeter
 	kpKt    = 206.0 / 60  // px per knot: 60 kt in view (PG 2.1.1)
 	pxFt    = 206.0 / 400 // px per foot: 400 ft in view (PG 2.1.3)
@@ -89,6 +89,7 @@ func drawAttitude(c *gfx.Canvas, st state) {
 	lad := c.Sub(ladderBox)
 	adi.Ladder(lad, pitch, roll, 90, 22, ladder)
 	adi.RollScale(c, roll, st.in.skyPointer, true)
+	drawStdTurn(c, st)
 	drawESPLimits(c, st)
 	drawRollPointer(c, st)
 	if fdPitch, fdBank, ok := efis.FDCommand(st.afcs, st.afcsOK, st.ap, st.apOK); ok {
@@ -100,6 +101,31 @@ func drawAttitude(c *gfx.Canvas, st state) {
 	}
 	if st.aligning() {
 		label(c, image.Rect(adiCX-40, adiCY+28, adiCX+40, adiCY+44), "ALIGNING", white)
+	}
+}
+
+// drawStdTurn draws the Standard Turn Roll Reference when the installer
+// shows it (IM 5.3.1, Attitude page): small marks on the roll scale at the
+// bank of a standard rate turn at the present true airspeed. They turn
+// with the scale, as its ticks do.
+func drawStdTurn(c *gfx.Canvas, st state) {
+	if !st.in.stdTurn {
+		return
+	}
+	bank, ok := efis.StandardRateBank(st.airOK, st.tasKt, float64(st.air.IAS))
+	if !ok {
+		return
+	}
+	rot := -float64(st.att.Roll)
+	if st.in.skyPointer {
+		rot = 0
+	}
+	for _, s := range []float64{-1, 1} {
+		a := s*bank + rot
+		tx, ty := efis.Polar(adiCX, adiCY, adi.RollR-1, a)
+		lx, ly := efis.Polar(adiCX, adiCY, adi.RollR-8, a-2.5)
+		rx, ry := efis.Polar(adiCX, adiCY, adi.RollR-8, a+2.5)
+		efis.Outline(c, [][2]float64{{tx, ty}, {lx, ly}, {rx, ry}}, 1, white)
 	}
 }
 
@@ -567,7 +593,7 @@ func drawBaro(c *gfx.Canvas, st state) {
 		return
 	}
 	v, unit := strconv.FormatFloat(st.baroMB*0.0295300, 'f', 2, 64), "in"
-	switch st.baroUnit {
+	switch st.in.baro {
 	case unitHPa:
 		v, unit = strconv.Itoa(int(math.Round(st.baroMB))), "hPa"
 	case unitMB:
@@ -578,15 +604,17 @@ func drawBaro(c *gfx.Canvas, st state) {
 	c.TextR(r.Max.X-4-uw, textMid(r, md), v, cyan, md)
 }
 
-// drawPFDFields draws the ground speed under the airspeed tape, and with
-// a GAD 13 the true airspeed and the outside air temperature (PG 2.1,
-// 4.2).
+// drawPFDFields draws the ground speed under the airspeed tape (unless the
+// installer hides the GPS data field, IM 5.3.1), and with a GAD 13 the
+// true airspeed and the outside air temperature (PG 2.1, 4.2).
 func drawPFDFields(c *gfx.Canvas, st state) {
-	gs := "---"
-	if st.gpsOK {
-		gs = strconv.Itoa(int(math.Round(float64(st.gps.GSKt))))
+	if st.in.gpsData {
+		gs := "---"
+		if st.gpsOK {
+			gs = strconv.Itoa(int(math.Round(float64(st.gps.GSKt))))
+		}
+		field(c, gsBox, "GS", gs, "kt", magenta)
 	}
-	field(c, gsBox, "GS", gs, "kt", magenta)
 	if !st.in.gad13 {
 		return
 	}
@@ -599,19 +627,20 @@ func drawPFDFields(c *gfx.Canvas, st state) {
 	field(c, oatBox, "OAT", oat, "°C", white)
 }
 
-// drawTurnRate draws the turn rate indicator at the foot of the page (PG
-// 2.1.4): tick marks left and right of the centre at standard rate
-// (3°/s) and the magenta trend vector, which stops at the tick in a
-// standard rate turn; and below it the slip/skid ball.
+// drawTurnRate draws the turn rate indicator at the bottom of the page
+// (PG 2.1.4): the rate of turn triangles left and right of the centre at
+// standard rate (3°/s) and the magenta trend vector, which stops at them
+// in a standard rate turn; and above it the slip/skid ball.
 func drawTurnRate(c *gfx.Canvas, st state) {
 	const std = 36.0 // px at 3°/s
 	cx := float64(adiCX)
-	bg := image.Rect(adiCX-56, turnY-6, adiCX+56, slipY+7)
+	bg := image.Rect(adiCX-56, slipY-7, adiCX+56, turnY+7)
 	c.ShadeRound(bg, 4, tapeBg)
 	c.HLine(adiCX-52, adiCX+52, turnY, white)
 	for _, s := range []float64{-1, 1} {
-		x := int(cx + s*std)
-		c.ThickLine(x, turnY-5, x, turnY+4, 2, white)
+		x := cx + s*std
+		efis.Tri(c, x, float64(turnY)-1, x-4, float64(turnY)-7, x+4, float64(turnY)-7, white)
+		efis.Tri(c, x, float64(turnY)+1, x-4, float64(turnY)+7, x+4, float64(turnY)+7, white)
 	}
 	c.VLine(adiCX, turnY-3, turnY+2, white)
 	if st.attOK || st.trackOK() {
@@ -667,27 +696,24 @@ func navLabel(n efis.Nav) string {
 	return "VOR"
 }
 
-// drawPFDCDI draws the CDI below the slip/skid ball (PG 2.3.1): two dots
+// drawPFDCDI draws the CDI above the slip/skid ball (PG 2.3.1): two dots
 // each side, the deviation bar in the source's colour (magenta GPS, green
 // VOR and LOC) with the TO/FROM triangle, and the source at its left. It
-// is absent when the deviation is not valid.
+// is not displayed when the deviation is not valid.
 func drawPFDCDI(c *gfx.Canvas, st state) {
 	n := pfdNav(st)
-	if !n.OK {
+	if !n.OK || !n.Valid {
 		return
 	}
 	col := efis.NavColour(n)
-	bg := image.Rect(adiCX-48, cdiY-7, adiCX+48, cdiY+7)
+	bg := image.Rect(adiCX-58, cdiY-7, adiCX+58, cdiY+7)
 	c.ShadeRound(bg, 3, tapeBg)
-	c.TextR(bg.Min.X-3, cdiY-gfx.LineH(sm)/2, navLabel(n), col, sm)
+	c.Text(bg.Min.X+2, cdiY-gfx.LineH(tiny)/2, navLabel(n), col, tiny)
 	for _, d := range []int{-2, -1, 1, 2} {
-		c.Circle(adiCX+d*20, cdiY, 2, white)
+		c.Circle(adiCX+d*16, cdiY, 2, white)
 	}
 	c.VLine(adiCX, cdiY-6, cdiY+6, white)
-	if !n.Valid {
-		return
-	}
-	x := float64(adiCX) + math.Max(-1, math.Min(1, n.Dev))*40
+	x := float64(adiCX) + math.Max(-1, math.Min(1, n.Dev))*32
 	y := float64(cdiY)
 	c.FillPoly([][2]float64{{x - 3, y - 6}, {x + 3, y - 6}, {x + 3, y + 6}, {x - 3, y + 6}}, col)
 	switch n.ToFrom {

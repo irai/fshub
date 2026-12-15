@@ -291,6 +291,9 @@ func drawHSIInfo(c *gfx.Canvas, st state) {
 		}
 		c.TextR(W-2, top, deg3(float64(st.ap.HeadingLock)), cyan, md)
 		c.TextR(W-2, top+15, hdgSel, cyan, tiny)
+		if st.syncing {
+			c.TextR(W-2, top+27, "SYNC", cyan, tiny) // PG 3.3.5.2.1
+		}
 	}
 }
 

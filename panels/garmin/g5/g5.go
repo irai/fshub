@@ -2,13 +2,15 @@
 // portrait colour screen with one selection knob that turns and pushes,
 // and a power button. It is two panel types, as the real unit is
 // installed in two ways: the attitude indicator (garmin.g5), which starts
-// on the PFD page and can show the HSI page from its menu, and the HSI
-// (garmin.g5hsi), which starts on the HSI page and can show the PFD page,
-// so it is the standby attitude indicator too.
+// on the PFD page (its HSI page is off unless the installer enables it),
+// and the HSI (garmin.g5hsi), which starts on the HSI page and can show
+// the PFD page, so it is the standby attitude indicator too.
 //
 // The behaviour follows the G5 Electronic Flight Instrument Pilot's Guide
-// for Certified Aircraft (190-01112-12 Rev. L, software 8.00), cited as
-// "PG n.n" by section. It is a clean-room panel: everything is drawn with
+// for Certified Aircraft (190-01112-12 Rev. M, software 8.70), cited as
+// "PG n.n" by section, and the installer's settings follow the G5 Part 23
+// AML STC Installation Manual (190-01112-10 Rev. 32), cited as "IM n.n".
+// It is a clean-room panel: everything is drawn with
 // our own simple shapes and the Go fonts; nothing is copied from the
 // guide's figures or from Garmin's software (gns/README.md). The guide
 // was read as text: its figures could not be viewed, so where they alone
@@ -29,6 +31,7 @@ import (
 	"image"
 	"math"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -50,7 +53,7 @@ const (
 )
 
 // Screen size in panel pixels: the G5's 3.5" display is 320 x 240 pixels,
-// mounted upright (the unit is 3.4" wide and 3.6" tall).
+// mounted upright (the unit is 3.42" wide and 3.60" tall, IM 1.7.1).
 const (
 	W = 240
 	H = 320
@@ -90,40 +93,64 @@ const (
 	battNone      = "none"      // no battery: never shown
 )
 
-// install is what the installer configures on the real unit (PG 1.5.1,
-// 2.1.2.1, 2.1.7, 3.5.1, 4.1, 4.2). The pilot cannot change it; panel
-// options set it (installFrom).
+// install is what the installer configures on the real unit, in its
+// configuration mode (IM 6.3.6; PG 1.5.1, 2.1.2.1, 2.1.7, 3.5.1, 4.1,
+// 4.2). The pilot cannot change it; panel options set it (installFrom).
+// The defaults are the Installation Manual's settings for an attitude
+// indicator (IM 5.3.1) and for a DG/HSI (IM 5.9.2).
 type install struct {
-	startHSI   bool    // the unit starts on the HSI page (the G5 HSI)
-	hsiPage    bool    // the HSI page can be shown; it can be disabled (PG 2.2)
-	skyPointer bool    // the roll pointer turns with the sky (else the ground pointer, the default, PG 2.1.2.1)
-	battery    string  // battAlways, battOnBattery or battNone
+	startHSI   bool    // Power Up Page HSI: the unit starts on the HSI page (the G5 HSI)
+	hsiPage    bool    // Display, HSI Page: Disabled on an attitude indicator, Enabled on an HSI
+	skyPointer bool    // Roll Display: the sky pointer (else the ground pointer, the default, PG 2.1.2.1)
+	stdTurn    bool    // Standard Turn Roll Reference: Show marks the standard rate bank on the roll scale
+	battery    string  // Show Battery Status: battAlways, battOnBattery, or battNone (no battery)
+	autoOff    bool    // Automatic Power Off: On Ground Only (else never)
+	gpsData    bool    // GPS Data Field: Show the ground speed
+	baro       string  // Units, Pressure: unitInHg, unitHPa or unitMB
 	gad13      bool    // a GAD 13: OAT, TAS and the wind (PG 4.2)
 	gpss       bool    // a GAD 29B/29D with an analog autopilot: the GPSS menu item (PG 4.1)
 	unusualPFD bool    // back to the PFD page at an unusual attitude (PG 1.5.1 note)
 	espBank    float64 // the ESP roll limit, 45 to 60° (PG 3.5.1)
+	hdgSync    bool    // Heading Bug Auto Sync Mode available (PG 3.3.5.2.1)
+	tone       bool    // the altitude alert tone is wired to the audio panel (PG 2.1.3.2)
 }
 
-// defaultInstall is an attitude indicator with a battery, a GAD 13 and the
-// common choices.
-var defaultInstall = install{hsiPage: true, battery: battOnBattery, gad13: true, unusualPFD: true, espBank: 45}
+// defaultInstall is an attitude indicator as the Installation Manual sets
+// one up (IM 5.3.1), with a GAD 13.
+var defaultInstall = install{battery: battOnBattery, autoOff: true, gpsData: true, baro: unitInHg, gad13: true,
+	unusualPFD: true, espBank: 45, tone: true}
 
 // installFrom reads the installation from panel options:
 //
-//	hsi=off          no HSI page on the attitude indicator
+//	hsi=on           the HSI page on the attitude indicator
 //	pointer=sky      the sky pointer (default the ground pointer)
+//	stdturn=show     the standard rate turn roll reference
 //	battery=always   the battery status always shown (or none: no battery)
+//	autooff=never    no automatic power off on the ground
+//	gpsdata=hide     no ground speed field
+//	baro=hpa         altimeter setting units: inhg (default), hpa or mb
 //	gad13=off        no GAD 13: no OAT, TAS or wind
 //	gpss=on          a GAD 29B/29D: the GPSS menu item
 //	unusual=off      stay on the HSI page at an unusual attitude
 //	espbank=60       the ESP roll limit, 45 to 60°
+//	hdgsync=on       Heading Bug Auto Sync Mode
+//	tone=off         no altitude alert tone
 func installFrom(opts map[string]string) install {
 	in := defaultInstall
-	in.hsiPage = opts["hsi"] != "off"
+	in.hsiPage = opts["hsi"] == "on"
 	in.skyPointer = opts["pointer"] == "sky"
+	in.stdTurn = opts["stdturn"] == "show"
 	switch opts["battery"] {
 	case battAlways, battNone:
 		in.battery = opts["battery"]
+	}
+	in.autoOff = opts["autooff"] != "never"
+	in.gpsData = opts["gpsdata"] != "hide"
+	switch strings.ToLower(opts["baro"]) {
+	case "hpa":
+		in.baro = unitHPa
+	case "mb":
+		in.baro = unitMB
 	}
 	in.gad13 = opts["gad13"] != "off"
 	in.gpss = opts["gpss"] == "on"
@@ -131,10 +158,12 @@ func installFrom(opts map[string]string) install {
 	if v, err := strconv.Atoi(opts["espbank"]); err == nil && v >= 45 && v <= 60 {
 		in.espBank = float64(v)
 	}
+	in.hdgSync = opts["hdgsync"] == "on"
+	in.tone = opts["tone"] != "off"
 	return in
 }
 
-// Altimeter setting units (PG 2.1.3.1).
+// Altimeter setting units (PG 2.1.3.1, IM Units page).
 const (
 	unitInHg = "inHg"
 	unitHPa  = "hPa"
@@ -151,7 +180,6 @@ const (
 // settings are the pilot's choices.
 type settings struct {
 	page      string    // pagePFD or pageHSI
-	baroUnit  string    // unitInHg...
 	brg       [2]string // Bearing Pointer 1 and 2: brgNone, brgGPS, brgVLOC
 	backlight int       // the manual backlight level, 1 to 100 % (PG 1.4.2)
 	blAuto    bool      // the backlight follows the ambient light
@@ -160,7 +188,7 @@ type settings struct {
 }
 
 // defaultSettings are a new unit's.
-var defaultSettings = settings{page: pagePFD, baroUnit: unitInHg, brg: [2]string{brgNone, brgNone},
+var defaultSettings = settings{page: pagePFD, brg: [2]string{brgNone, brgNone},
 	backlight: 100, blAuto: true, esp: true}
 
 // Panel is a G5. Its methods are safe for concurrent use.
@@ -185,6 +213,10 @@ type Panel struct {
 	// msgAck is the set of messages the pilot last saw; a different set
 	// flashes the [!] indicator again (PG 1.6)
 	msgAck string
+	// syncing: Heading Bug Auto Sync Mode is active (PG 3.3.5.2.1); it is
+	// not saved, as it ends with the autopilot
+	syncing bool
+	aural   aural // the altitude alert tone (sound.go)
 	// the settings as last saved in the instance's store (settings.go)
 	store bus.Store
 	key   string
@@ -207,7 +239,7 @@ func New() *Panel { return NewWith(defaultInstall) }
 // NewHSI returns a G5 HSI in the default installation.
 func NewHSI() *Panel {
 	in := defaultInstall
-	in.startHSI = true
+	in.startHSI, in.hsiPage = true, true // IM 5.9.2: HSI Page Enabled, Power Up Page HSI
 	p := NewWith(in)
 	p.typ = TypeHSI
 	return p
@@ -260,12 +292,16 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.ctl().Start(ctx, port)
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
+	sync := time.NewTicker(250 * time.Millisecond) // Heading Bug Auto Sync
+	defer sync.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-tick.C:
 			p.tickPower(port)
+		case <-sync.C:
+			p.autoSync()
 		}
 	}
 }

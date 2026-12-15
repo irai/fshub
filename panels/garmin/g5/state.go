@@ -54,6 +54,8 @@ type state struct {
 	altFlash bool    // and its five seconds of flashing (PG 2.1.3.2)
 	profile  efis.Profile
 
+	syncing bool // Heading Bug Auto Sync Mode (PG 3.3.5.2.1)
+
 	msgs   []string // active system messages (PG 1.6.1)
 	msgNew bool     // the [!] indicator flashes until the pilot views them
 }
@@ -63,7 +65,7 @@ func (p *Panel) snapshot() state {
 	p.mu.Lock()
 	port := p.port
 	st := state{now: p.now(), in: p.in, typ: p.typ, settings: p.set, menu: p.menu, power: p.power,
-		profile: efis.DefaultProfile}
+		syncing: p.syncing, profile: efis.DefaultProfile}
 	p.mu.Unlock()
 	fresh := func(l labels.Label) ([]byte, bool) { return efis.Fresh(port, l, 0) }
 	if rec, ok := fresh(labels.Attitude); ok {
@@ -118,6 +120,9 @@ func (p *Panel) snapshot() state {
 		p.alert.Update(st.now, float64(st.air.AltIndFt), float64(st.ap.AltitudeTarget))
 		st.altAlert = p.alert.State
 		st.altFlash = p.alert.Active(st.now) != efis.AlertNone
+		if st.in.tone && st.power.on {
+			p.aural.observe(st.altAlert)
+		}
 	}
 	p.mu.Unlock()
 	st.baroMB = p.pendingOr("BARO", float64(st.air.BaroMB))

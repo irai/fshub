@@ -16,6 +16,11 @@ import (
 // power is lost (PG 1). fshub has no battery to read, so it keeps one:
 // with the bus voltage the simulator reports below 10 V the unit runs on
 // it and drains it over 4 hours; with external power back it charges.
+//
+// Automatic Power Off is an installer setting, On Ground Only by default
+// (IM 5.3.1, Battery page): with it, losing external power on the ground
+// turns the unit off instead of running it on the battery. Neither manual
+// says more; fshub takes "on the ground" as an airspeed under 30 kt.
 
 // powerState is the unit's power and its battery.
 type powerState struct {
@@ -55,13 +60,21 @@ func (p *Panel) tickPower(port bus.Port) {
 	if ok {
 		afr = labels.DecodeAirframe(rec)
 	}
+	ground := false
+	if rec, ok := efis.Fresh(port, labels.AirData, 0); ok {
+		ground = labels.DecodeAirData(rec).IAS < groundKt
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.updatePower(p.now(), externalPower(afr, ok))
+	p.updatePower(p.now(), externalPower(afr, ok), ground)
 }
 
+// groundKt is the airspeed under which the unit takes itself to be on the
+// ground, for Automatic Power Off.
+const groundKt = 30
+
 // updatePower moves the battery on to now. p.mu is held.
-func (p *Panel) updatePower(now time.Time, external bool) {
+func (p *Panel) updatePower(now time.Time, external, ground bool) {
 	ps := &p.power
 	dt := 0.0
 	if !ps.at.IsZero() {
@@ -74,13 +87,18 @@ func (p *Panel) updatePower(now time.Time, external bool) {
 	ps.charging = false
 	switch {
 	case external:
+		if !ps.on && ps.onBatt {
+			p.turnOnLocked() // power applied: the unit starts and aligns (PG 1.3)
+		}
 		ps.onBatt = false
 		if ps.battPct < 100 {
 			ps.battPct = min(100, ps.battPct+dt*100/(chargeH*3600))
 			ps.charging = ps.battPct < 100
 		}
-	case p.in.battery == battNone:
-		// no battery: the unit goes off with the aircraft's power
+	case p.in.battery == battNone, ps.on && !ps.onBatt && p.in.autoOff && ground:
+		// no battery, or Automatic Power Off on the ground: the unit goes
+		// off with the aircraft's power. Auto Off acts as the power goes;
+		// turned on again, the unit runs on its battery.
 		ps.onBatt, ps.on = true, false
 		p.menu = menuState{}
 		ps.backlightOpen = false

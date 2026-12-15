@@ -49,8 +49,16 @@ func render(c *gfx.Canvas, st state) {
 		drawPFDPage(c, st)
 	}
 	drawMsgIndicator(c, st)
+	syncAt := image.Pt(2, 28)
 	if st.showBattery() {
 		drawBattery(c, st, image.Pt(2, 28))
+		syncAt.Y += 18
+	}
+	if st.syncing && st.page == pagePFD {
+		// above and left of the attitude indicator (PG 3.3.5.2.1)
+		b := image.Rectangle{Min: syncAt, Max: syncAt.Add(image.Pt(46, 16))}
+		c.FillRound(b, 2, black)
+		c.TextC(b.Min.X+b.Dx()/2, textMid(b, tiny), "HDG SYNC", cyan, tiny)
 	}
 	switch {
 	case st.power.backlightOpen:

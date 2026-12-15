@@ -19,7 +19,9 @@ import (
 //	                 accept the value being set
 //	Key  PUSH (hold) in the menu, sync the value being set (heading,
 //	                 track, altitude, course) to the present one; on the
-//	                 HSI page, sync the heading bug (PG 2.1.3, 2.1.5, 2.2.2)
+//	                 HSI page, sync the heading bug (PG 2.1.3, 2.1.5, 2.2.2);
+//	                 on Heading, with Auto Sync configured, start Heading
+//	                 Bug Auto Sync Mode (PG 3.3.5.2.1)
 //	Key  POWER       turn on; once on, the backlight page, and a second
 //	                 press there selects Auto (PG 1.4.2)
 //	Key  POWER (hold) turn off (held 5 s on the unit)
@@ -31,17 +33,13 @@ const (
 	listMain     = "main"
 	listSetup    = "setup"
 	listMessages = "messages"
-	listGPS      = "gps"
-	listAbout    = "about"
 )
 
 // listTitles are the lists' titles.
-var listTitles = map[string]string{listMain: "Menu", listSetup: "Setup", listMessages: "Messages",
-	listGPS: "GPS Status", listAbout: "About"}
+var listTitles = map[string]string{listMain: "Menu", listSetup: "Setup", listMessages: "Messages"}
 
 // listParents are where Back goes from a list: "" closes the menu.
-var listParents = map[string]string{listMain: "", listSetup: listMain, listMessages: listMain,
-	listGPS: listSetup, listAbout: listSetup}
+var listParents = map[string]string{listMain: "", listSetup: listMain, listMessages: listMain}
 
 // menuState is the menu: open or not, the list shown and the cursor, and
 // whether the item under the cursor is having its value set.
@@ -86,16 +84,9 @@ func menuItems(st state) []item {
 	back := item{label: fixed("Back"), act: func(p *Panel, st state) { p.back(st) }}
 	switch st.menu.list {
 	case listSetup:
-		return []item{
-			brgItem(0), brgItem(1),
-			{label: fixed("Baro Units"), value: func(st state) string { return st.baroUnit },
-				edit: &edit{turn: func(p *Panel, _ state, n int) {
-					p.edit(func(s *settings) { s.baroUnit = cycle([]string{unitInHg, unitHPa, unitMB}, s.baroUnit, n) })
-				}}},
-			{label: fixed("GPS Status"), open: listGPS},
-			{label: fixed("About"), open: listAbout},
-			back,
-		}
+		// the HSI page's Setup menu: the bearing pointers (PG 2.2.1.1); the
+		// units are the installer's (IM 6.3.6.1, Units page)
+		return []item{brgItem(0), brgItem(1), back}
 	case listMessages:
 		var out []item
 		for _, m := range st.msgs {
@@ -105,14 +96,6 @@ func menuItems(st state) []item {
 			out = append(out, item{line: "No messages"})
 		}
 		return append(out, back)
-	case listGPS:
-		var out []item
-		for _, l := range gpsLines(st) {
-			out = append(out, item{line: l})
-		}
-		return append(out, back)
-	case listAbout:
-		return []item{{line: "G5 (fshub)"}, {line: unitName(st)}, {line: "Not for flight"}, back}
 	}
 	// the main menu
 	var out []item
@@ -140,11 +123,17 @@ func menuItems(st state) []item {
 		out = append(out, item{label: fixed("Message"), open: listMessages,
 			value: func(st state) string { return strconv.Itoa(len(st.msgs)) }})
 	}
-	return append(out, item{label: fixed("Setup"), open: listSetup}, back)
+	if st.page == pageHSI {
+		out = append(out, item{label: fixed("Setup"), open: listSetup}) // PG 2.2.1.1
+	}
+	return append(out, back)
 }
 
 // headingItem is Heading, or Track without a magnetometer (PG 2.1.5,
-// 2.2.2).
+// 2.2.2). Its value reads SYNC in Heading Bug Auto Sync Mode, which a
+// push and hold starts when the installer has configured it and the
+// autopilot flies a navigation mode; a turn of the knob ends it (PG
+// 3.3.5.2.1).
 func headingItem() item {
 	return item{label: func(st state) string {
 		if _, trk, _ := st.heading(); trk {
@@ -152,13 +141,24 @@ func headingItem() item {
 		}
 		return "Heading"
 	}, value: func(st state) string {
-		if !st.apOK {
+		switch {
+		case st.syncing:
+			return "SYNC"
+		case !st.apOK:
 			return "---°"
 		}
 		return efis.Deg3(float64(st.ap.HeadingLock))
 	}, closes: true, edit: &edit{
-		turn: func(p *Panel, _ state, n int) { p.ctl().Inc("HEADING_BUG", 0, n) },
-		sync: func(p *Panel, st state) { p.syncHeading(st) },
+		turn: func(p *Panel, _ state, n int) {
+			p.setSyncing(false)
+			p.ctl().Inc("HEADING_BUG", 0, n)
+		},
+		sync: func(p *Panel, st state) {
+			p.syncHeading(st)
+			if st.in.hdgSync && st.autoSyncAllowed() {
+				p.setSyncing(true)
+			}
+		},
 	}}
 }
 
@@ -221,40 +221,6 @@ func cycle(opts []string, cur string, n int) string {
 		}
 	}
 	return opts[((i+n)%len(opts)+len(opts))%len(opts)]
-}
-
-// gpsLines are the GPS Status page: the fix, the position and the GPS
-// altitude.
-func gpsLines(st state) []string {
-	if !st.gpsOK {
-		return []string{"No GPS fix"}
-	}
-	ns, ew := "N", "E"
-	lat, lon := st.gps.Lat, st.gps.Lon
-	if lat < 0 {
-		ns, lat = "S", -lat
-	}
-	if lon < 0 {
-		ew, lon = "W", -lon
-	}
-	dm := func(v float64, w int) string {
-		d := int(v)
-		m := (v - float64(d)) * 60
-		s := strconv.Itoa(d)
-		for len(s) < w {
-			s = "0" + s
-		}
-		return s + "°" + strconv.FormatFloat(m, 'f', 2, 64) + "'"
-	}
-	return []string{"3D fix", ns + dm(lat, 2), ew + dm(lon, 3), "GPS ALT " + strconv.Itoa(int(math.Round(float64(st.gps.AltFt)))) + "ft"}
-}
-
-// unitName is how the unit is installed.
-func unitName(st state) string {
-	if st.typ == TypeHSI {
-		return "HSI"
-	}
-	return "Attitude indicator"
 }
 
 // selectable reports whether a row can take the cursor.
@@ -422,6 +388,7 @@ func (p *Panel) Knob(name string, n int) {
 	case !st.menu.open && st.page == pagePFD:
 		p.turnBaro(st, n)
 	case !st.menu.open:
+		p.setSyncing(false)              // the pilot sets a heading: Auto Sync ends
 		p.ctl().Inc("HEADING_BUG", 0, n) // PG 2.2.2
 	case st.menu.editing:
 		if it, ok := st.selected(); ok && it.edit != nil {

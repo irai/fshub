@@ -8,13 +8,12 @@ import (
 )
 
 // The unit keeps the pilot's setup choices across a restart, as the real
-// unit keeps its settings: the units, the bearing pointers, the backlight,
+// unit keeps its settings: the bearing pointers, the backlight,
 // ESP and GPSS. The page and the menu are not kept: the unit starts on the
 // page it is configured for (PG 1.5.1).
 
 // saved is what is kept, as saved in the instance's store.
 type saved struct {
-	BaroUnit  string    `json:"baroUnit"`
 	Brg       [2]string `json:"bearing"`
 	Backlight int       `json:"backlight"`
 	BLAuto    bool      `json:"backlightAuto"`
@@ -23,16 +22,12 @@ type saved struct {
 }
 
 func savedOf(s settings) saved {
-	return saved{BaroUnit: s.baroUnit, Brg: s.brg, Backlight: s.backlight, BLAuto: s.blAuto, ESP: s.esp, GPSS: s.gpssOn}
+	return saved{Brg: s.brg, Backlight: s.backlight, BLAuto: s.blAuto, ESP: s.esp, GPSS: s.gpssOn}
 }
 
 // apply sets the saved choices on s, keeping the defaults for anything
 // that is not valid.
 func (v saved) apply(s *settings) {
-	switch v.BaroUnit {
-	case unitInHg, unitHPa, unitMB:
-		s.baroUnit = v.BaroUnit
-	}
 	for i, b := range v.Brg {
 		switch b {
 		case brgNone, brgGPS, brgVLOC:
