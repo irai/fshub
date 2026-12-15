@@ -65,7 +65,7 @@ func (u *Unit) drawPFD(c *gfx.Canvas, st *state) {
 		efis.FailX(c, image.Rect(spdTape.Min.X, spdTape.Min.Y, spdTape.Max.X, tasBox.Max.Y), "IAS")
 		efis.FailX(c, image.Rect(altTape.Min.X, selAltBox.Min.Y, vsiTape.Max.X, baroBox.Max.Y), "ALT")
 	}
-	drawGlideslope(c, st)
+	drawVertDev(c, st)
 	u.drawHSI(c, st)
 	u.drawPFDFields(c, st)
 	if u.set.inset {
@@ -85,7 +85,9 @@ func (u *Unit) drawPFD(c *gfx.Canvas, st *state) {
 		case winProcLoad:
 			u.drawProcLoad(c, w, r)
 		case winNrst:
-			u.drawNrst(c, w, r)
+			u.drawPFDNrst(c, w, r)
+		case winADF:
+			u.drawADF(c, w, r, st)
 		case winTmrRef:
 			u.drawTmrRef(c, w, r, st)
 		case winAlerts:
@@ -103,8 +105,15 @@ func (u *Unit) drawPFD(c *gfx.Canvas, st *state) {
 func (u *Unit) drawAttitude(c *gfx.Canvas, st *state) {
 	pitch, roll := float64(st.att.Pitch), float64(st.att.Roll)
 	adi.SkyGround(c, pitch, roll)
+	u.drawSVT(c, st)
 	adi.Horizon(c, pitch, roll)
-	adi.Ladder(c.Sub(image.Rect(300, 76, 724, 430)), pitch, roll, 90, 20, efis.LadderTXi)
+	u.drawSVTSymbols(c, st)
+	lr := image.Rect(300, 76, 724, 430)
+	if st.svt.OK {
+		// with synthetic vision the pitch scale is 10° up and 7.5° down (PG 8)
+		lr.Min.Y, lr.Max.Y = attCY-110, attCY+84 // 10.5° and 8° at pxPerDeg
+	}
+	adi.Ladder(c.Sub(lr), pitch, roll, 90, 20, efis.LadderTXi)
 	adi.RollScale(c, roll, false, false)
 	adi.RollPointer(c, roll, float64(st.att.TurnCoordinator), false, efis.White)
 	if fdPitch, fdBank, ok := efis.FDCommand(st.afcs, st.afcsOK, st.ap, st.apOK); ok {
@@ -341,28 +350,57 @@ func drawVSI(c *gfx.Canvas, st *state) {
 	}
 }
 
-// drawGlideslope draws the vertical deviation indicator left of the
-// altimeter (PG 2.1): green for a glideslope, magenta for a GPS
-// glidepath (PG 5.8, Table 5-9).
-func drawGlideslope(c *gfx.Canvas, st *state) {
+// drawVertDev draws the vertical deviation indicators left of the
+// altimeter (PG 2.1, Vertical Deviation, Figure 2-11): the glideslope as
+// a green diamond; the GPS approach glidepath (LNAV+V, L/VNAV, LPV) as a
+// magenta diamond, "NO GP" when the approach downgrades; "NO GS" for a
+// localizer with no glideslope; and the baro-VNAV vertical deviation
+// (VDI) as a magenta chevron, full scale ±500 ft, with the VNV target
+// altitude. Full scale is two dots each way.
+func drawVertDev(c *gfx.Canvas, st *state) {
+	x := altTape.Min.X - 16
+	r := image.Rect(x-7, attCY-74, x+9, attCY+74)
+	label, col := "", color.Color(efis.Magenta)
+	switch {
+	case st.noGS:
+		label, col = "NO GS", efis.Green
+	case st.noGP:
+		label = "NO GP"
+	}
+	if label != "" {
+		c.Shade(r, efis.TapeBg)
+		c.TextC(x+1, attCY-gfx.LineH(fSmall)/2, label[:2], col, fSmall)
+		c.TextC(x+1, attCY+2, label[3:], col, fSmall)
+		return
+	}
 	if !st.cdi.GSOK {
 		return
 	}
-	x := altTape.Min.X - 16
-	col := efis.Magenta
-	label := "V"
-	if st.cdi.VLOC {
-		col, label = efis.Green, "G"
-	}
-	r := image.Rect(x-7, attCY-74, x+9, attCY+74)
 	c.Shade(r, efis.TapeBg)
 	for _, d := range []int{-2, -1, 1, 2} {
 		c.Circle(x+1, attCY+d*32, 4, efis.White)
 	}
 	c.ThickLine(x-7, attCY, x+9, attCY, 2, efis.White)
 	yy := float64(attCY) - math.Max(-1, math.Min(1, st.cdi.GSDev))*64
-	c.FillPoly([][2]float64{{float64(x) + 1, yy - 9}, {float64(x) + 8, yy}, {float64(x) + 1, yy + 9}, {float64(x) - 6, yy}}, col)
+	xf := float64(x)
+	switch {
+	case st.cdi.VLOC: // the glideslope
+		col, label = efis.Green, "G"
+		c.FillPoly([][2]float64{{xf + 1, yy - 9}, {xf + 8, yy}, {xf + 1, yy + 9}, {xf - 6, yy}}, col)
+	case st.gp: // the GPS glidepath
+		label = "G"
+		c.FillPoly([][2]float64{{xf + 1, yy - 9}, {xf + 8, yy}, {xf + 1, yy + 9}, {xf - 6, yy}}, col)
+	default: // the VNAV path: the VDI chevron
+		label = "V"
+		efis.Outline(c, [][2]float64{{xf - 6, yy - 8}, {xf + 6, yy}, {xf - 6, yy + 8}}, 3, col)
+	}
 	c.TextC(x+1, r.Min.Y-gfx.LineH(fBody)-1, label, col, fBody)
+	if st.cdi.VNAVOK && !st.cdi.VLOC && !st.gp {
+		// the VNV target altitude above the VSI (Figure 2-11)
+		t := image.Rect(vsiTape.Min.X-4, vsiTape.Min.Y-24, vsiTape.Max.X+40, vsiTape.Min.Y-2)
+		c.Fill(t, efis.Black)
+		c.TextC(t.Min.X+t.Dx()/2, t.Min.Y+3, strconv.Itoa(int(math.Round(st.cdi.VNAVTargetFt/100)*100))+"FT", efis.Magenta, fSmall)
+	}
 }
 
 // drawHSI draws the HSI (PG 2.1): the 360° rose or the arc, the heading
@@ -448,11 +486,8 @@ func (u *Unit) drawPFDFields(c *gfx.Canvas, st *state) {
 		c.Fill(dmeRect, efis.Black)
 		c.Rect(dmeRect, winRim)
 		c.Text(dmeRect.Min.X+4, dmeRect.Min.Y+3, "DME", efis.White, fBody)
-		c.Text(dmeRect.Min.X+4, dmeRect.Min.Y+22, "NAV1", efis.White, fSmall)
-		d := "---.-NM"
-		if st.cdi.VLOC && st.cdi.DisOK {
-			d = fmtNM(st.cdi.DisNM)
-		}
+		src, freq, d := u.dmeInfo(st)
+		c.Text(dmeRect.Min.X+4, dmeRect.Min.Y+22, src+" "+freq, efis.White, fSmall)
 		c.Text(dmeRect.Min.X+4, dmeRect.Min.Y+40, d, efis.White, fBody)
 	}
 	for i, r := range []image.Rectangle{brg1Rect, brg2Rect} {

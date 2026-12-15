@@ -80,7 +80,7 @@ func (u *Unit) pfdKeys() [12]softkey {
 			k[4] = greyKey("OBS")
 		}
 		k[5] = sk("CDI", (*Unit).cycleCDI)
-		k[6] = opt("DME", s.dme, func(u *Unit) { u.set.dme = !u.set.dme })
+		k[6] = opt("ADF/DME", u.win.is(winADF), func(u *Unit) { u.toggleWindow(winADF) })
 		k[7] = sk("XPDR", level("XPDR"))
 		k[8] = sk("IDENT", (*Unit).ident)
 		k[9] = opt("TMR/REF", u.win.is(winTmrRef), func(u *Unit) { u.toggleWindow(winTmrRef) })
@@ -113,10 +113,16 @@ func (u *Unit) pfdKeys() [12]softkey {
 		k[9] = sk("STD BARO", (*Unit).stdBaro)
 		k[10] = sk("BACK", back)
 	case "PFD/SYN VIS":
-		k[0] = opt("PATHWAY", s.pathway, func(u *Unit) { u.set.pathway = !u.set.pathway })
+		svtOpt := func(label string, on bool, f func(u *Unit)) softkey {
+			if !s.synTerr {
+				return greyKey(label) // they need SYN TERR (PG 8)
+			}
+			return opt(label, on, f)
+		}
+		k[0] = svtOpt("PATHWAY", s.pathway, func(u *Unit) { u.set.pathway = !u.set.pathway })
 		k[1] = opt("SYN TERR", s.synTerr, func(u *Unit) { u.set.synTerr = !u.set.synTerr })
-		k[2] = opt("HRZN HDG", s.hrznHdg, func(u *Unit) { u.set.hrznHdg = !u.set.hrznHdg })
-		k[3] = opt("APTSIGNS", s.aptSigns, func(u *Unit) { u.set.aptSigns = !u.set.aptSigns })
+		k[2] = svtOpt("HRZN HDG", s.hrznHdg, func(u *Unit) { u.set.hrznHdg = !u.set.hrznHdg })
+		k[3] = svtOpt("APTSIGNS", s.aptSigns, func(u *Unit) { u.set.aptSigns = !u.set.aptSigns })
 		k[10] = sk("BACK", back)
 	case "PFD/WIND":
 		for i := 1; i <= 3; i++ {
@@ -201,7 +207,8 @@ func (u *Unit) mfdKeys() [12]softkey {
 	case "ENGINE/LEAN":
 		u.engineKeys(&k)
 		k[4] = greyKey("CYL SLCT")
-		k[5] = greyKey("ASSIST")
+		// one EGT and CHT on the bus: no cylinder to select (README)
+		k[5] = opt("ASSIST", u.lean.assist, func(u *Unit) { u.lean = leanAssist{assist: !u.lean.assist} })
 		k[7] = sk("BACK", back)
 		return k
 	case "MAP":
@@ -263,11 +270,8 @@ func (u *Unit) mfdKeys() [12]softkey {
 		k[8] = sk("DP", func(u *Unit) { u.procFromPage(procDep) })
 		k[9] = sk("STAR", func(u *Unit) { u.procFromPage(procArr) })
 		k[10] = sk("APR", func(u *Unit) { u.procFromPage(procApr) })
-	case pgNrstAirports:
-		k[4] = greyKey("APT")
-		k[5] = greyKey("RNWY")
-		k[6] = greyKey("FREQ")
-		k[7] = sk("APR", func(u *Unit) { u.procFromPage(procApr) })
+	case pgNrstAirports, pgNrstVOR, pgNrstFreq, pgNrstAirspace:
+		u.nrstKeys(&k)
 	}
 	return k
 }

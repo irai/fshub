@@ -2,6 +2,7 @@ package g1000
 
 import (
 	"image"
+	"image/color"
 	"math"
 	"strconv"
 
@@ -60,12 +61,9 @@ func (u *Unit) drawMFD(c *gfx.Canvas, st *state) {
 		u.drawWptInfo(pc, w, r, p)
 	case isNrst(p):
 		mr := image.Rect(r.Min.X+386, r.Min.Y, r.Max.X, r.Max.Y)
-		o := mapOpts{rangeNM: u.set.mapNM, dcltr: 0}
-		if wp := u.pageWpt(); wp != nil && w.cursor {
-			o.centre, o.hasCentre = wp.Pos, true
-		}
+		o := mapOpts{rangeNM: u.set.mapNM, dcltr: 0, lineTo: u.nrstMapTarget(w, p)}
 		u.drawMap(c.Sub(mr), mr, st, o)
-		u.drawNearList(pc, w, r, p)
+		u.drawNearest(pc, w, r, p)
 	case p == pgSetup:
 		u.drawSetup(pc, w, r)
 	case p == pgStatus:
@@ -102,6 +100,7 @@ type mapOpts struct {
 	rings     bool
 	centre    geo.LatLon // the map's centre when not the aircraft
 	hasCentre bool
+	lineTo    *navdb.Waypoint // a dashed white line from the aircraft to it (the nearest pages)
 }
 
 // drawMap draws a navigation map in r (PG 5.2): topography or relative
@@ -143,6 +142,11 @@ func (u *Unit) drawMap(c *gfx.Canvas, r image.Rectangle, st *state, o mapOpts) {
 		v.Navaids(u.DB, o.rangeNM, f)
 	}
 	v.Plan(st.plan)
+	if o.lineTo != nil && ok {
+		x0, y0 := v.XY(here)
+		x1, y1 := v.XY(o.lineTo.Pos)
+		dashed(c, x0, y0, x1, y1, efis.White)
+	}
 	if o.trfc && st.trafficOK {
 		own, ok := efis.OwnFrom(st.gps, st.gpsOK, st.air, st.airOK)
 		v.Traffic(st.traffic, own, ok, alt)
@@ -303,52 +307,89 @@ func (u *Unit) drawEIS(c *gfx.Canvas, st *state) {
 	y := b.Min.Y + 4
 	c.TextC(b.Min.X+b.Dx()/2, y, []string{"ENGINE", "LEAN", "SYSTEM"}[u.set.engPage], efis.White, fSmall)
 	y += 18
-	bar := func(name string, g efis.Gauge, v float64, dp int) {
-		efis.HBar(c, image.Rect(x0, y, x1, y+52), name, g, v, dp, fl)
-		y += 56
+	small := func(name string, g efis.Gauge, v float64, dp int) {
+		efis.HBar(c, image.Rect(x0, y, x1, y+44), name, g, v, dp, fl)
+		y += 46
+	}
+	row := func(l, v string, col color.Color) {
+		c.Text(x0, y, l, efis.White, fSmall)
+		c.TextR(x1, y, v, col, fBody)
+		y += 21
+	}
+	volts, mAmps, aAmps := "--.-", "--", "--"
+	if st.afrOK {
+		volts = strconv.FormatFloat(float64(st.afr.BusVolts), 'f', 1, 64)
+		mAmps = signed(st.afr.BatAmps)
+		aAmps = strconv.Itoa(int(math.Round(float64(st.afr.AltAmps))))
+	}
+	voltCol := color.Color(efis.White)
+	if st.afrOK && st.afr.BusVolts < 24 && st.afr.BusVolts > 0 { // a 28 V system on the battery (AFM limits)
+		voltCol = efis.Yellow
 	}
 	switch u.set.engPage {
 	case 0:
+		// ENGINE (PG 3.1, Figure 3-2): manifold pressure and the
+		// tachometer, fuel flow, oil, EGT, vacuum, fuel quantity and the
+		// electrical readouts
 		if pr.HasMAP {
-			efis.Dial(c, float64(b.Min.X+b.Dx()/2), float64(y+60), 62, pr.MAPRange, e.MAPInHg, "MAN", "IN", 1, efis.White, fl)
-			y += 132
+			efis.Dial(c, float64(b.Min.X+b.Dx()/2), float64(y+56), 56, pr.MAPRange, e.MAPInHg, "MAN", "IN", 1, efis.White, fl)
+			y += 120
 		}
-		efis.Dial(c, float64(b.Min.X+b.Dx()/2), float64(y+62), 62, pr.RPMRange, e.RPM, "RPM", "", 0, efis.Green, fl)
-		y += 134
-		bar("FFLOW GPH", pr.FFRange, e.FFGPH, 1)
-		bar("OIL PRES", pr.OilPSI, e.OilPSI, 0)
-		bar("OIL TEMP", pr.OilF, e.OilF, 0)
-		bar("EGT", pr.EGT, e.EGTF, 0)
+		efis.Dial(c, float64(b.Min.X+b.Dx()/2), float64(y+58), 58, pr.RPMRange, e.RPM, "RPM", "", 0, efis.Green, fl)
+		y += 124
+		small("FFLOW GPH", pr.FFRange, e.FFGPH, 1)
+		small("OIL PRES", pr.OilPSI, e.OilPSI, 0)
+		small("OIL TEMP", pr.OilF, e.OilF, 0)
+		small("EGT", pr.EGT, e.EGTF, 0)
+		small("VAC", vacGauge, e.VacInHg, 1)
 		fuelBars(c, image.Rect(x0, y, x1, y+70), pr, st)
-		y += 74
+		y += 72
+		c.Text(x0, y, "ELECTRICAL", titleCol, fSmall)
+		y += 16
+		row("M BUS V", volts, voltCol)
+		row("M BATT A", mAmps, efis.White)
 	case 1:
-		bar("EGT °F", pr.EGT, e.EGTF, 0)
-		bar("CHT °F", pr.CHT, e.CHTF, 0)
-		bar("FFLOW GPH", pr.FFRange, e.FFGPH, 1)
+		// LEAN (PG 3.2, Figure 3-6): fuel flow, EGT and CHT, with lean
+		// assist; the bus has one EGT and one CHT, so one column each
+		small("FFLOW GPH", pr.FFRange, e.FFGPH, 1)
+		y += 4
+		u.drawLeanBars(c, image.Rect(x0, y, x1, y+230), pr, e, st)
+		y += 238
+		if st.lean.assist {
+			c.Text(x0, y, "LEAN ASSIST", efis.Cyan, fSmall)
+			y += 18
+			if st.lean.peaked {
+				row("PEAK", strconv.Itoa(int(math.Round(st.lean.peak)))+"°F", efis.Cyan)
+				row("ΔPEAK", signed(float32(e.EGTF-st.lean.peak))+"°F", efis.Cyan)
+			} else {
+				c.Text(x0, y, "LEAN TO PEAK", efis.White, fSmall)
+				y += 20
+			}
+		}
 	case 2:
-		bar("FUEL PRES", pr.FuelPSI, e.FuelPSI, 1)
-		y += 6
-		row := func(l, v string) {
-			c.Text(x0, y, l, efis.White, fSmall)
-			c.TextR(x1, y, v, efis.White, fBody)
-			y += 22
-		}
-		volts, amps := "--.-", "--"
-		if st.afrOK {
-			volts = strconv.FormatFloat(float64(st.afr.BusVolts), 'f', 1, 64)
-			amps = strconv.Itoa(int(math.Round(float64(st.afr.AltAmps))))
-		}
-		row("BUS VOLTS", volts)
-		row("ALT AMPS", amps)
-		y += 10
+		// SYSTEM (PG 3.3, Figure 3-10): the engine's numbers, fuel and the
+		// electrical system, and the fuel calculations
+		row("RPM", efis.Itoa(e.RPM, 0), efis.White)
+		row("FFLOW GPH", efis.Itoa(e.FFGPH, 1), efis.White)
+		row("OIL PSI", efis.Itoa(e.OilPSI, 0), efis.White)
+		row("OIL °F", efis.Itoa(e.OilF, 0), efis.White)
+		small("FUEL PRES", pr.FuelPSI, e.FuelPSI, 1)
+		fuelBars(c, image.Rect(x0, y, x1, y+70), pr, st)
+		y += 76
+		c.Text(x0, y, "ELECTRICAL", titleCol, fSmall)
+		y += 16
+		row("M BUS V", volts, voltCol)
+		row("M BATT A", mAmps, efis.White)
+		row("ALT A", aAmps, efis.White)
+		y += 8
 		c.Text(x0, y, "FUEL CALC", titleCol, fSmall)
-		y += 18
-		row("GAL USED", efis.Itoa(u.set.fuelUsed, 1))
+		y += 16
+		row("GAL USED", efis.Itoa(u.set.fuelUsed, 1), efis.White)
 		rem := "--"
 		if u.set.fuelSet {
 			rem = efis.Itoa(u.set.fuelRem, 1)
 		}
-		row("GAL REM", rem)
+		row("GAL REM", rem, efis.White)
 	}
 	if !st.engOK {
 		efis.FailX(c, image.Rect(x0, b.Min.Y+24, x1, b.Min.Y+300), "")
@@ -387,5 +428,74 @@ func fuelBars(c *gfx.Canvas, r image.Rectangle, pr efis.EngineProfile, st *state
 		} else {
 			c.TextR(r.Max.X, y, "--", efis.White, fBody)
 		}
+	}
+}
+
+// vacGauge is the vacuum gauge: green from 4.5 to 5.5 inHg (the usual
+// published limits of a piston single's vacuum system).
+var vacGauge = efis.Gauge{Min: 3, Max: 7, Ticks: 1, Bands: []efis.Band{{From: 4.5, To: 5.5, Col: efis.Green}}}
+
+// signed formats a value with its sign: "+12", "-3".
+func signed(v float32) string {
+	n := int(math.Round(float64(v)))
+	if n > 0 {
+		return "+" + strconv.Itoa(n)
+	}
+	return strconv.Itoa(n)
+}
+
+// drawLeanBars draws the LEAN page's EGT and CHT columns (PG 3.2): a
+// vertical bar each on its scale, the value under it, and in lean assist
+// a cyan mark at the peak EGT.
+func (u *Unit) drawLeanBars(c *gfx.Canvas, r image.Rectangle, pr efis.EngineProfile, e efis.Engine, st *state) {
+	cols := []struct {
+		name string
+		g    efis.Gauge
+		v    float64
+	}{{"EGT °F", pr.EGT, e.EGTF}, {"CHT °F", pr.CHT, e.CHTF}}
+	w := r.Dx() / 2
+	for i, cl := range cols {
+		x := r.Min.X + i*w
+		c.TextC(x+w/2, r.Min.Y, cl.name, efis.White, fSmall)
+		bar := image.Rect(x+w/2-12, r.Min.Y+20, x+w/2+12, r.Max.Y-26)
+		c.Rect(bar, efis.White)
+		g := cl.g
+		if g.Max <= g.Min {
+			continue
+		}
+		frac := func(v float64) float64 { return math.Max(0, math.Min(1, (v-g.Min)/(g.Max-g.Min))) }
+		yAt := func(v float64) int { return bar.Max.Y - 1 - int(frac(v)*float64(bar.Dy()-2)) }
+		for _, bd := range g.Bands {
+			c.Fill(image.Rect(bar.Max.X+2, yAt(bd.To), bar.Max.X+6, yAt(bd.From)), bd.Col)
+		}
+		if math.IsNaN(cl.v) {
+			c.TextC(x+w/2, r.Max.Y-20, "---", efis.White, fBody)
+			continue
+		}
+		col := color.Color(efis.White)
+		for _, bd := range g.Bands {
+			if cl.v >= bd.From && cl.v <= bd.To && (bd.Col == efis.Yellow || bd.Col == efis.Red) {
+				col = bd.Col
+			}
+		}
+		c.Fill(image.Rect(bar.Min.X+2, yAt(cl.v), bar.Max.X-2, bar.Max.Y-1), col)
+		if i == 0 && st.lean.assist && st.lean.peaked {
+			yp := yAt(st.lean.peak)
+			c.ThickLine(bar.Min.X-6, yp, bar.Max.X+6, yp, 2, efis.Cyan)
+		}
+		c.TextC(x+w/2, r.Max.Y-20, efis.Itoa(cl.v, 0), col, fBody)
+	}
+}
+
+// dashed draws a dashed line, 8 px dashes with 6 px gaps.
+func dashed(c *gfx.Canvas, x0, y0, x1, y1 float64, col color.Color) {
+	d := math.Hypot(x1-x0, y1-y0)
+	if d < 1 {
+		return
+	}
+	ux, uy := (x1-x0)/d, (y1-y0)/d
+	for t := 0.0; t < d; t += 14 {
+		e := math.Min(d, t+8)
+		c.ThickLine(int(x0+ux*t), int(y0+uy*t), int(x0+ux*e), int(y0+uy*e), 2, col)
 	}
 }

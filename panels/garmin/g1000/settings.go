@@ -19,10 +19,16 @@ type settings struct {
 	dme        bool // the DME information window (PG 1.6, DME softkey)
 	meters     bool // ALT UNIT METERS: the metric altitude readouts
 	hpa        bool // ALT UNIT HPA: the altimeter setting in hectopascals
-	pathway    bool // SYN VIS options: kept, there is no synthetic vision
-	synTerr    bool
-	hrznHdg    bool
-	aptSigns   bool
+	// synthetic vision (SYN VIS, PG 8): SYN TERR first; the others need it
+	pathway  bool
+	synTerr  bool
+	hrznHdg  bool
+	aptSigns bool
+
+	// the ADF/DME window (adf.go)
+	adfMode    int // adfModes
+	dmeMode    int // dmeModes
+	dmeHoldKHz int // the frequency HOLD keeps
 
 	// timer and references (TMR/REF window, PG 2.1)
 	timerUp   bool // count up (else down)
@@ -76,7 +82,7 @@ func fieldIdx(name string) int {
 // are GS, DTK, TRK and ETE (PG 5.1).
 func defaultSettings() settings {
 	return settings{
-		insetNM: 10, mapNM: 20, trfcNM: 12, timerUp: true, wind: 2,
+		insetNM: 10, mapNM: 20, trfcNM: 12, timerUp: true, wind: 2, adfMode: 1,
 		brg:     [2]string{"", ""},
 		dataBar: [4]int{fieldIdx("GS"), fieldIdx("DTK"), fieldIdx("TRK"), fieldIdx("ETE")},
 	}

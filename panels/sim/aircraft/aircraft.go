@@ -150,8 +150,23 @@ func Generic() Profile {
 		"FLAPS_HANDLE": {MSFS: &MSFS{Read: "(A:FLAPS HANDLE INDEX, number)", Inc: "{n} 0 > if{ (>K:FLAPS_INCR) } els{ (>K:FLAPS_DECR) }"},
 			XPlane: &XPlane{Dataref: "sim/cockpit2/controls/flap_ratio", ReadOnly: true, Up: "sim/flight_controls/flaps_down", Down: "sim/flight_controls/flaps_up"}},
 		"GEAR_HANDLE": {MSFS: m("(A:GEAR HANDLE POSITION, bool)", "{v} (>K:GEAR_SET)"), XPlane: x("sim/cockpit2/controls/gear_handle_down")},
+		// ADF 1. MSFS sets frequencies as BCD32 Hz; adfBCD builds it from kHz.
+		"ADF_ACTIVE_KHZ":  {MSFS: m("(A:ADF ACTIVE FREQUENCY:1, KHz)", adfBCD+" (>K:ADF_ACTIVE_SET)"), XPlane: x("sim/cockpit2/radios/actuators/adf1_frequency_hz")},
+		"ADF_STANDBY_KHZ": {MSFS: m("(A:ADF STANDBY FREQUENCY:1, KHz)", adfBCD+" (>K:ADF_STBY_SET)"), XPlane: x("sim/cockpit2/radios/actuators/adf1_standby_frequency_hz")},
+		"ADF_BEARING":     {MSFS: &MSFS{Read: "(A:ADF RADIAL:1, degrees)"}, XPlane: &XPlane{Dataref: "sim/cockpit2/radios/indicators/adf1_relative_bearing_deg", ReadOnly: true}},
+		"ADF_SIGNAL":      {MSFS: &MSFS{Read: "(A:ADF SIGNAL:1, number) 0 > if{ 1 } els{ 0 }"}},
 	}}
 }
+
+// adfBCD is MSFS code that turns {v}, a frequency in kHz (190 to 1799.5),
+// into the BCD32 Hz value ADF_ACTIVE_SET and ADF_STBY_SET take: each
+// decimal digit of the frequency in Hz in its own hexadecimal digit, so
+// 379.5 kHz is 0x379500.
+const adfBCD = "{v} 1000 / int 16777216 * " +
+	"{v} 100 / int 10 % 1048576 * + " +
+	"{v} 10 / int 10 % 65536 * + " +
+	"{v} int 10 % 4096 * + " +
+	"{v} 10 * int 10 % 256 * +"
 
 // Code fills a template's {v} or {n}.
 func Code(tmpl string, v float64) string {

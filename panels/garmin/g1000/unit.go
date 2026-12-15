@@ -76,8 +76,16 @@ type Unit struct {
 	pend    map[string]pending
 	trend   efis.Trends
 	alt     efis.AltAlert
-	terrC   relief.Cache
+	terrC   relief.Cache // the maps' terrain
+	svtC    relief.Cache // synthetic vision's terrain
 	frames  gfx.FramePool
+
+	// the ADF and the NAV frequencies as the last frame read them, for the
+	// ADF/DME window's keys (adf.go)
+	adf    adfState
+	navKHz [3]int
+
+	lean leanAssist // the LEAN page's ASSIST (state.go)
 
 	// transponder (PG 4.4)
 	xbus     labels.XpdrRec // the transponder as the bus reports it
@@ -101,6 +109,14 @@ type Unit struct {
 	hdg               float64
 	hdgOK             bool
 	baroMB            float64
+}
+
+// leanAssist is the lean assist state (PG 3.2): on, the hottest EGT, and
+// whether the EGT has fallen past it.
+type leanAssist struct {
+	assist bool
+	peak   float64
+	peaked bool
 }
 
 // pending is a value the display just sent, shown until the simulator
