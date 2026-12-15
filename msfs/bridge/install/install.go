@@ -48,7 +48,7 @@ type Result struct {
 	Old       string // the version found, if any
 }
 
-// Message is a one-line description for the log and the cockpit page.
+// Message is a one-line description for the log and the settings.
 func (r Result) Message() string {
 	switch r.Action {
 	case Installed:

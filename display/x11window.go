@@ -33,6 +33,7 @@ type xWindow struct {
 	atomProtocols, atomDelete, atomState, atomFull, atomActive uint32
 	keymap                                                     []uint32
 	perCode                                                    int
+	dpi                                                        int
 
 	mu    sync.Mutex
 	w, h  int         // window size
@@ -102,6 +103,7 @@ func openXWindow(x *xConn, o WindowOptions) (*xWindow, error) {
 		cw, ch = 800, 600
 	}
 	dpi := xDPI(x)
+	win.dpi = dpi
 	cw, ch = cw*dpi/96, ch*dpi/96
 	if mw, mh := x.scr.width*9/10, x.scr.height*9/10; mw > 0 && mh > 0 && (cw > mw || ch > mh) {
 		k := min(float64(mw)/float64(cw), float64(mh)/float64(ch))
@@ -453,7 +455,7 @@ func (win *xWindow) placed() {
 
 // Raise brings the window to the front and asks the window manager to
 // activate it (EWMH _NET_ACTIVE_WINDOW, as a pager would: the user asked
-// for this window on the cockpit page). Mapping again restores a minimised
+// for this window on the system screen). Mapping again restores a minimised
 // window.
 func (win *xWindow) Raise() {
 	win.mu.Lock()
@@ -498,6 +500,9 @@ func (win *xWindow) Size() (int, int) {
 	defer win.mu.Unlock()
 	return win.w, win.h
 }
+
+// DPI implements DPIer.
+func (win *xWindow) DPI() int { return win.dpi }
 
 // Show implements Device. On a window already closed it does nothing: Run
 // ends through Closed.

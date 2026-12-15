@@ -64,7 +64,7 @@ Don't say "node" or "server". Use the terms above.
 | `panels/` | One package per panel type, registered in `panels/all`: `sim` (the gateway's sim panel and coupler; `sim/demo` is the demo aircraft used when no simulator runs), `garmin/gtn625`, `garmin/gtn635` and `garmin/gnc355` (the GTN 635 and GNC 355 models of `gtn/unit`), `garmin/gns530`, `garmin/navpanel` (what those four navigator panels share: the unit on the bus, its databases, crossfill, the 200 ms loop, and the GTN family's input, XPDR, traffic, page and face; each navigator package holds only its model, page and hooks), `garmin/g1000` (a G1000 PFD and MFD, two panel types: softkeys, each display's own FMS crossfilled on GPS 1, the radios, transponder and autopilot keys; see its README), `garmin/gdu1210` (a TXi GDU 1210 PFD/MFD/EIS display; see its README), `garmin/gi275` (a GI 275, round, touch and one knob, two panel types: the PFD, a primary ADI, and the MFD, a standby ADI with a page ring of HSI, maps, traffic, terrain, data and engine pages; see its README), `garmin/g5` (a
 G5, upright screen, one knob and a power button, two panel types: the
 attitude indicator and the HSI; see its README), `garmin/efis` (what the Garmin flight displays share: the attitude display, the HSI, the map, synthetic vision, traffic and terrain alerting, CDI source reading, engine gauges and profiles, tapes' helpers, sensor reading), `garmin/gfc600` (fshub's own autopilot, flying through the controls with the servos on the sim panel, `sim/servo.go`; see its README), `stec/system50` (an S-TEC System 50-style two-axis rate autopilot with a GNSS steering switch, flying through the same servos; see its README), `simple` (the audio panel only: fshub trains real pilots, so COM/NAV, autopilot and display come from the real units above, never from generic panels), `instructor`, `aiinstructor` (the flight instructor: holds the student to the flight plan in the navigator, or runs a lesson an instructor uploads, takes the plates it names from the gateway, checks track, altitude, approach path, heading, speed limits, frequency and squawk, gives the instructor's and ATC's lines and a debrief; see its README), `flightctl` (flight test panel for flying by hand), `csvpanel` (legacy CSV hardware), `native` (TinyGo Picos), `navdata`, `adapters/*`. `navbus` is the shared navigator glue (including COM tuning, `com.go`); `avsys` is the numbered systems (GPS 1, COM 2, AP 1): which unit is the primary, and the shared state of a system's units (`Controls` is what a panel uses); `simcalc` lets any panel run MSFS calculator code (L-vars, H-events) through the sim panel. `face` draws a panel's bezel (keys, knobs) in Go for a window or a Pi's screen; a panel type with a bezel registers its face from its own `face.go`. |
-| `app/`, `display/` | The fshub app (panels, web server on :8600, Pi screen, panel windows, the gateway's MCP endpoint for code agents at `/mcp`) and the display devices: the Linux framebuffer with touch, and desktop windows with the mouse as touch, through Win32 on Windows and a pure-Go X11 client (`x11.go`, `x11window.go`) on Linux. |
+| `app/`, `display/` | The fshub app (the system screen every host shows, drawn by `app/sysui` from `app/system.go`; panels, web server on :8600, Pi screen, panel windows, the gateway's MCP endpoint for code agents at `/mcp`) and the display devices: the Linux framebuffer with touch, and desktop windows with the mouse as touch, through Win32 on Windows and a pure-Go X11 client (`x11.go`, `x11window.go`) on Linux. |
 | `firmware/` | TinyGo Pico library (`fsbuspico`) and an example panel. |
 | `install/` | Windows install script, Pi systemd unit, cross-build script. |
 
@@ -82,13 +82,13 @@ $env:GTN_SCREENSHOTS="C:\some\dir"; go test ./gtn/...    # also save a PNG of ea
 go build -o fshub.exe .; .\fshub.exe -panel gtn625       # http://localhost:8600
 ```
 
-- To see a unit with no simulator, turn the demo aircraft on from the
-  Flight page (http://localhost:8600/).
+- To see a unit with no simulator, click Fly the demo aircraft in
+  the fshub window.
 
 - Tests must pass without a simulator, network data or user data. Use the
   demo data (`navdb.Demo()`) and the hand-written fixtures in `testdata/`.
 - Run `gofmt` on everything you change. Run `go vet` before committing.
-- For a UI change, look at it running (the demo flight in a browser), not
+- For a UI change, look at it running (the demo flight in its window), not
   just at the test results.
 
 ## Rules that must not be broken

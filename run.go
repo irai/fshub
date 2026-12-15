@@ -30,7 +30,7 @@ func runApp(args []string) {
 	var env navbus.EnvOptions
 	fl.StringVar(&env.DataDir, "data", "", "folder with OurAirports CSVs and optional earth_fix.dat; empty uses demo data")
 	fl.StringVar(&env.CIFP, "cifp", "", "FAA CIFP file for US procedures")
-	fl.StringVar(&env.TerrainDir, "terrain", "", "folder with .hgt terrain tiles; empty downloads tiles as you fly (settings on the cockpit page)")
+	fl.StringVar(&env.TerrainDir, "terrain", "", "folder with .hgt terrain tiles; empty downloads tiles as you fly (see Settings)")
 	fl.StringVar(&env.Airspace, "airspace", "", "OpenAir airspace file")
 	fl.BoolVar(&env.NoSimProcs, "nosimprocs", false, "don't take procedures from the simulator")
 	fl.Parse(args)

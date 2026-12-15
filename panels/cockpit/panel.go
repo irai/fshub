@@ -50,6 +50,7 @@ type Panel struct {
 	id   uint64
 	cur  Profile
 	port bus.Port
+	host Host // the app, for switching panels (host.go); nil without one
 }
 
 // New creates the cockpit panel. store keeps the profile across restarts
@@ -83,6 +84,10 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	d.Roles = []string{Role}
 	d.Owns = []bus.ObjectSchema{{Name: ObjName, Min: Schema, Max: Schema}}
 	d.Accepts = []labels.Cmd{labels.CmdCockpitEdit}
+	if p.host != nil {
+		describeHost(&d)
+		describeSettings(&d)
+	}
 	return d
 }
 
@@ -104,6 +109,10 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 		}
 		return bus.OK
 	})
+	if p.host != nil {
+		go p.runSettings(ctx, port)
+		p.runHost(ctx, port)
+	}
 	<-ctx.Done()
 	return nil
 }

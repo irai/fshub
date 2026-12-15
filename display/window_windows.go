@@ -82,6 +82,7 @@ var (
 	pFillRect                      = user32.NewProc("FillRect")
 	pGetClientRect                 = user32.NewProc("GetClientRect")
 	pGetDpiForSystem               = user32.NewProc("GetDpiForSystem")
+	pGetDpiForWindow               = user32.NewProc("GetDpiForWindow")
 	pGetMessageW                   = user32.NewProc("GetMessageW")
 	pGetMonitorInfoW               = user32.NewProc("GetMonitorInfoW")
 	pGetWindowLongPtrW             = user32.NewProc("GetWindowLongPtrW")
@@ -759,6 +760,16 @@ func systemDPI() int {
 		return 96
 	}
 	return int(d)
+}
+
+// DPI implements DPIer: the scaling of the monitor the window is on.
+func (win *Window) DPI() int {
+	if pGetDpiForWindow.Find() == nil {
+		if d, _, _ := pGetDpiForWindow.Call(win.hwnd); d != 0 {
+			return int(d)
+		}
+	}
+	return systemDPI()
 }
 
 // Size implements Device: the client area in pixels.

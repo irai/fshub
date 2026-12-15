@@ -21,7 +21,7 @@ type Source struct {
 	ID    string
 	Title string
 	About string // one line for the settings page
-	// Credits are shown on the cockpit page, one line per data provider.
+	// Credits are shown in the settings, one line per data provider.
 	Credits []string
 	// Fetch returns the samples of the 1°x1° tile named like "S34E151" as
 	// .hgt bytes (a square of big-endian int16 metres, row 0 north), or

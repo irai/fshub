@@ -1,7 +1,6 @@
 package app
 
 import (
-	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
@@ -9,7 +8,6 @@ import (
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
-	"github.com/irai/fshub/panels/flightctl"
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/demo"
@@ -18,7 +16,7 @@ import (
 
 // The demo aircraft stands in for a simulator, so navigators can be tested
 // with none running (panels/sim/demo). It is turned on for this instance on
-// the cockpit page and saved in the store, so no flag is needed. When it
+// the system screen and saved in the store, so no flag is needed. When it
 // is on and no real simulator runs here, this instance claims the gateway
 // with the demo aircraft as its simulator.
 
@@ -126,21 +124,4 @@ func (a *App) newDemo() fs.FlightSimulatorInterface {
 	}
 	a.Opts.Logger.Info("fshub: flying the demo aircraft", "lat", start.Lat, "lon", start.Lon)
 	return demo.New(demo.Options{Start: start, HeadingMag: 100, IASKt: 120, AltFt: 3500, MagVar: magVar})
-}
-
-// demoSwitch turns the demo aircraft on or off.
-func (a *App) demoSwitch(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
-		return
-	}
-	on := r.FormValue("on") == "1"
-	a.SetDemo(on)
-	if on {
-		// the demo is flown from the flight test panel: start it here
-		if err := a.SetEnabled(flightctl.Type, true); err != nil {
-			a.Opts.Logger.Warn("fshub: starting the flight test panel", "error", err)
-		}
-	}
-	redirectBack(w, r, "")
 }

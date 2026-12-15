@@ -9,6 +9,7 @@ import (
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/gomedium"
+	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
 )
@@ -56,6 +57,18 @@ const (
 	BoldLarge  = 14 // the airspeed, altitude and heading readouts
 )
 
+// Sizes for fshub's own screens (app/sysui), in Go Regular and Go Medium:
+// the app's text, not a unit's.
+const (
+	UISmall = 15 // notes and states
+	UIText  = 16 // body text
+	UIBold  = 17 // names
+	UITitle = 18 // headings
+)
+
+// uiSize reports the app's own sizes.
+func uiSize(size int) bool { return size >= UISmall && size <= UITitle }
+
 // boldSize reports the display unit's bold sizes.
 func boldSize(size int) bool {
 	return size >= BoldLabel && size <= BoldValue || size >= BoldTiny && size <= BoldLarge
@@ -64,7 +77,7 @@ func boldSize(size int) bool {
 // smoothSize reports the sizes drawn anti-aliased at every scale: the
 // touchscreen and display unit sizes. The GNS sizes keep hard pixels at
 // scale 1, for the unit's pure colours.
-func smoothSize(size int) bool { return gtnSize(size) || boldSize(size) }
+func smoothSize(size int) bool { return gtnSize(size) || boldSize(size) || uiSize(size) }
 
 // Line metrics of the Normal size (used for row spacing throughout).
 const (
@@ -82,6 +95,7 @@ var (
 	facesOnce sync.Once
 	ttf       *opentype.Font
 	ttfMedium *opentype.Font  // touchscreen sizes
+	ttfUI     *opentype.Font  // the app's own text
 	sizePx    map[int]float64 // logical pixel size of each text size
 	faces     map[int]face    // scale-1 faces, used for layout
 
@@ -112,6 +126,9 @@ func loadFaces() {
 		panic("gfx: font: " + err.Error())
 	}
 	if ttfMedium, err = opentype.Parse(gomedium.TTF); err != nil {
+		panic("gfx: font: " + err.Error())
+	}
+	if ttfUI, err = opentype.Parse(goregular.TTF); err != nil {
 		panic("gfx: font: " + err.Error())
 	}
 	sizePx = map[int]float64{Tiny: 8, Small: 9, Normal: 12, Large: 12}
@@ -145,19 +162,29 @@ func loadFaces() {
 		sizePx[k] = px
 		faces[k] = mkFaceOf(ttf, px)
 	}
+	for k, px := range uiPx {
+		sizePx[k] = px
+		faces[k] = mkFaceOf(fontOf(k), px)
+	}
 }
+
+// uiPx are the app's own text sizes in pixels.
+var uiPx = map[int]float64{UISmall: 12, UIText: 14, UIBold: 14, UITitle: 17}
 
 // fontOf is the typeface of a (normalised) size.
 func fontOf(size int) *opentype.Font {
-	if gtnSize(size) {
+	if gtnSize(size) || size == UIBold || size == UITitle {
 		return ttfMedium
+	}
+	if uiSize(size) {
+		return ttfUI
 	}
 	return ttf
 }
 
 func norm(size int) int {
 	switch {
-	case gtnSize(size), boldSize(size):
+	case gtnSize(size), boldSize(size), uiSize(size):
 		return size
 	case size >= Large:
 		return Large

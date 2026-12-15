@@ -48,6 +48,34 @@ type (
 	KeyPresser interface{ KeyPress(name string) bool }
 )
 
+// FlexScreen is a screen that lays itself out for the space it has, as the
+// app's own screens do, instead of being scaled to fit like a unit's. w
+// and h are the space in pixels at 100% desktop scaling, s the render
+// scale; the image is w*s x h*s. Touches come back in w x h pixels.
+type FlexScreen interface {
+	DrawFlex(w, h, s int) image.Image
+}
+
+// DPIer is a Device that knows the desktop's scaling (96 = 100%).
+type DPIer interface{ DPI() int }
+
+// FlexMin is the least width a FlexScreen is laid out for: a narrower
+// device shows it smaller.
+const FlexMin = 800
+
+// flexSize is the space a FlexScreen gets on a device of w x h pixels, and
+// the render scale that covers it.
+func flexSize(dev Device, w, h int) (lw, lh, s int) {
+	dpi := 96
+	if d, ok := dev.(DPIer); ok && d.DPI() > 0 {
+		dpi = d.DPI()
+	}
+	lw = max(1, w*96/dpi)
+	lw = max(lw, FlexMin)
+	lh = max(1, h*lw/w)
+	return lw, lh, min(gfx.MaxScale, max(1, (w+lw-1)/lw))
+}
+
 // Device is a screen with optional touch. Size may change between frames
 // (a desktop window being resized); Run follows it.
 type Device interface {
@@ -157,13 +185,24 @@ func Run(ctx context.Context, dev Device, get func() bus.Panel) error {
 			if w <= 0 || h <= 0 {
 				continue
 			}
-			img, s := render(p, w, h, native)
+			var img image.Image
+			var s int
+			flex, isFlex := p.(FlexScreen)
+			if isFlex {
+				var lw, lh int
+				lw, lh, s = flexSize(dev, w, h)
+				img = flex.DrawFlex(lw, lh, s)
+			} else {
+				img, s = render(p, w, h, native)
+			}
 			if img == nil {
 				continue
 			}
 			b := img.Bounds()
 			srcW, srcH = b.Dx()/s, b.Dy()/s
-			native = image.Pt(srcW, srcH)
+			if native = image.Pt(srcW, srcH); isFlex {
+				native = image.Point{} // the next panel's size is not this one's
+			}
 			// compare the panel's pixels before scaling them: most frames are
 			// unchanged, and resampling costs more than hashing
 			hv := hashImage(img)
@@ -172,7 +211,9 @@ func Run(ctx context.Context, dev Device, get func() bus.Panel) error {
 				continue
 			}
 			last = hv
-			fit = Fit(b.Dx(), b.Dy(), w, h)
+			if fit = Fit(b.Dx(), b.Dy(), w, h); isFlex {
+				fit = image.Rect(0, 0, w, h) // laid out for this shape: rounding must not leave an edge
+			}
 			Blit(frame, img, fit)
 			recycle(p, img) // copied into frame
 			if err := dev.Show(frame); err != nil {
@@ -296,61 +337,4 @@ var hashSeed = maphash.MakeSeed()
 // byte at a time; a 1280 x 800 frame at 2x is 16 MB, hashed every frame.
 func hashPix(b []byte) uint64 {
 	return maphash.Bytes(hashSeed, b)
-}
-
-// Choice is one entry of the first-boot picker.
-type Choice struct {
-	Type, Title string
-}
-
-// Pick shows "This screen is a..." with one button per choice and returns
-// the one touched.
-func Pick(ctx context.Context, dev Device, choices []Choice) (string, error) {
-	if len(choices) == 0 {
-		return "", errors.New("display: nothing to pick")
-	}
-	touches := dev.Touches()
-	if touches == nil {
-		return "", errors.New("display: no touch screen to pick a panel; run fshub -panel <type>")
-	}
-	w, h := dev.Size()
-	img, buttons := PickerImage(w, h, choices)
-	if err := dev.Show(img); err != nil {
-		return "", err
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			return "", ctx.Err()
-		case t := <-touches:
-			if !t.Down {
-				continue
-			}
-			for i, b := range buttons {
-				if image.Pt(t.X, t.Y).In(b) {
-					return choices[i].Type, nil
-				}
-			}
-		}
-	}
-}
-
-// PickerImage draws the picker and returns each button's rectangle.
-func PickerImage(w, h int, choices []Choice) (*image.RGBA, []image.Rectangle) {
-	c := gfx.New(w, h)
-	c.Fill(c.Bounds(), color.RGBA{0x10, 0x12, 0x16, 0xff})
-	c.TextC(w/2, h/10-gfx.LineH(gfx.Value)/2, "This screen is a...", color.RGBA{0xe0, 0xe0, 0xe0, 0xff}, gfx.Value)
-	top := h / 5
-	bh := (h - top - 20) / len(choices)
-	if bh > h/5 {
-		bh = h / 5
-	}
-	var rects []image.Rectangle
-	for i, ch := range choices {
-		r := image.Rect(w/8, top+i*bh+6, w*7/8, top+(i+1)*bh-6)
-		c.FillRound(r, 10, color.RGBA{0x2a, 0x3a, 0x55, 0xff})
-		c.TextC(w/2, r.Min.Y+(r.Dy()-gfx.LineH(gfx.Value))/2, ch.Title, color.RGBA{0xff, 0xff, 0xff, 0xff}, gfx.Value)
-		rects = append(rects, r)
-	}
-	return c.Img, rects
 }

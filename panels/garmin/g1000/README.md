@@ -23,7 +23,7 @@ artwork. See `gns/README.md` for the clean-room rules.
 - The heading bug is the pilot's: only the HDG knob and HDG sync write it.
 
 Run it with `fshub -panel g1000pfd` or `-panel g1000mfd`, and turn on the
-demo aircraft from the Flight page.
+demo aircraft from the fshub window.
 
 ## What works
 

@@ -10,7 +10,7 @@ import (
 // installBridge puts the fshub bridge into the MSFS 2024 Community folder
 // (EFB flight plan sync), so nobody has to copy files. It runs once at
 // startup, usually before the sim, which loads Community packages only when
-// it starts. The result shows on the cockpit page; an install also goes to
+// it starts. The result shows in the settings; an install also goes to
 // the console, since the log shows errors only by default.
 func (a *App) installBridge() {
 	if a.Opts.NoSim || runtime.GOOS != "windows" {
@@ -37,7 +37,7 @@ func (a *App) installBridge() {
 	a.bridgeMu.Unlock()
 }
 
-// BridgeNotes are the startup bridge install messages for the cockpit page.
+// BridgeNotes are the startup bridge install messages for the settings.
 func (a *App) BridgeNotes() []string {
 	a.bridgeMu.Lock()
 	defer a.bridgeMu.Unlock()
