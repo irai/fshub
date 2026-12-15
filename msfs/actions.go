@@ -308,13 +308,18 @@ func fs2020SetPropellerPitch(h *FS2020, index uint32, percentage float32) error 
 	}
 }
 
+// fs2020Com1Com2Toggle moves the pilot's transmitter to the other COM radio.
+// The selection follows when the simulator reports it (audioData); if it
+// never reports one, it is kept here.
 func fs2020Com1Com2Toggle(h *FS2020, index uint32, value float32) error {
-	if h.radioComSelected.Name == "COM1" {
-		h.SetComRadio("COM2")
-	} else {
-		h.SetComRadio("COM1")
+	name, com := "COM2", 2
+	if h.radioComSelected.Name != "COM1" {
+		name, com = "COM1", 1
 	}
-	return nil
+	if _, ok := h.Audio(); !ok {
+		h.SetComRadio(name)
+	}
+	return h.SetTransmitter(com)
 }
 
 func fs2020ComRadioSwap(h *FS2020, index uint32, value float32) error {

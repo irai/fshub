@@ -104,19 +104,19 @@ func TestPanelsStartWhenTurnedOn(t *testing.T) {
 	if len(a.Instance.LocalKeys()) != 0 {
 		t.Fatalf("panels running before anything was turned on: %v", a.Instance.LocalKeys())
 	}
-	for _, typ := range []string{"garmin.gtn625", "fshub.audio"} {
+	for _, typ := range []string{"garmin.gtn625", "garmin.gma340"} {
 		if err := a.PowerPanel(typ, true); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if a.keyOfType("garmin.gtn625") == "" || a.keyOfType("fshub.audio") == "" {
+	if a.keyOfType("garmin.gtn625") == "" || a.keyOfType("garmin.gma340") == "" {
 		t.Fatalf("panels that are on not running: %v", a.Instance.LocalKeys())
 	}
 	if err := a.PowerPanel("garmin.gtn625", false); err != nil || a.keyOfType("garmin.gtn625") != "" {
 		t.Fatalf("GTN still runs after it was turned off: %v", err)
 	}
 	b := newTestApp(t, store, false) // restart with the same settings
-	if b.keyOfType("garmin.gtn625") != "" || b.keyOfType("fshub.audio") == "" {
+	if b.keyOfType("garmin.gtn625") != "" || b.keyOfType("garmin.gma340") == "" {
 		t.Fatalf("after restart: %v", b.Instance.LocalKeys())
 	}
 	if _, err := b.OpenPanel("garmin.gtn625"); err != nil || !b.Enabled("garmin.gtn625") || len(b.keysOfType("garmin.gtn625")) != 1 {

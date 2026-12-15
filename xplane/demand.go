@@ -24,6 +24,8 @@ type xpDemand struct {
 // keep their rate.
 func groupOf(name string) string {
 	switch {
+	case audioRefs[name]:
+		return fs.GroupAudio
 	case strings.Contains(name, "/engine/"), strings.HasPrefix(name, "sim/cockpit/misc/vacuum"):
 		return fs.GroupEngine
 	case strings.Contains(name, "/autopilot/"):

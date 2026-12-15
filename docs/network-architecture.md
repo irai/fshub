@@ -20,7 +20,7 @@ same job, and how they stay the same.
 | 5 objects | `gns/nav/shared.go`, `panels/navbus/crossfill.go`, `panels/navdata` | Plan changes are detected by comparing a snapshot each update instead of a hook in every editing page. GTN and GNS share one crossfill group (`crossfill:garmin`). Nav data sharing covers the OurAirports CSVs only. The gateway's copy is the master: other hosts copy its files and read them from their own memory. |
 | 6 zero-config, Pi | `app`, `display`, `bus/fallback.go`, `install/` | Bare `fshub` runs the app. Old CSV panels are detected and work in it, so the pre-network hub command was removed. Install scripts are provided, not an SD image. |
 | 7 native USB | `firmware/fsbuspico`, `firmware/pico`, `panels/native` | A native Pico is recognised by its identify answer (protocol `fsbus-1.0`), not by frame magic. |
-| 8 more panels | `panels/simple`, `panels/instructor` | The generic GDU (`garmin.gdu`), radio (`fshub.radio`) and autopilot controller (`fshub.ap`) were removed later: fshub trains real pilots, so those functions come from panels that model real units. Their type codes stay registered. The audio panel stays until a real one replaces it. |
+| 8 more panels | `panels/instructor` | The generic GDU (`garmin.gdu`), radio (`fshub.radio`) and autopilot controller (`fshub.ap`) were removed later: fshub trains real pilots, so those functions come from panels that model real units. The generic audio panel (`fshub.audio`) was replaced by the GMA 340 (`garmin.gma340`). Their type codes stay registered. |
 | 9 adapters | `panels/adapters/*` | EFB output, X-Plane UDP facade, MobiFlight host and FIX Gateway feed. No GDL 90 (no traffic source) and no X-Plane `BECN` beacon. |
 
 Tested in this repository: everything on the in-process bus (loss,
@@ -1779,6 +1779,7 @@ What the review of the code found, and this fixes:
 | COM radio | `com` | COM 1, COM 2 | `com` | `COM_CMD` |
 | NAV radio | `nav` | NAV 1, NAV 2 | `nav` | `NAV_CMD` |
 | Transponder | `xpdr` | XPDR 1 | `xpdr` | `XPDR_CMD` |
+| Audio panel | `audio` | AUDIO 1 | `audio` | `AUDIO_CMD` |
 
 The simulator handler says how many COM and NAV radios and transponders
 the aircraft has (`fs.SystemsReporter`; MSFS, X-Plane and the demo
@@ -1987,8 +1988,8 @@ Not done, or not checked:
   aircraft with one COM ignores the COM 2 writes.
 - A unit that is not the primary gets no sign of it on its screen. It
   does not need one: its changes reach the simulator through the primary.
-- The audio panel's microphone selection (`COM_RADIO_ACTIVE_TOGGLE`),
-  the baro setting and the OBS belong to no system.
+- The baro setting and the OBS belong to no system. (The audio panel became
+  one with protocol 1.11.)
 
 #### Protocol minor 1.6 (GPS integrity)
 
@@ -2074,6 +2075,22 @@ Added so an autopilot rolls into a fly-by arc on time; corpus
   went 12 degrees past the final course (X-Plane, YSBK, 2026-12-06).
 - An older navigator sends no rate (`TurnRateOK` decodes as false); an
   older GFC ignores it.
+
+#### Protocol minor 1.11 (audio panel)
+
+Added for the GMA 340 (`docs/gma340-design.md`); corpus
+`bus/testdata/1.11/`:
+
+- `AUDIO_CMD` (0x0360): what an audio panel wants: the COM radio to talk on,
+  the receivers heard, marker mutes, sensitivity, power, and the lights no
+  simulator has. Its units are the system AUDIO 1.
+- `AUDIO` (0x0370), from the sim panel: the simulator's audio panel, the
+  markers received, and whether the pilot transmits.
+- The sim panel lists AUDIO 1 only when its simulator handler can set the
+  audio panel (`fs.AudioPanel`). `ComName` in `COM_NAV` now follows the
+  simulator's transmitter.
+- With an older gateway the panel works its lights, but nothing reaches the
+  simulator.
 
 ### Testing with MSFS
 

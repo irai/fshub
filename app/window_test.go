@@ -17,8 +17,8 @@ func TestBezelSetting(t *testing.T) {
 	if it, ok := setting(a, gtn); !ok || !it.On || !a.Controls("garmin.gtn625") {
 		t.Fatalf("the GTN 625 starts without its bezel: %+v %t", it, ok)
 	}
-	if _, ok := setting(a, setBezel+"fshub.audio"); ok || a.Controls("fshub.audio") {
-		t.Fatal("the audio panel has no bezel to show")
+	if _, ok := setting(a, setBezel+"garmin.gma340"); ok || a.Controls("garmin.gma340") {
+		t.Fatal("the GMA 340 draws its whole front")
 	}
 	set(t, a, gtn, "0")
 	if it, _ := setting(a, gtn); it.On || a.Controls("garmin.gtn625") {

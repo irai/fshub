@@ -21,6 +21,7 @@ type FakeSim struct {
 	Nav  fs.Navigation
 	AP   fs.Autopilot
 	Rad  fs.Radio
+	Aud  fs.AudioState // the audio panel (audio.go)
 	Sets []string
 	GPS  []fs.GPSOutput
 	Leg  fs.GPSLeg // active leg of the sim's own GPS plan (fs.GPSLegReporter)
@@ -59,6 +60,8 @@ func New() *FakeSim {
 	return &FakeSim{stop: make(chan struct{}),
 		CI:  fs.CoreInstruments{Latitude: -33.9, Longitude: 151.0, IAS: 100, HeadingIndicator: 90, IndicatedAltitute: 3500},
 		Rad: fs.Radio{ComName: "COM1", Com1ActiveFreq: "118.100", Com1StandbyFreq: "121.500", Transponder: "1200", TransponderState: fs.TransponderStateStby},
+		Aud: fs.AudioState{Transmitter: 1, Listen: fs.AudioCOM1, SensKnown: true, Known: fs.AudioCOM1 | fs.AudioCOM2 | fs.AudioNAV1 | fs.AudioNAV2 |
+			fs.AudioDME | fs.AudioADF1 | fs.AudioMarker},
 	}
 }
 

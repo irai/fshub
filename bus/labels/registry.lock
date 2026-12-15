@@ -35,6 +35,8 @@ label 0x0340 NAV_CMD
 label 0x0350 XPDR_CMD
 label 0x04C0 AP_CMD
 label 0x04D0 STICK
+label 0x0360 AUDIO_CMD
+label 0x0370 AUDIO
 cmd 0x0001 SIM_SET
 cmd 0x0002 SIM_INC
 cmd 0x0003 SIM_SET_STRING
@@ -98,6 +100,7 @@ type 0x010A garmin.g1000mfd MFD
 type 0x010B garmin.gi275pfd GI
 type 0x010C garmin.g5 G5
 type 0x010D garmin.g5hsi G5
+type 0x010E garmin.gma340 GMA
 simvar 1 HEADING_BUG
 simvar 2 PRESSURE_ALTITUDE
 simvar 3 BARO_SETTING_MB
