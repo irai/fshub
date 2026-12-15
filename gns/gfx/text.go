@@ -46,8 +46,20 @@ const (
 // gtnSize reports the touchscreen sizes, which use their own face.
 func gtnSize(size int) bool { return size >= Label && size <= Value }
 
+// Small bold sizes for the 240 x 320 G5 screen (panels/garmin/g5), in Go
+// Bold like the other Garmin flight displays, at about two thirds of their
+// sizes.
+const (
+	BoldTiny   = 11 // units, the smallest labels
+	BoldSmall  = 12 // labels, tape numbers
+	BoldMedium = 13 // field values
+	BoldLarge  = 14 // the airspeed, altitude and heading readouts
+)
+
 // boldSize reports the display unit's bold sizes.
-func boldSize(size int) bool { return size >= BoldLabel && size <= BoldValue }
+func boldSize(size int) bool {
+	return size >= BoldLabel && size <= BoldValue || size >= BoldTiny && size <= BoldLarge
+}
 
 // smoothSize reports the sizes drawn anti-aliased at every scale: the
 // touchscreen and display unit sizes. The GNS sizes keep hard pixels at
@@ -128,7 +140,8 @@ func loadFaces() {
 		sizePx[k] = px
 		faces[k] = mkFaceOf(ttfMedium, px)
 	}
-	for k, px := range map[int]float64{BoldLabel: 13, BoldBody: 16, BoldIdent: 22, BoldValue: 31} {
+	for k, px := range map[int]float64{BoldLabel: 13, BoldBody: 16, BoldIdent: 22, BoldValue: 31,
+		BoldTiny: 9, BoldSmall: 11, BoldMedium: 13, BoldLarge: 18} {
 		sizePx[k] = px
 		faces[k] = mkFaceOf(ttf, px)
 	}
