@@ -35,11 +35,36 @@
 | A plan edit on one unit keeps the system's OBS and CDI scale (loading a plan used to reset them on the units that took it) | user request | `TestGPSSystemLastInputWins` |
 | The simulator output mode and HSI course setting are shared by the units of a GPS system (object `gps.link`) | user request (fshub addition) | `TestGPSSystemLastInputWins` |
 | Between GPS systems only the plan crosses: each system keeps its own guidance, and a guidance-only change on one never reloads the other's plan | real crossfill | `TestCrossfillGTNandGNS` |
+| A guidance change and a plan edit made at the same moment on two units both count, on one GPS system or two (fixed 2026-12-16, see below) | defect found by `TestCrossfillGTNandGNS` | `TestGuidanceKeepsPlanEdit` (`panels/navbus`), `TestCrossfillEditDuringOBS`, `TestCrossfillGTNandGNS` |
 | A partner's copy of the sim's leg never replaces a plan the pilot built | as SimLeg already did for the sim's own leg | `TestNavigatorsMirrorSimGPSLeg` (under `-race`) |
 | A GTN shows a CDI scale it does not offer (5.0 NM from a GNS) as it is, not as Auto | display | none (drawing) |
 
+## Fixed 2026-12-16: a plan edit lost to a guidance change
+
+A plan edit on one unit and a guidance change (OBS) on another, made within
+about 200 ms, shared one version order. The guidance could win, and the plan
+edit was lost until the next edit. A pilot could see it: two navigators that
+share a plan showed different ones. It happened both ways:
+
+- a GPS 1 unit took the version number of GPS 2's guidance and then dropped
+  its own system's plan. `TestCrossfillGTNandGNS` failed 25 of 900 runs;
+- a GPS 2 unit whose pilot pressed OBS dropped the plan from GPS 1.
+
+The plan and the guidance now have their own versions. A guidance-only
+version says which plan version it was set on (`planVersion` in `fpl`), and
+each part is taken when it is newer. Guidance the pilot changed since the
+last update is sent before a partner's plan is loaded, so the load does not
+drop it. A plan from another system still resets the guidance, unless the
+guidance is the newer input. After the fix: 0 failures in 900 runs of
+`TestCrossfillGTNandGNS` and in 300 of `TestCrossfillEditDuringOBS`.
+
 ## Differs or not done
 
+- Two plan edits made at the same moment on two units are still one or the
+  other: the newer wins everywhere.
+- An older fshub sends guidance with no `planVersion`. Units of its system
+  take its plan and guidance together, as before, so the loss can still
+  happen in a cockpit with mixed versions.
 - The CDI's GPS/VLOC choice is HSI 1's nav source, set by the CDI key on a
   GNS (`NAV_SOURCE_SELECT`) and kept in the cockpit profile, not part of
   the shared state.

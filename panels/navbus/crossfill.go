@@ -95,11 +95,21 @@ type Crossfill struct {
 	Store bus.Store
 	Key   string
 
-	mu       sync.Mutex
-	port     bus.Port
-	last     nav.SharedPlan
-	have     bool
-	ver      avsys.ObjectShare // the shared-state rules (panels/avsys)
+	// work is held while a change is sent or a partner's is loaded, so the
+	// versions always describe the plan the unit shows. It is taken before
+	// mu, and never held while waiting for procedures.
+	work sync.Mutex
+
+	mu   sync.Mutex
+	port bus.Port
+	last nav.SharedPlan
+	have bool
+	ver  avsys.ObjectShare // the shared-state rules (panels/avsys)
+	// planVer is the version of the plan shown, apart from its guidance:
+	// our last plan edit or the last plan taken. ver also counts guidance.
+	// Ordering the two on their own keeps a plan edit and a guidance change
+	// made at the same moment on different units: neither hides the other.
+	planVer  bus.Version
 	disabled bool
 	view     nav.SharedPlan // last ObjFPLView put
 	viewPut  bool
@@ -114,13 +124,28 @@ type Crossfill struct {
 type fplWire struct {
 	nav.SharedPlan
 	GuidanceOnly bool `json:"guidanceOnly,omitempty"`
+	// PlanVersion goes with GuidanceOnly: the version of the plan the
+	// guidance was set on (zero: a start-up plan). A plan edit's own version
+	// is the object's. Older senders leave it out.
+	PlanVersion *planVersion `json:"planVersion,omitempty"`
+}
+
+// planVersion is a bus.Version in JSON.
+type planVersion struct {
+	Lamport  uint64 `json:"lamport"`
+	Instance uint64 `json:"instance"`
+}
+
+// withGuidance returns sp with the guidance of g.
+func withGuidance(sp, g nav.SharedPlan) nav.SharedPlan {
+	sp.OBS, sp.OBSCourse, sp.Susp, sp.PTK, sp.CDIScale, sp.VTF = g.OBS, g.OBSCourse, g.Susp, g.PTK, g.CDIScale, g.VTF
+	return sp
 }
 
 // withoutGuidance returns sp without the guidance one GPS system shares
 // with its plan (nav.SharedPlan OBS, SUSP, parallel track, CDI scale, VTF).
 func withoutGuidance(sp nav.SharedPlan) nav.SharedPlan {
-	sp.OBS, sp.OBSCourse, sp.Susp, sp.PTK, sp.CDIScale, sp.VTF = false, 0, false, 0, 0, false
-	return sp
+	return withGuidance(sp, nav.SharedPlan{})
 }
 
 // DowngradeFPL serves a v2 plan to v1 readers: without procedures.
@@ -200,6 +225,8 @@ func (c *Crossfill) Tick() {
 	if link != nil {
 		link.Tick()
 	}
+	c.work.Lock()
+	defer c.work.Unlock()
 	view := c.U.SharedPlan()
 	// partners rebuild procedures themselves: the legs are for displays
 	sp := view.WithoutLegs()
@@ -220,15 +247,38 @@ func (c *Crossfill) Tick() {
 		c.mu.Unlock()
 		return
 	}
-	if port == nil || sp.Equal(c.last) {
+	c.mu.Unlock()
+	c.send(sp, false)
+}
+
+// send puts sp as a new version when it differs from the last one sent or
+// taken. With guidanceOnly it sends only a change of guidance. The caller
+// holds work.
+func (c *Crossfill) send(sp nav.SharedPlan, guidanceOnly bool) {
+	c.mu.Lock()
+	port := c.port
+	if port == nil || !c.have || sp.Equal(c.last) {
 		c.mu.Unlock()
 		return
 	}
 	w := fplWire{SharedPlan: sp, GuidanceOnly: withoutGuidance(sp).Equal(withoutGuidance(c.last))}
-	c.last, c.have = sp, true
+	if guidanceOnly && !w.GuidanceOnly {
+		c.mu.Unlock()
+		return
+	}
+	if w.GuidanceOnly {
+		v := planVersion(c.planVer)
+		w.PlanVersion = &v
+	}
+	c.last = sp
 	c.mu.Unlock()
 	b, _ := json.Marshal(w)
 	c.ver.Put(port, ObjFPL, FPLSchema2, b)
+	if o, ok := port.Objects().Own(ObjFPL); ok && !w.GuidanceOnly {
+		c.mu.Lock()
+		c.planVer = o.Version
+		c.mu.Unlock()
+	}
 }
 
 // Adopt takes the navigator's current plan as the baseline, so the next
@@ -263,59 +313,106 @@ func (c *Crossfill) partner(a bus.Addr) (ok, sameSystem bool) {
 	return prof.SharesPlan(Family, c.port.Descriptor().Name(), p.Name()), false
 }
 
+// merged is what a partner's version makes of the plan shown here.
+type merged struct {
+	sp       nav.SharedPlan
+	plan     bool        // the partner's plan is taken
+	guidance bool        // its guidance is taken (or reset, from another system)
+	planVer  bus.Version // the version of the partner's plan
+}
+
+// merge works out what to take of a partner's version. The plan and its
+// guidance are each taken when newer than ours. From another GPS system
+// only a plan is taken, and it resets our guidance, as loading a plan does,
+// unless our guidance is the newer input.
+func (c *Crossfill) merge(o bus.Object, w fplWire, sameSystem bool) merged {
+	cur := c.U.SharedPlan().WithoutLegs()
+	c.mu.Lock()
+	planVer := c.planVer
+	c.mu.Unlock()
+	m := merged{planVer: o.Version, guidance: c.ver.Newer(o.Version)}
+	switch {
+	case !w.GuidanceOnly:
+		m.plan = m.guidance || o.Version.Newer(planVer)
+	case !sameSystem:
+		// crossfill between GPS systems shares the plan only, as real units
+		// do: the guidance (OBS, SUSP, parallel track, CDI scale) is one
+		// system's. Nothing of this version is taken, so its version is not
+		// adopted either: a plan edited at the same moment may have a lower
+		// version and arrive later, and must still load.
+		return merged{}
+	case w.PlanVersion == nil:
+		m.plan = m.guidance // an older sender: all or nothing
+	default:
+		m.planVer = bus.Version(*w.PlanVersion)
+		// also when the plans have the same version: the units of a system
+		// show the last input's plan, and a copy of the sim's leg has no
+		// version of its own
+		m.plan = m.planVer.Newer(planVer) || m.guidance && !planVer.Newer(m.planVer)
+	}
+	m.sp = cur
+	if m.plan {
+		m.sp = withGuidance(w.SharedPlan, cur)
+	}
+	if m.guidance {
+		g := w.SharedPlan
+		if !sameSystem {
+			g = nav.SharedPlan{CDIScale: cur.CDIScale} // the CDI scale stays this unit's
+		}
+		m.sp = withGuidance(m.sp, g)
+	}
+	return m
+}
+
 func (c *Crossfill) remote(o bus.Object) {
 	c.mu.Lock()
 	port := c.port
 	c.mu.Unlock()
-	if port == nil || !c.ver.Newer(o.Version) {
+	if port == nil {
 		return
 	}
 	partner, sameSystem := c.partner(o.Owner)
 	if !partner {
 		return
 	}
-	var sp nav.SharedPlan
-	if err := json.Unmarshal(o.Data, &sp); err != nil {
+	var w fplWire
+	if err := json.Unmarshal(o.Data, &w); err != nil {
 		slog.Error("navbus: crossfill plan", "error", err)
 		return
 	}
-	if sp.Comment == SimLegComment && mirrorable(sp) && !mirrorable(c.U.SharedPlan()) {
-		// a partner's copy of the sim's leg never replaces a plan the
-		// pilot built, as the sim's leg itself does not (SimLeg): it may
-		// have been sent just as the pilot edited, and won on version
-		return
-	}
-	if !sameSystem {
-		// crossfill between GPS systems shares the plan only, as real
-		// units do: the guidance (OBS, SUSP, parallel track, CDI scale) is
-		// one system's. A version that changed only the other system's
-		// guidance is not a plan change here: it carries that unit's plan
-		// as it was, and loading it would undo a newer plan edit here and
-		// reset our guidance.
-		var w fplWire
-		if json.Unmarshal(o.Data, &w) == nil && w.GuidanceOnly {
-			c.ver.Adopt(o.Version)
-			return
-		}
-		// a new plan: the CDI scale stays this unit's; the rest is reset
-		// by loading a plan, as before
-		sp = withoutGuidance(sp)
-		sp.CDIScale = c.U.SharedPlan().CDIScale
-	}
+	w.SharedPlan = w.WithoutLegs()
 	var procs *navdb.ProcDB
 	if c.Procs != nil {
 		procs = c.Procs()
 	}
-	r := nav.Resolve(sp, c.DB, procs) // may wait for procedures: no lock held
-	if !c.ver.Adopt(o.Version) {
-		return
+	var r nav.ResolvedPlan
+	var resolved *nav.SharedPlan
+	for {
+		c.work.Lock()
+		// guidance the pilot changed here since the last tick is the later
+		// input: send it first, or loading this plan would drop it
+		c.send(c.U.SharedPlan().WithoutLegs(), true)
+		m := c.merge(o, w, sameSystem)
+		if !m.plan && !m.guidance ||
+			// a partner's copy of the sim's leg never replaces a plan the
+			// pilot built, as the sim's leg itself does not (SimLeg): it may
+			// have been sent just as the pilot edited, and won on version
+			m.plan && w.Comment == SimLegComment && mirrorable(w.SharedPlan) && !mirrorable(c.U.SharedPlan()) {
+			c.work.Unlock()
+			return
+		}
+		if resolved != nil && resolved.Equal(m.sp) {
+			c.take(o, m, r)
+			c.work.Unlock()
+			if !m.plan {
+				return
+			}
+			break
+		}
+		c.work.Unlock()
+		sp := m.sp
+		r, resolved = nav.Resolve(sp, c.DB, procs), &sp // may wait for procedures: no lock held
 	}
-	c.U.LoadSharedPlan(r)
-	// what we now show is the partner's plan: don't send it back
-	now := c.U.SharedPlan().WithoutLegs()
-	c.mu.Lock()
-	c.last, c.have = now, true
-	c.mu.Unlock()
 	if sameSystem && len(r.Missing) == 0 && !o.Lossy {
 		return // one system: nothing to tell the pilot
 	}
@@ -331,4 +428,23 @@ func (c *Crossfill) remote(o bus.Object) {
 		msg += "; some items not shown"
 	}
 	c.U.AddMessage(msg)
+}
+
+// take loads r, what m made of o, and records the versions. The caller
+// holds work.
+func (c *Crossfill) take(o bus.Object, m merged, r nav.ResolvedPlan) {
+	if m.guidance {
+		c.ver.Adopt(o.Version)
+	}
+	c.U.LoadSharedPlan(r)
+	now := c.U.SharedPlan().WithoutLegs()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if m.plan {
+		// what we now show is the partner's: don't send it back
+		c.last, c.have, c.planVer = now, true, m.planVer
+	} else if c.have {
+		// guidance only: a plan edit of ours not sent yet still goes out
+		c.last = withGuidance(c.last, now)
+	}
 }

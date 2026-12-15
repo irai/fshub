@@ -1,4 +1,4 @@
-﻿package all
+package all
 
 import (
 	"context"
@@ -120,6 +120,70 @@ func testCrossfillGTNandGNS(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	if got := idents(gns.U.SharedPlan()); got != "YSBK YSCN" {
 		t.Fatalf("GNS on GPS 2 with crossfill off changed to %q", got)
+	}
+}
+
+// OBS pressed on GPS 2 around the moment a plan is edited on GPS 1: both
+// inputs count. Every unit shows the plan, and the units of one system have
+// the same OBS mode, whatever the order.
+func TestCrossfillEditDuringOBS(t *testing.T) { synctest.Test(t, testCrossfillEditDuringOBS) }
+
+func testCrossfillEditDuringOBS(t *testing.T) {
+	r := newRig(t, 5)
+	cps := withCockpit(r)
+	env := &navbus.Env{DB: navdb.Demo()}
+	gtn, gtnB := gtn625.New(env, "screen"), gtn625.New(env, "screen")
+	gns, gnsB := gns530.New(env, "screen"), gns530.New(env, "screen")
+	r.ins[1].AddPanel("screen", gtn)
+	r.ins[2].AddPanel("screen", gns)
+	r.ins[3].AddPanel("screen", gnsB)
+	r.ins[4].AddPanel("screen", gtnB)
+	waitFor(t, "four navigators described", 5*time.Second, func() bool {
+		for _, in := range r.ins[1:] {
+			if len(in.Directory().ByRole(navbus.RoleCrossfill)) != 4 {
+				return false
+			}
+		}
+		return true
+	})
+	for _, in := range r.ins[2:4] {
+		_, p, _ := in.Panel("screen")
+		waitFor(t, "GNS wired as GPS 2", 3*time.Second, func() bool {
+			return cps[0].Edit(cockpit.Edit{Op: "system", Panel: p.Descriptor().Name(), Function: avsys.GPS, System: 2}) == nil
+		})
+	}
+	time.Sleep(time.Second)     // every instance has the profile
+	gns.U.Press(gnsunit.KeyENT) // the power-up pages
+	gns.U.Press(gnsunit.KeyENT)
+
+	plans := [][]string{{"YSBK", "YSCN"}, {"YSSY", "YSCB"}}
+	for i := range 80 {
+		want := strings.Join(plans[i%2], " ")
+		// OBS from 200 ms before the edit to 200 ms after it
+		gap := time.Duration(i*5-200) * time.Millisecond
+		press := func() { gns.U.Press(gnsunit.KeyOBS) }
+		if gap < 0 {
+			press()
+			time.Sleep(-gap)
+		}
+		gtn.U.LoadSharedPlan(plan(env.DB, plans[i%2]...))
+		if gap >= 0 {
+			time.Sleep(gap)
+			press()
+		}
+		time.Sleep(2 * time.Second)
+		for name, u := range map[string]navbus.Planner{"GTN": gtn.U, "GTN B": gtnB.U, "GNS": gns.U, "GNS B": gnsB.U} {
+			if got := idents(u.SharedPlan()); got != want {
+				t.Errorf("OBS %v after the edit: %s shows %q, want %q", gap, name, got, want)
+			}
+		}
+		a, b := gns.U.SharedPlan(), gnsB.U.SharedPlan()
+		if a.OBS != b.OBS || a.OBSCourse != b.OBSCourse {
+			t.Errorf("OBS %v after the edit: GNS OBS %v %v, GNS B %v %v", gap, a.OBS, a.OBSCourse, b.OBS, b.OBSCourse)
+		}
+		if gtn.U.SharedPlan().OBS || gtnB.U.SharedPlan().OBS {
+			t.Errorf("OBS %v after the edit: GPS 2's OBS reached GPS 1", gap)
+		}
 	}
 }
 

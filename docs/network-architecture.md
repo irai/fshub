@@ -1669,7 +1669,10 @@ protocol minor.
   HSI course setting (object `gps.link`). So the last pilot input on any
   unit sets the system: the plan on one, a direct-to on another. A
   version that changed only the guidance is flagged `guidanceOnly`, and
-  other GPS systems skip it. Crossfill's mode and the per-unit crossfill
+  other GPS systems skip it. It also carries `planVersion`, the version of
+  the plan it was set on: the plan and the guidance are ordered separately,
+  so a plan edit and a guidance change made at the same moment on two units
+  both count (2026-12-16). Crossfill's mode and the per-unit crossfill
   off now apply only between different GPS systems, and between systems
   only the plan crosses.
 - **The sim's leg while coupled.** While the coupler overrides the
