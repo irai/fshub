@@ -45,9 +45,16 @@ func maxDiff(a, b *gfx.Canvas) int {
 }
 
 // TestCacheSameAsDraw draws a relative map, transparent below the
-// yellow band and with a round edge, through a cache: the first frame and
-// a kept one look as Map.Draw draws it, and the kept one looks up no
-// terrain.
+// yellow band and with a round edge, through a cache: the first frame
+// looks as Map.Draw draws it, and a kept one is the same as the first and
+// looks up no terrain. Near the round edge they may differ: the kept layer
+// has terrain beyond the edge, so it shades the edge from both sides and
+// a peak just beyond it widens the colour bands inside, where Map.Draw
+// alone sees no terrain past the edge. The edge is the same. Inside, a
+// band edge can move by a hundredth of a pixel (the grid's exact
+// positions are anchored at the layer's corner), which flips a pixel's
+// anti-aliasing by a quarter step: a few pixels differ, none by much on
+// average.
 func TestCacheSameAsDraw(t *testing.T) {
 	m := Map{Here: here, X: 60, Y: 60, PxPerNM: 10, Relief: ReliefRelative, Conservative: true,
 		In: func(x, y float64) bool { return (x-60)*(x-60)+(y-60)*(y-60) <= 50*50 }}
@@ -58,23 +65,54 @@ func TestCacheSameAsDraw(t *testing.T) {
 	m.Draw(want, want.Bounds(), e.elev, col)
 
 	k := &Cache{}
+	var first *gfx.Canvas
 	for frame := 0; frame < 2; frame++ {
 		e.n = 0
 		got := gfx.NewScaled(120, 120, 2)
 		background(got)
 		k.Draw(got, got.Bounds(), m, Key{AltFt: 1800}, e.elev, col)
-		if d := maxDiff(got, want); d > 1 {
-			t.Errorf("frame %d: a channel is %d from Map.Draw's", frame, d)
+		// two grid cells in from the edge: few pixels off, little on
+		// average; outside the edge: nothing drawn
+		off, n, edge := 0, 0, 0
+		sum := 0.0
+		for py := 0; py < 240; py++ {
+			for px := 0; px < 240; px++ {
+				x, y := (float64(px)+0.5)/2-60, (float64(py)+0.5)/2-60
+				g, w := got.Img.RGBAAt(px, py), want.Img.RGBAAt(px, py)
+				switch d := math.Hypot(x, y); {
+				case d <= 50-12:
+					n++
+					sum += float64(chanDiff(g, w))
+					if chanDiff(g, w) > 2 {
+						off++
+					}
+				case d > 50:
+					if g != w {
+						edge++
+					}
+				}
+			}
 		}
-		if frame == 1 && e.n != 0 {
-			t.Errorf("kept frame: %d lookups", e.n)
+		if float64(off) > 0.01*float64(n) || sum/float64(n) > 0.3 || edge > 0 {
+			t.Errorf("frame %d: inside, %d of %d pixels off, mean %.2f; %d pixels drawn outside the edge", frame, off, n, sum/float64(n), edge)
+		}
+		if frame == 0 {
+			first = got
+		} else if d := maxDiff(got, first); d != 0 || e.n != 0 {
+			t.Errorf("kept frame: %d from the first, %d lookups", d, e.n)
 		}
 	}
 }
 
-// TestCacheRedraws draws a map again when it has moved half a pixel,
-// turned, the altitude has changed, or the terrain is old, and keeps it
-// otherwise.
+// chanDiff is the largest difference of a channel between two colours.
+func chanDiff(a, b color.RGBA) int {
+	d := func(x, y uint8) int { return max(int(x)-int(y), int(y)-int(x)) }
+	return max(d(a.R, b.R), d(a.G, b.G), d(a.B, b.B), d(a.A, b.A))
+}
+
+// TestCacheRedraws draws a map again when it has moved or turned further
+// than a kept layer reaches, the altitude has changed, or the terrain is
+// old, and keeps it otherwise.
 func TestCacheRedraws(t *testing.T) {
 	base := Map{Here: here, X: 50, Y: 50, PxPerNM: 10, Relief: ReliefTopo}
 	north := func(nm float64) geo.LatLon { return geo.LatLon{Lat: here.Lat + nm/60, Lon: here.Lon} }
@@ -85,9 +123,11 @@ func TestCacheRedraws(t *testing.T) {
 	}{
 		{"same", func(*Map, *Key, *clock) {}, false},
 		{"moved 0.3 px", func(m *Map, _ *Key, _ *clock) { m.Here = north(0.03) }, false},
-		{"moved 1 px", func(m *Map, _ *Key, _ *clock) { m.Here = north(0.1) }, true},
+		{"moved 1 px", func(m *Map, _ *Key, _ *clock) { m.Here = north(0.1) }, false},
+		{"moved 5 px", func(m *Map, _ *Key, _ *clock) { m.Here = north(0.5) }, true},
 		{"turned 0.1°", func(m *Map, _ *Key, _ *clock) { m.Up = 0.1 }, false},
-		{"turned 0.5°", func(m *Map, _ *Key, _ *clock) { m.Up = 359.5 }, true},
+		{"turned 5°", func(m *Map, _ *Key, _ *clock) { m.Up = 355 }, false},
+		{"turned 10°", func(m *Map, _ *Key, _ *clock) { m.Up = 10 }, true},
 		{"10 ft higher", func(_ *Map, k *Key, _ *clock) { k.AltFt += 10 }, false},
 		{"30 ft higher", func(_ *Map, k *Key, _ *clock) { k.AltFt += 30 }, true},
 		{"1 s later", func(_ *Map, _ *Key, c *clock) { c.t = c.t.Add(time.Second) }, false},
@@ -181,5 +221,55 @@ func BenchmarkCache(b *testing.B) {
 	k := &Cache{}
 	for b.Loop() {
 		k.Draw(c, c.Bounds(), m, Key{}, e.elev, col)
+	}
+}
+
+// TestCacheTurned turns a map 5? and moves it 2 pixels after its layer
+// was drawn: the frame made from the layer looks as the map drawn afresh
+// does, on a round map and on a square one whose corners the layer must
+// reach, and no terrain is looked up. Turning the wrong way would put
+// the terrain 8 pixels out at the edge of the map.
+func TestCacheTurned(t *testing.T) {
+	for _, round := range []bool{true, false} {
+		m := Map{Here: here, X: 60, Y: 70, PxPerNM: 10, Relief: ReliefTopo}
+		if round {
+			m.In = func(x, y float64) bool { return (x-60)*(x-60)+(y-70)*(y-70) <= 45*45 }
+		}
+		col := Ramp([]Stop{{0, color.RGBA{0x1c, 0x44, 0x1e, 0xff}}, {3000, color.RGBA{0x76, 0x5c, 0x44, 0xff}}})
+		e := &counted{}
+		k := &Cache{}
+		c := gfx.New(120, 120)
+		k.Draw(c, c.Bounds(), m, Key{}, e.elev, col)
+		m.Up = 5
+		m.Here = geo.Destination(here, 40, 0.2) // 2 px
+		e.n = 0
+		got := gfx.New(120, 120)
+		k.Draw(got, got.Bounds(), m, Key{}, e.elev, col)
+		if e.n != 0 {
+			t.Errorf("round %v: turned frame drawn again (%d lookups)", round, e.n)
+		}
+		// the frame against the map drawn afresh turned each way: one pass
+		// of mixing softens it a little, and the move is to the nearest
+		// pixel or less; turned the wrong way it is far off. The fresh
+		// map shades its own border from one side only, so the border is
+		// left out.
+		mean := func(up float64) float64 {
+			w := m
+			w.Up = up
+			want := gfx.New(120, 120)
+			w.Draw(want, want.Bounds(), e.elev, col)
+			sum, n := 0.0, 0
+			for y := 6; y < 114; y++ {
+				for x := 6; x < 114; x++ {
+					n++
+					sum += float64(chanDiff(got.Img.RGBAAt(x, y), want.Img.RGBAAt(x, y)))
+				}
+			}
+			return sum / float64(n)
+		}
+		right, wrong := mean(5), mean(-5)
+		if right > 5 || wrong < 4*right {
+			t.Errorf("round %v: turned frame: mean difference %.2f, turned the wrong way %.2f", round, right, wrong)
+		}
 	}
 }

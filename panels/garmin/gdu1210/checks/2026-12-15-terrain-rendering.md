@@ -63,22 +63,30 @@ terrain through one shared renderer, `gns/terrain/relief`:
 
 `BenchmarkTerrain` (GDU 1210, 1280 x 800 at 1x, synthetic SRTM3 tiles,
 i7-13700K), best of three runs. *Before* is the old block renderer.
-*Fresh* draws everything each frame. *Kept* is the aircraft still.
+*Fresh* draws everything each frame. *First* is a frame that draws a
+map's terrain to keep. *Kept* is the aircraft still.
 *Cruise* is 120 knots and 500 fpm, and *turn* a standard-rate turn, with
 a frame every 200 ms:
 
-| Screen | Before | Fresh | Kept | Cruise | Turn |
-|---|---|---|---|---|---|
-| Home page, SVT on | 8.1 ms | 11.5 ms | 8.1 ms | 8.5 ms | 10.1 ms |
-| Home page, SVT off (HSI map TOPO) | 6.3 ms | 5.1 ms | 3.5 ms | 3.9 ms | 5.5 ms |
-| Map page, 20 NM | 7.8 ms | 18.0 ms | 9.0 ms | 11.8 ms | 18.1 ms |
-| Map page, 20 NM, SVT off | | 12.0 ms | 4.3 ms | 7.0 ms | 13.6 ms |
-| Map page, 80 NM | 9.1 ms | 16.8 ms | 8.9 ms | 9.8 ms | 11.3 ms |
-| Terrain page | 7.6 ms | 18.3 ms | 8.8 ms | 10.6 ms | 18.7 ms |
-| Terrain page, SVT off | | 12.3 ms | 4.2 ms | 6.1 ms | 13.9 ms |
+| Screen | Before | Fresh | First | Kept | Cruise | Turn |
+|---|---|---|---|---|---|---|
+| Home page, SVT on | 8.1 ms | 10.9 ms | 12.2 ms | 7.9 ms | 8.2 ms | 8.5 ms |
+| Home page, SVT off (HSI map TOPO) | 6.3 ms | 4.9 ms | 6.1 ms | 3.3 ms | 3.5 ms | 3.8 ms |
+| Map page, 20 NM | 7.8 ms | 17.5 ms | 23.5 ms | 8.3 ms | 9.3 ms | 11.4 ms |
+| Map page, 20 NM, SVT off | | 11.5 ms | 16.9 ms | 3.6 ms | 4.6 ms | 6.9 ms |
+| Map page, 80 NM | 9.1 ms | 16.4 ms | 20.8 ms | 8.0 ms | 8.9 ms | 9.3 ms |
+| Terrain page | 7.6 ms | 17.8 ms | 23.0 ms | 8.1 ms | 9.1 ms | 11.5 ms |
+| Terrain page, SVT off | | 11.9 ms | 16.6 ms | 3.5 ms | 4.6 ms | 6.9 ms |
 
-A map's terrain costs about 8 ms drawn fresh and almost nothing kept;
-in straight flight it is drawn again every few frames. SVT costs about
+A map's terrain costs about 8 ms drawn fresh, 13 ms drawn to keep, and
+about 1 ms a frame kept, turned or moved. The kept layer reaches beyond
+the map: as far as the map can show turned 8° about the aircraft and
+moved 3 pixels. Each frame lays it back moved by whole pixels, or, once
+the map has turned more than 0.2°, turned and moved by mixing the four
+pixels round each point. It is drawn again after 2 seconds (a
+standard-rate turn is 6°), or when the map has turned or moved further.
+A turned frame is a little softer than a fresh one, and a moved one can
+be up to half a pixel out, as before (`TestCacheTurned`). SVT costs about
 4.7 ms a frame: it changes with every attitude change, so only its
 heights are kept. Its pixels are packed in 32-bit words and mixed two
 channels a multiply, each height is stored with its slopes, and a
@@ -115,8 +123,7 @@ of BiLinear's result (`TestScaleMatchesBiLinear`, `BenchmarkBlit`).
   pixels) further out than the exact edge, on the safe side.
 - SVT draws terrain to 25 NM; beyond it the haze runs to the horizon.
   SVT does not colour terrain red or yellow (TAWS colours on SVT).
-- A heading-up or track-up map in a turn is drawn again every frame, at
-  the fresh cost. Turning the kept layer instead would need a layer
-  bigger than the screen, so its corners have terrain.
+- Every 2 seconds a map's terrain is drawn again over the bigger layer,
+  about 5 ms more than a fresh frame.
 - SVT is drawn every frame (about 4.7 ms here); on a slower computer,
   such as a Raspberry Pi, it may limit the frame rate.

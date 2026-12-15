@@ -1,8 +1,8 @@
 package relief
 
 import (
+	"encoding/binary"
 	"image"
-	"image/draw"
 	"math"
 	"sync"
 	"time"
@@ -12,9 +12,11 @@ import (
 )
 
 // Cache keeps terrain a display drew, so the next frame does not work it
-// out again. A map's terrain is kept as a layer and laid back on the
-// screen while the map has moved less than half a pixel, turned less than
-// LayerTurnDeg and the aircraft's altitude is within LayerAltFt; synthetic
+// out again. A map's terrain is kept as a layer reaching a little beyond
+// the map, and laid back on the screen moved by whole pixels, or turned
+// about the aircraft once the map has turned more than LayerTurnDeg,
+// while the map has turned and moved less than the layer reaches and the
+// aircraft's altitude is within LayerAltFt; synthetic
 // vision keeps its height grids while the aircraft is within a little of
 // where they were built. Nothing is kept longer than CacheAge, so terrain
 // tiles loaded since show.
@@ -47,14 +49,21 @@ type Key struct {
 const (
 	// CacheAge is the longest terrain is kept.
 	CacheAge = 2 * time.Second
-	// LayerTurnDeg is how far a kept map may have turned: at 250 px from
-	// the aircraft, about a pixel.
+	// LayerTurnDeg is how far a kept map may have turned and still be laid
+	// back pixel for pixel: at 250 px from the aircraft, about a pixel.
+	// Beyond it the layer is turned to the map, up to layerTurnMaxDeg.
 	LayerTurnDeg = 0.2
 	// LayerAltFt is how far the altitude may have changed on a kept
 	// relative map: the colour bands move by as much.
 	LayerAltFt = 20.0
-	// layerMovePx is how far the map may have moved, in pixels.
-	layerMovePx = 0.5
+	// layerTurnMaxDeg is how far a kept layer may be turned: a standard
+	// rate turn is 6° in CacheAge.
+	layerTurnMaxDeg = 8.0
+	// layerShiftPx is how far a kept layer may be moved, in pixels: the
+	// layer reaches as far beyond the map.
+	layerShiftPx = 3.0
+	// maskPx is the size of the cells of a layer's coverage mask.
+	maskPx = 4
 	// cacheLayers is how many maps are kept: a display shows a few at once
 	// (an HSI map and a map page).
 	cacheLayers = 4
@@ -64,13 +73,18 @@ const (
 	pyramidMarginNM = 0.15
 )
 
-// layer is one kept map.
+// layer is one kept map. Its terrain covers more than the map: all the
+// map can show turned up to layerTurnMaxDeg about the aircraft and moved
+// up to layerShiftPx, so a later frame can be made from it.
 type layer struct {
-	img  *image.RGBA // the terrain, premultiplied, transparent where none
-	r    image.Rectangle
+	img  *image.RGBA     // the terrain over lr, premultiplied, transparent where none
+	lr   image.Rectangle // what img covers, logical
+	r    image.Rectangle // the map's rectangle
+	in   []bool          // the map's In over r, a physical pixel each; nil: all of r
+	mask []bool          // which cells of lr a frame can show, maskPx square
 	s    int
 	tag  any
-	m    Map
+	m    Map // as it was drawn
 	alt  float64
 	at   time.Time
 	used uint64
@@ -85,7 +99,8 @@ func (k *Cache) now() time.Time {
 }
 
 // Draw draws the map's terrain in r of the canvas as Map.Draw does, from
-// the kept layer when there is one for it.
+// the kept layer when there is one for it. The map's In must depend only
+// on r and on what Key.Tag tells apart, not on where the aircraft is.
 func (k *Cache) Draw(c *gfx.Canvas, r image.Rectangle, m Map, key Key, elev Elev, col Colour) {
 	if k == nil {
 		m.Draw(c, r, elev, col)
@@ -108,7 +123,12 @@ func (k *Cache) Draw(c *gfx.Canvas, r image.Rectangle, m Map, key Key, elev Elev
 			break
 		}
 	}
-	if l == nil || !l.fits(m, key.AltFt, now) {
+	var p place
+	ok := l != nil
+	if ok {
+		p, ok = l.place(m, key.AltFt, now)
+	}
+	if !ok {
 		if l == nil {
 			l = &k.layers[0]
 			for i := range k.layers {
@@ -118,44 +138,244 @@ func (k *Cache) Draw(c *gfx.Canvas, r image.Rectangle, m Map, key Key, elev Elev
 			}
 		}
 		l.draw(c, r, m, key, elev, col, now)
+		p = place{}
 	}
 	l.used = k.tick
-	l.blit(c)
+	if p.turned {
+		l.turn(c, p)
+	} else {
+		l.copy(c, p.ix, p.iy)
+	}
 }
 
-// fits reports whether the layer can stand for the map now.
-func (l *layer) fits(m Map, alt float64, now time.Time) bool {
+// place is how a kept layer stands for a frame: moved by whole pixels
+// ix, iy, or turned about the aircraft by an angle (sin, cos) and moved by
+// dx, dy logical pixels.
+type place struct {
+	turned           bool
+	ix, iy           int
+	sin, cos, dx, dy float64
+}
+
+// place reports whether the layer can stand for the map now, and how.
+func (l *layer) place(m Map, alt float64, now time.Time) (place, bool) {
 	o := l.m
 	if now.Sub(l.at) >= CacheAge || now.Before(l.at) ||
 		o.X != m.X || o.Y != m.Y || o.PxPerNM != m.PxPerNM || o.Relief != m.Relief ||
-		o.Conservative != m.Conservative || (o.Peak == nil) != (m.Peak == nil) || (o.In == nil) != (m.In == nil) {
-		return false
+		o.Conservative != m.Conservative || (o.Peak == nil) != (m.Peak == nil) ||
+		math.Abs(alt-l.alt) > LayerAltFt {
+		return place{}, false
 	}
-	if math.Abs(geo.Norm180(m.Up-o.Up)) > LayerTurnDeg || math.Abs(alt-l.alt) > LayerAltFt {
-		return false
+	turn := geo.Norm180(m.Up - o.Up)
+	if math.Abs(turn) > layerTurnMaxDeg {
+		return place{}, false
 	}
+	// the aircraft's move since, in the layer's pixels: right and down
 	dn := (m.Here.Lat - o.Here.Lat) * 60
 	de := geo.Norm180(m.Here.Lon-o.Here.Lon) * 60 * math.Cos(geo.Rad(m.Here.Lat))
-	return math.Hypot(dn, de)*m.PxPerNM <= layerMovePx
+	us, uc := math.Sincos(geo.Rad(o.Up))
+	dx := (de*uc - dn*us) * m.PxPerNM
+	dy := -(de*us + dn*uc) * m.PxPerNM
+	if math.Hypot(dx, dy) > layerShiftPx {
+		return place{}, false
+	}
+	if math.Abs(turn) <= LayerTurnDeg {
+		return place{ix: int(math.Round(dx)), iy: int(math.Round(dy))}, true
+	}
+	s, c := math.Sincos(geo.Rad(turn))
+	return place{turned: true, sin: s, cos: c, dx: dx, dy: dy}, true
 }
 
-// draw draws the map into the layer.
+// draw draws the map into the layer: over all the map can show turned and
+// moved as far as the layer may be, and where the map's In is not met
+// within that, not at all.
 func (l *layer) draw(c *gfx.Canvas, r image.Rectangle, m Map, key Key, elev Elev, col Colour, now time.Time) {
-	pr := image.Rect(r.Min.X*c.S, r.Min.Y*c.S, r.Max.X*c.S, r.Max.Y*c.S)
+	s := c.S
+	g := gridPx(m.PxPerNM)
+	mw := func(lr image.Rectangle) int { return (lr.Dx() + maskPx - 1) / maskPx }
+	// the same map drawn again: its In and the layer's extent and mask are
+	// as they were
+	if l.ok && l.r == r && l.s == s && l.tag == key.Tag && l.m.X == m.X && l.m.Y == m.Y && l.m.PxPerNM == m.PxPerNM && (l.in == nil) == (m.In == nil) {
+		l.redraw(c, m, key, elev, col, now, mw(l.lr))
+		return
+	}
+	// the map's own In over r, at each physical pixel as Map.Draw tests
+	// it, for laying the layer on a frame
+	var in []bool
+	if m.In != nil {
+		inv := 1 / float64(s)
+		in = make([]bool, r.Dx()*r.Dy()*s*s)
+		for py := 0; py < r.Dy()*s; py++ {
+			for px := 0; px < r.Dx()*s; px++ {
+				in[py*r.Dx()*s+px] = m.In(float64(r.Min.X)+(float64(px)+0.5)*inv, float64(r.Min.Y)+(float64(py)+0.5)*inv)
+			}
+		}
+	}
+	base := func(x, y float64) bool {
+		if x < float64(r.Min.X) || y < float64(r.Min.Y) || x >= float64(r.Max.X) || y >= float64(r.Max.Y) {
+			return false
+		}
+		return in == nil || in[int((y-float64(r.Min.Y))*float64(s))*r.Dx()*s+int((x-float64(r.Min.X))*float64(s))]
+	}
+	// the layer's extent: r's corners turned both ways about the aircraft
+	ts, tc := math.Sincos(geo.Rad(layerTurnMaxDeg))
+	lo, hi := [2]float64{math.Inf(1), math.Inf(1)}, [2]float64{math.Inf(-1), math.Inf(-1)}
+	for _, p := range [4][2]float64{{float64(r.Min.X), float64(r.Min.Y)}, {float64(r.Max.X), float64(r.Min.Y)}, {float64(r.Min.X), float64(r.Max.Y)}, {float64(r.Max.X), float64(r.Max.Y)}} {
+		for _, sg := range [3]float64{-1, 0, 1} {
+			x, y := turnAbout(p[0], p[1], m.X, m.Y, sg*ts, 1+(tc-1)*math.Abs(sg))
+			lo = [2]float64{math.Min(lo[0], x), math.Min(lo[1], y)}
+			hi = [2]float64{math.Max(hi[0], x), math.Max(hi[1], y)}
+		}
+	}
+	// a whole number of grid cells beyond r, so the grid points are where
+	// a map drawn over r has them
+	const slack = layerShiftPx + 2
+	out := func(d float64) int { return (int(math.Ceil(math.Max(d, 0)+slack)) + g - 1) / g * g }
+	lr := image.Rect(r.Min.X-out(float64(r.Min.X)-lo[0]), r.Min.Y-out(float64(r.Min.Y)-lo[1]), r.Max.X+out(hi[0]-float64(r.Max.X)), r.Max.Y+out(hi[1]-float64(r.Max.Y)))
+	// which cells of the layer a frame can show: a cell is drawn when a
+	// corner of it, pushed out by the move allowed, is on the map turned
+	// either way or not at all
+	mwid, mh := mw(lr), (lr.Dy()+maskPx-1)/maskPx
+	mask := make([]bool, mwid*mh)
+	const reach = maskPx/2 + slack
+	for j := 0; j < mh; j++ {
+		cy := float64(lr.Min.Y+j*maskPx) + maskPx/2
+		for i := 0; i < mwid; i++ {
+			cx := float64(lr.Min.X+i*maskPx) + maskPx/2
+			hit := false
+			for _, sg := range [3]float64{0, -1, 1} {
+				for _, d := range [5][2]float64{{0, 0}, {-reach, -reach}, {reach, -reach}, {-reach, reach}, {reach, reach}} {
+					x, y := turnAbout(cx+d[0], cy+d[1], m.X, m.Y, sg*ts, 1+(tc-1)*math.Abs(sg))
+					if base(x, y) {
+						hit = true
+						break
+					}
+				}
+				if hit {
+					break
+				}
+			}
+			mask[j*mwid+i] = hit
+		}
+	}
+	*l = layer{img: l.img, lr: lr, r: r, in: in, mask: mask, s: s, tag: key.Tag, ok: true}
+	l.redraw(c, m, key, elev, col, now, mwid)
+}
+
+// redraw draws the map into the layer, over its extent and mask.
+func (l *layer) redraw(c *gfx.Canvas, m Map, key Key, elev Elev, col Colour, now time.Time, mw int) {
+	lr, mask := l.lr, l.mask
+	mh := len(mask) / mw
+	lm := m
+	lm.In = func(x, y float64) bool {
+		i, j := (int(x)-lr.Min.X)/maskPx, (int(y)-lr.Min.Y)/maskPx
+		return x >= float64(lr.Min.X) && y >= float64(lr.Min.Y) && i < mw && j < mh && mask[j*mw+i]
+	}
+	pr := image.Rect(lr.Min.X*c.S, lr.Min.Y*c.S, lr.Max.X*c.S, lr.Max.Y*c.S)
 	if l.img == nil || l.img.Rect.Size() != pr.Size() {
 		l.img = image.NewRGBA(pr)
 	} else {
 		l.img.Rect = pr // the same size: the pixels are kept, moved with it
 		clear(l.img.Pix)
 	}
-	m.Draw(gfx.Wrap(l.img, r, c.S), r, elev, col)
-	*l = layer{img: l.img, r: r, s: c.S, tag: key.Tag, m: m, alt: key.AltFt, at: now, ok: true}
+	lm.Draw(gfx.Wrap(l.img, lr, c.S), lr, elev, col)
+	l.m, l.alt, l.at = m, key.AltFt, now
 }
 
-// blit lays the layer over the canvas.
-func (l *layer) blit(c *gfx.Canvas) {
-	pr := l.img.Rect.Intersect(c.Img.Rect)
-	draw.Draw(c.Img, pr, l.img, pr.Min, draw.Over)
+// turnAbout turns x, y about cx, cy by the angle whose sine and cosine are
+// s and c (clockwise on the screen for positive s).
+func turnAbout(x, y, cx, cy, s, c float64) (float64, float64) {
+	rx, ry := x-cx, y-cy
+	return cx + rx*c - ry*s, cy + rx*s + ry*c
+}
+
+// inRow is the map's In along physical row py of r, from r's left
+// edge; nil: all of it.
+func (l *layer) inRow(py int) []bool {
+	if l.in == nil {
+		return nil
+	}
+	w := l.r.Dx() * l.s
+	return l.in[(py-l.r.Min.Y*l.s)*w:][:w]
+}
+
+// copy lays the layer over the canvas, moved by whole pixels.
+func (l *layer) copy(c *gfx.Canvas, ix, iy int) {
+	s := c.S
+	src := l.img
+	pr := image.Rect(l.r.Min.X*s, l.r.Min.Y*s, l.r.Max.X*s, l.r.Max.Y*s).Intersect(c.Img.Rect)
+	le := binary.LittleEndian
+	// the pixels whose source is in the layer
+	pr = pr.Intersect(src.Rect.Sub(image.Pt(ix*s, iy*s)))
+	for py := pr.Min.Y; py < pr.Max.Y; py++ {
+		in := l.inRow(py)
+		off := c.Img.PixOffset(pr.Min.X, py)
+		so := src.PixOffset(pr.Min.X+ix*s, py+iy*s)
+		for px := pr.Min.X; px < pr.Max.X; px, off, so = px+1, off+4, so+4 {
+			if in != nil && !in[px-l.r.Min.X*s] {
+				continue
+			}
+			q := le.Uint32(src.Pix[so:])
+			if q>>24 == 0 {
+				continue
+			}
+			if q>>24 != 0xff {
+				q = over(q, le.Uint32(c.Img.Pix[off:]))
+			}
+			le.PutUint32(c.Img.Pix[off:], q)
+		}
+	}
+}
+
+// turn lays the layer over the canvas turned and moved as p says, mixing
+// the four pixels round each point.
+func (l *layer) turn(c *gfx.Canvas, p place) {
+	s := c.S
+	src := l.img
+	pr := image.Rect(l.r.Min.X*s, l.r.Min.Y*s, l.r.Max.X*s, l.r.Max.Y*s).Intersect(c.Img.Rect)
+	inv, fs := 1/float64(s), float64(s)
+	m := l.m
+	le := binary.LittleEndian
+	// a frame's point, from the aircraft, is the layer's point turned by
+	// the turn about the aircraft and moved
+	const one = 1 << 16
+	du, dv := int64(p.cos*one), int64(p.sin*one) // per physical pixel along a row, in layer pixels
+	sw, sh := int64(src.Rect.Dx()-1)<<16, int64(src.Rect.Dy()-1)<<16
+	for py := pr.Min.Y; py < pr.Max.Y; py++ {
+		in := l.inRow(py)
+		y := (float64(py)+0.5)*inv - m.Y
+		x := (float64(pr.Min.X)+0.5)*inv - m.X
+		// the layer's physical point, from its corner, less half a pixel to
+		// mix between pixel centres
+		lx := (m.X+x*p.cos-y*p.sin+p.dx)*fs - 0.5 - float64(src.Rect.Min.X)
+		ly := (m.Y+x*p.sin+y*p.cos+p.dy)*fs - 0.5 - float64(src.Rect.Min.Y)
+		u, v := int64(lx*one), int64(ly*one)
+		off := c.Img.PixOffset(pr.Min.X, py)
+		for px := pr.Min.X; px < pr.Max.X; px, off, u, v = px+1, off+4, u+du, v+dv {
+			if u < 0 || v < 0 || u >= sw || v >= sh || (in != nil && !in[px-l.r.Min.X*s]) {
+				continue
+			}
+			k := int(v>>16)*src.Stride + int(u>>16)*4
+			p0, p1 := le.Uint32(src.Pix[k:]), le.Uint32(src.Pix[k+4:])
+			p2, p3 := le.Uint32(src.Pix[k+src.Stride:]), le.Uint32(src.Pix[k+src.Stride+4:])
+			if (p0|p1|p2|p3)>>24 == 0 {
+				continue
+			}
+			q := p0
+			if p0 != p1 || p0 != p2 || p0 != p3 {
+				fu, fv := uint32(u>>8)&0xff, uint32(v>>8)&0xff
+				w1, w2, w3 := fu*(256-fv)>>8, (256-fu)*fv>>8, fu*fv>>8
+				w0 := 256 - w1 - w2 - w3
+				rb := ((p0&evenBytes)*w0 + (p1&evenBytes)*w1 + (p2&evenBytes)*w2 + (p3&evenBytes)*w3 + 0x00800080) >> 8 & evenBytes
+				ga := ((p0>>8&evenBytes)*w0 + (p1>>8&evenBytes)*w1 + (p2>>8&evenBytes)*w2 + (p3>>8&evenBytes)*w3 + 0x00800080) &^ evenBytes
+				q = rb | ga
+			}
+			if q>>24 != 0xff {
+				q = over(q, le.Uint32(c.Img.Pix[off:]))
+			}
+			le.PutUint32(c.Img.Pix[off:], q)
+		}
+	}
 }
 
 // viewKey is what a view's height grids are built for.
