@@ -34,6 +34,7 @@ import (
 	"image"
 	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -111,12 +112,13 @@ type install struct {
 	fov        float64  // the pitch scale's 2.5Â° lines out to this pitch
 	unit       string   // the unit's configuration: unitStandby, unitPrimaryADI...
 	pages      []string // the pages the Large knob turns through, in order
+	start      string   // the page shown at start-up; the first of pages when not one of them
 	trendSecs  float64  // the airspeed trend vector's look-ahead: 6 or 10 s (PG p. 41)
 }
 
 // defaultInstall is a 4-1 installation with the common choices.
 var defaultInstall = install{heading: true, rollArc: true, symbolCol: "yellow", vsiRange: 2000, alive: 20,
-	minorTicks: true, gsl: true, stdPrev: true, upPitch: 40, downPitch: 20, fov: 20, unit: unitStandby, pages: allPages, trendSecs: 6}
+	minorTicks: true, gsl: true, stdPrev: true, upPitch: 40, downPitch: 20, fov: 20, unit: unitStandby, pages: allPages, start: pageHSI, trendSecs: 6}
 
 // installFrom reads the installation from panel options:
 //
@@ -164,8 +166,15 @@ func installFrom(opts map[string]string) install {
 	}
 	in.unit = unitFrom(opts["unit"])
 	in.pages = unitPages(in.unit)
+	// the MFD starts on the HSI (user's choice); the other configurations
+	// and a pages list start on their first page
+	in.start = ""
+	if in.unit == unitStandby {
+		in.start = pageHSI
+	}
 	if s := opts["pages"]; s != "" {
 		in.pages = pagesFrom(s, in.pages)
+		in.start = ""
 	}
 	return in
 }
@@ -295,10 +304,20 @@ func New() *Panel { return NewWith(defaultInstall) }
 func NewWith(in install) *Panel {
 	p := &Panel{in: in, typ: Type, now: time.Now, set: defaultSettings,
 		pend: map[string]pending{}}
-	if len(in.pages) > 0 {
-		p.set.page = in.pages[0]
-	}
+	p.set.page = in.startPage()
 	return p
+}
+
+// startPage is the page a unit starts on: its start page if it has it,
+// else its first page.
+func (in install) startPage() string {
+	if slices.Contains(in.pages, in.start) {
+		return in.start
+	}
+	if len(in.pages) > 0 {
+		return in.pages[0]
+	}
+	return ""
 }
 
 // Descriptor implements bus.Panel.
