@@ -87,12 +87,12 @@ func TestPanelsStartWhenOpened(t *testing.T) {
 	if !strings.Contains(page, `action="/enable?type=garmin.gtn625&amp;on=1"`) {
 		t.Fatalf("cockpit page lacks the GTN link or switch:\n%s", page)
 	}
-	for _, typ := range []string{"garmin.gtn625", "fshub.audio"} {
+	for _, typ := range []string{"garmin.gtn625", "garmin.gma340"} {
 		if rec := get(t, h, "/open/"+typ); rec.Code != http.StatusSeeOther {
 			t.Fatalf("open %s: %d", typ, rec.Code)
 		}
 	}
-	if a.keyOfType("garmin.gtn625") == "" || a.keyOfType("fshub.audio") == "" {
+	if a.keyOfType("garmin.gtn625") == "" || a.keyOfType("garmin.gma340") == "" {
 		t.Fatalf("opened panels not running: %v", a.Instance.LocalKeys())
 	}
 	if page := get(t, h, "/").Body.String(); !strings.Contains(page, `action="/enable?type=garmin.gtn625&amp;on=0"`) {
@@ -104,7 +104,7 @@ func TestPanelsStartWhenOpened(t *testing.T) {
 		t.Fatal("GTN still runs after it was turned off")
 	}
 	b := newTestApp(t, store, false) // restart with the same settings
-	if b.keyOfType("garmin.gtn625") != "" || b.keyOfType("fshub.audio") == "" {
+	if b.keyOfType("garmin.gtn625") != "" || b.keyOfType("garmin.gma340") == "" {
 		t.Fatalf("after restart: %v", b.Instance.LocalKeys())
 	}
 

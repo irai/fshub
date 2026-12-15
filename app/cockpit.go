@@ -221,12 +221,13 @@ var avsysWatch sync.Once
 
 // functionTitles are the grids' headings.
 var functionTitles = map[string]string{
-	avsys.GPS:  "GPS navigators",
-	avsys.AP:   "Autopilot computers",
-	avsys.APC:  "Autopilot controls",
-	avsys.COM:  "COM radios",
-	avsys.NAV:  "NAV radios",
-	avsys.XPDR: "Transponders",
+	avsys.GPS:   "GPS navigators",
+	avsys.AP:    "Autopilot computers",
+	avsys.APC:   "Autopilot controls",
+	avsys.COM:   "COM radios",
+	avsys.NAV:   "NAV radios",
+	avsys.XPDR:  "Transponders",
+	avsys.AUDIO: "Audio panels",
 }
 
 // systemGrids writes a grid for each function with units (panels/avsys):

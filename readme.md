@@ -79,7 +79,7 @@ connected over your home network, with no setup.
 | G5 ADI / HSI | `g5`, `g5hsi` | G5-style electronic flight instrument: the attitude indicator (PFD page) and the HSI, with the menu, battery and backlight. See [its README](panels/garmin/g5/README.md). |
 | GFC 600 | `gfc600` | GFC 600-style autopilot. It flies any aircraft through the controls, even one with no autopilot of its own. See [its README](panels/garmin/gfc600/README.md). |
 | S-TEC System 50 | `system50` | S-TEC System 50-style two-axis autopilot. See [its README](panels/stec/system50/README.md). |
-| Audio panel | `audio` | Audio panel. |
+| GMA 340 | `gma340` | GMA 340-style audio panel: the COM radio you talk on, and the radios, idents and marker tones you hear. See [its README](panels/garmin/gma340/README.md). |
 
 Tools for training and setup:
 

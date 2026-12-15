@@ -569,6 +569,8 @@ var labelDecoders = map[labels.Label]func(bus.Signal) any{
 	labels.NavCmd:        rec(labels.DecodeRadioCmd),
 	labels.XpdrCmd:       rec(labels.DecodeXpdrCmd),
 	labels.APCmd:         rec(labels.DecodeAPCmd),
+	labels.AudioCmd:      rec(labels.DecodeAudioCmd),
+	labels.Audio:         rec(labels.DecodeAudio),
 	labels.Stick:         rec(labels.DecodeStick),
 	labels.SysState: func(s bus.Signal) any {
 		sys := props{}

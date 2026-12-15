@@ -33,7 +33,8 @@ var electGrace = 1500 * time.Millisecond
 //     synced when the aircraft has an autopilot of its own (every
 //     simulator but the demo aircraft, fs.AutopilotDisplay);
 //   - the COM and NAV radios and the transponder the handler says the
-//     aircraft has (fs.SystemsReporter), synced by the actuators.
+//     aircraft has (fs.SystemsReporter), synced by the actuators;
+//   - AUDIO 1 when the handler can set the audio panel (fs.AudioPanel).
 func aircraftSystems(h fs.FlightSimulatorInterface) []avsys.Aircraft {
 	out := []avsys.Aircraft{{Fn: avsys.GPS, N: 1, Modes: []avsys.Mode{avsys.Replace}}}
 	ap := avsys.Aircraft{Fn: avsys.AP, N: 1}
@@ -64,6 +65,9 @@ func aircraftSystems(h fs.FlightSimulatorInterface) []avsys.Aircraft {
 		for i := 1; i <= f.count; i++ {
 			out = append(out, avsys.Aircraft{Fn: f.fn, N: i, Modes: sync})
 		}
+	}
+	if _, ok := h.(fs.AudioPanel); ok {
+		out = append(out, avsys.Aircraft{Fn: avsys.AUDIO, N: 1, Modes: sync})
 	}
 	return out
 }

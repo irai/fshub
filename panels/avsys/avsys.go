@@ -61,10 +61,13 @@ const (
 	COM  = "com"
 	NAV  = "nav"
 	XPDR = "xpdr"
+	// AUDIO is the audio panel: the COM radio the pilot talks on and the
+	// receivers the pilot hears.
+	AUDIO = "audio"
 )
 
 // Functions lists every function, in the order pages show them.
-var Functions = []string{GPS, AP, APC, COM, NAV, XPDR}
+var Functions = []string{GPS, AP, APC, COM, NAV, XPDR, AUDIO}
 
 // Roles that put a panel on a function's systems.
 const (
@@ -74,6 +77,7 @@ const (
 	RoleCOM       = "com"           // COM radio heads
 	RoleNAV       = "nav"           // NAV radio heads
 	RoleXPDR      = "xpdr"          // transponder controls
+	RoleAudio     = "audio"         // audio panels
 )
 
 // Role returns the role that makes a panel a unit of a function.
@@ -91,6 +95,8 @@ func Role(fn string) string {
 		return RoleNAV
 	case XPDR:
 		return RoleXPDR
+	case AUDIO:
+		return RoleAudio
 	}
 	return ""
 }
@@ -112,6 +118,8 @@ func Command(fn string) labels.Label {
 		return labels.NavCmd
 	case XPDR:
 		return labels.XpdrCmd
+	case AUDIO:
+		return labels.AudioCmd
 	}
 	return 0
 }
@@ -142,6 +150,8 @@ func WasPrimary(fn string, rec []byte) bool {
 		return labels.DecodeRadioCmd(rec).Flags&labels.SysPrimary != 0
 	case XPDR:
 		return labels.DecodeXpdrCmd(rec).Flags&labels.SysPrimary != 0
+	case AUDIO:
+		return labels.DecodeAudioCmd(rec).Flags&labels.SysPrimary != 0
 	}
 	return false
 }

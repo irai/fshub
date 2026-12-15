@@ -274,8 +274,10 @@ func (fs *FS2020) setupEvents() error {
 	return nil
 }
 
+// SetComRadio notes which COM radio the pilot talks on. It sends nothing:
+// SetTransmitter (audio.go) moves the transmitter, and the simulator's
+// read-back ends here.
 func (s *FS2020) SetComRadio(name string) {
-	// G1000 hack to set the active com on the G1000 as there is no event/var to show the selected com
 	switch name {
 	case "COM1":
 		s.radioComSelected = s.radioCom1

@@ -57,6 +57,25 @@ func ToXpdr(r fs.Radio) labels.XpdrRec {
 	return labels.XpdrRec{Code: r.Transponder, State: r.TransponderState}
 }
 
+// ToAudio converts the simulator's audio panel. muted: the gateway has the
+// marker sound off until the signal ends, so the marker is still selected.
+func ToAudio(a fs.AudioState, muted bool) labels.AudioRec {
+	r := labels.AudioRec{Mic: uint8(a.Transmitter), Listen: uint16(a.Listen), Known: uint16(a.Known)}
+	if muted {
+		r.Listen |= labels.ListenMKR
+	}
+	for _, s := range []struct {
+		on  bool
+		bit uint8
+	}{{a.SensKnown, labels.AudioStateSensKnown}, {a.SensHigh, labels.AudioStateSensHigh}, {a.Outer, labels.AudioStateOuter}, {a.Middle, labels.AudioStateMiddle},
+		{a.Inner, labels.AudioStateInner}, {muted, labels.AudioStateMuted}, {a.Transmitting, labels.AudioStateTransmitting}} {
+		if s.on {
+			r.State |= s.bit
+		}
+	}
+	return r
+}
+
 // Radio rebuilds fs.Radio.
 func Radio(c labels.ComNavRec, x labels.XpdrRec) fs.Radio {
 	return fs.Radio{ComName: c.ComName, Com1ActiveFreq: c.Com1A, Com1StandbyFreq: c.Com1S, Com2ActiveFreq: c.Com2A, Com2StandbyFreq: c.Com2S,

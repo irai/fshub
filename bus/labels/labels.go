@@ -60,6 +60,9 @@ const (
 	XpdrCmd Label = 0x0350 // the transponder's code and mode
 	APCmd   Label = 0x04C0 // autopilot controls: modes and references
 	Stick   Label = 0x04D0 // hand flight controls: aileron and elevator (fshub.flightctl)
+	// The audio panel: what its units want, and what the simulator has.
+	AudioCmd Label = 0x0360 // the MIC radio and the receivers to hear
+	Audio    Label = 0x0370 // the simulator's audio panel and marker receiver
 )
 
 // LabelInfo describes a label's send rules.
@@ -116,6 +119,8 @@ var Table = []LabelInfo{
 	// STICK is resent at least 10 times a second: the sim panel lets go of
 	// the controls when it stops (panels/sim servo.go)
 	{Stick, "STICK", 1, 20, 10},
+	{AudioCmd, "AUDIO_CMD", 3, 10, 2}, // resent like COM_CMD
+	{Audio, "AUDIO", 4, 10, 1},
 }
 
 // Info returns the send rules for l. Unknown labels (from newer hosts) get
@@ -369,6 +374,7 @@ var PanelTypes = []PanelType{
 	// one set up as the HSI. Both share the G5 unit numbering: G5#1, G5#2
 	{0x010C, "garmin.g5", "G5"},
 	{0x010D, "garmin.g5hsi", "G5"},
+	{0x010E, "garmin.gma340", "GMA"}, // audio panel
 }
 
 // TypeByName returns the panel type with the given name.

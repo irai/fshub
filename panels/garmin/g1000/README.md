@@ -180,7 +180,7 @@ from the figures as well as the text allows and may be one position off:
 - The AFCS mode annunciation is in the second row of the top bar.
 - BC and VNV need the GFC 600 panel; the simulator's own autopilot has no
   VNV through APC.
-- No reversionary mode and no audio panel; use the `simple` audio panel.
+- No reversionary mode and no audio panel; use the GMA 340 (`gma340`).
 
 ## Tests
 

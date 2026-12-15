@@ -19,8 +19,8 @@ func TestScreenOnlySetting(t *testing.T) {
 	if !a.Controls("garmin.gtn625") {
 		t.Fatal("GTN 625 starts screen only")
 	}
-	if a.Controls("fshub.audio") {
-		t.Fatal("the audio panel has no bezel to show")
+	if a.Controls("garmin.gma340") {
+		t.Fatal("the GMA 340 draws its whole front")
 	}
 	page := get(t, h, "/setup").Body.String() // from another device
 	if !strings.Contains(page, `action="/screenonly?type=garmin.gtn625"`) {

@@ -25,6 +25,7 @@ const (
 	GroupAircraft   = "aircraft"   // title, engines count, capabilities
 	GroupEngine     = "engine"     // engine gauges
 	GroupRadio      = "radio"      // COM, NAV, transponder
+	GroupAudio      = "audio"      // audio panel and marker receiver
 	GroupAutopilot  = "autopilot"  // autopilot modes and references
 	GroupGear       = "gear"       // landing gear
 	GroupWeather    = "weather"    // wind, temperature, time

@@ -13,8 +13,8 @@ import (
 	"github.com/irai/fshub/bus/labels"
 )
 
-// Controls is how a panel changes the simulator's radios, transponder and
-// autopilot. A panel calls Set, Inc and SetString with a simulator variable
+// Controls is how a panel changes the simulator's radios, transponder,
+// audio panel and autopilot. A panel calls Set, Inc and SetString with a simulator variable
 // name, as it would send SIM_SET and SIM_INC. Controls sorts the calls:
 //
 //   - a variable of a function the panel is a unit of (COM, NAV, XPDR, the
@@ -31,10 +31,11 @@ type Controls struct {
 	// Name prefixes log messages ("gtn635").
 	Name string
 
-	com  *Unit[Radio]
-	nav  *Unit[Radio]
-	xpdr *Unit[Xpdr]
-	apc  *Unit[APCtl]
+	com   *Unit[Radio]
+	nav   *Unit[Radio]
+	xpdr  *Unit[Xpdr]
+	apc   *Unit[APCtl]
+	audio *Unit[Audio]
 
 	mu   sync.Mutex
 	port bus.Port
@@ -50,7 +51,7 @@ type simCmd struct {
 const tickEvery = 100 * time.Millisecond
 
 // NewControls returns the controls of a panel that is a unit of the given
-// functions (COM, NAV, XPDR, APC).
+// functions (COM, NAV, XPDR, APC, AUDIO).
 func NewControls(name string, fns ...string) *Controls {
 	c := &Controls{Name: name}
 	for _, fn := range fns {
@@ -63,6 +64,8 @@ func NewControls(name string, fns ...string) *Controls {
 			c.xpdr = NewXpdrUnit()
 		case APC:
 			c.apc = NewAPCUnit()
+		case AUDIO:
+			c.audio = NewAudioUnit()
 		}
 	}
 	return c
@@ -82,6 +85,9 @@ func (c *Controls) Describe(d *bus.Descriptor) {
 	}
 	if c.apc != nil {
 		c.apc.Describe(d)
+	}
+	if c.audio != nil {
+		c.audio.Describe(d)
 	}
 }
 
@@ -103,6 +109,9 @@ func (c *Controls) Start(ctx context.Context, port bus.Port) {
 	}
 	if c.apc != nil {
 		c.apc.Start(port)
+	}
+	if c.audio != nil {
+		c.audio.Start(port)
 	}
 	go func() {
 		for {
@@ -146,6 +155,9 @@ func (c *Controls) Tick(now time.Time) {
 	}
 	if c.apc != nil {
 		c.apc.Tick(now)
+	}
+	if c.audio != nil {
+		c.audio.Tick(now)
 	}
 }
 
@@ -274,7 +286,9 @@ func FunctionsOf(names ...string) []string {
 }
 
 // AllControls are the functions a panel that can write any simulator
-// variable (CSV hardware, the X-Plane UDP facade) is a unit of.
+// variable (CSV hardware, the X-Plane UDP facade) is a unit of. They are no
+// audio panel: their one audio variable, COM_RADIO_ACTIVE_TOGGLE, goes to the
+// simulator as the pilot's hand there, and the audio panels follow.
 var AllControls = []string{APC, COM, NAV, XPDR}
 
 // apModeVars are the autopilot mode variables and their control bits.
@@ -299,6 +313,8 @@ func VarFunction(name string) (fn string, ok bool) {
 		return XPDR, true
 	case "HEADING_BUG", "AP_ALTITUDE", "AP_VERTICAL_SPEED", "AP_AIRSPEED":
 		return APC, true
+	case "COM_RADIO_ACTIVE_TOGGLE":
+		return AUDIO, true
 	}
 	if _, ok := apModeVars[name]; ok {
 		return APC, true
@@ -328,6 +344,19 @@ func (c *Controls) set(name string, index int, v float32) bool {
 			return false
 		}
 		c.xpdr.Edit(func(x Xpdr) Xpdr { x.Ident++; return x })
+		return true
+	case "COM_RADIO_ACTIVE_TOGGLE":
+		if !managed(c.audio, 0) {
+			return false
+		}
+		if c.audio.Known() {
+			c.audio.Edit(func(a Audio) Audio {
+				if a.Transmitter() == 1 {
+					return a.SelectMic(2)
+				}
+				return a.SelectMic(1)
+			})
+		}
 		return true
 	}
 	if !managed(c.apc, 0) {
@@ -462,6 +491,8 @@ func (c *Controls) System(fn string) int {
 		return c.xpdr.System()
 	case fn == APC && c.apc != nil:
 		return c.apc.System()
+	case fn == AUDIO && c.audio != nil:
+		return c.audio.System()
 	}
 	return 0
 }
