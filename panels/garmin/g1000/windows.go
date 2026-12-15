@@ -30,6 +30,7 @@ const (
 	winTmrRef
 	winAlerts
 	winPage // an MFD page's own cursor
+	winADF  // the ADF/DME tuning window (adf.go)
 )
 
 // Procedure kinds, as the softkeys name them.
@@ -56,6 +57,11 @@ type window struct {
 	crsSet bool
 
 	pl *procLoad
+
+	// nearest pages and windows (nearest.go)
+	box  int    // the box with the cursor
+	sub  [4]int // the item selected in each box but the first
+	info bool   // the PFD's Airport Information window, over the nearest airports
 }
 
 // is reports whether w is a window of kind k.
@@ -98,6 +104,9 @@ func (u *Unit) winRect(k winKind) image.Rectangle {
 		if k == winProcLoad {
 			return image.Rect(pfdWin.Min.X, pfdWin.Min.Y-150, pfdWin.Max.X, pfdWin.Max.Y)
 		}
+		if k == winADF {
+			return image.Rect(pfdWin.Min.X, pfdWin.Max.Y-150, pfdWin.Max.X, pfdWin.Max.Y)
+		}
 		return pfdWin
 	}
 	switch k {
@@ -133,7 +142,9 @@ func (u *Unit) winKnob(w *window, inner bool, n int) {
 	case winProcLoad:
 		u.plKnob(w, inner, n)
 	case winNrst:
-		w.row = max(0, min(len(u.nearest.List(navdb.Airport))-1, w.row+n))
+		u.pfdNrstKnob(w, n)
+	case winADF:
+		u.adfKnob(w, inner, n)
 	case winTmrRef:
 		u.tmrKnob(w, inner, n)
 	case winAlerts:
@@ -176,7 +187,9 @@ func (u *Unit) winKey(w *window, name string) {
 	case winProcLoad:
 		u.plKey(w, name)
 	case winNrst:
-		u.nrstKey(w, name)
+		u.pfdNrstKey(w, name)
+	case winADF:
+		u.adfKey(w, name)
 	case winTmrRef:
 		u.tmrKey(w, name)
 	case winAlerts:
@@ -253,8 +266,8 @@ func (u *Unit) dctDefault() *navdb.Waypoint {
 				return r[w.row].w
 			}
 		case winNrst:
-			if l := u.nearest.List(navdb.Airport); w.row < len(l) {
-				return l[w.row].W
+			if l := u.nearest.List(navdb.Airport); w.row/2 < len(l) {
+				return l[w.row/2].W // the window's rows alternate airport, frequency
 			}
 		}
 	}
@@ -1092,63 +1105,6 @@ func (u *Unit) drawProcLoad(c *gfx.Canvas, w *window, r image.Rectangle) {
 	} else {
 		field(c, x+8, y, "LOAD?", efis.White, fMid, on(plAction))
 	}
-}
-
-// ---- Nearest airports (PG 5.3; the PFD's NRST window) ----
-
-func (u *Unit) nrstKey(w *window, name string) {
-	l := u.nearest.List(navdb.Airport)
-	switch name {
-	case "ENT":
-		// loads the airport's first frequency into the COM standby
-		if w.row < len(l) && len(l[w.row].W.Freqs) > 0 {
-			u.tuneStandby(int(math.Round(l[w.row].W.Freqs[0].MHz * 1000)))
-		}
-	case "CLR":
-		u.win = nil
-	case "FMS_PUSH":
-		w.cursor = !w.cursor
-	case "MENU":
-		u.openMenu("", nil)
-	}
-}
-
-func (u *Unit) drawNrst(c *gfx.Canvas, w *window, r image.Rectangle) {
-	box(c, r, "NEAREST AIRPORTS")
-	x, y := r.Min.X+8, r.Min.Y+26
-	l := u.nearest.List(navdb.Airport)
-	if len(l) == 0 {
-		c.TextC(r.Min.X+r.Dx()/2, y+40, "NONE WITHIN 200NM", efis.White, fBody)
-		return
-	}
-	row := gfx.LineH(fBody) + gfx.LineH(fSmall) + 6
-	n := max(1, (r.Max.Y-y-4)/row)
-	top := max(0, w.row-n+1)
-	for i := top; i < len(l) && i < top+n; i++ {
-		a := l[i]
-		field(c, x, y, a.W.Ident, efis.Cyan, fBody, w.cursor && i == w.row)
-		c.TextR(x+150, y, efis.Deg3(a.BrgTrue-u.state.MagVar), efis.White, fBody)
-		c.TextR(r.Max.X-8, y, fmtNM(a.DistNM), efis.White, fBody)
-		y += gfx.LineH(fBody) + 1
-		f := ""
-		if len(a.W.Freqs) > 0 {
-			f = a.W.Freqs[0].Type + " " + strconv.FormatFloat(a.W.Freqs[0].MHz, 'f', 3, 64)
-		}
-		c.Text(x+10, y, f, efis.White, fSmall)
-		if rw := longestRunway(a.W); rw > 0 {
-			c.TextR(r.Max.X-8, y, strconv.Itoa(rw)+"FT", efis.White, fSmall)
-		}
-		y += gfx.LineH(fSmall) + 5
-	}
-}
-
-// longestRunway is an airport's longest runway in feet.
-func longestRunway(w *navdb.Waypoint) int {
-	m := 0
-	for _, r := range w.Runways {
-		m = max(m, r.LengthFt)
-	}
-	return m
 }
 
 // ---- Timer and references (PG 2.1) ----

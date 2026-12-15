@@ -63,6 +63,18 @@ type state struct {
 	traffic   []labels.TrafficRec
 	trafficOK bool
 	terrain   func(geo.LatLon) (float64, bool)
+
+	adf adfState // the ADF (adf.go)
+
+	// vertical guidance (PG 2.1, Vertical Deviation): gp is the GPS
+	// approach glidepath (the magenta diamond); noGP an approach that lost
+	// it (downgraded); noGS a localizer with no glideslope
+	gp, noGP, noGS bool
+
+	svt     efis.SVT // synthetic vision (svt.go)
+	lean    leanAssist
+	apprApt string // the active approach's airport and runway, for SVT
+	apprRwy string
 }
 
 // snapshot reads the bus into a state. Called without the lock.
@@ -81,6 +93,15 @@ func (u *Unit) snapshot() state {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	st.plan = u.Nav.Share()
+	u.adf, u.navKHz = st.adf, [3]int{0, st.nav[1][0], st.nav[2][0]}
+	for i, src := range u.set.brg {
+		if src == "ADF" {
+			st.brg[i] = u.adfBearing(&st)
+		}
+	}
+	u.vertical(&st)
+	u.svtFrame(&st)
+	u.leanTrack(&st)
 	if st.airOK && st.attOK {
 		u.trend.Update(st.now, float64(st.air.IAS), float64(st.att.HeadingMag))
 		st.iasTrend = u.trend.IASRate * efis.TrendSeconds
@@ -172,6 +193,7 @@ func (u *Unit) readBus(port bus.Port, st *state) {
 		st.traffic, st.trafficOK = efis.TrafficItems(s.Items()), true
 	}
 	st.cdi = efis.ReadNav(port)
+	st.adf = readADF(port)
 	st.selIAS = efis.SelectedIAS(st.ap)
 	u.mu.Lock()
 	b1, b2 := u.set.brg[0], u.set.brg[1]
@@ -242,3 +264,36 @@ func pad3(v int) string {
 
 // round rounds to the nearest whole number.
 func round(v float64) float64 { return math.Round(v) }
+
+// vertical sets the frame's vertical guidance flags (PG 2.1): the GPS
+// glidepath when the display's FMS has one and GPS is the CDI source;
+// NO GP when the active approach was downgraded (PG 5.8, Table 5-9); NO
+// GS on a localizer without a glideslope. Called with the lock held.
+func (u *Unit) vertical(st *state) {
+	gps := st.cdi.OK && !st.cdi.VLOC
+	st.gp = gps && st.cdi.GSOK && u.sol.GPValid
+	st.noGP = gps && !st.gp && u.Nav.ApproachActive() && u.sol.Downgraded
+	st.noGS = st.cdi.VLOC && st.cdi.Name == "LOC1" && st.cdi.Valid && !st.cdi.GSOK
+}
+
+// leanTrack follows the EGT for lean assist (PG 3.2, Lean Assist Mode):
+// while ASSIST is on, the hottest EGT seen is the peak; once the EGT is
+// LeanPastF below it the engine is past peak, and the page shows the peak
+// and the difference from it. Called with the lock held.
+func (u *Unit) leanTrack(st *state) {
+	l := &u.lean
+	if !l.assist || !st.engOK || math.IsNaN(st.eng[0].EGTF) {
+		return
+	}
+	egt := st.eng[0].EGTF
+	if egt > l.peak {
+		l.peak, l.peaked = egt, false
+	} else if egt < l.peak-leanPastF {
+		l.peaked = true
+	}
+	st.lean = *l
+}
+
+// leanPastF is how far the EGT must fall from the hottest value before
+// the peak is shown: past the sensor's noise.
+const leanPastF = 10

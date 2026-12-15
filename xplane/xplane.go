@@ -576,7 +576,9 @@ func (h *XPlane12) processRREF(b []byte) {
 			h.engines[0].EGT = float64(value)
 		case varEngineVacuum.id:
 			h.rref.engineVacuum = value
-			h.engines[0].Vacuum = float64(value)
+			// fs.Engine.Vacuum is a 0..1 gauge position over 0 to 8 inHg,
+			// as the MSFS side sends it; the dataref is in inHg
+			h.engines[0].Vacuum = math.Max(0, math.Min(1, float64(value)/8))
 		case varAPMode.id:
 			h.rref.apMode = value
 		case varAPHeadingMode.id:

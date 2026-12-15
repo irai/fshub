@@ -1,0 +1,298 @@
+package efis
+
+import (
+	"image"
+	"image/color"
+	"math"
+	"strconv"
+
+	"github.com/irai/fshub/gns/geo"
+	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/gns/terrain/relief"
+)
+
+// Synthetic vision, shared by the Garmin flight displays (the TXi's PFD
+// and the G1000's): the ground on the attitude display is drawn from
+// terrain heights instead of a flat brown, through the shared terrain
+// renderer (gns/terrain/relief.View). Hills nearer the aircraft hide the
+// ground behind them, high ground stands up above the horizon, slopes are
+// lit, and the terrain fades with distance. Runways, airport signs,
+// horizon headings, pathways and the flight path marker are drawn over
+// it. Without terrain data, a position or air data, the plain ground
+// stays.
+
+// SVT tuning.
+const (
+	svtFarNM  = 25.0 // farthest terrain drawn
+	svtNearNM = 0.02 // first sample
+	svtSteps  = 110  // distance samples a column, spaced geometrically
+	// svtTolNM is how far a sample may be from its exact position: the
+	// columns use a flat chart around the aircraft (geo.Local), as exact
+	// positions cost most of a frame
+	svtTolNM = 0.1
+)
+
+// svtGround is the colour of land by height: green low, through olive,
+// to brown and grey-brown on high ground.
+var svtGround = relief.Ramp([]relief.Stop{
+	{Ft: 0, Col: color.RGBA{0x3d, 0x6d, 0x41, 0xff}},
+	{Ft: 2000, Col: color.RGBA{0x58, 0x72, 0x42, 0xff}},
+	{Ft: 5000, Col: color.RGBA{0x7a, 0x70, 0x48, 0xff}},
+	{Ft: 10000, Col: color.RGBA{0x86, 0x7c, 0x68, 0xff}},
+})
+
+var (
+	svtWater = color.RGBA{0x10, 0x28, 0x9a, 0xff}
+	svtHaze  = color.RGBA{0x6a, 0x8a, 0x86, 0xff} // distance fade, toward the sky's colour
+)
+
+// SVT is one frame of synthetic vision: where the aircraft is, its
+// attitude, and the attitude display's geometry. A zero Terrain or an
+// invalid position draws nothing.
+type SVT struct {
+	OK          bool // position, air data and attitude are valid
+	Here        geo.LatLon
+	AltFt       float64 // indicated altitude
+	HeadingTrue float64
+	Pitch, Roll float64
+	CX, CY      float64 // where the horizon crosses the aircraft symbol at zero pitch
+	PxPerDeg    float64
+	Terrain     func(geo.LatLon) (float64, bool)
+	Cache       *relief.Cache // the terrain kept between frames, or nil
+	// DimRunways greys the runways more than 45° off the heading (the
+	// G1000's synthetic vision)
+	DimRunways bool
+}
+
+// DrawTerrain shades the ground from terrain heights. It reports whether it
+// drew anything.
+func (s SVT) DrawTerrain(c *gfx.Canvas) bool {
+	if !s.OK || s.Terrain == nil {
+		return false
+	}
+	v := relief.View{
+		Here: s.Here, AltFt: s.AltFt, Heading: s.HeadingTrue, Pitch: s.Pitch, Roll: s.Roll,
+		CX: s.CX, CY: s.CY, PxPerDeg: s.PxPerDeg,
+		FarNM: svtFarNM, NearNM: svtNearNM, Steps: svtSteps, ShadeTolNM: svtTolNM,
+		Ground: svtGround, Water: svtWater, Haze: svtHaze, HazeMax: 0.3, Exaggeration: 6,
+		Cache: s.Cache,
+	}
+	return v.Draw(c, s.Terrain)
+}
+
+// Point is the screen point of a direction az degrees right of the
+// heading and el degrees above the horizon, with the display's pitch and
+// roll.
+func (s SVT) Point(az, el float64) (float64, float64) {
+	sin, cos := math.Sincos(s.Roll * math.Pi / 180)
+	u, o := az*s.PxPerDeg, (s.Pitch-el)*s.PxPerDeg
+	return s.CX + o*sin + u*cos, s.CY + o*cos - u*sin
+}
+
+// Look is the direction of p at altFt from the aircraft: degrees right of
+// the heading, degrees above the horizon, and the distance in nm.
+func (s SVT) Look(p geo.LatLon, altFt float64) (az, el, nm float64) {
+	nm = geo.Distance(s.Here, p)
+	az = geo.Norm180(geo.Bearing(s.Here, p) - s.HeadingTrue)
+	el = math.Atan((altFt-s.AltFt)/(math.Max(nm, 0.001)*6076.12)) * 180 / math.Pi
+	return az, el, nm
+}
+
+// svtRunwayNM is how far away SVT draws runways.
+const svtRunwayNM = 10.0
+
+var (
+	svtRunwayCol = color.RGBA{0xb4, 0xb4, 0xb8, 0xff} // within 45° of the heading
+	svtRunwayDim = color.RGBA{0x80, 0x80, 0x84, 0xff} // the others
+)
+
+// Runways draws the runways near the aircraft on the synthetic terrain
+// (G1000 PG 8, Runways): within 45° of the heading in white, the others
+// grey; the runway of the active approach is outlined in white. A runway
+// is drawn through the airport's reference point along the heading its
+// name gives (the database has no runway ends).
+func (s SVT) Runways(c *gfx.Canvas, db *navdb.DB, apprAirport, apprRunway string) {
+	if !s.OK || s.Terrain == nil || db == nil {
+		return
+	}
+	for _, w := range db.InBox(s.Here, svtRunwayNM) {
+		if w.Kind != navdb.Airport || geo.Distance(s.Here, w.Pos) > svtRunwayNM {
+			continue
+		}
+		mv := w.MagVar
+		if math.IsNaN(mv) {
+			mv = 0
+		}
+		for _, r := range w.Runways {
+			rh, ok := RunwayHeading(r.Name)
+			if !ok || r.LengthFt <= 0 {
+				continue
+			}
+			rh += mv
+			half := float64(r.LengthFt) / 2 / 6076.12
+			wid := float64(max(r.WidthFt, 75)) / 2 / 6076.12
+			var poly [][2]float64
+			visible := true
+			for _, k := range [][2]float64{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}} {
+				p := geo.Destination(geo.Destination(w.Pos, rh, k[0]*half), rh+90, k[1]*wid)
+				az, el, d := s.Look(p, w.ElevFt)
+				if d < 0.02 || math.Abs(az) > 80 {
+					visible = false
+					break
+				}
+				x, y := s.Point(az, el)
+				poly = append(poly, [2]float64{x, y})
+			}
+			if !visible {
+				continue
+			}
+			col := svtRunwayDim
+			if d := math.Abs(geo.Norm180(rh - s.HeadingTrue)); !s.DimRunways || d <= 45 || d >= 135 {
+				col = svtRunwayCol
+			}
+			c.FillPoly(poly, col)
+			if w.Ident == apprAirport && runwayMatch(r.Name, apprRunway) {
+				Outline(c, poly, 2, White)
+			}
+		}
+	}
+}
+
+// runwayMatch reports whether a runway named "11C/29C" includes the end
+// an approach names ("11C", "RW11C").
+func runwayMatch(name, end string) bool {
+	if end == "" {
+		return false
+	}
+	if len(end) > 2 && end[:2] == "RW" {
+		end = end[2:]
+	}
+	for i := 0; i <= len(name)-len(end); i++ {
+		if name[i:i+len(end)] == end && (i+len(end) == len(name) || name[i+len(end)] == '/') && (i == 0 || name[i-1] == '/') {
+			return true
+		}
+	}
+	return false
+}
+
+// FPM draws the flight path marker (G1000 PG 8, Flight Path Marker; TXi
+// PG 4-13): a green circle with wings where the aircraft is going, offset
+// from the aircraft symbol by the drift (track against heading) and by
+// the flight path angle against the pitch. It needs a ground speed above
+// 30 kt.
+func (s SVT) FPM(c *gfx.Canvas, trackTrue, gsKt, vsFPM float64) {
+	if !s.OK || gsKt < 30 {
+		return
+	}
+	az := geo.Norm180(trackTrue - s.HeadingTrue)
+	el := math.Atan(vsFPM/(gsKt*101.27)) * 180 / math.Pi
+	x, y := s.Point(az, el)
+	xi, yi := int(math.Round(x)), int(math.Round(y))
+	c.Ring(xi, yi, 9, 3, Green)
+	c.ThickLine(xi-22, yi, xi-9, yi, 3, Green)
+	c.ThickLine(xi+9, yi, xi+22, yi, 3, Green)
+	c.ThickLine(xi, yi-9, xi, yi-17, 3, Green)
+}
+
+// HorizonHeadings draws heading marks and digits on the zero pitch line
+// (G1000 PG 8, Horizon Heading): every 30°, about 60° either side, the
+// digits in tens of degrees as on the HSI. hdgMag is the magnetic
+// heading the marks are labelled with.
+func (s SVT) HorizonHeadings(c *gfx.Canvas, hdgMag float64) {
+	if !s.OK {
+		return
+	}
+	first := math.Ceil((hdgMag-60)/30) * 30
+	for h := first; h <= hdgMag+60; h += 30 {
+		x, y := s.Point(h-hdgMag, 0) // on the zero pitch line
+		xi, yi := int(math.Round(x)), int(math.Round(y))
+		c.ThickLine(xi, yi, xi, yi-10, 2, White)
+		n := int(geo.Norm360(h)/10) % 36
+		if n == 0 {
+			n = 36
+		}
+		label := strconv.Itoa(n)
+		switch n {
+		case 36:
+			label = "N"
+		case 9:
+			label = "E"
+		case 18:
+			label = "S"
+		case 27:
+			label = "W"
+		}
+		c.TextC(xi, yi-12-gfx.LineH(Small), label, White, Small)
+	}
+}
+
+// Airport sign distances (G1000 PG 8, Airport Signs): a sign shows from
+// 15 nm, with its identifier inside 8 nm, and goes at 4.5 nm.
+const (
+	signFarNM   = 15.0
+	signIdentNM = 8.0
+	signNearNM  = 4.5
+)
+
+// AirportSigns draws a signpost over each airport between 15 and 4.5 nm
+// ahead, with the identifier inside 8 nm.
+func (s SVT) AirportSigns(c *gfx.Canvas, db *navdb.DB) {
+	if !s.OK || db == nil {
+		return
+	}
+	for _, w := range db.InBox(s.Here, signFarNM) {
+		if w.Kind != navdb.Airport {
+			continue
+		}
+		az, el, nm := s.Look(w.Pos, w.ElevFt)
+		if nm > signFarNM || nm < signNearNM || math.Abs(az) > 60 {
+			continue
+		}
+		x, y := s.Point(az, el)
+		xi, yi := int(math.Round(x)), int(math.Round(y))
+		c.ThickLine(xi, yi, xi, yi-34, 2, White)
+		if nm <= signIdentNM {
+			tw := gfx.TextW(w.Ident, Small) + 8
+			c.Fill(image.Rect(xi-tw/2, yi-54, xi+tw/2, yi-34), White)
+			c.TextC(xi, yi-52, w.Ident, Black, Small)
+		} else {
+			c.Fill(image.Rect(xi-8, yi-48, xi+8, yi-34), White)
+		}
+	}
+}
+
+// PathwayBox is one pathway box: its centre and the altitude it is at.
+type PathwayBox struct {
+	Pos   geo.LatLon
+	AltFt float64
+}
+
+// Pathway draws pathway boxes (G1000 PG 8, Pathways): rectangles 700 ft
+// wide and 200 ft tall along the route, nearest last so they overlap the
+// far ones, in col (magenta for GPS, green for a localizer). trackTrue is
+// the direction of the route at each box.
+func (s SVT) Pathway(c *gfx.Canvas, boxes []PathwayBox, trackTrue []float64, col color.Color) {
+	if !s.OK {
+		return
+	}
+	const halfW, halfH = 350.0 / 6076.12, 100.0
+	for i := len(boxes) - 1; i >= 0; i-- {
+		b := boxes[i]
+		var pts [][2]float64
+		ok := true
+		for _, k := range [][2]float64{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}} {
+			p := geo.Destination(b.Pos, trackTrue[i]+90, k[0]*halfW)
+			az, el, nm := s.Look(p, b.AltFt+k[1]*halfH)
+			if nm < 0.15 || math.Abs(az) > 70 {
+				ok = false
+				break
+			}
+			x, y := s.Point(az, el)
+			pts = append(pts, [2]float64{x, y})
+		}
+		if ok {
+			Outline(c, pts, 2, col)
+		}
+	}
+}

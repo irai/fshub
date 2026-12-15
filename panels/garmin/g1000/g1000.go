@@ -92,7 +92,7 @@ func New(env *navbus.Env, key string, role Role) *Panel {
 		Type: typ, Name: name, Plans: "g1000",
 		Unit: u, Procs: &u.Procs, Input: p,
 		Subscribes: []labels.Label{labels.NavSolution, labels.NavReceiver, labels.ComNav, labels.APState, labels.AFCSState,
-			labels.Engines, labels.Airframe, labels.Traffic, labels.Xpdr, labels.VertSolution},
+			labels.Engines, labels.Airframe, labels.Traffic, labels.Xpdr, labels.VertSolution, labels.SysState},
 		Caps: []string{"screen.1024x768", "keys.g1000"},
 		Describe: func(d *bus.Descriptor) {
 			d.Roles = append(d.Roles, "display", strings.ToLower(role.String()))

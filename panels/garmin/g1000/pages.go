@@ -3,7 +3,6 @@ package g1000
 import (
 	"image"
 	"image/color"
-	"math"
 	"strconv"
 	"time"
 
@@ -25,7 +24,7 @@ const (
 )
 
 // maxPages is the most pages a group has here.
-const maxPages = 4
+const maxPages = 7
 
 // groupNames are the page group tabs.
 var groupNames = [nGroups]string{"MAP", "WPT", "AUX", "FPL", "NRST"}
@@ -38,7 +37,7 @@ var pageNames = [nGroups][]string{
 	{"AIRPORT INFORMATION", "INTERSECTION INFORMATION", "NDB INFORMATION", "VOR INFORMATION"},
 	{"SYSTEM SETUP", "SYSTEM STATUS"},
 	{"ACTIVE FLIGHT PLAN", "FLIGHT PLAN CATALOG"},
-	{"NEAREST AIRPORTS", "NEAREST INTERSECTIONS", "NEAREST NDB", "NEAREST VOR"},
+	{"NEAREST AIRPORTS", "NEAREST INTERSECTIONS", "NEAREST NDB", "NEAREST VOR", "NEAREST USER WAYPOINTS", "NEAREST FREQUENCIES", "NEAREST AIRSPACES"},
 }
 
 // pageID names a page: the group times ten plus the page.
@@ -61,6 +60,9 @@ const (
 	pgNrstInt      pageID = grpNRST*10 + 1
 	pgNrstNDB      pageID = grpNRST*10 + 2
 	pgNrstVOR      pageID = grpNRST*10 + 3
+	pgNrstUser     pageID = grpNRST*10 + 4
+	pgNrstFreq     pageID = grpNRST*10 + 5
+	pgNrstAirspace pageID = grpNRST*10 + 6
 )
 
 // pickTime is how long the page selection window stays after a turn.
@@ -117,6 +119,8 @@ func wptKind(p pageID) navdb.Kind {
 		return navdb.NDB
 	case pgVOR, pgNrstVOR:
 		return navdb.VOR
+	case pgNrstUser:
+		return navdb.User
 	}
 	return navdb.Airport
 }
@@ -147,9 +151,7 @@ func (u *Unit) pageWpt() *navdb.Waypoint {
 	case isWpt(p):
 		return u.wptShown(w, p)
 	case isNrst(p):
-		if l := u.nearList(wptKind(p)); w.row < len(l) {
-			return l[w.row].W
-		}
+		return u.nrstSel(w, p)
 	case p == pgActiveFPL:
 		if r := u.fplRows(); w.cursor && w.row < len(r) {
 			return r[w.row].w
@@ -179,7 +181,7 @@ func (u *Unit) pageKnob(w *window, inner bool, n int) {
 			u.startEntry(w, n, wptKind(p))
 		}
 	case isNrst(p):
-		w.row = max(0, min(len(u.nearList(wptKind(p)))-1, w.row+n))
+		u.nrstKnob(w, n)
 	case p == pgSetup:
 		if !inner {
 			w.row = max(0, min(setupRows-1, w.row+n))
@@ -194,6 +196,10 @@ func (u *Unit) pageKnob(w *window, inner bool, n int) {
 // pageKey handles ENT, CLR and FMS_PUSH on a page.
 func (u *Unit) pageKey(w *window, name string) {
 	p := u.page()
+	if isNrst(p) {
+		u.nrstKey(w, name)
+		return
+	}
 	switch name {
 	case "FMS_PUSH":
 		w.cursor = !w.cursor
@@ -204,12 +210,7 @@ func (u *Unit) pageKey(w *window, name string) {
 		}
 		w.cursor = false
 	case "ENT":
-		switch {
-		case p == pgNrstAirports:
-			if l := u.nearList(navdb.Airport); w.row < len(l) && len(l[w.row].W.Freqs) > 0 {
-				u.tuneStandby(int(math.Round(l[w.row].W.Freqs[0].MHz * 1000)))
-			}
-		case p == pgCatalog && w.cursor:
+		if p == pgCatalog && w.cursor {
 			u.catalogAction("activate")
 		}
 	}
@@ -250,6 +251,8 @@ func (u *Unit) pageMenu() {
 			{label: "Copy Flight Plan", act: func(u *Unit) { u.catalogAction("copy") }},
 			{label: "Delete Flight Plan", act: func(u *Unit) { u.catalogAction("delete") }},
 		})
+	case pgNrstAirports, pgNrstVOR, pgNrstFreq, pgNrstAirspace:
+		u.nrstMenu()
 	case pgSetup:
 		u.openMenu("", []menuItem{{label: "Restore Defaults", act: func(u *Unit) {
 			d := defaultSettings()
@@ -438,50 +441,6 @@ func (u *Unit) drawWptInfo(c *gfx.Canvas, w *window, r image.Rectangle, p pageID
 		}
 		if shown.SubType != "" {
 			c.Text(x, y, shown.SubType, efis.White, fBody)
-		}
-	}
-	return info
-}
-
-// drawNearList draws a nearest page's list (PG 5.3).
-func (u *Unit) drawNearList(c *gfx.Canvas, w *window, r image.Rectangle, p pageID) image.Rectangle {
-	info := image.Rect(r.Min.X+6, r.Min.Y+30, r.Min.X+380, r.Max.Y-50)
-	box(c, info, kindName(wptKind(p)))
-	x, y := info.Min.X+10, info.Min.Y+26
-	l := u.nearList(wptKind(p))
-	if len(l) == 0 {
-		c.TextC(info.Min.X+info.Dx()/2, y+40, "NONE WITHIN 200NM", efis.White, fBody)
-		return info
-	}
-	row := gfx.LineH(fBody) + 4
-	if wptKind(p) == navdb.Airport {
-		row += gfx.LineH(fSmall) + 2
-	}
-	n := max(1, (info.Max.Y-y-6)/row)
-	if w.row < w.top {
-		w.top = w.row
-	}
-	if w.row >= w.top+n {
-		w.top = w.row - n + 1
-	}
-	for i := w.top; i < len(l) && i < w.top+n; i++ {
-		a := l[i]
-		field(c, x, y, a.W.Ident, efis.Cyan, fBody, w.cursor && i == w.row)
-		c.TextR(x+200, y, efis.Deg3(a.BrgTrue-u.state.MagVar), efis.White, fBody)
-		c.TextR(info.Max.X-12, y, fmtNM(a.DistNM), efis.White, fBody)
-		y += gfx.LineH(fBody) + 2
-		if wptKind(p) == navdb.Airport {
-			f := ""
-			if len(a.W.Freqs) > 0 {
-				f = a.W.Freqs[0].Type + " " + strconv.FormatFloat(a.W.Freqs[0].MHz, 'f', 3, 64)
-			}
-			c.Text(x+12, y, f, efis.White, fSmall)
-			if rw := longestRunway(a.W); rw > 0 {
-				c.TextR(info.Max.X-12, y, strconv.Itoa(rw)+"FT", efis.White, fSmall)
-			}
-			y += gfx.LineH(fSmall) + 4
-		} else {
-			y += 2
 		}
 	}
 	return info

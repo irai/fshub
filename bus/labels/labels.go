@@ -259,6 +259,13 @@ var SysNames = []SysName{
 	{13, "BUS_VOLTS"},
 	{14, "FLAPS_HANDLE"},
 	{15, "GEAR_HANDLE"},
+	// the ADF receiver (the G1000's ADF/DME window): frequencies in kHz;
+	// ADF_BEARING is the relative bearing to the station in degrees, read
+	// only; ADF_SIGNAL is 1 while a station is received, read only
+	{16, "ADF_ACTIVE_KHZ"},
+	{17, "ADF_STANDBY_KHZ"},
+	{18, "ADF_BEARING"},
+	{19, "ADF_SIGNAL"},
 }
 
 // SysByName returns a system's number.

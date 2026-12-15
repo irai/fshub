@@ -6,8 +6,10 @@ import (
 	"image/png"
 	"io"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -17,6 +19,7 @@ import (
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/gns/terrain"
 	"github.com/irai/fshub/panels/garmin/g1000"
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sim"
@@ -28,7 +31,7 @@ import (
 // transponder code, the COM standby and the autopilot keys reach the
 // simulator through the systems; GTN_SCREENSHOTS saves both displays.
 func TestG1000OnTheBus(t *testing.T) {
-	env := &navbus.Env{DB: navdb.Demo()}
+	env := &navbus.Env{DB: navdb.Demo(), Terrain: hills(t)}
 	start := geo.LatLon{Lat: -33.9244, Lon: 150.9883}
 	var planeP atomic.Pointer[demo.Sim]
 	plane := func() *demo.Sim { return planeP.Load() }
@@ -105,6 +108,11 @@ func TestG1000OnTheBus(t *testing.T) {
 		return ap.Master && ap.HeadingHold
 	})
 
+	// synthetic vision with every option (PG 8), from the XPDR level
+	for _, k := range []string{"BACK", "PFD", "SYN VIS", "SYN TERR", "PATHWAY", "HRZN HDG", "APTSIGNS"} {
+		pressSoftkey(t, pfd.U, k)
+	}
+
 	if dir := os.Getenv("GTN_SCREENSHOTS"); dir != "" {
 		time.Sleep(time.Second) // a few frames of trends
 		for name, u := range map[string]*g1000.Unit{"bus-pfd": pfd.U, "bus-mfd": mfd.U} {
@@ -120,4 +128,35 @@ func TestG1000OnTheBus(t *testing.T) {
 		png.Encode(f, mfd.U.Draw())
 		f.Close()
 	}
+}
+
+// pressSoftkey presses the softkey labelled label.
+func pressSoftkey(t *testing.T, u *g1000.Unit, label string) {
+	t.Helper()
+	k := u.Softkeys()
+	for i, l := range k {
+		if l == label {
+			u.Key("SK"+strconv.Itoa(i+1), false)
+			return
+		}
+	}
+	t.Fatalf("no %s softkey in %q", label, k)
+}
+
+// hills is a synthetic terrain tile around Bankstown: rolling hills from
+// 100 to 900 m, for synthetic vision.
+func hills(t *testing.T) *terrain.DB {
+	t.Helper()
+	dir := t.TempDir()
+	err := terrain.WriteHGT(filepath.Join(dir, "S34E150.hgt"), 121, func(r, c int) int16 {
+		return int16(500 + 400*math.Sin(float64(r)/7)*math.Cos(float64(c)/9))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := terrain.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
 }
