@@ -365,6 +365,10 @@ var PanelTypes = []PanelType{
 	// a GI 275 in the primary ADI configuration; garmin.gi275 is the
 	// standby ADI / MFD. Both share the GI unit numbering: GI#1, GI#2
 	{0x010B, "garmin.gi275pfd", "GI"},
+	// a G5 electronic flight instrument as the attitude indicator, and
+	// one set up as the HSI. Both share the G5 unit numbering: G5#1, G5#2
+	{0x010C, "garmin.g5", "G5"},
+	{0x010D, "garmin.g5hsi", "G5"},
 }
 
 // TypeByName returns the panel type with the given name.
