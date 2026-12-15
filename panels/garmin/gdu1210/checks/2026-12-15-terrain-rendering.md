@@ -101,8 +101,36 @@ A window bigger than the display draws it at 2x (about 28 ms for the
 home page with SVT) and shrinks it to the window. The shrink took about
 100 ms a changed frame with `x/image/draw`'s BiLinear filter at
 2560 x 1600 to 1920 x 1200. `display.Blit` now does the same filter in
-integer arithmetic, a pixel at a time, in about 19 ms, within two levels
-of BiLinear's result (`TestScaleMatchesBiLinear`, `BenchmarkBlit`).
+integer arithmetic, a pixel at a time, within two levels of BiLinear's
+result (`TestScaleMatchesBiLinear`, `BenchmarkBlit`). A shrink to between
+half and the whole size mixes four pixels each way, and each source row
+is mixed along once into a ring of four rows, mixed down while they are
+in the cache: 14 ms, the same pixels as mixing all the rows first
+(`TestScaleFastSame`).
+
+At 2x a frame was dear in places that cost little at 1x:
+
+- Text. Each string's glyphs were laid out and filled into a mask every
+  frame, a fifth of a 2x frame. `gfx` now keeps the masks of the last few
+  thousand strings drawn, by size and scale.
+- Rounded outlines (`RoundRect`) tested every pixel of the box, 3 ms a
+  frame. They are now painted as row spans, the same pixels
+  (`TestSpanFills`).
+- A kept map layer is copied a run of opaque pixels at a time, and the
+  SVT and a turned layer work out once a row which of its pixels they
+  reach.
+
+GDU 1210 frames drawn at 2x (`GDU_SCALE=2`), before and after:
+
+| Screen | Kept, before | Kept, after | Cruise, before | Cruise, after | Turn, before | Turn, after |
+|---|---|---|---|---|---|---|
+| Home page, SVT on | 20.3 ms | 14.1 ms | 22.0 ms | 14.5 ms | | 16.4 ms |
+| Map page, 20 NM | 20.6 ms | 16.1 ms | 23.1 ms | 18.4 ms | 28.7 ms | 27.0 ms |
+| Map page, SVT off | 11.5 ms | 6.7 ms | 13.8 ms | 9.1 ms | 19.4 ms | 17.2 ms |
+| Terrain page, SVT off | 13.0 ms | 6.5 ms | 14.4 ms | 8.8 ms | | 18.8 ms |
+
+A turning map at 2x still costs about 10 ms more than a kept one: the
+turned layer is mixed four pixels to one at every physical pixel.
 
 ## What matches
 

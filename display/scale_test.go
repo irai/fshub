@@ -1,6 +1,7 @@
 package display
 
 import (
+	"bytes"
 	"image"
 	"math/rand/v2"
 	"testing"
@@ -76,5 +77,28 @@ func BenchmarkBlit(b *testing.B) {
 	fit := Fit(2560, 1600, 1920, 1200)
 	for b.Loop() {
 		Blit(dst, src, fit)
+	}
+}
+
+// TestScaleFastSame checks the fast path against mixing all rows and then
+// all columns, pixel for pixel, for shrinks and stretches it takes and a
+// source moved off the image's corner.
+func TestScaleFastSame(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	for _, c := range [][4]int{{2560, 1600, 1920, 1200}, {1200, 532, 1000, 470}, {600, 266, 599, 265}, {100, 80, 140, 100}, {37, 23, 20, 12}} {
+		src := image.NewRGBA(image.Rect(3, 5, 3+c[0], 5+c[1]))
+		for i := range src.Pix {
+			src.Pix[i] = uint8(rng.IntN(256))
+		}
+		for i := 3; i < len(src.Pix); i += 4 {
+			src.Pix[i] = 0xff
+		}
+		dr := image.Rect(7, 2, 7+c[2], 2+c[3])
+		a, b := image.NewRGBA(image.Rect(0, 0, 8+c[2], 3+c[3])), image.NewRGBA(image.Rect(0, 0, 8+c[2], 3+c[3]))
+		scale(a, dr, src, src.Rect)
+		scaleAny(b, dr, src, src.Rect, tentsFor(c[2], c[0]), tentsFor(c[3], c[1]))
+		if !bytes.Equal(a.Pix, b.Pix) {
+			t.Errorf("%v: the fast path differs", c)
+		}
 	}
 }
