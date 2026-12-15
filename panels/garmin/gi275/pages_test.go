@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/garmin/efis"
 )
 
@@ -71,6 +72,36 @@ func TestPageRing(t *testing.T) {
 	}
 	if d := New().Descriptor(); d.HasRole(rolePrimaryADI) {
 		t.Error("standby unit has the primary ADI role")
+	}
+
+	// the two panel types people pick from: the PFD is the primary ADI
+	// whatever its unit option, the MFD the standby ADI / MFD
+	for _, tc := range []struct {
+		typ, unit string
+		opts      map[string]string
+		pages     []string
+		primary   bool
+	}{
+		{TypePFD, unitPrimaryADI, nil, []string{pageADI}, true},
+		{TypePFD, unitPrimaryADI, map[string]string{"unit": "standby"}, []string{pageADI}, true},
+		{Type, unitStandby, nil, allPages, false},
+	} {
+		bp, err := panels.New(tc.typ, panels.Config{Options: tc.opts})
+		if err != nil {
+			t.Fatal(err)
+		}
+		gp := bp.(*Panel)
+		d := gp.Descriptor()
+		if d.Type != tc.typ || gp.in.unit != tc.unit || !slices.Equal(gp.in.pages, tc.pages) || d.HasRole(rolePrimaryADI) != tc.primary {
+			t.Errorf("%s %v: type %s, unit %s, pages %v, primary role %v", tc.typ, tc.opts, d.Type, gp.in.unit, gp.in.pages, d.HasRole(rolePrimaryADI))
+		}
+		if _, ok := labels.TypeByName(tc.typ); !ok {
+			t.Errorf("%s is not in the panel type registry", tc.typ)
+		}
+	}
+	opts := map[string]string{"unit": "standby"}
+	if _, err := panels.New(TypePFD, panels.Config{Options: opts}); err != nil || opts["unit"] != "standby" {
+		t.Errorf("the PFD changed its caller's options to %v (%v)", opts, err)
 	}
 
 	hsi := NewWith(installFrom(map[string]string{"unit": "primary-hsi"}))

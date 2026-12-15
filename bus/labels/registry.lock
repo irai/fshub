@@ -91,6 +91,7 @@ type 0x0306 fshub.mcp MCP
 type 0x0501 stec.system50 STEC
 type 0x0109 garmin.g1000pfd PFD
 type 0x010A garmin.g1000mfd MFD
+type 0x010B garmin.gi275pfd GI
 simvar 1 HEADING_BUG
 simvar 2 PRESSURE_ALTITUDE
 simvar 3 BARO_SETTING_MB

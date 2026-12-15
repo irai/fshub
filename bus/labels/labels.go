@@ -355,6 +355,9 @@ var PanelTypes = []PanelType{
 	// autopilot controls
 	{0x0109, "garmin.g1000pfd", "PFD"},
 	{0x010A, "garmin.g1000mfd", "MFD"},
+	// a GI 275 in the primary ADI configuration; garmin.gi275 is the
+	// standby ADI / MFD. Both share the GI unit numbering: GI#1, GI#2
+	{0x010B, "garmin.gi275pfd", "GI"},
 }
 
 // TypeByName returns the panel type with the given name.

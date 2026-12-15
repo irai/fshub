@@ -9,6 +9,7 @@ import (
 
 func init() {
 	face.Register(Type, Face)
+	face.Register(TypePFD, Face) // the same unit in another configuration
 }
 
 // Face is the GI 275 bezel for a window, a Pi's screen or the browser,
