@@ -402,26 +402,28 @@ func TestInstallOptions(t *testing.T) {
 		"ticks": "off", "gsl": "off", "baro": "std", "extreme": "50", "rollarc": "off", "trend": "10"})
 	want := install{heading: false, skyPointer: true, rollArc: false, symbolCol: "white", vsiRange: 4000, alive: 40,
 		minorTicks: false, gsl: false, stdPrev: false, upPitch: 50, downPitch: 30, fov: 20, unit: unitStandby, pages: allPages,
-		trendSecs: 10}
+		start: pageHSI, trendSecs: 10}
 	if !reflect.DeepEqual(in, want) {
 		t.Errorf("options: %+v, want %+v", in, want)
 	}
 	// the configurations, and pages picked from them
+	// the start page: the MFD's HSI, else the first page
 	for _, tt := range []struct {
 		opts  map[string]string
 		unit  string
 		pages []string
+		start string
 	}{
-		{map[string]string{"unit": "primary"}, unitPrimaryADI, []string{pageADI}},
-		{map[string]string{"unit": "secondary"}, unitStandby, allPages},
-		{map[string]string{"unit": "primary-hsi"}, unitPrimaryHSI, []string{pageHSI, pageHSIMap}},
-		{map[string]string{"unit": "standby-hsi"}, unitStandbyHSI, []string{pageHSI, pageHSIMap, pageADI}},
-		{map[string]string{"pages": "map, adi,Fuel,weather"}, unitStandby, []string{pageMap, pageADI, pageFuel}},
-		{map[string]string{"unit": "primary-hsi", "pages": "map"}, unitPrimaryHSI, []string{pageHSI, pageHSIMap}},
+		{map[string]string{"unit": "primary"}, unitPrimaryADI, []string{pageADI}, pageADI},
+		{map[string]string{"unit": "secondary"}, unitStandby, allPages, pageHSI},
+		{map[string]string{"unit": "primary-hsi"}, unitPrimaryHSI, []string{pageHSI, pageHSIMap}, pageHSI},
+		{map[string]string{"unit": "standby-hsi"}, unitStandbyHSI, []string{pageHSI, pageHSIMap, pageADI}, pageHSI},
+		{map[string]string{"pages": "map, adi,Fuel,weather"}, unitStandby, []string{pageMap, pageADI, pageFuel}, pageMap},
+		{map[string]string{"unit": "primary-hsi", "pages": "map"}, unitPrimaryHSI, []string{pageHSI, pageHSIMap}, pageHSI},
 	} {
 		in := installFrom(tt.opts)
-		if in.unit != tt.unit || !reflect.DeepEqual(in.pages, tt.pages) {
-			t.Errorf("%v: unit %q pages %v, want %q %v", tt.opts, in.unit, in.pages, tt.unit, tt.pages)
+		if in.unit != tt.unit || !reflect.DeepEqual(in.pages, tt.pages) || in.startPage() != tt.start {
+			t.Errorf("%v: unit %q pages %v start %q, want %q %v %q", tt.opts, in.unit, in.pages, in.startPage(), tt.unit, tt.pages, tt.start)
 		}
 	}
 	in = installFrom(map[string]string{"vsi": "2500", "alive": "25"})
@@ -434,7 +436,7 @@ func TestInstallOptions(t *testing.T) {
 // attitude; the Large knob moves the selection, a push or a touch picks an
 // item, Back goes up (PG 1-2).
 func TestMenu(t *testing.T) {
-	p := New()
+	p := newOnADI()
 	p.Key("PUSH", true)
 	if p.menu.page != "main" {
 		t.Fatalf("held push: page %q", p.menu.page)
@@ -514,8 +516,8 @@ func TestHalfMenu(t *testing.T) {
 	if got := pages["main"][0].labelNow(p.snapshot()); New().snapshot().halfMenu() || got != "Options" {
 		t.Errorf("standby unit with the half-screen menu")
 	}
-	if got := pages["main"][0].labelNow(New().snapshot()); got != "ADI Options" {
-		t.Errorf("standby's first item %q, want ADI Options", got)
+	if got := pages["main"][0].labelNow(New().snapshot()); got != "HSI Options" {
+		t.Errorf("standby's first item %q, want HSI Options", got)
 	}
 	r := tileRect(1)
 	p.Touch(r.Min.X+r.Dx()/2, r.Min.Y+10) // Backlight
@@ -539,11 +541,11 @@ func TestHalfMenu(t *testing.T) {
 // nothing (PG p. 43, 44, 46).
 func TestTouchFields(t *testing.T) { synctest.Test(t, testTouchFields) }
 
-// newLevel is a display on the bus, reading a fake simulator in level
-// flight.
+// newLevel is a display on its ADI page on the bus, reading a fake
+// simulator in level flight.
 func newLevel(t *testing.T) *Panel {
 	r := newRig(t)
-	p := New()
+	p := newOnADI()
 	r.ins[1].AddPanel("gi", p)
 	waitFor(t, "the display sees the simulator", 5*time.Second, func() bool {
 		st := p.snapshot()
@@ -779,7 +781,7 @@ func testOnTheBus(t *testing.T) {
 	r.fake.Update(func(f *simtest.FakeSim) {
 		f.CI.PitchDegrees, f.CI.HeadingIndicator, f.CI.BaroSettingMB, f.CI.VSI = 2, 166, 1009, 500
 	})
-	p := New()
+	p := newOnADI()
 	r.ins[1].AddPanel("gi", p)
 	waitFor(t, "the display sees the simulator", 5*time.Second, func() bool {
 		st := p.snapshot()

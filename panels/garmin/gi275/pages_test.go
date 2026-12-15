@@ -13,15 +13,22 @@ import (
 	"github.com/irai/fshub/panels/garmin/efis"
 )
 
-// The Large knob turns through the pages and stops at the ends, where a
+// newOnADI is an MFD turned to its ADI page, for the tests of the ADI.
+func newOnADI() *Panel {
+	p := New()
+	p.set.page = pageADI
+	return p
+}
+
+// The MFD starts on the HSI. The Large knob turns through the pages and stops at the ends, where a
 // further turn flashes the end-of-pages mark on that side; a rapid
 // counter-clockwise turn goes to the ADI; a primary ADI has the ADI only
 // (GI 275 PG 1.4, trainer).
 func TestPageRing(t *testing.T) {
-	p := New()
-	if p.set.page != pageADI {
-		t.Fatalf("first page %q, want ADI", p.set.page)
+	if p := New(); p.set.page != pageHSI {
+		t.Fatalf("the MFD starts on %q, want HSI", p.set.page)
 	}
+	p := newOnADI()
 	last := allPages[len(allPages)-1]
 	steps := []struct {
 		n    int
@@ -81,10 +88,11 @@ func TestPageRing(t *testing.T) {
 		opts      map[string]string
 		pages     []string
 		primary   bool
+		start     string
 	}{
-		{TypePFD, unitPrimaryADI, nil, []string{pageADI}, true},
-		{TypePFD, unitPrimaryADI, map[string]string{"unit": "standby"}, []string{pageADI}, true},
-		{Type, unitStandby, nil, allPages, false},
+		{TypePFD, unitPrimaryADI, nil, []string{pageADI}, true, pageADI},
+		{TypePFD, unitPrimaryADI, map[string]string{"unit": "standby"}, []string{pageADI}, true, pageADI},
+		{Type, unitStandby, nil, allPages, false, pageHSI},
 	} {
 		bp, err := panels.New(tc.typ, panels.Config{Options: tc.opts})
 		if err != nil {
@@ -94,6 +102,9 @@ func TestPageRing(t *testing.T) {
 		d := gp.Descriptor()
 		if d.Type != tc.typ || gp.in.unit != tc.unit || !slices.Equal(gp.in.pages, tc.pages) || d.HasRole(rolePrimaryADI) != tc.primary {
 			t.Errorf("%s %v: type %s, unit %s, pages %v, primary role %v", tc.typ, tc.opts, d.Type, gp.in.unit, gp.in.pages, d.HasRole(rolePrimaryADI))
+		}
+		if gp.set.page != tc.start {
+			t.Errorf("%s %v starts on %q, want %q", tc.typ, tc.opts, gp.set.page, tc.start)
 		}
 		if _, ok := labels.TypeByName(tc.typ); !ok {
 			t.Errorf("%s is not in the panel type registry", tc.typ)

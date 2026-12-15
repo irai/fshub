@@ -10,7 +10,9 @@ it is two panel types, and people pick which one to turn on:
 | GI 275 MFD | `garmin.gi275` | The standby ADI / MFD: every page, with the full-screen menu. |
 
 On the MFD the Large knob turns through its pages: ADI, CDI, HSI, HSI
-Map, Traffic, Terrain, Map, MFD Data, Main EIS and Fuel. Each page has
+Map, Traffic, Terrain, Map, MFD Data, Main EIS and Fuel. It starts on
+the HSI page; the ADI is two detents counter-clockwise, or a rapid
+counter-clockwise turn away. Each page has
 touch fields or buttons that pick what the Small knob sets, and its own
 options in the menu. An aircraft with a primary ADI and a standby beside
 it turns on both, and has two panels, `GI#1` and `GI#2`. The MFD keeps
@@ -132,8 +134,12 @@ Operation):
 | `primary-hsi` | HSI and HSI Map. |
 | `standby-hsi` | HSI, HSI Map and the ADI. |
 
+A unit starts on its first page, except the standby ADI / MFD, which
+starts on the HSI.
+
 `pages=` keeps only the listed pages of the configuration, in the listed
-order (for example `pages=ADI,HSI,Map,Main EIS`).
+order (for example `pages=ADI,HSI,Map,Main EIS`). The unit then starts
+on the first page listed.
 
 **Reversion** (GI 275 PG 1.4, Reversionary Operation): a standby unit
 that has seen a primary ADI on the bus (`adi.primary` role) and then
@@ -305,6 +311,8 @@ The real unit's installer settings are panel options (`installFrom`):
   vertical speed scale.
 - **The screen** is drawn on 480 x 480 pixels: the guide gives no
   resolution.
+- **The MFD's start page** is the HSI, the user's choice: the guide
+  does not say which page a standby unit starts on.
 - **Timings** the guide does not give are ours: the page bar shows for
   3 s; a touch and hold is 0.7 s.
 - **Ranges** of the traffic page (2, 6, 12, 24 NM) and the terrain page
