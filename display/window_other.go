@@ -24,3 +24,4 @@ func (*Window) Raise()                  {}
 func (*Window) Keys() <-chan string     { return nil }
 func (*Window) Check(int, bool)         {}
 func (*Window) SetClientSize(int, int)  {}
+func (*Window) SetOnTop(bool)           {}

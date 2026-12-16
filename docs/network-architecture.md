@@ -820,11 +820,16 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
     - The window shows the panel's bezel with its keys and knobs
       (`panels/face`, below) unless "Screen only" is ticked: in the
       window's menu (its title bar icon, or a right-click anywhere in it)
-      and as the panel's bezel switch in the settings. It is off by default and saved per panel
+      and as the panel's Bezel tick in the settings. It is off by default and saved per panel
       type; ticking it leaves the bare screen, for a monitor behind a
       hardware bezel. The panel's browser page follows the same tick
       without a reload: each frame's reply carries the size of what it
       shows (`app.SizeHeader`). Nothing opens in the browser by itself.
+    - "Always on top" keeps the window above other programs' windows, so a
+      panel can sit over the simulator's. It is a tick in the window's menu
+      and in the settings (one table of the panels, with a column for each
+      tick), off by default and saved per panel type. On Linux the window manager decides whether to honour it. A
+      simulator in exclusive full screen can still cover the panel.
     - The screen keeps the unit's own pixel size (GTN 600 x 266, GNC 355
       600 x 195, GNS 530 320 x 234, GDU 1210 1280 x 800) with or without
       controls. The bezel is outside it, so a window opens at the screen

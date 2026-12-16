@@ -33,6 +33,31 @@ func TestBezelSetting(t *testing.T) {
 	}
 }
 
+// Always on top is off by default, is saved, and is there for every panel
+// with a screen, with a bezel or not.
+func TestOnTopSetting(t *testing.T) {
+	store := bus.NewMemStore()
+	a := newTestApp(t, store, false)
+	for _, typ := range []string{"garmin.gtn625", "garmin.gma340"} {
+		if a.OnTop(typ) {
+			t.Fatalf("%s starts on top", typ)
+		}
+		for _, v := range []string{"1", "0"} {
+			set(t, a, setOnTop+typ, v)
+			if got, _ := store.Get(onTopKey(typ)); got != v || a.OnTop(typ) != (v == "1") {
+				t.Fatalf("%s: saved %q, want %s", typ, got, v)
+			}
+			if it, ok := setting(a, setOnTop+typ); ok != a.windowsOK() || it.On != (ok && v == "1") {
+				t.Fatalf("%s: shown as %+v %t, want %s", typ, it, ok, v)
+			}
+		}
+	}
+	a.Opts.Display = "none"
+	if _, ok := setting(a, setOnTop+"garmin.gtn625"); ok {
+		t.Fatal("offered on a host without windows")
+	}
+}
+
 func TestIsLocal(t *testing.T) {
 	for addr, want := range map[string]bool{"127.0.0.1:5": true, "[::1]:5": true, "192.0.2.1:5": false, "bad": false} {
 		r := httptest.NewRequest(http.MethodGet, "/", nil)

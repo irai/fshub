@@ -40,6 +40,7 @@ type Window struct {
 	// window thread only
 	down   bool
 	full   bool
+	onTop  bool    // kept above other programs' windows
 	style  uintptr // style before full screen
 	normal rect    // outer rectangle before full screen
 	wheel  int     // wheel delta not yet a whole notch (touchpads)
@@ -127,6 +128,7 @@ const (
 	wmAppClose       = 0x8000 + 1 // WM_APP+1: Close from another goroutine
 	wmAppRaise       = 0x8000 + 2 // WM_APP+2: Raise from another goroutine
 	wmAppSize        = 0x8000 + 3 // WM_APP+3: SetClientSize from another goroutine
+	wmAppOnTop       = 0x8000 + 4 // WM_APP+4: SetOnTop from another goroutine
 	wmSysCommand     = 0x0112
 	wmRButtonUp      = 0x0205
 	wmMouseWheel     = 0x020A
@@ -361,6 +363,9 @@ func (win *Window) loop(ready chan<- error) {
 	if o.At.Full {
 		win.toggleFull()
 	}
+	if o.OnTop {
+		win.setOnTop(true)
+	}
 	ready <- nil
 
 	var m msg
@@ -454,6 +459,9 @@ func wndProc(hwnd, message, wp, lp uintptr) uintptr {
 		}
 	case wmAppSize:
 		win.setClientSize(int(wp), int(lp))
+		return 0
+	case wmAppOnTop:
+		win.setOnTop(wp != 0)
 		return 0
 	case wmExitSizeMove:
 		win.placed()
@@ -570,7 +578,9 @@ func (win *Window) raise() {
 	}
 	const flags = swpNoMove | swpNoSize | swpShowWindow
 	pSetWindowPos.Call(win.hwnd, hwndTopmost, 0, 0, 0, 0, flags)
-	pSetWindowPos.Call(win.hwnd, hwndNoTopmost, 0, 0, 0, 0, flags)
+	if !win.onTop {
+		pSetWindowPos.Call(win.hwnd, hwndNoTopmost, 0, 0, 0, 0, flags)
+	}
 	pBringWindowToTop.Call(win.hwnd)
 	pSetForegroundWindow.Call(win.hwnd)
 }
@@ -582,6 +592,31 @@ func (win *Window) Raise() {
 	if !win.gone {
 		pPostMessageW.Call(win.hwnd, wmAppRaise, 0, 0)
 	}
+}
+
+// SetOnTop keeps the window above the other programs' windows, or lets
+// them cover it again. It does not take the keyboard from the program in
+// use.
+func (win *Window) SetOnTop(on bool) {
+	win.mu.Lock()
+	defer win.mu.Unlock()
+	if !win.gone {
+		var wp uintptr
+		if on {
+			wp = 1
+		}
+		pPostMessageW.Call(win.hwnd, wmAppOnTop, wp, 0)
+	}
+}
+
+// setOnTop does SetOnTop. Window thread only.
+func (win *Window) setOnTop(on bool) {
+	win.onTop = on
+	after := hwndNoTopmost
+	if on {
+		after = hwndTopmost
+	}
+	pSetWindowPos.Call(win.hwnd, after, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
 }
 
 // placed reports the window's placement to OnPlace. Window thread only.
