@@ -184,6 +184,36 @@ func (a *App) SetEnabled(typ string, on bool) error {
 	return nil
 }
 
+// moveOldPanels carries the settings of a panel type that is gone to the
+// one that took its place: the flight instructor is part of the instructor
+// panel now. A panel that was a page in the browser had no window, so its
+// successor gets one.
+func (a *App) moveOldPanels() {
+	const old, now = "fshub.aiinstructor", "fshub.instructor"
+	st := a.Opts.Store
+	first := false
+	if v, ok := st.Get(enabledKey(old)); ok && v != "" {
+		if v == "1" {
+			st.Set(enabledKey(now), "1")
+		}
+		st.Set(enabledKey(old), "")
+		first = true
+	}
+	const moved = "moved.instructor"
+	if v, _ := st.Get(moved); v == "" {
+		st.Set(moved, "1")
+		first = true
+	}
+	if !first {
+		return
+	}
+	if v, _ := st.Get(enabledKey(now)); v == "1" {
+		if w, _ := st.Get(windowKey(now)); w == "" {
+			st.Set(windowKey(now), "{}")
+		}
+	}
+}
+
 // IsGateway reports whether this instance is the gateway (connected to
 // the simulator).
 func (a *App) IsGateway() bool {

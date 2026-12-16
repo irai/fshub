@@ -57,17 +57,19 @@ const (
 	BoldLarge  = 14 // the airspeed, altitude and heading readouts
 )
 
-// Sizes for fshub's own screens (app/sysui), in Go Regular and Go Medium:
+// Sizes for fshub's own screens (app/sysui, panels/instructor), in Go Regular and Go Medium:
 // the app's text, not a unit's.
 const (
 	UISmall = 15 // notes and states
 	UIText  = 16 // body text
 	UIBold  = 17 // names
 	UITitle = 18 // headings
+	UIHead  = 19 // the one thing to look at: the next fix
+	UIHuge  = 20 // a number read from across the cockpit
 )
 
 // uiSize reports the app's own sizes.
-func uiSize(size int) bool { return size >= UISmall && size <= UITitle }
+func uiSize(size int) bool { return size >= UISmall && size <= UIHuge }
 
 // boldSize reports the display unit's bold sizes.
 func boldSize(size int) bool {
@@ -169,11 +171,11 @@ func loadFaces() {
 }
 
 // uiPx are the app's own text sizes in pixels.
-var uiPx = map[int]float64{UISmall: 12, UIText: 14, UIBold: 14, UITitle: 17}
+var uiPx = map[int]float64{UISmall: 12, UIText: 14, UIBold: 14, UITitle: 17, UIHead: 25, UIHuge: 42}
 
 // fontOf is the typeface of a (normalised) size.
 func fontOf(size int) *opentype.Font {
-	if gtnSize(size) || size == UIBold || size == UITitle {
+	if gtnSize(size) || size >= UIBold && size <= UIHuge {
 		return ttfMedium
 	}
 	if uiSize(size) {

@@ -10,7 +10,6 @@ import (
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/panels"
-	"github.com/irai/fshub/panels/aiinstructor"
 	"github.com/irai/fshub/panels/garmin/gdu1210"
 	"github.com/irai/fshub/panels/garmin/gi275"
 	"github.com/irai/fshub/panels/instructor"
@@ -47,8 +46,7 @@ func testEveryDataPanelLoadsTheGatewayLists(t *testing.T) {
 		return p
 	})
 	add(2, "GDU 1210", func(env *navbus.Env) bus.Panel { return gdu1210.NewWithEnv(env) })
-	add(3, "instructor", func(env *navbus.Env) bus.Panel { return instructor.New(env) })
-	add(4, "flight instructor", func(env *navbus.Env) bus.Panel { return aiinstructor.New(env, "") })
+	add(3, "instructor", func(env *navbus.Env) bus.Panel { return instructor.New(env, "") })
 	for name, env := range envs {
 		waitFor(t, name+" has the gateway's airports and fixes", 30*time.Second, func() bool {
 			return len(env.DB.Find("XMPA", xmpa)) == 1 && len(env.DB.Find("XMPFX", xmpa)) == 1

@@ -3,11 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
-	"net"
-	"os/exec"
-	"runtime"
 	"sort"
-	"strings"
 
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/panels"
@@ -26,7 +22,7 @@ func (a *App) HostState() cockpit.HostState {
 	s := cockpit.HostState{Demo: a.DemoOn()}
 	for _, g := range byGroup(viewablePanels()) {
 		for _, i := range g {
-			p := cockpit.HostPanel{Type: i.Type, Title: shortTitle(i.Title), Group: i.GroupOf(), On: a.isOn(i.Type)}
+			p := cockpit.HostPanel{Type: i.Type, Title: i.ShortTitle(), Group: i.GroupOf(), On: a.isOn(i.Type)}
 			if p.On && a.keyOfType(i.Type) == "" {
 				p.Err = a.startError(i.Type)
 			}
@@ -34,7 +30,7 @@ func (a *App) HostState() cockpit.HostState {
 		}
 	}
 	for _, f := range a.Instance.Failures() {
-		s.Failed = append(s.Failed, cockpit.HostFailure{Addr: uint8(f.Addr), Label: uint16(f.Label)})
+		s.Failed = append(s.Failed, cockpit.HostFailure{Addr: uint8(f.Addr), Label: uint16(f.Label), Status: uint8(f.Status)})
 	}
 	return s
 }
@@ -75,18 +71,6 @@ func (a *App) isOn(typ string) bool {
 	return a.Enabled(typ) || a.keyOfType(typ) != ""
 }
 
-// shortTitle is a panel type's title without what its group already says:
-// "GTN 625 navigator" is "GTN 625".
-func shortTitle(t string) string {
-	if i := strings.Index(t, " ("); i > 0 {
-		t = t[:i]
-	}
-	for _, s := range []string{" navigator", " GPS/COM", " autopilot"} {
-		t = strings.TrimSuffix(t, s)
-	}
-	return t
-}
-
 // startError is why a panel type that is on does not run.
 func (a *App) startError(typ string) string {
 	a.syncMu.Lock()
@@ -114,7 +98,7 @@ func (a *App) PowerPanel(typ string, on bool) error {
 		return err
 	}
 	if info.Viewable() && a.keyOfType(info.Type) == "" {
-		return fmt.Errorf("%s did not start: %s", shortTitle(info.Title), a.startError(info.Type))
+		return fmt.Errorf("%s did not start: %s", info.ShortTitle(), a.startError(info.Type))
 	}
 	return a.show(info)
 }
@@ -126,15 +110,14 @@ func (a *App) RaisePanel(typ string) error {
 		return err
 	}
 	if !a.isOn(info.Type) {
-		return errors.New(shortTitle(info.Title) + " is off")
+		return errors.New(info.ShortTitle() + " is off")
 	}
 	return a.show(info)
 }
 
 // show puts a panel that is on in front of whoever sits at this host: in
-// its window, on the screen of a host without a desktop, or, for a panel
-// that is a page, in the browser. A host that has none of these only runs
-// it.
+// its window, or on the screen of a host without a desktop. A host that has
+// neither only runs it.
 func (a *App) show(info panels.Info) error {
 	switch {
 	case a.runCtx == nil:
@@ -146,10 +129,6 @@ func (a *App) show(info panels.Info) error {
 		return nil
 	case info.Screen:
 		return a.OpenWindow(info.Type)
-	case info.Page:
-		if k := a.keyOfType(info.Type); k != "" {
-			return a.openPage("/panel/" + k + "/")
-		}
 	}
 	return nil
 }
@@ -161,34 +140,6 @@ func (a *App) PowerDemo(on bool) error {
 	if on {
 		return a.PowerPanel(flightctl.Type, true)
 	}
-	return nil
-}
-
-// openPage opens one of this instance's pages in the browser.
-func (a *App) openPage(path string) error {
-	if a.webPort == "" {
-		return errors.New("the web pages are turned off on this host")
-	}
-	if !a.windowsOK() {
-		host := lanIP()
-		if host == "" {
-			host = a.host()
-		}
-		return fmt.Errorf("Open http://%s%s in a browser on another computer", net.JoinHostPort(host, a.webPort), path)
-	}
-	return openBrowser("http://localhost:" + a.webPort + path)
-}
-
-// openBrowser opens a URL in the desktop's browser. Tests replace it.
-var openBrowser = func(url string) error {
-	cmd := exec.Command("xdg-open", url)
-	if runtime.GOOS == "windows" {
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
-	}
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("fshub: opening the browser: %w", err)
-	}
-	go cmd.Wait()
 	return nil
 }
 

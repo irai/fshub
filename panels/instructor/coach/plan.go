@@ -1,4 +1,4 @@
-package aiinstructor
+package coach
 
 import (
 	"errors"
@@ -34,7 +34,7 @@ const (
 const planBankDeg = 30
 
 // ErrNoPlan is returned when there is no flight plan to make a lesson of.
-var ErrNoPlan = errors.New("aiinstructor: no flight plan in the cockpit: load one in a navigator first")
+var ErrNoPlan = errors.New("no flight plan in the cockpit: load one in a navigator first")
 
 // PlanLeg is the navigator's active leg, as the monitor reads it.
 type PlanLeg struct {
@@ -94,7 +94,7 @@ func PlanLesson(sp nav.SharedPlan, minFt float64, title func(Plate) string) (*Le
 		return nil, ErrNoPlan
 	}
 	if minFt < 0 || minFt > 20000 {
-		return nil, errors.New("aiinstructor: the minimum is an altitude in feet")
+		return nil, errors.New("the minimum is an altitude in feet")
 	}
 	l := &Lesson{ID: PlanLessonID, Title: "Fly your plan", Plates: map[string]Plate{}, Limits: Limits{BankMaxDeg: planBankDeg}}
 	procs := map[string]Plate{}

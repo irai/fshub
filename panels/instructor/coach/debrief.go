@@ -1,4 +1,4 @@
-package aiinstructor
+package coach
 
 import (
 	"fmt"
@@ -32,7 +32,7 @@ type StepScore struct {
 }
 
 // Debrief is the record of a run: what the instructor tells the student
-// afterwards, and what the page saves.
+// afterwards, and what the panel saves.
 type Debrief struct {
 	LessonID string    `json:"lessonId"`
 	Lesson   string    `json:"lesson"`
@@ -49,7 +49,7 @@ type Debrief struct {
 	Steps      []StepScore    `json:"steps"`
 	// Summary is the debrief in a sentence or two.
 	Summary string `json:"summary"`
-	// Profiles are the plates flown, for the page's graphs. They hold the
+	// Profiles are the plates flown, for the graphs. They hold the
 	// simulator's fixes, so they are not saved with the debrief.
 	Profiles []Profile `json:"-"`
 }
@@ -124,7 +124,7 @@ func (d Debrief) summary() string {
 	for k := range d.Raised {
 		ks = append(ks, k)
 	}
-	// most often first; the page's order breaks a tie
+	// most often first; the list's order breaks a tie
 	order := map[string]int{}
 	for i, k := range kinds {
 		order[k] = i

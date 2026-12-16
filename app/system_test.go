@@ -15,6 +15,7 @@ import (
 	"github.com/irai/fshub/app/sysui"
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/msfs"
+	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/navbus"
 )
@@ -357,8 +358,40 @@ func TestShortTitle(t *testing.T) {
 		"GTN 625 navigator": "GTN 625", "GTN 635 GPS/COM": "GTN 635", "S-TEC System 50 autopilot": "S-TEC System 50",
 		"GDU 1210 (TXi PFD/MFD/EIS)": "GDU 1210", "Audio panel": "Audio panel",
 	} {
-		if got := shortTitle(in); got != want {
+		if got := (panels.Info{Title: in}).ShortTitle(); got != want {
 			t.Errorf("shortTitle(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A host that ran the flight instructor, or the instructor station as a
+// page, has the instructor panel in a window after an update. It happens
+// once: a window the user closes later stays closed.
+func TestMoveOldPanels(t *testing.T) {
+	const old, now = "fshub.aiinstructor", "fshub.instructor"
+	get := func(st bus.Store, k string) string { v, _ := st.Get(k); return v }
+	for _, c := range []struct{ name, old, now, want, window string }{
+		{"flight instructor", "1", "", "1", "{}"},
+		{"instructor station", "", "1", "1", "{}"},
+		{"both", "1", "1", "1", "{}"},
+		{"turned off", "0", "", "", ""},
+		{"neither", "", "", "", ""},
+	} {
+		st := bus.NewMemStore()
+		if c.old != "" {
+			st.Set(enabledKey(old), c.old)
+		}
+		if c.now != "" {
+			st.Set(enabledKey(now), c.now)
+		}
+		a := &App{Opts: Options{Store: st}}
+		a.moveOldPanels()
+		if e, w := get(st, enabledKey(now)), get(st, windowKey(now)); e != c.want || w != c.window || get(st, enabledKey(old)) != "" {
+			t.Errorf("%s: enabled %q, window %q, old %q", c.name, e, w, get(st, enabledKey(old)))
+		}
+		st.Set(windowKey(now), "")
+		if a.moveOldPanels(); get(st, windowKey(now)) != "" {
+			t.Errorf("%s: the window came back", c.name)
 		}
 	}
 }

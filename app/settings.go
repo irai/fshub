@@ -209,7 +209,7 @@ func (a *App) panelSettings() []cockpit.Section {
 			if !i.Screen || !bezel && !windows {
 				continue
 			}
-			r := cockpit.CheckRow{Title: shortTitle(i.Title), Boxes: make([]cockpit.Check, len(c.Cols))}
+			r := cockpit.CheckRow{Title: i.ShortTitle(), Boxes: make([]cockpit.Check, len(c.Cols))}
 			if bezel {
 				r.Boxes[0] = cockpit.Check{ID: setBezel + i.Type, On: a.Controls(i.Type)}
 			}

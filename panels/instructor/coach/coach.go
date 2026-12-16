@@ -1,31 +1,26 @@
-// Package aiinstructor is the flight instructor panel (AI#n). The student
-// loads a flight plan in a navigator and the instructor flies it with them
-// (plan.go), or picks a lesson an instructor wrote. The panel follows the
-// flight and says what a
-// flight instructor and ATC would: the calls to make, what ATC answers, and
-// a correction when the aircraft leaves the planned track or altitude, is
-// on the wrong frequency or has the wrong squawk.
+// Package coach is the flight instructor of the instructor panel. The
+// student loads a flight plan in a navigator and the instructor flies it
+// with them (plan.go), or picks a lesson an instructor wrote. The coach
+// follows the flight and says what a flight instructor and ATC would: the
+// calls to make, what ATC answers, and a correction when the aircraft
+// leaves the planned track or altitude, is on the wrong frequency or has
+// the wrong squawk.
 //
 // It only reads the bus (position, air data, radios, transponder, flight
 // plans) and writes nothing to the simulator or to other panels. The
-// checks are plain Go (monitor.go) and need no network. A voice model that
-// listens to the student's calls and speaks for ATC is the next stage; it
-// will choose words, never numbers. See README.md.
-package aiinstructor
+// checks are plain Go (monitor.go) and need no network. Drawing, speech and
+// the buttons are the panel's (panels/instructor).
+package coach
 
 import (
 	"context"
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -35,31 +30,15 @@ import (
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
-	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/navbus"
 )
-
-// Type is the panel type name.
-const Type = "fshub.aiinstructor"
-
-func init() {
-	panels.Register(panels.Info{Type: Type, Title: "Flight instructor (your flight plan, lessons)", Group: panels.GroupTraining, User: true, Page: true,
-		New: func(cfg panels.Config) (bus.Panel, error) {
-			env, _ := cfg.Env.(*navbus.Env)
-			dir := ""
-			if d, err := os.UserConfigDir(); err == nil {
-				dir = filepath.Join(d, "fshub", "lessons")
-			}
-			return New(env, dir), nil
-		}})
-}
 
 // feedMax is how many lines of the feed the panel keeps.
 const feedMax = 300
 
-// Panel is the flight instructor. Its exported methods are safe for
+// Coach is the flight instructor. Its exported methods are safe for
 // concurrent use.
-type Panel struct {
+type Coach struct {
 	env *navbus.Env // navigation data to find waypoints in, or nil
 	dir string      // the user's lessons folder, or ""
 
@@ -71,7 +50,7 @@ type Panel struct {
 	procs   *navdb.ProcDB // the gateway's procedures, for the plates; nil before the bus
 	last    *Debrief      // the debrief of the run that was stopped, until the next one starts
 	feed    []Event
-	seq     int // number of feed lines ever added, so the page finds new ones
+	seq     int // number of feed lines ever added, so a reader finds new ones
 	st      State
 	// the flight plans of the navigators on the bus, and where their
 	// waypoints are
@@ -101,25 +80,18 @@ type Panel struct {
 // New returns a flight instructor. env may be nil: waypoints are then
 // found only in the student's flight plan and the lesson's own points. dir
 // is the folder of the user's lessons, or "".
-func New(env *navbus.Env, dir string) *Panel {
-	p := &Panel{env: env, dir: dir, plans: map[bus.Addr][]string{}, planPos: map[string]geo.LatLon{}}
+func New(env *navbus.Env, dir string) *Coach {
+	p := &Coach{env: env, dir: dir, plans: map[bus.Addr][]string{}, planPos: map[string]geo.LatLon{}}
 	p.lessons, p.notes = Load(dir)
 	return p
-}
-
-// Descriptor implements bus.Panel.
-func (p *Panel) Descriptor() bus.Descriptor {
-	d := bus.NewDescriptor(Type, bus.KindSoftware)
-	d.Impl = "fshub flight instructor"
-	d.Roles = []string{"flight-instructor"}
-	return d
 }
 
 // reads are the labels the panel reads.
 var reads = []labels.Label{labels.GPSPosition, labels.AirData, labels.Attitude, labels.SimInfo, labels.ComNav, labels.Xpdr, labels.SimFlightPlan, labels.NavSolution}
 
-// Run implements bus.Panel.
-func (p *Panel) Run(ctx context.Context, port bus.Port) error {
+// Run follows the flight over port until ctx ends. The panel it belongs to
+// keeps env's airports in step with the gateway (Env.SyncSim).
+func (p *Coach) Run(ctx context.Context, port bus.Port) error {
 	ch := port.Subscribe(reads...) // so the sim panel sends them; read with Latest
 	navbus.WatchPlans(port, p.setPlan)
 	p.mu.Lock()
@@ -136,9 +108,6 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 		}
 	}
 	p.mu.Unlock()
-	if p.env != nil {
-		p.env.SyncSim(ctx, port) // the gateway's airports and fixes, to find a lesson's waypoints in
-	}
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	for {
@@ -154,7 +123,7 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 
 // setPlan keeps a navigator's flight plan: its idents, to check what the
 // student entered, and its positions, for waypoints this host's data lacks.
-func (p *Panel) setPlan(owner bus.Addr, sp nav.SharedPlan) {
+func (p *Coach) setPlan(owner bus.Addr, sp nav.SharedPlan) {
 	wps := sp.Legs
 	if len(wps) == 0 {
 		wps = sp.Waypoints
@@ -182,7 +151,7 @@ func (p *Panel) setPlan(owner bus.Addr, sp nav.SharedPlan) {
 }
 
 // read gathers the state from the bus.
-func (p *Panel) read(port bus.Port) State {
+func (p *Coach) read(port bus.Port) State {
 	var st State
 	if s, ok := port.Latest(labels.GPSPosition, 0); ok && s.Status == bus.Normal {
 		g := labels.DecodeGPSPosition(s.Rec)
@@ -232,7 +201,7 @@ func (p *Panel) read(port bus.Port) State {
 	return st
 }
 
-func (p *Panel) tick(now time.Time, port bus.Port) {
+func (p *Coach) tick(now time.Time, port bus.Port) {
 	st := p.read(port)
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -257,7 +226,7 @@ func (p *Panel) tick(now time.Time, port bus.Port) {
 // navigator is flying when the student skips ahead (a direct-to past the
 // rest of a departure, to an approach's first fix). It never goes back:
 // Back is the student's. The caller holds mu.
-func (p *Panel) followPlan(now time.Time, st State) {
+func (p *Coach) followPlan(now time.Time, st State) {
 	if sig := planKey(p.plan); sig != p.planSig && hasPlan(p.plan) && now.Sub(p.planSeenAt) >= planSettle {
 		l, err := PlanLesson(p.plan, p.planMin, p.plateTitle)
 		if err != nil {
@@ -280,21 +249,21 @@ func (p *Panel) followPlan(now time.Time, st State) {
 // each waypoint, and each change would start the lesson again.
 const planSettle = 8 * time.Second
 
-// askPlan is what the instructor says while there is no flight plan.
-const askPlan = "Load your flight plan in a navigator (a GTN or GNS panel): a departure, a few waypoints, an arrival or an approach. Anything you want to fly. We start as soon as it is in."
+// AskPlan is what the instructor says while there is no flight plan.
+const AskPlan = "Load your flight plan in a navigator (a GTN or GNS panel): a departure, a few waypoints, an arrival or an approach. Anything you want to fly. We start as soon as it is in."
 
 // autoPlan makes the flight plan the way into a lesson: with nothing
 // running, the instructor asks for a plan, and flies it once it has
 // settled. A plan the student stopped is not started again until it
 // changes. The caller holds mu.
-func (p *Panel) autoPlan(now time.Time) {
+func (p *Coach) autoPlan(now time.Time) {
 	if p.mon != nil || p.port == nil {
 		return
 	}
 	if !hasPlan(p.plan) {
 		if !p.asked {
 			p.asked = true
-			p.add(Event{At: now, Who: WhoInstructor, Text: askPlan})
+			p.add(Event{At: now, Who: WhoInstructor, Text: AskPlan})
 		}
 		return
 	}
@@ -315,11 +284,11 @@ func (p *Panel) autoPlan(now time.Time) {
 // for none: of the running flight, or of the next. It is not in the
 // navigation data, so the student gives it, at the latest at the approach
 // brief.
-func (p *Panel) SetMinimum(minFt float64) error {
+func (p *Coach) SetMinimum(minFt float64) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if minFt < 0 || minFt > 20000 {
-		return errors.New("aiinstructor: the minimum is an altitude in feet")
+		return errors.New("the minimum is an altitude in feet")
 	}
 	p.planMin = minFt
 	if !p.planRun || p.mon == nil {
@@ -349,7 +318,7 @@ func (p *Panel) SetMinimum(minFt float64) error {
 
 // plateFixes gives the fixes of a plan lesson's plates that the gateway
 // has sent, for planStart. The caller holds mu.
-func (p *Panel) plateFixes(l *Lesson) func(part string) ([]string, bool) {
+func (p *Coach) plateFixes(l *Lesson) func(part string) ([]string, bool) {
 	return func(part string) ([]string, bool) {
 		pl, ok := l.Plates[part]
 		if !ok {
@@ -371,7 +340,7 @@ func (p *Panel) plateFixes(l *Lesson) func(part string) ([]string, bool) {
 // the cockpit (PlanLesson), started at the part the navigator is flying.
 // minFt is the approach's minimum, or 0. A lesson already running is
 // replaced.
-func (p *Panel) StartPlan(minFt float64) error {
+func (p *Coach) StartPlan(minFt float64) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	l, err := PlanLesson(p.plan, minFt, p.plateTitle)
@@ -386,7 +355,7 @@ func (p *Panel) StartPlan(minFt float64) error {
 }
 
 // startPlan runs plan lesson l. The caller holds mu.
-func (p *Panel) startPlan(l *Lesson, now time.Time, why string) {
+func (p *Coach) startPlan(l *Lesson, now time.Time, why string) {
 	p.prefetch(l)
 	part := planStart(l, planLeg(p.plan), p.plateFixes(l))
 	p.mon = NewMonitor(l, part, p.resolver(l))
@@ -407,7 +376,7 @@ func (p *Panel) startPlan(l *Lesson, now time.Time, why string) {
 // planPlates are the plates of plan lesson l the gateway has sent, by
 // part (departure, arrival, approach), for the progress. The caller holds
 // mu.
-func (p *Panel) planPlates(l *Lesson) map[string]*PlateData {
+func (p *Coach) planPlates(l *Lesson) map[string]*PlateData {
 	out := map[string]*PlateData{}
 	for part, pl := range l.Plates {
 		if d, done, err := p.plateSource(pl); done && err == nil && d != nil {
@@ -428,7 +397,7 @@ func raisedTotal(m *Monitor) int {
 
 // plateTitle is a plate in words as the gateway's data names it, or ""
 // while the gateway has not sent it. The caller holds mu.
-func (p *Panel) plateTitle(pl Plate) string {
+func (p *Coach) plateTitle(pl Plate) string {
 	if d, done, err := p.plateSource(pl); done && err == nil && d != nil {
 		return d.Title
 	}
@@ -436,7 +405,7 @@ func (p *Panel) plateTitle(pl Plate) string {
 }
 
 // add appends to the feed. The caller holds mu.
-func (p *Panel) add(ev ...Event) {
+func (p *Coach) add(ev ...Event) {
 	p.feed = append(p.feed, ev...)
 	p.seq += len(ev)
 	if n := len(p.feed) - feedMax; n > 0 {
@@ -447,7 +416,7 @@ func (p *Panel) add(ev ...Event) {
 // resolver finds waypoints for a lesson: its own points, then this host's
 // navigation data, then the student's flight plan. The monitor calls it,
 // and the monitor always runs with mu held, so it reads planPos directly.
-func (p *Panel) resolver(l *Lesson) Resolver {
+func (p *Coach) resolver(l *Lesson) Resolver {
 	return func(ident string, near geo.LatLon) (geo.LatLon, bool) {
 		id := strings.ToUpper(strings.TrimSpace(ident))
 		if pt, ok := l.Points[id]; ok {
@@ -466,7 +435,7 @@ func (p *Panel) resolver(l *Lesson) Resolver {
 // plateSource finds a lesson's plate in the gateway's procedures. The
 // monitor calls it, with mu held. It never waits: while the gateway is
 // still answering, done is false and the monitor asks again.
-func (p *Panel) plateSource(pl Plate) (*PlateData, bool, error) {
+func (p *Coach) plateSource(pl Plate) (*PlateData, bool, error) {
 	if p.procs == nil {
 		return nil, true, errors.New("there are no procedures on this host or the gateway")
 	}
@@ -483,18 +452,18 @@ func (p *Panel) plateSource(pl Plate) (*PlateData, bool, error) {
 
 // prefetch asks the gateway for the airports of a lesson's plates, so they
 // are there when their steps begin. The caller holds mu.
-func (p *Panel) prefetch(l *Lesson) {
+func (p *Coach) prefetch(l *Lesson) {
 	for _, pl := range l.Plates {
 		p.procs.Prefetch(pl.Airport)
 	}
 }
 
 // ErrNoLesson is returned by Start for an unknown lesson or part.
-var ErrNoLesson = errors.New("aiinstructor: no such lesson or part")
+var ErrNoLesson = errors.New("no such lesson or part")
 
 // Start begins a lesson at one of its parts ("" is the first). A lesson
 // already running is replaced.
-func (p *Panel) Start(lessonID, partID string) error {
+func (p *Coach) Start(lessonID, partID string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, l := range p.lessons {
@@ -528,7 +497,7 @@ func (p *Panel) Start(lessonID, partID string) error {
 
 // Stop ends the running lesson. The feed and the debrief stay until the
 // next lesson starts.
-func (p *Panel) Stop() {
+func (p *Coach) Stop() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.mon != nil {
@@ -544,7 +513,7 @@ func (p *Panel) Stop() {
 
 // Debrief is the record of the running lesson, or of the last one stopped.
 // ok is false when there is neither.
-func (p *Panel) Debrief() (d Debrief, ok bool) {
+func (p *Coach) Debrief() (d Debrief, ok bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	switch {
@@ -556,67 +525,210 @@ func (p *Panel) Debrief() (d Debrief, ok bool) {
 	return Debrief{}, false
 }
 
-// maxLesson is the largest lesson file Upload takes.
-const maxLesson = 1 << 20
-
 // lessonID is what a lesson's id must look like to be a file name.
 var lessonID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 
-// ErrUpload is wrapped by the errors of Upload that are not the lesson's.
-var ErrUpload = errors.New("aiinstructor: can't keep the lesson")
-
-// Upload checks a lesson an instructor sends from the page and keeps it in
-// the user's lessons folder, replacing the file that held a lesson with
-// its id. The check is strict (ParseStrict): the instructor is there to
-// correct the file.
-func (p *Panel) Upload(b []byte) (*Lesson, error) {
-	l, err := ParseStrict(b)
-	if err != nil {
-		return nil, err
-	}
-	if !lessonID.MatchString(l.ID) {
-		return nil, fmt.Errorf("%w: the id %q must be letters, digits, - and _ (it names the file)", ErrLesson, l.ID)
-	}
-	if p.dir == "" {
-		return nil, fmt.Errorf("%w: no lessons folder on this host", ErrUpload)
-	}
-	if err := os.MkdirAll(p.dir, 0o755); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUpload, err)
-	}
-	// a lesson with this id may be in a file of another name: replace that
-	// one, so the folder never holds two lessons with one id
-	name := filepath.Join(p.dir, l.ID+".json")
-	files, _ := filepath.Glob(filepath.Join(p.dir, "*.json"))
-	for _, f := range files {
-		if old, err := os.ReadFile(f); err == nil {
-			if ol, err := Parse(old); err == nil && ol.ID == l.ID {
-				name = f
-			}
+// SaveCopy writes a lesson to the user's lessons folder, for an instructor
+// to change, and returns the file. The copy keeps the lesson's id, so it
+// takes the built-in one's place. A lesson that is already a file there is
+// not written again.
+func (p *Coach) SaveCopy(id string) (string, error) {
+	p.mu.Lock()
+	var l *Lesson
+	for _, x := range p.lessons {
+		if x.ID == id {
+			l = x
 		}
 	}
-	if err := os.WriteFile(name, b, 0o644); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUpload, err)
+	p.mu.Unlock()
+	if l == nil {
+		return "", ErrNoLesson
+	}
+	if !lessonID.MatchString(id) {
+		return "", fmt.Errorf("the id %q can't name a file: use letters, digits, - and _", id)
+	}
+	b, err := json.MarshalIndent(l, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	name := filepath.Join(p.dir, id+".json")
+	if err := writeNew(p.dir, name, b); err != nil {
+		return "", err
 	}
 	p.Reload()
-	return l, nil
+	return name, nil
 }
 
-// lessonJSON is a lesson as a file, for the instructor to download, change
-// and upload again.
-func (p *Panel) lessonJSON(id string) ([]byte, bool) {
+// SaveDebrief writes the debrief to a file in dir and returns the file. The
+// profiles, which hold the simulator's fixes, are not in it.
+func (p *Coach) SaveDebrief(dir string) (string, error) {
+	d, ok := p.Debrief()
+	if !ok {
+		return "", errors.New("there is no debrief yet")
+	}
+	b, err := json.MarshalIndent(d, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	name := "debrief"
+	if lessonID.MatchString(d.LessonID) {
+		name += "-" + d.LessonID
+	}
+	at := d.Started
+	if at.IsZero() {
+		at = d.Ended
+	}
+	name = filepath.Join(dir, name+at.Format("-20060102-150405")+".json")
+	if dir == "" {
+		return "", errNoFolder
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	return name, os.WriteFile(name, b, 0o644)
+}
+
+var errNoFolder = errors.New("this host has no folder to save it in")
+
+// writeNew writes a file that is not there yet.
+func writeNew(dir, name string, b []byte) error {
+	if dir == "" {
+		return errNoFolder
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if errors.Is(err, os.ErrExist) {
+		return fmt.Errorf("%s is already in the lessons folder", filepath.Base(name))
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(b); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// Dir is the user's lessons folder, or "".
+func (p *Coach) Dir() string { return p.dir }
+
+// ApproachPlate is the plate of the approach being flown or in the flight
+// plan, for placing the aircraft on it; nil while there is none, or the
+// gateway has not sent it yet.
+func (p *Coach) ApproachPlate() *PlateData {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for _, l := range p.lessons {
-		if l.ID == id {
-			b, err := json.MarshalIndent(l, "", "  ")
-			return b, err == nil
+	if d := p.lessonApproach(); d != nil {
+		return d
+	}
+	l, err := PlanLesson(p.plan, 0, nil)
+	if err != nil {
+		return nil
+	}
+	pl, ok := l.Plates[partApproach]
+	if !ok {
+		return nil
+	}
+	p.procs.Prefetch(pl.Airport)
+	if d, done, err := p.plateSource(pl); done && err == nil {
+		return d
+	}
+	return nil
+}
+
+// Fix is a waypoint of the flight plan.
+type Fix struct {
+	Ident string
+	Pos   geo.LatLon
+}
+
+// FixesAhead are the waypoints of the flight plan still to be flown to, the
+// active one first.
+func (p *Coach) FixesAhead() []Fix {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	legs, from := p.plan.Legs, 0
+	if len(legs) == 0 {
+		legs = p.plan.Waypoints
+	} else if p.plan.ActiveAt > 0 {
+		from = min(p.plan.ActiveAt-1, len(legs))
+	}
+	var out []Fix
+	if d := p.plan.Direct; d != nil {
+		out = append(out, Fix{d.Ident, geo.LatLon{Lat: d.Lat, Lon: d.Lon}})
+	}
+	for _, w := range legs[from:] {
+		if w.Ident == "" || w.Lat == 0 && w.Lon == 0 || len(out) > 0 && out[len(out)-1].Ident == w.Ident {
+			continue
+		}
+		out = append(out, Fix{w.Ident, geo.LatLon{Lat: w.Lat, Lon: w.Lon}})
+	}
+	return out
+}
+
+// FindWaypoint finds the waypoint nearest to near by its ident, asking the
+// gateway for an airport this host lacks. It may wait for the answer.
+func (p *Coach) FindWaypoint(ident string, near geo.LatLon) *navdb.Waypoint {
+	if p.env == nil || p.env.DB == nil {
+		return nil
+	}
+	p.mu.Lock()
+	procs := p.procs
+	p.mu.Unlock()
+	ws := p.env.DB.FindOrFetch(strings.ToUpper(strings.TrimSpace(ident)), near, procs)
+	if len(ws) == 0 {
+		return nil
+	}
+	return p.env.DB.Complete(ws[0], procs)
+}
+
+// Thresholds are an airport's runway thresholds ("RW35"), as far as the
+// gateway has sent its procedures.
+func (p *Coach) Thresholds(airport string) map[string]geo.LatLon {
+	p.mu.Lock()
+	procs := p.procs
+	p.mu.Unlock()
+	if procs == nil {
+		return nil
+	}
+	if ap, ok := procs.Known(airport); ok && ap != nil {
+		return ap.Runways
+	}
+	return nil
+}
+
+// lessonApproach is the approach of the running scripted lesson: the
+// current step's, else the first. The caller holds mu.
+func (p *Coach) lessonApproach() *PlateData {
+	if p.mon == nil || p.planRun {
+		return nil
+	}
+	var keys []string
+	if s := p.mon.Step(); s != nil && s.Plate != "" {
+		keys = append(keys, s.Plate)
+	}
+	for _, pt := range p.mon.L.Parts {
+		for _, s := range pt.Steps {
+			keys = append(keys, s.Plate)
 		}
 	}
-	return nil, false
+	for _, k := range keys {
+		pl, ok := p.mon.L.Plates[k]
+		if !ok || pl.Kind != PlateApproach {
+			continue
+		}
+		if d, done, err := p.plateSource(pl); done && err == nil {
+			return d
+		}
+	}
+	return nil
 }
 
 // Next ends the current step: the student has done it, or skips it.
-func (p *Panel) Next() {
+func (p *Coach) Next() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.mon != nil {
@@ -628,7 +740,7 @@ func (p *Panel) Next() {
 }
 
 // Back returns to the previous step.
-func (p *Panel) Back() {
+func (p *Coach) Back() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.mon != nil {
@@ -638,14 +750,14 @@ func (p *Panel) Back() {
 
 // Reload reads the lesson files again, so an edited lesson can be used
 // without restarting fshub. A running lesson keeps the version it started.
-func (p *Panel) Reload() {
+func (p *Coach) Reload() {
 	ls, notes := Load(p.dir)
 	p.mu.Lock()
 	p.lessons, p.notes = ls, notes
 	p.mu.Unlock()
 }
 
-// View is the page's state.
+// View is the instructor's state, for the panel to draw.
 type View struct {
 	Lessons []LessonView `json:"lessons"`
 	Notes   []string     `json:"notes,omitempty"`
@@ -699,10 +811,12 @@ type PartView struct {
 
 // RunView is the running lesson.
 type RunView struct {
+	ID       string         `json:"id"` // the lesson's id
 	Lesson   string         `json:"lesson"`
 	Part     string         `json:"part"`
 	PartN    int            `json:"partN"`
 	Parts    int            `json:"parts"`
+	Titles   []string       `json:"titles"` // of the parts
 	Step     string         `json:"step"`
 	StepN    int            `json:"stepN"`
 	Steps    int            `json:"steps"`
@@ -766,8 +880,8 @@ type AcftView struct {
 	Plans  int     `json:"plans"`
 }
 
-// Snapshot returns the page's state.
-func (p *Panel) Snapshot() View {
+// Snapshot returns the state.
+func (p *Coach) Snapshot() View {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	v := View{Notes: p.notes, Dir: p.dir, Bus: p.port != nil, Feed: append([]Event{}, p.feed...), Seq: p.seq,
@@ -805,8 +919,11 @@ func (p *Panel) Snapshot() View {
 		l := m.L
 		pi, si := m.Position()
 		part := &l.Parts[pi]
-		r := &RunView{Lesson: l.Title, Part: part.Title, PartN: pi + 1, Parts: len(l.Parts), StepN: si + 1, Steps: len(part.Steps),
+		r := &RunView{ID: l.ID, Lesson: l.Title, Part: part.Title, PartN: pi + 1, Parts: len(l.Parts), StepN: si + 1, Steps: len(part.Steps),
 			Findings: m.Findings(), Gauges: append([]Gauge{}, m.Gauges()...), Missing: m.Missing, Raised: m.Raised, Done: m.Done()}
+		for i := range l.Parts {
+			r.Titles = append(r.Titles, l.Parts[i].Title)
+		}
 		if s := m.Step(); s != nil {
 			r.Step, r.Do, r.Ends = s.Title, l.Text(s.Do), m.Ends(s.Until)
 			for _, c := range s.Calls {
@@ -920,122 +1037,6 @@ func targets(l *Lesson, s *Step) []string {
 		out = append(out, "Squawk "+l.Squawk)
 	}
 	return out
-}
-
-//go:embed index.html
-var indexHTML []byte
-
-// Handler serves the instructor's page. URLs are relative, so it can be
-// mounted under any prefix.
-func (p *Panel) Handler() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/" {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(indexHTML)
-	})
-	mux.HandleFunc("/state.json", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		json.NewEncoder(w).Encode(p.Snapshot())
-	})
-	post := func(path string, fn func(r *http.Request) error) {
-		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
-			if r.Method != http.MethodPost {
-				http.Error(w, "POST only", http.StatusMethodNotAllowed)
-				return
-			}
-			if err := fn(r); err != nil {
-				http.Error(w, err.Error(), http.StatusBadRequest)
-				return
-			}
-			w.WriteHeader(http.StatusNoContent)
-		})
-	}
-	post("/start", func(r *http.Request) error { return p.Start(r.FormValue("lesson"), r.FormValue("part")) })
-	post("/plan", func(r *http.Request) error {
-		minFt := 0.0
-		if s := strings.TrimSpace(r.FormValue("min")); s != "" {
-			v, err := strconv.ParseFloat(s, 64)
-			if err != nil {
-				return errors.New("the minimum is an altitude in feet")
-			}
-			minFt = v
-		}
-		return p.StartPlan(minFt)
-	})
-	post("/min", func(r *http.Request) error {
-		minFt := 0.0
-		if s := strings.TrimSpace(r.FormValue("min")); s != "" {
-			v, err := strconv.ParseFloat(s, 64)
-			if err != nil {
-				return errors.New("the minimum is an altitude in feet")
-			}
-			minFt = v
-		}
-		return p.SetMinimum(minFt)
-	})
-	post("/stop", func(*http.Request) error { p.Stop(); return nil })
-	post("/next", func(*http.Request) error { p.Next(); return nil })
-	post("/back", func(*http.Request) error { p.Back(); return nil })
-	post("/reload", func(*http.Request) error { p.Reload(); return nil })
-	// the lesson file is the body
-	post("/upload", func(r *http.Request) error {
-		b, err := io.ReadAll(io.LimitReader(r.Body, maxLesson+1))
-		if err != nil {
-			return err
-		}
-		if len(b) > maxLesson {
-			return fmt.Errorf("%w: the file is larger than 1 MB", ErrLesson)
-		}
-		_, err = p.Upload(b)
-		return err
-	})
-	download := func(w http.ResponseWriter, name string, b []byte) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.json"`)
-		w.Write(b)
-	}
-	mux.HandleFunc("/lesson.json", func(w http.ResponseWriter, r *http.Request) {
-		id := r.URL.Query().Get("id")
-		b, ok := p.lessonJSON(id)
-		if !ok || !lessonID.MatchString(id) {
-			http.NotFound(w, r)
-			return
-		}
-		download(w, id, b)
-	})
-	mux.HandleFunc("/debrief.json", func(w http.ResponseWriter, r *http.Request) {
-		d, ok := p.Debrief()
-		if !ok {
-			http.NotFound(w, r)
-			return
-		}
-		b, _ := json.MarshalIndent(d, "", "  ")
-		name := "debrief"
-		if lessonID.MatchString(d.LessonID) {
-			name += "-" + d.LessonID
-		}
-		download(w, name+d.Started.Format("-20060102-1504"), b)
-	})
-	// the plates flown, for the debrief's graphs; for the page only, not a
-	// file to keep (they hold the simulator's fixes)
-	mux.HandleFunc("/profile.json", func(w http.ResponseWriter, r *http.Request) {
-		d, _ := p.Debrief()
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		if d.Profiles == nil {
-			d.Profiles = []Profile{}
-		}
-		json.NewEncoder(w).Encode(struct {
-			Profiles []Profile `json:"profiles"`
-		}{d.Profiles})
-	})
-	return mux
 }
 
 // upper1 capitalises the first letter of an ASCII word.

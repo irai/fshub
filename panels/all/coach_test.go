@@ -18,8 +18,9 @@ import (
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
-	"github.com/irai/fshub/panels/aiinstructor"
 	"github.com/irai/fshub/panels/garmin/gtn625"
+	"github.com/irai/fshub/panels/instructor"
+	"github.com/irai/fshub/panels/instructor/coach"
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/demo"
@@ -46,7 +47,11 @@ func TestFlightInstructorFollowsTheDemo(t *testing.T) {
 }
 
 func flightInstructorFollowsTheDemo(t *testing.T) {
-	dir := t.TempDir()
+	root := t.TempDir()
+	dir := filepath.Join(root, "lessons")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, "bus.json"), []byte(busLesson), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -69,8 +74,9 @@ func flightInstructorFollowsTheDemo(t *testing.T) {
 		go in.Run(ctx)
 		ins = append(ins, in)
 	}
-	cfi := aiinstructor.New(env, dir)
-	ins[1].AddPanel("cfi", cfi)
+	panel := instructor.New(env, root)
+	ins[1].AddPanel("instructor", panel)
+	cfi := panel.Coach()
 	feed := func() string {
 		var b strings.Builder
 		for _, e := range cfi.Snapshot().Feed {
@@ -100,7 +106,7 @@ func flightInstructorFollowsTheDemo(t *testing.T) {
 	// heading east, away from a leg to the south-west
 	waitFor(t, "a track finding", 3*time.Minute, func() bool { return strings.Contains(feed(), "of your planned track. Turn ") })
 	v := cfi.Snapshot()
-	if len(v.Run.Findings) != 1 || v.Run.Findings[0].Kind != aiinstructor.KindTrack || v.Run.Raised[aiinstructor.KindAltitude] != 0 {
+	if len(v.Run.Findings) != 1 || v.Run.Findings[0].Kind != coach.KindTrack || v.Run.Raised[coach.KindAltitude] != 0 {
 		t.Fatalf("findings %+v, raised %v\n%s", v.Run.Findings, v.Run.Raised, feed())
 	}
 	if !strings.Contains(v.Run.Findings[0].Text, "to intercept") {
@@ -111,10 +117,10 @@ func flightInstructorFollowsTheDemo(t *testing.T) {
 	if v.Acft.HdgMag < 95 || v.Acft.HdgMag > 105 {
 		t.Fatalf("heading %v, want the demo's 100", v.Acft.HdgMag)
 	}
-	if g := v.Run.Gauges; len(g) != 2 || g[0].Kind != aiinstructor.KindAltitude || g[1].Kind != aiinstructor.KindTrack || g[1].Value >= -g[1].Limit { // left of track is negative
+	if g := v.Run.Gauges; len(g) != 2 || g[0].Kind != coach.KindAltitude || g[1].Kind != coach.KindTrack || g[1].Value >= -g[1].Limit { // left of track is negative
 		t.Fatalf("gauges = %+v", g)
 	}
-	if d := v.Debrief; d == nil || d.Raised[aiinstructor.KindTrack] != 1 || d.Seconds == 0 {
+	if d := v.Debrief; d == nil || d.Raised[coach.KindTrack] != 1 || d.Seconds == 0 {
 		t.Fatalf("debrief = %+v", d)
 	}
 
@@ -172,10 +178,11 @@ func flightInstructorFliesYourPlan(t *testing.T) {
 		go in.Run(ctx)
 		ins = append(ins, in)
 	}
-	cfi := aiinstructor.New(env, t.TempDir())
-	ins[1].AddPanel("cfi", cfi)
+	panel := instructor.New(env, t.TempDir())
+	ins[1].AddPanel("instructor", panel)
+	cfi := panel.Coach()
 	waitFor(t, "the instructor sees the aircraft", 10*time.Second, func() bool { return cfi.Snapshot().Acft.Valid })
-	if err := cfi.StartPlan(0); !errors.Is(err, aiinstructor.ErrNoPlan) {
+	if err := cfi.StartPlan(0); !errors.Is(err, coach.ErrNoPlan) {
 		t.Fatalf("no plan: %v", err)
 	}
 
@@ -189,12 +196,12 @@ func flightInstructorFliesYourPlan(t *testing.T) {
 	gtn.U.Do(func(e *nav.Engine) { e.DirectTo(procs.Airport) })
 	waitFor(t, "the plan on the page", 10*time.Second, func() bool { v := cfi.Snapshot(); return v.Plan.Ready && v.Plan.Starting })
 	waitFor(t, "the plan flown on its own", 20*time.Second, func() bool { return cfi.Snapshot().Run != nil })
-	var v aiinstructor.View
+	var v coach.View
 	waitFor(t, "a track finding against the direct-to", 3*time.Minute, func() bool {
 		v = cfi.Snapshot()
 		return len(v.Run.Findings) > 0
 	})
-	if fd := v.Run.Findings[0]; fd.Kind != aiinstructor.KindTrack || !strings.Contains(fd.Text, "right of the flight plan's track, present position to KXMP. Turn left") {
+	if fd := v.Run.Findings[0]; fd.Kind != coach.KindTrack || !strings.Contains(fd.Text, "right of the flight plan's track, present position to KXMP. Turn left") {
 		t.Fatalf("finding = %+v", fd)
 	}
 	if v.Run.Lesson != "Fly your plan" || v.Run.Part != "En route" {
@@ -235,7 +242,7 @@ func flightInstructorFliesYourPlan(t *testing.T) {
 			now = ph.Name
 		}
 	}
-	if now != aiinstructor.PhApproach || fl.Next.ToGoNM <= 0 {
+	if now != coach.PhApproach || fl.Next.ToGoNM <= 0 {
 		t.Fatalf("phase %q, next %+v", now, fl.Next)
 	}
 	found := false
@@ -291,7 +298,11 @@ func TestFlightInstructorPlateFromTheGateway(t *testing.T) {
 }
 
 func flightInstructorPlateFromTheGateway(t *testing.T) {
-	dir := t.TempDir()
+	root := t.TempDir()
+	dir := filepath.Join(root, "lessons")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, "plate.json"), []byte(plateLesson), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -325,8 +336,9 @@ func flightInstructorPlateFromTheGateway(t *testing.T) {
 		go in.Run(ctx)
 		ins = append(ins, in)
 	}
-	cfi := aiinstructor.New(&navbus.Env{DB: navdb.Demo(), SimProcs: true}, dir)
-	ins[1].AddPanel("cfi", cfi)
+	panel := instructor.New(&navbus.Env{DB: navdb.Demo(), SimProcs: true}, root)
+	ins[1].AddPanel("instructor", panel)
+	cfi := panel.Coach()
 	waitFor(t, "the instructor sees the aircraft", 10*time.Second, func() bool { return cfi.Snapshot().Acft.Valid })
 	if err := cfi.Start("plate", ""); err != nil {
 		t.Fatal(err)
@@ -334,7 +346,7 @@ func flightInstructorPlateFromTheGateway(t *testing.T) {
 	if f := cfi.Snapshot().Feed; len(f) != 2 || f[1].Text != "Have these plates out: XMPA RNAV 17." {
 		t.Fatalf("feed = %+v", f)
 	}
-	var v aiinstructor.View
+	var v coach.View
 	waitFor(t, "the plate from the gateway", 30*time.Second, func() bool {
 		v = cfi.Snapshot()
 		return v.Run.Plate != nil && len(v.Run.Plate.Fixes) > 0
@@ -348,7 +360,7 @@ func flightInstructorPlateFromTheGateway(t *testing.T) {
 		v = cfi.Snapshot()
 		return len(v.Run.Findings) == 1
 	})
-	if f := v.Run.Findings[0]; f.Kind != aiinstructor.KindTrack || !strings.Contains(f.Text, "miles left of the plate's track, XMPIF to XMPFF. Turn right heading ") {
+	if f := v.Run.Findings[0]; f.Kind != coach.KindTrack || !strings.Contains(f.Text, "miles left of the plate's track, XMPIF to XMPFF. Turn right heading ") {
 		t.Fatalf("finding = %+v", f)
 	}
 }

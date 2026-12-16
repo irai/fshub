@@ -1,11 +1,7 @@
-package aiinstructor
+package coach
 
 import (
 	"errors"
-	"io"
-	"net/http"
-	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -120,66 +116,38 @@ func TestLoadUserLessons(t *testing.T) {
 	}
 }
 
-// The page's endpoints: list, start at a part, next, back, stop.
-func TestHandler(t *testing.T) {
+// A lesson runs from the part it is started at, with Next, Back and Stop.
+func TestRunLesson(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "mine.json"), []byte(userLesson), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	p := New(nil, dir)
-	srv := httptest.NewServer(p.Handler())
-	t.Cleanup(srv.Close)
-	get := func(path string) string {
-		r, err := http.Get(srv.URL + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer r.Body.Close()
-		b, _ := io.ReadAll(r.Body)
-		return string(b)
+	if err := p.Start("nope", ""); !errors.Is(err, ErrNoLesson) {
+		t.Fatalf("start of an unknown lesson: %v", err)
 	}
-	post := func(path string, v url.Values) int {
-		r, err := http.PostForm(srv.URL+path, v)
-		if err != nil {
-			t.Fatal(err)
-		}
-		r.Body.Close()
-		return r.StatusCode
+	if _, ok := p.Debrief(); ok {
+		t.Fatal("a debrief before any lesson")
 	}
-	if !strings.Contains(get("/"), "<title>Flight instructor</title>") {
-		t.Fatal("no page")
-	}
-	if s := get("/state.json"); !strings.Contains(s, `"id":"mine"`) || strings.Contains(s, `"run"`) {
-		t.Fatalf("state before a lesson: %s", s)
-	}
-	if s := get("/profile.json"); strings.TrimSpace(s) != `{"profiles":[]}` {
-		t.Fatalf("profiles before a lesson: %s", s)
-	}
-	if c := post("/start", url.Values{"lesson": {"nope"}}); c != http.StatusBadRequest {
-		t.Fatalf("start of an unknown lesson: %d", c)
-	}
-	if r, _ := http.Get(srv.URL + "/next"); r.StatusCode != http.StatusMethodNotAllowed {
-		t.Fatalf("GET /next: %d", r.StatusCode)
-	}
-	if c := post("/start", url.Values{"lesson": {"mine"}, "part": {"two"}}); c != http.StatusNoContent {
-		t.Fatalf("start: %d", c)
+	if err := p.Start("mine", "two"); err != nil {
+		t.Fatal(err)
 	}
 	v := p.Snapshot()
-	if v.Run == nil || v.Run.PartN != 2 || v.Run.Step != "Fly" || v.Run.Ends != "you press Next" {
+	if v.Run == nil || v.Run.PartN != 2 || v.Run.Step != "Fly" || v.Run.Ends != "you press Next" || v.Debrief == nil {
 		t.Fatalf("run = %+v", v.Run)
 	}
-	post("/back", nil)
+	p.Back()
 	if v = p.Snapshot(); v.Run.PartN != 1 || v.Run.Do != "Hello ." {
 		t.Fatalf("after back: %+v", v.Run)
 	}
-	post("/next", nil)
-	post("/next", nil)
+	p.Next()
+	p.Next()
 	if v = p.Snapshot(); !v.Run.Done || !strings.Contains(v.Feed[len(v.Feed)-1].Text, "Lesson complete") {
 		t.Fatalf("after the last next: %+v, feed %v", v.Run, v.Feed)
 	}
-	post("/stop", nil)
-	if v = p.Snapshot(); v.Run != nil {
-		t.Fatal("still running after stop")
+	p.Stop()
+	if v = p.Snapshot(); v.Run != nil || v.Debrief == nil || v.Debrief.LessonID != "mine" {
+		t.Fatalf("after stop: %+v, %+v", v.Run, v.Debrief)
 	}
 }
 
@@ -218,115 +186,78 @@ func TestApproachLesson(t *testing.T) {
 	}
 }
 
-// An instructor uploads a lesson from the page: it is checked strictly,
-// kept in the lessons folder, listed as the user's, and can be downloaded
-// and replaced. A bad file is refused with what is wrong, and nothing is
-// kept.
-func TestUpload(t *testing.T) {
+// A lesson with a field nobody knows is used, with a note of what is wrong:
+// a misspelt check would otherwise never be made, and nobody would know.
+func TestMisspeltField(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.json"), []byte(strings.Replace(approachLesson, "min_alt_ft", "min_alt_feet", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	v := New(nil, dir).Snapshot()
+	if len(v.Notes) != 1 || !strings.Contains(v.Notes[0], `unknown field "min_alt_feet"`) {
+		t.Fatalf("notes = %v", v.Notes)
+	}
+	for _, l := range v.Lessons {
+		if l.ID == "kxmp-rnp" && l.User {
+			return
+		}
+	}
+	t.Fatal("the lesson is not listed")
+}
+
+// A built-in lesson is copied to the lessons folder to be changed, and the
+// copy takes its place. A file that is there is never written over.
+func TestSaveCopy(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "lessons") // not there yet
 	p := New(nil, dir)
-	srv := httptest.NewServer(p.Handler())
-	t.Cleanup(srv.Close)
-	upload := func(src string) (int, string) {
-		r, err := http.Post(srv.URL+"/upload", "application/json", strings.NewReader(src))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer r.Body.Close()
-		b, _ := io.ReadAll(r.Body)
-		return r.StatusCode, string(b)
+	const id = "ysbk-ybth-rnp35"
+	name, err := p.SaveCopy(id)
+	if err != nil || filepath.Dir(name) != dir {
+		t.Fatalf("%q, %v", name, err)
 	}
-	for name, c := range map[string]struct{ src, want string }{
-		"misspelt field": {strings.Replace(approachLesson, "min_alt_ft", "min_alt_feet", 1), `unknown field "min_alt_feet"`},
-		"bad path":       {strings.Replace(approachLesson, `"to":"RW",`, "", 1), `a path needs "to"`},
-		"id not a name":  {strings.Replace(approachLesson, "kxmp-rnp", "../evil", 1), "names the file"},
-		"too large":      {`{"id":"big","title":"` + strings.Repeat("x", maxLesson) + `"}`, "larger than 1 MB"},
-	} {
-		if code, msg := upload(c.src); code != http.StatusBadRequest || !strings.Contains(msg, c.want) {
-			t.Errorf("%s: %d %q", name, code, msg)
-		}
+	found := false
+	v := p.Snapshot()
+	for _, l := range v.Lessons {
+		found = found || l.ID == id && l.User
 	}
-	if files, _ := filepath.Glob(filepath.Join(filepath.Dir(dir), "*", "*")); len(files) != 0 {
-		t.Fatalf("a refused lesson left files: %v", files)
+	if !found || len(v.Notes) != 0 {
+		t.Fatalf("the copy is not used: %+v, notes %v", v.Lessons, v.Notes)
 	}
-
-	if code, msg := upload(approachLesson); code != http.StatusNoContent {
-		t.Fatalf("upload: %d %s", code, msg)
+	if _, err := p.SaveCopy(id); err == nil {
+		t.Fatal("wrote over the instructor's file")
 	}
-	if _, err := os.Stat(filepath.Join(dir, "kxmp-rnp.json")); err != nil {
-		t.Fatal(err)
+	if _, err := p.SaveCopy("nope"); !errors.Is(err, ErrNoLesson) {
+		t.Fatalf("unknown lesson: %v", err)
 	}
-	user := func() (title string, isUser bool) {
-		for _, l := range p.Snapshot().Lessons {
-			if l.ID == "kxmp-rnp" {
-				return l.Title, l.User
-			}
-		}
-		return "", false
-	}
-	if title, isUser := user(); title != "An approach" || !isUser {
-		t.Fatalf("the uploaded lesson is not listed as the user's: %q %v", title, isUser)
-	}
-	// uploaded again under another title: the same file is replaced
-	if code, _ := upload(strings.Replace(approachLesson, "An approach", "The approach", 1)); code != http.StatusNoContent {
-		t.Fatalf("second upload: %d", code)
-	}
-	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
-	if title, _ := user(); title != "The approach" || len(files) != 1 {
-		t.Fatalf("title %q, files %v", title, files)
-	}
-
-	// the lesson comes back as a file that uploads again
-	r, err := http.Get(srv.URL + "/lesson.json?id=kxmp-rnp")
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := io.ReadAll(r.Body)
-	r.Body.Close()
-	if !strings.Contains(r.Header.Get("Content-Disposition"), `filename="kxmp-rnp.json"`) {
-		t.Fatalf("headers = %v", r.Header)
-	}
-	if code, msg := upload(string(b)); code != http.StatusNoContent {
-		t.Fatalf("the downloaded lesson does not upload: %d %s\n%s", code, msg, b)
-	}
-	if r, _ := http.Get(srv.URL + "/lesson.json?id=nope"); r.StatusCode != http.StatusNotFound {
-		t.Fatalf("unknown lesson: %d", r.StatusCode)
+	if _, err := New(nil, "").SaveCopy(id); err == nil {
+		t.Fatal("saved with no folder")
 	}
 }
 
-// The debrief is served while a lesson runs and after it is stopped, until
-// the next one starts.
-func TestDebriefEndpoint(t *testing.T) {
+// The debrief of a stopped lesson is kept, and saved to a file.
+func TestSaveDebrief(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "mine.json"), []byte(userLesson), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	p := New(nil, dir)
-	srv := httptest.NewServer(p.Handler())
-	t.Cleanup(srv.Close)
-	status := func() int {
-		r, err := http.Get(srv.URL + "/debrief.json")
-		if err != nil {
-			t.Fatal(err)
-		}
-		r.Body.Close()
-		return r.StatusCode
-	}
-	if status() != http.StatusNotFound {
-		t.Fatal("a debrief before any lesson")
+	out := filepath.Join(t.TempDir(), "debriefs")
+	if _, err := p.SaveDebrief(out); err == nil {
+		t.Fatal("saved a debrief before any lesson")
 	}
 	if err := p.Start("mine", ""); err != nil {
 		t.Fatal(err)
 	}
-	if status() != http.StatusOK || p.Snapshot().Debrief == nil {
-		t.Fatal("no debrief while the lesson runs")
-	}
 	p.Stop()
-	v := p.Snapshot()
-	if status() != http.StatusOK || v.Run != nil || v.Debrief == nil || v.Debrief.LessonID != "mine" {
-		t.Fatalf("no debrief after the stop: %+v", v.Debrief)
+	if f := p.Snapshot().Feed; f[len(f)-1].Text != "Lesson stopped. Nothing was checked." {
+		t.Fatalf("feed ends %q", f[len(f)-1].Text)
 	}
-	if last := v.Feed[len(v.Feed)-1].Text; last != "Lesson stopped. Nothing was checked." {
-		t.Fatalf("feed ends %q", last)
+	name, err := p.SaveDebrief(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(name)
+	if err != nil || !strings.Contains(string(b), `"lessonId": "mine"`) || strings.Contains(string(b), "rofiles") {
+		t.Fatalf("%v: %s", err, b)
 	}
 }

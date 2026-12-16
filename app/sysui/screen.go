@@ -11,39 +11,43 @@ import (
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/gns/gfx"
-	xdraw "golang.org/x/image/draw"
+	"github.com/irai/fshub/panels/ui"
 )
 
-// Colours.
+// The colours and helpers every fshub screen shares (panels/ui).
 var (
-	colGround  = color.RGBA{0x10, 0x12, 0x14, 0xff}
-	colFooter  = color.RGBA{0x16, 0x19, 0x1c, 0xff}
-	colCard    = color.RGBA{0x1c, 0x20, 0x24, 0xff}
-	colRaised  = color.RGBA{0x2a, 0x2f, 0x35, 0xff}
-	colPressed = color.RGBA{0x3a, 0x41, 0x49, 0xff}
-	colRow     = color.RGBA{0x14, 0x17, 0x1a, 0xff}
-	colRowUsed = color.RGBA{0x26, 0x30, 0x3a, 0xff}
-	colLine    = color.RGBA{0x2d, 0x33, 0x3a, 0xff}
-	colEdge    = color.RGBA{0x4a, 0x51, 0x5a, 0xff}
-	colText    = color.RGBA{0xf3, 0xf4, 0xf2, 0xff}
-	colSoft    = color.RGBA{0xc9, 0xce, 0xd3, 0xff}
-	colMuted   = color.RGBA{0xa9, 0xb0, 0xb7, 0xff}
-	colDead    = color.RGBA{0x69, 0x72, 0x7c, 0xff}
-	colOK      = color.RGBA{0x5f, 0xd3, 0x8d, 0xff}
-	colBus     = color.RGBA{0x8a, 0xb4, 0xd8, 0xff}
-	colFault   = color.RGBA{0xff, 0xb4, 0x54, 0xff}
-	colDark    = color.RGBA{0x10, 0x12, 0x14, 0xff}
+	colGround  = ui.Ground
+	colFooter  = ui.Footer
+	colCard    = ui.Card
+	colRaised  = ui.Raised
+	colPressed = ui.Pressed
+	colRow     = ui.Row
+	colLine    = ui.Line
+	colEdge    = ui.Edge
+	colText    = ui.Text
+	colSoft    = ui.Soft
+	colMuted   = ui.Muted
+	colDead    = ui.Dead
+	colOK      = ui.OK
+	colBus     = ui.Bus
+	colFault   = ui.Fault
+	colDark    = ui.Dark
+
+	clip      = ui.Clip
+	wrap      = ui.Wrap
+	mid       = ui.Mid
+	plural    = ui.Plural
+	scrollBar = ui.ScrollBar
 )
 
 // Sizes, in pixels at 100%.
 const (
 	footerH  = 48
-	tileW    = 112
-	tileH    = 80
+	tileW    = ui.TileW
+	tileH    = ui.TileH
 	hostW    = 188 // a default Windows name, DESKTOP-1A2B3C4, fits
 	gap      = 8
 	sensorW  = 138 // the least width of a sensor card
-	sensorH  = 28  // a sensor's row
 	typeRowH = 32  // a switch's row in a host's dialog
 )
 
@@ -336,27 +340,6 @@ func (s *Screen) add(c *gfx.Canvas, id string, r image.Rectangle, fn func()) {
 	}
 }
 
-// clip shortens t to fit w pixels.
-func clip(t string, size, w int) string {
-	if gfx.TextW(t, size) <= w {
-		return t
-	}
-	r := []rune(t)
-	for len(r) > 0 {
-		r = r[:len(r)-1]
-		if c := strings.TrimRight(string(r), " ") + "…"; gfx.TextW(c, size) <= w {
-			return c
-		}
-	}
-	return ""
-}
-
-// mid draws one line of text centred on the height of r, from x.
-func mid(c *gfx.Canvas, x int, r image.Rectangle, t string, col color.Color, size int) int {
-	c.Text(x, r.Min.Y+(r.Dy()-gfx.LineH(size))/2, t, col, size)
-	return x + gfx.TextW(t, size)
-}
-
 // button draws a button whose right edge is at x and returns its left edge.
 func (s *Screen) button(c *gfx.Canvas, id string, x, y int, t string, primary bool, fn func()) int {
 	w := gfx.TextW(t, gfx.UIText) + 28
@@ -435,16 +418,6 @@ func (s *Screen) draw(c *gfx.Canvas) {
 	}
 }
 
-// scrollBar shows where the view is when there is more than fits.
-func scrollBar(c *gfx.Canvas, r image.Rectangle, at, most int) {
-	if most <= 0 {
-		return
-	}
-	hgt := max(24, r.Dy()*r.Dy()/(r.Dy()+most))
-	y := r.Min.Y + (r.Dy()-hgt)*at/most
-	c.FillRound(image.Rect(r.Min.X, y, r.Max.X, y+hgt), 2, colEdge)
-}
-
 // sensorGrid is the columns and rows of sensor cards in width w.
 func (s *Screen) sensorGrid(w int) (cols, cardH int, rows int) {
 	n := len(s.sys.Groups)
@@ -456,7 +429,7 @@ func (s *Screen) sensorGrid(w int) (cols, cardH int, rows int) {
 	for _, g := range s.sys.Groups {
 		most = max(most, len(g.Items))
 	}
-	return cols, 30 + most*(sensorH+2) + 4, (n + cols - 1) / cols
+	return cols, ui.FailCardH(most, ui.FailRowH), (n + cols - 1) / cols
 }
 
 const (
@@ -583,21 +556,14 @@ func (s *Screen) drawGateway(c *gfx.Canvas, frame image.Rectangle) {
 
 // drawGroup draws one card of sensors.
 func (s *Screen) drawGroup(c *gfx.Canvas, r image.Rectangle, g Group, used map[string]bool) {
-	head := image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+28)
-	all := true
-	for _, it := range g.Items {
-		all = all && it.Failed
-	}
-	right := r.Max.X - 4
-	if len(g.Items) > 1 {
-		t := "Fail all"
-		if all {
-			t = "Restore"
-		}
-		items, fail := g.Items, !all
-		right = s.link(c, "group:"+g.Name, right, head, t, func() {
+	card := ui.FailCard{Name: g.Name, RowH: ui.FailRowH, Press: s.press,
+		Add: func(id string, r image.Rectangle, fn func()) { s.add(c, id, r, fn) },
+		Item: func(it ui.FailItem) {
+			s.do(func() error { return s.act.FailItem(it.ID, !it.Failed) }, nil)
+		},
+		Group: func(fail bool) {
 			s.do(func() error {
-				for _, it := range items {
+				for _, it := range g.Items {
 					if it.Failed != fail {
 						if err := s.act.FailItem(it.ID, fail); err != nil {
 							return err
@@ -606,32 +572,11 @@ func (s *Screen) drawGroup(c *gfx.Canvas, r image.Rectangle, g Group, used map[s
 				}
 				return nil
 			}, nil)
-		})
+		}}
+	for _, it := range g.Items {
+		card.Items = append(card.Items, ui.FailItem{ID: it.ID, Name: it.Name, Failed: it.Failed, Used: used[it.ID]})
 	}
-	mid(c, r.Min.X+4, head, clip(g.Name, gfx.UISmall, right-r.Min.X-12), colMuted, gfx.UISmall)
-	for i, it := range g.Items {
-		id := "item:" + it.ID
-		y := head.Max.Y + i*(sensorH+2)
-		row := image.Rect(r.Min.X, y, r.Max.X, y+sensorH)
-		bg := colRow
-		if used[it.ID] {
-			bg = colRowUsed
-		}
-		if s.press == id {
-			bg = colPressed
-		}
-		c.FillRound(row, 5, bg)
-		col, t := colOK, "OK"
-		if it.Failed {
-			col, t = colFault, "Failed"
-			c.RoundRect(row, 5, 1, colFault)
-		}
-		c.Disc(row.Min.X+12, row.Min.Y+sensorH/2, 3, col)
-		tw := gfx.TextW(t, gfx.UISmall)
-		mid(c, row.Max.X-10-tw, row, t, col, gfx.UISmall)
-		mid(c, row.Min.X+24, row, clip(it.Name, gfx.UISmall, row.Dx()-24-tw-18), colText, gfx.UISmall)
-		s.add(c, id, row, func() { s.do(func() error { return s.act.FailItem(it.ID, !it.Failed) }, nil) })
-	}
+	card.Draw(c, r)
 }
 
 // drawHosts draws each host on a row of its own, its panels wrapping
@@ -757,78 +702,18 @@ func dashed(c *gfx.Canvas, r image.Rectangle, col color.Color) {
 // drawUnit draws a panel that is on: its screen, its name and how it is.
 func (s *Screen) drawUnit(c *gfx.Canvas, r image.Rectangle, h Host, u Unit) {
 	id := fmt.Sprintf("unit:%x:%d", h.ID, u.Addr)
-	sel := s.sel == unitRef{h.ID, u.Addr}
-	bg := colCard
-	if s.press == id {
-		bg = colPressed
+	t := ui.UnitTile{Name: u.Name, Failed: u.Failed, Reason: u.Reason, Hardware: u.Hardware,
+		Selected: s.sel == unitRef{h.ID, u.Addr}, Pressed: s.press == id}
+	if !u.Failed && !u.Hardware {
+		t.Img = s.act.Picture(h.ID, u.Addr)
 	}
-	c.FillRound(r, 8, bg)
-	state, col := "OK", colOK
-	switch {
-	case u.Failed:
-		state, col = "Failed", colFault
-	case u.Reason != "":
-		state, col = u.Reason, colFault
-	}
-	switch {
-	case sel:
-		c.RoundRect(r, 8, 2, colBus)
-	case col == colFault:
-		c.RoundRect(r, 8, 1, colFault)
-	default:
-		c.RoundRect(r, 8, 1, colLine)
-	}
-	pic := image.Rect(r.Min.X+8, r.Min.Y+7, r.Max.X-8, r.Min.Y+41)
-	var img image.Image
-	if !u.Failed && !u.Page && !u.Hardware {
-		img = s.act.Picture(h.ID, u.Addr)
-	}
-	switch {
-	case img != nil:
-		picture(c, pic, img)
-	case u.Page && !u.Failed: // a sheet with lines on it
-		sheet := image.Rect(pic.Min.X+35, pic.Min.Y, pic.Max.X-35, pic.Max.Y)
-		c.FillRound(sheet, 2, colRaised)
-		for y := sheet.Min.Y + 7; y < sheet.Max.Y-4; y += 6 {
-			c.Fill(image.Rect(sheet.Min.X+5, y, sheet.Max.X-5, y+1), colMuted)
-		}
-	case u.Hardware: // knobs
-		for _, dx := range []int{-22, 0, 22} {
-			c.Ring((pic.Min.X+pic.Max.X)/2+dx, (pic.Min.Y+pic.Max.Y)/2, 7, 2, colMuted)
-		}
-	default:
-		c.FillRound(image.Rect(pic.Min.X+18, pic.Min.Y, pic.Max.X-18, pic.Max.Y), 3, colDark)
-	}
-	w := r.Dx() - 16
-	c.Text(r.Min.X+8, r.Min.Y+44, clip(u.Name, gfx.UISmall, w), colText, gfx.UISmall)
-	c.Text(r.Min.X+8, r.Min.Y+60, clip(state, gfx.UISmall, w), col, gfx.UISmall)
+	t.Draw(c, r)
 	s.add(c, id, r, func() {
 		s.sel = unitRef{h.ID, u.Addr}
 		if !u.Hardware {
 			s.do(func() error { return s.act.Raise(h.ID, u.Type) }, nil)
 		}
 	})
-}
-
-// picture draws img in r, keeping its shape, at the canvas's resolution.
-func picture(c *gfx.Canvas, r image.Rectangle, img image.Image) {
-	b := img.Bounds()
-	if b.Empty() || !r.In(c.Bounds()) && r.Intersect(c.Bounds()).Empty() {
-		return
-	}
-	dw, dh := r.Dx(), b.Dy()*r.Dx()/b.Dx()
-	if dh > r.Dy() {
-		dw, dh = b.Dx()*r.Dy()/b.Dy(), r.Dy()
-	}
-	x, y := r.Min.X+(r.Dx()-dw)/2, r.Min.Y+(r.Dy()-dh)/2
-	cb := c.Bounds()
-	S := c.S
-	// a view of the canvas's pixels that ends at its clip
-	sub, ok := c.Img.SubImage(image.Rect(cb.Min.X*S, cb.Min.Y*S, cb.Max.X*S, cb.Max.Y*S)).(*image.RGBA)
-	if !ok {
-		return
-	}
-	xdraw.BiLinear.Scale(sub, image.Rect(x*S, y*S, (x+dw)*S, (y+dh)*S), img, b, xdraw.Src, nil)
 }
 
 // drawFooter draws the bottom bar: the selected unit and what can be done
@@ -873,13 +758,6 @@ func (s *Screen) drawFooter(c *gfx.Canvas, r image.Rectangle, m int) {
 		on += len(h.Units)
 	}
 	mid(c, x, r, clip(plural(len(s.sys.Hosts), "host")+", "+plural(on, "panel")+" on", gfx.UIText, right-x), colMuted, gfx.UIText)
-}
-
-func plural(n int, what string) string {
-	if n != 1 {
-		what += "s"
-	}
-	return fmt.Sprintf("%d %s", n, what)
 }
 
 // typeGroup is the panel types of one group, in a host's dialog.

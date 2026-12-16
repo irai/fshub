@@ -39,7 +39,7 @@ func (a *App) indexPage(w http.ResponseWriter, r *http.Request) {
 	n := 0
 	for _, i := range viewablePanels() {
 		for _, k := range a.keysOfType(i.Type) {
-			fmt.Fprintf(w, `<a class=p href="/panel/%s/">%s</a>`, html.EscapeString(k), html.EscapeString(shortTitle(i.Title)))
+			fmt.Fprintf(w, `<a class=p href="/panel/%s/">%s</a>`, html.EscapeString(k), html.EscapeString(i.ShortTitle()))
 			n++
 		}
 	}
@@ -65,19 +65,14 @@ h1{font-size:20px}h2{font-size:16px;margin-top:28px}p{color:#a9b0b7}
 a.p{display:block;padding:12px 14px;margin:8px 0;background:#1c2024;border-radius:8px;color:#f3f4f2;text-decoration:none}a.p:hover{background:#2a2f35}</style>
 </head><body><main><h1>Panels on %s</h1>`
 
-// panelPage serves /panel/<key>/...: the page of a panel that has its own
-// (the instructor stations, which have no screen), else the browser page
-// every panel with a screen shares (facepage.go).
+// panelPage serves /panel/<key>/...: the browser page every panel with a
+// screen shares (facepage.go).
 func (a *App) panelPage(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/panel/")
 	key, sub, slash := strings.Cut(rest, "/")
 	panel, port, found := a.Instance.Panel(key)
 	if !found {
 		http.NotFound(w, r)
-		return
-	}
-	if h, ok := panel.(interface{ Handler() http.Handler }); ok {
-		http.StripPrefix("/panel/"+key, h.Handler()).ServeHTTP(w, r)
 		return
 	}
 	if _, ok := panel.(bus.Screen); !ok {

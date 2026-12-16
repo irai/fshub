@@ -8,7 +8,6 @@ import (
 	_ "github.com/irai/fshub/panels/adapters/mobiflight"
 	_ "github.com/irai/fshub/panels/adapters/realsimgear"
 	_ "github.com/irai/fshub/panels/adapters/xplaneudp"
-	_ "github.com/irai/fshub/panels/aiinstructor"
 	_ "github.com/irai/fshub/panels/cockpit"
 	_ "github.com/irai/fshub/panels/csvpanel"
 	_ "github.com/irai/fshub/panels/flightctl"

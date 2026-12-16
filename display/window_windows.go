@@ -755,6 +755,8 @@ func vkName(vk uintptr) string {
 		return "Down"
 	case 0x0D:
 		return "Enter"
+	case 0x08:
+		return "Backspace"
 	case vkEscape:
 		return "Escape"
 	case 0x21:

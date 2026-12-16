@@ -1,13 +1,28 @@
-# Flight instructor panel (`fshub.aiinstructor`, AI#n)
+# Instructor panel (`fshub.instructor`, IOS#n)
 
-The flight instructor follows a flight and says what an instructor would.
-The student either:
+One panel to teach with. It has five pages:
+
+| Page | What it is for |
+|---|---|
+| Fly | The flight as it is flown: the phase, what the aircraft is held to, the next fix, the instructor's words, and the failures used most. |
+| Position | Put the aircraft on final, in the circuit, before the final approach fix, or anywhere on the map. |
+| Failures | Fail sensors, aircraft systems and panels, now or later. |
+| Lessons | Fly the plan in the navigator, or a scripted lesson. |
+| Debrief | The score, and each plate as it was flown. |
+
+It is a panel like the others: it opens in a window, on a Pi's screen or
+on the panel's web page, 1024 by 768. It took the place of two panels that
+were pages in a browser: the instructor station, whose type it keeps, and
+the flight instructor (`fshub.aiinstructor`). A host that ran either gets
+this one, with its window (`app/panels.go`, `moveOldPanels`).
+
+The part that follows a flight and says what an instructor would is the
+**coach** (`coach/`). The student either:
 
 - loads a flight plan in a navigator. That is all: the instructor asks for
   one, and starts on it by itself. See "Fly your plan" below. Or
 - picks a scripted lesson an instructor wrote: the steps, the ATC calls
-  and what the student is held to. They are folded under "Scripted
-  lessons" on the page.
+  and what the student is held to.
 
 With a lesson the panel says what a flight instructor and ATC would:
 
@@ -17,11 +32,54 @@ With a lesson the panel says what a flight instructor and ATC would:
   below a minimum or above a maximum, breaks a speed, bank or sink-rate
   limit, or has the wrong frequency, squawk or altimeter setting.
 
-The page also shows how far the aircraft is from each thing it is held to
-(the gauges), so the student sees a deviation grow before the instructor
-speaks, and a debrief: the time flown within the limits, step by step.
+The Fly page also shows how far the aircraft is from each thing it is held
+to (the gauges), so the student sees a deviation grow before the instructor
+speaks.
 
-An instructor writes a lesson as a JSON file and uploads it on the page.
+## The voice
+
+The panel has the instructor's and ATC's lines spoken by what shows it: its
+window (the `sound` package), or its web page once the sound switch there is
+on. The student's own calls are not spoken: they are the student's to make.
+"Voice on" at the bottom right turns it off, and the choice is kept;
+"Sound" in the window's menu does too. A Pi's own screen plays no sound.
+
+## Position
+
+- The presets work from the waypoint and the runway at the top right. At
+  first that is the airport of the plan's approach, or the nearest one.
+- **On final**: on a 3° path to the runway. **Left downwind**: 1 NM left of
+  the runway, 1000 ft above it. **Overhead**: 1500 ft above it. **Before
+  the final fix**: 2 NM before the final approach fix of the plan's
+  approach, at its altitude.
+- The runway's course comes from the thresholds the gateway has, else from
+  the approach to it, else from the runway's number. The last can be a few
+  degrees out.
+- A tap on the map, or the - and + keys, put the aircraft anywhere.
+- "Put it back" undoes the last move.
+- The simulator refuses a speed under 50 kt: the aircraft would stall.
+
+## Failures
+
+The cards and the panel tiles are the ones of the fshub window's main page
+(`panels/ui`), and both make their list of what can fail in the same place
+(`panels/failures`). A failure set in one shows in the other.
+
+"Fail it" says when:
+
+| When | It fails |
+|---|---|
+| Now | At once. |
+| At an altitude | When the aircraft passes the altitude, climbing or descending. |
+| At a fix | Within 0.3 NM of a fix ahead in the plan, or as the aircraft passes it within 2 NM. |
+| By surprise | At a random moment within the minutes set. The clock stops while the simulator is paused. |
+
+A failure that waits is blue, with what it waits for. Tap it again to
+cancel it. "Restore everything" also cancels the ones that wait. They are
+kept in this panel's memory: one is lost if fshub stops on this host.
+
+A panel can fail as a whole, or only one of its signals ("No data", or
+"Failed"). A signal always fails at once.
 
 ## Fly your plan
 
@@ -32,7 +90,7 @@ by itself once the plan has stayed the same for 8 s (`planSettle`), so a plan
 being typed in is not started at each waypoint. The student can give the
 approach's minimum (DA or MDA), which the navigation data lacks, at any time,
 also in flight; the approach brief asks for it. A plan the student stops is
-not started again until it changes, or from the page's "Fly it again".
+not started again until it changes, or from "Fly it again" on the Lessons page.
 The instructor makes a lesson from the plan
 (`plan.go`) with a part for each thing the plan has, in the order flown:
 
@@ -135,14 +193,12 @@ These are IFR lessons, so the two voices have different jobs:
 So a lesson puts an instruction in an ATC call, and gives the step the
 matching `alt_ft`, `to` or `com` for the instructor to check.
 
-It is separate from the instructor station (`panels/instructor`), which
-moves the aircraft and fails systems.
-
 ## Rules it keeps
 
-- **It only reads the bus.** Position, air data, attitude, COM 1, the
-  transponder and the flight plans in the cockpit. It writes nothing to the simulator and
-  sends no command to another panel.
+- **The coach only reads the bus.** Position, air data, attitude, COM 1,
+  the transponder and the flight plans in the cockpit. It sends no command.
+- **The rest of the panel writes through the sim panel**: `SIM_POSITION`,
+  `SIM_PAUSE` and `SIM_FAILURE`, and `FAIL` to the panel that is to fail.
 - **It needs no other panel.** The lesson carries the planned track.
   Waypoints are found in this host's navigation data, then in the student's
   flight plan (any navigator's `fpl` object, or the simulator's own plan).
@@ -156,29 +212,35 @@ moves the aircraft and fails systems.
 
 | File | What |
 |---|---|
-| `lesson.go` | The lesson format, its checks, and loading. |
-| `plan.go` | "Fly your plan": a lesson made from the navigator's flight plan, and where on it the aircraft is. |
-| `progress.go` | The flight leg by leg: phases, legs, the next fix's 5Ts, the briefs and prompts. |
-| `lessons/*.json` | The built-in lessons, embedded in the binary. |
-| `monitor.go` | The checks: steps, findings and when each is said. No bus, no clock of its own, so the tests fly it second by second. |
-| `plate.go` | Plates: finding a procedure in an airport's data, and following the aircraft along it. |
-| `debrief.go` | The score of each step and the debrief. |
-| `profile.go` | The record of each plate flown, for the debrief's profile graphs. |
-| `panel.go` | The panel: reads the bus once a second, keeps the feed, takes uploads, serves the page. |
-| `index.html` | The page. It can speak the feed with the browser's own voice. |
+| `instructor.go` | The panel: the bus, the commands, and what the screen shows. |
+| `screen.go` | The header, the tabs, the footer, and touch, mouse, wheel and keys. |
+| `fly.go` | The Fly page. |
+| `place.go`, `position.go` | The Position page: where the aircraft goes, and its drawing. |
+| `failpage.go`, `armed.go` | The Failures page, and the failures that wait. |
+| `lessons.go`, `debrief.go`, `graph.go` | The Lessons and Debrief pages. |
+| `voice.go` | The lines to speak. |
+| `coach/coach.go` | Reads the bus once a second, keeps the feed, and runs the lessons. |
+| `coach/lesson.go` | The lesson format, its checks, and loading. |
+| `coach/plan.go` | "Fly your plan": a lesson made from the navigator's flight plan, and where on it the aircraft is. |
+| `coach/progress.go` | The flight leg by leg: phases, legs, the next fix's 5Ts, the briefs and prompts. |
+| `coach/lessons/*.json` | The built-in lessons, embedded in the binary. |
+| `coach/monitor.go` | The checks: steps, findings and when each is said. No bus, no clock of its own, so the tests fly it second by second. |
+| `coach/plate.go` | Plates: finding a procedure in an airport's data, and following the aircraft along it. |
+| `coach/debrief.go` | The score of each step and the debrief. |
+| `coach/profile.go` | The record of each plate flown, for the debrief's graphs. |
 
 ## Lessons
 
-A lesson is a JSON file. Upload it on the page ("Upload a lesson"), or put
-it in the `fshub/lessons` folder of your user configuration folder (the
-page shows the path) and press "Read lesson files again". A lesson with the
-id of a built-in lesson replaces it. "Download" on the page gives any
-lesson as a file to start from.
+A lesson is a JSON file in the `fshub/lessons` folder of your user
+configuration folder. "Open the lessons folder" on the Lessons page opens
+it. A file put there, or changed there, appears on the page by itself. A
+lesson with the id of a built-in lesson replaces it. "Save a copy" puts a
+built-in lesson in the folder, to start from.
 
-An upload is checked before it is kept, and the page says what is wrong.
-The check is strict: a field fshub does not know is refused, because a
-misspelt check would never be made. A lesson's id names its file, so it is
-letters, digits, `-` and `_`. The file is kept on this host only.
+A file with a mistake is not used, and the page says what is wrong. A field
+fshub does not know is said too, because a misspelt check is never made;
+the rest of that lesson is used. A lesson's id is letters, digits, `-` and
+`_`. The files are on this host only.
 
 ```json
 {
@@ -315,28 +377,28 @@ deviation from the level, the path and the track. The score is the per
 cent of the time, in the steps that check something, with no finding in
 effect. A briefing or a set-up step does not count.
 
-The page shows it while the lesson runs and after it ends or is stopped,
-until the next lesson starts. "Save the debrief" downloads it as JSON; the
+The Debrief page shows it while the lesson runs and after it ends or is
+stopped, until the next lesson starts. "Save the debrief" writes it as JSON
+to the `fshub/debriefs` folder of your user configuration folder; the
 instructor's closing line says the score and what to work on.
 
 ### Profiles
 
-After the lesson ends or is stopped, the page draws each plate flown, as
-three graphs:
+The Debrief page draws each plate flown in one of three ways:
 
-- **Horizontal profile, plan view**: the plate's legs and fixes, with the
+- **Plan view**: the plate's legs and fixes, with the
   track flown over them.
-- **Horizontal profile, cross-track**: the distance from the plate's track
+- **Cross-track**: the distance from the plate's track
   against the distance to the plate's last fix, with the track tolerance
   as a band.
-- **Vertical profile**: the altitude against the same distance, with the
+- **Vertical**: the altitude against the same distance, with the
   plate's altitudes at each fix, the descent path and its tolerance, and
   the altitude not to go below (the plate's, or the lesson's minimum).
 
 Where the aircraft was outside a tolerance, the line is drawn thick in
 amber, and in red where it was below a minimum. Each finding the instructor
 raised is a numbered mark at the point it was first said, and the list under
-the graphs gives its words. The monitor decides all of this
+the graph gives its words. The monitor decides all of this
 (`profile.go`): each second on a plate it records where the aircraft was,
 the tolerances there, what was past them, and the findings in effect. The
 page only draws the record.
@@ -347,11 +409,11 @@ A leg that is not straight (an arc, a hold, a heading leg) is drawn as a
 dashed straight line, and distances along it are the straight line's.
 
 A profile holds the simulator's fixes, so it stays in memory: it is on the
-page (`profile.json`), not in the saved debrief.
+page, not in the saved debrief.
 
 ## The example lesson
 
-`lessons/ysbk-ybth-rnp35.json` is an example of a scripted lesson to start
+`coach/lessons/ysbk-ybth-rnp35.json` is an example of a scripted lesson to start
 from, and is not finished. Bankstown to Bathurst on the MECKO ONE
 departure, NOLEM transition, direct KADOM; airwork on the RNP runway 35
 approach; return to Bankstown via RNP Z. Not in the lesson yet:
@@ -374,8 +436,8 @@ another name, the instructor says so and lists the names it has. A name the navi
 ## Not done yet
 
 - Stage 2: findings spoken by a voice model. Stage 3: the student's calls
-  heard and graded, ATC answering with variations. Until then the page
-  shows the calls and can read the feed with the browser's voice.
+  heard and graded, ATC answering with variations. Until then the
+  panel shows the calls and speaks with the computer's voice.
 - The debrief is kept in memory: save it from the page before the next
   lesson starts or fshub stops. The profile graphs can't be saved.
 - Profiles are drawn for plates only. An approach written as steps with
@@ -391,7 +453,7 @@ another name, the instructor says so and lists the names it has. A name the navi
   (the instructor lists the names when it does not).
 - The speed limits do not know the flap or gear position.
 - The intercept heading does not allow for wind.
-- An upload is not sent to other hosts: each host has its own lessons.
+- Lessons are not sent to other hosts: each host has its own.
 - Fly your plan: a changed plan starts a new lesson, so the debrief covers
   only the flight since the last change. The minimum is checked down to
   the missed approach point, so a visual descent below it to a runway
@@ -400,13 +462,18 @@ another name, the instructor says so and lists the names it has. A name the navi
 
 ## Tests
 
-`monitor_test.go` and `limits_test.go` fly the monitor on fictional
-points; `plate_test.go` and `profile_test.go` fly it on a fictional plate;
-`plan_test.go` covers the plan lesson, the active leg and `hold_level`;
-`progress_test.go` flies a plan for the phases, the legs, the 5Ts and when
-the instructor speaks. `lesson_test.go` covers the format, the user's folder, uploads and
-the page's endpoints.
-`panels/all/aiinstructor_test.go` runs the panel on the in-process bus
-against the demo aircraft, with a GTN supplying the flight plan, for a
-lesson and for "Fly your plan" (a direct-to, then an approach loaded in
-flight).
+In `coach/`: `monitor_test.go` and `limits_test.go` fly the monitor on
+fictional points; `plate_test.go` and `profile_test.go` fly it on a
+fictional plate; `plan_test.go` covers the plan lesson, the active leg and
+`hold_level`; `progress_test.go` flies a plan for the phases, the legs, the
+5Ts and when the instructor speaks. `lesson_test.go` covers the format, the
+user's folder, the copies and the saved debrief.
+
+`instructor_test.go` works the screen by touch against the demo aircraft on
+the in-process bus: moves, refusals, failures now and at an altitude, and
+pause. It also draws every page. `FSHUB_SCREENSHOTS` set to a folder saves
+the pictures.
+
+`panels/all/coach_test.go` runs the coach against the demo aircraft, with a
+GTN supplying the flight plan, for a lesson and for "Fly your plan" (a
+direct-to, then an approach loaded in flight).

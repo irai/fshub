@@ -732,7 +732,7 @@ Both kinds can run at the same time, on the same host or different hosts.
 - Hardware panels can talk to software panels directly. For example, a
   hardware audio panel lights its COM2 annunciator from `GDU#1`, with no
   special sim variable in between.
-- The instructor station and failure injection cover hardware panels too.
+- The instructor panel and failure injection cover hardware panels too.
 
 ### Firmware (TinyGo)
 
@@ -926,8 +926,9 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
     cannot run fshub, such as a tablet or a phone, and for opening a panel
     from another computer. A new panel type gets it with no code of its
     own. A panel with sounds (`bus.Speaker`, the GDU 1210's aural
-    alerts) gets a sound switch on the page. Panels with a page and no
-    screen (the instructor stations) keep their own pages. The per-panel
+    alerts) gets a sound switch on the page. No panel has a
+    page of its own: the two instructor panels that did are one panel with a
+    screen now (`panels/instructor`). The per-panel
     pages with SVG bezels that came before it were removed, so a bezel is
     no longer written twice.
 - **Pi**: `GOOS=linux GOARCH=arm GOARM=7`, one static binary, a systemd unit
@@ -1608,7 +1609,7 @@ stays a baseline that a joining navigator does not push onto the others.
 
 #### Protocol minor 1.3 (instructor simulator controls)
 
-Added so the instructor station can move the aircraft and fail its
+Added so the instructor panel can move the aircraft and fail its
 systems in the simulator; corpus `bus/testdata/1.3/`:
 
 - Commands `SIM_POSITION` (0x0006) and `SIM_FAILURE` (0x0007), served by

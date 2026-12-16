@@ -30,8 +30,8 @@ type Touch struct {
 }
 
 // Keyboard is a Device with a keyboard (a desktop window). Keys sends key
-// names: "Left", "Right", "Up", "Down", "Enter", "Escape", "PageUp",
-// "PageDown", "Plus", "Minus", and "A" to "Z" and "0" to "9".
+// names: "Left", "Right", "Up", "Down", "Enter", "Escape", "Backspace",
+// "PageUp", "PageDown", "Plus", "Minus", and "A" to "Z" and "0" to "9".
 type Keyboard interface {
 	Keys() <-chan string
 }

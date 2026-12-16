@@ -308,7 +308,7 @@ img.addEventListener('wheel', e => {
   post('wheel?' + at(e) + '&n=' + (-n) + (e.shiftKey ? '&shift=1' : ''));
 }, {passive: false});
 
-const keys = {ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', Enter: 'Enter', Escape: 'Escape',
+const keys = {ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', Enter: 'Enter', Escape: 'Escape', Backspace: 'Backspace',
   PageUp: 'PageUp', PageDown: 'PageDown', '+': 'Plus', '=': 'Plus', '-': 'Minus', '_': 'Minus'};
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
