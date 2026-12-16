@@ -295,8 +295,7 @@ func (u *Unit) Update(s nav.State) {
 	now := u.now()
 	u.updateTimers(now)
 	u.updateSched(now)
-	u.mu.Unlock()
-	u.after()
+	u.unlock()
 }
 
 // Solution returns the latest navigation solution.
@@ -312,8 +311,7 @@ func (u *Unit) Solution() nav.Solution {
 func (u *Unit) Do(f func(e *nav.Engine)) {
 	u.mu.Lock()
 	f(u.Nav)
-	u.mu.Unlock()
-	u.after()
+	u.unlock()
 }
 
 // LinkInput is what the simulator output (gns/link) needs from the unit.
@@ -385,9 +383,13 @@ func (u *Unit) showFromHome(p page) {
 	u.stack = []page{u.home, p}
 }
 
-func (u *Unit) after() {
+// unlock releases the lock and runs the callbacks queued while it was held.
+// It takes them before releasing: a key press and an update run on different
+// goroutines, and each callback must run exactly once.
+func (u *Unit) unlock() {
 	calls := u.pending
 	u.pending = nil
+	u.mu.Unlock()
 	for _, f := range calls {
 		f()
 	}
@@ -397,8 +399,7 @@ func (u *Unit) after() {
 func (u *Unit) Press(k Key) {
 	u.mu.Lock()
 	if u.model == GNC355 && u.gncPress(k) || u.model == GTN635 && u.gtnPress(k) {
-		u.mu.Unlock()
-		u.after()
+		u.unlock()
 		return
 	}
 	switch {
@@ -416,8 +417,7 @@ func (u *Unit) Press(k Key) {
 			p.push(u)
 		}
 	}
-	u.mu.Unlock()
-	u.after()
+	u.unlock()
 }
 
 // Hold handles a press-and-hold.
@@ -425,15 +425,13 @@ func (u *Unit) Hold(k Key) {
 	if u.model == GNC355 {
 		u.mu.Lock()
 		u.gncHold(k)
-		u.mu.Unlock()
-		u.after()
+		u.unlock()
 		return
 	}
 	if u.model == GTN635 {
 		u.mu.Lock()
 		done := u.gtnHold(k)
-		u.mu.Unlock()
-		u.after()
+		u.unlock()
 		if done {
 			return
 		}
@@ -446,8 +444,7 @@ func (u *Unit) Hold(k Key) {
 	if !u.onStartup() {
 		u.showFromHome(&dnavPage{}) // guide 1.3.2.3
 	}
-	u.mu.Unlock()
-	u.after()
+	u.unlock()
 }
 
 // Turn rotates a knob n clicks (positive clockwise).
@@ -470,8 +467,7 @@ func (u *Unit) Turn(k Knob, n int) {
 		}
 		p.knob(u, k, n)
 	}
-	u.mu.Unlock()
-	u.after()
+	u.unlock()
 }
 
 // Touch is a tap at screen pixel (x,y).
@@ -490,8 +486,7 @@ func (u *Unit) Touch(x, y int) {
 	if fn != nil {
 		fn()
 	}
-	u.mu.Unlock()
-	u.after()
+	u.unlock()
 }
 
 // Drag is a touch at (x,y) that moved (dx,dy) pixels since the last call.
@@ -503,8 +498,7 @@ func (u *Unit) Drag(x, y, dx, dy int) {
 	} else if u.model == GNC355 && gncTitled(u.top()) {
 		u.scrollPage(-dy) // the GNC scrolls a page too tall for its screen
 	}
-	u.mu.Unlock()
-	u.after()
+	u.unlock()
 }
 
 // layout draws a frame at scale 1 to find the current touch targets.
