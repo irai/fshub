@@ -227,10 +227,10 @@ func (u *Unit) drawAltTape(c *gfx.Canvas, st *state) {
 			t.ThickLine(altTape.Min.X, yy, altTape.Min.X+7, yy, 1, efis.White)
 		}
 	}
+	// the selected altitude is AP 1's shared state (efis.APBugs), whoever
+	// flies. AFCS_STATE's SelAltFt is the altitude the autopilot holds in
+	// ALT, which the ALT knob does not move: it belongs in the AFCS box only
 	sel, haveSel := float64(st.ap.AltitudeTarget), st.apOK
-	if st.afcsOK && st.afcs.SelAltFt != 0 {
-		sel, haveSel = float64(st.afcs.SelAltFt), true
-	}
 	if haveSel {
 		by := math.Max(float64(altTape.Min.Y)+10, math.Min(float64(altTape.Max.Y)-10, float64(y(sel))))
 		x := float64(altTape.Min.X)
