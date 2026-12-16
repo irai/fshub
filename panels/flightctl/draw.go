@@ -266,7 +266,7 @@ func (p *Panel) drawHSI(c *gfx.Canvas) {
 	if !ok {
 		c.TextC(cx, cy-gfx.LineH(gfx.Label)-2, "NO SIMULATOR", red, gfx.Label)
 		c.TextC(cx, cy+4, "turn on the demo aircraft", grey, gfx.Small)
-		c.TextC(cx, cy+4+gfx.LineH(gfx.Small), "on the cockpit page", grey, gfx.Small)
+		c.TextC(cx, cy+4+gfx.LineH(gfx.Small), "in the fshub window", grey, gfx.Small)
 		return
 	}
 	hdg := float64(labels.DecodeAttitude(att).HeadingMag)

@@ -50,8 +50,8 @@ it into every MSFS 2024 Community folder it finds (`msfs/bridge/install`):
   manifest has another `creator`. The copy is made beside Community, then
   swapped in: MSFS would load a stray copy inside Community.
 - MSFS loads Community packages when it starts. If it was running, the
-  console and the cockpit page say to restart it. An update fails while
-  MSFS holds the old files; the cockpit page says to close MSFS and start
+  console and the settings say to restart it. An update fails while
+  MSFS holds the old files; the settings say to close MSFS and start
   fshub again.
 
 Until a build is committed to `release/`, fshub installs nothing.

@@ -23,7 +23,7 @@ artwork. See `gns/README.md` for the clean-room rules.
 - The heading bug is the pilot's: only the HDG knob and HDG sync write it.
 
 Run it with `fshub -panel g1000pfd` or `-panel g1000mfd`, and turn on the
-demo aircraft from the Flight page.
+demo aircraft from the fshub window.
 
 ## What works
 
@@ -180,7 +180,7 @@ from the figures as well as the text allows and may be one position off:
 - The AFCS mode annunciation is in the second row of the top bar.
 - BC and VNV need the GFC 600 panel; the simulator's own autopilot has no
   VNV through APC.
-- No reversionary mode and no audio panel; use the `simple` audio panel.
+- No reversionary mode and no audio panel; use the GMA 340 (`gma340`).
 
 ## Tests
 

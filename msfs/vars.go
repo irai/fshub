@@ -657,6 +657,7 @@ func (fs *FS2020) setupVars() error {
 		fs.sent("simvar " + e.Name)
 	}
 
+	fs.setupAudio()
 	fs.setupTraffic()
 	fs.setupControls()
 

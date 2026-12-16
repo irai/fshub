@@ -75,9 +75,9 @@ func TestRealSimGearSwitch(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go a.startRealSimGear(ctx)
-	h := a.Handler()
+	const id = setRSG + "SN42"
 
-	if page := get(t, h, "/setup").Body.String(); strings.Contains(page, "<h2>RealSimGear") {
+	if _, ok := section(a, "RealSimGear"); ok {
 		t.Fatal("RealSimGear section shown with no unit plugged in")
 	}
 
@@ -89,19 +89,15 @@ func TestRealSimGearSwitch(t *testing.T) {
 	usb.mu.Unlock()
 	a.SetRealSimGear("SN42", true) // look now instead of in 5 s
 	waitFor(t, "the bezel on the bus", func() bool { return a.keyOfType("adapter.realsimgear") != "" })
-	page := get(t, h, "/setup").Body.String()
-	for _, want := range []string{"<h2>RealSimGear</h2>", "RealSimGear GNS530", "COM4", "SN42", "/realsimgear?id=SN42&amp;on=0"} {
-		if !strings.Contains(page, want) {
-			t.Fatalf("cockpit page lacks %q:\n%s", want, page)
-		}
+	if it, _ := setting(a, id); !it.On || it.Title != "RealSimGear GNS530" || !strings.Contains(it.Note, "COM4") || !strings.Contains(it.Note, "SN42") {
+		t.Fatalf("the unit in the settings: %+v", it)
 	}
 
-	post(t, h, "/realsimgear?id=SN42&on=0")
+	set(t, a, id, "0")
 	waitFor(t, "the bezel off the bus", func() bool { return a.keyOfType("adapter.realsimgear") == "" })
 	waitFor(t, "the port closed", usb.portClosed)
-	page = get(t, h, "/setup").Body.String()
-	if !strings.Contains(page, "/realsimgear?id=SN42&amp;on=1") || !strings.Contains(page, ">off<") {
-		t.Fatalf("unit not shown as off:\n%s", page)
+	if it, ok := setting(a, id); !ok || it.On || it.Value != "" {
+		t.Fatalf("unit not shown as off: %+v", it)
 	}
 
 	// still off after a restart: the unit is listed but its port is not opened
@@ -121,7 +117,7 @@ func TestRealSimGearSwitch(t *testing.T) {
 	}
 
 	// turned back on: captured again
-	post(t, b.Handler(), "/realsimgear?id=SN42&on=1")
+	set(t, b, id, "1")
 	waitFor(t, "the bezel back on the bus", func() bool { return b.keyOfType("adapter.realsimgear") != "" })
 
 	// unplugged: it leaves the bus and the section goes away
@@ -131,7 +127,7 @@ func TestRealSimGearSwitch(t *testing.T) {
 	usb.mu.Unlock()
 	waitFor(t, "the bezel gone", func() bool { return b.keyOfType("adapter.realsimgear") == "" })
 	b.SetRealSimGear("SN42", true) // look now
-	waitFor(t, "the section gone", func() bool { return !strings.Contains(get(t, b.Handler(), "/setup").Body.String(), "<h2>RealSimGear") })
+	waitFor(t, "the section gone", func() bool { _, ok := section(b, "RealSimGear"); return !ok })
 }
 
 // A port another program holds is shown as waiting and not on the bus.

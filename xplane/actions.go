@@ -279,11 +279,15 @@ func xplaneSelectComRadio(h *XPlane12, index uint32) xplaneRadio {
 	return h.com1Radio
 }
 
+// xplaneCom1Com2Toggle moves the pilot's transmitter to the other COM radio,
+// and the G1000's tuning box with it.
 func xplaneCom1Com2Toggle(h *XPlane12, index uint32, value float32) error {
-	if h.ActiveRadio.Name == "COM1" {
-		h.SetComRadio("COM2")
-	} else {
-		h.SetComRadio("COM1")
+	com := 2
+	if h.ActiveRadio.Name != "COM1" {
+		com = 1
+	}
+	if err := h.SetTransmitter(com); err != nil {
+		return err
 	}
 	return h.sendCMND("sim/GPS/g1000n1_com12")
 }

@@ -198,13 +198,6 @@ func TestRunFollowsResizeAndClose(t *testing.T) {
 	}
 }
 
-func TestPickerButtons(t *testing.T) {
-	img, rects := PickerImage(800, 480, []Choice{{"garmin.gtn625", "GTN 625"}, {"garmin.gns530", "GNS 530"}})
-	if img.Bounds().Dx() != 800 || len(rects) != 2 || rects[0].Overlaps(rects[1]) {
-		t.Fatalf("picker: %v", rects)
-	}
-}
-
 func TestFit(t *testing.T) {
 	if r := Fit(600, 266, 800, 480); r != image.Rect(0, 63, 800, 417) {
 		t.Fatalf("fit %v", r)

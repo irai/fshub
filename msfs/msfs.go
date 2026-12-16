@@ -32,7 +32,7 @@ type FS2020 struct {
 	simEvents             map[string]*simEvent
 	packets               packetLog     // what each recent packet was, for exceptions
 	gpsDrivesNav1         atomic.Bool   // GPS DRIVES NAV1, read by setGPSDrivesNav1
-	radioComSelected      msfs2020Radio // G1000 digital selection of com1 or com2
+	radioComSelected      msfs2020Radio // the COM radio the pilot talks on (audio.go)
 	radioCom1             msfs2020Radio
 	radioCom2             msfs2020Radio
 	radioNavSelected      msfs2020Radio // G1000 digital selection of nav1 or nav2
@@ -89,6 +89,7 @@ type FS2020 struct {
 
 	instructor instructorState // repositioning and failures (instructor.go)
 	ctl        controlsState   // fshub's autopilot servos (controls.go)
+	audio      audioState      // audio panel (audio.go)
 
 	groupCount [numGroups]atomic.Uint64 // data updates per group (LinkStats)
 	changes    atomic.Uint64            // every data update (fs.ChangeCounter)
@@ -506,11 +507,12 @@ const (
 	groupFlightPlan
 	groupGPSLeg
 	groupTraffic
+	groupAudio
 	numGroups
 )
 
 var groupNames = [numGroups]string{fs.GroupCore, fs.GroupAircraft, fs.GroupEngine, fs.GroupRadio, fs.GroupAutopilot,
-	fs.GroupGear, fs.GroupWeather, fs.GroupNavigation, fs.GroupFlightPlan, fs.GroupGPSLeg, fs.GroupTraffic}
+	fs.GroupGear, fs.GroupWeather, fs.GroupNavigation, fs.GroupFlightPlan, fs.GroupGPSLeg, fs.GroupTraffic, fs.GroupAudio}
 
 // group returns the data group of a define id, or -1.
 func (s *FS2020) group(defineID uint32) int {
@@ -537,6 +539,8 @@ func (s *FS2020) group(defineID uint32) int {
 		return groupGPSLeg
 	case s.traffic.defineID:
 		return groupTraffic
+	case s.audio.varsID:
+		return groupAudio
 	}
 	return -1
 }
@@ -591,6 +595,9 @@ func (s *FS2020) processData(msg simconnect.Message) error {
 		s.aircraftRadio = s.varsToRadio(data)
 		s.aircraftRadio.ComName = s.radioComSelected.Name
 		s.aircraftRadio.NavName = s.radioNavSelected.Name
+
+	case s.audio.varsID:
+		s.audioData(data)
 
 	case s.weatherVarsID:
 		s.weather = s.varsToWeather(data)
