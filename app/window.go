@@ -1,16 +1,19 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"image"
 	"net"
 	"net/http"
+	"time"
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/display"
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/face"
+	"github.com/irai/fshub/sound"
 )
 
 // Panels in desktop windows (Windows, and Linux desktops through X11): a
@@ -23,9 +26,92 @@ import (
 // closes stays closed. When Run ends, display.Run returns and each window
 // closes but stays wanted.
 
-// menuScreenOnly is the window menu's "Screen only" tick: the bezel off
-// (Controls false).
-const menuScreenOnly = 1
+// The window menu's ticks: "Screen only" (the bezel off, Controls false),
+// and "Sound" for a panel with sounds (SoundOn).
+const (
+	menuScreenOnly = 1
+	menuSound      = 2
+)
+
+// soundKey is the store key of a panel type's "Sound" setting: "0" when
+// off. Sound is on by default.
+func soundKey(typ string) string { return "sound." + typ }
+
+// SoundOn reports whether a panel type's window plays the panel's sounds.
+func (a *App) SoundOn(typ string) bool {
+	v, _ := a.Opts.Store.Get(soundKey(typ))
+	return v != "0"
+}
+
+// SetSound turns a panel type's window sounds on or off.
+func (a *App) SetSound(typ string, on bool) {
+	v := "1"
+	if !on {
+		v = "0"
+	}
+	a.Opts.Store.Set(soundKey(typ), v)
+}
+
+// soundPoll is how often a window asks its panel for new sounds.
+const soundPoll = 250 * time.Millisecond
+
+// soundOut plays sounds on this computer: a sound.Player, made on first
+// use, or a test's recorder.
+type soundOut interface {
+	Tone()
+	Say(text string)
+}
+
+func (a *App) speaker() soundOut {
+	a.soundOnce.Do(func() {
+		if a.sound == nil {
+			a.sound = sound.New(a.Opts.Logger)
+		}
+	})
+	return a.sound
+}
+
+// windowSounds plays the sounds of the panel shown in typ's window until
+// ctx ends (the window closes). Sounds from before the window opened, or
+// before a new panel took the type's place, are not played: only those
+// that come while it is shown. With "Sound" off they are skipped.
+func (a *App) windowSounds(ctx context.Context, typ string) {
+	tk := time.NewTicker(soundPoll)
+	defer tk.Stop()
+	var shown bus.Panel
+	seq := -1 // not started
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tk.C:
+		}
+		p, _, _ := a.Instance.Panel(a.keyOfType(typ))
+		sp, ok := p.(bus.Speaker)
+		if !ok {
+			shown, seq = nil, -1
+			continue
+		}
+		last, msgs := sp.Sounds(max(seq, 0))
+		if p != shown || seq < 0 || last < seq {
+			shown, seq = p, last // start from now
+			continue
+		}
+		seq = last
+		if !a.SoundOn(typ) {
+			continue
+		}
+		out := a.speaker()
+		for _, m := range msgs {
+			if m.Tone {
+				out.Tone()
+			}
+			if m.Text != "" {
+				out.Say(m.Text)
+			}
+		}
+	}
+}
 
 // windowKey is the store key of a panel type's window: its placement as
 // JSON while the window is wanted, "" when not.
@@ -156,11 +242,19 @@ func (a *App) OpenWindow(typ string) error {
 		o.W, o.H = n.X, n.Y // opens at 100%
 	}
 	if face.Has(typ) {
-		o.Items = []display.MenuItem{{ID: menuScreenOnly, Text: "Screen only", Checked: !a.Controls(typ)}}
-		o.OnItem = func(id int, on bool) {
-			if id == menuScreenOnly {
-				a.SetControls(typ, !on)
-			}
+		o.Items = append(o.Items, display.MenuItem{ID: menuScreenOnly, Text: "Screen only", Checked: !a.Controls(typ)})
+	}
+	if p, _, _ := a.Instance.Panel(a.keyOfType(typ)); p != nil {
+		if _, ok := p.(bus.Speaker); ok {
+			o.Items = append(o.Items, display.MenuItem{ID: menuSound, Text: "Sound", Checked: a.SoundOn(typ)})
+		}
+	}
+	o.OnItem = func(id int, on bool) {
+		switch id {
+		case menuScreenOnly:
+			a.SetControls(typ, !on)
+		case menuSound:
+			a.SetSound(typ, on)
 		}
 	}
 	win, err := display.OpenWindow(o)
@@ -197,9 +291,12 @@ func (a *App) OpenWindow(typ string) error {
 			}
 			return shown
 		}
+		sctx, stopSounds := context.WithCancel(ctx)
+		go a.windowSounds(sctx, typ)
 		if err := display.Run(ctx, win, get); err != nil {
 			a.Opts.Logger.Error("fshub: panel window", "type", typ, "error", err)
 		}
+		stopSounds()
 		win.Close()
 		a.winMu.Lock()
 		if a.wins[typ] == win {

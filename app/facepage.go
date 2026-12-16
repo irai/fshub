@@ -86,7 +86,7 @@ func (a *App) shown(v *webView) (bus.Panel, image.Point) {
 // endpoints, under /panel/<key>/: screen.png (the frame, at render scale s
 // and device width w, see webscreen), down, move and up (the pointer, in
 // view pixels at scale 1), wheel (n notches, shift), key (a keyboard key by
-// its display.Keyboard name) and sounds (webscreen.Speaker).
+// its display.Keyboard name) and sounds (bus.Speaker).
 func (a *App) facePage(w http.ResponseWriter, r *http.Request, key, sub string, port bus.Port, v *webView) {
 	view, size := a.shown(v)
 	q := r.URL.Query()
@@ -115,7 +115,7 @@ func (a *App) facePage(w http.ResponseWriter, r *http.Request, key, sub string, 
 		}
 		return
 	case "sounds":
-		sp, ok := v.inner.(webscreen.Speaker)
+		sp, ok := v.inner.(bus.Speaker)
 		if !ok {
 			http.NotFound(w, r)
 			return
@@ -125,7 +125,7 @@ func (a *App) facePage(w http.ResponseWriter, r *http.Request, key, sub string, 
 		w.Header().Set("Cache-Control", "no-store")
 		json.NewEncoder(w).Encode(struct {
 			Seq  int               `json:"seq"`
-			Msgs []webscreen.Sound `json:"msgs"`
+			Msgs []bus.Sound `json:"msgs"`
 		}{seq, msgs})
 		return
 	case "key":
@@ -184,7 +184,7 @@ func (v *webView) pointer(view bus.Panel, ev string, pt image.Point, size image.
 // writeFacePage writes the page. A panel with sounds gets a sound switch.
 func (a *App) writeFacePage(w http.ResponseWriter, key string, port bus.Port, v *webView, size image.Point) {
 	sound := ""
-	if _, ok := v.inner.(webscreen.Speaker); ok {
+	if _, ok := v.inner.(bus.Speaker); ok {
 		sound = `<button id=snd>Sound off: tap to hear alerts</button>`
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

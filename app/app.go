@@ -95,6 +95,10 @@ type App struct {
 	// panels in desktop windows, by panel type (window.go)
 	winMu sync.Mutex
 	wins  map[string]*display.Window
+
+	// the speakers windows play panels' sounds on (window.go)
+	soundOnce sync.Once
+	sound     soundOut
 }
 
 // ConfigDir is where fshub keeps its settings.

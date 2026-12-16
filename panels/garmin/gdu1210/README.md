@@ -63,7 +63,7 @@ names as bus KEY and KNOB commands.
 | Keys `CDI`, `MENU`, `FULL`, `HSI_MAP`, `MAP_ORIENT`, `BARO_STD`, `MFD` | As their names say. |
 | Drag | A sideways swipe turns a PFD menu page (PFD Setup 1 of 2); an up or down swipe scrolls an MFD list. Touching the page dots turns the page too. |
 | Touch | The CDI, Menu and Full keys; the HDG, CRS and VS controls, selected airspeed and altitude boxes and baro box take the knob and open their menu at the foot of the PFD (SYNC or STD BARO on the left, the value in the middle; the value opens a keypad, Enter sets it; Close shuts the menu; the knob goes back to heading 10 s after the last input, PG 3-12 to 3-14); the lower half of the altitude tape opens the minimums keypad (PG 3-41); the bottom bar picks the knob function and the MFD page; the PFD menu's keys; Lean Assist on the ENG page. On the MFD: the Home page's keys open pages; Back, Home and the map's Menu at the foot of each page; the map menu's orientation and overlay keys. In the full layout the MFD key, where the Full key was, brings back the split layout. |
-| Sound | The browser page plays the aural alerts (`Sounds`). It starts silent, because browsers only play sound after a tap: tap "Sound off" in its lower left corner. Windows and the Pi play no sound yet. |
+| Sound | The aural alerts (`Sounds`) play in the panel's window, on by default; "Sound" in the window's menu turns them off. The browser page plays them too, but starts silent, because browsers only play sound after a tap: tap "Sound off" in its lower left corner. The Pi's own screen plays none yet. |
 
 ## Build phases
 

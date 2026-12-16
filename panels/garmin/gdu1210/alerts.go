@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/irai/fshub/panels/garmin/efis"
-	"github.com/irai/fshub/panels/webscreen"
+	"github.com/irai/fshub/bus"
 )
 
 // Traffic and terrain alerting.
@@ -47,10 +47,10 @@ func terrainAlert(st state) int {
 
 // auralState follows the alert conditions and queues a message when one
 // starts (PG 2-47: some alerts come with a voice message), for the browser
-// page to play (Sounds). A tone is the altitude alert tone.
+// page and its window to play (Sounds). A tone is the altitude alert tone.
 type auralState struct {
 	seq     int
-	queue   []webscreen.Sound // newest last, at most auralKeep
+	queue   []bus.Sound // newest last, at most auralKeep
 	alt     int               // last selected altitude alert seen
 	aboveMn bool              // above minimums at the last look
 	mnKnown bool
@@ -66,7 +66,7 @@ const (
 
 func (a *auralState) say(text string, tone bool) {
 	a.seq++
-	a.queue = append(a.queue, webscreen.Sound{Seq: a.seq, Text: text, Tone: tone})
+	a.queue = append(a.queue, bus.Sound{Seq: a.seq, Text: text, Tone: tone})
 	if len(a.queue) > auralKeep {
 		a.queue = a.queue[len(a.queue)-auralKeep:]
 	}
@@ -111,17 +111,17 @@ func (a *auralState) observe(st state, tas, terrain int) {
 	a.terrain = terrain
 }
 
-// Sounds implements webscreen.Speaker: the aural alerts after seq, and the
+// Sounds implements bus.Speaker: the aural alerts after seq, and the
 // last one's number.
-func (p *Panel) Sounds(after int) (int, []webscreen.Sound) {
+func (p *Panel) Sounds(after int) (int, []bus.Sound) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.aural.seq, p.aural.since(after)
 }
 
 // since returns the messages after seq.
-func (a *auralState) since(seq int) []webscreen.Sound {
-	var out []webscreen.Sound
+func (a *auralState) since(seq int) []bus.Sound {
+	var out []bus.Sound
 	for _, m := range a.queue {
 		if m.Seq > seq {
 			out = append(out, m)
