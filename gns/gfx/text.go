@@ -9,6 +9,7 @@ import (
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/gomedium"
+	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
 )
@@ -46,13 +47,37 @@ const (
 // gtnSize reports the touchscreen sizes, which use their own face.
 func gtnSize(size int) bool { return size >= Label && size <= Value }
 
+// Small bold sizes for the 240 x 320 G5 screen (panels/garmin/g5), in Go
+// Bold like the other Garmin flight displays, at about two thirds of their
+// sizes.
+const (
+	BoldTiny   = 11 // units, the smallest labels
+	BoldSmall  = 12 // labels, tape numbers
+	BoldMedium = 13 // field values
+	BoldLarge  = 14 // the airspeed, altitude and heading readouts
+)
+
+// Sizes for fshub's own screens (app/sysui), in Go Regular and Go Medium:
+// the app's text, not a unit's.
+const (
+	UISmall = 15 // notes and states
+	UIText  = 16 // body text
+	UIBold  = 17 // names
+	UITitle = 18 // headings
+)
+
+// uiSize reports the app's own sizes.
+func uiSize(size int) bool { return size >= UISmall && size <= UITitle }
+
 // boldSize reports the display unit's bold sizes.
-func boldSize(size int) bool { return size >= BoldLabel && size <= BoldValue }
+func boldSize(size int) bool {
+	return size >= BoldLabel && size <= BoldValue || size >= BoldTiny && size <= BoldLarge
+}
 
 // smoothSize reports the sizes drawn anti-aliased at every scale: the
 // touchscreen and display unit sizes. The GNS sizes keep hard pixels at
 // scale 1, for the unit's pure colours.
-func smoothSize(size int) bool { return gtnSize(size) || boldSize(size) }
+func smoothSize(size int) bool { return gtnSize(size) || boldSize(size) || uiSize(size) }
 
 // Line metrics of the Normal size (used for row spacing throughout).
 const (
@@ -70,6 +95,7 @@ var (
 	facesOnce sync.Once
 	ttf       *opentype.Font
 	ttfMedium *opentype.Font  // touchscreen sizes
+	ttfUI     *opentype.Font  // the app's own text
 	sizePx    map[int]float64 // logical pixel size of each text size
 	faces     map[int]face    // scale-1 faces, used for layout
 
@@ -102,6 +128,9 @@ func loadFaces() {
 	if ttfMedium, err = opentype.Parse(gomedium.TTF); err != nil {
 		panic("gfx: font: " + err.Error())
 	}
+	if ttfUI, err = opentype.Parse(goregular.TTF); err != nil {
+		panic("gfx: font: " + err.Error())
+	}
 	sizePx = map[int]float64{Tiny: 8, Small: 9, Normal: 12, Large: 12}
 	// Large: the biggest size (in half pixels) at which any COM frequency
 	// fits the 64 px COM window with a margin.
@@ -128,23 +157,34 @@ func loadFaces() {
 		sizePx[k] = px
 		faces[k] = mkFaceOf(ttfMedium, px)
 	}
-	for k, px := range map[int]float64{BoldLabel: 13, BoldBody: 16, BoldIdent: 22, BoldValue: 31} {
+	for k, px := range map[int]float64{BoldLabel: 13, BoldBody: 16, BoldIdent: 22, BoldValue: 31,
+		BoldTiny: 9, BoldSmall: 11, BoldMedium: 13, BoldLarge: 18} {
 		sizePx[k] = px
 		faces[k] = mkFaceOf(ttf, px)
 	}
+	for k, px := range uiPx {
+		sizePx[k] = px
+		faces[k] = mkFaceOf(fontOf(k), px)
+	}
 }
+
+// uiPx are the app's own text sizes in pixels.
+var uiPx = map[int]float64{UISmall: 12, UIText: 14, UIBold: 14, UITitle: 17}
 
 // fontOf is the typeface of a (normalised) size.
 func fontOf(size int) *opentype.Font {
-	if gtnSize(size) {
+	if gtnSize(size) || size == UIBold || size == UITitle {
 		return ttfMedium
+	}
+	if uiSize(size) {
+		return ttfUI
 	}
 	return ttf
 }
 
 func norm(size int) int {
 	switch {
-	case gtnSize(size), boldSize(size):
+	case gtnSize(size), boldSize(size), uiSize(size):
 		return size
 	case size >= Large:
 		return Large
@@ -233,23 +273,53 @@ func TextW(s string, size int) int {
 	return font.MeasureString(f.f, s).Ceil()
 }
 
-// maskPool holds glyph masks for Text: a frame draws hundreds of strings,
-// and each needed a mask of its own. Canvases may be drawn on several
-// goroutines at once, so the masks are pooled rather than shared.
-var maskPool = sync.Pool{New: func() any { return new(image.Alpha) }}
+// textKey names a string drawn at a size and scale.
+type textKey struct {
+	size, scale int
+	str         string
+}
 
-// getMask returns a clear w x h mask from the pool, reusing its pixels
-// when they are big enough.
-func getMask(w, h int) *image.Alpha {
-	m := maskPool.Get().(*image.Alpha)
-	n := w * h
-	if cap(m.Pix) < n {
-		m.Pix = make([]byte, n)
-	} else {
-		m.Pix = m.Pix[:n]
-		clear(m.Pix)
+// textCache keeps the glyph masks of strings drawn lately. A frame draws
+// hundreds of strings, mostly the same as the frame before, and laying
+// out and filling their glyphs again cost a fifth of a frame drawn at
+// twice the size. The masks are kept in two generations: when the newer
+// one is full it becomes the older, and the strings not drawn since are
+// dropped. A kept mask is never changed, so it is used outside the lock.
+var textCache struct {
+	sync.Mutex
+	cur, old map[textKey]*image.Alpha
+}
+
+// textCacheMax is how many strings a generation keeps.
+const textCacheMax = 4096
+
+// textMask returns the mask of s drawn with face f: its glyphs, opaque,
+// with the baseline at f.ascent, on a box w wide and f.height+2*scale
+// high.
+func textMask(k textKey, f face, w int) *image.Alpha {
+	textCache.Lock()
+	m, ok := textCache.cur[k]
+	if !ok {
+		if m, ok = textCache.old[k]; ok {
+			textCache.cur[k] = m
+		}
 	}
-	m.Stride, m.Rect = w, image.Rect(0, 0, w, h)
+	textCache.Unlock()
+	if ok {
+		return m
+	}
+	h := f.height + 2*k.scale
+	m = image.NewAlpha(image.Rect(0, 0, w, h))
+	faceMu.Lock()
+	d := font.Drawer{Dst: m, Src: image.Opaque, Face: f.f, Dot: fixed.P(0, f.ascent)}
+	d.DrawString(k.str)
+	faceMu.Unlock()
+	textCache.Lock()
+	if textCache.cur == nil || len(textCache.cur) >= textCacheMax {
+		textCache.old, textCache.cur = textCache.cur, make(map[textKey]*image.Alpha, textCacheMax)
+	}
+	textCache.cur[k] = m
+	textCache.Unlock()
 	return m
 }
 
@@ -268,14 +338,17 @@ func (c *Canvas) Text(x, y int, s string, col color.Color, size int) {
 	f := faceAt(size, S)
 	// physical origin: top of the logical line, baseline at the scaled ascent
 	px, py := x*S, (y+oy)*S+(lf.ascent*S-f.ascent)
-	faceMu.Lock()
-	w := font.MeasureString(f.f, s).Ceil() + 2*S
-	h := f.height + 2*S
-	mask := getMask(w, h)
-	defer maskPool.Put(mask)
-	d := font.Drawer{Dst: mask, Src: image.Opaque, Face: f.f, Dot: fixed.P(0, f.ascent)}
-	d.DrawString(s)
-	faceMu.Unlock()
+	k := textKey{size: norm(size), scale: S, str: s}
+	textCache.Lock()
+	mask, ok := textCache.cur[k]
+	textCache.Unlock()
+	if !ok {
+		faceMu.Lock()
+		w := font.MeasureString(f.f, s).Ceil() + 2*S
+		faceMu.Unlock()
+		mask = textMask(k, f, w)
+	}
+	w, h := mask.Rect.Dx(), mask.Rect.Dy()
 
 	clip := c.pclip()
 	if S == 1 && !smoothSize(size) {

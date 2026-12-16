@@ -143,10 +143,10 @@ type Unit struct {
 	navRange int // Default NAV look-ahead range index
 	mapRange int // Map page range index
 
-	nearest     navdb.Nearby
-	wptSel      map[navdb.Kind]*navdb.Waypoint // WPT pages' selected waypoints
-	defaultNav  *defaultNavPage
-	pendingCall func()
+	nearest    navdb.Nearby
+	wptSel     map[navdb.Kind]*navdb.Waypoint // WPT pages' selected waypoints
+	defaultNav *defaultNavPage
+	pending    []func() // callbacks to run after the lock is released (unlock)
 
 	catalog     [catalogSize]*nav.FlightPlan // stored flight plans 01..19
 	catalogPath string
@@ -220,8 +220,7 @@ func New(db *navdb.DB) *Unit {
 func (u *Unit) Update(s nav.State) {
 	u.mu.Lock()
 	u.update(s)
-	u.mu.Unlock()
-	u.after() // e.g. the ILS CDI capture moving the simulator HSI to NAV1
+	u.unlock() // e.g. the ILS CDI capture moving the simulator HSI to NAV1
 }
 
 func (u *Unit) update(s nav.State) {
@@ -251,8 +250,7 @@ func (u *Unit) Solution() nav.Solution {
 func (u *Unit) Do(f func(e *nav.Engine)) {
 	u.mu.Lock()
 	f(u.Nav)
-	u.mu.Unlock()
-	u.after()
+	u.unlock()
 }
 
 // Page returns the current page title and group (for tests and the web UI).
@@ -273,10 +271,14 @@ func (u *Unit) current() page {
 	return u.groups[u.grp][u.pageIdx[u.grp]]
 }
 
-func (u *Unit) after() {
-	f := u.pendingCall
-	u.pendingCall = nil
-	if f != nil {
+// unlock releases the lock and runs the callbacks queued while it was held.
+// It takes them before releasing: a key press and an update run on different
+// goroutines, and each callback must run exactly once.
+func (u *Unit) unlock() {
+	calls := u.pending
+	u.pending = nil
+	u.mu.Unlock()
+	for _, f := range calls {
 		f()
 	}
 }
@@ -285,8 +287,7 @@ func (u *Unit) after() {
 func (u *Unit) Press(k Key) {
 	u.mu.Lock()
 	u.press(k)
-	u.mu.Unlock()
-	u.after()
+	u.unlock()
 }
 
 // Hold handles a press-and-hold (about two seconds).
@@ -304,8 +305,7 @@ func (u *Unit) Hold(k Key) {
 	default:
 		u.press(k)
 	}
-	u.mu.Unlock()
-	u.after()
+	u.unlock()
 }
 
 // Turn rotates a knob n clicks (positive clockwise).
@@ -317,8 +317,7 @@ func (u *Unit) Turn(k Knob, n int) {
 	if u.startup == startupDone || k == LeftOuter || k == LeftInner {
 		u.turn(k, n)
 	}
-	u.mu.Unlock()
-	u.after()
+	u.unlock()
 }
 
 func (u *Unit) showDefaultNav() {

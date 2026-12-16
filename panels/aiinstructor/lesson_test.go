@@ -73,6 +73,8 @@ func TestParseRejects(t *testing.T) {
 		"path climbs":        `{"id":"x","title":"x","parts":[{"id":"p","title":"P","steps":[{"id":"s","title":"S","from":"A","to":"B","path":{"to_alt_ft":3000,"from_alt_ft":900}}]}]}`,
 		"path below minimum": `{"id":"x","title":"x","parts":[{"id":"p","title":"P","steps":[{"id":"s","title":"S","to":"B","min_alt_ft":1200,"path":{"angle_deg":3,"to_alt_ft":900}}]}]}`,
 		"maximum below min":  `{"id":"x","title":"x","parts":[{"id":"p","title":"P","steps":[{"id":"s","title":"S","min_alt_ft":4000,"max_alt_ft":3000}]}]}`,
+		"plan and leg":       `{"id":"x","title":"x","parts":[{"id":"p","title":"P","steps":[{"id":"s","title":"S","follow_plan":true,"to":"B"}]}]}`,
+		"hold and level":     `{"id":"x","title":"x","parts":[{"id":"p","title":"P","steps":[{"id":"s","title":"S","hold_level":true,"alt_ft":3000}]}]}`,
 		"heading 400":        `{"id":"x","title":"x","parts":[{"id":"p","title":"P","steps":[{"id":"s","title":"S","hdg_deg":400}]}]}`,
 		"speeds crossed":     `{"id":"x","title":"x","limits":{"ias_min_kt":90},"parts":[{"id":"p","title":"P","steps":[{"id":"s","title":"S","limits":{"ias_max_kt":80}}]}]}`,
 		"negative sink":      `{"id":"x","title":"x","limits":{"sink_max_fpm":-1000},"parts":[{"id":"p","title":"P","steps":[{"id":"s","title":"S"}]}]}`,

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/irai/fshub/app/sysui"
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/panels/avsys"
@@ -16,47 +17,83 @@ import (
 	"github.com/irai/fshub/panels/navbus"
 )
 
-// The cockpit page shows the profile and changes it.
-func TestCockpitSetup(t *testing.T) {
+// The wiring settings show the profile and change it; the status names the
+// running GTN with its model.
+func TestWiring(t *testing.T) {
 	a := newTestApp(t, bus.NewMemStore(), false)
 	a.Instance.AddPanel(CockpitKey, cockpit.New(a.Opts.Store))
 	cp, ok := a.cockpitPanel()
 	if !ok {
 		t.Fatal("no cockpit panel")
 	}
-	h := a.Handler()
-	if _, err := a.OpenPanel("garmin.gtn625"); err != nil {
+	act := systemActions{a}
+	if _, err := a.OpenPanel("garmin.gtn635"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "the GTN on the bus", func() bool { return len(navbus.NavSources(a.Instance.Directory())) == 1 })
-	page := get(t, h, "/").Body.String()
-	for _, want := range []string{"Cockpit setup", "shared by all navigators", "HSI 1 shows", "GPS navigators", "GTN625#1",
-		"GTN 625 navigator</a> <b>GTN625#1</b>", // the panel list names the running panel
-		"<tr><td>GTN625#1</td>",                 // and so does the bus list
-	} {
-		if !strings.Contains(page, want) {
-			t.Fatalf("cockpit page lacks %q:\n%s", want, page)
+	waitFor(t, "the GTN on the bus", func() bool { return cp.Port() != nil && len(navbus.NavSources(a.Instance.Directory())) == 1 })
+	page := func(k sysui.PageKind) []sysui.Section {
+		secs, ok := act.Settings(sysui.Page{Kind: k})
+		if !ok {
+			t.Fatalf("no page %d", k)
+		}
+		return secs
+	}
+	change := func(id, value string) {
+		t.Helper()
+		if _, err := act.Set(sysui.Page{Kind: sysui.PageWiring}, id, value); err != nil {
+			t.Fatalf("%s %s: %v", id, value, err)
 		}
 	}
-	if strings.Contains(page, "GTN#1") {
-		t.Fatalf("the page names the GTN by its bus name somewhere:\n%s", page)
+
+	nav := page(sysui.PageWiring)[0]
+	if it := nav.Items[0]; it.ID != setPlan || it.Value != "shared" {
+		t.Fatalf("flight plan %+v", it)
 	}
-	waitFor(t, "cockpit panel running", func() bool {
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/cockpit?op=group&group=garmin&mode=independent", nil))
-		return rec.Code == http.StatusSeeOther
-	})
+	if it := nav.Items[1]; it.ID != setHSI || len(it.Options) != 1 || it.Options[0].Title != "GTN635#1" {
+		t.Fatalf("HSI source %+v", it)
+	}
+	change(setHSI, nav.Items[1].Options[0].Value)
+	change(setPlan, "independent")
 	if cp.Profile().Group(navbus.Family).Mode != cockpit.Independent {
 		t.Fatalf("profile %+v", cp.Profile())
 	}
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/cockpit?op=group&group=garmin&mode=sideways", nil))
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("bad edit: %d", rec.Code)
+
+	com := func() sysui.GridRow {
+		for _, s := range page(sysui.PageWiring) {
+			if s.Title == functionTitles[avsys.COM] {
+				if len(s.Grid.Cols) < 2 {
+					t.Fatalf("no system to move to: %+v", s.Grid.Cols)
+				}
+				return s.Grid.Rows[0]
+			}
+		}
+		t.Fatal("no COM grid")
+		return sysui.GridRow{}
+	}
+	if r := com(); r.Name != "GTN635#1" || r.At != "1" {
+		t.Fatalf("COM row %+v", r)
+	}
+	change(com().ID, "2")
+	if r := com(); r.At != "2" {
+		t.Fatalf("COM row after the move %+v", r)
+	}
+
+	for _, bad := range [][2]string{{setPlan, "sideways"}, {"system|xpdr|GTN#1", "2"}, {"system|com|GTN#1", "x"}, {"nosuch", "1"}} {
+		if _, err := act.Set(sysui.Page{Kind: sysui.PageWiring}, bad[0], bad[1]); err == nil {
+			t.Errorf("%s %q taken", bad[0], bad[1])
+		}
+	}
+
+	found := false
+	for _, r := range page(sysui.PageStatus)[1].Table.Rows {
+		found = found || r[0] == "GTN635#1"
+	}
+	if !found {
+		t.Fatal("the status does not list the GTN by its model")
 	}
 }
 
-// The setup page names a panel with its model where the type adds one.
+// The settings name a panel with its model where the type adds one.
 func TestModelName(t *testing.T) {
 	for _, c := range []struct {
 		code  labels.TypeCode

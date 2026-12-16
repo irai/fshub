@@ -19,18 +19,18 @@ import (
 // Panels in desktop windows (Windows, and Linux desktops through X11): a
 // panel drawn straight into its own
 // window, without a browser, with its bezel keys and knobs (panels/face)
-// unless "Show controls" is off. Opening a panel from the cockpit page on
-// this computer opens its window; the browser is the alternative. Which
-// windows are open, and where, is saved per panel type, so they come back
-// where they were at the next start with no flag. A window the user
-// closes stays closed. When Run ends, display.Run returns and each window
-// closes but stays wanted.
+// unless "Show controls" is off. Turning a panel on opens its window, and
+// closing the window turns the panel off, so a panel is on or off and
+// nothing else (hostctl.go). Where each window was is saved per panel
+// type, so the panels that are on come back where they were at the next
+// start with no flag. A panel turned on with no desktop is on without
+// a window until it is brought to the front.
 
-// The window menu's ticks: "Screen only" (the bezel off, Controls false),
-// and "Sound" for a panel with sounds (SoundOn).
+// The ticks in a panel window's menu.
 const (
-	menuScreenOnly = 1
-	menuSound      = 2
+	menuScreenOnly = 1 // "Screen only": the bezel off (Controls false)
+	menuOnTop      = 2 // "Always on top" (OnTop)
+	menuSound      = 3 // "Sound", for a panel with sounds (SoundOn)
 )
 
 // soundKey is the store key of a panel type's "Sound" setting: "0" when
@@ -74,7 +74,8 @@ func (a *App) speaker() soundOut {
 // windowSounds plays the sounds of the panel shown in typ's window until
 // ctx ends (the window closes). Sounds from before the window opened, or
 // before a new panel took the type's place, are not played: only those
-// that come while it is shown. With "Sound" off they are skipped.
+// that come while it is shown. With "Sound" off they are skipped. A failed
+// panel is silent, as it is dark (asSeen).
 func (a *App) windowSounds(ctx context.Context, typ string) {
 	tk := time.NewTicker(soundPoll)
 	defer tk.Stop()
@@ -86,7 +87,11 @@ func (a *App) windowSounds(ctx context.Context, typ string) {
 			return
 		case <-tk.C:
 		}
-		p, _, _ := a.Instance.Panel(a.keyOfType(typ))
+		k := a.keyOfType(typ)
+		p, _, _ := a.Instance.Panel(k)
+		if p != nil {
+			p = a.asSeen(k, p)
+		}
 		sp, ok := p.(bus.Speaker)
 		if !ok {
 			shown, seq = nil, -1
@@ -114,17 +119,22 @@ func (a *App) windowSounds(ctx context.Context, typ string) {
 }
 
 // windowKey is the store key of a panel type's window: its placement as
-// JSON while the window is wanted, "" when not.
+// JSON, "" for a panel not shown in one.
 func windowKey(typ string) string { return "window." + typ }
 
 // controlsKey is the store key of a panel type's "Show controls" setting:
 // "0" when off. Controls are on by default.
 func controlsKey(typ string) string { return "controls." + typ }
 
-// WindowWanted reports whether a panel type is shown in a window here.
+// onTopKey is the store key of a panel type's "Always on top" setting: "1"
+// when on. It is off by default.
+func onTopKey(typ string) string { return "ontop." + typ }
+
+// WindowWanted reports whether a panel type opens in a window when fshub
+// starts: it is on, and was shown in one before.
 func (a *App) WindowWanted(typ string) bool {
 	v, _ := a.Opts.Store.Get(windowKey(typ))
-	return v != ""
+	return v != "" && a.Enabled(typ)
 }
 
 // Controls reports whether a panel type shows its bezel keys and knobs, in
@@ -159,6 +169,33 @@ func (a *App) SetControls(typ string, on bool) {
 		cw, ch := win.Size()
 		k := min(float64(cw)/float64(old.X), float64(ch)/float64(old.Y))
 		win.SetClientSize(int(float64(nw.X)*k), int(float64(nw.Y)*k))
+	}
+}
+
+// OnTop reports whether a panel type's window stays above other programs'
+// windows, so it can sit over the simulator's.
+func (a *App) OnTop(typ string) bool {
+	v, _ := a.Opts.Store.Get(onTopKey(typ))
+	return v == "1"
+}
+
+// SetOnTop turns a panel type's "Always on top" on or off, for its open
+// window and the next ones.
+func (a *App) SetOnTop(typ string, on bool) {
+	if a.OnTop(typ) == on {
+		return
+	}
+	v := "0"
+	if on {
+		v = "1"
+	}
+	a.Opts.Store.Set(onTopKey(typ), v)
+	a.winMu.Lock()
+	win := a.wins[typ]
+	a.winMu.Unlock()
+	if win != nil {
+		win.Check(menuOnTop, on)
+		win.SetOnTop(on)
 	}
 }
 
@@ -236,7 +273,18 @@ func (a *App) OpenWindow(typ string) error {
 	o := display.WindowOptions{
 		Title:   info.Title + " - fshub",
 		At:      at,
+		OnTop:   a.OnTop(typ),
 		OnPlace: func(p display.Placement) { a.saveWindow(typ, p) },
+		OnItem: func(id int, on bool) {
+			switch id {
+			case menuScreenOnly:
+				a.SetControls(typ, !on)
+			case menuOnTop:
+				a.SetOnTop(typ, on)
+			case menuSound:
+				a.SetSound(typ, on)
+			}
+		},
 	}
 	if n := a.windowNative(typ); n.X > 0 {
 		o.W, o.H = n.X, n.Y // opens at 100%
@@ -244,17 +292,10 @@ func (a *App) OpenWindow(typ string) error {
 	if face.Has(typ) {
 		o.Items = append(o.Items, display.MenuItem{ID: menuScreenOnly, Text: "Screen only", Checked: !a.Controls(typ)})
 	}
+	o.Items = append(o.Items, display.MenuItem{ID: menuOnTop, Text: "Always on top", Checked: o.OnTop})
 	if p, _, _ := a.Instance.Panel(a.keyOfType(typ)); p != nil {
 		if _, ok := p.(bus.Speaker); ok {
 			o.Items = append(o.Items, display.MenuItem{ID: menuSound, Text: "Sound", Checked: a.SoundOn(typ)})
-		}
-	}
-	o.OnItem = func(id int, on bool) {
-		switch id {
-		case menuScreenOnly:
-			a.SetControls(typ, !on)
-		case menuSound:
-			a.SetSound(typ, on)
 		}
 	}
 	win, err := display.OpenWindow(o)
@@ -279,7 +320,10 @@ func (a *App) OpenWindow(typ string) error {
 				return nil
 			}
 			p, _, _ := a.Instance.Panel(k)
-			if p == nil || !a.Controls(typ) {
+			if p == nil {
+				return nil
+			}
+			if p = a.asSeen(k, p); !a.Controls(typ) {
 				return p
 			}
 			if shown == nil || shown.Inner() != p {
@@ -304,35 +348,24 @@ func (a *App) OpenWindow(typ string) error {
 		}
 		a.winMu.Unlock()
 		if win.UserClosed() {
-			a.Opts.Store.Set(windowKey(typ), "")
+			if err := a.PowerPanel(typ, false); err != nil {
+				a.Opts.Logger.Error("fshub: turning off a panel whose window was closed", "type", typ, "error", err)
+			}
 		}
 	}()
 	return nil
 }
 
-// CloseWindow closes a panel type's window and forgets it. The panel keeps
-// running.
-func (a *App) CloseWindow(typ string) {
-	info, err := lookupType(typ)
-	if err != nil {
-		return
-	}
-	a.Opts.Store.Set(windowKey(info.Type), "")
+// closeWindow closes a panel type's window, if it has one. Where it was is
+// kept for the next time.
+func (a *App) closeWindow(typ string) {
 	a.winMu.Lock()
-	win := a.wins[info.Type]
-	delete(a.wins, info.Type)
+	win := a.wins[typ]
+	delete(a.wins, typ)
 	a.winMu.Unlock()
 	if win != nil {
 		win.Close()
 	}
-}
-
-// windowOpen reports whether a panel type's window is open now.
-func (a *App) windowOpen(typ string) bool {
-	a.winMu.Lock()
-	defer a.winMu.Unlock()
-	_, ok := a.wins[typ]
-	return ok
 }
 
 // saveWindow records where a panel type's window is. The value is never
@@ -340,48 +373,6 @@ func (a *App) windowOpen(typ string) bool {
 func (a *App) saveWindow(typ string, p display.Placement) {
 	b, _ := json.Marshal(p)
 	a.Opts.Store.Set(windowKey(typ), string(b))
-}
-
-// windowSetting serves POST /window?type=<type>&on=1|0.
-func (a *App) windowSetting(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
-		return
-	}
-	typ := r.FormValue("type")
-	if r.FormValue("on") == "1" {
-		if err := a.OpenWindow(typ); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-	} else {
-		a.CloseWindow(typ)
-	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
-}
-
-// screenOnlySetting serves POST /screenonly?type=<type>[&on=1]: the
-// cockpit page's "screen only" tick. An unticked box sends no "on".
-func (a *App) screenOnlySetting(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
-		return
-	}
-	info, err := lookupType(r.FormValue("type"))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	a.SetControls(info.Type, r.FormValue("on") != "1")
-	http.Redirect(w, r, "/", http.StatusSeeOther)
-}
-
-// windowsFor reports whether a request should open panels in windows:
-// windows work here and the request comes from this computer. From another
-// device the window would open on this host, not where the person is, so
-// the browser stays the way in.
-func (a *App) windowsFor(r *http.Request) bool {
-	return a.windowsOK() && isLocal(r)
 }
 
 // isLocal reports whether a request comes from this computer.

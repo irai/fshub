@@ -15,8 +15,9 @@ import (
 	"github.com/irai/fshub/panels/avsys"
 )
 
-// Actuators set the aircraft's radios, transponder and autopilot from the
-// panels' command labels (COM_CMD, NAV_CMD, XPDR_CMD, AP_CMD). Like the
+// Actuators set the aircraft's radios, transponder, audio panel and
+// autopilot from the panels' command labels (COM_CMD, NAV_CMD, XPDR_CMD,
+// AUDIO_CMD, AP_CMD). Like the
 // servos and the coupler, each actuator multiplexes: every unit of a system
 // sends what it wants, and the actuator takes the system's primary only
 // (panels/avsys; the first unit in). The units of a system share their
@@ -37,17 +38,18 @@ const actuatorRate = 100 * time.Millisecond
 
 // Describe implements Extension.
 func (Actuators) Describe(d *bus.Descriptor) {
-	d.Subscribes = append(d.Subscribes, labels.ComCmd, labels.NavCmd, labels.XpdrCmd, labels.APCmd)
+	d.Subscribes = append(d.Subscribes, labels.ComCmd, labels.NavCmd, labels.XpdrCmd, labels.APCmd, labels.AudioCmd)
 	d.Caps = append(d.Caps, "actuators")
 }
 
 // Run implements Extension.
 func (Actuators) Run(ctx context.Context, p *Panel, port bus.Port) {
-	port.Subscribe(labels.ComCmd, labels.NavCmd, labels.XpdrCmd, labels.APCmd)
+	port.Subscribe(labels.ComCmd, labels.NavCmd, labels.XpdrCmd, labels.APCmd, labels.AudioCmd)
 	systems := aircraftSystems(p.Sim)
 	radios := map[string]*avsys.Follower[avsys.Radio]{}
 	xpdrs := map[string]*avsys.Follower[avsys.Xpdr]{}
 	apcs := map[string]*avsys.Follower[avsys.APCtl]{}
+	audio := &audioActuator{panel: p, system: 1}
 	var lastErr time.Time
 	report := func(err error) {
 		if err != nil && time.Since(lastErr) > 10*time.Second {
@@ -60,6 +62,9 @@ func (Actuators) Run(ctx context.Context, p *Panel, port bus.Port) {
 	for {
 		select {
 		case <-ctx.Done():
+			if h, ok := p.Sim.(fs.AudioPanel); ok {
+				audio.unmute(h)
+			}
 			return
 		case now := <-tk.C:
 			for _, s := range systems {
@@ -111,6 +116,10 @@ func (Actuators) Run(ctx context.Context, p *Panel, port bus.Port) {
 						// same label): the aircraft's autopilot stays off
 						_, afcs := avsys.ActiveAFCS(port, s.N)
 						report(setAPC(p.Sim, old, cur, sim, !afcs))
+					}
+				case avsys.AUDIO:
+					if h, ok := p.Sim.(fs.AudioPanel); ok {
+						report(audio.step(h, port, now))
 					}
 				}
 			}

@@ -60,6 +60,9 @@ const (
 	XpdrCmd Label = 0x0350 // the transponder's code and mode
 	APCmd   Label = 0x04C0 // autopilot controls: modes and references
 	Stick   Label = 0x04D0 // hand flight controls: aileron and elevator (fshub.flightctl)
+	// The audio panel: what its units want, and what the simulator has.
+	AudioCmd Label = 0x0360 // the MIC radio and the receivers to hear
+	Audio    Label = 0x0370 // the simulator's audio panel and marker receiver
 )
 
 // LabelInfo describes a label's send rules.
@@ -116,6 +119,8 @@ var Table = []LabelInfo{
 	// STICK is resent at least 10 times a second: the sim panel lets go of
 	// the controls when it stops (panels/sim servo.go)
 	{Stick, "STICK", 1, 20, 10},
+	{AudioCmd, "AUDIO_CMD", 3, 10, 2}, // resent like COM_CMD
+	{Audio, "AUDIO", 4, 10, 1},
 }
 
 // Info returns the send rules for l. Unknown labels (from newer hosts) get
@@ -156,9 +161,15 @@ const (
 	CmdTouchHold        Cmd = 0x0034 // a touch held in place (after its TOUCH)
 	CmdPanelSetup       Cmd = 0x0040
 	CmdCockpitEdit      Cmd = 0x0041 // one change to the cockpit profile (panels/cockpit)
-	CmdFail             Cmd = 0x0050
-	CmdSysSet           Cmd = 0x0060 // set an aircraft system by neutral name (SysNames)
-	CmdSysInc           Cmd = 0x0061 // step an aircraft system by neutral name
+	// switching panels from any host, served by each instance's cockpit
+	// panel (panels/cockpit, capability CapHost)
+	CmdPanelPower   Cmd = 0x0042 // turn a panel type on or off (TextCmd: type name, on)
+	CmdPanelRaise   Cmd = 0x0043 // bring a panel type to the front (TextCmd: type name)
+	CmdDemoAircraft Cmd = 0x0044 // fly the demo aircraft on that host, or stop it (TextCmd: on)
+	CmdHostSetting  Cmd = 0x0045 // change a setting of that host (JSON cockpit.SettingEdit)
+	CmdFail         Cmd = 0x0050
+	CmdSysSet       Cmd = 0x0060 // set an aircraft system by neutral name (SysNames)
+	CmdSysInc       Cmd = 0x0061 // step an aircraft system by neutral name
 )
 
 // CmdInfo names a command.
@@ -194,6 +205,10 @@ var Commands = []CmdInfo{
 	{CmdSimFailure, "SIM_FAILURE"},
 	{CmdSimPause, "SIM_PAUSE"},
 	{CmdTouchHold, "TOUCH_HOLD"},
+	{CmdPanelPower, "PANEL_POWER"},
+	{CmdPanelRaise, "PANEL_RAISE"},
+	{CmdDemoAircraft, "DEMO_AIRCRAFT"},
+	{CmdHostSetting, "HOST_SETTING"},
 }
 
 // SimFailureNames lists the failures the simulator can be told to inject
@@ -259,6 +274,13 @@ var SysNames = []SysName{
 	{13, "BUS_VOLTS"},
 	{14, "FLAPS_HANDLE"},
 	{15, "GEAR_HANDLE"},
+	// the ADF receiver (the G1000's ADF/DME window): frequencies in kHz;
+	// ADF_BEARING is the relative bearing to the station in degrees, read
+	// only; ADF_SIGNAL is 1 while a station is received, read only
+	{16, "ADF_ACTIVE_KHZ"},
+	{17, "ADF_STANDBY_KHZ"},
+	{18, "ADF_BEARING"},
+	{19, "ADF_SIGNAL"},
 }
 
 // SysByName returns a system's number.
@@ -350,6 +372,19 @@ var PanelTypes = []PanelType{
 	// a two-axis rate autopilot (roll and altitude hold) with a GPS
 	// steering switch, flying through the servos like the GFC 600
 	{0x0501, "stec.system50", "STEC"},
+	// the G1000 integrated flight deck's two displays, each with its own
+	// FMS (crossfilled) and its units of the radios, transponder and
+	// autopilot controls
+	{0x0109, "garmin.g1000pfd", "PFD"},
+	{0x010A, "garmin.g1000mfd", "MFD"},
+	// a GI 275 in the primary ADI configuration; garmin.gi275 is the
+	// standby ADI / MFD. Both share the GI unit numbering: GI#1, GI#2
+	{0x010B, "garmin.gi275pfd", "GI"},
+	// a G5 electronic flight instrument as the attitude indicator, and
+	// one set up as the HSI. Both share the G5 unit numbering: G5#1, G5#2
+	{0x010C, "garmin.g5", "G5"},
+	{0x010D, "garmin.g5hsi", "G5"},
+	{0x010E, "garmin.gma340", "GMA"}, // audio panel
 }
 
 // TypeByName returns the panel type with the given name.

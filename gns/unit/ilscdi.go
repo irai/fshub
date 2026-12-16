@@ -102,6 +102,6 @@ func (u *Unit) approachFreqTuned(p *navdb.Procedure) bool {
 func (u *Unit) setSource(s NavSource) {
 	u.Source = s
 	if f := u.OnSource; f != nil {
-		u.pendingCall = func() { f(s) }
+		u.pending = append(u.pending, func() { f(s) })
 	}
 }

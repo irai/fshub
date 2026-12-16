@@ -1,6 +1,8 @@
-// Package gi275 is a GI 275-style electronic flight instrument (GI#n) in
-// the standby ADI / MFD configuration: a round 3.125" touch screen with
-// one dual concentric knob. The Large knob turns through its pages: ADI,
+// Package gi275 is a GI 275-style electronic flight instrument (GI#n): a
+// round 3.125" touch screen with one dual concentric knob. It is two
+// panel types, as the G1000 is: the PFD (garmin.gi275pfd), the primary
+// ADI configuration with the ADI page only, and the MFD (garmin.gi275),
+// the standby ADI / MFD. On the MFD the Large knob turns through its pages: ADI,
 // HSI, CDI, HSI Map, Map, Traffic, Terrain, MFD Data and the engine pages
 // (Main EIS, Fuel). Touch fields and buttons on each page pick what the
 // Small knob sets; the menu opens with a push and hold of the knob or a
@@ -30,7 +32,9 @@ package gi275
 import (
 	"context"
 	"image"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -38,14 +42,21 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/gns/terrain/relief"
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/garmin/efis"
 	"github.com/irai/fshub/panels/navbus"
 )
 
-// Type is the panel type name.
-const Type = "garmin.gi275"
+// Panel type names. People pick one when they turn a GI 275 on, as they
+// pick the G1000's PFD or MFD: Type is the standby ADI / MFD (its unit
+// option can still make it an HSI), TypePFD the primary ADI. Type keeps
+// its old name so a cockpit that had a GI 275 on keeps it.
+const (
+	Type    = "garmin.gi275"
+	TypePFD = "garmin.gi275pfd"
+)
 
 // Screen size in panel pixels. The unit's screen is round, 3.125" across
 // (PG 1-2); fshub draws it on a 480 x 480 square, black outside the
@@ -57,13 +68,30 @@ const (
 )
 
 func init() {
-	panels.Register(panels.Info{Type: Type, Title: "GI 275 (MFI)", Screen: true, User: true,
-		New: func(cfg panels.Config) (bus.Panel, error) {
-			p := NewWith(installFrom(cfg.Options))
-			p.env, _ = cfg.Env.(*navbus.Env)
-			p.loadProfile(cfg.Store, cfg.Options["key"])
-			return p, nil
-		}})
+	panels.Register(panels.Info{Type: Type, Title: "GI 275 MFD", Group: panels.GroupDisplays, Screen: true, User: true,
+		New: factory(Type)})
+	panels.Register(panels.Info{Type: TypePFD, Title: "GI 275 PFD", Group: panels.GroupDisplays, Screen: true, User: true,
+		New: factory(TypePFD)})
+}
+
+// factory makes panels of type typ. A PFD is always the primary ADI
+// configuration, whatever its unit option says.
+func factory(typ string) panels.Factory {
+	return func(cfg panels.Config) (bus.Panel, error) {
+		opts := cfg.Options
+		if typ == TypePFD {
+			opts = maps.Clone(opts)
+			if opts == nil {
+				opts = map[string]string{}
+			}
+			opts["unit"] = unitPrimaryADI
+		}
+		p := NewWith(installFrom(opts))
+		p.typ = typ
+		p.env, _ = cfg.Env.(*navbus.Env)
+		p.loadProfile(cfg.Store, cfg.Options["key"])
+		return p, nil
+	}
 }
 
 // install is what the installer configures on the real unit (PG 1-1,
@@ -84,12 +112,13 @@ type install struct {
 	fov        float64  // the pitch scale's 2.5Â° lines out to this pitch
 	unit       string   // the unit's configuration: unitStandby, unitPrimaryADI...
 	pages      []string // the pages the Large knob turns through, in order
+	start      string   // the page shown at start-up; the first of pages when not one of them
 	trendSecs  float64  // the airspeed trend vector's look-ahead: 6 or 10 s (PG p. 41)
 }
 
 // defaultInstall is a 4-1 installation with the common choices.
 var defaultInstall = install{heading: true, rollArc: true, symbolCol: "yellow", vsiRange: 2000, alive: 20,
-	minorTicks: true, gsl: true, stdPrev: true, upPitch: 40, downPitch: 20, fov: 20, unit: unitStandby, pages: allPages, trendSecs: 6}
+	minorTicks: true, gsl: true, stdPrev: true, upPitch: 40, downPitch: 20, fov: 20, unit: unitStandby, pages: allPages, start: pageHSI, trendSecs: 6}
 
 // installFrom reads the installation from panel options:
 //
@@ -137,8 +166,15 @@ func installFrom(opts map[string]string) install {
 	}
 	in.unit = unitFrom(opts["unit"])
 	in.pages = unitPages(in.unit)
+	// the MFD starts on the HSI (user's choice); the other configurations
+	// and a pages list start on their first page
+	in.start = ""
+	if in.unit == unitStandby {
+		in.start = pageHSI
+	}
 	if s := opts["pages"]; s != "" {
 		in.pages = pagesFrom(s, in.pages)
+		in.start = ""
 	}
 	return in
 }
@@ -217,9 +253,12 @@ var defaultSettings = settings{misc: "TAS", crsDevs: true, crsSelect: true, over
 
 // Panel is a GI 275. Its methods are safe for concurrent use.
 type Panel struct {
-	in install
+	in  install
+	typ string // the panel type: Type or TypePFD
 
 	env *navbus.Env // navigation data and terrain for the maps, or nil
+	// terr keeps the maps' terrain between frames
+	terr relief.Cache
 
 	mu       sync.Mutex
 	port     bus.Port
@@ -263,17 +302,27 @@ func New() *Panel { return NewWith(defaultInstall) }
 
 // NewWith returns a GI 275 with the given installation.
 func NewWith(in install) *Panel {
-	p := &Panel{in: in, now: time.Now, set: defaultSettings,
+	p := &Panel{in: in, typ: Type, now: time.Now, set: defaultSettings,
 		pend: map[string]pending{}}
-	if len(in.pages) > 0 {
-		p.set.page = in.pages[0]
-	}
+	p.set.page = in.startPage()
 	return p
+}
+
+// startPage is the page a unit starts on: its start page if it has it,
+// else its first page.
+func (in install) startPage() string {
+	if slices.Contains(in.pages, in.start) {
+		return in.start
+	}
+	if len(in.pages) > 0 {
+		return in.pages[0]
+	}
+	return ""
 }
 
 // Descriptor implements bus.Panel.
 func (p *Panel) Descriptor() bus.Descriptor {
-	d := bus.NewDescriptor(Type, bus.KindSoftware)
+	d := bus.NewDescriptor(p.typ, bus.KindSoftware)
 	d.Impl = "fshub gi275"
 	d.Roles = []string{"display", "adi"}
 	if p.in.unit == unitPrimaryADI {

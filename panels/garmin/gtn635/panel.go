@@ -18,7 +18,7 @@ import (
 const Type = "garmin.gtn635"
 
 func init() {
-	panels.Register(panels.Info{Type: Type, Title: "GTN 635 GPS/COM", Screen: true, User: true, New: navpanel.Factory("gtn635", New)})
+	panels.Register(panels.Info{Type: Type, Title: "GTN 635 GPS/COM", Group: panels.GroupNavigators, Screen: true, User: true, New: navpanel.Factory("gtn635", New)})
 	// the GTN 625's bezel with a working volume knob and the knob push held
 	// for the COM flip-flop
 	face.Register(Type, func() face.Face { return navpanel.GTNFace(true) })

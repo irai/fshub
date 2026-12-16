@@ -81,7 +81,7 @@ type App struct {
 	bridgeMu    sync.Mutex
 	bridgeNotes []string // fshub bridge install results (bridge.go)
 
-	// stop ends Run, for the stop button on the cockpit page. It is set
+	// stop ends Run, for "Stop fshub" in the settings. It is set
 	// before the web server starts and is nil when Run is not running.
 	stop   context.CancelFunc
 	runCtx context.Context // Run's context, for mirrors
@@ -95,6 +95,13 @@ type App struct {
 	// panels in desktop windows, by panel type (window.go)
 	winMu sync.Mutex
 	wins  map[string]*display.Window
+
+	sys        systemState // the system screen (system.go)
+	figures    figures     // a host's load and memory, in its settings (settings.go)
+	dark       darks       // stand-ins for failed panels (dark.go)
+	corner     cornerCache // the panel on this host's own screen (screen.go)
+	avsysWatch sync.Once   // the settings read the gateway's avsys object (cockpit.go)
+	webPort    string      // the port of the pages, "" when off
 
 	// the speakers windows play panels' sounds on (window.go)
 	soundOnce sync.Once
@@ -141,8 +148,8 @@ func New(o Options) (*App, error) {
 	return a, nil
 }
 
-// Run runs until ctx ends or the app is stopped from the cockpit page. A
-// stop from the cockpit returns nil, so the process exits with status 0
+// Run runs until ctx ends or the app is stopped from the settings. Such a
+// stop returns nil, so the process exits with status 0
 // and a service manager that restarts only on failure leaves it stopped.
 func (a *App) Run(ctx context.Context) error {
 	ctx, a.stop = context.WithCancel(ctx)
@@ -160,9 +167,14 @@ func (a *App) Run(ctx context.Context) error {
 		}
 		var err error
 		if ln, err = net.Listen("tcp", addr); err != nil {
+			if a.windowsOK() && askRunning(portOf(addr)) {
+				fmt.Println("fshub is already running on this computer: here it is.")
+				return nil
+			}
 			return fmt.Errorf("fshub: can't use web port %s (is fshub already running?): %w", portOf(addr), err)
 		}
 		defer ln.Close() // early returns below; harmless after the server closes it
+		a.webPort = portOf(ln.Addr().String())
 	}
 	defer a.closeTerrain()
 	log.Info("fshub: on the bus", "instance", strconv.FormatUint(a.Instance.ID(), 16))
@@ -179,7 +191,9 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	go a.shareNavData(ctx)
 	// this instance's copy of the cockpit profile (panels/cockpit)
-	a.Instance.AddPanel(CockpitKey, cockpit.New(a.Opts.Store))
+	cp := cockpit.New(a.Opts.Store)
+	cp.SetHost(a) // any host switches this one's panels (hostctl.go)
+	a.Instance.AddPanel(CockpitKey, cp)
 	panelsToAdd := a.Opts.Panels
 	if a.useFB() {
 		rest, err := a.startScreen(ctx)
@@ -195,6 +209,11 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	a.syncPanels()
 	a.startWindows()
+	if a.windowsOK() && !a.hasScreen {
+		if err := a.openSystem(); err != nil {
+			log.Error("fshub: the system window", "error", err)
+		}
+	}
 	go a.watchGateway(ctx)
 	if ln != nil {
 		printURLs(portOf(ln.Addr().String()))
@@ -208,7 +227,7 @@ func (a *App) Run(ctx context.Context) error {
 // printURLs prints where to open the panel pages, on stdout so it stands
 // out from the log: this computer, and other devices on the LAN.
 func printURLs(port string) {
-	fmt.Printf("\nfshub: open the panels at http://localhost:%s\n", port)
+	fmt.Printf("\nfshub: panels in a browser: http://localhost:%s\n", port)
 	if ip := lanIP(); ip != "" {
 		fmt.Printf("fshub: from another device: http://%s\n", net.JoinHostPort(ip, port))
 	}

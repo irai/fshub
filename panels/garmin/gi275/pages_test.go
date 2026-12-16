@@ -9,18 +9,26 @@ import (
 	"time"
 
 	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/garmin/efis"
 )
 
-// The Large knob turns through the pages and stops at the ends, where a
+// newOnADI is an MFD turned to its ADI page, for the tests of the ADI.
+func newOnADI() *Panel {
+	p := New()
+	p.set.page = pageADI
+	return p
+}
+
+// The MFD starts on the HSI. The Large knob turns through the pages and stops at the ends, where a
 // further turn flashes the end-of-pages mark on that side; a rapid
 // counter-clockwise turn goes to the ADI; a primary ADI has the ADI only
 // (GI 275 PG 1.4, trainer).
 func TestPageRing(t *testing.T) {
-	p := New()
-	if p.set.page != pageADI {
-		t.Fatalf("first page %q, want ADI", p.set.page)
+	if p := New(); p.set.page != pageHSI {
+		t.Fatalf("the MFD starts on %q, want HSI", p.set.page)
 	}
+	p := newOnADI()
 	last := allPages[len(allPages)-1]
 	steps := []struct {
 		n    int
@@ -71,6 +79,40 @@ func TestPageRing(t *testing.T) {
 	}
 	if d := New().Descriptor(); d.HasRole(rolePrimaryADI) {
 		t.Error("standby unit has the primary ADI role")
+	}
+
+	// the two panel types people pick from: the PFD is the primary ADI
+	// whatever its unit option, the MFD the standby ADI / MFD
+	for _, tc := range []struct {
+		typ, unit string
+		opts      map[string]string
+		pages     []string
+		primary   bool
+		start     string
+	}{
+		{TypePFD, unitPrimaryADI, nil, []string{pageADI}, true, pageADI},
+		{TypePFD, unitPrimaryADI, map[string]string{"unit": "standby"}, []string{pageADI}, true, pageADI},
+		{Type, unitStandby, nil, allPages, false, pageHSI},
+	} {
+		bp, err := panels.New(tc.typ, panels.Config{Options: tc.opts})
+		if err != nil {
+			t.Fatal(err)
+		}
+		gp := bp.(*Panel)
+		d := gp.Descriptor()
+		if d.Type != tc.typ || gp.in.unit != tc.unit || !slices.Equal(gp.in.pages, tc.pages) || d.HasRole(rolePrimaryADI) != tc.primary {
+			t.Errorf("%s %v: type %s, unit %s, pages %v, primary role %v", tc.typ, tc.opts, d.Type, gp.in.unit, gp.in.pages, d.HasRole(rolePrimaryADI))
+		}
+		if gp.set.page != tc.start {
+			t.Errorf("%s %v starts on %q, want %q", tc.typ, tc.opts, gp.set.page, tc.start)
+		}
+		if _, ok := labels.TypeByName(tc.typ); !ok {
+			t.Errorf("%s is not in the panel type registry", tc.typ)
+		}
+	}
+	opts := map[string]string{"unit": "standby"}
+	if _, err := panels.New(TypePFD, panels.Config{Options: opts}); err != nil || opts["unit"] != "standby" {
+		t.Errorf("the PFD changed its caller's options to %v (%v)", opts, err)
 	}
 
 	hsi := NewWith(installFrom(map[string]string{"unit": "primary-hsi"}))

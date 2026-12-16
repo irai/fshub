@@ -127,13 +127,14 @@ type Sim struct {
 	gpsOut    fs.GPSOutput
 	xpdr      string
 	xpdrState string
-	idents    int          // transponder idents asked for
-	com, nav  [2]demoRadio // COM 1, COM 2, NAV 1, NAV 2
-	ai        []*aiPlane   // demo traffic (traffic.go)
-	fuel      [2]float64   // main tanks, gallons
-	baro      float64      // altimeter setting, hPa
-	fail      failures     // instructor failures (instructor.go)
-	paused    bool         // the clock stands still (instructor.go)
+	idents    int           // transponder idents asked for
+	com, nav  [2]demoRadio  // COM 1, COM 2, NAV 1, NAV 2
+	audio     fs.AudioState // audio panel (audio.go)
+	ai        []*aiPlane    // demo traffic (traffic.go)
+	fuel      [2]float64    // main tanks, gallons
+	baro      float64       // altimeter setting, hPa
+	fail      failures      // instructor failures (instructor.go)
+	paused    bool          // the clock stands still (instructor.go)
 	last      time.Time
 
 	// flight controls (controls.go)
@@ -174,7 +175,7 @@ func New(o Options) *Sim {
 	}
 	s := &Sim{magVarAt: o.MagVar, trimPower: o.TrimPower, rollPower: o.RollPower, rollTau: o.RollTau,
 		ctlHist: make([]fs.ControlInput, int(o.ControlDelay.Seconds()/subStep+0.5)), pos: o.Start, ias: o.IASKt, iasT: o.IASKt, iasSel: o.IASKt, alt: o.AltFt, altT: o.AltFt,
-		altRef: o.AltFt, altHold: true, navGPS: true, xpdr: "1200", xpdrState: fs.TransponderStateStby, stop: make(chan struct{})}
+		altRef: o.AltFt, altHold: true, navGPS: true, xpdr: "1200", xpdrState: fs.TransponderStateStby, audio: demoAudio, stop: make(chan struct{})}
 	s.com = [2]demoRadio{{118100, 121500}, {124000, 121500}}
 	s.nav = [2]demoRadio{{110000, 113000}, {112100, 114700}}
 	s.ai = newAI(o.Start, o.AltFt)
@@ -550,7 +551,7 @@ func (s *Sim) GetRadio() fs.Radio {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	khz := func(k int) string { return fmt.Sprintf("%d.%03d", k/1000, k%1000) }
-	return fs.Radio{ComName: "COM1", Com1ActiveFreq: khz(s.com[0].a), Com1StandbyFreq: khz(s.com[0].s),
+	return fs.Radio{ComName: fmt.Sprintf("COM%d", s.audio.Transmitter), Com1ActiveFreq: khz(s.com[0].a), Com1StandbyFreq: khz(s.com[0].s),
 		Com2ActiveFreq: khz(s.com[1].a), Com2StandbyFreq: khz(s.com[1].s),
 		NavName: "NAV1", Nav1ActiveFreq: khz(s.nav[0].a), Nav1StandbyFreq: khz(s.nav[0].s),
 		Nav2ActiveFreq: khz(s.nav[1].a), Nav2StandbyFreq: khz(s.nav[1].s),
@@ -660,11 +661,13 @@ func (s *Sim) FSSet(v fs.Variable, index uint32, value float32) error {
 		s.vsSel = math.Max(-maxVSSel, math.Min(maxVSSel, val))
 	case fs.BaroSettingMB:
 		s.baro = math.Max(900, math.Min(1100, val))
+	case fs.ComRadioActiveToggle:
+		s.audio.Transmitter = 3 - s.audio.Transmitter
 	case fs.ComRadioStandbySwap:
-		r := radioAt(&s.com, index)
+		r := s.comAt(index)
 		r.a, r.s = r.s, r.a
 	case fs.ComRadioStandbySet:
-		radioAt(&s.com, index).s = int(value + 0.5)
+		s.comAt(index).s = int(value + 0.5)
 	case fs.NavRadioStandbySwap:
 		r := radioAt(&s.nav, index)
 		r.a, r.s = r.s, r.a
@@ -706,10 +709,10 @@ func (s *Sim) FSInc(v fs.Variable, index uint32, value float32) error {
 	case fs.PressureAltitude:
 		s.baro = math.Max(900, math.Min(1100, s.baro+val))
 	case fs.ComRadioFreqWhole:
-		r := radioAt(&s.com, index)
+		r := s.comAt(index)
 		r.s = comStep(r.s, int(value), true)
 	case fs.ComRadioFreqFract:
-		r := radioAt(&s.com, index)
+		r := s.comAt(index)
 		r.s = comStep(r.s, int(value), false)
 	}
 	return nil

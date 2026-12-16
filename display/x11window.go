@@ -30,9 +30,11 @@ type xWindow struct {
 	keys    chan string
 	done    chan struct{}
 
-	atomProtocols, atomDelete, atomState, atomFull, atomActive uint32
-	keymap                                                     []uint32
-	perCode                                                    int
+	atomProtocols, atomDelete, atomState, atomFull, atomAbove, atomActive uint32
+
+	keymap  []uint32
+	perCode int
+	dpi     int
 
 	mu    sync.Mutex
 	w, h  int         // window size
@@ -75,8 +77,8 @@ func openXWindow(x *xConn, o WindowOptions) (*xWindow, error) {
 		x.Close()
 		return nil, err
 	}
-	atoms := []*uint32{&win.atomProtocols, &win.atomDelete, &win.atomState, &win.atomFull, &win.atomActive}
-	for i, name := range []string{"WM_PROTOCOLS", "WM_DELETE_WINDOW", "_NET_WM_STATE", "_NET_WM_STATE_FULLSCREEN", "_NET_ACTIVE_WINDOW"} {
+	atoms := []*uint32{&win.atomProtocols, &win.atomDelete, &win.atomState, &win.atomFull, &win.atomAbove, &win.atomActive}
+	for i, name := range []string{"WM_PROTOCOLS", "WM_DELETE_WINDOW", "_NET_WM_STATE", "_NET_WM_STATE_FULLSCREEN", "_NET_WM_STATE_ABOVE", "_NET_ACTIVE_WINDOW"} {
 		a, err := x.internAtom(name)
 		if err != nil {
 			return fail(err)
@@ -102,6 +104,7 @@ func openXWindow(x *xConn, o WindowOptions) (*xWindow, error) {
 		cw, ch = 800, 600
 	}
 	dpi := xDPI(x)
+	win.dpi = dpi
 	cw, ch = cw*dpi/96, ch*dpi/96
 	if mw, mh := x.scr.width*9/10, x.scr.height*9/10; mw > 0 && mh > 0 && (cw > mw || ch > mh) {
 		k := min(float64(mw)/float64(cw), float64(mh)/float64(ch))
@@ -159,15 +162,22 @@ func openXWindow(x *xConn, o WindowOptions) (*xWindow, error) {
 			data      []byte
 		}{atomWMNormHints, atomWMSizeHints, 32, b})
 	}
+	// full screen or on top from the start: the window manager reads the
+	// state when the window is mapped
+	var state []byte
 	if at.Full {
-		// full screen from the start: the window manager reads the state
-		// when the window is mapped
 		win.full, win.normal = true, at
+		state = le.AppendUint32(state, win.atomFull)
+	}
+	if o.OnTop {
+		state = le.AppendUint32(state, win.atomAbove)
+	}
+	if state != nil {
 		props = append(props, struct {
 			prop, typ uint32
 			format    byte
 			data      []byte
-		}{win.atomState, atomAtom, 32, le.AppendUint32(nil, win.atomFull)})
+		}{win.atomState, atomAtom, 32, state})
 	}
 	for _, p := range props {
 		if err := x.changeProperty(win.id, p.prop, p.typ, p.format, p.data); err != nil {
@@ -453,7 +463,7 @@ func (win *xWindow) placed() {
 
 // Raise brings the window to the front and asks the window manager to
 // activate it (EWMH _NET_ACTIVE_WINDOW, as a pager would: the user asked
-// for this window on the cockpit page). Mapping again restores a minimised
+// for this window on the system screen). Mapping again restores a minimised
 // window.
 func (win *xWindow) Raise() {
 	win.mu.Lock()
@@ -465,6 +475,22 @@ func (win *xWindow) Raise() {
 	win.x.send(xreq(xMapWindow, 0).u32(win.id).done())
 	win.x.configure(win.id, 1<<6, 0) // stack mode Above
 	win.x.clientMessage(win.id, win.atomActive, [5]uint32{2, 0, 0, 0, 0})
+}
+
+// SetOnTop asks the window manager to keep the window above the others
+// (EWMH _NET_WM_STATE_ABOVE), or to let them cover it again.
+func (win *xWindow) SetOnTop(on bool) {
+	win.mu.Lock()
+	gone := win.gone
+	win.mu.Unlock()
+	if gone {
+		return
+	}
+	action := uint32(0) // remove
+	if on {
+		action = 1 // add
+	}
+	win.x.clientMessage(win.id, win.atomState, [5]uint32{action, win.atomAbove, 0, 1, 0})
 }
 
 // Check sets a menu tick from outside (the setting changed elsewhere).
@@ -498,6 +524,9 @@ func (win *xWindow) Size() (int, int) {
 	defer win.mu.Unlock()
 	return win.w, win.h
 }
+
+// DPI implements DPIer.
+func (win *xWindow) DPI() int { return win.dpi }
 
 // Show implements Device. On a window already closed it does nothing: Run
 // ends through Closed.

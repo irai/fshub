@@ -58,6 +58,7 @@ type XPlane12 struct {
 	failures         xpFailures   // instructor failures (instructor.go)
 	paused           atomic.Bool  // sim/time/paused (instructor.go)
 	ctl              xpControls   // fshub's autopilot servos (controls.go)
+	audio            xpAudio      // audio panel (audio.go)
 
 	// X-Plane's address, from its answer to the version probe (dest,
 	// fromXPlane in xplane_api.go): xp is where the link sends, xpSrc where
@@ -264,6 +265,9 @@ func (h *XPlane12) GetRadio() fs.Radio {
 	return h.aircraftRadio
 }
 
+// SetComRadio notes which COM radio the pilot talks on. It sends nothing:
+// SetTransmitter (audio.go) moves the transmitter, and X-Plane's read-back
+// ends here.
 func (h *XPlane12) SetComRadio(name string) {
 	switch name {
 	case "COM1":
@@ -467,7 +471,7 @@ func (h *XPlane12) processRREF(b []byte) {
 	for i := 0; i < n; i++ {
 		id := int32(simconnect.ToUint32(b[i*8:]))
 		value := math.Float32frombits(simconnect.ToUint32(b[i*8+4:]))
-		if h.controlsValue(id, value) || h.engineValue(id, value) || h.apValue(id, value) || h.failureValue(id, value) || h.pausedValue(id, value) {
+		if h.controlsValue(id, value) || h.engineValue(id, value) || h.apValue(id, value) || h.failureValue(id, value) || h.pausedValue(id, value) || h.audioValue(id, value) {
 			continue
 		}
 		if h.watched(id, value) {
@@ -576,7 +580,9 @@ func (h *XPlane12) processRREF(b []byte) {
 			h.engines[0].EGT = float64(value)
 		case varEngineVacuum.id:
 			h.rref.engineVacuum = value
-			h.engines[0].Vacuum = float64(value)
+			// fs.Engine.Vacuum is a 0..1 gauge position over 0 to 8 inHg,
+			// as the MSFS side sends it; the dataref is in inHg
+			h.engines[0].Vacuum = math.Max(0, math.Min(1, float64(value)/8))
 		case varAPMode.id:
 			h.rref.apMode = value
 		case varAPHeadingMode.id:

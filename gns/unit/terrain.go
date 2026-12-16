@@ -25,6 +25,7 @@ import (
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/terrain"
+	"github.com/irai/fshub/gns/terrain/relief"
 )
 
 // Terrain page ranges (pilot guide: seven ranges, 1 to 100 NM).
@@ -36,7 +37,8 @@ type terrainState struct {
 	inhibit      bool
 	view120      bool
 	hideAviation bool
-	rng          int // index into terrRanges
+	rng          int          // index into terrRanges
+	cache        relief.Cache // the page's terrain, kept between frames
 
 	at      time.Time // last ESA/MSA computation
 	pos     geo.LatLon
@@ -231,8 +233,6 @@ func (v terrainView) inView(dx, dy float64) (dist, a float64, ok bool) {
 	return dist, a, dist <= v.ringPx && math.Abs(a) <= v.half
 }
 
-const terrCellPx = 3
-
 func (p *terrainPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	t := &u.terr
 	s := u.state
@@ -240,28 +240,18 @@ func (p *terrainPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	rng := terrRanges[t.rng]
 
 	if u.terrainAvailable() {
-		cellNM := terrCellPx / v.pxPerNM
-		for y := r.Min.Y; y < r.Max.Y; y += terrCellPx {
-			for x := r.Min.X; x < r.Max.X; x += terrCellPx {
-				dist, a, ok := v.inView(float64(x+terrCellPx/2-v.acft.X), float64(y+terrCellPx/2-v.acft.Y))
-				if !ok {
-					continue
-				}
-				pt := geo.Destination(s.Pos, s.TrackTrue+a, dist/v.pxPerNM)
-				var h float64
-				if cellNM > 0.25 {
-					h, ok = t.db.MaxNear(pt)
-				} else {
-					h, ok = t.db.Elevation(pt)
-				}
-				if !ok {
-					continue
-				}
-				if col := terrainColor(h, s.AltFt); col != nil {
-					c.Fill(image.Rect(x, y, x+terrCellPx, y+terrCellPx), col)
-				}
-			}
-		}
+		// the shared terrain renderer (gns/terrain/relief): smooth edges; no
+		// hill shading, as the unit's screen has flat primary colours
+		// (gns/checks/2026-11-22-look-and-feel.md); wide ranges use the
+		// highest terrain near each point, so no peak is lost
+		m := relief.Map{Here: s.Pos, X: float64(v.acft.X), Y: float64(v.acft.Y), Up: s.TrackTrue, PxPerNM: v.pxPerNM,
+			Peak: t.db.MaxNear, Conservative: true,
+			In: func(x, y float64) bool {
+				_, _, ok := v.inView(x-float64(v.acft.X), y-float64(v.acft.Y))
+				return ok
+			}}
+		key := relief.Key{Tag: terrainTag{t.db, t.view120}, AltFt: s.AltFt}
+		t.cache.Draw(c, r, m, key, t.db.Sampler(), relief.Relative(s.AltFt, gfx.Red, gfx.Yellow, color.RGBA{}))
 		if !t.hideAviation {
 			p.drawAviation(u, c, v, rng)
 		}
@@ -328,4 +318,10 @@ func (p *terrainPage) drawAviation(u *Unit, c *gfx.Canvas, v terrainView, rng fl
 // rangeKeyer is a page with its own RNG key ranges.
 type rangeKeyer interface {
 	rangeKey(u *Unit, d int)
+}
+
+// terrainTag tells apart the terrain the page keeps between frames.
+type terrainTag struct {
+	db      *terrain.DB
+	view120 bool
 }

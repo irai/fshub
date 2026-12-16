@@ -40,6 +40,7 @@ var defaults = [numGroups]struct{ period, interval uint32 }{
 	groupNavigation: {simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, 4},
 	groupFlightPlan: {simconnect.SIMOBJECT_PERIOD_SECOND, 0},
 	groupGPSLeg:     {simconnect.SIMOBJECT_PERIOD_SECOND, 0},
+	groupAudio:      {simconnect.SIMOBJECT_PERIOD_VISUAL_FRAME, 8},
 }
 
 // periodFor turns a wanted rate into a SimConnect period and interval
@@ -82,6 +83,8 @@ func (s *FS2020) defineFor(g int) uint32 {
 		return s.flightPlanVarsID
 	case groupGPSLeg:
 		return s.gpsLegVarsID
+	case groupAudio:
+		return s.audio.varsID
 	}
 	return 0
 }

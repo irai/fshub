@@ -96,7 +96,7 @@ fshub -panel gtn625 -airspace au.txt   # OpenAir airspace: map, Nearest Airspace
 
 Open http://localhost:8600 and pick the GTN. With MSFS or X-Plane running on
 the gateway the unit follows it; with none, turn the demo aircraft on from
-the cockpit page for a flight from Bankstown.
+the fshub window for a flight from Bankstown.
 
 Stored flight plans are kept in `<user config dir>/fshub/gtn-flightplans.json`.
 The XPDR window sets the simulator's transponder.

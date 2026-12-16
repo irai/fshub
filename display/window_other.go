@@ -14,6 +14,7 @@ func WindowsAvailable() bool { return false }
 func OpenWindow(WindowOptions) (*Window, error) { return nil, ErrNoWindows }
 
 func (*Window) Size() (int, int)        { return 0, 0 }
+func (*Window) DPI() int                { return 96 }
 func (*Window) Show(*image.RGBA) error  { return ErrNoWindows }
 func (*Window) Touches() <-chan Touch   { return nil }
 func (*Window) Close() error            { return nil }
@@ -23,3 +24,4 @@ func (*Window) Raise()                  {}
 func (*Window) Keys() <-chan string     { return nil }
 func (*Window) Check(int, bool)         {}
 func (*Window) SetClientSize(int, int)  {}
+func (*Window) SetOnTop(bool)           {}

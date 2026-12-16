@@ -10,6 +10,7 @@ import (
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/terrain"
+	"github.com/irai/fshub/gns/terrain/relief"
 )
 
 // ---- Terrain (pilot's guide section 10, Terrain Proximity) ----
@@ -41,9 +42,9 @@ func defaultTerrain() terrainSettings { return terrainSettings{rng: 2} } // 5 NM
 func terrainColor(elevFt, altFt float64) color.Color {
 	switch terrain.RelativeTo(elevFt, altFt) {
 	case terrain.Hazard:
-		return colorRGBA(170, 0, 0)
+		return terrainRed
 	case terrain.Near:
-		return colorRGBA(200, 170, 0)
+		return terrainYellow
 	}
 	return nil
 }
@@ -69,33 +70,29 @@ func (u *Unit) updateTerrainAlert() {
 	u.terr.alert = a
 }
 
-// shadeTerrain paints relative terrain into r for a map view, in cells of
-// cell pixels (inView limits the area).
-func (u *Unit) shadeTerrain(c *gfx.Canvas, v mapView, r image.Rectangle, cell int, inView func(x, y int) bool) {
-	s := u.state
-	cellNM := float64(cell) / v.pxPerNM
-	for y := r.Min.Y; y < r.Max.Y; y += cell {
-		for x := r.Min.X; x < r.Max.X; x += cell {
-			cx, cy := x+cell/2, y+cell/2
-			if inView != nil && !inView(cx, cy) {
-				continue
-			}
-			pt := v.unproject(image.Pt(cx, cy))
-			var h float64
-			var ok bool
-			if cellNM > 0.25 {
-				h, ok = u.terrain.MaxNear(pt)
-			} else {
-				h, ok = u.terrain.Elevation(pt)
-			}
-			if !ok {
-				continue
-			}
-			if col := terrainColor(h, s.AltFt); col != nil {
-				c.Fill(image.Rect(x, y, x+cell, y+cell), col)
-			}
-		}
-	}
+// Relative terrain colours (guide 10.4); terrain more than 1000 ft below
+// is not drawn.
+var (
+	terrainRed    = colorRGBA(170, 0, 0)
+	terrainYellow = colorRGBA(200, 170, 0)
+)
+
+// shadeTerrain paints relative terrain into r for a map view (inView
+// limits the area) through the shared terrain renderer
+// (gns/terrain/relief): smooth edges and light hill shading. Wide ranges
+// use the highest terrain near each point, so no peak is lost. view names
+// the page and its shape, for the terrain kept between frames.
+func (u *Unit) shadeTerrain(c *gfx.Canvas, v mapView, r image.Rectangle, inView func(x, y float64) bool, view string) {
+	m := relief.Map{Here: v.pos, X: float64(v.centre.X), Y: float64(v.centre.Y), Up: v.rotation, PxPerNM: v.pxPerNM,
+		In: inView, Relief: relief.ReliefRelative, Peak: u.terrain.MaxNear, Conservative: true}
+	key := relief.Key{Tag: terrainTag{u.terrain, view}, AltFt: u.state.AltFt}
+	u.terrCache.Draw(c, r, m, key, u.terrain.Sampler(), relief.Relative(u.state.AltFt, terrainRed, terrainYellow, color.RGBA{}))
+}
+
+// terrainTag tells apart the terrain the unit keeps between frames.
+type terrainTag struct {
+	db   *terrain.DB
+	view string
 }
 
 // ---- Terrain page ----
@@ -147,13 +144,20 @@ func (p *terrainPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		half = 60
 	}
 	v := mapView{r: r, centre: acft, pxPerNM: ring / rng, rotation: s.TrackTrue, pos: s.Pos}
-	inView := func(x, y int) bool {
-		dx, dy := float64(x-acft.X), float64(y-acft.Y)
+	inView := func(x, y float64) bool {
+		dx, dy := x-float64(acft.X), y-float64(acft.Y)
 		a := geo.Deg(math.Atan2(dx, -dy))
 		return math.Abs(a) <= half
 	}
+	if !t.arc {
+		inView = nil // all round
+	}
 	if u.terrainAvailable() {
-		u.shadeTerrain(c, v, r, 3, inView)
+		view := "terrain 360"
+		if t.arc {
+			view = "terrain arc"
+		}
+		u.shadeTerrain(c, v, r, inView, view)
 		if t.showFPL {
 			u.drawRoute(c, v)
 		}

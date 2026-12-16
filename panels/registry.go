@@ -31,7 +31,7 @@ type Factory func(cfg Config) (bus.Panel, error)
 // Info describes a registered panel type.
 type Info struct {
 	Type string // bus/labels panel type name
-	// Title is shown on the browser's cockpit page and the Pi picker.
+	// Title is shown on the system screen and the Pi's panel picker.
 	Title string
 	// Screen: the panel draws a screen (can be a Pi's or a browser panel).
 	Screen bool
@@ -42,7 +42,38 @@ type Info struct {
 	// User: people may start it by hand (false for the sim panel and
 	// hardware proxies, which the app creates itself).
 	User bool
-	New  Factory
+	// Group is the job the panel does in the cockpit, one of Groups. The
+	// system screen lists panels by group, so a long list stays easy to
+	// read. Empty is GroupOther.
+	Group string
+	New   Factory
+}
+
+// The panel groups, by the job a panel does. A panel type names its own in
+// its registration, so a new type needs no change here unless it does a
+// new job.
+const (
+	GroupNavigators = "Navigators"
+	GroupDisplays   = "Flight displays"
+	GroupAutopilots = "Autopilots"
+	GroupRadios     = "Radios and audio"
+	GroupTraining   = "Instruction"
+	GroupTools      = "Test and tools"
+	GroupOther      = "Other"
+)
+
+// Groups is the order the groups are listed in: the panels used most on
+// every flight first.
+var Groups = []string{GroupNavigators, GroupDisplays, GroupAutopilots, GroupRadios, GroupTraining, GroupTools, GroupOther}
+
+// GroupOf is i's group, GroupOther when it names none or one not in Groups.
+func (i Info) GroupOf() string {
+	for _, g := range Groups {
+		if i.Group == g {
+			return g
+		}
+	}
+	return GroupOther
 }
 
 // Viewable reports whether the panel is something people look at (it has

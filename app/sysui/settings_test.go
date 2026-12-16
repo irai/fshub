@@ -1,0 +1,248 @@
+package sysui
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/panels/cockpit"
+)
+
+func (f *fake) Set(p Page, id, value string) (string, error) {
+	err := f.note("set %d/%d %s %s", p.Kind, p.Host, id, value)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.said, err
+}
+
+func (f *fake) Settings(p Page) ([]Section, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.none {
+		return nil, false
+	}
+	opt := func(s ...string) (out []cockpit.Option) {
+		for _, x := range s {
+			out = append(out, cockpit.Option{Value: strings.ToLower(x), Title: x})
+		}
+		return out
+	}
+	switch p.Kind {
+	case PageWiring:
+		com := &Grid{Cols: []GridCol{{"1", "COM 1", "aircraft, frequency"}, {"2", "COM 2", "aircraft, frequency"}, {"3", "COM 3", "fshub only"}},
+			Rows: []GridRow{{ID: "system|com|GTN#1", Name: "GTN635#1", At: "1", Primary: true}, {ID: "system|com|GNC#1", Name: "GNC355#1", At: "2", Primary: true}}}
+		return []Section{
+			{Section: cockpit.Section{Title: "Navigation", Items: []cockpit.Setting{
+				{ID: "plan", Kind: cockpit.KindChoice, Title: "Flight plan", Value: "shared", Options: opt("Shared", "Independent")},
+				{ID: "hsi", Kind: cockpit.KindChoice, Title: "HSI 1 shows", Value: "gtn635#1", Options: opt("GTN635#1", "GNC355#1", "GNS530#1", "G1000PFD#1", "G1000MFD#1", "GTN625#2", "GTN625#3")}}}},
+			{Section: cockpit.Section{Title: "COM radios"}, Grid: com},
+		}, true
+	case PageStatus:
+		return []Section{{Section: cockpit.Section{Title: "On the bus", Note: "Every panel on every host."},
+			Table: &Table{Head: []string{"Panel", "Type", "Host", "Roles"}, Rows: [][]string{{"GTN625#1", "garmin.gtn625", "PANEL-PC", "gps, crossfill:garmin, navigator and a list of roles that runs on and on and on"}}}}}, true
+	}
+	panels := &cockpit.Checks{Cols: []string{"Bezel", "Always on top"}}
+	for _, n := range []string{"GNC 355", "GNS 530", "GTN 625", "GTN 635", "GDU 1210", "G5 ADI", "GI 275 PFD"} {
+		panels.Rows = append(panels.Rows, cockpit.CheckRow{Title: n, Boxes: []cockpit.Check{{ID: "bezel:" + typ(n), On: true}, {ID: "ontop:" + typ(n)}}})
+	}
+	panels.Rows = append(panels.Rows, cockpit.CheckRow{Title: "GMA 340", Boxes: []cockpit.Check{{}, {ID: "ontop:gma340"}}}) // no bezel
+	return []Section{
+		{Section: cockpit.Section{Title: "RealSimGear", Items: []cockpit.Setting{
+			{ID: "rsg", Kind: cockpit.KindSwitch, Title: "RealSimGear GNS530", Note: "COM4, serial number SN42", Value: "waiting: the port is in use by another program", Bad: true, On: true}}}},
+		{Section: cockpit.Section{Title: "Terrain", Note: "Terrain is downloaded around the aircraft as it flies and kept on this host. When the cache is full, the tiles used longest ago are removed.",
+			Items: []cockpit.Setting{
+				{ID: "cache", Kind: cockpit.KindChoice, Title: "Cache size limit", Value: "1 gb", Options: opt("250 MB", "500 MB", "1 GB", "2 GB", "5 GB", "10 GB")},
+				{ID: "clear", Kind: cockpit.KindAction, Title: "Cached: 12 tiles, 24 MB", Note: `C:\Users\pilot\AppData\Local\fshub\terrain`, Button: "Clear", Confirm: "Delete every cached tile?"},
+				{Title: "Downloads", Value: "3 since fshub started"}}}},
+		{Section: cockpit.Section{Title: "Panels", Checks: panels}},
+		{Section: cockpit.Section{Title: "Aircraft profile", Items: []cockpit.Setting{{ID: "guide", Kind: cockpit.KindAction, Title: "Write your own profile", Button: "Save the guide"}}}},
+	}, true
+}
+
+func (s *Screen) redraw() { s.DrawFlex(1024, 768, 1) }
+
+func (s *Screen) toastIs(t *testing.T, want string, ok bool) {
+	t.Helper()
+	for i := 0; i < 200; i++ {
+		s.mu.Lock()
+		got, isOK := s.toast, s.toastOK
+		s.mu.Unlock()
+		if got == want && isOK == ok {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("says %q (ok %t), want %q", s.toast, s.toastOK, want)
+}
+
+// The settings open over the system, a page for each host, and change
+// things there.
+func TestSettings(t *testing.T) {
+	s, f := open(cockpitSys())
+	s.click(t, "settings")
+	s.redraw()
+	if _, ok := s.rect("item:pitot"); ok {
+		t.Fatal("the system behind the settings is still clicked")
+	}
+	s.click(t, "set:plan=independent")
+	if s.shownAs("plan", "shared") != "independent" {
+		t.Fatal("the choice waits for the cockpit")
+	}
+	f.wait(t, "set 0/0 plan independent")
+	s.redraw()
+	s.click(t, "grid:system|com|GTN#1=3")
+	f.wait(t, "set 0/0 system|com|GTN#1 3")
+
+	s.redraw()
+	s.click(t, "page:2")
+	s.redraw()
+	s.click(t, "set:rsg")
+	f.wait(t, "set 1/2 rsg 0")
+
+	// an action that loses something asks first
+	s.redraw()
+	s.click(t, "set:clear")
+	s.redraw()
+	shot(t, "settings-confirm", s.img)
+	s.click(t, "set:clear:no")
+	s.redraw()
+	if _, ok := s.rect("set:clear:yes"); ok {
+		t.Fatal("still asking after Cancel")
+	}
+	f.wait(t, "")
+	s.click(t, "set:clear")
+	s.redraw()
+	s.click(t, "set:clear:yes")
+	f.wait(t, "set 1/2 clear ")
+
+	// what the host says, and its refusals
+	f.mu.Lock()
+	f.said = "Saved here"
+	f.mu.Unlock()
+	for i := 0; i < 50; i++ {
+		s.Wheel(500, 500, -1, false)
+	}
+	s.redraw()
+	s.click(t, "set:guide")
+	s.toastIs(t, "Saved here", true)
+	f.wait(t, "set 1/2 guide ")
+	f.mu.Lock()
+	f.fail = errors.New("fshub: no")
+	f.mu.Unlock()
+	s.redraw()
+	s.click(t, "set:bezel:gi275pfd")
+	s.toastIs(t, "no", false)
+	if s.shownAs("bezel:gi275pfd", "1") != "1" {
+		t.Fatal("a refused tick stays changed")
+	}
+	f.wait(t, "set 1/2 bezel:gi275pfd 0")
+	f.mu.Lock()
+	f.fail = nil
+	f.mu.Unlock()
+	s.redraw()
+	s.click(t, "set:ontop:gma340")
+	f.wait(t, "set 1/2 ontop:gma340 1")
+	if _, ok := s.rect("set:"); ok {
+		t.Fatal("a box for a bezel the panel does not have")
+	}
+
+	// the host leaves: its page goes too
+	f.mu.Lock()
+	f.sys.Hosts = f.sys.Hosts[:1]
+	f.mu.Unlock()
+	s.drawn = time.Time{}
+	s.redraw()
+	if s.set.page != (Page{}) || !s.set.open {
+		t.Fatalf("the page is %+v", s.set.page)
+	}
+	if !s.KeyPress("Escape") || s.set.open {
+		t.Fatal("Escape did not close the settings")
+	}
+}
+
+// A host's own panels open its settings.
+func TestSettingsFromDialog(t *testing.T) {
+	s, f := open(cockpitSys())
+	f.mu.Lock()
+	f.none = true
+	f.mu.Unlock()
+	s.click(t, "host:3")
+	s.redraw()
+	s.click(t, "host-settings")
+	s.redraw()
+	if s.set.page != (Page{PageHost, 3}) || s.dialog != 0 {
+		t.Fatalf("page %+v, dialog %d", s.set.page, s.dialog)
+	}
+	shot(t, "settings-old", s.img)
+	s.click(t, "done")
+	if s.set.open {
+		t.Fatal("Done did not close the settings")
+	}
+}
+
+// Every page at the smallest and the usual size: nothing that is clicked
+// runs off the side, and the end can be reached.
+func TestSettingsFit(t *testing.T) {
+	for _, size := range [][2]int{{800, 480}, {1024, 768}, {1920, 1080}} {
+		for name, p := range map[string]Page{"cockpit": {}, "host": {PageHost, 2}, "status": {Kind: PageStatus}} {
+			s, _ := open(cockpitSys())
+			s.openSettings(p)
+			s.DrawFlex(size[0], size[1], 1)
+			shot(t, fmt.Sprintf("settings-%s-%d", name, size[0]), s.img)
+			for _, h := range s.hits {
+				if h.r.Max.X > size[0]-16 {
+					t.Errorf("%v %s: %s runs off the side: %v", size, name, h.id, h.r)
+				}
+			}
+			for i := 0; i < 100; i++ {
+				s.Wheel(size[0]-100, 300, -1, false)
+			}
+			s.DrawFlex(size[0], size[1], 1)
+			if name == "host" {
+				if r, ok := s.rect("set:guide"); !ok || r.Dy() != 30 {
+					t.Errorf("%v: the last setting can't be reached: %v %t", size, r, ok)
+				}
+			}
+		}
+	}
+}
+
+// Many hosts scroll in the page list, apart from the page.
+func TestSettingsPageListScrolls(t *testing.T) {
+	sys := cockpitSys()
+	for i := 4; i < 30; i++ {
+		sys.Hosts = append(sys.Hosts, mkHost(uint64(i), fmt.Sprintf("pi-%d", i)))
+	}
+	s, _ := open(sys)
+	s.openSettings(Page{PageHost, 2})
+	s.redraw()
+	for i := 0; i < 100; i++ {
+		s.Wheel(50, 300, -1, false)
+	}
+	s.redraw()
+	if _, ok := s.rect("page:1d"); !ok {
+		t.Fatal("the last host can't be reached")
+	}
+	if s.set.scroll != 0 {
+		t.Fatal("the page scrolled with the list")
+	}
+}
+
+func TestWrap(t *testing.T) {
+	const w = 120
+	lines := wrap("a few words that take more than one line\nand a new one "+strings.Repeat("x", 80), gfx.UISmall, w)
+	if len(lines) < 4 {
+		t.Fatalf("lines %q", lines)
+	}
+	for _, l := range lines {
+		if gfx.TextW(l, gfx.UISmall) > w {
+			t.Errorf("%q is too wide", l)
+		}
+	}
+	if wrap("", gfx.UISmall, w) != nil {
+		t.Error("lines from nothing")
+	}
+}

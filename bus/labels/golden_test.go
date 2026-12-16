@@ -90,11 +90,17 @@ var golden = []struct {
 	{"ap_cmd", func() []byte {
 		return APCmdRec{Modes: APModeMaster | APModeHDG | APModeALT, HeadingDeg: 270, AltitudeFt: 5000, VSFPM: -500, IASKt: 110, Ver: SysVersion{N: 4, Origin: 20}, Flags: SysPrimary}.Append(nil)
 	}, func(b []byte) any { return DecodeAPCmd(b) }},
+	{"audio_cmd", func() []byte {
+		return AudioCmdRec{Mic: 2, Listen: ListenCOM1 | ListenNAV1 | ListenMKR, Mutes: 3, ICS: ICSCrew, Switches: AudioSensHigh | AudioSplit, Ver: SysVersion{N: 5, Origin: 14}, Flags: SysPrimary}.Append(nil)
+	}, func(b []byte) any { return DecodeAudioCmd(b) }},
+	{"audio", func() []byte {
+		return AudioRec{Mic: 1, Listen: ListenCOM1 | ListenMKR, Known: ListenCOM1 | ListenCOM2 | ListenMKR, State: AudioStateSensKnown | AudioStateOuter | AudioStateMuted}.Append(nil)
+	}, func(b []byte) any { return DecodeAudio(b) }},
 	{"sim_pause", func() []byte { return SimPauseCmd{Paused: true}.Append(nil) },
 		func(b []byte) any { return DecodeSimPause(b) }},
 }
 
-const corpusVersion = "1.10"
+const corpusVersion = "1.11"
 
 func TestGoldenCorpus(t *testing.T) {
 	dir := filepath.Join("..", "testdata", corpusVersion)

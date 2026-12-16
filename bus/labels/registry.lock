@@ -35,6 +35,8 @@ label 0x0340 NAV_CMD
 label 0x0350 XPDR_CMD
 label 0x04C0 AP_CMD
 label 0x04D0 STICK
+label 0x0360 AUDIO_CMD
+label 0x0370 AUDIO
 cmd 0x0001 SIM_SET
 cmd 0x0002 SIM_INC
 cmd 0x0003 SIM_SET_STRING
@@ -60,6 +62,10 @@ cmd 0x0006 SIM_POSITION
 cmd 0x0007 SIM_FAILURE
 cmd 0x0008 SIM_PAUSE
 cmd 0x0034 TOUCH_HOLD
+cmd 0x0042 PANEL_POWER
+cmd 0x0043 PANEL_RAISE
+cmd 0x0044 DEMO_AIRCRAFT
+cmd 0x0045 HOST_SETTING
 type 0x0001 fshub.sim SIM
 type 0x0101 garmin.gns530 GNS
 type 0x0102 garmin.gtn625 GTN
@@ -89,6 +95,12 @@ type 0x0305 fshub.aiinstructor AI
 type 0x0108 garmin.gi275 GI
 type 0x0306 fshub.mcp MCP
 type 0x0501 stec.system50 STEC
+type 0x0109 garmin.g1000pfd PFD
+type 0x010A garmin.g1000mfd MFD
+type 0x010B garmin.gi275pfd GI
+type 0x010C garmin.g5 G5
+type 0x010D garmin.g5hsi G5
+type 0x010E garmin.gma340 GMA
 simvar 1 HEADING_BUG
 simvar 2 PRESSURE_ALTITUDE
 simvar 3 BARO_SETTING_MB
@@ -167,6 +179,10 @@ sys 12 PARKING_BRAKE
 sys 13 BUS_VOLTS
 sys 14 FLAPS_HANDLE
 sys 15 GEAR_HANDLE
+sys 16 ADF_ACTIVE_KHZ
+sys 17 ADF_STANDBY_KHZ
+sys 18 ADF_BEARING
+sys 19 ADF_SIGNAL
 failure 1 ENGINE
 failure 2 VACUUM
 failure 3 PITOT

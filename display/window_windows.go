@@ -3,6 +3,7 @@
 package display
 
 import (
+	"encoding/binary"
 	"fmt"
 	"image"
 	"runtime"
@@ -39,6 +40,7 @@ type Window struct {
 	// window thread only
 	down   bool
 	full   bool
+	onTop  bool    // kept above other programs' windows
 	style  uintptr // style before full screen
 	normal rect    // outer rectangle before full screen
 	wheel  int     // wheel delta not yet a whole notch (touchpads)
@@ -81,6 +83,7 @@ var (
 	pFillRect                      = user32.NewProc("FillRect")
 	pGetClientRect                 = user32.NewProc("GetClientRect")
 	pGetDpiForSystem               = user32.NewProc("GetDpiForSystem")
+	pGetDpiForWindow               = user32.NewProc("GetDpiForWindow")
 	pGetMessageW                   = user32.NewProc("GetMessageW")
 	pGetMonitorInfoW               = user32.NewProc("GetMonitorInfoW")
 	pGetWindowLongPtrW             = user32.NewProc("GetWindowLongPtrW")
@@ -125,6 +128,7 @@ const (
 	wmAppClose       = 0x8000 + 1 // WM_APP+1: Close from another goroutine
 	wmAppRaise       = 0x8000 + 2 // WM_APP+2: Raise from another goroutine
 	wmAppSize        = 0x8000 + 3 // WM_APP+3: SetClientSize from another goroutine
+	wmAppOnTop       = 0x8000 + 4 // WM_APP+4: SetOnTop from another goroutine
 	wmSysCommand     = 0x0112
 	wmRButtonUp      = 0x0205
 	wmMouseWheel     = 0x020A
@@ -359,6 +363,9 @@ func (win *Window) loop(ready chan<- error) {
 	if o.At.Full {
 		win.toggleFull()
 	}
+	if o.OnTop {
+		win.setOnTop(true)
+	}
 	ready <- nil
 
 	var m msg
@@ -452,6 +459,9 @@ func wndProc(hwnd, message, wp, lp uintptr) uintptr {
 		}
 	case wmAppSize:
 		win.setClientSize(int(wp), int(lp))
+		return 0
+	case wmAppOnTop:
+		win.setOnTop(wp != 0)
 		return 0
 	case wmExitSizeMove:
 		win.placed()
@@ -568,7 +578,9 @@ func (win *Window) raise() {
 	}
 	const flags = swpNoMove | swpNoSize | swpShowWindow
 	pSetWindowPos.Call(win.hwnd, hwndTopmost, 0, 0, 0, 0, flags)
-	pSetWindowPos.Call(win.hwnd, hwndNoTopmost, 0, 0, 0, 0, flags)
+	if !win.onTop {
+		pSetWindowPos.Call(win.hwnd, hwndNoTopmost, 0, 0, 0, 0, flags)
+	}
 	pBringWindowToTop.Call(win.hwnd)
 	pSetForegroundWindow.Call(win.hwnd)
 }
@@ -580,6 +592,31 @@ func (win *Window) Raise() {
 	if !win.gone {
 		pPostMessageW.Call(win.hwnd, wmAppRaise, 0, 0)
 	}
+}
+
+// SetOnTop keeps the window above the other programs' windows, or lets
+// them cover it again. It does not take the keyboard from the program in
+// use.
+func (win *Window) SetOnTop(on bool) {
+	win.mu.Lock()
+	defer win.mu.Unlock()
+	if !win.gone {
+		var wp uintptr
+		if on {
+			wp = 1
+		}
+		pPostMessageW.Call(win.hwnd, wmAppOnTop, wp, 0)
+	}
+}
+
+// setOnTop does SetOnTop. Window thread only.
+func (win *Window) setOnTop(on bool) {
+	win.onTop = on
+	after := hwndNoTopmost
+	if on {
+		after = hwndTopmost
+	}
+	pSetWindowPos.Call(win.hwnd, after, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
 }
 
 // placed reports the window's placement to OnPlace. Window thread only.
@@ -760,6 +797,16 @@ func systemDPI() int {
 	return int(d)
 }
 
+// DPI implements DPIer: the scaling of the monitor the window is on.
+func (win *Window) DPI() int {
+	if pGetDpiForWindow.Find() == nil {
+		if d, _, _ := pGetDpiForWindow.Call(win.hwnd); d != 0 {
+			return int(d)
+		}
+	}
+	return systemDPI()
+}
+
 // Size implements Device: the client area in pixels.
 func (win *Window) Size() (int, int) {
 	win.mu.Lock()
@@ -784,10 +831,12 @@ func (win *Window) Show(img *image.RGBA) error {
 	}
 	win.pix = win.pix[:n]
 	for y := 0; y < h; y++ {
-		src := img.Pix[img.PixOffset(b.Min.X, b.Min.Y+y):]
-		dst := win.pix[y*w*4:]
-		for x := 0; x < w; x++ {
-			dst[4*x], dst[4*x+1], dst[4*x+2], dst[4*x+3] = src[4*x+2], src[4*x+1], src[4*x], 0xff
+		src := img.Pix[img.PixOffset(b.Min.X, b.Min.Y+y):][:4*w]
+		dst := win.pix[y*w*4:][:4*w]
+		// RGBA to BGRA, a pixel at a time
+		for x := 0; x < 4*w; x += 4 {
+			v := binary.LittleEndian.Uint32(src[x:])
+			binary.LittleEndian.PutUint32(dst[x:], v&0x0000ff00|v>>16&0xff|(v&0xff)<<16|0xff000000)
 		}
 	}
 	win.pw, win.ph = w, h

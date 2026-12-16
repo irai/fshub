@@ -115,7 +115,11 @@ demo aircraft, and recorded in `checks/`.
    at the present load factor, the readout turns red inside it, and a
    green approach speed cue marks 1.3 times the stall speed.
 9. **Map and SVT detail.** Airspace from the user's OpenAir file and
-   runways on the map; runways and a flight path marker on SVT.
+   runways on the map; runways and a flight path marker on SVT. Terrain
+   is drawn by the shared renderer (`gns/terrain/relief`): smooth and
+   hill shaded on the maps, and SVT with hills that hide the ground
+   behind them and stand above the horizon
+   (`checks/2026-12-15-terrain-rendering.md`).
 10. **VNAV.** GTN-family navigators publish VERT_SOLUTION; the PFD shows
     the deviation, the required vertical speed and the target altitude.
 11. **More pages.** CHRT (an airport page), SXM (no receiver), lean

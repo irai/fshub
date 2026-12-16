@@ -22,12 +22,13 @@ type Engine struct {
 	FFGPH                 float64
 	EGTF, CHTF            float64
 	OilPSI, OilF, FuelPSI float64
+	VacInHg               float64 // suction: the 0..1 gauge position over 0 to 8 inHg
 }
 
 // NoEngine is an engine with every value unknown.
 func NoEngine() Engine {
 	n := math.NaN()
-	return Engine{RPM: n, MAPInHg: n, FFGPH: n, EGTF: n, CHTF: n, OilPSI: n, OilF: n, FuelPSI: n}
+	return Engine{RPM: n, MAPInHg: n, FFGPH: n, EGTF: n, CHTF: n, OilPSI: n, OilF: n, FuelPSI: n, VacInHg: n}
 }
 
 // EngineFrom converts an ENGINES item. With Units set it uses the real
@@ -39,7 +40,7 @@ func EngineFrom(e labels.EngineRec) Engine {
 	if e.Units {
 		return Engine{RPM: float64(e.RPM), MAPInHg: float64(e.ManifoldInHg), FFGPH: float64(e.FuelFlowGPH),
 			EGTF: float64(e.EGTF), CHTF: float64(e.CHTF), OilPSI: float64(e.OilPSI), OilF: float64(e.OilF),
-			FuelPSI: float64(e.FuelPSI)}
+			FuelPSI: float64(e.FuelPSI), VacInHg: float64(e.Vacuum) * 8}
 	}
 	return Engine{
 		RPM:     float64(e.RPM),

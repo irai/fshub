@@ -2,6 +2,7 @@ package all
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -15,6 +16,7 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/gns/geo"
+	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/panels/aiinstructor"
 	"github.com/irai/fshub/panels/garmin/gtn625"
@@ -120,6 +122,158 @@ func flightInstructorFollowsTheDemo(t *testing.T) {
 	cfi.Next()
 	if v = cfi.Snapshot(); !v.Run.Done {
 		t.Fatalf("not done: %+v", v.Run)
+	}
+}
+
+// "Fly your plan" needs no lesson: the instructor holds the demo aircraft
+// to the flight plan a GTN on the bus has. A direct-to is a plan of one
+// leg, and flying away from it is a track finding; loading an approach
+// changes the lesson to the approach's plate, found by the plan's
+// procedure in this host's data.
+func TestFlightInstructorFliesYourPlan(t *testing.T) {
+	synctest.Test(t, flightInstructorFliesYourPlan)
+}
+
+func flightInstructorFliesYourPlan(t *testing.T) {
+	f, err := os.Open("../../gns/navdb/testdata/kxmp.cifp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pdb, err := navdb.LoadCIFP(f, nil)
+	f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	procs := pdb.Airport("KXMP")
+	var rnav *navdb.Procedure
+	for _, p := range procs.Approaches {
+		if p.Name == "RNAV 36" {
+			rnav = p
+		}
+	}
+	env := &navbus.Env{DB: navdb.Demo(), CIFP: pdb}
+	// 8 NM south of runway 36, heading east: away from a direct-to the
+	// airport, and across the final approach course
+	thr := procs.Runways["RW36"]
+	start := geo.Destination(thr, 180, 8)
+	net := bus.NewMemNet()
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	var ins []*bus.Instance
+	for i := 0; i < 2; i++ {
+		cfg := bus.Config{InstanceID: uint64(i + 1), Transport: net.Endpoint(fmt.Sprint(i)), Timing: bus.FastTiming(), Logger: quiet}
+		if i == 0 {
+			cfg.Sim = sim.Hooks{NoReal: true, DemoOn: func() bool { return true }, NewDemo: func() fs.FlightSimulatorInterface {
+				return demo.New(demo.Options{Start: start, HeadingMag: 90, IASKt: 110, AltFt: 3000, MagVar: func(geo.LatLon) float64 { return 3 }})
+			}}
+		}
+		in, _ := bus.New(cfg)
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		go in.Run(ctx)
+		ins = append(ins, in)
+	}
+	cfi := aiinstructor.New(env, t.TempDir())
+	ins[1].AddPanel("cfi", cfi)
+	waitFor(t, "the instructor sees the aircraft", 10*time.Second, func() bool { return cfi.Snapshot().Acft.Valid })
+	if err := cfi.StartPlan(0); !errors.Is(err, aiinstructor.ErrNoPlan) {
+		t.Fatalf("no plan: %v", err)
+	}
+
+	gtn := gtn625.New(env, "screen")
+	ins[1].AddPanel("gtn", gtn)
+	// with no plan, the instructor asks for one
+	if f := cfi.Snapshot().Feed; len(f) == 0 || !strings.HasPrefix(f[0].Text, "Load your flight plan in a navigator") {
+		t.Fatalf("feed = %+v", f)
+	}
+	// the plan is flown on its own once it settles: no button
+	gtn.U.Do(func(e *nav.Engine) { e.DirectTo(procs.Airport) })
+	waitFor(t, "the plan on the page", 10*time.Second, func() bool { v := cfi.Snapshot(); return v.Plan.Ready && v.Plan.Starting })
+	waitFor(t, "the plan flown on its own", 20*time.Second, func() bool { return cfi.Snapshot().Run != nil })
+	var v aiinstructor.View
+	waitFor(t, "a track finding against the direct-to", 3*time.Minute, func() bool {
+		v = cfi.Snapshot()
+		return len(v.Run.Findings) > 0
+	})
+	if fd := v.Run.Findings[0]; fd.Kind != aiinstructor.KindTrack || !strings.Contains(fd.Text, "right of the flight plan's track, present position to KXMP. Turn left") {
+		t.Fatalf("finding = %+v", fd)
+	}
+	if v.Run.Lesson != "Fly your plan" || v.Run.Part != "En route" {
+		t.Fatalf("run = %+v", v.Run)
+	}
+
+	// the student loads the approach, vectors to final
+	gtn.U.Do(func(e *nav.Engine) {
+		if err := e.LoadProcedure(nav.ProcRef{Proc: rnav, Trans: navdb.VectorsOption}); err != nil {
+			t.Error(err)
+		}
+		e.ActivateVTF()
+	})
+	waitFor(t, "the lesson follows the plan to the approach", 30*time.Second, func() bool {
+		v = cfi.Snapshot()
+		return v.Run.Part == "Approach" && v.Run.Plate != nil && len(v.Run.Plate.Fixes) > 0
+	})
+	if !strings.Contains(v.Run.Plate.Title, "KXMP RNAV 36") || v.Run.Plate.Fixes[len(v.Run.Plate.Fixes)-1].Role != "MAP" {
+		t.Fatalf("plate = %+v", v.Run.Plate)
+	}
+	feed := ""
+	for _, e := range v.Feed {
+		feed += e.Text + "\n"
+	}
+	if !strings.Contains(feed, "Your flight plan changed. Flying your plan: ") || !strings.Contains(feed, "Have these plates out: KXMP RNAV 36.") {
+		t.Fatalf("feed:\n%s", feed)
+	}
+	// the page follows the flight leg by leg: the phase, the legs of the
+	// approach, and the next fix with its 5Ts
+	waitFor(t, "the flight's progress", 10*time.Second, func() bool {
+		v = cfi.Snapshot()
+		return v.Flight != nil && v.Flight.Next != nil && len(v.Flight.Next.Ts) == 5
+	})
+	fl := v.Flight
+	now := ""
+	for _, ph := range fl.Phases {
+		if ph.State == "now" {
+			now = ph.Name
+		}
+	}
+	if now != aiinstructor.PhApproach || fl.Next.ToGoNM <= 0 {
+		t.Fatalf("phase %q, next %+v", now, fl.Next)
+	}
+	found := false
+	for _, g := range fl.Groups {
+		found = found || strings.HasPrefix(g.Title, "Approach: KXMP RNAV 36")
+	}
+	if !found {
+		t.Fatalf("groups = %+v", fl.Groups)
+	}
+
+	// the minimum is given in flight
+	if err := cfi.SetMinimum(1100); err != nil {
+		t.Fatal(err)
+	}
+	if v = cfi.Snapshot(); v.Plan.Min != 1100 || !strings.HasPrefix(v.Feed[len(v.Feed)-1].Text, "Minimum 1100 ft.") {
+		t.Fatalf("minimum: %v, %+v", v.Plan.Min, v.Feed[len(v.Feed)-1])
+	}
+	// stopped, the same plan is not flown again on its own
+	cfi.Stop()
+	time.Sleep(20 * time.Second)
+	if v = cfi.Snapshot(); v.Run != nil || !v.Plan.Stopped {
+		t.Fatalf("after Stop: run %+v, plan %+v", v.Run, v.Plan)
+	}
+	// a changed plan is
+	var other string
+	for _, tr := range rnav.TransitionNames() {
+		if tr != navdb.VectorsOption {
+			other = tr
+		}
+	}
+	gtn.U.Do(func(e *nav.Engine) {
+		if err := e.LoadProcedure(nav.ProcRef{Proc: rnav, Trans: other}); err != nil {
+			t.Error(err)
+		}
+	})
+	waitFor(t, "the changed plan flown on its own", 30*time.Second, func() bool { return cfi.Snapshot().Run != nil })
+	if v = cfi.Snapshot(); v.Plan.Min != 1100 {
+		t.Fatalf("the minimum is kept: %v", v.Plan.Min)
 	}
 }
 

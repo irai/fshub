@@ -92,7 +92,7 @@ func (l *Lesson) QNHFor(s *Step) float64 {
 // Time in a step that checks nothing (a briefing, a set-up) does not count
 // toward the debrief's score.
 func (l *Lesson) Checks(s *Step) bool {
-	return s.AltFt > 0 || s.MinAltFt > 0 || s.MaxAltFt > 0 || s.To != "" || s.HdgDeg > 0 || !s.Path.IsZero() || s.Plate != "" ||
+	return s.AltFt > 0 || s.MinAltFt > 0 || s.MaxAltFt > 0 || s.To != "" || s.HdgDeg > 0 || !s.Path.IsZero() || s.Plate != "" || s.FollowPlan || s.HoldLevel ||
 		l.Frequencies[s.Com].MHz != "" || (s.Squawk && l.Squawk != "") || !l.LimitsFor(s).IsZero() || l.QNHFor(s) != 0
 }
 
@@ -220,6 +220,15 @@ type Step struct {
 	Squawk bool `json:"squawk,omitempty"`
 	// Until is what ends the step. Empty: the student presses Next.
 	Until Cond `json:"until,omitzero"`
+	// FollowPlan: the track is the active leg of the navigator's flight
+	// plan, whatever it is, so the student flies their own route. With no
+	// Until the step ends when the leg is on the plan's arrival or
+	// approach, or the aircraft reaches the plan's last waypoint.
+	FollowPlan bool `json:"follow_plan,omitempty"`
+	// HoldLevel: once the aircraft levels off, it holds that level. A
+	// deliberate climb or descent is not a finding; the next level-off is
+	// the new level. For a step with no cleared altitude.
+	HoldLevel bool `json:"hold_level,omitempty"`
 }
 
 // Who makes a call.
@@ -384,6 +393,10 @@ func (l *Lesson) check() error {
 				return fmt.Errorf("%s: no plate %q in the lesson", where, s.Plate)
 			case s.Plate != "" && (s.From != "" || s.To != "" || !s.Path.IsZero()):
 				return fmt.Errorf("%s: the plate gives the track and the path, so the step sets no from, to or path", where)
+			case s.FollowPlan && (s.Plate != "" || s.To != "" || s.HdgDeg > 0):
+				return fmt.Errorf("%s: follow_plan takes the track from the flight plan, so the step sets no plate, to or hdg_deg", where)
+			case s.HoldLevel && (s.AltFt > 0 || !s.Path.IsZero()):
+				return fmt.Errorf("%s: hold_level is for a step with no alt_ft or path", where)
 			}
 			for _, c := range s.Calls {
 				if c.Who != WhoYou && c.Who != WhoATC && c.Who != WhoInstructor {

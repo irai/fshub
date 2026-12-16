@@ -86,7 +86,7 @@ type Waypoint struct {
 
 // Source is where a waypoint came from. Data from several sources lives in
 // one database; the source says which, so a newer source can replace an
-// older one and the cockpit page can show what each host has.
+// older one and the settings can show what each host has.
 type Source uint8
 
 // Waypoint sources.

@@ -37,6 +37,7 @@ Never used:
 | `gns/navdb`    | Waypoint database (airports, VOR, NDB, intersections, user wpts) with ident lookup, Spell'N'Find, nearest search; loaders for OurAirports CSV, X-Plane fix files and FAA CIFP procedures (`procedures.go`). |
 | `gns/nav`      | Navigation engine: Direct-To, flight plans, leg sequencing, OBS/SUSP, CDI scaling (ENR/TERM/approach), procedures and their leg types (`procedure.go`), computed data (DTK, BRG, DIS, ETE, ETA, XTK, TKE...). |
 | `gns/terrain`  | Terrain elevation from `.hgt` tiles, downloaded as you fly into a size-limited cache (`cache.go`, sources in `sources.go`) or from a user folder: interpolated lookup, a coarse max-per-30" grid for drawing, highest terrain within a radius / along a route, Grid-MORA-style safe altitude. |
+| `gns/terrain/relief` | How every unit draws terrain: the maps' topographic and relative shading (smooth per-pixel heights, anti-aliased colour edges, hill shading, a conservative mode that never draws a peak lower) and the synthetic vision view (height-field columns over a height pyramid), and `Cache`, which keeps a display's terrain between frames until the view moves. The GNS, GTN, GDU 1210 and GI 275 all use it. |
 | `gns/airspace` | OpenAir airspace parser (classes, floor/ceiling, polygons, DA/DB arcs, circles) with inside / near / projected-entry queries. |
 | `gns/gfx`      | Minimal raster canvas (lines, circles, bitmap text) used to draw the screen. |
 | `gns/unit`     | The device: keys and knobs, page groups (NAV/WPT/AUX/NRST), FPL and Direct-To pages, COM/VLOC tuning, cursor data entry, messages, and `Draw()` for the 320x234 530W screen. |
@@ -59,7 +60,7 @@ fshub -panel gns530 -airspace D:\navdata\airspace.txt   # OpenAir airspace file
 
 Open http://localhost:8600 and pick the GNS. With MSFS or X-Plane running on
 the gateway the unit follows it; with none, turn the demo aircraft on from
-the cockpit page for a flight near Sydney. Keyboard: arrows turn the right knobs, Enter = ENT,
+the fshub window for a flight near Sydney. Keyboard: arrows turn the right knobs, Enter = ENT,
 Esc = CLR, d = Direct-To, f = FPL, m = MENU, c = cursor.
 
 ## Simulator output
@@ -435,13 +436,13 @@ size limit (1 GB by default). Then the tiles used longest ago are removed, so
 places you fly often are not downloaded again. Tiles used in the last half
 hour are never removed. Downloads are stored at 3" (the highest of each 3x3
 block of the 1" source, so peaks are kept), gzipped, about 2 MB a tile. In
-`fshub`, the cockpit page (Terrain) turns downloads on or off, picks the
+`fshub`, the host's settings page (Terrain) turns downloads on or off, picks the
 source, sets the size limit, clears the cache and shows the data credits.
 
 The one source today is the AWS Open Data Terrain Tiles (`skadi` layout,
 worldwide, land and sea floor, no account). Its data comes from USGS, NOAA
 and national agencies, and the credits their licences ask for are listed in
-`gns/terrain/sources.go` and on the cockpit page. More sources can be added
+`gns/terrain/sources.go` and in the settings. More sources can be added
 there: each gets its own ID, cache folder and credits.
 
 To use your own tiles instead, point `-terrain <dir>` at a folder (searched

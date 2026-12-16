@@ -29,6 +29,21 @@ type State struct {
 	// Plans are the waypoint idents of each flight plan in the cockpit: the
 	// navigators' and the simulator's own.
 	Plans [][]string
+	// Leg is the navigator's active leg, for a step that follows the plan.
+	Leg PlanLeg
+	// GSKt is the ground speed, 0 when unknown.
+	GSKt float64
+	// Nav is what the navigator says of its active leg (NAV_SOLUTION).
+	Nav NavState
+}
+
+// NavState is the navigator's solution: the waypoint it flies to, the
+// distance to it, and its CDI phase ("ENR", "TERM", "LPV", ...).
+type NavState struct {
+	Valid bool
+	To    string
+	DisNM float64
+	Phase string
 }
 
 // Resolver finds a waypoint's position, the nearest to near when several
@@ -115,7 +130,14 @@ const (
 	flyingKt = 30.0
 	// qnhTolHPa is how far the altimeter setting may be from the lesson's.
 	qnhTolHPa = 1.0
-	ftPerNM   = 6076.12
+	// levelSettle is how long an aircraft holding a level of its own
+	// choosing must be level before that is its level, and levelLeave how
+	// long it must climb or descend at levelFPM or more to leave it.
+	levelSettle = 20 * time.Second
+	levelLeave  = 5 * time.Second
+	// levelRound: a level of the student's choosing is rounded to it.
+	levelRound = 100.0
+	ftPerNM    = 6076.12
 )
 
 // find is the life of one finding.
@@ -150,8 +172,14 @@ type Monitor struct {
 	startAlt   float64
 	captured   bool // the cleared altitude has been reached in this step
 	onHdg      bool // the assigned heading has been reached in this step
-	finds      map[string]*find
-	gauges     []Gauge
+	// for a step that holds the level the student chose: the level (0:
+	// none yet), whether the aircraft is climbing or descending, and since
+	// when it has been so
+	level   float64
+	moving  bool
+	vsSince time.Time
+	finds   map[string]*find
+	gauges  []Gauge
 	// for the debrief: when the run began and ended, the last tick, and
 	// the score of each step flown
 	started, ended, last time.Time
@@ -223,7 +251,20 @@ func (m *Monitor) Back() {
 
 func (m *Monitor) leave() {
 	m.entered, m.captured, m.onHdg, m.Missing, m.gauges, m.plate = false, false, false, nil, nil, nil
+	m.level, m.moving, m.vsSince = 0, false, time.Time{}
 	m.finds = map[string]*find{}
+}
+
+// Level is the level the student chose and holds in a hold_level step, or
+// 0 when there is none yet.
+func (m *Monitor) Level() float64 { return m.level }
+
+// planDone reports whether a step that follows the plan has flown it: the
+// navigator's leg is on the arrival or the approach, or the aircraft is at
+// the plan's last waypoint.
+func planDone(s *Step, st State) bool {
+	l := st.Leg
+	return s.FollowPlan && l.Valid && (l.Phase == PhaseTerminal || l.Last && geo.Distance(st.Pos, l.ToPos) <= reachedNM)
 }
 
 // Gauges are the deviations of the last tick.
@@ -268,7 +309,7 @@ func (m *Monitor) Tick(now time.Time, st State) []Event {
 		}
 		// a step on a plate with no condition of its own ends at the
 		// plate's last fix
-		if (!s.Until.IsZero() && m.met(s.Until, st)) || (s.Until.IsZero() && m.plate.done()) {
+		if (!s.Until.IsZero() && m.met(s.Until, st)) || (s.Until.IsZero() && (m.plate.done() || planDone(s, st))) {
 			m.Next()
 			continue
 		}
@@ -402,9 +443,35 @@ func (m *Monitor) check(now time.Time, st State, s *Step, dt float64) []Event {
 			altText = fmt.Sprintf("%s to your %s level, %s.", climbDescend(err), auth, feet(s.AltFt))
 		}
 	}
+	// the level the student chose: taken once level for a while, left by
+	// a deliberate climb or descent
+	if s.HoldLevel && s.AltFt == 0 {
+		moving := math.Abs(st.VSFPM) >= levelFPM
+		if moving != m.moving || m.vsSince.IsZero() {
+			m.moving, m.vsSince = moving, now
+		}
+		switch {
+		case st.IASKt < flyingKt:
+			m.level = 0 // on the ground
+		case moving && now.Sub(m.vsSince) >= levelLeave:
+			m.level = 0
+		case !moving && m.level == 0 && now.Sub(m.vsSince) >= levelSettle:
+			m.level = roundTo(st.AltFt, levelRound)
+		}
+		if m.level > 0 {
+			err := st.AltFt - m.level
+			if !moving && math.Abs(err) > tol.AltFt {
+				sc.MaxAltFt = math.Max(sc.MaxAltFt, math.Abs(err))
+				altOn, altHoldFor = true, altHold
+				altText = fmt.Sprintf("Altitude. %s %s. %s to %s, the level you were holding.", feet(roundTo(math.Abs(err), 10)), highLow(err), climbDescend(err), feet(m.level))
+			}
+		}
+	}
 	set(KindAltitude, altOn, altHoldFor, false, func() string { return altText })
 	if s.AltFt > 0 && m.captured {
 		m.gauges = append(m.gauges, Gauge{KindAltitude, "Altitude", st.AltFt - s.AltFt, tol.AltFt, "ft"})
+	} else if m.level > 0 {
+		m.gauges = append(m.gauges, Gauge{KindAltitude, "Level " + feet(m.level), st.AltFt - m.level, tol.AltFt, "ft"})
 	}
 
 	// above a maximum: a limit, so no tolerance
@@ -464,6 +531,17 @@ func (m *Monitor) check(now time.Time, st State, s *Step, dt float64) []Event {
 	if pc.trackOK {
 		xtk, trackName = pc.xtk, "the plate's track, "+pc.from.Ident+" to "+pc.to.Ident
 		leg(pc.from.Pos, pc.to.Pos, pc.limit)
+	} else if pl := st.Leg; s.FollowPlan {
+		// the navigator's active leg, once flying: on the ground the
+		// aircraft taxis where it must
+		if pl.Valid && pl.HaveFrom && st.IASKt >= flyingKt && geo.Distance(pl.FromPos, pl.ToPos) > 1 {
+			limit := tol.TrackNM
+			if s.TrackNM > 0 {
+				limit = s.TrackNM
+			}
+			xtk, trackName = geo.CrossTrack(pl.FromPos, pl.ToPos, st.Pos), "the flight plan's track, "+pl.From+" to "+pl.To
+			leg(pl.FromPos, pl.ToPos, limit)
+		}
 	} else if s.To != "" {
 		if to, ok := m.resolve(s.To, st.Pos); ok {
 			from, haveFrom := m.startPos, true

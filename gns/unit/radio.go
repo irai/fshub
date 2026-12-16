@@ -103,5 +103,5 @@ func (u *Unit) radiosChanged() {
 		return
 	}
 	r, f := u.Radio, u.OnRadios
-	u.pendingCall = func() { f(r) }
+	u.pending = append(u.pending, func() { f(r) })
 }

@@ -42,7 +42,7 @@ func TestCrewProfile(t *testing.T) {
 	if s.vsKt[0] != 0 || s.minOn || s.minFt != defaultSettings.minFt {
 		t.Errorf("Vspeeds and minimums kept: %v %v %v", s.vsKt, s.minOn, s.minFt)
 	}
-	if s.page != defaultInstall.pages[0] {
+	if s.page != defaultInstall.startPage() {
 		t.Errorf("page %q kept", s.page)
 	}
 	// another panel has its own profile
@@ -74,7 +74,7 @@ func TestStandbySync(t *testing.T) { synctest.Test(t, testStandbySync) }
 func testStandbySync(t *testing.T) {
 	r := newRig(t)
 	r.fake.Update(func(f *simtest.FakeSim) { f.CI.BaroSettingMB = 1009 })
-	p := New()
+	p := newOnADI() // the Small knob sets BARO
 	r.ins[1].AddPanel("gi", p)
 	waitFor(t, "the display sees the simulator", 5*time.Second, func() bool {
 		st := p.snapshot()

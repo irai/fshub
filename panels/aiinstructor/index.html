@@ -42,6 +42,21 @@ svg.prof{display:block;margin:12px 0 2px;font:11px system-ui,sans-serif}svg.prof
 svg.prof text.fix{fill:#ddd;font-weight:600}svg.prof text.n{fill:#111;font-weight:700;font-size:11px}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:#9ab;margin:0 0 6px}.legend i{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin-right:5px}
 .legend i.d{border-top-style:dashed}.legend i.b{height:10px;border:0;background:rgba(60,140,80,.35)}
+.phases{display:flex;gap:4px;margin:8px 0 12px}.phases div{flex:1;text-align:center;font-size:12.5px;padding:6px 2px;border-radius:4px;background:#1c1c1c;color:#888;border:1px solid #2a2a2a}
+.phases .done{background:#16301f;color:#8be08b;border-color:#24502f}.phases .now{background:#1d3550;color:#fff;border-color:#4a86c5;font-weight:600}
+.fl{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px}@media(max-width:760px){.fl{grid-template-columns:1fr}}
+.grp{margin:4px 0 8px}.grp>.gt{font-size:13px;color:#9ab;margin:6px 0 2px;display:flex;justify-content:space-between}
+.leg{display:grid;grid-template-columns:16px 84px minmax(0,1fr) 96px;gap:8px;align-items:center;padding:6px 6px;border-bottom:1px solid #262626;font-size:13.5px}
+.leg.done{color:#888}.leg.done .ok{color:#8be08b}.leg.done .bad{color:#fc6}
+.leg.now{background:#1d3550;border:1px solid #4a86c5;border-radius:6px;color:#fff}
+.leg .r{text-align:right;font-variant-numeric:tabular-nums}.leg .sub{font-size:12px;color:#9ab}
+.pbar{height:6px;background:#0f1a26;border-radius:3px;overflow:hidden;margin-top:4px}.pbar i{display:block;height:6px;background:#4a86c5}
+.next .nt{font-size:18px;font-weight:600;margin:2px 0 8px}.next .cd{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+.tt{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;padding:5px 0;border-bottom:1px solid #262626;font-size:14px;color:#666}
+.tt.on{color:#ddd}.tt.on b{color:#ffd166}.tt b{font-weight:600}
+.ready{display:inline-block;background:#4a3a10;color:#ffd166;border-radius:10px;padding:1px 9px;font-size:12px;margin-left:8px}
+details#scripted{margin:18px 0}details#scripted>summary{cursor:pointer;font-weight:600;font-size:15px;margin:6px 0}
+.say{font-size:15px;margin:2px 0 6px}.say b{color:#8be08b}
 ol.pnotes{margin:6px 0;padding-left:0;list-style:none}ol.pnotes li{padding:3px 0}ol.pnotes b{display:inline-block;min-width:20px;height:20px;line-height:20px;border-radius:10px;background:#fb3;color:#111;text-align:center;margin-right:8px;font-size:12px}
 </style>
 </head>
@@ -51,12 +66,17 @@ ol.pnotes{margin:6px 0;padding-left:0;list-style:none}ol.pnotes li{padding:3px 0
 <div id="notes"></div>
 <div id="run"></div>
 <div id="pick"></div>
-<div id="upload" class="card" hidden>
+<details id="scripted">
+<summary>Scripted lessons</summary>
+<p class="muted">For instructors: a lesson written as a file, step by step, for one route. Most flights need none: load a flight plan and the instructor flies it with you.</p>
+<div id="lessons"></div>
+<div id="upload" class="card">
 <b>Upload a lesson</b>
 <div class="muted">A lesson is a JSON file: the steps, and the altitudes, tracks, approach paths and limits the student is held to. Download one above to start from. A lesson with the id of one already here replaces it.</div>
 <div class="row"><input type="file" id="file" accept=".json,application/json"><button onclick="upload()">Upload</button></div>
 <div id="upmsg"></div>
 </div>
+</details>
 <div id="debrief"></div>
 <div id="profiles"></div>
 <h2>Feed</h2>
@@ -68,6 +88,18 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const names={you:'You',atc:'ATC',instructor:'Instructor'};
 let spoken=-1, shownSeq=-1;
 async function post(path,body){await fetch(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body||''});refresh()}
+async function startPlan(){
+  const m=$('planmin'),body='min='+encodeURIComponent(m?m.value:'');
+  const r=await fetch('plan',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
+  planErr=r.ok?'':(await r.text()).replace('aiinstructor: ','');
+  refresh();
+}
+let planErr='',pickHTML='',lessonsHTML='',headHTML='';
+async function setMin(){
+  const m=$('runmin'),r=await fetch('min',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'min='+encodeURIComponent(m?m.value:'')});
+  planErr=r.ok?'':(await r.text()).replace('aiinstructor: ','');
+  refresh();
+}
 async function upload(){
   const f=$('file').files[0],m=$('upmsg');
   if(!f){m.innerHTML='<p class="note">Choose a lesson file first.</p>';return}
@@ -229,6 +261,52 @@ function drawProfile(p){
   if(p.full)h+='<p class="muted">The record stopped after two hours.</p>';
   return h+'</div>';
 }
+// The flight's progress: the phases, the legs by part of the plan, and the
+// next fix with its 5Ts. fshub decides all of it (progress.go).
+const mmss=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function legRow(l){
+  const icon=l.state==='done'?'✓':l.state==='now'?'✈':'○';
+  const what=[l.course?String(Math.round(l.course)).padStart(3,'0')+'°':'',l.constraint||''].filter(x=>x).join(' · ');
+  let mid=`${esc(what||(l.role||''))}${l.role&&what?` <span class="sub">${esc(l.role)}</span>`:''}`;
+  let right=l.distNM?l.distNM.toFixed(1)+' NM':'';
+  if(l.state==='done'){mid=`<span class="${l.good?'ok':'bad'}">${esc(l.result||'')}</span>`;right=''}
+  if(l.state==='now'){
+    mid+=`<div class="pbar"><i style="width:${Math.round((l.progress||0)*100)}%"></i></div>`;
+    right=`${l.toGoNM.toFixed(1)} NM${l.toGoSec?'<br><b>'+mmss(l.toGoSec)+'</b>':''}`;
+  }
+  return `<div class="leg ${l.state}"><span>${icon}</span><b>${esc(l.ident)}</b><div>${mid}</div><span class="r">${right}</span></div>`;
+}
+function flight(f,r,feed){
+  let h=`<div class="phases">${(f.phases||[]).map(p=>`<div class="${p.state}">${esc(p.name)}</div>`).join('')}</div>`;
+  (r.findings||[]).forEach(x=>{h+=`<div class="finding${x.urgent?' urgent':''}">${esc(x.text)}</div>`});
+  if(r.gauges)h+=`<div class="gauges">${r.gauges.map(gauge).join('')}</div>`;
+  h+='<div class="fl"><div class="card" style="margin:0">';
+  // parts flown fold to one line; the part flown now and the next are open
+  const gs=f.groups||[],cur=gs.findIndex(g=>g.state==='now');
+  gs.forEach((g,i)=>{
+    const open=g.state==='now'||i===cur+1||cur<0;
+    const bad=g.legs.filter(l=>l.state==='done'&&!l.good).length;
+    const sum=g.state==='done'?(bad?`${bad} of ${g.legs.length} legs with corrections`:`${g.legs.length} legs within limits`):`${g.legs.length} legs`;
+    h+=`<div class="grp"><div class="gt"><span>${esc(g.title)}</span><span>${open&&g.state!=='done'?'':esc(sum)}</span></div>`;
+    if(open)h+=g.legs.map(legRow).join('');
+    h+='</div>';
+  });
+  if(f.now)h+=`<div class="muted" style="font-size:12.5px;margin-top:6px">${esc(f.now)}</div>`;
+  h+='</div><div class="card next" style="margin:0">';
+  const n=f.next;
+  if(n){
+    h+=`<div class="muted">Next${n.ready?'<span class="ready">Get ready</span>':''}</div><div class="nt">${esc(n.ident)} <span class="muted" style="font-size:14px;font-weight:400">${esc(n.title)}</span></div>`;
+    h+=`<div class="cd">${n.toGoSec?mmss(n.toGoSec):'--:--'}</div><div class="muted" style="margin-bottom:8px">${n.toGoNM.toFixed(1)} NM</div>`;
+    (n.ts||[]).forEach(t=>{h+=`<div class="tt${t.on?' on':''}"><b>${esc(t.name)}</b><span>${esc(t.text)}</span></div>`});
+    if((n.ts||[]).length)h+='<div class="muted" style="font-size:12px;margin-top:6px">Only what needs doing at this fix is lit. The instructor says it about a minute before.</div>';
+  }else h+='<div class="muted">No active leg. Fly to the first waypoint of your plan, or go direct to one.</div>';
+  h+='</div></div>';
+  // the instructor's last lines, newest first and strongest
+  const last=(feed||[]).filter(e=>e.who!=='you').slice(-3).reverse();
+  if(last.length)h+='<div class="card" style="margin:12px 0 0"><div class="muted">Instructor</div>'+last.map((e,i)=>
+    `<div style="padding:3px 0;${i?'color:#999':'font-weight:600'}"><span class="muted" style="margin-right:8px;font-weight:400">${new Date(e.at).toLocaleTimeString()}</span>${esc(e.text)}</div>`).join('')+'</div>';
+  return h;
+}
 function line(c){return `<li class="${esc(c.who)}"><span class="who">${names[c.who]||esc(c.who)}</span>${esc(c.text)}</li>`}
 function say(ev){
   if(!$('speak').checked||!window.speechSynthesis||ev.who==='you')return;
@@ -245,7 +323,20 @@ function render(v){
     `<span>COM 1 <b>${esc(a.com1||'-')}</b></span><span>Squawk <b>${esc(a.squawk||'-')}</b></span><span>Flight plans seen <b>${a.plans}</b></span>`;
   $('notes').innerHTML=(v.notes||[]).map(n=>`<p class="note">Lesson file not used: ${esc(n)}</p>`).join('');
   const r=v.run;
-  if(r){
+  if(r&&v.flight){
+    // Fly your plan: the legs move on with the navigator; no Next or Back
+    const ph=(v.flight.phases||[]).find(p=>p.state==='now');
+    if(!$('runhead')){$('run').innerHTML='<div class="card"><div id="runhead"></div><div id="runbody"></div></div>';headHTML=''}
+    // the header holds the minimum field: rebuilt only when it changes, so
+    // what the student types stays
+    let hh=`<div class="lesson"><div><b>Fly your plan</b> <span class="muted" id="runph"></span></div><div class="row" style="margin:0">`;
+    if(v.plan.approach)hh+=`<label class="muted">Minimum (DA or MDA) <input id="runmin" type="number" min="0" step="10" style="width:80px" placeholder="ft" value="${v.plan.min||''}"></label><button onclick="setMin()">Set</button>`;
+    hh+=`<button onclick="post('stop')">Stop</button></div></div>`;
+    if(hh!==headHTML)$('runhead').innerHTML=headHTML=hh;
+    $('runph').textContent=(ph?ph.name:'')+(v.plan.min?' · minimum '+v.plan.min+' ft':'');
+    $('runbody').innerHTML=(planErr?`<p class="note">${esc(planErr)}</p>`:'')+flight(v.flight,r,v.feed);
+    $('pick').innerHTML=pickHTML='';
+  }else if(r){
     let h=`<div class="card"><div class="muted">${esc(r.lesson)} · part ${r.partN} of ${r.parts}: ${esc(r.part)} · step ${r.stepN} of ${r.steps}</div>`;
     if(r.done){
       h+=`<div class="step">Lesson complete</div>`;
@@ -270,10 +361,29 @@ function render(v){
       h+=`<p class="muted">This step ends when ${esc(r.ends)}.</p>`;
     }
     h+=`<div class="row">${r.done?'':'<button class="main" onclick="post(\'next\')">Next</button>'}<button onclick="post('back')">Back</button><button onclick="post('stop')">Stop lesson</button></div></div>`;
-    $('run').innerHTML=h;$('pick').innerHTML='';
+    $('run').innerHTML=h;$('pick').innerHTML=pickHTML='';
   }else{
     $('run').innerHTML='';
-    let h='<h2>Choose a lesson</h2>';
+    const pv=v.plan||{};
+    // keep what the student typed while the page refreshes
+    const minKeep=$('planmin')?$('planmin').value:'';
+    let h='<h2>Fly your plan</h2><div class="card">';
+    if(pv.ready&&pv.stopped){
+      h+=`<div>Your flight plan: <b>${esc(pv.route)}</b>. Stopped.</div>`+
+        '<div class="muted">It starts again by itself when you change the plan, or now:</div><div class="row">';
+      if(pv.approach)h+=`<label>Approach minimum (DA or MDA) <input id="planmin" type="number" min="0" step="10" style="width:90px" placeholder="ft" value="${pv.min||''}"></label>`;
+      h+=`<button class="main" onclick="startPlan()">Fly it again</button></div>`;
+      if(planErr)h+=`<p class="note">${esc(planErr)}</p>`;
+    }else if(pv.ready){
+      h+=`<div class="say"><b>Instructor:</b> Your flight plan: ${esc(pv.route)}. We start as soon as you stop changing it.</div>`;
+    }else{
+      h+='<div class="say"><b>Instructor:</b> Load your flight plan in a navigator (a GTN or GNS panel): a departure, a few waypoints, an arrival or an approach. Anything you want to fly. We start as soon as it is in.</div>'+
+        '<div class="muted">The lesson follows your plan leg by leg: departure, en route, arrival and approach, with what to do at each fix and how each leg went.</div>';
+    }
+    h+='</div>';
+    // rebuilt only when it changes, so what the student is typing stays put
+    if(h!==pickHTML){$('pick').innerHTML=pickHTML=h;if($('planmin')&&minKeep)$('planmin').value=minKeep}
+    h='';
     (v.lessons||[]).forEach((l,i)=>{
       h+=`<div class="card lesson"><div><b>${esc(l.title)}</b> <span class="muted">${l.user?'(yours)':''}</span><div class="muted">${esc(l.summary||'')}</div>`+
         `<a href="lesson.json?id=${encodeURIComponent(l.id)}">Download</a></div><div>`+
@@ -282,12 +392,15 @@ function render(v){
     });
     if(!(v.lessons||[]).length)h+='<p class="muted">No lessons.</p>';
     h+=`<p class="muted">Your own lessons go in ${esc(v.dir||'the lessons folder')}. <button onclick="post('reload')">Read lesson files again</button></p>`;
-    // keep the part the student picked while the page refreshes
-    const keep=[...document.querySelectorAll('#pick select')].map(s=>s.value);
-    $('pick').innerHTML=h;
-    document.querySelectorAll('#pick select').forEach((s,i)=>{if(keep[i])s.value=keep[i]});
+    // rebuilt only when it changes, so what the student is typing or has
+    // picked stays put
+    if(h!==lessonsHTML){
+      const keep=[...document.querySelectorAll('#lessons select')].map(s=>s.value);
+      $('lessons').innerHTML=lessonsHTML=h;
+      document.querySelectorAll('#lessons select').forEach((s,i)=>{if(keep[i])s.value=keep[i]});
+    }
   }
-  $('upload').hidden=!!r;
+  $('scripted').hidden=!!r;
   $('debrief').innerHTML=debrief(v.debrief,r&&!r.done);
   profiles(v.debrief,r&&!r.done);
   if(v.seq!==shownSeq){

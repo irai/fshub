@@ -1,8 +1,6 @@
 package app
 
 import (
-	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
@@ -10,7 +8,6 @@ import (
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
-	"github.com/irai/fshub/panels/flightctl"
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/demo"
@@ -19,7 +16,7 @@ import (
 
 // The demo aircraft stands in for a simulator, so navigators can be tested
 // with none running (panels/sim/demo). It is turned on for this instance on
-// the cockpit page and saved in the store, so no flag is needed. When it
+// the system screen and saved in the store, so no flag is needed. When it
 // is on and no real simulator runs here, this instance claims the gateway
 // with the demo aircraft as its simulator.
 
@@ -127,34 +124,4 @@ func (a *App) newDemo() fs.FlightSimulatorInterface {
 	}
 	a.Opts.Logger.Info("fshub: flying the demo aircraft", "lat", start.Lat, "lon", start.Lon)
 	return demo.New(demo.Options{Start: start, HeadingMag: 100, IASKt: 120, AltFt: 3500, MagVar: magVar})
-}
-
-// demoSection is the demo aircraft's switch on the cockpit page.
-func (a *App) demoSection(w http.ResponseWriter) {
-	fmt.Fprint(w, "<h2>Demo aircraft</h2><p class=muted>A simulated aircraft for testing the navigators with no simulator. "+
-		"When it is on and no simulator runs on this host, this instance becomes the gateway and flies it. "+
-		"Turning it on starts the flight test panel here, to fly it. It ends when MSFS or X-Plane starts on any host in the cockpit.</p>")
-	state, button, to := "off", "turn on", "1"
-	if a.DemoOn() {
-		state, button, to = "on", "turn off", "0"
-	}
-	fmt.Fprintf(w, `<table><tr><td>Demo aircraft</td><td class=muted>%s</td><td><form method=post action="/demo?on=%s" style="display:inline"><button>%s</button></form></td></tr></table>`,
-		state, to, button)
-}
-
-// demoSwitch turns the demo aircraft on or off.
-func (a *App) demoSwitch(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
-		return
-	}
-	on := r.FormValue("on") == "1"
-	a.SetDemo(on)
-	if on {
-		// the demo is flown from the flight test panel: start it here
-		if err := a.SetEnabled(flightctl.Type, true); err != nil {
-			a.Opts.Logger.Warn("fshub: starting the flight test panel", "error", err)
-		}
-	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
 }

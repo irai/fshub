@@ -201,6 +201,10 @@ type Panel struct {
 	// GPS receiver failures set by the instructor (sensors.go)
 	gpsNoSBAS, gpsNoIntegrity bool
 
+	// markerMuted: the audio actuator has the marker sound off until the
+	// signal ends (audio.go)
+	markerMuted atomic.Bool
+
 	wqOnce sync.Once
 	wq     *writeQueue // write coalescing (writes.go)
 
@@ -290,6 +294,9 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	d.Caps = []string{"sim." + p.Sim.Name()}
 	if _, ok := p.Sim.(fs.TrafficReporter); ok {
 		d.Caps = append(d.Caps, CapTraffic)
+	}
+	if _, ok := p.Sim.(fs.AudioPanel); ok {
+		d.Publishes = append(d.Publishes, bus.LabelRate{Label: labels.Audio, MaxHz: labels.Info(labels.Audio).MaxHz})
 	}
 	for _, e := range p.exts {
 		if sd, ok := e.(SimDescriber); ok {
@@ -427,6 +434,7 @@ var groupLabels = []struct {
 	{fs.GroupAircraft, nil},
 	{fs.GroupEngine, []labels.Label{labels.Engines, labels.Airframe}}, // MSFS reads the airframe with the engines
 	{fs.GroupRadio, []labels.Label{labels.ComNav, labels.Xpdr}},
+	{fs.GroupAudio, []labels.Label{labels.Audio}},
 	{fs.GroupAutopilot, []labels.Label{labels.APState}},
 	{fs.GroupGear, []labels.Label{labels.LandingGear}},
 	{fs.GroupWeather, []labels.Label{labels.SimInfo}},
@@ -545,6 +553,11 @@ func (p *Panel) publishSlow(port bus.Port) {
 	r := h.GetRadio()
 	port.Publish(labels.ComNav, bus.Normal, fsconv.ToComNav(r).Append(nil))
 	port.Publish(labels.Xpdr, bus.Normal, fsconv.ToXpdr(r).Append(nil))
+	if a, ok := h.(fs.AudioPanel); ok {
+		if st, ok := a.Audio(); ok {
+			port.Publish(labels.Audio, bus.Normal, fsconv.ToAudio(st, p.markerMuted.Load()).Append(nil))
+		}
+	}
 	port.Publish(labels.NavReceiver, bus.Normal, fsconv.ToNavReceiver(h.GetNavigation()).Append(nil))
 	port.Publish(labels.APState, bus.Normal, fsconv.ToAPState(h.GetAutopilot()).Append(nil))
 	port.Publish(labels.Engines, bus.Normal, []byte{}, fsconv.ToEngines(h.GetEngines())...)
