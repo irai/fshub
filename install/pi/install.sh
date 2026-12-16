@@ -11,6 +11,12 @@ install -m 0644 "$(dirname "$0")/fshub.service" /etc/systemd/system/fshub.servic
 # no console cursor blinking over the panel
 grep -q "vt.global_cursor_default=0" /boot/firmware/cmdline.txt 2>/dev/null || \
   sed -i 's/$/ vt.global_cursor_default=0/' /boot/firmware/cmdline.txt 2>/dev/null || true
+# Wi-Fi power saving off: with it on, a Pi misses what the gateway sends for
+# seconds at a time. This is for NetworkManager, which sets it on each
+# connection; fshub.service turns it off at once and on other systems.
+if [ -d /etc/NetworkManager/conf.d ]; then
+  printf '[connection]\nwifi.powersave = 2\n' > /etc/NetworkManager/conf.d/fshub-wifi-powersave.conf
+fi
 systemctl daemon-reload
 systemctl enable --now fshub
 echo "fshub installed and started. Logs: journalctl -u fshub -f"

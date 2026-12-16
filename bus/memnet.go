@@ -21,6 +21,10 @@ type MemNet struct {
 	// AddUnicastPeer (a LAN where multicast is blocked); SendBroadcast
 	// still reaches everyone.
 	BlockMulticast bool
+	// CutMulticast, if set, drops multicast (not unicast) from one endpoint
+	// to another while it returns true: an access point that loses it one
+	// way. Set it before instances start.
+	CutMulticast func(from, to string) bool
 }
 
 // NewMemNet returns an empty network.
@@ -55,7 +59,7 @@ type memEP struct {
 	mu       sync.Mutex
 	serve    func([]byte) []byte
 	closed   bool
-	extra    map[string]bool
+	extra    map[string]time.Time // unicast peers, as in UDPNet
 	wireless bool
 }
 
@@ -95,14 +99,19 @@ func (e *memEP) deliver(to *memEP, b []byte) {
 func (e *memEP) Broadcast(b []byte) error {
 	e.mu.Lock()
 	extra := map[string]bool{}
-	for k := range e.extra {
+	for k, seen := range e.extra {
+		if time.Since(seen) > unicastPeerTTL {
+			delete(e.extra, k)
+			continue
+		}
 		extra[k] = true
 	}
 	e.mu.Unlock()
 	e.net.mu.Lock()
 	var peers []*memEP
 	for name, p := range e.net.eps {
-		if p != e && (!e.net.BlockMulticast || extra[name]) {
+		blocked := e.net.BlockMulticast || e.net.CutMulticast != nil && e.net.CutMulticast(e.name, name)
+		if p != e && (!blocked || extra[name]) {
 			peers = append(peers, p)
 		}
 	}
@@ -182,9 +191,9 @@ func (e *memEP) Close() error {
 func (e *memEP) AddUnicastPeer(addr string) {
 	e.mu.Lock()
 	if e.extra == nil {
-		e.extra = map[string]bool{}
+		e.extra = map[string]time.Time{}
 	}
-	e.extra[addr] = true
+	e.extra[addr] = time.Now()
 	e.mu.Unlock()
 }
 

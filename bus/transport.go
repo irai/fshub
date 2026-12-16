@@ -48,7 +48,7 @@ type Timing struct {
 	StaleFactor  float64       // a signal is stale after StaleFactor/MinHz
 	Listen       time.Duration // election: listen before trying the sim
 	ClaimWindow  time.Duration // election: claim settles after this
-	GatewayLost  time.Duration // election: gateway heartbeat timeout
+	GatewayLost  time.Duration // election: gateway lost after this silence
 	SimLostGrace time.Duration // election: sim disconnected this long → re-elect
 	SimRetry     time.Duration // election: retry connecting to the sim
 	AddrHold     time.Duration // a departed panel's address stays reserved
@@ -58,17 +58,19 @@ type Timing struct {
 // DefaultTiming is the production timing from the architecture doc.
 func DefaultTiming() Timing {
 	return Timing{
-		Heartbeat:    500 * time.Millisecond,
-		PeerTimeout:  2 * time.Second,
-		ClaimWait:    time.Second,
-		Tick:         20 * time.Millisecond,
-		CmdRetry:     100 * time.Millisecond,
-		CmdTries:     4,
-		Announce:     time.Second,
-		StaleFactor:  3,
-		Listen:       1500 * time.Millisecond,
-		ClaimWindow:  500 * time.Millisecond,
-		GatewayLost:  1500 * time.Millisecond,
+		Heartbeat:   500 * time.Millisecond,
+		PeerTimeout: 4 * time.Second,
+		ClaimWait:   time.Second,
+		Tick:        20 * time.Millisecond,
+		CmdRetry:    100 * time.Millisecond,
+		CmdTries:    4,
+		Announce:    time.Second,
+		StaleFactor: 3,
+		Listen:      1500 * time.Millisecond,
+		ClaimWindow: 500 * time.Millisecond,
+		// a Pi on Wi-Fi goes deaf for a second or two now and then (measured
+		// 2026-12-16); that is not a lost gateway
+		GatewayLost:  3 * time.Second,
 		SimLostGrace: 5 * time.Second,
 		SimRetry:     5 * time.Second,
 		AddrHold:     10 * time.Minute,

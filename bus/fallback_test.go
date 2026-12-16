@@ -63,3 +63,64 @@ func testGatewayRelaysToWiFiHost(t *testing.T) {
 		return got > 0
 	})
 }
+
+// A Pi on Wi-Fi whose multicast does not reach the gateway must stay on the
+// gateway's list for as long as it runs: its unicast path to the gateway is
+// kept up, not added once and left to lapse (PI4, 2026-12-16).
+func TestWiFiHostKeepsUnicastToGateway(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sim := &fakeSim{running: true}
+		c := newCockpit(t, 0, nil)
+		c.net.CutMulticast = func(from, to string) bool { return from == "host2" && to == "host1" }
+		c.net.Endpoint("host2")
+		c.net.SetWireless("host2", true)
+		c.add(t, 0, func(_ int, cfg *Config) { cfg.Sim = fakeHooks{sim: sim} })
+		c.add(t, 2, nil) // another host, so nobody is alone and looks for peers
+		c.add(t, 1, nil)
+		gw := c.insts[0]
+		sees := func() bool {
+			for _, p := range gw.Peers() {
+				if p.Host == "host2" {
+					return true
+				}
+			}
+			return false
+		}
+		eventually(t, "the gateway sees the Wi-Fi host", sees)
+		for i := 0; i < 300; i++ {
+			time.Sleep(100 * time.Millisecond)
+			if !sees() {
+				t.Fatalf("the gateway lost the Wi-Fi host after %v", time.Duration(i+1)*100*time.Millisecond)
+			}
+		}
+	})
+}
+
+// Heartbeats are two datagrams a second among many. On lossy Wi-Fi several
+// in a row can be lost while the gateway's other data arrives: the gateway
+// is there. When everything stops, it is gone.
+func TestAnyDatagramKeepsThePeer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sim := &fakeSim{running: true}
+		c := newCockpit(t, 2, func(i int, cfg *Config) {
+			if i == 0 {
+				cfg.Sim = fakeHooks{sim: sim}
+			}
+		})
+		gw, pi := c.insts[0], c.insts[1]
+		eventually(t, "the follower sees the gateway", func() bool { return pi.GatewayID() == gw.ID() })
+		c.net.Partition(func(a, b string) bool { return a == "host1" })
+		for i := 0; i < 50; i++ {
+			fr := gw.signalFrame(200, labels.Attitude, Normal, uint16(i+1), labels.AttitudeRec{}.Append(nil), nil)
+			pi.handleDatagram(Packet{From: "host1", Data: fr})
+			time.Sleep(20 * time.Millisecond)
+			if pi.GatewayID() != gw.ID() {
+				t.Fatalf("gateway lost after %v with its data still arriving", time.Duration(i+1)*20*time.Millisecond)
+			}
+		}
+		time.Sleep(2 * FastTiming().PeerTimeout)
+		if id := pi.GatewayID(); id != 0 {
+			t.Fatalf("gateway %x still there after silence", id)
+		}
+	})
+}

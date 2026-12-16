@@ -142,13 +142,16 @@ setup page, not from a file.
   sim status, panels hosted (address, type code, descriptor hash; also
   addresses being proposed), labels subscribed, TCP service port}`. It is a
   TLV record like everything else, so it grows by the same append-only rules.
-- An instance that hears nothing from a peer for 2 s marks it gone, along with
-  all its panels. Consumers flag those panels' data as failed.
+- An instance that hears nothing from a peer for 4 s marks it gone, along with
+  all its panels. Any datagram counts, not only a heartbeat: on Wi-Fi a few
+  heartbeats in a row are often lost while other data arrives. Consumers flag
+  those panels' data as failed.
 - **Fallback when multicast is blocked**: an instance that has heard no
   heartbeats for 5 s, while the OS reports a usable network, sends a UDP
   broadcast "who's there" to 255.255.255.255:4570. Any instance that answers
   is added as a unicast peer. The gateway then **relays** bus frames to its
-  unicast peers. Users never see this.
+  unicast peers. Users never see this. An instance that asks for relay also
+  sends to the gateway by unicast, renewed on each heartbeat.
 - Windows: the installer adds the firewall rule for UDP 4570 and the TCP
   service port. This is the one thing that would otherwise trip users up.
 
@@ -177,7 +180,8 @@ settled by *claims on the bus*, not by timestamps.
 1. **Listen.** On start, listen for 1.5 s (3 heartbeats). If a **valid
    gateway** is heard, become a follower and *do not touch the sim*.
 2. **Valid gateway** means a heartbeat with role = gateway and sim status =
-   connected, from the highest epoch heard, refreshed within the last 1.5 s.
+   connected, from the highest epoch heard, and something heard from that
+   instance within the last 3 s.
 3. **Try the sim.** With no valid gateway, an instance *that can see a local
    sim* tries to connect. That check is cheap, because `XplaneIsRunning` and
    `simconnect.Open` both fail fast. Instances on other hosts skip this step
@@ -201,7 +205,7 @@ settled by *claims on the bus*, not by timestamps.
 
 Followers keep checking the gateway they follow:
 
-- No gateway heartbeat for 1.5 s → the gateway is lost. Start again at step 3.
+- Nothing from the gateway for 3 s → the gateway is lost. Start again at step 3.
 - The gateway reports `sim disconnected` for more than 5 s (the sim was closed
   or crashed) → run the election again. The old gateway keeps trying as well,
   and the first to reconnect wins as usual.
@@ -234,7 +238,7 @@ The gateway holds no cockpit state:
 - navigators own their flight plans;
 - the coupler starts over when the role moves.
 
-So a failover costs one missed second, with no data to migrate. Keep it that
+So a failover costs a few missed seconds, with no data to migrate. Keep it that
 way: gateway services must not store anything that can't be rebuilt.
 
 ## The bus (fsbus)
@@ -432,7 +436,7 @@ panels/
 4. **Run**: publish, subscribe, serve.
 5. **Leave**: on a clean exit (unplug, "Remove panel", shutdown), the host's
    next heartbeat drops it and peers mark it gone at once. On a crash, peers
-   time it out after 2 s. Its address stays reserved for 10 minutes so it
+   time it out after 4 s. Its address stays reserved for 10 minutes so it
    gets the same one if it comes back.
 
 Panels are added and removed while everything runs. Nothing restarts.
@@ -665,7 +669,9 @@ the order they will be built:
 2. **Send on change, with a ceiling and a floor.** Each label has a maximum
    rate (above), a minimum rate (1 Hz) and a deadband: attitude ±0.05°,
    position 1 m, altitude 1 ft. On the ground or parked, almost everything
-   drops to 1 Hz.
+   drops to 1 Hz. The exception is flight data someone uses (priority 2 and
+   above): it is sent again at 2 Hz, so a short stall does not make an
+   autopilot take the attitude as lost.
 3. **Batch per tick.** Labels from one panel that are due in the same 20 ms
    tick go in one datagram, up to 1200 bytes. That cuts gateway packets from
    ~115/s to ~50/s.
@@ -1654,7 +1660,8 @@ autopilot. Corpus: `bus/testdata/1.4/`.
   loop. This keeps the rule that only the sim panel writes to the
   simulator.
 - The servos release the controls if any of these happens:
-  - `SERVO_CMD` is older than 500 ms;
+  - `SERVO_CMD` is older than 2 s (until then they hold the last attitude
+    commanded, so a short network stall does not disconnect the autopilot);
   - the simulator's own autopilot comes on (they switch it off when they
     engage);
   - pitch passes ±50° or bank passes ±75°;

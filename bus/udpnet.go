@@ -186,7 +186,7 @@ func (t *UDPNet) Broadcast(b []byte) error {
 	t.mu.Lock()
 	var extra []string
 	for a, seen := range t.extra {
-		if time.Since(seen) > 10*time.Second {
+		if time.Since(seen) > unicastPeerTTL {
 			delete(t.extra, a)
 			continue
 		}

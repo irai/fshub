@@ -154,8 +154,11 @@ const (
 const servoRate = 20 * time.Millisecond
 
 // servoCmdMaxAge is how old the last SERVO_CMD may be before the servos let
-// go. The label is resent at least 10 times a second.
-const servoCmdMaxAge = 500 * time.Millisecond
+// go. The label is resent at least 10 times a second. Until then they hold
+// the last attitude commanded, which is safe for a moment; letting go
+// disconnects the autopilot. At 500 ms an autopilot on a Pi on Wi-Fi did
+// not stay engaged (2026-12-16).
+const servoCmdMaxAge = 2 * time.Second
 
 // servoDataMaxAge is how old the simulator's data may be.
 const servoDataMaxAge = time.Second
@@ -208,7 +211,8 @@ func (sv Servo) Run(ctx context.Context, p *Panel, port bus.Port) {
 	port.Subscribe(labels.ServoCmd, labels.Stick, labels.Attitude)
 	tk := time.NewTicker(servoRate)
 	defer tk.Stop()
-	stickOn := false // the hand controls hold the surfaces
+	stickOn := false   // the hand controls hold the surfaces
+	var apSrc bus.Addr // AP 1's active unit, the last there was
 	defer func() {
 		if ok && (s.status().Engaged != 0 || stickOn) {
 			fc.ReleaseControls()
@@ -232,9 +236,16 @@ func (sv Servo) Run(ctx context.Context, p *Panel, port bus.Port) {
 			// only AP 1's active unit drives the servos (panels/avsys)
 			var cmd labels.ServoCmdRec
 			var sig bus.Signal
-			src, cmdOK := avsys.ActiveUnit(port, avsys.AP, 1)
+			if src, ok := avsys.ActiveUnit(port, avsys.AP, 1); ok {
+				apSrc = src
+			}
+			// with no active unit, the last one's command still counts until
+			// it is too old: a unit that goes quiet for a moment loses its
+			// place (avsys.MaxAge) before that, and another unit on AP 1
+			// takes over then
+			cmdOK := apSrc != 0
 			if cmdOK {
-				sig, cmdOK = port.Latest(labels.ServoCmd, src)
+				sig, cmdOK = port.Latest(labels.ServoCmd, apSrc)
 			}
 			cmdOK = cmdOK && now.Sub(sig.At) < servoCmdMaxAge && sig.Status == bus.Normal
 			if cmdOK {

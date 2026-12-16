@@ -7,6 +7,8 @@ After=network-online.target
 User=fshub
 # video: the framebuffer; input: the touch screen; dialout: USB panels
 SupplementaryGroups=video input dialout
+# Wi-Fi power saving off (+: as root; -: go on without Wi-Fi or iw)
+ExecStartPre=-+/usr/sbin/iw dev wlan0 set power_save off
 ExecStart=/usr/local/bin/fshub
 # on-failure, not always: "Stop fshub" in the settings exits with
 # status 0 and must leave it stopped

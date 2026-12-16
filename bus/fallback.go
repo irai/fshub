@@ -27,11 +27,14 @@ type (
 	unicastPeers interface{ AddUnicastPeer(string) }
 )
 
+// unicastPeerTTL is how long a transport keeps sending to a unicast peer
+// after the last AddUnicastPeer for it.
+const unicastPeerTTL = 10 * time.Second
+
 type fallback struct {
 	start   time.Time
 	lastWho time.Time
 	active  bool
-	gwPeer  string
 }
 
 func (in *Instance) addUnicastPeer(addr string) {
@@ -65,16 +68,16 @@ func (in *Instance) fallbackTickLocked(now time.Time) []byte {
 			who = bl.Finish()
 		}
 	}
-	// relay: unicast our traffic to the gateway, which relays the rest to us
-	if in.el.wantRelayLocked() {
-		if gw := in.el.gatewayLocked(); gw != 0 && gw != in.ID() {
-			if p := in.peers[gw]; p != nil && p.uni != fb.gwPeer {
-				fb.gwPeer = p.uni
-				in.addUnicastPeer(p.uni)
-			}
-		}
-	}
 	return who
+}
+
+// needsUnicastLocked reports whether what this instance sends must also go
+// to peer p by unicast: every peer in fallback, and the gateway when this
+// host or the gateway can't rely on multicast (the gateway relays to the
+// others; nobody relays to the gateway). It is asked on each heartbeat,
+// because the transport drops a unicast peer after unicastPeerTTL.
+func (in *Instance) needsUnicastLocked(p *peer) bool {
+	return in.fb.active || p.hb.Role == RoleGateway && (in.el.wantRelayLocked() || p.hb.Relay)
 }
 
 func (e *election) wantRelayLocked() bool {

@@ -41,7 +41,7 @@ that is a failover, when they engage again for the next GFC.
 
 The servos let go of the controls and report why when:
 
-- `SERVO_CMD` stops arriving (500 ms);
+- `SERVO_CMD` stops arriving (2 s; until then they hold the last attitude);
 - the simulator's autopilot comes back on;
 - pitch goes past ±50° or bank past ±75° (PG 2.1);
 - the simulator stops sending data.

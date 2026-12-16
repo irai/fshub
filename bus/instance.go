@@ -591,6 +591,13 @@ func (in *Instance) tick(now time.Time) {
 			if info.MinHz > 0 && since >= hz(info.MinHz) {
 				due = true
 			}
+			// flight data someone uses is sent again at the heartbeat rate
+			// even when it does not change. In smooth air the attitude stays
+			// in its deadband, and at 1 Hz a short network stall was enough
+			// for an autopilot to take it as lost.
+			if info.Priority <= flightPriority && since >= in.t.Heartbeat && in.wantedLocked(l, lp) {
+				due = true
+			}
 			if !due {
 				continue
 			}
@@ -684,6 +691,10 @@ func (in *Instance) tick(now time.Time) {
 	}
 }
 
+// flightPriority is the lowest priority (highest number) of the labels an
+// autopilot flies by: attitude, air data, position, steering, servos.
+const flightPriority = 2
+
 func hz(f float32) time.Duration {
 	if f <= 0 {
 		return time.Hour
@@ -769,6 +780,7 @@ func (in *Instance) handleDatagram(p Packet) {
 	if in.cfg.Tap != nil {
 		in.cfg.Tap(p)
 	}
+	in.heard(p.From)
 	in.relay(p)
 	b := p.Data
 	for len(b) > 0 {
@@ -778,6 +790,21 @@ func (in *Instance) handleDatagram(p Packet) {
 		}
 		b = rest
 		in.handleFrame(p.From, &f)
+	}
+}
+
+// heard marks the peer that sends from this address as alive. Any datagram
+// will do, not only a heartbeat: on lossy Wi-Fi a few heartbeats in a row
+// are lost often enough, and a gateway whose attitude still arrives has not
+// gone.
+func (in *Instance) heard(from string) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	for _, p := range in.peers {
+		if p.from == from {
+			p.seen = time.Now()
+			return
+		}
 	}
 }
 
@@ -835,6 +862,13 @@ func (in *Instance) handleHeartbeat(from string, f *codec.Frame) {
 		p = &peer{id: hb.Instance}
 		in.peers[hb.Instance] = p
 		in.log.Info("bus: instance found", "host", hb.Host, "app", hb.App, "id", strconv.FormatUint(hb.Instance, 16))
+		// the same sender under another id took a new one (sameIDLocked):
+		// its old entry would be kept alive by what it sends now
+		for id, q := range in.peers {
+			if q != p && q.from == from {
+				delete(in.peers, id)
+			}
+		}
 	}
 	oldPanels := p.hb.Panels
 	p.hb, p.seen, p.from = hb, time.Now(), from
@@ -847,7 +881,7 @@ func (in *Instance) handleHeartbeat(from string, f *codec.Frame) {
 		}
 	}
 	changed := isNew || !samePanels(oldPanels, hb.Panels)
-	if in.fb.active {
+	if in.needsUnicastLocked(p) {
 		in.addUnicastPeer(p.uni)
 	}
 	in.el.onHeartbeatLocked(p)

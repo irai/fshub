@@ -51,8 +51,10 @@ func init() {
 // stepRate is how often the flight director runs and SERVO_CMD is sent.
 const stepRate = 40 * time.Millisecond
 
-// servoMaxAge is how old SERVO_STATUS may be.
-const servoMaxAge = time.Second
+// servoMaxAge is how old SERVO_STATUS may be. It is as long as for the
+// attitude, so a short stall of the network does not disconnect the
+// autopilot; a fault the servos report still does at once.
+const servoMaxAge = navbus.MaxAge
 
 // Panel is the GFC 600 panel. Its methods are safe for concurrent use.
 type Panel struct {

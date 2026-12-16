@@ -344,6 +344,18 @@ fshub bus dump                # list the fshub computers and panels it can see
 - Run `fshub bus dump` on any device to see which fshub computers it can
   see.
 
+**A Raspberry Pi loses the gateway now and then, or its autopilot
+disconnects.** The Wi-Fi link is dropping out. Ping the Pi from the
+simulator PC: lost replies, or replies over 100 ms, show it. Wi-Fi power
+saving is the usual cause. `install.sh` turns it off; by hand:
+
+```sh
+sudo iw dev wlan0 set power_save off
+```
+
+If replies are still lost, use an Ethernet cable, above all for a Pi that
+runs the autopilot.
+
 **The wrong network is used.** A PC with a VPN, WSL or both Wi-Fi and
 Ethernet may pick the wrong one. Name it with `-iface`, for example
 `fshub -iface Ethernet`.
