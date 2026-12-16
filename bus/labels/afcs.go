@@ -143,7 +143,7 @@ type AFCSStateRec struct {
 	LatActive, LatArmed            string
 	VertActive, VertArm1, VertArm2 string
 	FDBank, FDPitch                float32 // flight director command, degrees
-	SelAltFt                       int32   // selected altitude
+	SelAltFt                       int32   // in ALT the altitude held, in ALTS the one captured, else the selected altitude (which is AP_STATE's and AP_CMD's)
 	VSRefFPM                       int32   // VS reference
 	IASRefKt                       float32 // IAS reference
 	PitchRefDeg                    float32 // PIT reference

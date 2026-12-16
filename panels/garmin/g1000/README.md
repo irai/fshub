@@ -21,6 +21,10 @@ artwork. See `gns/README.md` for the clean-room rules.
   on the bus. With none, they toggle the simulator's own autopilot
   through APC.
 - The heading bug is the pilot's: only the HDG knob and HDG sync write it.
+- The selected altitude (the ALT knob) is shared in the same way as the
+  heading bug: a turn on either display shows on both, on every other unit
+  of the autopilot controls, and goes to the simulator. The altitude an
+  autopilot holds in ALT is a separate number, shown in the AFCS box.
 
 Run it with `fshub -panel g1000pfd` or `-panel g1000mfd`, and turn on the
 demo aircraft from the fshub window.
@@ -191,7 +195,7 @@ from the figures as well as the text allows and may be one position off:
   the SYN VIS keys, lean assist, and drawing every page and window.
 - `panels/all/g1000_test.go`: both displays on the in-process bus with the
   demo aircraft: crossfill, the squawk, COM tuning and the autopilot keys
-  reaching the simulator, and synthetic vision over a synthetic terrain
-  tile.
+  reaching the simulator, synthetic vision over a synthetic terrain
+  tile, and the ALT knob with the GFC 600 holding an altitude.
 
 Set `GTN_SCREENSHOTS` to a folder to save PNGs of each screen.
