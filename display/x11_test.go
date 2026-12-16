@@ -419,6 +419,30 @@ func TestXWindowFullScreen(t *testing.T) {
 	}
 }
 
+// TestXWindowOnTop: on top is asked for before mapping, and changed with a
+// message to the window manager.
+func TestXWindowOnTop(t *testing.T) {
+	f, win := openFake(t, WindowOptions{W: 200, H: 100, OnTop: true})
+	for {
+		r := f.next(xChangeProperty)
+		if le.Uint32(r[8:]) != f.atoms["_NET_WM_STATE"] {
+			continue
+		}
+		if n := le.Uint32(r[20:]); n != 1 || le.Uint32(r[24:]) != f.atoms["_NET_WM_STATE_ABOVE"] {
+			t.Fatalf("state at start: %x", r)
+		}
+		break
+	}
+	f.next(xMapWindow)
+	for want, on := range []bool{false, true} {
+		win.SetOnTop(on)
+		ev := f.next(xSendEvent)[12:]
+		if le.Uint32(ev[8:]) != f.atoms["_NET_WM_STATE"] || le.Uint32(ev[12:]) != uint32(want) || le.Uint32(ev[16:]) != f.atoms["_NET_WM_STATE_ABOVE"] {
+			t.Fatalf("on top %t: %x", on, ev)
+		}
+	}
+}
+
 // TestXWindowMenu: a right-click draws the menu over the panel; while it
 // is open the left button picks from it instead of touching the panel.
 func TestXWindowMenu(t *testing.T) {

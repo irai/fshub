@@ -46,6 +46,29 @@ type Section struct {
 	Title string    `json:"title"`
 	Note  string    `json:"note,omitempty"`
 	Items []Setting `json:"items,omitempty"`
+	// Checks is a table of tick boxes, for several on/off settings of each
+	// of a list of things.
+	Checks *Checks `json:"checks,omitempty"`
+}
+
+// Checks is a table of tick boxes: a row for each thing, a column for each
+// setting.
+type Checks struct {
+	Cols []string   `json:"cols"`
+	Rows []CheckRow `json:"rows"`
+}
+
+// CheckRow is a row of Checks, with a box for each column.
+type CheckRow struct {
+	Title string  `json:"title"`
+	Boxes []Check `json:"boxes"`
+}
+
+// Check is one tick box, set like a KindSwitch. Without an ID the row does
+// not have that column's setting, and its place is empty.
+type Check struct {
+	ID string `json:"id,omitempty"`
+	On bool   `json:"on,omitempty"`
 }
 
 // Setting is one line of the settings.

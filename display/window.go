@@ -24,6 +24,9 @@ type WindowOptions struct {
 	// At is where the window was before; it is used only if it is still
 	// on a monitor.
 	At Placement
+	// OnTop keeps the window above the other programs' windows, in use or
+	// not. Window.SetOnTop changes it later.
+	OnTop bool
 	// OnPlace is called, on its own goroutine, after the user moves,
 	// resizes or toggles full screen.
 	OnPlace func(Placement)

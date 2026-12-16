@@ -220,10 +220,8 @@ func TestSettingsFromAnyHost(t *testing.T) {
 	find := func(p sysui.Page, id string) (cockpit.Setting, bool) {
 		secs, _ := act.Settings(p)
 		for _, s := range secs {
-			for _, it := range s.Items {
-				if it.ID == id {
-					return it, true
-				}
+			if it, ok := settingIn([]cockpit.Section{s.Section}, id); ok {
+				return it, true
 			}
 		}
 		return cockpit.Setting{}, false

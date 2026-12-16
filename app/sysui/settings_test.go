@@ -44,10 +44,11 @@ func (f *fake) Settings(p Page) ([]Section, bool) {
 		return []Section{{Section: cockpit.Section{Title: "On the bus", Note: "Every panel on every host."},
 			Table: &Table{Head: []string{"Panel", "Type", "Host", "Roles"}, Rows: [][]string{{"GTN625#1", "garmin.gtn625", "PANEL-PC", "gps, crossfill:garmin, navigator and a list of roles that runs on and on and on"}}}}}, true
 	}
-	var bezels []cockpit.Setting
+	panels := &cockpit.Checks{Cols: []string{"Bezel", "Always on top"}}
 	for _, n := range []string{"GNC 355", "GNS 530", "GTN 625", "GTN 635", "GDU 1210", "G5 ADI", "GI 275 PFD"} {
-		bezels = append(bezels, cockpit.Setting{ID: "bezel:" + typ(n), Kind: cockpit.KindSwitch, Title: n, On: true})
+		panels.Rows = append(panels.Rows, cockpit.CheckRow{Title: n, Boxes: []cockpit.Check{{ID: "bezel:" + typ(n), On: true}, {ID: "ontop:" + typ(n)}}})
 	}
+	panels.Rows = append(panels.Rows, cockpit.CheckRow{Title: "GMA 340", Boxes: []cockpit.Check{{}, {ID: "ontop:gma340"}}}) // no bezel
 	return []Section{
 		{Section: cockpit.Section{Title: "RealSimGear", Items: []cockpit.Setting{
 			{ID: "rsg", Kind: cockpit.KindSwitch, Title: "RealSimGear GNS530", Note: "COM4, serial number SN42", Value: "waiting: the port is in use by another program", Bad: true, On: true}}}},
@@ -56,7 +57,7 @@ func (f *fake) Settings(p Page) ([]Section, bool) {
 				{ID: "cache", Kind: cockpit.KindChoice, Title: "Cache size limit", Value: "1 gb", Options: opt("250 MB", "500 MB", "1 GB", "2 GB", "5 GB", "10 GB")},
 				{ID: "clear", Kind: cockpit.KindAction, Title: "Cached: 12 tiles, 24 MB", Note: `C:\Users\pilot\AppData\Local\fshub\terrain`, Button: "Clear", Confirm: "Delete every cached tile?"},
 				{Title: "Downloads", Value: "3 since fshub started"}}}},
-		{Section: cockpit.Section{Title: "Bezels", Items: bezels}},
+		{Section: cockpit.Section{Title: "Panels", Checks: panels}},
 		{Section: cockpit.Section{Title: "Aircraft profile", Items: []cockpit.Setting{{ID: "guide", Kind: cockpit.KindAction, Title: "Write your own profile", Button: "Save the guide"}}}},
 	}, true
 }
@@ -135,7 +136,17 @@ func TestSettings(t *testing.T) {
 	s.click(t, "set:bezel:gi275pfd")
 	s.toastIs(t, "no", false)
 	if s.shownAs("bezel:gi275pfd", "1") != "1" {
-		t.Fatal("a refused switch stays flicked")
+		t.Fatal("a refused tick stays changed")
+	}
+	f.wait(t, "set 1/2 bezel:gi275pfd 0")
+	f.mu.Lock()
+	f.fail = nil
+	f.mu.Unlock()
+	s.redraw()
+	s.click(t, "set:ontop:gma340")
+	f.wait(t, "set 1/2 ontop:gma340 1")
+	if _, ok := s.rect("set:"); ok {
+		t.Fatal("a box for a bezel the panel does not have")
 	}
 
 	// the host leaves: its page goes too

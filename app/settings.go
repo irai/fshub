@@ -34,6 +34,7 @@ const (
 	setService     = "service:"
 	setRSG         = "realsimgear:"
 	setBezel       = "bezel:"
+	setOnTop       = "ontop:"
 	setTerrain     = "terrain:" // and a setting of SetTerrain
 	setInputEvents = "inputevents"
 	setStop        = "stop"
@@ -43,7 +44,7 @@ const (
 // how it is doing.
 func (a *App) HostSettings() cockpit.HostSettings {
 	var s cockpit.HostSettings
-	for _, part := range []func() []cockpit.Section{a.screenSettings, a.serviceSettings, a.realSimGearSettings, a.bezelSettings,
+	for _, part := range []func() []cockpit.Section{a.screenSettings, a.serviceSettings, a.realSimGearSettings, a.panelSettings,
 		a.terrainSettings, a.aircraftSettings, a.bridgeSettings, a.figures.get(a), a.stopSettings} {
 		s.Sections = append(s.Sections, part()...)
 	}
@@ -82,6 +83,13 @@ func (a *App) SetSetting(id, value string) (string, error) {
 			return "", err
 		}
 		a.SetControls(info.Type, on)
+		return "", nil
+	case strings.HasPrefix(id, setOnTop):
+		info, err := lookupType(about(setOnTop))
+		if err != nil {
+			return "", err
+		}
+		a.SetOnTop(info.Type, on)
 		return "", nil
 	case strings.HasPrefix(id, setTerrain):
 		return "", a.SetTerrain(about(setTerrain), value)
@@ -183,18 +191,35 @@ func (a *App) realSimGearSettings() []cockpit.Section {
 	return []cockpit.Section{s}
 }
 
-// bezelSettings is a switch for each panel type with a bezel, whether it
-// is on or not.
-func (a *App) bezelSettings() []cockpit.Section {
-	s := cockpit.Section{Title: "Bezels",
-		Note: "A bezel is the frame with the keys and knobs around a panel's screen. Turn it off to show the screen alone, for a display behind a hardware bezel."}
+// panelSettings is a table of how each panel type is shown, whether it is
+// on or not: with its bezel, and, on a host with desktop windows, always on
+// top.
+func (a *App) panelSettings() []cockpit.Section {
+	s := cockpit.Section{Title: "Panels",
+		Note: "The bezel is the frame with the keys and knobs. Untick it for a display behind a hardware bezel."}
+	c := &cockpit.Checks{Cols: []string{"Bezel"}}
+	windows := a.windowsOK()
+	if windows {
+		s.Note += " A panel always on top stays over the simulator's window."
+		c.Cols = append(c.Cols, "Always on top")
+	}
 	for _, g := range byGroup(viewablePanels()) {
 		for _, i := range g {
-			if i.Screen && face.Has(i.Type) {
-				s.Items = append(s.Items, cockpit.Setting{ID: setBezel + i.Type, Kind: cockpit.KindSwitch, Title: shortTitle(i.Title), On: a.Controls(i.Type)})
+			bezel := face.Has(i.Type)
+			if !i.Screen || !bezel && !windows {
+				continue
 			}
+			r := cockpit.CheckRow{Title: shortTitle(i.Title), Boxes: make([]cockpit.Check, len(c.Cols))}
+			if bezel {
+				r.Boxes[0] = cockpit.Check{ID: setBezel + i.Type, On: a.Controls(i.Type)}
+			}
+			if windows {
+				r.Boxes[1] = cockpit.Check{ID: setOnTop + i.Type, On: a.OnTop(i.Type)}
+			}
+			c.Rows = append(c.Rows, r)
 		}
 	}
+	s.Checks = c
 	return []cockpit.Section{s}
 }
 

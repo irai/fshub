@@ -23,9 +23,11 @@ import (
 // start with no flag. A panel turned on with no desktop is on without
 // a window until it is brought to the front.
 
-// menuScreenOnly is the window menu's "Screen only" tick: the bezel off
-// (Controls false).
-const menuScreenOnly = 1
+// The ticks in a panel window's menu.
+const (
+	menuScreenOnly = 1 // "Screen only": the bezel off (Controls false)
+	menuOnTop      = 2 // "Always on top" (OnTop)
+)
 
 // windowKey is the store key of a panel type's window: its placement as
 // JSON, "" for a panel not shown in one.
@@ -34,6 +36,10 @@ func windowKey(typ string) string { return "window." + typ }
 // controlsKey is the store key of a panel type's "Show controls" setting:
 // "0" when off. Controls are on by default.
 func controlsKey(typ string) string { return "controls." + typ }
+
+// onTopKey is the store key of a panel type's "Always on top" setting: "1"
+// when on. It is off by default.
+func onTopKey(typ string) string { return "ontop." + typ }
 
 // WindowWanted reports whether a panel type opens in a window when fshub
 // starts: it is on, and was shown in one before.
@@ -74,6 +80,33 @@ func (a *App) SetControls(typ string, on bool) {
 		cw, ch := win.Size()
 		k := min(float64(cw)/float64(old.X), float64(ch)/float64(old.Y))
 		win.SetClientSize(int(float64(nw.X)*k), int(float64(nw.Y)*k))
+	}
+}
+
+// OnTop reports whether a panel type's window stays above other programs'
+// windows, so it can sit over the simulator's.
+func (a *App) OnTop(typ string) bool {
+	v, _ := a.Opts.Store.Get(onTopKey(typ))
+	return v == "1"
+}
+
+// SetOnTop turns a panel type's "Always on top" on or off, for its open
+// window and the next ones.
+func (a *App) SetOnTop(typ string, on bool) {
+	if a.OnTop(typ) == on {
+		return
+	}
+	v := "0"
+	if on {
+		v = "1"
+	}
+	a.Opts.Store.Set(onTopKey(typ), v)
+	a.winMu.Lock()
+	win := a.wins[typ]
+	a.winMu.Unlock()
+	if win != nil {
+		win.Check(menuOnTop, on)
+		win.SetOnTop(on)
 	}
 }
 
@@ -151,19 +184,24 @@ func (a *App) OpenWindow(typ string) error {
 	o := display.WindowOptions{
 		Title:   info.Title + " - fshub",
 		At:      at,
+		OnTop:   a.OnTop(typ),
 		OnPlace: func(p display.Placement) { a.saveWindow(typ, p) },
+		OnItem: func(id int, on bool) {
+			switch id {
+			case menuScreenOnly:
+				a.SetControls(typ, !on)
+			case menuOnTop:
+				a.SetOnTop(typ, on)
+			}
+		},
 	}
 	if n := a.windowNative(typ); n.X > 0 {
 		o.W, o.H = n.X, n.Y // opens at 100%
 	}
 	if face.Has(typ) {
-		o.Items = []display.MenuItem{{ID: menuScreenOnly, Text: "Screen only", Checked: !a.Controls(typ)}}
-		o.OnItem = func(id int, on bool) {
-			if id == menuScreenOnly {
-				a.SetControls(typ, !on)
-			}
-		}
+		o.Items = append(o.Items, display.MenuItem{ID: menuScreenOnly, Text: "Screen only", Checked: !a.Controls(typ)})
 	}
+	o.Items = append(o.Items, display.MenuItem{ID: menuOnTop, Text: "Always on top", Checked: o.OnTop})
 	win, err := display.OpenWindow(o)
 	if err != nil {
 		return err

@@ -69,6 +69,49 @@ func TestWindowInput(t *testing.T) {
 	}
 }
 
+// TestWindowOnTop: a window opened on top stays topmost when it is raised
+// and through full screen, and the setting can be changed while it is open.
+func TestWindowOnTop(t *testing.T) {
+	if !WindowsAvailable() {
+		t.Skip("no desktop")
+	}
+	win, err := OpenWindow(WindowOptions{Title: "fshub on top test", W: 200, H: 100, OnTop: true})
+	if err != nil {
+		t.Skip("cannot open a window here:", err)
+	}
+	defer win.Close()
+	getLong, _ := windowLongProcs()
+	is := func(step string, want bool) {
+		t.Helper()
+		// posted messages are handled in order: once this key is through,
+		// so is what was posted before it
+		pPostMessageW.Call(win.hwnd, wmKeyDown, 'H', 0)
+		select {
+		case <-win.Keys():
+		case <-time.After(2 * time.Second):
+			t.Fatalf("%s: the window does not answer", step)
+		}
+		const wsExTopmost = 0x8
+		ex, _, _ := getLong.Call(win.hwnd, ^uintptr(19)) // GWL_EXSTYLE (-20)
+		if got := ex&wsExTopmost != 0; got != want {
+			t.Fatalf("%s: topmost %t, want %t", step, got, want)
+		}
+	}
+	is("opened", true)
+	win.Raise()
+	is("raised", true)
+	pPostMessageW.Call(win.hwnd, wmKeyDown, vkF11, 0)
+	is("full screen", true)
+	pPostMessageW.Call(win.hwnd, wmKeyDown, vkEscape, 0)
+	is("normal again", true)
+	win.SetOnTop(false)
+	is("turned off", false)
+	win.Raise()
+	is("raised when off", false)
+	win.SetOnTop(true)
+	is("turned on", true)
+}
+
 // TestWindow opens a real window for a moment: it shows a panel, follows
 // a resize, and tells a close by the user from a Close by fshub.
 func TestWindow(t *testing.T) {
