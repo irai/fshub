@@ -15,7 +15,6 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/panels/face"
-	"github.com/irai/fshub/panels/webscreen"
 )
 
 // fakeType is the panel type of fakePanel, with a face registered below.
@@ -58,8 +57,8 @@ func (f *fakePanel) Touch(x, y int)             { f.add("touch %d %d", x, y) }
 func (f *fakePanel) Drag(x, y, dx, dy int)      { f.add("drag %d %d %d %d", x, y, dx, dy) }
 func (f *fakePanel) Release(x, y int)           { f.add("release %d %d", x, y) }
 func (f *fakePanel) Wheel(x, y, n int, sh bool) { f.add("wheel %d %d %d %v", x, y, n, sh) }
-func (f *fakePanel) Sounds(int) (int, []webscreen.Sound) {
-	return 1, []webscreen.Sound{{Seq: 1, Text: "Traffic"}}
+func (f *fakePanel) Sounds(int) (int, []bus.Sound) {
+	return 1, []bus.Sound{{Seq: 1, Text: "Traffic"}}
 }
 
 // take returns the input recorded since the last call.

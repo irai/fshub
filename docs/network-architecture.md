@@ -846,9 +846,17 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
       are on come back there at the next start with no flag. A window
       saved on a monitor that is gone opens where Windows puts it, and a
       large panel starts within the desktop.
+    - A panel with sounds (`bus.Speaker`, the GDU 1210's aural alerts,
+      the G5's altitude tone) plays them while its window is open (built 2026-12-16,
+      `app.windowSounds`, `sound/`): the tone and the spoken messages
+      that come after the window opened, one after another. "Sound" in
+      the window's menu turns them off, saved per panel type; it is on
+      by default. On Windows the tone goes through winmm and the voice
+      through SAPI; on Linux through the players on the PATH (paplay,
+      pw-play or aplay; spd-say, espeak-ng or espeak), silent if none.
     - Not done: a window cannot show a panel that runs on another host
-      (the mirror is for the Pi's screen only), and the GDU 1210's alert
-      sounds play only in its browser page.
+      (the mirror is for the Pi's screen only), and the Pi's own screen
+      plays no sounds.
   - **The system screen** (built 2026-12-16, `app/sysui` draws it,
     `app/system.go` reads the bus for it): one screen, the same on every
     host, showing the whole cockpit: the simulator and whether it is
@@ -917,7 +925,7 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
     move while pressed: Drag; let go: Release). It is for a device that
     cannot run fshub, such as a tablet or a phone, and for opening a panel
     from another computer. A new panel type gets it with no code of its
-    own. A panel with sounds (`webscreen.Speaker`, the GDU 1210's aural
+    own. A panel with sounds (`bus.Speaker`, the GDU 1210's aural
     alerts) gets a sound switch on the page. Panels with a page and no
     screen (the instructor stations) keep their own pages. The per-panel
     pages with SVG bezels that came before it were removed, so a bezel is
