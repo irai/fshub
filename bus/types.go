@@ -73,7 +73,21 @@ type (
 	Holder interface {
 		TouchHold(x, y int)
 	}
+	// Speaker is a panel with sounds (the GDU 1210's aural alerts) for
+	// whatever shows it to play: its window and its browser page. Sounds
+	// returns those after seq and the last one's number.
+	Speaker interface {
+		Sounds(after int) (seq int, msgs []Sound)
+	}
 )
+
+// Sound is one voice message or tone a panel asks to be played. Seq numbers
+// a panel's sounds from 1 up.
+type Sound struct {
+	Seq  int    `json:"seq"`
+	Text string `json:"text,omitempty"` // spoken
+	Tone bool   `json:"tone,omitempty"` // an alert tone
+}
 
 // TouchHoldTime is how long a touch stays in place to be a touch and hold.
 const TouchHoldTime = 700 * time.Millisecond

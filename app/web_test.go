@@ -65,10 +65,25 @@ func set(t *testing.T, a *App, id, value string) {
 
 // setting finds one of an app's own settings.
 func setting(a *App, id string) (cockpit.Setting, bool) {
-	for _, s := range a.HostSettings().Sections {
+	return settingIn(a.HostSettings().Sections, id)
+}
+
+// settingIn finds a setting, or a tick box, in sections.
+func settingIn(secs []cockpit.Section, id string) (cockpit.Setting, bool) {
+	for _, s := range secs {
 		for _, it := range s.Items {
 			if it.ID == id {
 				return it, true
+			}
+		}
+		if s.Checks == nil {
+			continue
+		}
+		for _, r := range s.Checks.Rows {
+			for _, b := range r.Boxes {
+				if b.ID == id {
+					return cockpit.Setting{ID: id, Title: r.Title, On: b.On}, true
+				}
 			}
 		}
 	}

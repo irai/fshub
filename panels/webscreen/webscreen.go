@@ -1,6 +1,5 @@
 // Package webscreen serves a panel's screen to a browser as PNG frames,
-// sending a frame only when the screen has changed, and defines the sounds
-// a panel gives its browser page to play.
+// sending a frame only when the screen has changed.
 //
 // Panels draw their screen in Go, and the browser page polls for it a few
 // times a second. Most of the time nothing on the screen moves, so the
@@ -127,18 +126,4 @@ func Resize(img image.Image, width int) *image.RGBA {
 	out := image.NewRGBA(image.Rect(0, 0, width, h))
 	xdraw.CatmullRom.Scale(out, out.Bounds(), img, b, xdraw.Src, nil)
 	return out
-}
-
-// Sound is one voice message or tone a panel asks its browser page to
-// play. Seq numbers a panel's sounds from 1 up.
-type Sound struct {
-	Seq  int    `json:"seq"`
-	Text string `json:"text,omitempty"` // spoken
-	Tone bool   `json:"tone,omitempty"` // an alert tone
-}
-
-// Speaker is a panel with sounds (the GDU 1210's aural alerts). Sounds
-// returns those after seq and the last one's number; the page plays them.
-type Speaker interface {
-	Sounds(after int) (seq int, msgs []Sound)
 }

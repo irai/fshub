@@ -102,6 +102,10 @@ type App struct {
 	corner     cornerCache // the panel on this host's own screen (screen.go)
 	avsysWatch sync.Once   // the settings read the gateway's avsys object (cockpit.go)
 	webPort    string      // the port of the pages, "" when off
+
+	// the speakers windows play panels' sounds on (window.go)
+	soundOnce sync.Once
+	sound     soundOut
 }
 
 // ConfigDir is where fshub keeps its settings.

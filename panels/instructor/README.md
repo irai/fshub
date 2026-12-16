@@ -38,12 +38,11 @@ speaks.
 
 ## The voice
 
-On Windows the panel speaks the instructor's and ATC's lines with the
-computer's own voice (SAPI, `voice_windows.go`). ATC speaks faster. A
-safety line cuts off what is being said. The student's own calls are not
-spoken: they are the student's to make. "Voice on" at the bottom right
-turns it off, and the choice is kept. On a Pi there is no voice; the
-panel's web page can speak the lines instead.
+The panel has the instructor's and ATC's lines spoken by what shows it: its
+window (the `sound` package), or its web page once the sound switch there is
+on. The student's own calls are not spoken: they are the student's to make.
+"Voice on" at the bottom right turns it off, and the choice is kept;
+"Sound" in the window's menu does too. A Pi's own screen plays no sound.
 
 ## Position
 
@@ -219,7 +218,7 @@ matching `alt_ft`, `to` or `com` for the instructor to check.
 | `place.go`, `position.go` | The Position page: where the aircraft goes, and its drawing. |
 | `failpage.go`, `armed.go` | The Failures page, and the failures that wait. |
 | `lessons.go`, `debrief.go`, `graph.go` | The Lessons and Debrief pages. |
-| `voice*.go` | The voice. |
+| `voice.go` | The lines to speak. |
 | `coach/coach.go` | Reads the bus once a second, keeps the feed, and runs the lessons. |
 | `coach/lesson.go` | The lesson format, its checks, and loading. |
 | `coach/plan.go` | "Fly your plan": a lesson made from the navigator's flight plan, and where on it the aircraft is. |

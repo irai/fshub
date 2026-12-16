@@ -36,7 +36,6 @@ import (
 	"github.com/irai/fshub/panels/failures"
 	"github.com/irai/fshub/panels/instructor/coach"
 	"github.com/irai/fshub/panels/navbus"
-	"github.com/irai/fshub/panels/webscreen"
 )
 
 // Type is the panel type name.
@@ -57,7 +56,6 @@ func init() {
 					p.voice = v != "0"
 				}
 			}
-			p.speaker = newSpeaker()
 			return p, nil
 		}})
 }
@@ -72,7 +70,6 @@ type Panel struct {
 	coach    *coach.Coach
 	debriefs string // the folder debriefs are saved in, or ""
 	store    bus.Store
-	speaker  speaker // nil: this host does not speak
 
 	mu   sync.Mutex
 	port bus.Port
@@ -88,7 +85,7 @@ type Panel struct {
 
 	voice   bool
 	spoken  int // feed lines already spoken
-	sounds  []webscreen.Sound
+	sounds  []bus.Sound
 	soundNo int
 
 	screen screen
@@ -145,7 +142,6 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	for {
 		select {
 		case <-ctx.Done():
-			p.hush()
 			return <-done
 		case <-ch:
 		case now := <-t.C:

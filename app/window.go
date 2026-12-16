@@ -1,16 +1,19 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"image"
 	"net"
 	"net/http"
+	"time"
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/display"
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/face"
+	"github.com/irai/fshub/sound"
 )
 
 // Panels in desktop windows (Windows, and Linux desktops through X11): a
@@ -23,9 +26,97 @@ import (
 // start with no flag. A panel turned on with no desktop is on without
 // a window until it is brought to the front.
 
-// menuScreenOnly is the window menu's "Screen only" tick: the bezel off
-// (Controls false).
-const menuScreenOnly = 1
+// The ticks in a panel window's menu.
+const (
+	menuScreenOnly = 1 // "Screen only": the bezel off (Controls false)
+	menuOnTop      = 2 // "Always on top" (OnTop)
+	menuSound      = 3 // "Sound", for a panel with sounds (SoundOn)
+)
+
+// soundKey is the store key of a panel type's "Sound" setting: "0" when
+// off. Sound is on by default.
+func soundKey(typ string) string { return "sound." + typ }
+
+// SoundOn reports whether a panel type's window plays the panel's sounds.
+func (a *App) SoundOn(typ string) bool {
+	v, _ := a.Opts.Store.Get(soundKey(typ))
+	return v != "0"
+}
+
+// SetSound turns a panel type's window sounds on or off.
+func (a *App) SetSound(typ string, on bool) {
+	v := "1"
+	if !on {
+		v = "0"
+	}
+	a.Opts.Store.Set(soundKey(typ), v)
+}
+
+// soundPoll is how often a window asks its panel for new sounds.
+const soundPoll = 250 * time.Millisecond
+
+// soundOut plays sounds on this computer: a sound.Player, made on first
+// use, or a test's recorder.
+type soundOut interface {
+	Tone()
+	Say(text string)
+}
+
+func (a *App) speaker() soundOut {
+	a.soundOnce.Do(func() {
+		if a.sound == nil {
+			a.sound = sound.New(a.Opts.Logger)
+		}
+	})
+	return a.sound
+}
+
+// windowSounds plays the sounds of the panel shown in typ's window until
+// ctx ends (the window closes). Sounds from before the window opened, or
+// before a new panel took the type's place, are not played: only those
+// that come while it is shown. With "Sound" off they are skipped. A failed
+// panel is silent, as it is dark (asSeen).
+func (a *App) windowSounds(ctx context.Context, typ string) {
+	tk := time.NewTicker(soundPoll)
+	defer tk.Stop()
+	var shown bus.Panel
+	seq := -1 // not started
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tk.C:
+		}
+		k := a.keyOfType(typ)
+		p, _, _ := a.Instance.Panel(k)
+		if p != nil {
+			p = a.asSeen(k, p)
+		}
+		sp, ok := p.(bus.Speaker)
+		if !ok {
+			shown, seq = nil, -1
+			continue
+		}
+		last, msgs := sp.Sounds(max(seq, 0))
+		if p != shown || seq < 0 || last < seq {
+			shown, seq = p, last // start from now
+			continue
+		}
+		seq = last
+		if !a.SoundOn(typ) {
+			continue
+		}
+		out := a.speaker()
+		for _, m := range msgs {
+			if m.Tone {
+				out.Tone()
+			}
+			if m.Text != "" {
+				out.Say(m.Text)
+			}
+		}
+	}
+}
 
 // windowKey is the store key of a panel type's window: its placement as
 // JSON, "" for a panel not shown in one.
@@ -34,6 +125,10 @@ func windowKey(typ string) string { return "window." + typ }
 // controlsKey is the store key of a panel type's "Show controls" setting:
 // "0" when off. Controls are on by default.
 func controlsKey(typ string) string { return "controls." + typ }
+
+// onTopKey is the store key of a panel type's "Always on top" setting: "1"
+// when on. It is off by default.
+func onTopKey(typ string) string { return "ontop." + typ }
 
 // WindowWanted reports whether a panel type opens in a window when fshub
 // starts: it is on, and was shown in one before.
@@ -74,6 +169,33 @@ func (a *App) SetControls(typ string, on bool) {
 		cw, ch := win.Size()
 		k := min(float64(cw)/float64(old.X), float64(ch)/float64(old.Y))
 		win.SetClientSize(int(float64(nw.X)*k), int(float64(nw.Y)*k))
+	}
+}
+
+// OnTop reports whether a panel type's window stays above other programs'
+// windows, so it can sit over the simulator's.
+func (a *App) OnTop(typ string) bool {
+	v, _ := a.Opts.Store.Get(onTopKey(typ))
+	return v == "1"
+}
+
+// SetOnTop turns a panel type's "Always on top" on or off, for its open
+// window and the next ones.
+func (a *App) SetOnTop(typ string, on bool) {
+	if a.OnTop(typ) == on {
+		return
+	}
+	v := "0"
+	if on {
+		v = "1"
+	}
+	a.Opts.Store.Set(onTopKey(typ), v)
+	a.winMu.Lock()
+	win := a.wins[typ]
+	a.winMu.Unlock()
+	if win != nil {
+		win.Check(menuOnTop, on)
+		win.SetOnTop(on)
 	}
 }
 
@@ -151,17 +273,29 @@ func (a *App) OpenWindow(typ string) error {
 	o := display.WindowOptions{
 		Title:   info.Title + " - fshub",
 		At:      at,
+		OnTop:   a.OnTop(typ),
 		OnPlace: func(p display.Placement) { a.saveWindow(typ, p) },
+		OnItem: func(id int, on bool) {
+			switch id {
+			case menuScreenOnly:
+				a.SetControls(typ, !on)
+			case menuOnTop:
+				a.SetOnTop(typ, on)
+			case menuSound:
+				a.SetSound(typ, on)
+			}
+		},
 	}
 	if n := a.windowNative(typ); n.X > 0 {
 		o.W, o.H = n.X, n.Y // opens at 100%
 	}
 	if face.Has(typ) {
-		o.Items = []display.MenuItem{{ID: menuScreenOnly, Text: "Screen only", Checked: !a.Controls(typ)}}
-		o.OnItem = func(id int, on bool) {
-			if id == menuScreenOnly {
-				a.SetControls(typ, !on)
-			}
+		o.Items = append(o.Items, display.MenuItem{ID: menuScreenOnly, Text: "Screen only", Checked: !a.Controls(typ)})
+	}
+	o.Items = append(o.Items, display.MenuItem{ID: menuOnTop, Text: "Always on top", Checked: o.OnTop})
+	if p, _, _ := a.Instance.Panel(a.keyOfType(typ)); p != nil {
+		if _, ok := p.(bus.Speaker); ok {
+			o.Items = append(o.Items, display.MenuItem{ID: menuSound, Text: "Sound", Checked: a.SoundOn(typ)})
 		}
 	}
 	win, err := display.OpenWindow(o)
@@ -201,9 +335,12 @@ func (a *App) OpenWindow(typ string) error {
 			}
 			return shown
 		}
+		sctx, stopSounds := context.WithCancel(ctx)
+		go a.windowSounds(sctx, typ)
 		if err := display.Run(ctx, win, get); err != nil {
 			a.Opts.Logger.Error("fshub: panel window", "type", typ, "error", err)
 		}
+		stopSounds()
 		win.Close()
 		a.winMu.Lock()
 		if a.wins[typ] == win {

@@ -11,7 +11,6 @@ import (
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/ui"
-	"github.com/irai/fshub/panels/webscreen"
 )
 
 // Screen size, in pixels.
@@ -96,7 +95,7 @@ var (
 	_ display.Releaser     = (*Panel)(nil)
 	_ display.Wheeler      = (*Panel)(nil)
 	_ display.KeyPresser   = (*Panel)(nil)
-	_ webscreen.Speaker    = (*Panel)(nil)
+	_ bus.Speaker          = (*Panel)(nil)
 )
 
 // changed makes the next Draw draw. The caller holds mu.

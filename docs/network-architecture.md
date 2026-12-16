@@ -820,11 +820,16 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
     - The window shows the panel's bezel with its keys and knobs
       (`panels/face`, below) unless "Screen only" is ticked: in the
       window's menu (its title bar icon, or a right-click anywhere in it)
-      and as the panel's bezel switch in the settings. It is off by default and saved per panel
+      and as the panel's Bezel tick in the settings. It is off by default and saved per panel
       type; ticking it leaves the bare screen, for a monitor behind a
       hardware bezel. The panel's browser page follows the same tick
       without a reload: each frame's reply carries the size of what it
       shows (`app.SizeHeader`). Nothing opens in the browser by itself.
+    - "Always on top" keeps the window above other programs' windows, so a
+      panel can sit over the simulator's. It is a tick in the window's menu
+      and in the settings (one table of the panels, with a column for each
+      tick), off by default and saved per panel type. On Linux the window manager decides whether to honour it. A
+      simulator in exclusive full screen can still cover the panel.
     - The screen keeps the unit's own pixel size (GTN 600 x 266, GNC 355
       600 x 195, GNS 530 320 x 234, GDU 1210 1280 x 800) with or without
       controls. The bezel is outside it, so a window opens at the screen
@@ -841,9 +846,17 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
       are on come back there at the next start with no flag. A window
       saved on a monitor that is gone opens where Windows puts it, and a
       large panel starts within the desktop.
+    - A panel with sounds (`bus.Speaker`, the GDU 1210's aural alerts,
+      the G5's altitude tone) plays them while its window is open (built 2026-12-16,
+      `app.windowSounds`, `sound/`): the tone and the spoken messages
+      that come after the window opened, one after another. "Sound" in
+      the window's menu turns them off, saved per panel type; it is on
+      by default. On Windows the tone goes through winmm and the voice
+      through SAPI; on Linux through the players on the PATH (paplay,
+      pw-play or aplay; spd-say, espeak-ng or espeak), silent if none.
     - Not done: a window cannot show a panel that runs on another host
-      (the mirror is for the Pi's screen only), and the GDU 1210's alert
-      sounds play only in its browser page.
+      (the mirror is for the Pi's screen only), and the Pi's own screen
+      plays no sounds.
   - **The system screen** (built 2026-12-16, `app/sysui` draws it,
     `app/system.go` reads the bus for it): one screen, the same on every
     host, showing the whole cockpit: the simulator and whether it is
@@ -912,7 +925,7 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
     move while pressed: Drag; let go: Release). It is for a device that
     cannot run fshub, such as a tablet or a phone, and for opening a panel
     from another computer. A new panel type gets it with no code of its
-    own. A panel with sounds (`webscreen.Speaker`, the GDU 1210's aural
+    own. A panel with sounds (`bus.Speaker`, the GDU 1210's aural
     alerts) gets a sound switch on the page. No panel has a
     page of its own: the two instructor panels that did are one panel with a
     screen now (`panels/instructor`). The per-panel

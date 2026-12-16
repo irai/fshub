@@ -372,21 +372,17 @@ func TestNext(t *testing.T) {
 	}
 }
 
-// fakeSpeaker records what is said.
-type fakeSpeaker struct {
-	said []string
-	as   []voice
-}
-
-func (f *fakeSpeaker) Say(t string, as voice) { f.said, f.as = append(f.said, t), append(f.as, as) }
-func (f *fakeSpeaker) Hush()                  {}
-
 // The voice says the instructor's and ATC's lines with their units in
 // words, not the student's own calls, and nothing while it is off.
 func TestVoice(t *testing.T) {
 	p := New(nil, t.TempDir())
-	sp := &fakeSpeaker{}
-	p.speaker = sp
+	said := func() (out []string) {
+		_, msgs := p.Sounds(0)
+		for _, m := range msgs {
+			out = append(out, m.Text)
+		}
+		return out
+	}
 	v := coach.View{}
 	hear := func(ev ...coach.Event) {
 		v.Feed = append(v.Feed, ev...)
@@ -401,23 +397,21 @@ func TestVoice(t *testing.T) {
 		coach.Event{Who: coach.WhoInstructor, Text: coach.AskPlan},
 		coach.Event{Who: coach.WhoATC, Text: "Climb 3000 ft."},
 		coach.Event{Who: coach.WhoInstructor, Kind: coach.KindMinimum, Text: "Too low. Climb."})
-	if got := strings.Join(sp.said, "|"); got != "Climb to 3000 feet.|Climb 3000 feet.|Too low. Climb." {
+	if got := strings.Join(said(), "|"); got != "Climb to 3000 feet.|Climb 3000 feet.|Too low. Climb." {
 		t.Fatalf("said %q", got)
 	}
-	if !sp.as[1].atc || sp.as[0].atc || !sp.as[2].now || sp.as[0].now {
-		t.Errorf("spoken as %+v", sp.as)
-	}
-	if n, msgs := p.Sounds(0); n != 3 || len(msgs) != 3 {
-		t.Errorf("a browser gets %d of %d", len(msgs), n)
+	if n, msgs := p.Sounds(2); n != 3 || len(msgs) != 1 || msgs[0].Seq != 3 {
+		t.Errorf("after 2: %d %v", n, msgs)
 	}
 	tap(t, p, "voice")
 	hear(coach.Event{Who: coach.WhoInstructor, Text: "Good."})
 	tap(t, p, "voice")
-	if len(sp.said) != 3 {
-		t.Errorf("spoke while off: %q", sp.said[3:])
+	if got := said(); len(got) != 0 {
+		t.Errorf("spoke while off: %q", got)
 	}
-	if hear(coach.Event{Who: coach.WhoInstructor, Text: "Well done."}); len(sp.said) != 4 {
-		t.Errorf("on again: %q", sp.said)
+	hear(coach.Event{Who: coach.WhoInstructor, Text: "Well done."})
+	if n, msgs := p.Sounds(3); n != 4 || len(msgs) != 1 || msgs[0].Text != "Well done." {
+		t.Errorf("on again: %d %v", n, msgs)
 	}
 }
 

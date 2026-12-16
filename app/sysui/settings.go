@@ -72,6 +72,7 @@ const (
 	setToastH = 40
 	gridColW  = 122
 	gridNameW = 150
+	checkSize = 18 // a tick box
 )
 
 // settings is the state of the settings, part of Screen.
@@ -113,6 +114,13 @@ func (s *Screen) readSettings(now time.Time) {
 			at[it.ID] = it.Value
 			if it.Kind == cockpit.KindSwitch {
 				at[it.ID] = onOff(it.On)
+			}
+		}
+		if sec.Checks != nil {
+			for _, r := range sec.Checks.Rows {
+				for _, b := range r.Boxes {
+					at[b.ID] = onOff(b.On)
+				}
 			}
 		}
 		if sec.Grid != nil {
@@ -307,6 +315,9 @@ func (s *Screen) drawSection(c *gfx.Canvas, x0, x1, y int, sec Section) int {
 			y = r.Max.Y
 		}
 	}
+	if sec.Checks != nil {
+		y = s.drawChecks(c, x0, x1, y, sec.Checks)
+	}
 	if sec.Grid != nil {
 		y = s.drawGrid(c, x0, x1, y, sec.Grid)
 	}
@@ -454,6 +465,56 @@ func drawToggle(c *gfx.Canvas, x int, line image.Rectangle, on bool) int {
 		c.Disc(k.Min.X+sh/2, k.Min.Y+sh/2, sh/2-4, colMuted)
 	}
 	return k.Min.X
+}
+
+// drawChecks draws a table of tick boxes, its columns at the right.
+func (s *Screen) drawChecks(c *gfx.Canvas, x0, x1, y int, t *cockpit.Checks) int {
+	const headH = 30
+	c.FillRound(image.Rect(x0, y, x1, y+headH+len(t.Rows)*setRowH), 8, colCard)
+	left := x1 - 14 - len(t.Cols)*gridColW
+	for i, col := range t.Cols {
+		head := image.Rect(left+i*gridColW, y, left+(i+1)*gridColW, y+headH)
+		col = clip(col, gfx.UISmall, gridColW-8)
+		mid(c, head.Min.X+(gridColW-gfx.TextW(col, gfx.UISmall))/2, head, col, colMuted, gfx.UISmall)
+	}
+	y += headH
+	for _, row := range t.Rows {
+		line := image.Rect(x0, y, x1, y+setRowH)
+		c.Fill(image.Rect(x0+14, y, x1-14, y+1), colLine)
+		mid(c, x0+14, line, clip(row.Title, gfx.UIText, left-x0-26), colText, gfx.UIText)
+		for i, b := range row.Boxes {
+			if b.ID == "" || i >= len(t.Cols) {
+				continue
+			}
+			id := "set:" + b.ID
+			cell := image.Rect(left+i*gridColW, y, left+(i+1)*gridColW, y+setRowH)
+			on := s.shownAs(b.ID, onOff(b.On)) == "1"
+			drawCheck(c, cell.Min.X+(gridColW-checkSize)/2, y+(setRowH-checkSize)/2, on, s.press == id)
+			s.add(c, id, cell, func() { s.change(b.ID, onOff(!on)) })
+		}
+		y += setRowH
+	}
+	return y
+}
+
+// drawCheck draws a tick box with its top left at (x, y).
+func drawCheck(c *gfx.Canvas, x, y int, on, pressed bool) {
+	r := image.Rect(x, y, x+checkSize, y+checkSize)
+	if on {
+		c.FillRound(r, 4, colOK)
+		// drawn: the fonts have no check mark
+		for d := range 2 {
+			c.Line(x+4, y+8+d, x+7, y+11+d, colDark)
+			c.Line(x+7, y+11+d, x+13, y+5+d, colDark)
+		}
+		return
+	}
+	edge := colEdge
+	if pressed {
+		edge = colText
+	}
+	c.FillRound(r, 4, colRow)
+	c.RoundRect(r, 4, 1, edge)
 }
 
 // drawGrid draws a grid. With more columns than fit, the columns wrap under

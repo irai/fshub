@@ -3,6 +3,7 @@ package all
 import (
 	"context"
 	"fmt"
+	"image"
 	"image/png"
 	"io"
 	"log/slog"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -20,7 +22,9 @@ import (
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/terrain"
+	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/garmin/g1000"
+	"github.com/irai/fshub/panels/garmin/gfc600"
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/demo"
@@ -159,4 +163,76 @@ func hills(t *testing.T) *terrain.DB {
 		t.Fatal(err)
 	}
 	return d
+}
+
+// The ALT knob with fshub's autopilot holding an altitude (PG 1.3, 2.3).
+// The selected altitude is AP 1's shared state: turned on the MFD, it shows
+// on the PFD, reaches the aircraft, and reaches the GFC 600. The altitude
+// the GFC holds is another number, and stays: the PFD used to show that one
+// as the selected altitude, so the knob looked dead.
+func TestG1000AltKnobWithAltitudeHeld(t *testing.T) {
+	synctest.Test(t, testG1000AltKnobWithAltitudeHeld)
+}
+
+func testG1000AltKnobWithAltitudeHeld(t *testing.T) {
+	ins, _, plane := demoRig(t, 3)
+	env := &navbus.Env{DB: navdb.Demo()}
+	pfd, mfd := g1000.New(env, "pfd", g1000.PFD), g1000.New(env, "mfd", g1000.MFD)
+	ins[1].AddPanel("pfd", pfd)
+	ins[2].AddPanel("mfd", mfd)
+	gfc := gfc600.NewPanel(gfc600.DefaultConfig())
+	ins[1].AddPanel("gfc", gfc)
+	alt := func(p *g1000.Panel) int { a, _ := p.Controls().APC(); return a.Altitude }
+	waitFor(t, "both displays have the selected altitude and the GFC is ready", 10*time.Second, func() bool {
+		return plane() != nil && gfc.A.Ready() && gfc.A.LastInputs().SelAltOK && alt(pfd) == 3500 && alt(mfd) == 3500
+	})
+	gfc.Key("AP", false)
+	gfc.Key("ALT", false)
+	waitFor(t, "the GFC holds the altitude", 5*time.Second, func() bool { s := gfc.State(); return s.AP && s.VertActive == "ALT" })
+	held := gfc.State().SelAltFt
+
+	// the selected altitude readout above the PFD's tape
+	box := func() string {
+		img, r := pfd.U.Draw(), image.Rect(754, 82, 840, 106)
+		var b strings.Builder
+		for y := r.Min.Y; y < r.Max.Y; y++ {
+			b.Write(img.Pix[img.PixOffset(r.Min.X, y):img.PixOffset(r.Max.X, y)])
+		}
+		return b.String()
+	}
+	seen := map[string]int{}
+	// well away from the altitude flown, so the altitude alerter leaves
+	// the readout's colours alone
+	for _, step := range []struct {
+		p    *g1000.Panel
+		knob string
+		n    int
+		want int
+	}{{mfd, "ALT_OUTER", 3, 6500}, {mfd, "ALT_INNER", 2, 6700}, {pfd, "ALT_INNER", -4, 6300}, {pfd, "ALT_OUTER", 1, 7300}} {
+		step.p.Knob(step.knob, step.n)
+		waitFor(t, fmt.Sprintf("%s: %d ft on both displays, the aircraft and the GFC", step.knob, step.want), 5*time.Second, func() bool {
+			return alt(pfd) == step.want && alt(mfd) == step.want && int(plane().GetAutopilot().AltitudeTarget) == step.want &&
+				gfc.A.LastInputs().SelAlt == float64(step.want)
+		})
+		time.Sleep(avsys.SettleTime + time.Second)
+		if alt(pfd) != step.want || alt(mfd) != step.want {
+			t.Fatalf("%s: after settling the displays have %d and %d ft, want %d", step.knob, alt(pfd), alt(mfd), step.want)
+		}
+		b := box()
+		if was, ok := seen[b]; ok {
+			t.Fatalf("%s: the PFD's selected altitude reads the same at %d ft as at %d ft", step.knob, step.want, was)
+		}
+		seen[b] = step.want
+	}
+	if dir := os.Getenv("GTN_SCREENSHOTS"); dir != "" {
+		f, err := os.Create(filepath.Join(dir, "g1000-alt-knob.png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		png.Encode(f, pfd.U.Draw())
+		f.Close()
+	}
+	if s := gfc.State(); s.VertActive != "ALT" || s.SelAltFt != held {
+		t.Fatalf("the GFC holds %s %d ft, want ALT %d: the knob must not move the altitude held", s.VertActive, s.SelAltFt, held)
+	}
 }
