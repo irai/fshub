@@ -1,4 +1,4 @@
-package aiinstructor
+package coach
 
 import (
 	"bytes"
@@ -272,13 +272,13 @@ func (c Cond) IsZero() bool {
 }
 
 // ErrLesson is wrapped by every error Parse returns.
-var ErrLesson = errors.New("aiinstructor: bad lesson")
+var ErrLesson = errors.New("bad lesson")
 
 // Parse reads and checks a lesson. Fields it does not know are skipped, so
 // a lesson written for a newer fshub still loads.
 func Parse(b []byte) (*Lesson, error) { return parse(b, false) }
 
-// ParseStrict is Parse for a lesson its author is uploading: a field it
+// ParseStrict is Parse for telling a lesson's author what is wrong: a field it
 // does not know is an error, because a misspelt check ("alt_feet") would
 // otherwise never be made, and nobody would find out until the flight.
 func ParseStrict(b []byte) (*Lesson, error) { return parse(b, true) }
@@ -491,6 +491,10 @@ func Load(dir string) ([]*Lesson, []string) {
 			if err != nil {
 				notes = append(notes, filepath.Base(f)+": "+err.Error())
 				continue
+			}
+			if _, err := ParseStrict(b); err != nil {
+				// the lesson works, but a misspelt check would never be made
+				notes = append(notes, filepath.Base(f)+" is in use, but part of it is not: "+err.Error())
 			}
 			l.user = true
 			byID[l.ID] = l

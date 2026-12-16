@@ -389,6 +389,8 @@ func keyName(sym uint32) string {
 		return "Right"
 	case 0xff54, 0xff99:
 		return "Down"
+	case 0xff08:
+		return "Backspace"
 	case 0xff0d, 0xff8d:
 		return "Enter"
 	case 0xff1b:

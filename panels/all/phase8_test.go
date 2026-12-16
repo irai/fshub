@@ -49,7 +49,7 @@ func testDisplaysAndInstructor(t *testing.T) {
 	env := &navbus.Env{DB: navdb.Demo()}
 	gtn := gtn625.New(env, "screen")
 	d := gdu1210.New()
-	ios := instructor.New(env)
+	ios := instructor.New(env, "")
 	r.ins[1].AddPanel("gtn", gtn)
 	r.ins[1].AddPanel("gdu", d)
 	r.ins[2].AddPanel("ios", ios)

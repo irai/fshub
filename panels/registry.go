@@ -8,6 +8,7 @@ package panels
 import (
 	"errors"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/irai/fshub/bus"
@@ -33,12 +34,10 @@ type Info struct {
 	Type string // bus/labels panel type name
 	// Title is shown on the system screen and the Pi's panel picker.
 	Title string
-	// Screen: the panel draws a screen (can be a Pi's or a browser panel).
+	// Screen: the panel draws a screen, shown in a window, on a Pi's screen
+	// or in a browser. Screen panels run on every instance; other user panels
+	// are services, off by default and run only on the gateway.
 	Screen bool
-	// Page: the panel has its own browser page (Handler) but no screen.
-	// Screen and Page panels are on by default on every instance; other
-	// user panels are services, off by default and run only on the gateway.
-	Page bool
 	// User: people may start it by hand (false for the sim panel and
 	// hardware proxies, which the app creates itself).
 	User bool
@@ -76,9 +75,22 @@ func (i Info) GroupOf() string {
 	return GroupOther
 }
 
-// Viewable reports whether the panel is something people look at (it has
-// a screen or a page), as opposed to a background service.
-func (i Info) Viewable() bool { return i.Screen || i.Page }
+// Viewable reports whether the panel is something people look at, as
+// opposed to a background service.
+func (i Info) Viewable() bool { return i.Screen }
+
+// ShortTitle is the title without what its group already says: "GTN 625
+// navigator" is "GTN 625".
+func (i Info) ShortTitle() string {
+	t := i.Title
+	if n := strings.Index(t, " ("); n > 0 {
+		t = t[:n]
+	}
+	for _, s := range []string{" navigator", " GPS/COM", " autopilot"} {
+		t = strings.TrimSuffix(t, s)
+	}
+	return t
+}
 
 var (
 	mu  sync.Mutex

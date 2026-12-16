@@ -75,8 +75,6 @@ type Unit struct {
 	Reason string   // what is wrong with it: "Pitot blocked"
 	// Hardware is a physical panel on USB: it has no picture and no switch.
 	Hardware bool
-	// Page: the panel is a page in the browser and has no screen.
-	Page bool
 }
 
 // Type is a panel type a host can turn on.

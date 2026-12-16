@@ -1,4 +1,4 @@
-package aiinstructor
+package coach
 
 import (
 	"math"

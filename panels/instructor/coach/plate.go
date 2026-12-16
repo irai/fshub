@@ -1,4 +1,4 @@
-package aiinstructor
+package coach
 
 import (
 	"errors"
@@ -90,10 +90,11 @@ type PlateFix struct {
 type PlateData struct {
 	Title string
 	// Name is the procedure's own name ("RNAV 35"), as said on the radio.
-	Name   string
-	Kind   string
-	Fixes  []PlateFix
-	ElevFt float64 // the airport's elevation, or 0
+	Name    string
+	Kind    string
+	Fixes   []PlateFix
+	Airport string
+	ElevFt  float64 // the airport's elevation, or 0
 	// MissedAltFt is the first altitude of an approach's missed approach
 	// and MissedTo its last fix, for the approach brief; 0 and "": none.
 	MissedAltFt float64
@@ -172,6 +173,7 @@ func BuildPlate(ap *navdb.AirportProcs, p Plate) (*PlateData, error) {
 	}
 	d := &PlateData{Title: shown.String(), Name: proc.Name, Kind: p.Kind}
 	if ap.Airport != nil {
+		d.Airport = ap.Airport.Ident
 		d.ElevFt = ap.Airport.ElevFt
 	}
 	for _, l := range missed {

@@ -75,6 +75,9 @@ type HostPanel struct {
 type HostFailure struct {
 	Addr  uint8  `json:"addr"`
 	Label uint16 `json:"label,omitempty"`
+	// Status is the status forced (bus.Status), 0 from a host that does not
+	// say.
+	Status uint8 `json:"status,omitempty"`
 }
 
 // SetHost gives the panel the app that switches this host's panels. Call

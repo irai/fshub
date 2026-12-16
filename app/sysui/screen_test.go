@@ -53,7 +53,7 @@ var titles = [][2]string{{"Navigators", "GNC 355"}, {"Navigators", "GNS 530"}, {
 	{"Flight displays", "G1000 MFD"}, {"Flight displays", "G1000 PFD"}, {"Flight displays", "G5 ADI"}, {"Flight displays", "G5 HSI"},
 	{"Flight displays", "GDU 1210"}, {"Flight displays", "GI 275 MFD"}, {"Flight displays", "GI 275 PFD"},
 	{"Autopilots", "GFC 600"}, {"Autopilots", "S-TEC System 50"}, {"Radios and audio", "Audio panel"},
-	{"Instruction", "Flight instructor"}, {"Instruction", "Instructor station"}, {"Test and tools", "Flight test panel"}}
+	{"Instruction", "Instructor"}, {"Test and tools", "Flight test panel"}}
 
 func typ(title string) string { return strings.ToLower(strings.ReplaceAll(title, " ", "")) }
 

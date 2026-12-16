@@ -190,6 +190,7 @@ func (a *App) Run(ctx context.Context) error {
 	cp := cockpit.New(a.Opts.Store)
 	cp.SetHost(a) // any host switches this one's panels (hostctl.go)
 	a.Instance.AddPanel(CockpitKey, cp)
+	a.moveOldPanels()
 	panelsToAdd := a.Opts.Panels
 	if a.useFB() {
 		rest, err := a.startScreen(ctx)

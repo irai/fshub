@@ -1,86 +1,342 @@
-// Package instructor is the instructor station (IOS#n): a browser page
-// that shows every instance and panel on the bus with the labels each one
-// publishes and their status, and injects failures with FAIL commands
-// (Failure Warning or No Computed Data per label, or the whole panel).
-// Receivers show the failure as they would a real one (red X, flags).
+// Package instructor is the instructor panel (IOS#n): everything a flight
+// lesson needs on one screen, for an instructor at their own screen or a
+// student alone. Its pages are:
 //
-// While a simulator is connected the page also moves the aircraft
-// (SIM_POSITION), pauses the simulator (SIM_PAUSE) and fails its systems
-// in the simulator (SIM_FAILURE): see sim.go.
+//   - Fly: the lesson as it is flown. The coach (package coach) follows the
+//     flight plan in the navigator, or a lesson an instructor wrote, and
+//     says what an instructor and ATC would (fly.go);
+//   - Position: places the aircraft (SIM_POSITION), on a final, a downwind
+//     or anywhere on the map (position.go, place.go);
+//   - Failures: fails sensors, aircraft systems and panels, at once or
+//     later (failpage.go, armed.go). The list and its cards are the main
+//     window's (packages failures and ui);
+//   - Lessons: the flight plan and the scripted lessons (lessons.go);
+//   - Debrief: how it was flown, with graphs (debrief.go, graph.go).
+//
+// The panel draws its own screen, so it shows in a window, on a Pi's screen
+// and in a browser like any other. It reads the bus and writes to the
+// simulator only through the sim panel's commands. See README.md.
 package instructor
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"html"
-	"net/http"
-	"net/url"
-	"sort"
+	"os"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"time"
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
+	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/cockpit"
+	"github.com/irai/fshub/panels/failures"
+	"github.com/irai/fshub/panels/instructor/coach"
 	"github.com/irai/fshub/panels/navbus"
+	"github.com/irai/fshub/panels/webscreen"
 )
 
 // Type is the panel type name.
 const Type = "fshub.instructor"
 
 func init() {
-	panels.Register(panels.Info{Type: Type, Title: "Instructor station (position, failures)", Group: panels.GroupTraining, User: true, Page: true,
+	panels.Register(panels.Info{Type: Type, Title: "Instructor", Group: panels.GroupTraining, User: true, Screen: true,
 		New: func(cfg panels.Config) (bus.Panel, error) {
 			env, _ := cfg.Env.(*navbus.Env)
-			return New(env), nil
+			dir := ""
+			if d, err := os.UserConfigDir(); err == nil {
+				dir = filepath.Join(d, "fshub")
+			}
+			p := New(env, dir)
+			p.store = cfg.Store
+			if p.store != nil {
+				if v, ok := p.store.Get(voiceKey); ok {
+					p.voice = v != "0"
+				}
+			}
+			p.speaker = newSpeaker()
+			return p, nil
 		}})
 }
 
-// Panel is the instructor station.
-type Panel struct {
-	env *navbus.Env // navigation data for placing the aircraft by waypoint, or nil
+// voiceKey is the setting that keeps "Voice on".
+const voiceKey = "instructor.voice"
 
-	mu     sync.Mutex
-	port   bus.Port
-	ctx    context.Context
-	failed map[[2]uint16]uint8 // {addr, label} -> status we set
-	msg    string              // shown once at the top of the page
-	// moveForm is what the position form last sent (moving or pausing),
-	// shown again in the form so the instructor can repeat or adjust a
-	// move. Nil until the first send: the form then shows the aircraft.
-	moveForm url.Values
+// Panel is the instructor panel. Its exported methods are safe for
+// concurrent use.
+type Panel struct {
+	env      *navbus.Env // navigation data for placing the aircraft by waypoint, or nil
+	coach    *coach.Coach
+	debriefs string // the folder debriefs are saved in, or ""
+	store    bus.Store
+	speaker  speaker // nil: this host does not speak
+
+	mu   sync.Mutex
+	port bus.Port
+	ctx  context.Context
+
+	// what the bus says, read at most every refreshEvery
+	m     model
+	mAt   time.Time
+	busy  string // what is being done, shown until it is
+	msg   string // what was done, or why not
+	msgAt time.Time
+	bad   bool // msg is a problem
+
+	voice   bool
+	spoken  int // feed lines already spoken
+	sounds  []webscreen.Sound
+	soundNo int
+
+	screen screen
+	fail   failState
+	place  place
+	part   map[string]string // the part chosen of each lesson
+	graph  graphKind
+	flown  int // the plate the debrief shows
 }
 
-// New returns an instructor station. env may be nil: the aircraft can then
-// be placed only by latitude and longitude.
-func New(env *navbus.Env) *Panel { return &Panel{env: env, failed: map[[2]uint16]uint8{}} }
+// New returns an instructor panel. env may be nil: waypoints can then not
+// be looked up. dir is fshub's folder, with the user's lessons in "lessons"
+// and the saved debriefs in "debriefs"; "": none.
+func New(env *navbus.Env, dir string) *Panel {
+	p := &Panel{env: env, voice: true, part: map[string]string{}}
+	lessons := ""
+	if dir != "" {
+		lessons, p.debriefs = filepath.Join(dir, "lessons"), filepath.Join(dir, "debriefs")
+	}
+	p.coach = coach.New(env, lessons)
+	p.fail.init()
+	p.place.init()
+	return p
+}
+
+// Coach is the panel's flight instructor.
+func (p *Panel) Coach() *coach.Coach { return p.coach }
 
 // Descriptor implements bus.Panel.
 func (p *Panel) Descriptor() bus.Descriptor {
 	d := bus.NewDescriptor(Type, bus.KindSoftware)
-	d.Impl = "fshub instructor station"
-	d.Roles = []string{"instructor"}
+	d.Impl = "fshub instructor"
+	d.Roles = []string{"instructor", "flight-instructor"}
 	return d
 }
 
+// reads are the labels the panel itself reads; the coach subscribes to its
+// own.
+var reads = []labels.Label{labels.GPSPosition, labels.Attitude, labels.AirData, labels.SimInfo, labels.Engines, labels.SimFailures}
+
 // Run implements bus.Panel.
 func (p *Panel) Run(ctx context.Context, port bus.Port) error {
-	ch := port.Subscribe(simLabels...) // so the sim panel sends them; read with Latest
+	ch := port.Subscribe(reads...) // so the sim panel sends them; read with Latest
+	// the hosts' states say which FAIL failures are set; watching keeps them
+	port.Objects().Watch(cockpit.HostObjName, cockpit.HostSchema, func(bus.Object) {})
 	p.mu.Lock()
 	p.port, p.ctx = port, ctx
 	p.mu.Unlock()
-	p.env.SyncSim(ctx, port) // the gateway's airports and fixes, to place the aircraft at
+	p.env.SyncSim(ctx, port) // the gateway's airports and fixes
+	done := make(chan error, 1)
+	go func() { done <- p.coach.Run(ctx, port) }()
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
 	for {
 		select {
 		case <-ctx.Done():
-			return nil
+			p.hush()
+			return <-done
 		case <-ch:
+		case now := <-t.C:
+			p.tick(now)
+		}
+	}
+}
+
+// tick does what must happen whether or not anyone looks at the screen:
+// the failures that are waiting, and the voice.
+func (p *Panel) tick(now time.Time) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	a := p.now()
+	for _, it := range p.fail.due(a, time.Second) {
+		p.send(failures.Target{}, it.id, it.name, true)
+	}
+	p.speak()
+	if p.msg != "" && now.Sub(p.msgAt) > msgFor {
+		p.msg = ""
+		p.changed()
+	}
+}
+
+// msgFor is how long a message stays.
+const msgFor = 8 * time.Second
+
+// say puts a message in the footer. The caller holds mu.
+func (p *Panel) say(bad bool, text string) {
+	p.msg, p.bad, p.msgAt = text, bad, time.Now()
+	p.changed()
+}
+
+// do runs fn away from the screen, because a command waits for its answer.
+// busy is shown meanwhile, if it takes a while. fn returns what to say when
+// it worked. The caller holds mu.
+func (p *Panel) do(busy string, fn func(ctx context.Context, port bus.Port) (string, error)) {
+	port, ctx := p.port, p.ctx
+	if port == nil {
+		p.say(true, "Joining the bus")
+		return
+	}
+	if busy != "" {
+		p.busy, p.msg = busy, ""
+	}
+	p.changed()
+	go func() {
+		said, err := fn(ctx, port)
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if busy != "" {
+			p.busy = ""
+		}
+		switch {
+		case err != nil:
+			p.say(true, sentence(err.Error()))
+		case said != "":
+			p.say(false, said)
+		}
+		p.mAt = time.Time{} // read the bus again
+		p.changed()
+	}()
+}
+
+// sentence is an error as a sentence for people.
+func sentence(s string) string {
+	if s == "" {
+		return s
+	}
+	r := []rune(s)
+	if r[0] >= 'a' && r[0] <= 'z' {
+		r[0] += 'A' - 'a'
+	}
+	s = string(r)
+	if c := s[len(s)-1]; c != '.' && c != '?' && c != '!' {
+		s += "."
+	}
+	return s
+}
+
+// ---- the simulator ----
+
+// aircraftNow is the aircraft's state from the bus.
+type aircraftNow struct {
+	ok             bool
+	pos            geo.LatLon
+	altFt, iasKt   float64
+	hdgMag, magVar float64
+	engines        int
+	paused         bool
+	sim, aircraft  string
+}
+
+// now reads the aircraft. The caller holds mu.
+func (p *Panel) now() aircraftNow {
+	a := aircraftNow{engines: 1}
+	port := p.port
+	if port == nil {
+		return a
+	}
+	if s, ok := port.Latest(labels.GPSPosition, 0); ok {
+		g := labels.DecodeGPSPosition(s.Rec)
+		a.ok, a.pos, a.altFt = true, geo.LatLon{Lat: g.Lat, Lon: g.Lon}, float64(g.AltFt)
+	}
+	if s, ok := port.Latest(labels.AirData, 0); ok {
+		d := labels.DecodeAirData(s.Rec)
+		a.iasKt = float64(d.IAS)
+		if d.AltIndFt != 0 {
+			a.altFt = float64(d.AltIndFt)
+		}
+	}
+	if s, ok := port.Latest(labels.Attitude, 0); ok {
+		a.hdgMag = float64(labels.DecodeAttitude(s.Rec).HeadingMag)
+	}
+	if s, ok := port.Latest(labels.SimInfo, 0); ok {
+		si := labels.DecodeSimInfo(s.Rec)
+		a.magVar, a.paused, a.sim, a.aircraft = float64(si.MagVar), si.Paused, si.Sim, si.Aircraft
+	}
+	if s, ok := port.Latest(labels.Engines, 0); ok && len(s.Items()) > 0 {
+		a.engines = min(len(s.Items()), 4)
+	}
+	return a
+}
+
+// moveWait is how long a move (SIM_POSITION) may take to be answered: more
+// than the 45 s the X-Plane connection gives its web API to load the flight.
+const moveWait = 50 * time.Second
+
+// errNoSim is returned when no sim panel is on the bus.
+var errNoSim = errors.New("no simulator is connected")
+
+// simCommand sends a command to the sim panel.
+func simCommand(ctx context.Context, port bus.Port, id labels.Cmd, rec []byte) error {
+	sp, ok := failures.SimPanel(port.Directory().List(), 0)
+	if !ok {
+		return errNoSim
+	}
+	wait := 3 * time.Second
+	if id == labels.CmdSimPosition {
+		// X-Plane answers a move once it has loaded the new flight, about
+		// 20 s later (xplane SetPosition): the move must not be reported as
+		// failed before then
+		wait = moveWait
+	}
+	cctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	r, err := port.Command(cctx, bus.To(sp.Addr), id, rec)
+	if err != nil {
+		return err
+	}
+	switch r.Status {
+	case labels.StatusOK:
+		return nil
+	case labels.StatusUnsupported:
+		return errors.New("the simulator does not support this")
+	}
+	if len(r.Rec) > 0 {
+		return errors.New(string(r.Rec))
+	}
+	return fmt.Errorf("the simulator refused it (status %d)", r.Status)
+}
+
+// setPause pauses or resumes the simulator. The caller holds mu.
+func (p *Panel) setPause(on bool) {
+	p.do("", func(ctx context.Context, port bus.Port) (string, error) {
+		if err := simCommand(ctx, port, labels.CmdSimPause, labels.SimPauseCmd{Paused: on}.Append(nil)); err != nil {
+			return "", err
+		}
+		p.waitFor(func(a aircraftNow) bool { return a.paused == on })
+		return "", nil
+	})
+}
+
+// settle is how long a command waits for the bus to show what it changed.
+const settle = 1500 * time.Millisecond
+
+// waitFor waits up to settle for the aircraft to be as ok says, so the
+// screen does not show the old state after the new one was set.
+func (p *Panel) waitFor(ok func(aircraftNow) bool) {
+	for end := time.Now().Add(settle); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		p.mu.Lock()
+		a := p.now()
+		p.mu.Unlock()
+		if ok(a) {
+			return
 		}
 	}
 }
 
 // Fail sets the status of a label (0 = all) of the panel at addr.
+// bus.Normal restores it.
 func (p *Panel) Fail(addr bus.Addr, l labels.Label, st bus.Status) error {
 	p.mu.Lock()
 	port, ctx := p.port, p.ctx
@@ -90,116 +346,116 @@ func (p *Panel) Fail(addr bus.Addr, l labels.Label, st bus.Status) error {
 	}
 	cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	_, err := port.Command(cctx, bus.To(addr), labels.CmdFail, labels.FailCmd{Label: uint16(l), Status: uint8(st)}.Append(nil))
-	if err == nil {
-		p.mu.Lock()
-		k := [2]uint16{uint16(addr), uint16(l)}
-		if st == bus.Normal {
-			delete(p.failed, k)
-		} else {
-			p.failed[k] = uint8(st)
-		}
-		p.mu.Unlock()
-	}
-	return err
+	return failures.Force(cctx, port, failures.Target{Addr: addr, Label: l}, st)
 }
 
-var statusName = map[bus.Status]string{bus.Normal: "normal", bus.NoComputedData: "NCD", bus.FunctionalTest: "test", bus.FailureWarning: "FAIL"}
+// ---- what the screen shows of the bus ----
 
-// Handler serves the instructor page.
-func (p *Panel) Handler() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/", p.page)
-	mux.HandleFunc("/fail", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "POST only", http.StatusMethodNotAllowed)
-			return
-		}
-		a, _ := strconv.Atoi(r.FormValue("addr"))
-		l, _ := strconv.ParseUint(r.FormValue("label"), 0, 16)
-		st, _ := strconv.Atoi(r.FormValue("status"))
-		if err := p.Fail(bus.Addr(a), labels.Label(l), bus.Status(st)); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
-			return
-		}
-		backToPage(w)
-	})
-	mux.HandleFunc("/position", p.handlePosition)
-	mux.HandleFunc("/pause", p.handlePause)
-	mux.HandleFunc("/simfail", p.handleSimFail)
-	return mux
+// refreshEvery is how often the bus is read for the screen.
+const refreshEvery = 200 * time.Millisecond
+
+// model is the cockpit as the pages need it.
+type model struct {
+	joined            bool
+	v                 coach.View
+	a                 aircraftNow
+	sim               bool // a simulator is connected
+	canMove, canPause bool
+	items             []failures.Item
+	set               failures.Set
+	hosts             []hostUnits
+	active            int // failures in effect
 }
 
-// refreshJS reloads the page every 3 s to show the bus, but not while the
-// instructor is typing in a form.
-const refreshJS = `<script>let edited=false;document.addEventListener('input',()=>{edited=true});
-setInterval(()=>{const a=document.activeElement;if(!edited&&!(a&&a.tagName==='INPUT'))location.reload()},3000)</script>`
+// hostUnits are the panels of one host.
+type hostUnits struct {
+	name, note string
+	units      []failures.Unit
+}
 
-func (p *Panel) page(w http.ResponseWriter, r *http.Request) {
-	p.mu.Lock()
+// refresh reads the bus for the screen. The caller holds mu.
+func (p *Panel) refresh() {
+	m := model{v: p.coach.Snapshot(), a: p.now()}
 	port := p.port
-	failed := map[[2]uint16]uint8{}
-	for k, v := range p.failed {
-		failed[k] = v
-	}
-	msg := p.msg
-	p.msg = ""
-	p.mu.Unlock()
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprint(w, `<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>Instructor station</title><style>body{font:14px system-ui,sans-serif;margin:16px;background:#111;color:#ddd}
-table{border-collapse:collapse;margin-bottom:18px}td,th{padding:3px 8px;border-bottom:1px solid #333;text-align:left}
-.fail{color:#f55;font-weight:bold}.ncd{color:#fb3}.ok{color:#5d5}.muted{color:#999}button,input{font:inherit}form{display:inline}
-input{background:#222;color:#ddd;border:1px solid #555;padding:2px 4px}form.pos{display:block;margin-bottom:18px}
-form.pos label{display:inline-block;margin:4px 12px 4px 0}.msg{background:#233;border-left:4px solid #5ad;padding:6px 10px}</style>`+refreshJS+`</head><body><h1>Instructor station</h1>`)
-	// the message line always takes its space, so buttons don't move under
-	// the pointer when it comes and goes
-	if msg == "" {
-		fmt.Fprint(w, "<p class=msg style=visibility:hidden>&nbsp;</p>")
-	} else {
-		fmt.Fprintf(w, "<p class=msg>%s</p>", html.EscapeString(msg))
-	}
 	if port == nil {
-		fmt.Fprint(w, "<p>Joining the bus...</p></body></html>")
+		p.m = m
 		return
 	}
-	p.simSection(w, port)
-	fmt.Fprint(w, "<h2>Panel failures</h2>")
-	btn := func(addr bus.Addr, l labels.Label, st bus.Status, text string) string {
-		return fmt.Sprintf(`<form method=post action="fail"><input type=hidden name=addr value=%d><input type=hidden name=label value=%d><input type=hidden name=status value=%d><button>%s</button></form>`, addr, l, st, text)
+	m.joined = true
+	dir := port.Directory().List()
+	states, set := failures.Hosts(port, dir, nil)
+	now := time.Now()
+	p.fail.overlay(set, now)
+	m.set = set
+	m.active = len(set)
+	sp, ok := failures.SimPanel(dir, 0)
+	if ok {
+		m.sim = true
+		m.canMove, m.canPause = sp.Desc.HasCap(navbus.CapSimPosition), sp.Desc.HasCap(navbus.CapSimPause)
+		m.items = failures.Items(port, dir, sp, set, m.a.engines)
+		for i := range m.items {
+			p.fail.overlayItem(&m.items[i], now)
+			if m.items[i].Failed && m.items[i].Sim() {
+				m.active++
+			}
+		}
 	}
-	list := port.Directory().List()
-	sort.Slice(list, func(i, j int) bool { return list[i].Name() < list[j].Name() })
-	for _, pi := range list {
-		if pi.Desc == nil || !pi.Confirmed {
+	prof := cockpit.Current(port)
+	self := uint64(0)
+	if me, ok := port.Directory().Get(port.Addr()); ok {
+		self = me.Instance
+	}
+	several := map[string]int{} // numbered as in the fshub window
+	for _, d := range dir {
+		several[d.Short]++
+	}
+	at := map[uint64]int{}
+	for _, d := range dir {
+		if d.Addr == port.Addr() { // it is not part of the aircraft
 			continue
 		}
-		fmt.Fprintf(w, "<h3>%s <small>%s on %s</small></h3>", html.EscapeString(pi.Name()), html.EscapeString(pi.Desc.Type), html.EscapeString(pi.Host))
-		if len(pi.Desc.Publishes) == 0 {
-			fmt.Fprint(w, "<p>Publishes no data.</p>")
+		u, ok := failures.UnitOf(d, states[d.Instance], prof, m.items, set)
+		if !ok {
 			continue
 		}
-		fmt.Fprintf(w, "<p>Whole panel: %s %s</p>", btn(pi.Addr, 0, bus.FailureWarning, "fail all"), btn(pi.Addr, 0, bus.Normal, "restore all"))
-		fmt.Fprint(w, "<table><tr><th>Label</th><th>Status</th><th>Age</th><th></th></tr>")
-		for _, lr := range pi.Desc.Publishes {
-			name := labels.Info(lr.Label).Name
-			stText, cls, age := "no data", "ncd", ""
-			if s, ok := port.Latest(lr.Label, pi.Addr); ok {
-				stText = statusName[s.Status]
-				cls = map[bus.Status]string{bus.Normal: "ok", bus.FailureWarning: "fail"}[s.Status]
-				if cls == "" {
-					cls = "ncd"
-				}
-				age = time.Since(s.At).Round(100 * time.Millisecond).String()
-			}
-			mark := ""
-			if _, ok := failed[[2]uint16{uint16(pi.Addr), uint16(lr.Label)}]; ok {
-				mark = " (injected)"
-			}
-			fmt.Fprintf(w, `<tr><td>%s</td><td class=%s>%s%s</td><td>%s</td><td>%s %s %s</td></tr>`, name, cls, stText, mark, age,
-				btn(pi.Addr, lr.Label, bus.FailureWarning, "fail"), btn(pi.Addr, lr.Label, bus.NoComputedData, "no data"), btn(pi.Addr, lr.Label, bus.Normal, "restore"))
+		if several[d.Short] > 1 {
+			u.Name += " #" + strconv.Itoa(d.Unit)
 		}
-		fmt.Fprint(w, "</table>")
+		i, ok := at[d.Instance]
+		if !ok {
+			i = len(m.hosts)
+			at[d.Instance] = i
+			h := hostUnits{name: d.Host}
+			switch {
+			case sp.Desc != nil && d.Instance == sp.Instance && d.Instance == self:
+				h.note = "Gateway, this host"
+			case sp.Desc != nil && d.Instance == sp.Instance:
+				h.note = "Gateway"
+			case d.Instance == self:
+				h.note = "This host"
+			}
+			m.hosts = append(m.hosts, h)
+		}
+		m.hosts[i].units = append(m.hosts[i].units, u)
 	}
-	fmt.Fprint(w, "</body></html>")
+	p.m = m
+}
+
+// item is the failure of a kind, or false when the cockpit has none.
+func (m *model) item(kind string) (failures.Item, bool) {
+	for _, it := range m.items {
+		if it.Kind == kind {
+			return it, true
+		}
+	}
+	return failures.Item{}, false
+}
+
+// heading is a heading or bearing for people: 360 for north.
+func heading(d float64) string {
+	h := geo.FormatBearing(d)
+	if h == "000" {
+		h = "360"
+	}
+	return h + "°"
 }

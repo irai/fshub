@@ -191,7 +191,7 @@ func (a *App) bezelSettings() []cockpit.Section {
 	for _, g := range byGroup(viewablePanels()) {
 		for _, i := range g {
 			if i.Screen && face.Has(i.Type) {
-				s.Items = append(s.Items, cockpit.Setting{ID: setBezel + i.Type, Kind: cockpit.KindSwitch, Title: shortTitle(i.Title), On: a.Controls(i.Type)})
+				s.Items = append(s.Items, cockpit.Setting{ID: setBezel + i.Type, Kind: cockpit.KindSwitch, Title: i.ShortTitle(), On: a.Controls(i.Type)})
 			}
 		}
 	}

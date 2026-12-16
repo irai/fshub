@@ -3,7 +3,6 @@ package sysui
 import (
 	"fmt"
 	"image"
-	"strings"
 	"time"
 
 	"github.com/irai/fshub/gns/gfx"
@@ -176,30 +175,6 @@ func (s *Screen) scrollSettings(x, d int) {
 	} else {
 		s.set.scroll = max(0, min(s.set.scrollM, s.set.scroll+d))
 	}
-}
-
-// wrap splits t into lines of at most w pixels. A word too long for a line
-// is cut.
-func wrap(t string, size, w int) []string {
-	var out []string
-	for _, para := range strings.Split(t, "\n") {
-		line := ""
-		for _, word := range strings.Fields(para) {
-			next := word
-			if line != "" {
-				next = line + " " + word
-			}
-			if line != "" && gfx.TextW(next, size) > w {
-				out = append(out, line)
-				next = word
-			}
-			line = clip(next, size, w)
-		}
-		if line != "" {
-			out = append(out, line)
-		}
-	}
-	return out
 }
 
 // drawSettings draws the settings over the whole window.

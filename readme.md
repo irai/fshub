@@ -85,8 +85,7 @@ Tools for training and setup:
 
 | Panel | Name | What it is |
 |---|---|---|
-| Flight instructor | `aiinstructor` | Holds you to the flight plan in your navigator, or runs a lesson; checks how you fly it and gives a debrief. See [its README](panels/aiinstructor/README.md). |
-| Instructor station | `instructor` | Move the aircraft and set failures. |
+| Instructor | `instructor` | Teach: place the aircraft, set failures now or for later, fly your plan or a lesson with an instructor who checks and corrects you, and a debrief. See [its README](panels/instructor/README.md). |
 | EFB output | `efbout` | Sends position to ForeFlight or AvPlan. |
 | FIX Gateway | `fixgw` | Feeds pyEfis. |
 | X-Plane UDP | `xplaneudp` | Lets programs written for X-Plane's UDP read this simulator. |
@@ -251,7 +250,7 @@ firewall rule needed):
 |---|---|---|
 | 500 | TCP, 127.0.0.1 | MSFS SimConnect. |
 | 49000, 49002 | UDP | X-Plane data and commands. |
-| 8086 | TCP, 127.0.0.1 | X-Plane's web API, used to move the aircraft from the instructor station (X-Plane 12.4 or later). |
+| 8086 | TCP, 127.0.0.1 | X-Plane's web API, used to move the aircraft from the instructor panel (X-Plane 12.4 or later). |
 
 Only when you turn on the matching panel: 49002 UDP broadcast (EFB
 output), 3490 TCP (FIX Gateway), 49000 UDP (X-Plane UDP).

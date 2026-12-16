@@ -39,7 +39,7 @@ it has no settings.
 | `move_aircraft` | `SIM_POSITION`. With a GFC 600 running, its AP then engages in HDG and ALT at the new heading and altitude. |
 | `pause_sim` | `SIM_PAUSE`. |
 | `sim_failure` | `SIM_FAILURE`. |
-| `fail_label` | `FAIL`: force a panel's label status, as the instructor station does. |
+| `fail_label` | `FAIL`: force a panel's label status, as the instructor panel does. |
 | `enable_panel` | Turn a panel type on or off on the gateway, as its switch in the fshub window does. |
 | `demo_aircraft` | Turn the demo aircraft on or off. |
 
@@ -54,7 +54,7 @@ without asking.
 - It reaches panels and the simulator only through its `Port`: commands to
   the sim panel and to the target panel. Only the sim panel writes to the
   simulator.
-- Like the instructor station, it is not a unit of any system. Its
+- Like the instructor panel, it is not a unit of any system. Its
   `SIM_SET` passes the sim panel's gate, and the units of that system
   follow the simulator's read-back.
 - Labels are produced on demand. `read_labels` first looks at what this

@@ -38,7 +38,7 @@ import (
 // The endpoint is a panel on the bus (MCP#n, role "agent"), added the first
 // time a tool needs the bus, so the cockpit shows that an agent is
 // connected and every command it sends comes from its own address. Like
-// the instructor station it is not a unit of any system: it writes to the
+// the instructor panel it is not a unit of any system: it writes to the
 // simulator through the sim panel's commands, which the gate lets through.
 
 // MCPType is the agent panel's type name.
@@ -266,7 +266,7 @@ func (a *App) mcpTools() []mcp.Tool {
 				"failed":  boolean("true fails it, false restores it."),
 			}, "failure", "failed"), Call: a.mcpSimFailure},
 		{Name: "fail_label", Title: "Fail a panel's output",
-			Description: "Force the status of a label a panel publishes, or all of them, as the instructor station does (FAIL): receivers show it as a real failure (red X, flags). status normal restores it.",
+			Description: "Force the status of a label a panel publishes, or all of them, as the instructor panel does (FAIL): receivers show it as a real failure (red X, flags). status normal restores it.",
 			Input: object(props{
 				"panel":  panelArg,
 				"label":  str("Label name; empty for every label of the panel."),
@@ -323,8 +323,6 @@ func (a *App) mcpHubStatus(ctx context.Context, _ json.RawMessage) ([]mcp.Conten
 		kind := "service (gateway only)"
 		if i.Screen {
 			kind = "screen"
-		} else if i.Page {
-			kind = "page"
 		}
 		types = append(types, props{"type": i.Type, "title": i.Title, "kind": kind, "on": a.Enabled(i.Type), "running": a.keyOfType(i.Type) != ""})
 	}
