@@ -21,6 +21,7 @@ connected over your home network, with no setup.
 
 ## Contents
 
+- [Screenshots](#screenshots)
 - [How it works](#how-it-works)
 - [The panels](#the-panels)
 - [Get started](#get-started)
@@ -34,6 +35,30 @@ connected over your home network, with no setup.
 - [Build from source](#build-from-source)
 - [Documentation](#documentation)
 - [License](#license)
+
+## Screenshots
+
+Two of the units, as their windows look: the G1000 and the GTN 635. Here
+they fly one flight plan together. It was entered on the GTN, and the G1000
+has it too.
+
+**G1000 PFD**, with synthetic vision and the autopilot following the GPS:
+
+![G1000 PFD in its bezel: attitude over green synthetic terrain, speed and altitude tapes, and the HSI on a GPS course](docs/images/g1000-pfd.png)
+
+**G1000 MFD**, with the engine strip and the flight plan on the map:
+
+![G1000 MFD in its bezel: engine gauges on the left, and a terrain map with the flight plan in magenta and white](docs/images/g1000-mfd.png)
+
+**GTN 635**, on its Map page and its Flight Plan page:
+
+| Map | Flight plan |
+|---|---|
+| ![GTN 635 in its bezel on the Map page: the aircraft on the active leg, with COM and transponder windows on the right](docs/images/gtn635-map.png) | ![GTN 635 in its bezel on the Flight Plan page: YSBK, TWRN and YWOL with track and distance for each leg](docs/images/gtn635-fpl.png) |
+
+The pictures show the demo aircraft, with fshub's small demo database and
+made-up terrain. In use, the units show your simulator's airports and real
+terrain. [The panels](#the-panels) lists every unit.
 
 ## How it works
 
@@ -221,8 +246,8 @@ journalctl -u fshub -f
   stay as they are.
 
 For testing without a simulator, click **Fly the demo aircraft** in the
-fshub window. It flies a simple model. It is there to check that the panels work. It is not
-a way to fly.
+fshub window. It flies a simple model, so you can check that the panels
+work. It is not a way to fly.
 
 ## Network ports
 
@@ -361,6 +386,12 @@ To run the tests (no simulator, network or downloaded data needed):
 go test ./...
 ```
 
+To make the pictures in this file again after a change to a panel's look:
+
+```powershell
+$env:README_SCREENSHOTS="$PWD\docs\images"; go test ./panels/all -run TestReadmeScreenshots -count=1
+```
+
 The MSFS 2024 bridge is a prebuilt WASM module in
 `msfs/bridge/wasm/release`. To rebuild it you need the MSFS 2024 SDK; see
 [msfs/bridge/wasm/README.md](msfs/bridge/wasm/README.md).
@@ -388,6 +419,6 @@ and [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) (BSD 3-Clause),
 and [github.com/creack/goselect](https://github.com/creack/goselect)
 (MIT).
 
-Garmin, GNS, GTN, GNC, GI 275, GFC, TXi, S-TEC, Microsoft Flight Simulator,
-X-Plane, RealSimGear and MobiFlight are trademarks of their owners. fshub
-is not affiliated with or endorsed by any of them.
+Garmin, GNS, GTN, GNC, G1000, GI 275, G5, GFC, GMA, TXi, S-TEC, Microsoft
+Flight Simulator, X-Plane, RealSimGear and MobiFlight are trademarks of
+their owners. fshub is not affiliated with or endorsed by any of them.
