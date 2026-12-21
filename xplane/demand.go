@@ -26,7 +26,7 @@ func groupOf(name string) string {
 		return fs.GroupCore
 	case audioRefs[name]:
 		return fs.GroupAudio
-	case strings.Contains(name, "/engine/"), strings.Contains(name, "/engines/"), strings.HasPrefix(name, "sim/cockpit/misc/vacuum"):
+	case strings.Contains(name, "/engine/"), strings.Contains(name, "/engines/"), strings.Contains(name, "/suction_"):
 		return fs.GroupEngine
 	case strings.Contains(name, "/gear/"), strings.Contains(name, "/acf_gear_"):
 		return fs.GroupGear

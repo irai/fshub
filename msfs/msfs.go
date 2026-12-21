@@ -186,9 +186,9 @@ func (h *FS2020) Airframe() (fs.Airframe, bool) {
 }
 
 func (h *FS2020) GetEngines() []fs.Engine {
-	engines := make([]fs.Engine, h.aircraft.NumberofEngines)
-	copy(engines, h.aircraftEngines[:h.aircraft.NumberofEngines])
-	return engines
+	// an aircraft may have more engines than fshub reads
+	n := max(0, min(h.aircraft.NumberofEngines, maxEngines))
+	return append([]fs.Engine{}, h.aircraftEngines[:n]...)
 }
 
 func (h *FS2020) GetAutopilot() fs.Autopilot {
@@ -242,18 +242,30 @@ func (h *FS2020) setAircraft(aircraft fs.AircraftDefinition) {
 }
 
 func (h *FS2020) FSSet(variable fs.Variable, index uint32, value float32) error {
-	return fs2020Actions[variable.ID].set(h, index, value)
+	if f := fs2020Actions[variable.ID].set; f != nil {
+		return f(h, index, value)
+	}
+	return fs.Unsupported("set", variable)
 }
 
 func (h *FS2020) FSSetString(variable fs.Variable, index uint32, value string) error {
-	return fs2020Actions[variable.ID].setString(h, index, value)
+	if f := fs2020Actions[variable.ID].setString; f != nil {
+		return f(h, index, value)
+	}
+	return fs.Unsupported("set text", variable)
 }
 
 func (h *FS2020) FSInc(variable fs.Variable, index uint32, value float32) error {
-	return fs2020Actions[variable.ID].inc(h, index, value)
+	if f := fs2020Actions[variable.ID].inc; f != nil {
+		return f(h, index, value)
+	}
+	return fs.Unsupported("step", variable)
 }
 
 func (s *FS2020) transmitClientEvent(event *simEvent, value uint32) error {
+	if event == nil { // a name missing from setupEvents (TestEventsRegistered)
+		return errors.New("msfs: event not registered")
+	}
 	// slog.Debug("TransmitClientEvent called", "name", event.Name, "id", event.DefineID)
 	err := s.simConnect.TransmitClientEvent(uint32(simconnect.OBJECT_ID_USER), uint32(event.DefineID), value, simconnect.GROUP_PRIORITY_HIGHEST, simconnect.EVENT_FLAG_GROUPID_IS_PRIORITY)
 	if err != nil {

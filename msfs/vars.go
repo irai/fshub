@@ -1,6 +1,7 @@
 package msfs
 
 import (
+	"fmt"
 	"log/slog"
 	"math"
 
@@ -68,17 +69,28 @@ func (s *FS2020) varsToAircraftDefinition(b []byte) fs.AircraftDefinition {
 }
 
 var landingGearVars = []*simVar{
-	{Name: "GEAR POSITION:0", Unit: "number", DataType: simconnect.INT32}, // Center gear : 0
-	{Name: "GEAR POSITION:1", Unit: "number", DataType: simconnect.INT32}, // Left gear : 1
-	{Name: "GEAR POSITION:2", Unit: "number", DataType: simconnect.INT32}, // Right gear : 2
+	// The legs by the SDK's Landing Gear Index: 0 centre, 1 left, 2 right.
+	// Read as a fraction, 0 up to 1 down (it is an enum only when written).
+	{Name: "GEAR POSITION:0", Unit: "percent over 100", DataType: simconnect.FLOAT64, epsilon: 0.005},
+	{Name: "GEAR POSITION:1", Unit: "percent over 100", DataType: simconnect.FLOAT64, epsilon: 0.005},
+	{Name: "GEAR POSITION:2", Unit: "percent over 100", DataType: simconnect.FLOAT64, epsilon: 0.005},
+}
+
+// gearLeg is a leg's state from how far it is extended: 0 up, 1 down, 2
+// between the two, as the X-Plane link has it.
+func gearLeg(extended float64) int {
+	switch {
+	case extended <= 0.01:
+		return 0
+	case extended >= 0.99:
+		return 1
+	}
+	return 2
 }
 
 func (s *FS2020) varsToLandingGear(b []byte) fs.LandingGear {
-	return fs.LandingGear{
-		Left:  int(simconnect.ToUint32(b[0:4])),
-		Right: int(simconnect.ToUint32(b[4:8])),
-		Nose:  int(simconnect.ToUint32(b[8:12])),
-	}
+	leg := func(i int) int { return gearLeg(simconnect.ToFloat64(b[i*8 : i*8+8])) }
+	return fs.LandingGear{Nose: leg(0), Left: leg(1), Right: leg(2)}
 }
 
 var coreInstrumentsVars = []*simVar{
@@ -202,6 +214,33 @@ func varsToAutopilotBase(b []byte) fs.Autopilot {
 		FLC:              simconnect.ToUint32(b[40:44]) == 1,
 		ApproachHold:     simconnect.ToUint32(b[44:48]) == 1,
 		// Armed fields default to false — MSFS has no readable armed simvars.
+	}
+}
+
+// maxEngines is how many engines fshub reads and controls.
+const maxEngines = 4
+
+// engineGaugeVars is an engine's gauges for engines 2 to 4, in this order
+// from byte engineGaugesAt of the engine block. Engine 1's are at the
+// offsets they had before the others were read.
+var engineGaugeVars = []simVar{
+	{Name: "GENERAL ENG OIL PRESSURE", Unit: "psi", DataType: simconnect.FLOAT64, epsilon: 0.2},
+	{Name: "GENERAL ENG OIL TEMPERATURE", Unit: "celsius", DataType: simconnect.FLOAT64, epsilon: 0.5},
+	{Name: "ENG FUEL FLOW GPH", Unit: "gallons per hour", DataType: simconnect.FLOAT64, epsilon: 0.05},
+	{Name: "ENG EXHAUST GAS TEMPERATURE", Unit: "rankine", DataType: simconnect.FLOAT64, epsilon: 1},
+	{Name: "ENG MANIFOLD PRESSURE", Unit: "inches of mercury", DataType: simconnect.FLOAT64, epsilon: 0.05},
+	{Name: "RECIP ENG CYLINDER HEAD TEMPERATURE", Unit: "celsius", DataType: simconnect.FLOAT64, epsilon: 1},
+	{Name: "GENERAL ENG FUEL PRESSURE", Unit: "psi", DataType: simconnect.FLOAT64, epsilon: 0.2},
+}
+
+const engineGaugesAt = 240
+
+func init() {
+	for n := 2; n <= maxEngines; n++ {
+		for _, v := range engineGaugeVars {
+			v.Name = fmt.Sprintf("%s:%d", v.Name, n)
+			engineVars = append(engineVars, &v)
+		}
 	}
 }
 
@@ -351,6 +390,15 @@ func (s *FS2020) varsToEngines(b []byte) (e [4]fs.Engine) {
 		e[i].FuelValve = simconnect.ToUint32(b[i*16+8:i*16+12]) == 1
 		e[i].RPM = simconnect.ToUint32(b[i*16+12 : i*16+16])
 	}
+	size := len(engineGaugeVars) * 8
+	for i := 1; i < maxEngines; i++ {
+		at := engineGaugesAt + (i-1)*size
+		if len(b) < at+size {
+			break
+		}
+		v := func(n int) float64 { return simconnect.ToFloat64(b[at+n*8 : at+n*8+8]) }
+		setGauges(&e[i], v(0), v(1), v(2), v(3), v(4), v(5), v(6))
+	}
 	if len(b) >= 64+16 {
 		e[0].OilPressure = msfsOilPressureGauge(simconnect.ToFloat64(b[64 : 64+8]))
 		e[0].OilTemperature = msfsOilTempGauge(simconnect.ToFloat64(b[72 : 72+8]))
@@ -362,12 +410,19 @@ func (s *FS2020) varsToEngines(b []byte) (e [4]fs.Engine) {
 	}
 	if len(b) >= 128 {
 		v := func(off int) float64 { return simconnect.ToFloat64(b[off : off+8]) }
-		e[0].Units = true
-		e[0].OilPSI, e[0].OilF = v(64), celsiusToF(v(72))
-		e[0].FuelFlowGPH, e[0].EGTF = v(80), rankineToF(v(88))
-		e[0].ManifoldInHg, e[0].CHTF, e[0].FuelPSI = v(104), celsiusToF(v(112)), v(120)
+		setGauges(&e[0], v(64), v(72), v(80), v(88), v(104), v(112), v(120))
 	}
 	return e
+}
+
+// setGauges fills in an engine's gauges, as gauge positions and in units.
+func setGauges(e *fs.Engine, oilPSI, oilC, gph, egtR, mapInHg, chtC, fuelPSI float64) {
+	e.OilPressure, e.OilTemperature = msfsOilPressureGauge(oilPSI), msfsOilTempGauge(oilC)
+	e.FuelFlow, e.EGT = msfsFuelFlowGauge(gph), msfsEGTGauge(egtR)
+	e.Units = true
+	e.OilPSI, e.OilF = oilPSI, celsiusToF(oilC)
+	e.FuelFlowGPH, e.EGTF = gph, rankineToF(egtR)
+	e.ManifoldInHg, e.CHTF, e.FuelPSI = mapInHg, celsiusToF(chtC), fuelPSI
 }
 
 var radioTransponderStateVar = &simVar{Name: "TRANSPONDER STATE:1", Unit: "number", DataType: simconnect.INT32} // 0 = off, 1 = standby, 2 = test, 3 = on, 4 = altitude, 5 = ground

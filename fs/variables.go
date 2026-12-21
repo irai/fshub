@@ -250,6 +250,11 @@ func init() {
 	}
 }
 
+// Variables returns every variable, in ID order, without InvalidVariable.
+func Variables() []Variable {
+	return append([]Variable(nil), allVariables[1:]...)
+}
+
 // FindVariable returns the variable with the given name or InvalidVariable if it does not exist.
 func FindVariable(name string) Variable {
 	for _, v := range allVariables {

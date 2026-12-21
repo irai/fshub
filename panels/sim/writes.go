@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"errors"
 	"log/slog"
 	"math"
 	"sync"
@@ -93,8 +94,16 @@ func (q *writeQueue) set(v fs.Variable, index uint32, value float32) error {
 	}
 	q.sets[k] = &pendingWrite{v: v}
 	q.mu.Unlock()
+	err := q.sim.FSSet(v, index, value)
+	if errors.Is(err, fs.ErrUnsupported) {
+		// no window: the next write must be refused too, not merged
+		q.mu.Lock()
+		delete(q.sets, k)
+		q.mu.Unlock()
+		return err
+	}
 	time.AfterFunc(coalesceWindow, func() { q.flushSet(k, index) })
-	return q.sim.FSSet(v, index, value)
+	return err
 }
 
 func (q *writeQueue) flushSet(k writeKey, index uint32) {
@@ -125,8 +134,15 @@ func (q *writeQueue) inc(v fs.Variable, index uint32, n int) error {
 	}
 	q.incs[k] = &pendingWrite{v: v, steps: n - first}
 	q.mu.Unlock()
+	err := q.sim.FSInc(v, index, float32(first))
+	if errors.Is(err, fs.ErrUnsupported) {
+		q.mu.Lock()
+		delete(q.incs, k)
+		q.mu.Unlock()
+		return err
+	}
 	time.AfterFunc(coalesceWindow, func() { q.flushInc(k, index) })
-	return q.sim.FSInc(v, index, float32(first))
+	return err
 }
 
 func (q *writeQueue) flushInc(k writeKey, index uint32) {

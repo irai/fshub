@@ -283,15 +283,24 @@ func (h *XPlane12) IsFlying() bool {
 }
 
 func (h *XPlane12) FSSet(variable fs.Variable, index uint32, value float32) error {
-	return xplaneActions[variable.ID].set(h, index, value)
+	if f := xplaneActions[variable.ID].set; f != nil {
+		return f(h, index, value)
+	}
+	return fs.Unsupported("set", variable)
 }
 
 func (h *XPlane12) FSSetString(variable fs.Variable, index uint32, value string) error {
-	return xplaneActions[variable.ID].setString(h, index, value)
+	if f := xplaneActions[variable.ID].setString; f != nil {
+		return f(h, index, value)
+	}
+	return fs.Unsupported("set text", variable)
 }
 
 func (h *XPlane12) FSInc(variable fs.Variable, index uint32, value float32) error {
-	return xplaneActions[variable.ID].inc(h, index, value)
+	if f := xplaneActions[variable.ID].inc; f != nil {
+		return f(h, index, value)
+	}
+	return fs.Unsupported("step", variable)
 }
 
 // GroundVelocity implements fs.GroundVelocityReporter: groundspeed and

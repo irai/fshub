@@ -66,7 +66,7 @@ type engineRef struct{ engine, field int }
 var engineRefs = map[int32]engineRef{}
 
 var (
-	varEngineVacuum = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit/misc/vacuum"}
+	varEngineVacuum = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/gauges/indicators/suction_1_ratio"}
 	varOilInC       = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/engine/acf_oilT_is_C"}
 )
 
@@ -159,7 +159,10 @@ func (h *XPlane12) engineValue(id int32, value float32) bool {
 	switch id {
 	case varEngineVacuum.id:
 		// one vacuum system, on engine 1 as the MSFS side has it.
-		// fs.Engine.Vacuum is a 0..1 gauge position over 0 to 8 inHg
+		// fs.Engine.Vacuum is a 0..1 gauge position over 0 to 8 inHg.
+		// X-Plane's list calls the dataref a ratio, but its value is in
+		// inHg: the suction gauges of X-Plane's own Cessna 172 (marked 3
+		// to 7) and Super Cub (0 to 10) are driven straight from it.
 		h.engines[0].Vacuum = math.Max(0, math.Min(1, float64(value)/8))
 	case varOilInC.id:
 		h.oil.fahrenheit = value < 1

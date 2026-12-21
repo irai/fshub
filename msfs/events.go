@@ -1,6 +1,10 @@
 package msfs
 
-import "github.com/irai/fshub/simconnect"
+import (
+	"fmt"
+
+	"github.com/irai/fshub/simconnect"
+)
 
 type simEvent struct {
 	DefineID uint32
@@ -66,6 +70,15 @@ func (fs *FS2020) setupEvents() error {
 		{Name: "ANTI_ICE_ON", DefineID: fs.simConnect.NewEventID()},
 		{Name: "ANTI_ICE_OFF", DefineID: fs.simConnect.NewEventID()},
 		{Name: "ANTI_ICE_SET", DefineID: fs.simConnect.NewEventID()},
+		{Name: "MASTER_BATTERY_ON", DefineID: fs.simConnect.NewEventID()},
+		{Name: "MASTER_BATTERY_OFF", DefineID: fs.simConnect.NewEventID()},
+		{Name: "ALTERNATOR_ON", DefineID: fs.simConnect.NewEventID()},
+		{Name: "ALTERNATOR_OFF", DefineID: fs.simConnect.NewEventID()},
+	}
+	for n := 1; n <= maxEngines; n++ {
+		for _, action := range []string{"OFF", "BOTH", "SET"} {
+			engineEvents = append(engineEvents, &simEvent{Name: fmt.Sprintf("MAGNETO%d_%s", n, action), DefineID: fs.simConnect.NewEventID()})
+		}
 	}
 
 	fs.engineGroupID = fs.simConnect.NewDefineID()
@@ -139,6 +152,8 @@ func (fs *FS2020) setupEvents() error {
 		{Name: "AP_ALT_VAR_SET_ENGLISH", DefineID: fs.simConnect.NewEventID()}, // feet
 		{Name: "AP_VS_VAR_SET_ENGLISH", DefineID: fs.simConnect.NewEventID()},  // feet per minute
 		{Name: "AP_SPD_VAR_SET", DefineID: fs.simConnect.NewEventID()},
+		{Name: "AP_SPD_VAR_INC", DefineID: fs.simConnect.NewEventID()},
+		{Name: "AP_SPD_VAR_DEC", DefineID: fs.simConnect.NewEventID()},
 		{Name: "FLIGHT_LEVEL_CHANGE", DefineID: fs.simConnect.NewEventID()}, // toggle
 	}
 	fs.autopilotGroupID = fs.simConnect.NewDefineID()
@@ -190,6 +205,7 @@ func (fs *FS2020) setupEvents() error {
 		{Name: "XPNDR_1000_INC", DefineID: fs.simConnect.NewEventID()},
 		{Name: "XPNDR_SET", DefineID: fs.simConnect.NewEventID()},
 		{Name: "XPNDR_IDENT_ON", DefineID: fs.simConnect.NewEventID()},
+		{Name: "XPNDR_IDENT_OFF", DefineID: fs.simConnect.NewEventID()},
 	}
 	fs.radioGroupID = fs.simConnect.NewDefineID()
 	for _, e := range radioEvents {

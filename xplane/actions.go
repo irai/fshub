@@ -2,7 +2,6 @@ package xplane
 
 import (
 	"fmt"
-	"log/slog"
 	"math"
 
 	"github.com/irai/fshub/fs"
@@ -26,8 +25,8 @@ func init() {
 	xplaneActions[fs.NavSource.ID] = xplaneAction{id: fs.NavSource, set: xplaneSetNavSource}
 
 	// electrical
-	xplaneActions[fs.ElectricalMasterBattery.ID] = xplaneAction{id: fs.ElectricalMasterBattery, set: incCMND("sim/electrical/battery_1_on", "sim/electrical/battery_1_off")} // copilot
-	xplaneActions[fs.ElectricalAlternator.ID] = xplaneAction{id: fs.ElectricalAlternator, set: incCMND("sim/electrical/generator_1_on", "sim/electrical/generator_1_off")}   // copilot
+	xplaneActions[fs.ElectricalMasterBattery.ID] = xplaneAction{id: fs.ElectricalMasterBattery, set: numberedCMND(2, "sim/electrical/battery_%d_on", "sim/electrical/battery_%d_off")}
+	xplaneActions[fs.ElectricalAlternator.ID] = xplaneAction{id: fs.ElectricalAlternator, set: numberedCMND(8, "sim/electrical/generator_%d_on", "sim/electrical/generator_%d_off")}
 
 	// lights
 	xplaneActions[fs.LightsStrobeLights.ID] = xplaneAction{id: fs.LightsStrobeLights, set: incCMND("sim/lights/strobe_lights_on", "sim/lights/strobe_lights_off")}
@@ -71,6 +70,9 @@ func init() {
 	xplaneActions[fs.EnginePropellerPitch.ID] = xplaneAction{id: fs.EnginePropellerPitch, set: xplaneSetPropellerPitch}
 	xplaneActions[fs.EngineReverseThrust.ID] = xplaneAction{id: fs.EngineReverseThrust, set: xplaneSetReverseTrust}
 	xplaneActions[fs.EngineCarbHeat.ID] = xplaneAction{id: fs.EngineCarbHeat, set: incCMND("sim/engines/carb_heat_on", "sim/engines/carb_heat_off")}
+	xplaneActions[fs.EngineMagnetoBoth.ID] = xplaneAction{id: fs.EngineMagnetoBoth, set: xplaneSetMagneto("sim/magnetos/magnetos_both_%d")}
+	xplaneActions[fs.EngineMagnetoRight.ID] = xplaneAction{id: fs.EngineMagnetoRight, set: xplaneSetMagneto("sim/magnetos/magnetos_right_%d")}
+	xplaneActions[fs.EngineMagnetoLeft.ID] = xplaneAction{id: fs.EngineMagnetoLeft, set: xplaneSetMagneto("sim/magnetos/magnetos_left_%d")}
 
 	//radio
 	xplaneActions[fs.ComRadioActiveToggle.ID] = xplaneAction{id: fs.ComRadioActiveToggle, set: xplaneCom1Com2Toggle}
@@ -92,27 +94,52 @@ func init() {
 	xplaneActions[fs.TransponderDigit3.ID] = xplaneAction{id: fs.TransponderDigit3, inc: incCMND("sim/transponder/transponder_hundreds_up", "sim/transponder/transponder_hundreds_down")}
 	xplaneActions[fs.TransponderDigit4.ID] = xplaneAction{id: fs.TransponderDigit4, inc: incCMND("sim/transponder/transponder_thousands_up", "sim/transponder/transponder_thousands_down")}
 
-	for i := 0; i < len(xplaneActions); i++ {
-		if xplaneActions[i].set == nil {
-			xplaneActions[i].set = xplaneNoAction
+}
+
+// Supports returns what the X-Plane link can do with a variable.
+func Supports(v fs.Variable) fs.Support {
+	a := xplaneActions[v.ID]
+	return fs.Support{Set: a.set != nil, Inc: a.inc != nil, SetString: a.setString != nil}
+}
+
+// numberedCMND sends the on or off command of device index, of which
+// X-Plane has count; the commands are formats with its number. Index 0 is
+// the first.
+func numberedCMND(count uint32, on, off string) func(h *XPlane12, index uint32, value float32) error {
+	return func(h *XPlane12, index uint32, value float32) error {
+		if index > count {
+			return fs.ErrUnsupported
 		}
-		if xplaneActions[i].inc == nil {
-			xplaneActions[i].inc = xplaneNoAction
+		cmd := off
+		if value > 0 {
+			cmd = on
 		}
-		if xplaneActions[i].setString == nil {
-			xplaneActions[i].setString = xplaneNoActionString
-		}
+		return h.sendCMND(fmt.Sprintf(cmd, max(index, 1)))
 	}
 }
 
-func xplaneNoAction(h *XPlane12, index uint32, value float32) error {
-	slog.Error("invalid xplane action", "index", index, "value", value)
-	return nil
-}
-
-func xplaneNoActionString(h *XPlane12, index uint32, value string) error {
-	slog.Error("invalid xplane action", "index", index, "value", value)
-	return nil
+// xplaneSetMagneto turns a magneto switch to a position (value > 0) or to
+// off (0), for engine index, or every engine for 0.
+func xplaneSetMagneto(position string) func(h *XPlane12, index uint32, value float32) error {
+	return func(h *XPlane12, index uint32, value float32) error {
+		if index > xpEngines {
+			return fs.ErrUnsupported
+		}
+		cmd := "sim/magnetos/magnetos_off_%d"
+		if value > 0 {
+			cmd = position
+		}
+		first, last := index, index
+		if index == 0 {
+			first, last = 1, xpEngines
+		}
+		for n := first; n <= last; n++ {
+			if err := h.sendCMND(fmt.Sprintf(cmd, n)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 }
 
 func xplaneSet(index uint32, on, off string) func(h *XPlane12, index uint32, value float32) error {

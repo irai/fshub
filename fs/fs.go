@@ -1,6 +1,27 @@
 package fs
 
-import "time"
+import (
+	"errors"
+	"fmt"
+	"time"
+)
+
+// ErrUnsupported is what FSSet, FSInc and FSSetString return for a variable
+// the simulator link has no action for. The sim panel answers such a
+// command with status UNSUPPORTED, so a switch that can do nothing says so.
+var ErrUnsupported = errors.New("the simulator link does not support this")
+
+// Unsupported is ErrUnsupported with the action (set, step, set text) and
+// the variable.
+func Unsupported(action string, v Variable) error {
+	return fmt.Errorf("%s %s: %w", action, v.Name, ErrUnsupported)
+}
+
+// Support is what a simulator link can do with a variable: set it, step it,
+// set it to a text.
+type Support struct {
+	Set, Inc, SetString bool
+}
 
 // LinkStats counts the traffic between fshub and the simulator since the
 // connection opened. Counters only grow; callers turn them into rates.

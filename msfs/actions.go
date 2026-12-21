@@ -1,7 +1,7 @@
 package msfs
 
 import (
-	"log/slog"
+	"fmt"
 	"math"
 
 	"github.com/irai/fshub/fs"
@@ -33,6 +33,8 @@ func init() {
 	fs2020Actions[fs.NavSource.ID] = fs2020Action{id: fs.NavSource, set: fs2020SetNavSource}
 
 	// lights
+	fs2020Actions[fs.ElectricalMasterBattery.ID] = fs2020Action{id: fs.ElectricalMasterBattery, set: fs2020SetIndexed("MASTER_BATTERY_ON", "MASTER_BATTERY_OFF")}
+	fs2020Actions[fs.ElectricalAlternator.ID] = fs2020Action{id: fs.ElectricalAlternator, set: fs2020SetIndexed("ALTERNATOR_ON", "ALTERNATOR_OFF")}
 	fs2020Actions[fs.LightsStrobeLights.ID] = fs2020Action{id: fs.LightsStrobeLights, set: fs2020SetOnOff("STROBES_ON", "STROBES_OFF")}
 	fs2020Actions[fs.LightsLandingLights.ID] = fs2020Action{id: fs.LightsLandingLights, set: fs2020SetOnOff("LANDING_LIGHTS_ON", "LANDING_LIGHTS_OFF")}
 	fs2020Actions[fs.LightsTaxiLights.ID] = fs2020Action{id: fs.LightsTaxiLights, set: fs2020SetOnOff("TAXI_LIGHTS_ON", "TAXI_LIGHTS_OFF")}
@@ -52,7 +54,7 @@ func init() {
 	// 2026-11-26 set AP_ALTITUDE 2500 and the reference stayed at 0
 	fs2020Actions[fs.AutopilotVerticalSpeed.ID] = fs2020Action{id: fs.AutopilotVerticalSpeed, set: fs2020SetSigned("AP_VS_VAR_SET_ENGLISH"), inc: fs2020Inc("AP_VS_VAR_INC", "AP_VS_VAR_DEC")}
 	fs2020Actions[fs.AutopilotAltitude.ID] = fs2020Action{id: fs.AutopilotAltitude, set: fs2020SetSigned("AP_ALT_VAR_SET_ENGLISH"), inc: fs2020Inc("AP_ALT_VAR_INC", "AP_ALT_VAR_DEC")}
-	fs2020Actions[fs.AutopilotAirspeed.ID] = fs2020Action{id: fs.AutopilotAirspeed, set: fs2020SetAirspeed}
+	fs2020Actions[fs.AutopilotAirspeed.ID] = fs2020Action{id: fs.AutopilotAirspeed, set: fs2020SetAirspeed, inc: fs2020Inc("AP_SPD_VAR_INC", "AP_SPD_VAR_DEC")}
 
 	// controls
 	fs2020Actions[fs.ControlFlaps.ID] = fs2020Action{id: fs.ControlFlaps, set: fs2020SetFlaps}
@@ -73,6 +75,9 @@ func init() {
 	fs2020Actions[fs.EnginePropellerPitch.ID] = fs2020Action{id: fs.EnginePropellerPitch, set: fs2020SetPropellerPitch}
 	fs2020Actions[fs.EngineReverseThrust.ID] = fs2020Action{id: fs.EngineReverseThrust, set: fs2020SetReverseTrust}
 	fs2020Actions[fs.EngineCarbHeat.ID] = fs2020Action{id: fs.EngineCarbHeat, set: fs2020SetOnOff("ANTI_ICE_ON", "ANTI_ICE_OFF")}
+	fs2020Actions[fs.EngineMagnetoBoth.ID] = fs2020Action{id: fs.EngineMagnetoBoth, set: fs2020SetMagneto(magnetoBoth)}
+	fs2020Actions[fs.EngineMagnetoRight.ID] = fs2020Action{id: fs.EngineMagnetoRight, set: fs2020SetMagneto(magnetoRight)}
+	fs2020Actions[fs.EngineMagnetoLeft.ID] = fs2020Action{id: fs.EngineMagnetoLeft, set: fs2020SetMagneto(magnetoLeft)}
 
 	//radio
 	fs2020Actions[fs.ComRadioActiveToggle.ID] = fs2020Action{id: fs.ComRadioActiveToggle, set: fs2020Com1Com2Toggle}
@@ -92,29 +97,70 @@ func init() {
 	fs2020Actions[fs.Transponder.ID] = fs2020Action{id: fs.Transponder, set: fs2020SetTransponder}
 	fs2020Actions[fs.TransponderIdent.ID] = fs2020Action{id: fs.TransponderIdent, set: fs2020SetOnOff("XPNDR_IDENT_ON", "XPNDR_IDENT_OFF")}
 	fs2020Actions[fs.TransponderState.ID] = fs2020Action{id: fs.TransponderState, setString: fs2020SetTransponderState}
+}
 
-	// to be safe populate all empty actions with a default
-	for i := range fs2020Actions {
-		if fs2020Actions[i].set == nil {
-			fs2020Actions[i].set = fs2020NoAction
+// Supports returns what the MSFS link can do with a variable.
+func Supports(v fs.Variable) fs.Support {
+	a := fs2020Actions[v.ID]
+	return fs.Support{Set: a.set != nil, Inc: a.inc != nil, SetString: a.setString != nil}
+}
+
+// fs2020SetIndexed switches battery or alternator index on or off. The
+// events take the number of the battery.N or alternator.N of the aircraft
+// (SDK, Aircraft Electrical Events); index 0 is the first.
+func fs2020SetIndexed(on, off string) func(h *FS2020, index uint32, value float32) error {
+	return func(h *FS2020, index uint32, value float32) error {
+		ev := off
+		if value > 0 {
+			ev = on
 		}
-		if fs2020Actions[i].inc == nil {
-			fs2020Actions[i].inc = fs2020NoAction
-		}
-		if fs2020Actions[i].setString == nil {
-			fs2020Actions[i].setString = fs2020NoActionString
-		}
+		return h.transmitClientEvent(h.simEvents[ev], max(index, 1))
 	}
 }
 
-func fs2020NoAction(h *FS2020, index uint32, value float32) error {
-	slog.Error("invalid", "index", index, "value", value)
-	return nil
+// The positions of a magneto switch, as MAGNETO1_SET takes them
+// (Engine_ParametersFn.xml in the SDK's ModelBehaviorDefs).
+const (
+	magnetoRight = 1
+	magnetoLeft  = 2
+	magnetoBoth  = 3
+)
+
+// fs2020SetMagneto turns a magneto switch to a position (value > 0) or to
+// off (0), for engine index 1 to 4, or every engine for 0. OFF and BOTH have
+// their own events. LEFT and RIGHT go through MAGNETO1_SET, as the
+// simulator's own cockpits send it: MAGNETO1_LEFT and MAGNETO1_RIGHT toggle
+// one magneto, so the result depends on where the switch was. Not yet
+// checked against a running simulator.
+func fs2020SetMagneto(position uint32) func(h *FS2020, index uint32, value float32) error {
+	return func(h *FS2020, index uint32, value float32) error {
+		if index > maxEngines {
+			return fs.ErrUnsupported
+		}
+		first, last := index, index
+		if index == 0 {
+			first, last = 1, maxEngines
+		}
+		for n := first; n <= last; n++ {
+			ev, param := magnetoEvent(n, position, value > 0)
+			if err := h.transmitClientEvent(h.simEvents[ev], param); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 }
 
-func fs2020NoActionString(h *FS2020, index uint32, value string) error {
-	slog.Error("invalid", "index", index, "value", value)
-	return nil
+// magnetoEvent is the event, with its parameter, that turns engine n's
+// magneto switch to position, or to off.
+func magnetoEvent(n, position uint32, on bool) (string, uint32) {
+	switch {
+	case !on:
+		return fmt.Sprintf("MAGNETO%d_OFF", n), 0
+	case position == magnetoBoth:
+		return fmt.Sprintf("MAGNETO%d_BOTH", n), 0
+	}
+	return fmt.Sprintf("MAGNETO%d_SET", n), position
 }
 
 func fs2020SetOnOff(on, off string) func(h *FS2020, index uint32, value float32) error {

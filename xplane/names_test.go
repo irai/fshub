@@ -1,4 +1,4 @@
-﻿package xplane
+package xplane
 
 import (
 	"bufio"
@@ -66,7 +66,7 @@ func TestNamesExist(t *testing.T) {
 		for i, line := range strings.Split(string(b), "\n") {
 			for _, m := range quoted.FindAllStringSubmatch(line, -1) {
 				name := index.ReplaceAllString(m[1], "")
-				name = strings.ReplaceAll(name, "nav%d", "nav1")
+				name = strings.ReplaceAll(name, "%d", "1") // a numbered radio, battery or engine
 				if strings.Contains(name, "%s") {
 					name = strings.ReplaceAll(name, "%s", tfNames[0])
 				}

@@ -643,6 +643,9 @@ func variable(num uint16) (fs.Variable, bool) {
 }
 
 func fail(err error) bus.Result {
+	if errors.Is(err, fs.ErrUnsupported) {
+		return bus.Result{Status: labels.StatusUnsupported, Rec: []byte(err.Error())}
+	}
 	return bus.Result{Status: labels.StatusError, Rec: []byte(err.Error())}
 }
 

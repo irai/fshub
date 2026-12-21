@@ -2055,6 +2055,13 @@ traffic, synthetic vision, airspace and the GPS glidepath use the GPS
 altitude; charted and selected altitudes use the altimeter
 (`gns/checks/2026-12-22-gps-altitude.md`).
 
+**Controls a simulator lacks (2026-12-22, no new minor).** `SIM_SET`,
+`SIM_INC` and `SIM_SET_STRING` answer `UNSUPPORTED` when the simulator link
+has no action for the variable, with the reason as text. Gateways before
+this answered OK and did nothing. `docs/simulator-controls.md` lists what
+each link can do; a test writes it from the action tables. An `OK` means
+the command went to the simulator, not that the aircraft obeyed it.
+
 #### Protocol minor 1.7 (pause)
 
 Added so the instructor can pause the simulator beside moving the

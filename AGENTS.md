@@ -27,6 +27,7 @@ panels over fsbus.
 | [msfs/bridge/wasm/README.md](msfs/bridge/wasm/README.md) | Building the WASM bridge package. |
 | [docs/realsimgear.md](docs/realsimgear.md) | Working on RealSimGear hardware: the serial protocol as observed, each model's control map, and how fshub detects and captures units. |
 | [docs/gma340-design.md](docs/gma340-design.md) | Working on the audio panel or the simulator's audio selection. Built; not yet tried with MSFS or X-Plane. |
+| [docs/simulator-controls.md](docs/simulator-controls.md) | Working on what panels can change in MSFS and X-Plane. Written from the code by `TestSupportTable` (`panels/sim`); don't edit it by hand. |
 | [simconnect/readme.md](simconnect/readme.md) | Working on the SimConnect binding. |
 | [docs/mcp.md](docs/mcp.md) | Working on the gateway's MCP endpoint (`/mcp`, `app/mcp.go`, `app/mcp`), or using it to drive fshub from a code agent. |
 | `gns/checks/`, `gtn/checks/` | Before changing avionics behaviour: what has been checked against the guide or trainer, and how. |
