@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"hash/fnv"
+	"strconv"
 	"time"
 
 	"github.com/irai/fshub/bus/codec"
@@ -22,11 +23,59 @@ func hash64(b []byte) uint64 {
 	return h.Sum64()
 }
 
+// The version counter outlives the process. An instance that restarted and
+// counted from zero gave its objects versions below the ones its peers had
+// from before, and they kept the old data until it caught up. To save the
+// counter without a write per Put, versions are reserved in blocks: the
+// store holds the end of the block, and the next run starts there.
+const (
+	lamportKey   = "lamport"
+	lamportBlock = 1000
+)
+
+// nextLamportLocked is the version counter for a new Put.
+func (in *Instance) nextLamportLocked() uint64 {
+	in.lamport++
+	if in.lamport >= in.lamportTop {
+		in.lamportTop = in.lamport + lamportBlock
+		in.cfg.Store.Set(lamportKey, strconv.FormatUint(in.lamportTop, 10))
+	}
+	return in.lamport
+}
+
+// supersedesLocked reports whether version v of the object k replaces the
+// cached version cur: it is newer, or cur is what another instance's panel
+// left at an address that is no longer that instance's. Versions of two
+// different panels can't be compared.
+func (in *Instance) supersedesLocked(k objKey, v, cur Version) bool {
+	if v.Newer(cur) {
+		return true
+	}
+	if v.Instance == cur.Instance {
+		return false
+	}
+	if cur.Instance == in.ID() {
+		for _, lp := range in.local {
+			if lp.addr == k.owner {
+				return false
+			}
+		}
+		return true
+	}
+	if p := in.peers[cur.Instance]; p != nil {
+		for _, hp := range p.hb.Panels {
+			if hp.Addr == k.owner {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func (o objects) Put(name string, schema uint16, data []byte) {
 	in, lp := o.p.in, o.p.lp
 	in.mu.Lock()
-	in.lamport++
-	obj := Object{Owner: lp.addr, Name: name, Version: Version{in.lamport, in.ID()}, Schema: schema, Data: append([]byte(nil), data...)}
+	obj := Object{Owner: lp.addr, Name: name, Version: Version{in.nextLamportLocked(), in.ID()}, Schema: schema, Data: append([]byte(nil), data...)}
 	ow := lp.owned[name]
 	if ow == nil {
 		ow = &ownedObj{}
@@ -135,7 +184,7 @@ func (in *Instance) handleAnnounce(f *codec.Frame) {
 		}
 	}
 	cur, have := in.objCache[k]
-	if !want || (have && !ver.Newer(cur.Version)) || in.objFetching[k] {
+	if !want || (have && !in.supersedesLocked(k, ver, cur.Version)) || in.objFetching[k] {
 		in.mu.Unlock()
 		return
 	}
@@ -197,7 +246,7 @@ func (in *Instance) fetchObject(ctx context.Context, owner Addr, name string, ma
 	k := objKey{owner, name}
 	in.mu.Lock()
 	cur, have := in.objCache[k]
-	newer := !have || obj.Version.Newer(cur.Version)
+	newer := !have || in.supersedesLocked(k, obj.Version, cur.Version)
 	var fns []func(Object)
 	if newer {
 		in.objCache[k] = obj

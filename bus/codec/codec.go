@@ -119,6 +119,12 @@ func AppendHeader(b []byte, h *Header) []byte {
 	return append(b, hb[:]...)
 }
 
+// PatchHeader sets the flags and the record count of the encoded frame b,
+// leaving every other header field, known or not, as it is.
+func PatchHeader(b []byte, flags, records uint8) {
+	b[4], b[16] = flags, records
+}
+
 // ParseHeader decodes the header at the start of b and returns the bytes
 // after it (the records of this frame and possibly more frames). Header
 // fields added by later frame versions are skipped using the header length.

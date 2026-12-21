@@ -58,6 +58,7 @@ type Instance struct {
 	objWatch    []*objWatcher
 	objFetching map[objKey]bool
 	lamport     uint64
+	lamportTop  uint64 // versions below it are reserved in the store (nextLamportLocked)
 	reqID       uint32
 	pending     map[uint32]chan Result
 	dedupe      map[dedupeKey][]byte // nil value: in progress
@@ -202,7 +203,15 @@ func New(cfg Config) (*Instance, error) {
 		runCtxReady: make(chan struct{}),
 	}
 	in.idv.Store(id)
-	in.reqID = uint32(id)
+	// Random, not from the instance id: a target remembers the last request
+	// ids of this instance, so an instance that restarted and counted from
+	// the same number had its first commands taken for retries: acknowledged
+	// and not carried out.
+	in.reqID = uint32(randomID())
+	if s, ok := cfg.Store.Get(lamportKey); ok {
+		in.lamport, _ = strconv.ParseUint(s, 10, 64)
+		in.lamportTop = in.lamport
+	}
 	in.el.init(in)
 	return in, nil
 }
@@ -561,6 +570,14 @@ func (in *Instance) resolveConflictsLocked() {
 
 func (in *Instance) tick(now time.Time) {
 	var batch []byte
+	var full [][]byte // datagrams ready to send, sent once the lock is released
+	add := func(fr []byte) {
+		if len(batch)+len(fr) > codec.MaxDatagram && len(batch) > 0 {
+			full = append(full, batch)
+			batch = nil
+		}
+		batch = append(batch, fr...)
+	}
 	var local []Signal
 	var start []*localPanel
 	in.mu.Lock()
@@ -610,23 +627,14 @@ func (in *Instance) tick(now time.Time) {
 			seq := lp.seq[l] + 1
 			lp.seq[l] = seq
 			fr := in.signalFrame(lp.addr, l, st, seq, p.rec, p.items)
-			if len(batch)+len(fr) > codec.MaxDatagram && len(batch) > 0 {
-				in.tr.Broadcast(batch)
-				batch = nil
-			}
-			batch = append(batch, fr...)
+			add(fr)
 			p.dirty, p.last = false, now
 			p.sent, p.sentItems, p.sentSt = p.rec, p.items, p.st
 			local = append(local, Signal{Label: l, Src: lp.addr, Status: st, Rec: p.rec, Body: frameBody(fr), At: now, Seq: seq})
 		}
 		for _, o := range lp.owned {
 			if o.announce || now.Sub(o.lastAnn) >= in.t.Announce {
-				fr := in.announceFrame(lp.addr, o)
-				if len(batch)+len(fr) > codec.MaxDatagram && len(batch) > 0 {
-					in.tr.Broadcast(batch)
-					batch = nil
-				}
-				batch = append(batch, fr...)
+				add(in.announceFrame(lp.addr, o))
 				o.announce, o.lastAnn = false, now
 			}
 		}
@@ -634,12 +642,7 @@ func (in *Instance) tick(now time.Time) {
 	if now.Sub(in.lastHB) >= in.t.Heartbeat {
 		in.lastHB = now
 		hb := in.heartbeatLocked()
-		fr := hb.encode(uint16(in.el.epoch))
-		if len(batch)+len(fr) > codec.MaxDatagram && len(batch) > 0 {
-			in.tr.Broadcast(batch)
-			batch = nil
-		}
-		batch = append(batch, fr...)
+		add(hb.encode(uint16(in.el.epoch)))
 	}
 	changed := false
 	for id, p := range in.peers {
@@ -660,9 +663,12 @@ func (in *Instance) tick(now time.Time) {
 	in.mu.Unlock()
 
 	if len(batch) > 0 {
-		in.tr.Broadcast(batch)
+		full = append(full, batch)
+	}
+	for _, b := range full {
+		in.tr.Broadcast(b)
 		for _, to := range relay {
-			in.tr.Unicast(to, batch)
+			in.tr.Unicast(to, b)
 		}
 	}
 	if who != nil {
@@ -855,10 +861,18 @@ func (in *Instance) handleHeartbeat(from string, f *codec.Frame) {
 		in.mu.Unlock()
 		return // a major we don't speak: ignore, the UI reports it
 	}
+	if f.Flags&codec.FlagRelayed != 0 {
+		// it came from the gateway, which says where it had it from
+		from = hb.Origin
+	}
 	in.mu.Lock()
 	p := in.peers[hb.Instance]
 	isNew := p == nil
 	if isNew {
+		if from == "" {
+			in.mu.Unlock()
+			return // no address to reach it at
+		}
 		p = &peer{id: hb.Instance}
 		in.peers[hb.Instance] = p
 		in.log.Info("bus: instance found", "host", hb.Host, "app", hb.App, "id", strconv.FormatUint(hb.Instance, 16))
@@ -871,8 +885,11 @@ func (in *Instance) handleHeartbeat(from string, f *codec.Frame) {
 		}
 	}
 	oldPanels := p.hb.Panels
-	p.hb, p.seen, p.from = hb, time.Now(), from
-	p.uni, p.req = in.tr.PeerAddr(from, hb.UDPPort, hb.TCPPort)
+	p.hb, p.seen = hb, time.Now()
+	if from != "" {
+		p.from = from
+		p.uni, p.req = in.tr.PeerAddr(from, hb.UDPPort, hb.TCPPort)
+	}
 	var fetch []hbPanel
 	for _, hp := range hb.Panels {
 		if _, ok := in.descCache[hp.DescHash]; !ok && !in.descFetch[hp.DescHash] && !hp.Pending {

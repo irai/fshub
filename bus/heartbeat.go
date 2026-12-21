@@ -48,6 +48,9 @@ type heartbeat struct {
 	App        string
 	Panels     []hbPanel
 	Subscribed []labels.Label
+	// Origin is the transport address a relayed heartbeat came from. The
+	// gateway adds it (relayFrame): the datagram itself has the gateway's.
+	Origin string
 }
 
 type hbPanel struct {
@@ -60,11 +63,12 @@ type hbPanel struct {
 }
 
 const (
-	hbTagFixed = 1
-	hbTagHost  = 2
-	hbTagApp   = 3
-	hbTagPanel = 4
-	hbTagSubs  = 5
+	hbTagFixed  = 1
+	hbTagHost   = 2
+	hbTagApp    = 3
+	hbTagPanel  = 4
+	hbTagSubs   = 5
+	hbTagOrigin = 6 // relayed heartbeats only
 )
 
 func (h *heartbeat) encode(epoch uint16) []byte {
@@ -136,6 +140,8 @@ func decodeHeartbeat(f *codec.Frame) (h heartbeat) {
 			p := hbPanel{Addr: Addr(r.U8()), Pending: r.Bool(), TypeCode: labels.TypeCode(r.U16()), Unit: r.U8(), DescHash: r.U64()}
 			p.Short = r.Str()
 			h.Panels = append(h.Panels, p)
+		case hbTagOrigin:
+			h.Origin = string(v)
 		case hbTagSubs:
 			for r.More() {
 				h.Subscribed = append(h.Subscribed, labels.Label(r.U16()))

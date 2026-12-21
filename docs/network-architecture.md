@@ -151,7 +151,12 @@ setup page, not from a file.
   broadcast "who's there" to 255.255.255.255:4570. Any instance that answers
   is added as a unicast peer. The gateway then **relays** bus frames to its
   unicast peers. Users never see this. An instance that asks for relay also
-  sends to the gateway by unicast, renewed on each heartbeat.
+  sends to the gateway by unicast, renewed on each heartbeat. A relayed
+  frame has the relayed flag, and a relayed heartbeat also carries the
+  address it came from (record 6): commands and fetches go to the instance
+  itself, not to the gateway that passed its heartbeat on. The gateway
+  relays every datagram of a tick, and never relays `WHO` or a frame that
+  was relayed before.
 - Windows: the installer adds the firewall rule for UDP 4570 and the TCP
   service port. This is the one thing that would otherwise trip users up.
 
@@ -264,6 +269,9 @@ Three kinds of traffic:
    announces `{object, version, hash}` on change and at 1 Hz, and peers fetch
    the object over TCP from the owner's instance. Version = (Lamport counter,
    owner's instance id), so concurrent edits settle the same way everywhere.
+   The counter outlives a restart: an instance reserves versions in blocks
+   of 1000 in its store and starts after the last block, so what it puts
+   next is newer than what its peers have from before.
    Each object type also has a schema version (see "Protocol versioning").
 3. **Commands**: a request to one panel or to the gateway (set frequency,
    fetch procedures), with an ack and a retry.
@@ -549,7 +557,9 @@ locally on the FS host.
   up to 3 times.
 - The target keeps the last 256 request ids. A retry of a command it has
   already carried out is acked again but **not carried out twice**. This
-  matters for `SIM_INC`: one knob click must not tune twice.
+  matters for `SIM_INC`: one knob click must not tune twice. Request ids
+  start at a random number in each process, so the commands of an instance
+  that restarted are not taken for retries of its earlier ones.
 - **Knob coalescing**: detents on the same knob within 30 ms are merged into
   one command with `n` steps. A fast spin becomes at most about 30 commands a
   second per knob, usually far fewer.

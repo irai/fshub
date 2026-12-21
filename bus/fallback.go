@@ -19,7 +19,9 @@ import (
 //     heartbeat. The gateway re-sends every datagram it receives (signals,
 //     heartbeats, announces; not commands, which are already unicast) to
 //     those instances by unicast, which Wi-Fi delivers at full rate with
-//     retries. Receivers drop the duplicates by sequence number.
+//     retries. Receivers drop the duplicates by sequence number. A relayed
+//     frame is flagged, and a relayed heartbeat carries its sender's
+//     address: the receiver would otherwise take the gateway's for it.
 
 // Optional transport features (UDPNet and MemNet have them).
 type (
@@ -117,7 +119,9 @@ func (e *election) handleWho(from string, f *codec.Frame) {
 
 // relay forwards a received datagram to the instances that asked for
 // relay (gateway only), except its sender. Commands and acks are not
-// relayed: they are already unicast to their target.
+// relayed: they are already unicast to their target. Nor is WHO, which asks
+// for an answer to the address it came from, or a frame relayed before
+// (there can briefly be two gateways).
 func (in *Instance) relay(p Packet) {
 	in.mu.Lock()
 	targets := in.el.relayTargetsLocked()
@@ -125,6 +129,7 @@ func (in *Instance) relay(p Packet) {
 	if len(targets) == 0 {
 		return
 	}
+	var full [][]byte
 	var out []byte
 	b := p.Data
 	for len(b) > 0 {
@@ -132,17 +137,43 @@ func (in *Instance) relay(p Packet) {
 		if err != nil {
 			break
 		}
-		if f.Flags&(codec.FlagCommand|codec.FlagAck) == 0 {
-			out = append(out, b[:len(b)-len(rest)]...)
+		if f.Flags&(codec.FlagCommand|codec.FlagAck|codec.FlagRelayed) == 0 && labels.Label(f.Label) != labels.Who {
+			fr := relayFrame(b[:len(b)-len(rest)], &f, p.From)
+			if len(out)+len(fr) > codec.MaxDatagram && len(out) > 0 {
+				full = append(full, out)
+				out = nil
+			}
+			out = append(out, fr...)
 		}
 		b = rest
 	}
-	if len(out) == 0 {
-		return
+	if len(out) > 0 {
+		full = append(full, out)
 	}
-	for _, t := range targets {
-		if t != p.From {
-			in.tr.Unicast(t, out)
+	for _, d := range full {
+		for _, t := range targets {
+			if t != p.From {
+				in.tr.Unicast(t, d)
+			}
 		}
 	}
+}
+
+// relayFrame is a copy of the frame raw (f decoded) as the gateway relays
+// it: flagged, and a heartbeat with the address it came from. Older readers
+// ignore both.
+func relayFrame(raw []byte, f *codec.Frame, from string) []byte {
+	h := f.Header
+	h.Flags |= codec.FlagRelayed
+	origin := labels.Label(h.Label) == labels.Heartbeat && h.Records < 255
+	if origin {
+		h.Records++
+	}
+	// the header is changed in place, so fields a later version added stay
+	fr := append([]byte(nil), raw...)
+	codec.PatchHeader(fr, h.Flags, h.Records)
+	if origin {
+		fr = codec.AppendRecord(fr, hbTagOrigin, []byte(from))
+	}
+	return fr
 }
