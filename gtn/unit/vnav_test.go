@@ -187,3 +187,18 @@ func TestVertSolution(t *testing.T) {
 		t.Fatalf("solution %v dev %.0f target %.0f vsr %.0f", ok, dev, target, vsr)
 	}
 }
+
+// The constraint's altitude is flown on the altimeter, so with one the
+// profile goes by its reading, not the GPS altitude.
+func TestVNAVUsesAltimeter(t *testing.T) {
+	u := vnavUnit(t, 7000)
+	yscn := u.Nav.Plan().Waypoints[1]
+	u.altCons[yscn] = &altCons{kind: '@', ft: 1000, user: true}
+	gps := u.vnavCompute().devFt
+	s := u.state
+	s.IndValid, s.IndAltFt = true, 6700
+	u.Update(s)
+	if d := gps - u.vnavCompute().devFt; math.Abs(d-300) > 1 {
+		t.Fatalf("300 ft lower on the altimeter moved the deviation by %.0f ft", d)
+	}
+}

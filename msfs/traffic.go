@@ -145,11 +145,11 @@ func varsToTraffic(b []byte, objectID uint32) (fs.TrafficTarget, bool) {
 
 // isUser reports whether tg is the user's aircraft, which the by-type
 // request includes: the same position (within about 50 m) and altitude
-// (true against indicated, so within 500 ft).
+// (within 500 ft: the two come in different messages).
 func isUser(tg fs.TrafficTarget, user fs.CoreInstruments) bool {
 	dLat := (tg.Lat - user.Latitude) * 60 * 1852
 	dLon := (tg.Lon - user.Longitude) * 60 * 1852 * math.Cos(user.Latitude*math.Pi/180)
-	return math.Hypot(dLat, dLon) < 50 && math.Abs(tg.AltFt-user.IndicatedAltitute) < 500
+	return math.Hypot(dLat, dLon) < 50 && math.Abs(tg.AltFt-user.GPSAltitude) < 500
 }
 
 // Traffic implements fs.TrafficReporter.

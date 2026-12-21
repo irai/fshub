@@ -228,7 +228,8 @@ func sentence(s string) string {
 type aircraftNow struct {
 	ok             bool
 	pos            geo.LatLon
-	altFt, iasKt   float64
+	altFt, iasKt   float64 // altFt on the altimeter
+	trueFt         float64 // GPS altitude, as SIM_POSITION takes
 	hdgMag, magVar float64
 	engines        int
 	paused         bool
@@ -245,6 +246,7 @@ func (p *Panel) now() aircraftNow {
 	if s, ok := port.Latest(labels.GPSPosition, 0); ok {
 		g := labels.DecodeGPSPosition(s.Rec)
 		a.ok, a.pos, a.altFt = true, geo.LatLon{Lat: g.Lat, Lon: g.Lon}, float64(g.AltFt)
+		a.trueFt = a.altFt
 	}
 	if s, ok := port.Latest(labels.AirData, 0); ok {
 		d := labels.DecodeAirData(s.Rec)

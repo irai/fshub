@@ -26,7 +26,7 @@ func (u *Unit) svtFrame(st *state) {
 	here, ok := st.here()
 	st.svt = efis.SVT{
 		OK:   u.svtOn() && ok && st.airOK && st.attOK && st.terrain != nil,
-		Here: here, AltFt: float64(st.air.AltIndFt),
+		Here: here, AltFt: float64(st.gps.AltFt),
 		HeadingTrue: float64(st.att.HeadingTrue), Pitch: float64(st.att.Pitch), Roll: float64(st.att.Roll),
 		CX: attCX, CY: attCY, PxPerDeg: pxPerDeg,
 		Terrain: st.terrain, Cache: &u.svtC, DimRunways: true,
@@ -39,6 +39,17 @@ func (u *Unit) svtFrame(st *state) {
 			st.apprRwy = approachRunway(r.Proc.Ident)
 		}
 	}
+}
+
+// trueAlt is where an altitude flown on the altimeter lies in the terrain
+// picture, which is drawn at true heights: moved by the difference between
+// the GPS altitude and the altimeter now. So an aircraft level at its
+// selected altitude is on that line.
+func (st *state) trueAlt(ind float64) float64 {
+	if !st.airOK {
+		return ind
+	}
+	return ind + float64(st.gps.AltFt) - float64(st.air.AltIndFt)
 }
 
 // approachRunway is the runway an approach ident names: "R11C" and
@@ -120,9 +131,9 @@ func (u *Unit) pathway(st *state) ([]efis.PathwayBox, []float64, color.Color) {
 		}
 		col = efis.Green
 	}
-	alt := float64(st.air.AltIndFt)
+	alt := float64(st.gps.AltFt)
 	if st.apOK {
-		alt = float64(st.ap.AltitudeTarget)
+		alt = st.trueAlt(float64(st.ap.AltitudeTarget))
 	}
 	dtkTrue := geo.Norm360(sol.DTKMag + u.state.MagVar)
 	along := math.Sqrt(math.Max(0, sol.DISNM*sol.DISNM-sol.XTKNM*sol.XTKNM))
@@ -137,7 +148,7 @@ func (u *Unit) pathway(st *state) ([]efis.PathwayBox, []float64, color.Color) {
 		if sol.GPValid {
 			// the glidepath: through the aircraft's height less its
 			// deviation, descending ahead
-			path := float64(st.air.AltIndFt) - sol.GPDevFt - math.Tan(sol.GPAngleDeg*math.Pi/180)*s*nav.FeetPerNM
+			path := float64(st.gps.AltFt) - sol.GPDevFt - math.Tan(sol.GPAngleDeg*math.Pi/180)*s*nav.FeetPerNM
 			a = math.Min(alt, path)
 		}
 		boxes = append(boxes, efis.PathwayBox{Pos: geo.Destination(sol.ToWaypoint.Pos, dtkTrue+180, along-s), AltFt: a})

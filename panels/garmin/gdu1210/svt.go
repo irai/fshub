@@ -16,7 +16,7 @@ import (
 func svt(st state, pitch, roll float64) efis.SVT {
 	return efis.SVT{
 		OK:   st.svt && st.gpsOK && st.airOK && st.attOK,
-		Here: geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}, AltFt: float64(st.air.AltIndFt),
+		Here: geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}, AltFt: float64(st.gps.AltFt),
 		HeadingTrue: float64(st.att.HeadingTrue), Pitch: pitch, Roll: roll,
 		CX: attCX, CY: attCY, PxPerDeg: pxPerDeg,
 		Terrain: st.terrain, Cache: st.terrCache,

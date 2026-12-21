@@ -40,7 +40,7 @@ func cruise() state {
 		attOK:    true,
 		air:      labels.AirDataRec{IAS: 132, AltIndFt: 5300, VSFPM: 0, BaroMB: 1009, OATC: 5},
 		airOK:    true,
-		gps:      labels.GPSPositionRec{Lat: -33.9, Lon: 151, GSKt: 140, TrackTrue: 180, Fix: true},
+		gps:      labels.GPSPositionRec{Lat: -33.9, Lon: 151, AltFt: 5420, GSKt: 140, TrackTrue: 180, Fix: true},
 		gpsOK:    true,
 		sim:      labels.SimInfoRec{MagVar: 12, WindDir: 300, WindKt: 10, ZuluSec: 6*3600 + 35*60},
 		simOK:    true,

@@ -129,7 +129,7 @@ func (u *Unit) drawMap(c *gfx.Canvas, r image.Rectangle, st *state, o mapOpts) {
 		ac.Y = mr.Min.Y + mr.Dy()*2/3
 	}
 	v := efis.MapView{C: c.Sub(mr), Here: centre, AC: ac, Up: up, PxPerNM: float64(mr.Dy()) / o.rangeNM, Cache: &u.terrC}
-	alt := float64(st.air.AltIndFt)
+	alt := float64(st.gps.AltFt) // terrain and traffic heights are true
 	if st.terrain != nil && (o.topo || o.terr) {
 		v.Terrain(st.terrain, alt, o.terr && st.airOK)
 	}
@@ -197,7 +197,7 @@ func (u *Unit) drawProfile(c *gfx.Canvas, r image.Rectangle, st *state, rangeNM 
 		c.TextC(r.Min.X+r.Dx()/2, r.Min.Y+50, "PROFILE NOT AVAILABLE", efis.White, fBody)
 		return
 	}
-	alt := float64(st.air.AltIndFt)
+	alt := float64(st.gps.AltFt)
 	top := math.Ceil((alt+2000)/1000) * 1000
 	bot := math.Max(0, top-6000)
 	y := func(ft float64) int {
@@ -223,7 +223,7 @@ func (u *Unit) drawProfile(c *gfx.Canvas, r image.Rectangle, st *state, rangeNM 
 		c.Text(r.Min.X+2, y(ft)-6, strconv.Itoa(int(ft)), efis.White, fSmall)
 	}
 	if st.apOK {
-		sy := y(float64(st.ap.AltitudeTarget))
+		sy := y(st.trueAlt(float64(st.ap.AltitudeTarget)))
 		if sy > r.Min.Y && sy < r.Max.Y {
 			for x := x0; x < r.Max.X; x += 12 {
 				c.HLine(x, x+6, sy, efis.Cyan)
@@ -265,7 +265,7 @@ func (u *Unit) drawTrafficMap(c *gfx.Canvas, r image.Rectangle, st *state) {
 		case 3:
 			lo, hi = -1e9, 1e9
 		}
-		alt := float64(st.air.AltIndFt)
+		alt := float64(st.gps.AltFt)
 		for _, t := range st.traffic {
 			if d := float64(t.AltFt) - alt; d >= lo && d <= hi {
 				ts = append(ts, t)

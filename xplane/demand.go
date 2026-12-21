@@ -8,12 +8,10 @@ import (
 	"github.com/irai/fshub/fs"
 )
 
-// Demand (fs.DemandSetter). X-Plane sends attitude, position and speeds in
-// its DATA output, at the rate set in X-Plane's own data output settings,
-// so the core group does not follow demand here. The datarefs fshub asks
-// for with RREF do: a group nobody uses drops to once a second. Re-sending
-// RREF with the same index changes its rate in place. No group stops
-// completely, because silence is how fshub notices X-Plane has quit.
+// Demand (fs.DemandSetter). Each dataref fshub asks for has its own rate;
+// a group nobody uses drops to once a second. Re-sending RREF with the same
+// index changes its rate in place. No group stops completely, because
+// silence is how fshub notices X-Plane has quit.
 
 type xpDemand struct {
 	mu  sync.Mutex
@@ -24,10 +22,14 @@ type xpDemand struct {
 // keep their rate.
 func groupOf(name string) string {
 	switch {
+	case coreNames[name]:
+		return fs.GroupCore
 	case audioRefs[name]:
 		return fs.GroupAudio
-	case strings.Contains(name, "/engine/"), strings.HasPrefix(name, "sim/cockpit/misc/vacuum"):
+	case strings.Contains(name, "/engine/"), strings.Contains(name, "/engines/"), strings.HasPrefix(name, "sim/cockpit/misc/vacuum"):
 		return fs.GroupEngine
+	case strings.Contains(name, "/gear/"), strings.Contains(name, "/acf_gear_"):
+		return fs.GroupGear
 	case strings.Contains(name, "/autopilot/"):
 		return fs.GroupAutopilot
 	case strings.Contains(name, "frequency_hz"), strings.Contains(name, "transponder_"):

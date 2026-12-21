@@ -28,7 +28,7 @@ func TestTrafficBatches(t *testing.T) {
 	s := &FS2020{}
 	tr := &s.traffic
 	tr.reqs, tr.partial, tr.done, tr.types = map[uint32]bool{}, map[uint32][]fs.TrafficTarget{}, map[uint32][]fs.TrafficTarget{}, map[uint32]uint32{}
-	user := fs.CoreInstruments{Latitude: -33.9, Longitude: 151.0, IndicatedAltitute: 3000}
+	user := fs.CoreInstruments{Latitude: -33.9, Longitude: 151.0, IndicatedAltitute: 2200, GPSAltitude: 3000}
 	tr.reqs[7], tr.types[7] = true, simconnect.SIMOBJECT_TYPE_AIRCRAFT
 
 	obj := func(n, of uint32) simconnect.RecvSimObjectData {

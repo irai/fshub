@@ -1297,10 +1297,11 @@ scenario.
 
 **Built (2026-11-26).** Where it differs from the steps above:
 
-- Step 2: X-Plane sends attitude, position and speeds in its DATA output,
-  at a rate set in X-Plane, so only its RREF groups (engine, autopilot,
-  radio, navigation) follow demand, and none stops below 1 Hz, because
-  silence is how fshub notices X-Plane has quit.
+- Step 2: on X-Plane no group stops below 1 Hz, because silence is how
+  fshub notices X-Plane has quit. Until 2026-12-22 attitude, position and
+  speeds came in X-Plane's DATA output, at a rate set in X-Plane. They are
+  now asked for with RREF like the rest: 50 Hz while a panel uses them,
+  1 Hz otherwise (`xplane/core.go`).
 - Step 4: steps are merged so opposite steps cancel, then sent one event
   each, because simulators take one step per event. Turning a burst of
   steps into one set needs to know each variable's step size, which comes
@@ -2043,6 +2044,16 @@ Added so a navigator can downgrade an approach it can no longer assure
   `sim.failure.gps_sbas` and `sim.failure.gps_integrity`) and keeps them
   itself. They are lost when the gateway moves, as the simulator's own
   failures are.
+
+**GPS altitude (2026-12-22, no new minor).** `GPS_POSITION` `AltFt` is the
+GPS altitude: true feet above mean sea level (MSFS `PLANE ALTITUDE`, X-Plane
+`elevation`). `AIR_DATA` `AltIndFt` is the altimeter's. Gateways before this
+sent the altimeter's in both on MSFS, and the true altitude in both on
+X-Plane. The record is the same, so older and newer instances work
+together; with an older gateway the readers get the old values. Terrain,
+traffic, synthetic vision, airspace and the GPS glidepath use the GPS
+altitude; charted and selected altitudes use the altimeter
+(`gns/checks/2026-12-22-gps-altitude.md`).
 
 #### Protocol minor 1.7 (pause)
 

@@ -140,7 +140,7 @@ func (p *auxPlanningPage) cursorOn(u *Unit) bool {
 	p.f = 0
 	if p.sub == 2 && !p.daltDefaults {
 		p.daltDefaults = true
-		p.dIndAlt, p.dBaro, p.dCAS, p.dTAT, p.dHDG = math.Round(u.state.AltFt/100)*100, 29.92, 120, 15, math.Round(u.sol.TRKMag)
+		p.dIndAlt, p.dBaro, p.dCAS, p.dTAT, p.dHDG = math.Round(u.state.AltimeterFt()/100)*100, 29.92, 120, 15, math.Round(u.sol.TRKMag)
 	}
 	return true
 }

@@ -278,7 +278,7 @@ const TrafficVSArrowFt = 500.0
 // of feet and a climb/descent arrow: a yellow disc for a traffic advisory,
 // a filled diamond for proximate traffic, else an open diamond. o is the
 // aircraft, for the advisories; with ok false every target is other
-// traffic, and ownAlt the altitude they are relative to.
+// traffic, and ownAlt the GPS altitude they are relative to.
 func (v MapView) Traffic(ts []labels.TrafficRec, o Own, ok bool, ownAlt float64) {
 	if !ok {
 		o = Own{Pos: v.Here, AltFt: ownAlt}

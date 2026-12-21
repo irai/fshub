@@ -48,7 +48,7 @@ func (v mapView) terrain(st state, elev func(geo.LatLon) (float64, bool), relati
 		return
 	}
 	v.Cache = st.terrCache
-	v.Terrain(elev, float64(st.air.AltIndFt), relative)
+	v.Terrain(elev, float64(st.gps.AltFt), relative)
 }
 
 // altitudeArc draws the range to altitude arc (PG 3-36).

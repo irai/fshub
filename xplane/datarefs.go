@@ -35,23 +35,12 @@ var (
 	varAircraftRadioCom2Standby = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/actuators/com2_standby_frequency_hz_833"}
 	varAircraftRadioNav1Standby = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/actuators/nav1_standby_frequency_hz"}
 	varAircraftRadioNav2Standby = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/radios/actuators/nav2_standby_frequency_hz"}
-	varVVI                      = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/gauges/indicators/vvi_fpm_pilot"}
-	varSlipDeg                  = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/gauges/indicators/slip_deg"}
-	varTurnRateDeg              = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/gauges/indicators/turn_rate_heading_deg_pilot"}
-	varBaroInHg                 = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot"}
-	varGroundTrack              = dataRef{id: newDataRefID(), freq: 5, name: "sim/flightmodel/position/hpath"}
-	varGroundSpeed              = dataRef{id: newDataRefID(), freq: 5, name: "sim/flightmodel/position/groundspeed"} // m/s
+	varBaroInHg                 = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot"}
 	varOnGround                 = dataRef{id: newDataRefID(), freq: 1, name: "sim/flightmodel/failures/onground_any"}
 	varZuluTime                 = dataRef{id: newDataRefID(), freq: 2, name: "sim/time/zulu_time_sec"}
 	varOAT                      = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/temperature/outside_air_temp_degc"}
 	varWindSpeedKts             = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/gauges/indicators/wind_speed_kts"}
 	varWindDirDeg               = dataRef{id: newDataRefID(), freq: 2, name: "sim/weather/aircraft/wind_direction_degt[0]"}
-	varEngineRPM                = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/engine/indicators/prop_speed_rpm[0]"}
-	varEngineOilPress           = dataRef{id: newDataRefID(), freq: 5, name: "sim/flightmodel/engine/ENGN_oil_press[0]"}
-	varEngineOilTemp            = dataRef{id: newDataRefID(), freq: 5, name: "sim/flightmodel/engine/ENGN_oil_temp[0]"}
-	varEngineFuelFlow           = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/engine/indicators/fuel_flow_kg_sec[0]"}
-	varEngineEGT                = dataRef{id: newDataRefID(), freq: 5, name: "sim/flightmodel/engine/ENGN_EGT[0]"}
-	varEngineVacuum             = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit/misc/vacuum"}
 	varAPMode                   = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit/autopilot/autopilot_mode"}
 	varAPHeadingMode            = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/autopilot/heading_mode"}
 	varAPAltitudeMode           = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit2/autopilot/altitude_mode"}
@@ -156,23 +145,12 @@ var aircraftDataRefs = []dataRef{
 	varAircraftRadioCom2Standby,
 	varAircraftRadioNav1Standby,
 	varAircraftRadioNav2Standby,
-	varVVI,
-	varSlipDeg,
-	varTurnRateDeg,
 	varBaroInHg,
-	varGroundTrack,
-	varGroundSpeed,
 	varOnGround,
 	varZuluTime,
 	varOAT,
 	varWindSpeedKts,
 	varWindDirDeg,
-	varEngineRPM,
-	varEngineOilPress,
-	varEngineOilTemp,
-	varEngineFuelFlow,
-	varEngineEGT,
-	varEngineVacuum,
 	varAPMode,
 	varAPHeadingMode,
 	varAPAltitudeMode,

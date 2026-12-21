@@ -14,7 +14,10 @@ const (
 
 // GPSPositionRec is GPS_POSITION.
 type GPSPositionRec struct {
-	Lat, Lon  float64
+	Lat, Lon float64
+	// AltFt is the GPS altitude: feet above mean sea level, whatever the
+	// altimeter setting. Gateways before 2026-12-22 sent the indicated
+	// altitude here.
 	AltFt     float32
 	GSKt      float32
 	TrackTrue float32

@@ -132,10 +132,7 @@ func drawMapPage(c *gfx.Canvas, st state) {
 	if !terr && st.setupOn[siAltArc] {
 		v.altitudeArc(st)
 	}
-	alt := 0.0
-	if st.airOK {
-		alt = float64(st.air.AltIndFt)
-	}
+	alt := float64(st.gps.AltFt) // the targets' altitudes are true
 	if !terr && st.mapTraffic && st.setupOn[siTraffic] && st.rangeNM <= st.setupRange(siTraffic) {
 		v.traffic(st, alt)
 	}
@@ -223,10 +220,7 @@ func drawTrafficPage(c *gfx.Canvas, st state) {
 	for _, r := range []float64{st.trfcRangeNM / 3, st.trfcRangeNM} {
 		rangeRing(m, ac, r*px, r)
 	}
-	alt := 0.0
-	if st.airOK {
-		alt = float64(st.air.AltIndFt)
-	}
+	alt := float64(st.gps.AltFt) // the targets' altitudes are true
 	v.traffic(st, alt)
 	ownshipAt(m, st, ac, up)
 	m.TextOn(mb.Max.X-8-gfx.TextW(orient, efis.Body), mb.Min.Y+8, orient, efis.White, mapBg, efis.Body)

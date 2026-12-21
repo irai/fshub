@@ -78,6 +78,11 @@ type CoreInstruments struct {
 	TurnCoordinator      float64
 	TurnRate             float64
 	BaroSettingMB        uint32
+	// GPSAltitude is the height above mean sea level in feet, as a GPS
+	// receiver finds it. It does not depend on the altimeter setting or the
+	// air temperature, so it differs from IndicatedAltitute; terrain and
+	// traffic are compared with it. It is not part of the panel message.
+	GPSAltitude float64
 }
 
 func (c CoreInstruments) ToMsg() []string {
@@ -236,6 +241,8 @@ type AirframeReporter interface {
 	Airframe() (a Airframe, ok bool)
 }
 
+// LandingGear is each leg's position: 0 up, 1 down, any other value moving
+// or not known. On a tail wheel aircraft Nose is the tail wheel.
 type LandingGear struct {
 	Left  int
 	Right int

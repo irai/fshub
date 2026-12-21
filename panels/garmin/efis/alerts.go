@@ -48,7 +48,7 @@ const (
 // Own is what the alerting needs of the aircraft.
 type Own struct {
 	Pos      geo.LatLon
-	AltFt    float64
+	AltFt    float64 // GPS altitude: terrain and traffic heights are true heights
 	VSFPM    float64
 	GSKt     float64
 	TrkTrue  float64
@@ -63,7 +63,7 @@ func OwnFrom(gps labels.GPSPositionRec, gpsOK bool, air labels.AirDataRec, airOK
 		return Own{}, false
 	}
 	return Own{
-		Pos: geo.LatLon{Lat: gps.Lat, Lon: gps.Lon}, AltFt: float64(air.AltIndFt), VSFPM: float64(air.VSFPM),
+		Pos: geo.LatLon{Lat: gps.Lat, Lon: gps.Lon}, AltFt: float64(gps.AltFt), VSFPM: float64(air.VSFPM),
 		GSKt: float64(gps.GSKt), TrkTrue: float64(gps.TrackTrue), Airborne: float64(air.IAS) > 40,
 	}, true
 }

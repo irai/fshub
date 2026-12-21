@@ -50,13 +50,14 @@ func TestClassifyTraffic(t *testing.T) {
 	}
 }
 
-// TestTerrainAlert flies level at 3000 ft towards a ridge.
+// TestTerrainAlert flies level at 3000 ft towards a ridge. The altimeter
+// is set wrong and reads 500 ft high: the alerts go by the GPS altitude.
 func TestTerrainAlert(t *testing.T) {
 	st := cruise()
 	st.db = nil
 	here := geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}
-	st.air.AltIndFt, st.air.VSFPM, st.air.IAS = 3000, 0, 140
-	st.gps.GSKt, st.gps.TrackTrue = 140, 0
+	st.air.AltIndFt, st.air.VSFPM, st.air.IAS = 3500, 0, 140
+	st.gps.AltFt, st.gps.GSKt, st.gps.TrackTrue = 3000, 140, 0
 	ridge := func(atNM, ft float64) func(geo.LatLon) (float64, bool) {
 		return func(p geo.LatLon) (float64, bool) {
 			if geo.Distance(here, p) >= atNM {

@@ -58,12 +58,12 @@ func (s *State) Read(port bus.Port) (nav.State, bool) {
 		s.magVar = MagVarAt(s.DB, p)
 		s.mvAt = time.Now()
 	}
-	alt := float64(pos.AltFt)
-	if ad, ok := sensor.Latest(port, labels.AirData); ok {
-		alt = float64(labels.DecodeAirData(ad.Rec).AltIndFt)
+	ind, indOK := 0.0, false
+	if ad, ok := sensor.Latest(port, labels.AirData); ok && ad.Status == bus.Normal && time.Since(ad.At) <= MaxAge {
+		ind, indOK = float64(labels.DecodeAirData(ad.Rec).AltIndFt), true
 	}
 	return nav.State{Valid: true, Pos: p, GSKt: float64(pos.GSKt), TrackTrue: float64(pos.TrackTrue),
-		MagVar: s.magVar, AltFt: alt, Time: time.Now().UTC(),
+		MagVar: s.magVar, AltFt: float64(pos.AltFt), IndValid: indOK, IndAltFt: ind, Time: time.Now().UTC(),
 		// what the receiver says of its own position: the navigator
 		// downgrades an approach it can no longer assure (gns/nav integrity.go)
 		Integrity: nav.Integrity{Known: pos.Integrity&labels.GPSIntegrityKnown != 0, SBAS: pos.Integrity&labels.GPSIntegritySBAS != 0,

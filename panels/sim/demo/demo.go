@@ -384,7 +384,8 @@ func (s *Sim) GetCoreInstruments() fs.CoreInstruments {
 	return fs.CoreInstruments{IAS: ias, IndicatedAltitute: alt, PitchDegrees: pitch,
 		HeadingIndicator: geo.Norm360(s.hdg - s.magVar), HeadingIndicatorTrue: s.hdg, MagneticVariation: s.magVar,
 		VSI: vsi, RollDegrees: s.roll, Latitude: s.pos.Lat, Longitude: s.pos.Lon, TurnCoordinator: s.roll / 20,
-		TurnRate: s.roll / 20 * turnRate, BaroSettingMB: uint32(math.Round(s.baro))}
+		TurnRate: s.roll / 20 * turnRate, BaroSettingMB: uint32(math.Round(s.baro)),
+		GPSAltitude: s.alt} // a blocked static port doesn't change it
 }
 
 // GroundVelocity implements fs.GroundVelocityReporter.

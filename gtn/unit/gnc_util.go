@@ -311,7 +311,7 @@ func (u *Unit) vcalcCompute() vcalcResult {
 	}
 	calc := nav.VCalc{TargetFt: float64(v.targetFt), AboveWpt: v.aboveWpt && w.Kind == navdb.Airport,
 		OffsetNM: v.offsetNM, After: v.after, VSFpm: -float64(v.vsFpm)}
-	r, ok := calc.At(w, dist, u.state.AltFt, u.state.GSKt)
+	r, ok := calc.At(w, dist, u.state.AltimeterFt(), u.state.GSKt)
 	res := vcalcResult{ok: true}
 	if !ok || r.DiffFt >= -100 {
 		res.status = "Arriving at target"

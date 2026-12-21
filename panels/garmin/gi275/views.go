@@ -186,7 +186,7 @@ func drawHSIMapPage(c *gfx.Canvas, st state) {
 		in := float64(hsiR - 22)
 		v := efis.MapView{C: c, Here: st.here(), AC: image.Pt(cx, hsiCY), Up: up, PxPerNM: in / st.hsiRange,
 			ClipR: in, ClipC: image.Pt(cx, hsiCY)}
-		alt := float64(st.air.AltIndFt)
+		alt := float64(st.gps.AltFt)
 		if st.hsiTerrain && st.terrain != nil && st.airOK {
 			v.Cache = st.terrCache
 			v.Terrain(st.terrain, alt, true)
@@ -282,7 +282,7 @@ func drawMapPage(c *gfx.Canvas, st state) {
 	}
 	o, ownOK := efis.OwnFrom(st.gps, st.gpsOK, st.air, st.airOK)
 	if st.mapTraffic && st.trafficOK {
-		v.Traffic(st.traffic, o, ownOK, float64(st.air.AltIndFt))
+		v.Traffic(st.traffic, o, ownOK, float64(st.gps.AltFt))
 	}
 	ax, ay := v.XY(st.here())
 	efis.RangeRing(c, image.Pt(cx, cx), mapPxPerRange, st.mapRange, color.RGBA{0x10, 0x18, 0x20, 0xff})
@@ -345,7 +345,7 @@ func drawTrafficPage(c *gfx.Canvas, st state) {
 		ClipR: R - 2, ClipC: image.Pt(cx, cx)}
 	efis.RangeRing(c, image.Pt(cx, cx), mapPxPerRange, st.trfcRange, black)
 	efis.RangeRing(c, image.Pt(cx, cx), mapPxPerRange/2, st.trfcRange/2, black)
-	alt := float64(st.air.AltIndFt)
+	alt := float64(st.gps.AltFt)
 	o, ownOK := efis.OwnFrom(st.gps, st.gpsOK, st.air, st.airOK)
 	v.Traffic(filterTraffic(st.traffic, alt, st.trfcFilter), o, ownOK, alt)
 	efis.Ownship(c, cx, cx)
@@ -373,7 +373,7 @@ func drawTerrainPage(c *gfx.Canvas, st state) {
 	v := efis.MapView{C: c, Here: st.here(), AC: image.Pt(cx, cx), Up: up, PxPerNM: mapPxPerRange / st.terrRange,
 		ClipR: R - 2, ClipC: image.Pt(cx, cx)}
 	v.Cache = st.terrCache
-	v.Terrain(st.terrain, float64(st.air.AltIndFt), true)
+	v.Terrain(st.terrain, float64(st.gps.AltFt), true)
 	efis.RangeRing(c, image.Pt(cx, cx), mapPxPerRange, st.terrRange, black)
 	efis.Ownship(c, cx, cx)
 	switch {

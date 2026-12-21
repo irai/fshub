@@ -11,9 +11,10 @@ import (
 	"github.com/irai/fshub/fs"
 )
 
-// Position, attitude and air data from the simulator's core instruments.
+// ToGPSPosition returns GPS_POSITION. Its altitude is the GPS altitude, not
+// the altimeter's (AIR_DATA has that).
 func ToGPSPosition(ci fs.CoreInstruments, gs, trackTrue float64, fix bool) labels.GPSPositionRec {
-	return labels.GPSPositionRec{Lat: ci.Latitude, Lon: ci.Longitude, AltFt: float32(ci.IndicatedAltitute), GSKt: float32(gs), TrackTrue: float32(trackTrue), Fix: fix}
+	return labels.GPSPositionRec{Lat: ci.Latitude, Lon: ci.Longitude, AltFt: float32(ci.GPSAltitude), GSKt: float32(gs), TrackTrue: float32(trackTrue), Fix: fix}
 }
 
 func ToAttitude(ci fs.CoreInstruments) labels.AttitudeRec {
@@ -38,7 +39,7 @@ func CoreInstruments(pos labels.GPSPositionRec, att labels.AttitudeRec, ad label
 		HeadingIndicator: float64(att.HeadingMag), HeadingIndicatorTrue: float64(att.HeadingTrue),
 		MagneticVariation: float64(si.MagVar), VSI: float64(ad.VSFPM), RollDegrees: float64(att.Roll),
 		Latitude: pos.Lat, Longitude: pos.Lon, TurnCoordinator: float64(att.TurnCoordinator),
-		TurnRate: float64(att.TurnRate), BaroSettingMB: ad.BaroMB,
+		TurnRate: float64(att.TurnRate), BaroSettingMB: ad.BaroMB, GPSAltitude: float64(pos.AltFt),
 	}
 }
 

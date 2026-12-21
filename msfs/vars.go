@@ -101,6 +101,8 @@ var coreInstrumentsVars = []*simVar{
 	// true heading (offset 108) for ATTITUDE: synthetic vision and the flight
 	// path marker work in true bearings
 	{Name: "PLANE HEADING DEGREES TRUE", Unit: "degrees", DataType: simconnect.FLOAT64, epsilon: 0.5},
+	// true altitude (offset 116), which is what a GPS receiver reports
+	{Name: "PLANE ALTITUDE", Unit: "feet", DataType: simconnect.FLOAT64, epsilon: 1.00},
 }
 
 // groundVelocity is ground speed and true track from the core instruments
@@ -139,6 +141,10 @@ func (s *FS2020) varsToCoreInstruments(b []byte) fs.CoreInstruments {
 	}
 	if len(b) >= 116 {
 		ci.HeadingIndicatorTrue = simconnect.ToFloat64(b[108:116])
+	}
+	ci.GPSAltitude = ci.IndicatedAltitute // a shorter block has nothing better
+	if len(b) >= 124 {
+		ci.GPSAltitude = simconnect.ToFloat64(b[116:124])
 	}
 	return ci
 }

@@ -86,10 +86,7 @@ func drawHSIMap(c *gfx.Canvas, st state) {
 		v.terrain(st, st.terrain, st.hsiTerrain)
 	}
 	v.plan(st)
-	alt := 0.0
-	if st.airOK {
-		alt = float64(st.air.AltIndFt)
-	}
+	alt := float64(st.gps.AltFt) // the targets' altitudes are true
 	if st.hsiTraffic {
 		v.traffic(st, alt)
 	}

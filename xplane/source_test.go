@@ -49,36 +49,3 @@ func TestOnlyXPlaneData(t *testing.T) {
 		t.Fatal("data with no sender taken")
 	}
 }
-
-// DATA packets count only from X-Plane's address. Live (2026-12-05):
-// fshub's EFB output, on the same host, broadcast DATA 17 to port 49002
-// with -999 where X-Plane has the magnetic heading, and the heading
-// flipped between the two even with X-Plane paused.
-//
-// X-Plane sends DATA where the link's ISE4 asks, the loopback address, so
-// it arrives from loopback; the EFB output's broadcast arrives from the
-// LAN address. Requiring X-Plane's RREF address for DATA too dropped all
-// of X-Plane's DATA (live, same day).
-func TestOnlyXPlaneDATA(t *testing.T) {
-	h := newTestHandler()
-	rref := &net.UDPAddr{IP: net.IPv4(192, 168, 1, 100), Port: 49001}
-	efb := &net.UDPAddr{IP: net.IPv4(192, 168, 1, 100), Port: 55206}
-	for _, xp := range []*net.UDPAddr{
-		{IP: net.IPv4(127, 0, 0, 1), Port: 49001},
-		{IP: net.IPv6loopback, Port: 49001},
-	} {
-		if !h.dataFromXPlane(xp) {
-			t.Fatalf("X-Plane's DATA from %v dropped", xp)
-		}
-	}
-	if h.dataFromXPlane(efb) || h.dataFromXPlane(nil) {
-		t.Fatal("DATA from the EFB output taken")
-	}
-	h.fromXPlane(rref, rrefReply(probeID, 124419))
-	if !h.dataFromXPlane(rref) {
-		t.Fatal("DATA from X-Plane's RREF address dropped")
-	}
-	if h.dataFromXPlane(efb) {
-		t.Fatal("DATA from the EFB output taken after the probe")
-	}
-}

@@ -168,7 +168,7 @@ func (u *Unit) vnavCompute() vnavState {
 	}
 	gs := s.GSKt
 	st.vsTarget = -nav.PathVS(gs, u.vnav.fpaDeg)
-	diff := s.AltFt - st.cons.pathFt() // feet to lose
+	diff := s.AltimeterFt() - st.cons.pathFt() // feet to lose
 	switch {
 	case diff < -100:
 		st.invalid = "Climb required"
@@ -188,7 +188,7 @@ func (u *Unit) vnavCompute() vnavState {
 	} else {
 		st.descent = true
 		pathFt := st.cons.pathFt() + st.distNM*nav.FeetPerNM*math.Tan(geo.Rad(u.vnav.fpaDeg))
-		st.devFt = s.AltFt - pathFt
+		st.devFt = s.AltimeterFt() - pathFt
 		if gs > 35 {
 			st.toBOD = nav.FlyTime(st.distNM, gs)
 		}

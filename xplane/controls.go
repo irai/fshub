@@ -11,9 +11,8 @@ import (
 
 // Flight controls for fshub's own autopilot servos (fs.FlightControls).
 //
-// The servos read their own datarefs with RREF rather than the DATA
-// output, whose rate is whatever X-Plane's data output settings say. The
-// datarefs have the three rates of fs.ControlsRate; the shared
+// The servos read their own datarefs rather than the core instruments'
+// (core.go), whose rate follows what the panels show. The datarefs have the three rates of fs.ControlsRate; the shared
 // fs.ControlsPacer says which, and which axis moves to write.
 //
 // The servos move the controls by taking the joystick over, one axis at a
@@ -83,7 +82,7 @@ var xpStateSign = struct {
 	pitch, bank, pitchRate, rollRate, yawRate, ball, elevator, trim float64
 }{
 	pitch: 1, // theta: nose up positive. Check live.
-	bank:  1, // phi: right wing down positive, as DATA output 17 the core instruments use. Check live.
+	bank:  1, // phi: right wing down positive, as the core instruments' true_phi. Check live.
 	// P, Q, R are body rates: roll right, pitch up and yaw right positive.
 	// Check live.
 	pitchRate: 1, rollRate: 1, yawRate: 1,

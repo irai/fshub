@@ -26,14 +26,20 @@ func TestMagVar(t *testing.T) {
 
 func TestDemandGroups(t *testing.T) {
 	tests := map[string]string{
-		varEngineRPM.name:         fs.GroupEngine,
+		varEngine[0][efRPM].name:  fs.GroupEngine,
+		varEngine[3][efEGTC].name: fs.GroupEngine,
+		varGearDeploy[1].name:     fs.GroupGear,
+		varGearType[0].name:       fs.GroupGear,
+		varGearRetract.name:       fs.GroupGear,
+		varPitch.name:             fs.GroupCore,
+		varAltitude.name:          fs.GroupCore,
 		varEngineVacuum.name:      fs.GroupEngine,
 		varAPHeadingDial.name:     fs.GroupAutopilot,
 		varAircraftRadioCom1.name: fs.GroupRadio,
 		varTransponderCode.name:   fs.GroupRadio,
 		varNav1HdefDots.name:      fs.GroupNavigation,
 		varHSISelector.name:       fs.GroupNavigation,
-		varGroundSpeed.name:       "",
+		varGroundSpeed.name:       fs.GroupCore,
 		varZuluTime.name:          "",
 	}
 	for name, want := range tests {
@@ -42,6 +48,7 @@ func TestDemandGroups(t *testing.T) {
 		}
 	}
 	h := &XPlane12{}
+	varEngineRPM := varEngine[1][efRPM]
 	h.SetDemand(fs.GroupEngine, 0) // no connection yet: only remembered
 	if f := h.freqOf(varEngineRPM); f != 1 {
 		t.Errorf("engine RPM at %d Hz with no demand, want 1", f)

@@ -53,7 +53,7 @@ var (
 type SVT struct {
 	OK          bool // position, air data and attitude are valid
 	Here        geo.LatLon
-	AltFt       float64 // indicated altitude
+	AltFt       float64 // GPS altitude: the terrain and runways are drawn at true heights
 	HeadingTrue float64
 	Pitch, Roll float64
 	CX, CY      float64 // where the horizon crosses the aircraft symbol at zero pitch

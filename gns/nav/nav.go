@@ -37,9 +37,25 @@ type State struct {
 	BaroValid bool
 	BaroAltFt float64
 
+	// IndValid reports that IndAltFt holds the altimeter's reading. Unlike
+	// BaroValid it changes nothing by itself: see AltimeterFt.
+	IndValid bool
+	IndAltFt float64
+
 	// Integrity is the GPS receiver's own bound on its position error
 	// (integrity.go). The zero value is "not reported": no monitoring.
 	Integrity Integrity
+}
+
+// AltimeterFt is the altitude to compare with a charted or selected
+// altitude, which the pilot flies on the altimeter: the indicated altitude,
+// or the GPS altitude when there is none. Terrain, traffic and an SBAS
+// glidepath use AltFt.
+func (s State) AltimeterFt() float64 {
+	if s.IndValid {
+		return s.IndAltFt
+	}
+	return s.AltFt
 }
 
 // CDIScale is the manual CDI scale setting (AUX page).

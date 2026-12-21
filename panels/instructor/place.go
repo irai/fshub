@@ -382,7 +382,7 @@ func (p *Panel) moveTo(to spot, pause bool, said string) {
 		p.say(true, "Not moved: the simulator gives no position yet.")
 		return
 	}
-	was := spot{a.pos, a.altFt, geo.Norm360(a.hdgMag + a.magVar), a.iasKt}
+	was := spot{a.pos, a.trueFt, geo.Norm360(a.hdgMag + a.magVar), a.iasKt}
 	cmd := labels.SimPositionCmd{Lat: to.pos.Lat, Lon: to.pos.Lon, AltFt: float32(to.altFt), HeadingTrue: float32(geo.Norm360(to.hdgTrue)), IASKt: float32(to.iasKt)}
 	p.do("Moving the aircraft", func(ctx context.Context, port bus.Port) (string, error) {
 		if err := simCommand(ctx, port, labels.CmdSimPosition, cmd.Append(nil)); err != nil {

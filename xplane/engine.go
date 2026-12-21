@@ -1,16 +1,77 @@
 package xplane
 
-import "github.com/irai/fshub/fs"
+import (
+	"fmt"
+	"math"
 
-// Engine and airframe readings in real units for engine displays
-// (fs.Engine Units fields and fs.AirframeReporter), engine 1 only.
+	"github.com/irai/fshub/fs"
+)
+
+// Engine readings, for each engine: gauge positions (0 to 1) and real
+// units (fs.Engine).
+
+// xpEngines is how many engines are read: what fs.Engine users show.
+const xpEngines = 4
+
+// engine fields
+const (
+	efRPM = iota
+	efOilPress
+	efOilTemp
+	efFuelFlow
+	efEGT
+	efMAP
+	efOilPSI
+	efOilDeg
+	efEGTC
+	efCHTC
+	efFuelPSI
+	efCount
+)
+
+// engineFields are the datarefs behind the fields. The EGT and CHT here are
+// always Celsius. The panel's own (cockpit2/engine/indicators) EGT is in
+// whichever unit the aircraft's gauge has, and oil temperature has no other
+// dataref, so its unit is read too (varOilInC).
+var engineFields = [efCount]struct {
+	name string
+	freq int32
+}{
+	efRPM:      {"sim/cockpit2/engine/indicators/prop_speed_rpm[%d]", 5},
+	efOilPress: {"sim/flightmodel/engine/ENGN_oil_press[%d]", 5},
+	efOilTemp:  {"sim/flightmodel/engine/ENGN_oil_temp[%d]", 5},
+	efFuelFlow: {"sim/cockpit2/engine/indicators/fuel_flow_kg_sec[%d]", 5},
+	efEGT:      {"sim/flightmodel/engine/ENGN_EGT[%d]", 5},
+	efMAP:      {"sim/cockpit2/engine/indicators/MPR_in_hg[%d]", 5},
+	efOilPSI:   {"sim/cockpit2/engine/indicators/oil_pressure_psi[%d]", 2},
+	efOilDeg:   {"sim/cockpit2/engine/indicators/oil_temperature_deg_C[%d]", 2},
+	efEGTC:     {"sim/flightmodel2/engines/EGT_deg_cel[%d]", 2},
+	efCHTC:     {"sim/flightmodel2/engines/CHT_deg_cel[%d]", 2},
+	efFuelPSI:  {"sim/cockpit2/engine/indicators/fuel_pressure_psi[%d]", 2},
+}
+
+// varEngine[e][f] is field f of engine e.
+var varEngine = func() (v [xpEngines][efCount]dataRef) {
+	for e := range v {
+		for f, d := range engineFields {
+			v[e][f] = dataRef{id: newDataRefID(), freq: d.freq, name: fmt.Sprintf(d.name, e)}
+		}
+	}
+	return v
+}()
+
+// engineRef locates an engine dataref id.
+type engineRef struct{ engine, field int }
+
+var engineRefs = map[int32]engineRef{}
+
 var (
-	varEngMAP      = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/engine/indicators/MPR_in_hg[0]"}
-	varEngOilPSI   = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/engine/indicators/oil_pressure_psi[0]"}
-	varEngOilC     = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/engine/indicators/oil_temperature_deg_C[0]"}
-	varEngEGTC     = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/engine/indicators/EGT_deg_C[0]"}
-	varEngCHTC     = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/engine/indicators/CHT_deg_C[0]"}
-	varEngFuelPSI  = dataRef{id: newDataRefID(), freq: 2, name: "sim/cockpit2/engine/indicators/fuel_pressure_psi[0]"}
+	varEngineVacuum = dataRef{id: newDataRefID(), freq: 5, name: "sim/cockpit/misc/vacuum"}
+	varOilInC       = dataRef{id: newDataRefID(), freq: 1, name: "sim/aircraft/engine/acf_oilT_is_C"}
+)
+
+// Airframe readings (fs.AirframeReporter).
+var (
 	varFuelTank0   = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit2/fuel/fuel_quantity[0]"}
 	varFuelTank1   = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit2/fuel/fuel_quantity[1]"}
 	varBusVolts    = dataRef{id: newDataRefID(), freq: 1, name: "sim/cockpit2/electrical/bus_volts[0]"}
@@ -42,7 +103,13 @@ const xpZeroLiftAOA = -2.0
 const avgasKgPerGal = 2.72
 
 func init() {
-	aircraftDataRefs = append(aircraftDataRefs, varEngMAP, varEngOilPSI, varEngOilC, varEngEGTC, varEngCHTC, varEngFuelPSI,
+	for e := range varEngine {
+		aircraftDataRefs = append(aircraftDataRefs, varEngine[e][:]...)
+		for f, d := range varEngine[e] {
+			engineRefs[d.id] = engineRef{e, f}
+		}
+	}
+	aircraftDataRefs = append(aircraftDataRefs, varEngineVacuum, varOilInC,
 		varFuelTank0, varFuelTank1, varBusVolts, varGenAmps, varBatteryAmps, varGLoad, varAOA, varStallWarnAOA,
 		varAPAirspeedDial, varFDMode, varFDPitch, varFDRoll)
 }
@@ -68,24 +135,37 @@ func (h *XPlane12) apValue(id int32, value float32) bool {
 
 func cToF(c float32) float64 { return float64(c)*9/5 + 32 }
 
+// xpOil is the oil temperatures as X-Plane sends them, and their unit.
+type xpOil struct {
+	deg        [xpEngines]float32
+	fahrenheit bool // until X-Plane says: Celsius, as the dataref's name has it
+}
+
+func (o xpOil) degF(e int) float64 {
+	if o.fahrenheit {
+		return float64(o.deg[e])
+	}
+	return cToF(o.deg[e])
+}
+
 // engineValue stores an engine or airframe dataref value. It reports
 // whether id was one of them.
 func (h *XPlane12) engineValue(id int32, value float32) bool {
-	e := &h.engines[0]
+	if r, ok := engineRefs[id]; ok {
+		h.setEngine(r.engine, r.field, value)
+		return true
+	}
 	a := &h.airframe
 	switch id {
-	case varEngMAP.id:
-		e.ManifoldInHg = float64(value)
-	case varEngOilPSI.id:
-		e.OilPSI = float64(value)
-	case varEngOilC.id:
-		e.OilF = cToF(value)
-	case varEngEGTC.id:
-		e.EGTF = cToF(value)
-	case varEngCHTC.id:
-		e.CHTF = cToF(value)
-	case varEngFuelPSI.id:
-		e.FuelPSI = float64(value)
+	case varEngineVacuum.id:
+		// one vacuum system, on engine 1 as the MSFS side has it.
+		// fs.Engine.Vacuum is a 0..1 gauge position over 0 to 8 inHg
+		h.engines[0].Vacuum = math.Max(0, math.Min(1, float64(value)/8))
+	case varOilInC.id:
+		h.oil.fahrenheit = value < 1
+		for e := range h.engines {
+			h.engines[e].OilF = h.oil.degF(e)
+		}
 	case varFuelTank0.id:
 		a.LeftMainGal = float64(value) / avgasKgPerGal
 	case varFuelTank1.id:
@@ -112,8 +192,39 @@ func (h *XPlane12) engineValue(id int32, value float32) bool {
 	default:
 		return false
 	}
-	e.Units = true
 	return true
+}
+
+// setEngine stores field f of engine i.
+func (h *XPlane12) setEngine(i, f int, value float32) {
+	e, v := &h.engines[i], float64(value)
+	switch f {
+	case efRPM:
+		e.RPM = uint32(math.Max(0, v))
+	case efOilPress:
+		e.OilPressure = v
+	case efOilTemp:
+		e.OilTemperature = v
+	case efFuelFlow:
+		e.FuelFlow = xplaneFuelFlowGauge(v)
+		e.FuelFlowGPH = v * 3600 / avgasKgPerGal
+	case efEGT:
+		e.EGT = v
+	case efMAP:
+		e.ManifoldInHg = v
+	case efOilPSI:
+		e.OilPSI = v
+	case efOilDeg:
+		h.oil.deg[i] = value
+		e.OilF = h.oil.degF(i)
+	case efEGTC:
+		e.EGTF = cToF(value)
+	case efCHTC:
+		e.CHTF = cToF(value)
+	case efFuelPSI:
+		e.FuelPSI = v
+	}
+	e.Units = true
 }
 
 // Airframe implements fs.AirframeReporter.

@@ -108,7 +108,7 @@ func BenchmarkTerrain(b *testing.B) {
 						clk = clk.Add(200 * time.Millisecond)
 						p := geo.Destination(geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}, float64(st.gps.TrackTrue), 120*0.2/3600)
 						st.gps.Lat, st.gps.Lon = p.Lat, p.Lon
-						st.air.AltIndFt += 500 * 0.2 / 60
+						st.gps.AltFt += 500 * 0.2 / 60
 						if mode == "turn" {
 							st.gps.TrackTrue = float32(geo.Norm360(float64(st.gps.TrackTrue) + 0.6))
 							st.att.HeadingTrue = st.gps.TrackTrue
@@ -135,9 +135,9 @@ func TestTerrainScreens(t *testing.T) {
 		{"terrain", func(s *state) { s.mfdPage = pageTerr }},
 		{"terrain-5", func(s *state) { s.mfdPage, s.rangeNM = pageTerr, 5 }},
 		{"hsi-terrain", func(s *state) { s.hsiTerrain = true }},
-		{"svt-low", func(s *state) { s.air.AltIndFt, s.att.HeadingTrue = 6000, 250 }},
-		{"svt-bank", func(s *state) { s.air.AltIndFt, s.att.HeadingTrue, s.att.Roll, s.att.Pitch = 6000, 250, -25, 4 }},
-		{"svt-high", func(s *state) { s.air.AltIndFt, s.att.HeadingTrue, s.att.Pitch = 11000, 250, -3 }},
+		{"svt-low", func(s *state) { s.gps.AltFt, s.att.HeadingTrue = 6000, 250 }},
+		{"svt-bank", func(s *state) { s.gps.AltFt, s.att.HeadingTrue, s.att.Roll, s.att.Pitch = 6000, 250, -25, 4 }},
+		{"svt-high", func(s *state) { s.gps.AltFt, s.att.HeadingTrue, s.att.Pitch = 11000, 250, -3 }},
 	} {
 		st := cruise()
 		st.terrain = hills

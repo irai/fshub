@@ -26,11 +26,9 @@ var _ fs.FlightSimulatorInterface = &XPlane12{}
 // XPlane12 implements the FlightSimulatorInterface for Xplane 12.
 // All available commands are listed in the <installation_dir>\Resources\plugins\Commands.txt
 type XPlane12 struct {
-	hostAddr         net.UDPAddr
 	conn             *net.UDPConn
 	aircraft         fs.AircraftDefinition
 	coreInstruments  fs.CoreInstruments
-	flight           fs.Flight
 	ActiveRadio      xplaneRadio
 	com1Radio        xplaneRadio
 	com2Radio        xplaneRadio
@@ -40,7 +38,11 @@ type XPlane12 struct {
 	aircraftRadio    fs.Radio
 	autopilot        fs.Autopilot
 	weather          fs.Weather
-	engines          [4]fs.Engine
+	haveHdgTrue      bool // core.go
+	haveHdgMag       bool
+	engines          [xpEngines]fs.Engine
+	oil              xpOil       // engine.go
+	gear             xpGear      // gear.go
 	airframe         fs.Airframe // engine.go
 	airframeOK       bool
 	apExtra          apExtra // engine.go
@@ -53,7 +55,7 @@ type XPlane12 struct {
 	shutdown         bool
 	traffic          xpTraffic    // TCAS targets (traffic.go)
 	demand           xpDemand     // dataref rates per group (demand.go)
-	coreAt           atomic.Int64 // Unix ms of the last DATA packet (fs.SampleTimer)
+	coreAt           atomic.Int64 // Unix ms of the last attitude (fs.SampleTimer)
 	watches          xpWatches    // aircraft profile datarefs (datarefio.go)
 	failures         xpFailures   // instructor failures (instructor.go)
 	paused           atomic.Bool  // sim/time/paused (instructor.go)
@@ -67,13 +69,9 @@ type XPlane12 struct {
 	xp          atomic.Pointer[net.UDPAddr]
 	xpSrc       string
 	otherWarned bool
-	dataIgnored map[string]bool // DATA senders logged once each
 }
 
 type xplaneRREFValues struct {
-	vvi                float32
-	slipDeg            float32
-	turnRateDeg        float32
 	baroInHg           float32
 	groundTrack        float32 // hpath: true ground track, degrees
 	groundSpeedMS      float32
@@ -82,12 +80,6 @@ type xplaneRREFValues struct {
 	oat                float32
 	windSpeedKts       float32
 	windDirDeg         float32
-	engineRPM          float32
-	engineOilPress     float32
-	engineOilTemp      float32
-	engineFuelFlow     float32
-	engineEGT          float32
-	engineVacuum       float32
 	apMode             float32
 	apHeadingMode      float32
 	apAltitudeMode     float32
@@ -147,14 +139,7 @@ func NewXplane12Handler() (h *XPlane12, err error) {
 
 func NewXplane12Client() (h *XPlane12, err error) {
 	h = &XPlane12{}
-	// X-Plane runs on this host (fshub connects only to a local simulator),
-	// so X-Plane sends its data to the loopback address, and fshub listens
-	// on every interface. The host name's first address is not a safe
-	// choice: on a PC with a VPN or a virtual switch it can be a link-local
-	// address X-Plane's replies never reach (found 2026-11-26: Tailscale's
-	// 169.254.x.x).
-	h.hostAddr = net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: localUDPPort}
-
+	// X-Plane answers each request at the address it came from
 	h.conn, err = net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4zero, Port: localUDPPort})
 	if err != nil {
 		return nil, err
@@ -224,17 +209,13 @@ func (h *XPlane12) GetFlight() fs.Flight {
 	return fs.Flight{}
 }
 
-func (h *XPlane12) GetLandingGear() fs.LandingGear {
-	return fs.LandingGear{}
-}
-
 func (h *XPlane12) GetEngines() []fs.Engine {
 	n := h.aircraft.NumberofEngines
 	if n < 1 {
 		n = 1
 	}
-	if n > 4 {
-		n = 4
+	if n > xpEngines {
+		n = xpEngines
 	}
 	engines := make([]fs.Engine, n)
 	for i := 0; i < n; i++ {
@@ -333,15 +314,6 @@ func (h *XPlane12) trackTrue() float64 {
 }
 
 func (h *XPlane12) ListenAndServe() error {
-
-	// request data packets
-	if err := h.sendISE4(h.hostAddr); err != nil {
-		return err
-	}
-	if err := h.sendDSEL([]int{3, 17, 20}); err != nil {
-		return err
-	}
-
 	// find X-Plane's own address (fromXPlane), then request data refs from
 	// it alone
 	go func() {
@@ -366,7 +338,7 @@ func (h *XPlane12) ListenAndServe() error {
 	heard := time.Now() // the last packet from X-Plane itself
 	for {
 		buffer := make([]byte, 2048) // RREF replies carry up to 183 values (1469 bytes)
-		// UDP has no disconnect: X-Plane sends RREF and DATA many times a
+		// UDP has no disconnect: X-Plane sends RREF many times a
 		// second, even when paused, so silence from X-Plane means it has
 		// quit. Packets from elsewhere don't count: fshub's EFB output
 		// broadcasts DATA to this port for ever.
@@ -387,10 +359,8 @@ func (h *XPlane12) ListenAndServe() error {
 		}
 		switch {
 		case bytes.Equal(buffer[:4], xplaneDATA[:4]):
-			if h.dataFromXPlane(addr) {
-				heard = time.Now()
-				h.processDATA(buffer[:n])
-			}
+			// not asked for and not used: X-Plane's data output, if the user
+			// has it on, and fshub's EFB output, broadcast to this port
 		case bytes.Equal(buffer[:4], xplaneRREF[:4]):
 			if h.fromXPlane(addr, buffer[:n]) {
 				heard = time.Now()
@@ -402,51 +372,13 @@ func (h *XPlane12) ListenAndServe() error {
 	}
 }
 
-// CoreSampleTime implements fs.SampleTimer: when the last DATA packet
-// (attitude, speeds, position) arrived.
+// CoreSampleTime implements fs.SampleTimer: when the last attitude, and the
+// air data and position with it, arrived.
 func (h *XPlane12) CoreSampleTime() time.Time {
 	if ms := h.coreAt.Load(); ms != 0 {
 		return time.UnixMilli(ms)
 	}
 	return time.Time{}
-}
-
-func (h *XPlane12) processDATA(b []byte) {
-	h.coreAt.Store(time.Now().UnixMilli())
-	b = b[5:] // remove DATA0x00
-	n := len(b) / cmdDataPacketLen
-	for i := 0; i < n; i++ {
-		packet := dataPacket(b[i*cmdDataPacketLen:])
-		if len(packet) < cmdDataPacketLen {
-			slog.Info("received invalid cmdData packet", "packet", b, "len", len(packet))
-			break
-		}
-		// slog.Info("received cmdData packet", "len", n, "type", packet.Type(), "packet", b)
-		switch packet.Type() {
-		case 3:
-			h.coreInstruments.IAS = float64(packet.Float32_1())
-		case 17:
-			h.coreInstruments.PitchDegrees = float64(packet.Float32_1())
-			h.coreInstruments.RollDegrees = float64(packet.Float32_2())
-			h.coreInstruments.HeadingIndicatorTrue = float64(packet.Float32_3()) // heading true
-			h.coreInstruments.HeadingIndicator = float64(packet.Float32_5())     // heading magnetic
-			// magnetic variation, east positive as fshub uses it: from X-Plane's
-			// own true and magnetic headings. The packet's variation field is
-			// west positive (it read -12.8 at Sydney, 12.8°E), and taken as it
-			// was it put every magnetic course 25° out (live run, 2026-11-26).
-			h.coreInstruments.MagneticVariation = xplaneMagVar(h.coreInstruments.HeadingIndicatorTrue, h.coreInstruments.HeadingIndicator)
-			// h.coreInstruments.MagneticCompass = float64(packet.Float32_6()) // magnetic compass
-		case 20:
-			h.coreInstruments.Latitude = float64(packet.Float32_1())
-			h.coreInstruments.Longitude = float64(packet.Float32_2())
-			h.coreInstruments.IndicatedAltitute = float64(packet.Float32_3())
-			h.flight.OriginLatitude = float64(packet.Float32_7())
-			h.flight.OriginLongitude = float64(packet.Float32_8())
-			// h.coreInstruments.IndicatedAltitute = float64(packet.Float32_6()) //p-alt,ftMSL
-		default:
-			slog.Info("received unknown data packet", "len", len(packet), "type", packet.Type(), "packet", packet.String())
-		}
-	}
 }
 
 func xplaneFuelFlowGauge(kgPerSec float64) float64 {
@@ -467,11 +399,16 @@ func (h *XPlane12) processRREF(b []byte) {
 	n := len(b) / 8
 	prevFlightPlan := h.gpsFlightPlan
 	radioChanged := false
+	coreOnly := true
 
 	for i := 0; i < n; i++ {
 		id := int32(simconnect.ToUint32(b[i*8:]))
 		value := math.Float32frombits(simconnect.ToUint32(b[i*8+4:]))
-		if h.controlsValue(id, value) || h.engineValue(id, value) || h.apValue(id, value) || h.failureValue(id, value) || h.pausedValue(id, value) || h.audioValue(id, value) {
+		if h.coreValue(id, value) {
+			continue
+		}
+		coreOnly = false
+		if h.controlsValue(id, value) || h.gearValue(id, value) || h.engineValue(id, value) || h.apValue(id, value) || h.failureValue(id, value) || h.pausedValue(id, value) || h.audioValue(id, value) {
 			continue
 		}
 		if h.watched(id, value) {
@@ -531,23 +468,9 @@ func (h *XPlane12) processRREF(b []byte) {
 				h.aircraftRadio.Nav2StandbyFreq = v
 				radioChanged = true
 			}
-		case varVVI.id:
-			h.rref.vvi = value
-			h.coreInstruments.VSI = float64(value)
-		case varSlipDeg.id:
-			h.rref.slipDeg = value
-			h.coreInstruments.TurnCoordinator = xpBallSign * float64(value) // ball right positive
-		case varTurnRateDeg.id:
-			h.rref.turnRateDeg = value
-			h.coreInstruments.TurnRate = float64(value) * math.Pi / 180 / 6
 		case varBaroInHg.id:
 			h.rref.baroInHg = value
 			h.coreInstruments.BaroSettingMB = uint32(value * 33.8638866667)
-		case varGroundTrack.id:
-			h.rref.groundTrack = value
-		case varGroundSpeed.id:
-			h.rref.groundSpeedMS = value
-			h.rref.haveGroundSpeed = true
 		case varOnGround.id:
 			h.onGround = value >= 1
 		case varZuluTime.id:
@@ -562,27 +485,6 @@ func (h *XPlane12) processRREF(b []byte) {
 		case varWindDirDeg.id:
 			h.rref.windDirDeg = value
 			h.weather.WindDirection = int32(value)
-		case varEngineRPM.id:
-			h.rref.engineRPM = value
-			h.engines[0].RPM = uint32(value)
-		case varEngineOilPress.id:
-			h.rref.engineOilPress = value
-			h.engines[0].OilPressure = float64(value)
-		case varEngineOilTemp.id:
-			h.rref.engineOilTemp = value
-			h.engines[0].OilTemperature = float64(value)
-		case varEngineFuelFlow.id:
-			h.rref.engineFuelFlow = value
-			h.engines[0].FuelFlow = xplaneFuelFlowGauge(float64(value))
-			h.engines[0].FuelFlowGPH = float64(value) * 3600 / avgasKgPerGal
-		case varEngineEGT.id:
-			h.rref.engineEGT = value
-			h.engines[0].EGT = float64(value)
-		case varEngineVacuum.id:
-			h.rref.engineVacuum = value
-			// fs.Engine.Vacuum is a 0..1 gauge position over 0 to 8 inHg,
-			// as the MSFS side sends it; the dataref is in inHg
-			h.engines[0].Vacuum = math.Max(0, math.Min(1, float64(value)/8))
 		case varAPMode.id:
 			h.rref.apMode = value
 		case varAPHeadingMode.id:
@@ -688,6 +590,9 @@ func (h *XPlane12) processRREF(b []byte) {
 		}
 	}
 
+	if coreOnly {
+		return // 50 a second: nothing below needs working out that often
+	}
 	hw, xw := fs.CalculateCrosswindComponent(float64(h.weather.WindSpeed), float64(h.weather.WindDirection), h.coreInstruments.HeadingIndicator)
 	h.weather.WindNorthSouthSpeed, h.weather.WindEastWestSpeed = int32(hw), int32(xw)
 	h.rebuildAutopilot()

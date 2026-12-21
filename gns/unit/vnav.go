@@ -80,7 +80,7 @@ func (u *Unit) vnavCompute() vnavState {
 		dist = d
 	}
 	calc := nav.VCalc{TargetFt: float64(v.targetFt), AboveWpt: v.aboveWpt, OffsetNM: v.offsetNM, After: v.after, VSFpm: float64(v.profileFm)}
-	r, ok := calc.At(ref, dist, u.state.AltFt, s.GSKt)
+	r, ok := calc.At(ref, dist, u.state.AltimeterFt(), s.GSKt)
 	if !ok {
 		return st
 	}
