@@ -31,6 +31,45 @@ func TestFallbackWhenMulticastBlocked(t *testing.T) {
 	})
 }
 
+// The same with hosts that start one after another. The first to ask by
+// broadcast is then known to the others before they have asked, and they
+// must still find each other, and stay in contact for as long as they run.
+func TestFallbackWhenHostsStartApart(t *testing.T) {
+	for _, gap := range []time.Duration{0, 5, 30, 60, 100, 140, 160, 300, 1000} {
+		gap *= time.Millisecond
+		t.Run(gap.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c := newCockpit(t, 0, nil)
+				defer func() {
+					for _, s := range c.stop {
+						s()
+					}
+				}()
+				c.net.BlockMulticast = true
+				for i := 0; i < 3; i++ {
+					c.add(t, i, nil).AddPanel("p", newTestPanel("garmin.gtn625"))
+					time.Sleep(gap)
+				}
+				all := func() bool {
+					for _, in := range c.insts {
+						if len(in.Directory().List()) != 3 {
+							return false
+						}
+					}
+					return true
+				}
+				eventually(t, "everyone sees every panel", all)
+				for i := 0; i < 600; i++ { // three times unicastPeerTTL
+					time.Sleep(50 * time.Millisecond)
+					if !all() {
+						t.Fatalf("lost an instance after %v", time.Duration(i+1)*50*time.Millisecond)
+					}
+				}
+			})
+		})
+	}
+}
+
 // A host on Wi-Fi asks for relay; the gateway re-sends the other
 // instances' signals to it by unicast.
 func TestGatewayRelaysToWiFiHost(t *testing.T) { synctest.Test(t, testGatewayRelaysToWiFiHost) }

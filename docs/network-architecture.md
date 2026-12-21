@@ -157,6 +157,9 @@ setup page, not from a file.
   itself, not to the gateway that passed its heartbeat on. The gateway
   relays every datagram of a tick, and never relays `WHO` or a frame that
   was relayed before.
+  An instance goes on sending by unicast to one that asked, for as long as
+  it hears it. An instance that knows only instances that asked still asks
+  once itself, because there may be others it has not heard of.
 - Windows: the installer adds the firewall rule for UDP 4570 and the TCP
   service port. This is the one thing that would otherwise trip users up.
 

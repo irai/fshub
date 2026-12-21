@@ -652,6 +652,7 @@ func (in *Instance) tick(now time.Time) {
 				in.held[hp.Addr] = now
 			}
 			delete(in.peers, id)
+			delete(in.fb.asked, id)
 			changed = true
 		}
 	}
