@@ -342,6 +342,9 @@ func TestFailInjection(t *testing.T) {
 	sp, ip := sim.Port(t), ios.Port(t)
 	sp.Publish(labels.GPSPosition, Normal, labels.GPSPositionRec{Fix: true}.Append(nil))
 	eventually(t, "position", func() bool { s, ok := ip.Latest(labels.GPSPosition, 0); return ok && s.Status == Normal })
+	// a signal can arrive before the heartbeat that lists its panel, and a
+	// command needs the panel in the directory
+	eventually(t, "sim panel in the directory", func() bool { _, ok := c.insts[1].Directory().Get(sp.Addr()); return ok })
 	if _, err := ip.Command(context.Background(), To(sp.Addr()), labels.CmdFail, labels.FailCmd{Label: uint16(labels.GPSPosition), Status: uint8(FailureWarning)}.Append(nil)); err != nil {
 		t.Fatal(err)
 	}

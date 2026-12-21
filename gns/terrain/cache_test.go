@@ -24,17 +24,31 @@ type tileServer struct {
 	hits atomic.Int32
 	mu   sync.Mutex
 	got  []string
+	// both is closed once two requests have arrived. With hold set, no
+	// request is answered before that.
+	hold bool
+	both chan struct{}
 }
 
 func newTileServer(t *testing.T) *tileServer {
 	t.Helper()
-	s := &tileServer{}
+	s := &tileServer{both: make(chan struct{})}
 	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.hits.Add(1)
 		name := filepath.Base(r.URL.Path)
 		s.mu.Lock()
 		s.got = append(s.got, name)
+		if len(s.got) == workers {
+			close(s.both)
+		}
+		hold := s.hold
 		s.mu.Unlock()
+		if hold {
+			select {
+			case <-s.both:
+			case <-r.Context().Done():
+			}
+		}
 		if strings.HasPrefix(name, "S35") {
 			http.Error(w, "no such key", http.StatusForbidden) // as S3 does
 			return
@@ -71,6 +85,10 @@ var sydney = geo.LatLon{Lat: -33.5, Lon: 151.5}
 
 func TestCacheDownloadsAroundTheAircraft(t *testing.T) {
 	srv := newTileServer(t)
+	// The first two requests must be the first two tiles queued. Without
+	// this, one worker could fetch two tiles while the other's request for
+	// the first was still on its way.
+	srv.hold = true
 	base := t.TempDir()
 	d, err := OpenCache(base, CacheOptions{Download: true})
 	if err != nil {
