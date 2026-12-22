@@ -84,6 +84,10 @@ type Type struct {
 	Group string
 	On    bool
 	Err   string // why it is not running although it is on
+	// Window: it opens in a desktop window on its host, which OnTop keeps
+	// above the other programs' windows.
+	Window bool
+	OnTop  bool
 }
 
 // Actions is what the screen can do. The calls may wait for another host,
@@ -91,6 +95,9 @@ type Type struct {
 type Actions interface {
 	// Power turns a panel type on a host on or off.
 	Power(host uint64, typ string, on bool) error
+	// OnTop keeps a panel type's window on a host above other programs'
+	// windows, or lets them cover it. The panel may be off.
+	OnTop(host uint64, typ string, on bool) error
 	// Raise brings a panel that is on to the front, on its host's screen.
 	Raise(host uint64, typ string) error
 	// FailItem fails or restores a sensor.

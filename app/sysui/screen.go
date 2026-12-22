@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -99,7 +100,7 @@ type unitRef struct {
 	addr uint8
 }
 
-// pend is a switch flicked here whose host has not answered yet.
+// pend is a switch or tick box flicked here whose host has not answered yet.
 type pend struct {
 	on    bool
 	until time.Time
@@ -173,11 +174,18 @@ func (s *Screen) settle(now time.Time) {
 
 func pendKey(host uint64, typ string) string { return fmt.Sprintf("%x|%s", host, typ) }
 
+// topKey is the pending key of a panel type's "Always on top".
+func topKey(host uint64, typ string) string { return pendKey(host, typ) + "|top" }
+
+// typeOn is what the host says of the switch or tick box with a pending key.
 func (s *Screen) typeOn(key string) (on, ok bool) {
 	for _, h := range s.sys.Hosts {
 		for _, t := range h.Types {
 			if pendKey(h.ID, t.Type) == key {
 				return t.On, true
+			}
+			if topKey(h.ID, t.Type) == key {
+				return t.OnTop, true
 			}
 		}
 	}
@@ -222,9 +230,17 @@ func (s *Screen) do(fn func() error, failed func()) {
 
 // power flicks a panel's switch. It shows as flicked at once.
 func (s *Screen) power(host uint64, typ string, on bool) {
-	k := pendKey(host, typ)
+	s.flick(pendKey(host, typ), on, func() error { return s.act.Power(host, typ, on) })
+}
+
+// onTop ticks or unticks a panel's "Always on top". It shows at once.
+func (s *Screen) onTop(host uint64, typ string, on bool) {
+	s.flick(topKey(host, typ), on, func() error { return s.act.OnTop(host, typ, on) })
+}
+
+func (s *Screen) flick(k string, on bool, fn func() error) {
 	s.pending[k] = pend{on, time.Now().Add(pendingFor)}
-	s.do(func() error { return s.act.Power(host, typ, on) }, func() { delete(s.pending, k) })
+	s.do(fn, func() { delete(s.pending, k) })
 }
 
 // ---- input ----
@@ -852,6 +868,10 @@ func (s *Screen) drawDialog(c *gfx.Canvas, h Host) {
 			gx += colW + 24
 		}
 		vc.Text(gx, y+8, g.name, colMuted, gfx.UISmall)
+		if slices.ContainsFunc(g.types, func(t Type) bool { return t.Window }) {
+			const t = "Always on top"
+			vc.Text(gx+colW-topRight-(topW+gfx.TextW(t, gfx.UISmall))/2, y+8, t, colMuted, gfx.UISmall)
+		}
 		for j, t := range g.types {
 			ry := y + groupHeadH + j*typeRowH
 			s.drawSwitch(vc, image.Rect(gx, ry, gx+colW, ry+typeRowH), h, t)
@@ -884,8 +904,16 @@ func (s *Screen) shownOn(host uint64, t Type) bool {
 	return t.On
 }
 
-// drawSwitch draws one panel type with its switch. The whole row is
-// clicked.
+// The "Always on top" column of a host's dialog: how far its right edge is
+// from the row's, leaving room for the switch, and its width.
+const (
+	topRight = 48
+	topW     = 56
+)
+
+// drawSwitch draws one panel type with its switch and, where it opens in a
+// window, its "Always on top" box. Clicking the row outside the box flicks
+// the switch.
 func (s *Screen) drawSwitch(c *gfx.Canvas, r image.Rectangle, h Host, t Type) {
 	id := "type:" + t.Type
 	on := s.shownOn(h.ID, t)
@@ -897,6 +925,15 @@ func (s *Screen) drawSwitch(c *gfx.Canvas, r image.Rectangle, h Host, t Type) {
 		col = colText
 	}
 	right := drawToggle(c, r.Max.X-6, r, on) - 12
+	box := image.Rect(r.Max.X-topRight-topW, r.Min.Y, r.Max.X-topRight, r.Max.Y)
+	topID, top := "ontop:"+t.Type, t.OnTop
+	if p, ok := s.pending[topKey(h.ID, t.Type)]; ok {
+		top = p.on
+	}
+	if t.Window {
+		drawCheck(c, box.Min.X+(topW-checkSize)/2, r.Min.Y+(r.Dy()-checkSize)/2, top, s.press == topID)
+		right = box.Min.X - 4
+	}
 	if on && t.Err != "" {
 		e := "did not start"
 		ew := gfx.TextW(e, gfx.UISmall)
@@ -905,4 +942,7 @@ func (s *Screen) drawSwitch(c *gfx.Canvas, r image.Rectangle, h Host, t Type) {
 	}
 	mid(c, r.Min.X+6, r, clip(t.Title, gfx.UIText, right-r.Min.X-6), col, gfx.UIText)
 	s.add(c, id, r, func() { s.power(h.ID, t.Type, !on) })
+	if t.Window { // over the row, so it is the one clicked
+		s.add(c, topID, box, func() { s.onTop(h.ID, t.Type, !top) })
+	}
 }

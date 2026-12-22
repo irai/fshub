@@ -50,6 +50,11 @@ func TestOnTopSetting(t *testing.T) {
 			if it, ok := setting(a, setOnTop+typ); ok != a.windowsOK() || it.On != (ok && v == "1") {
 				t.Fatalf("%s: shown as %+v %t, want %s", typ, it, ok, v)
 			}
+			for _, p := range a.HostState().Panels {
+				if p.Type == typ && (p.Window != a.windowsOK() || p.OnTop != (p.Window && v == "1")) {
+					t.Fatalf("%s: the host says %+v, want %s", typ, p, v)
+				}
+			}
 		}
 	}
 	a.Opts.Display = "none"

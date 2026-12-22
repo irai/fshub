@@ -178,7 +178,7 @@ func (a *App) system() sysui.System {
 		st, canSwitch := states[h.ID]
 		host := sysui.Host{ID: h.ID, Name: h.Host, Gateway: h.ID == gw && gw != 0, This: h.ID == self.ID, New: a.justJoined(h.ID), Switch: canSwitch}
 		for _, t := range st.Panels {
-			host.Types = append(host.Types, sysui.Type{Type: t.Type, Title: t.Title, Group: t.Group, On: t.On, Err: t.Err})
+			host.Types = append(host.Types, sysui.Type{Type: t.Type, Title: t.Title, Group: t.Group, On: t.On, Err: t.Err, Window: t.Window, OnTop: t.OnTop})
 		}
 		for _, p := range dir {
 			if p.Instance != h.ID {
@@ -236,6 +236,16 @@ type systemActions struct{ a *App }
 
 func (s systemActions) Power(host uint64, typ string, on bool) error {
 	return s.a.hostCommand(host, labels.CmdPanelPower, typ, on)
+}
+
+// OnTop implements sysui.Actions. It is one of the host's settings.
+func (s systemActions) OnTop(host uint64, typ string, on bool) error {
+	v := "0"
+	if on {
+		v = "1"
+	}
+	_, err := s.Set(sysui.Page{Kind: sysui.PageHost, Host: host}, setOnTop+typ, v)
+	return err
 }
 
 func (s systemActions) Raise(host uint64, typ string) error {

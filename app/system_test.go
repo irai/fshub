@@ -235,6 +235,12 @@ func TestSettingsFromAnyHost(t *testing.T) {
 		t.Fatal("the bezel went off on the wrong host")
 	}
 	waitFor(t, "the change on the tablet", func() bool { it, _ := find(page, gtn); return !it.On })
+	if err := act.OnTop(page.Host, "garmin.gtn625", true); err != nil {
+		t.Fatal(err)
+	}
+	if !simPC.OnTop("garmin.gtn625") || tablet.OnTop("garmin.gtn625") {
+		t.Fatal("always on top went on on the wrong host")
+	}
 	if _, err := act.Set(page, setService+"adapter.efbout", "1"); err == nil || !strings.Contains(err.Error(), "only on the gateway") {
 		t.Fatalf("a service on a host that is not the gateway: %v", err)
 	}

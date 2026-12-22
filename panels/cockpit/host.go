@@ -68,6 +68,11 @@ type HostPanel struct {
 	Group string `json:"group"`
 	On    bool   `json:"on,omitempty"`
 	Err   string `json:"err,omitempty"` // why it does not run although it is on
+	// Window: the panel opens in a desktop window on this host, so it can be
+	// kept on top (OnTop). An older host does not say, and has it only in
+	// its settings.
+	Window bool `json:"window,omitempty"`
+	OnTop  bool `json:"onTop,omitempty"`
 }
 
 // HostFailure is a failure set on a panel: the label whose status is

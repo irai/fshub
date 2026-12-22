@@ -37,6 +37,9 @@ func (f *fake) note(format string, a ...any) error {
 func (f *fake) Power(h uint64, typ string, on bool) error {
 	return f.note("power %d %s %t", h, typ, on)
 }
+func (f *fake) OnTop(h uint64, typ string, on bool) error {
+	return f.note("ontop %d %s %t", h, typ, on)
+}
 func (f *fake) Raise(h uint64, typ string) error       { return f.note("raise %d %s", h, typ) }
 func (f *fake) FailItem(id string, failed bool) error  { return f.note("item %s %t", id, failed) }
 func (f *fake) FailUnit(addr uint8, failed bool) error { return f.note("unit %d %t", addr, failed) }
@@ -64,7 +67,7 @@ func mkHost(id uint64, name string, on ...string) Host {
 		for _, o := range on {
 			is = is || o == t[1]
 		}
-		h.Types = append(h.Types, Type{Type: typ(t[1]), Title: t[1], Group: t[0], On: is})
+		h.Types = append(h.Types, Type{Type: typ(t[1]), Title: t[1], Group: t[0], On: is, Window: true, OnTop: t[1] == "GNS 530"})
 	}
 	for i, o := range on {
 		h.Units = append(h.Units, Unit{Addr: uint8(id*20) + uint8(i), Type: typ(o), Name: o, Uses: "GPS 1", Items: []string{"gps.sbas"}})
@@ -264,6 +267,39 @@ func TestHostDialog(t *testing.T) {
 	s.click(t, "done")
 	if s.dialog != 0 {
 		t.Fatal("Done did not close the dialog")
+	}
+}
+
+// "Always on top" is ticked in a host's panels, on or off, without flicking
+// the panel's switch, and only where panels open in windows.
+func TestDialogOnTop(t *testing.T) {
+	sys := cockpitSys()
+	for i := range sys.Hosts[2].Types {
+		sys.Hosts[2].Types[i].Window = false
+	}
+	s, f := open(sys)
+	s.click(t, "host:2")
+	shot(t, "dialog-ontop", s.DrawFlex(1024, 768, 1))
+	shot(t, "dialog-ontop-800", s.DrawFlex(800, 480, 1))
+	s.DrawFlex(1024, 768, 1)
+	s.click(t, "ontop:gtn635")
+	f.wait(t, "ontop 2 gtn635 true")
+	s.mu.Lock()
+	p, ok := s.pending[topKey(2, "gtn635")]
+	s.mu.Unlock()
+	if !ok || !p.on {
+		t.Fatal("the box waits for the host")
+	}
+	s.click(t, "ontop:gns530") // ticked already
+	f.wait(t, "ontop 2 gns530 false")
+	s.click(t, "type:gtn635")
+	f.wait(t, "power 2 gtn635 true")
+	s.KeyPress("Escape")
+	s.DrawFlex(1024, 768, 1)
+	s.click(t, "host:3")
+	s.DrawFlex(1024, 768, 1)
+	if _, ok := s.rect("ontop:gtn635"); ok {
+		t.Fatal("offered on a host without windows")
 	}
 }
 

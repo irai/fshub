@@ -845,7 +845,8 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
       without a reload: each frame's reply carries the size of what it
       shows (`app.SizeHeader`). Nothing opens in the browser by itself.
     - "Always on top" keeps the window above other programs' windows, so a
-      panel can sit over the simulator's. It is a tick in the window's menu
+      panel can sit over the simulator's. It is a tick in the window's menu,
+      beside the panel's switch in its host's list on the system screen,
       and in the settings (one table of the panels, with a column for each
       tick), off by default and saved per panel type. On Linux the window manager decides whether to honour it. A
       simulator in exclusive full screen can still cover the panel.

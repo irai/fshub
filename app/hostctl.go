@@ -20,9 +20,13 @@ import (
 // and what is on.
 func (a *App) HostState() cockpit.HostState {
 	s := cockpit.HostState{Demo: a.DemoOn()}
+	windows := a.windowsOK()
 	for _, g := range byGroup(viewablePanels()) {
 		for _, i := range g {
 			p := cockpit.HostPanel{Type: i.Type, Title: i.ShortTitle(), Group: i.GroupOf(), On: a.isOn(i.Type)}
+			if i.Screen && windows {
+				p.Window, p.OnTop = true, a.OnTop(i.Type)
+			}
 			if p.On && a.keyOfType(i.Type) == "" {
 				p.Err = a.startError(i.Type)
 			}
