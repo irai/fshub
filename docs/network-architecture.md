@@ -1310,7 +1310,7 @@ scenario.
 - Step 5: a panel is not stopped when nobody looks at it, because a
   navigator would lose its active plan. It starts when first opened and
   stays on until turned off. Turning the demo aircraft on starts the
-  flight test panel; a RealSimGear bezel starts its navigator when the
+  flight test panel; the demo itself is off at every start of fshub; a RealSimGear bezel starts its navigator when the
   cockpit has none.
 
 MSFS check: parked with no panel open, SimConnect data messages drop to

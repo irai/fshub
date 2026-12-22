@@ -6,11 +6,14 @@ import (
 	"github.com/irai/fshub/fs"
 )
 
+// formatTransponderCode writes the code X-Plane reports as its four digits.
+// The dataref holds the digits read as a decimal number (6543 for a squawk
+// of 6543), not the code's octal value.
 func formatTransponderCode(code int) string {
 	if code < 0 {
 		code = 0
 	}
-	return fmt.Sprintf("%04o", code)
+	return fmt.Sprintf("%04d", code)
 }
 
 func xplaneTransponderMode(mode int) string {
@@ -21,6 +24,8 @@ func xplaneTransponderMode(mode int) string {
 		return fs.TransponderStateOn
 	case 3:
 		return fs.TransponderStateAlt
+	case 4:
+		return fs.TransponderStateTst
 	case 5:
 		return "xpdr_gnd"
 	default:

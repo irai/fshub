@@ -16,12 +16,12 @@ import (
 
 // The demo aircraft stands in for a simulator, so navigators can be tested
 // with none running (panels/sim/demo). It is turned on for this instance on
-// the system screen and saved in the store, so no flag is needed. When it
-// is on and no real simulator runs here, this instance claims the gateway
-// with the demo aircraft as its simulator.
-
-// keyDemo is the store key of the demo setting: "1" on, else off.
-const keyDemo = "sim.demo"
+// the system screen, so no flag is needed. When it is on and no real
+// simulator runs here, this instance claims the gateway with the demo
+// aircraft as its simulator. The switch is not saved: fshub always starts
+// with the demo off, so it never flies unless the pilot turned it on in
+// this run. (Earlier versions saved it under the store key "sim.demo",
+// which is no longer read.)
 
 // demoStart is where the demo aircraft starts: the airport nearest this
 // point in the navigation data (Bankstown in the demo data, as on the
@@ -29,21 +29,11 @@ const keyDemo = "sim.demo"
 var demoStart = geo.LatLon{Lat: -33.9244, Lon: 150.9883}
 
 // DemoOn reports whether the demo aircraft is turned on for this instance.
-func (a *App) DemoOn() bool {
-	v, _ := a.Opts.Store.Get(keyDemo)
-	return v == "1"
-}
+func (a *App) DemoOn() bool { return a.demoOn.Load() }
 
-// SetDemo turns the demo aircraft on or off and saves the choice. Turning
-// it on starts it at the next election step if no simulator is connected;
+// SetDemo turns the demo aircraft on or off until fshub ends. Turning it on starts it at the next election step if no simulator is connected;
 // turning it off ends it within a few seconds (sim.Hooks).
-func (a *App) SetDemo(on bool) {
-	v := "0"
-	if on {
-		v = "1"
-	}
-	a.Opts.Store.Set(keyDemo, v)
-}
+func (a *App) SetDemo(on bool) { a.demoOn.Store(on) }
 
 // simHooks connects the election to a simulator on this host, or to the
 // demo aircraft.

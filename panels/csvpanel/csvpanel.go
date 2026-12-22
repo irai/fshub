@@ -55,6 +55,8 @@ type Adapter struct {
 	mu    sync.Mutex
 	notif map[string]bool   // notifications the panel asked for
 	last  map[string]string // last line sent per notification
+
+	input bool // the panel has sent a control; Run's goroutine only
 }
 
 // New wraps a legacy panel connection.
@@ -107,6 +109,13 @@ func (a *Adapter) Run(ctx context.Context, port bus.Port) error {
 	}()
 	a.ctl.Start(ctx, port)
 	go a.notifyLoop(ctx, port)
+	// The hub before the bus asked a panel to identify itself a second time
+	// once it was ready for it, and a panel answers with its subscriptions
+	// again. Firmware that is not ready at the first request, which the port
+	// scanner makes, needs this one.
+	if err := a.conn.WriteMsg([]string{"panel"}); err != nil {
+		return nil // disconnected
+	}
 	for {
 		msg, err := a.conn.ReadMsg()
 		if err != nil {
@@ -125,6 +134,10 @@ func (a *Adapter) Run(ctx context.Context, port bus.Port) error {
 func (a *Adapter) handle(ctx context.Context, port bus.Port, msg []string) {
 	switch strings.ToUpper(msg[0]) {
 	case "SET", "SET_N", "INC", "INC_N", "SET_S":
+		if !a.input {
+			a.input = true
+			a.log.Info("csvpanel: first input", "panel", a.name, "msg", msg)
+		}
 		id, rec, err := Translate(msg)
 		if err != nil {
 			a.log.Error("csvpanel: bad message", "panel", a.name, "msg", msg, "error", err)
@@ -152,8 +165,12 @@ func (a *Adapter) handle(ctx context.Context, port bus.Port, msg []string) {
 		}
 		port.Subscribe(ls...)
 		a.mu.Lock()
+		known := a.notif[name]
 		a.notif[name] = true
 		a.mu.Unlock()
+		if !known {
+			a.log.Info("csvpanel: panel subscribed", "panel", a.name, "notification", name)
+		}
 	case "PANEL":
 		a.log.Info("csvpanel: panel identified", "panel", a.name)
 	case "ERROR":

@@ -46,6 +46,12 @@ func testDemoAircraft(t *testing.T) {
 	if !a.DemoOn() {
 		t.Fatal("demo switch did not turn it on")
 	}
+	// a restart on the same settings, also those of a version that saved the
+	// switch, starts with the demo off
+	store.Set("sim.demo", "1")
+	if again := (&App{Opts: a.Opts}); again.DemoOn() {
+		t.Fatal("the demo is on after a restart")
+	}
 	waitFor(t, "the demo gateway", a.IsGateway)
 	for _, p := range in.Directory().ByRole("sim") {
 		if p.Desc == nil || len(p.Desc.Caps) == 0 || p.Desc.Caps[0] != "sim."+demo.Name {
