@@ -29,7 +29,7 @@
 |---|---|---|
 | Below 30 kt the plan does not sequence by itself: a plan entered while parked keeps its first leg active | user report | `TestNoSequencingOnTheGround` |
 | Activate Leg stays while stopped or taxiing, also when the aircraft is past that leg | user report | `TestNoSequencingOnTheGround` |
-| Above 30 kt a leg the aircraft is past sequences as before | existing behaviour | `TestNoSequencingOnTheGround`, existing `gns/nav` tests |
+| Above 30 kt a leg the aircraft has flown sequences as before (changed 2026-12-22, see below) | existing behaviour | `TestNoSequencingOnTheGround`, existing `gns/nav` tests |
 | The same for DME arc legs | as straight legs | — |
 
 All four navigators (GNS 530, GTN 625, GTN 635, GNC 355) use this engine,
@@ -39,6 +39,6 @@ so the change applies to all of them.
 
 - The 30 kt figure is not from Garmin. A real unit may use another figure,
   or an air/ground signal, which fshub does not have in `nav.State`.
-- After takeoff the plan sequences past legs the aircraft is already past,
-  from 30 kt on. To fly the first leg after a departure that is past it,
-  the pilot uses Direct-To or Activate Leg in the air.
+- Superseded on 2026-12-22: this record said that after takeoff the plan
+  sequences past legs the aircraft is already past, from 30 kt on. It no
+  longer does; see `2026-12-22-new-plan-first-leg.md`.

@@ -757,8 +757,9 @@ func (e *Engine) procStep(s State, sol *Solution, l *PlanLeg, to *navdb.Waypoint
 	switch {
 	case l.Arc:
 		_, _, rem := arcTrack(l, s.Pos, to.Pos)
+		mayPass := e.mayPass(e.legFrom(e.activeIdx), to.Pos, rem)
 		if rem <= 0 {
-			if e.activeIdx+1 < len(e.plan.Waypoints) && !e.susp && s.GSKt >= minSequenceKt {
+			if mayPass && e.activeIdx+1 < len(e.plan.Waypoints) && !e.susp && s.GSKt >= minSequenceKt {
 				e.advance()
 			}
 			return true

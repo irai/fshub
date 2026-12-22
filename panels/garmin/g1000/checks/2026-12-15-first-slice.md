@@ -29,6 +29,7 @@
 | Behaviour | Source | Test |
 |---|---|---|
 | PFD top-level softkeys and the INSET, PFD, WIND, HSI FRMT levels | PG 1.6 | TestPFDSoftkeyLevels |
+| INSET shows the inset map, OFF removes it (until 2026-12-22 INSET only opened its level) | PG 1.6 | TestPFDSoftkeyLevels |
 | BACK returns one level up | PG 1.6 | TestPFDSoftkeyLevels |
 | XPDR softkeys STBY, ON, ALT, GND, VFR, CODE, IDENT | PG 4.4, Fig. 4-30 | TestTransponderCode |
 | CODE softkeys 0-7, BKSP; the code is active 5 s after the 4th digit | PG 4.4 | TestTransponderCode |

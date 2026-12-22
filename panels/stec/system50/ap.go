@@ -16,7 +16,7 @@ import (
 
 // Roll modes, as the MODES window shows them (POH 1.4.1).
 const (
-	STB = "STB" // stabilizer: wings level, the knob commands a turn
+	STB = "STB" // standby: on, with the servos released (see AP.axes)
 	HDG = "HDG" // heading: flies the heading bug
 	NAV = "NAV" // tracks a VOR course with low gain
 	APR = "APR" // tracks a LOC, GPS or VOR course with high gain
@@ -26,16 +26,8 @@ const (
 // ALT is the altitude hold annunciation (POH 1.4.2).
 const ALT = "ALT"
 
-// TurnClicks is how far the knob turns each way from its index, at
-// knobDeg degrees a click. At full travel it commands the largest turn
-// rate.
-const (
-	TurnClicks = 10
-	knobDeg    = 12.0
-	// knobDead is the dead zone at the index, degrees of knob travel
-	// (AFMS 4-1 item 6: "approximately 10 degrees").
-	knobDead = 10.0
-)
+// TurnClicks is how far the knob turns each way from its index.
+const TurnClicks = 10
 
 // Config holds the numbers the installation leaves to the aircraft.
 type Config struct {
@@ -205,12 +197,12 @@ func (a *AP) Press(key string) {
 		a.disengage() // POH 3.4
 	case "ALT":
 		// alternately engages and disengages altitude hold, which needs a
-		// roll mode engaged first, and holds the altitude when engaged
-		// (POH 1.4.2, 3.1.6)
+		// roll mode engaged first (so not STB), and holds the altitude when
+		// engaged (POH 1.4.2, 3.1.6)
 		switch {
 		case a.alt:
 			a.alt = false
-		case a.ap && in.AirOK:
+		case a.ap && a.mode != STB && in.AirOK:
 			a.alt, a.altRef, a.altAt, a.pitBase = true, in.Alt, in.Now, in.Pitch
 		}
 	case "GNSS", "GPSS":
@@ -222,9 +214,9 @@ func (a *AP) Press(key string) {
 			return
 		}
 		if a.mode == HDG {
-			a.mode = STB
+			a.setMode(STB)
 		} else {
-			a.mode = HDG
+			a.setMode(HDG)
 		}
 	case NAV, APR, REV:
 		if a.ap {
@@ -245,11 +237,34 @@ func (a *AP) setMode(m string) {
 	if m == NAV && a.mode != NAV {
 		a.navSeen = false
 	}
+	switch {
+	case m == STB:
+		a.alt = false // standby holds nothing
+	case a.mode == STB:
+		// the servos take hold now, from the bank the aircraft has
+		a.engAt, a.bank, a.pitch = a.in.Now, a.in.Bank, a.in.Pitch
+	}
 	a.mode = m
 }
 
+// axes is what the servos drive: the roll axis in a roll mode, and the
+// pitch axis in altitude hold. In STB they drive nothing. The handbook's STB
+// is a stabilizer that holds the wings level and turns with the knob (POH
+// 3.1.1); the user wants a standby that leaves the ailerons alone
+// (2026-12-22).
+func (a *AP) axes() uint8 {
+	switch {
+	case !a.ap || a.mode == STB:
+		return 0
+	case a.alt:
+		return labels.AxisRoll | labels.AxisPitch
+	}
+	return labels.AxisRoll
+}
+
 // Knob turns "TURN" n clicks, clockwise (right) positive. The knob stays
-// where it is turned; it acts only in STB (POH 3.1.1).
+// where it is turned. It commands nothing: on the unit it turns the aircraft
+// in STB (POH 3.1.1), which is a standby here (axes).
 func (a *AP) Knob(name string, n int) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -262,8 +277,9 @@ func (a *AP) turnKnob(n int) { a.turn = max(-TurnClicks, min(TurnClicks, a.turn+
 
 func (a *AP) ready(in Inputs) bool { return in.AttOK && in.Servo.OK && in.Servo.Supported }
 
-// engage engages the roll axis in STB (POH 1.4.1). The AP can't be engaged
-// unless RDY is lit (AFMS 4-1).
+// engage turns the autopilot on in STB (POH 1.4.1), which drives nothing
+// until a mode is selected. The AP can't be engaged unless RDY is lit (AFMS
+// 4-1).
 func (a *AP) engage(in Inputs) {
 	if !a.ready(in) {
 		return
@@ -287,13 +303,11 @@ func (a *AP) Step(in Inputs) (labels.ServoCmdRec, Status) {
 	a.last, a.in = in.Now, in
 	a.monitor(in)
 	var cmd labels.ServoCmdRec
-	if a.ap {
+	if cmd.Engage = a.axes(); cmd.Engage != 0 {
 		bank := a.lateral(in, dt)
 		a.bank = toward(a.bank, bank, a.cfg.MaxRollRate*dt)
-		cmd.Engage = labels.AxisRoll
 		if a.alt {
 			a.pitch = toward(a.pitch, a.vertical(in, dt), a.cfg.MaxPitchRate*dt)
-			cmd.Engage |= labels.AxisPitch
 		} else {
 			a.pitch = in.Pitch
 		}
@@ -313,17 +327,16 @@ func (a *AP) monitor(in Inputs) {
 	if !a.ap {
 		return
 	}
-	want := uint8(labels.AxisRoll)
+	want := a.axes()
 	since := a.engAt
-	if a.alt {
-		want |= labels.AxisPitch
-		if a.altAt.After(since) {
-			since = a.altAt
-		}
+	if a.alt && a.altAt.After(since) {
+		since = a.altAt
 	}
 	switch {
 	case !in.AttOK:
 		a.disengage()
+	case want == 0:
+		// STB: the servos are released, so nothing of theirs can fail it
 	case in.Servo.OK && in.Servo.Fault != labels.ServoOK && in.Now.Sub(a.engAt) > servoGrace:
 		a.disengage()
 	case (!in.Servo.OK || in.Servo.Engaged&want != want) && in.Now.Sub(since) > servoGrace:
@@ -370,15 +383,6 @@ func (a *AP) lateral(in Inputs, dt float64) float64 {
 		track = in.Track
 	}
 	switch a.mode {
-	case STB:
-		// a turn in proportion to the knob's travel past its dead zone
-		// (AFMS 4-1 item 6)
-		deg := math.Abs(float64(a.turn)) * knobDeg
-		if deg <= knobDead {
-			return 0
-		}
-		f := (deg - knobDead) / (TurnClicks*knobDeg - knobDead)
-		return math.Copysign(maxBank*f, float64(a.turn))
 	case HDG:
 		if a.gnss {
 			// GPSS: the steering of the GPS in place of the heading bug,
@@ -478,15 +482,13 @@ func (a *AP) status() Status {
 }
 
 // State is the AFCS_STATE for status, a display's view of the autopilot:
-// STB is ROL, HDG is HDG (GPS with the GNSS switch on), NAV is NAV, APR
-// and REV are approaches (VAPP), and altitude hold is ALT. There is no
-// flight director.
+// off in STB, where it flies nothing, HDG is HDG (GPS with the GNSS switch
+// on), NAV is NAV, APR and REV are approaches (VAPP), and altitude hold is
+// ALT. There is no flight director.
 func (s Status) State() labels.AFCSStateRec {
-	r := labels.AFCSStateRec{AP: s.AP}
-	if s.AP {
+	r := labels.AFCSStateRec{AP: s.AP && s.Mode != STB}
+	if r.AP {
 		switch s.Mode {
-		case STB:
-			r.LatActive = "ROL"
 		case HDG:
 			r.LatActive = "HDG"
 			if s.GNSS {

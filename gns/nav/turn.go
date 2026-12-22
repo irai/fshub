@@ -241,6 +241,8 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 	}
 
 	hasNext := e.planNav && e.plan != nil && e.activeIdx+1 < len(e.plan.Waypoints)
+	remaining := legLen - geo.AlongTrack(from, to.Pos, s.Pos)
+	mayPass := e.obs || e.mayPass(from, to.Pos, remaining)
 	cur := e.curLeg() // also when direct to a procedure waypoint
 	// The MAP stops sequencing: "Arriving at waypoint", then SUSP with a FROM
 	// flag and guidance on the extended final course until OBS is pressed.
@@ -249,7 +251,6 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 	if hasNext && !isMAP {
 		t = e.turnAt(e.activeIdx, from, s.GSKt)
 	}
-	remaining := legLen - geo.AlongTrack(from, to.Pos, s.Pos)
 	if t != nil {
 		remaining = t.remaining(s.Pos)
 	}
@@ -270,8 +271,8 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 		}
 		return
 	}
-	if !auto {
-		return
+	if !auto || !mayPass {
+		return // not mayPass: the leg's own course, with a FROM flag
 	}
 	if t == nil {
 		var next *PlanLeg
@@ -444,9 +445,34 @@ func (t *turnGeom) points(n int) []geo.LatLon {
 // An fshub choice: the pilot's guides do not give the real units' figure.
 const minSequenceKt = 30
 
+// mayPass reports whether passing the end of the active leg (from, to)
+// sequences the plan: only when the aircraft has been before that end with
+// the leg active, or the leg became active by sequencing. remaining is the
+// distance to the end along the leg, negative past it.
+//
+// Without this a plan entered, or a leg activated, when the aircraft was
+// already past the first legs along their track ran on to the last leg: at
+// once in the air, and on the takeoff roll at minSequenceKt for a plan
+// entered while parked. The pilot expects the plan to stay on the leg it was
+// put on (user reports 2026-12-07 and 2026-12-22).
+//
+// The leg is known by its ends, not its index or waypoint values: loading a
+// partner's copy of the plan makes new ones.
+func (e *Engine) mayPass(from, to geo.LatLon, remaining float64) bool {
+	if leg := [2]geo.LatLon{from, to}; leg != e.passLeg {
+		e.passLeg, e.flown = leg, e.advanced
+	}
+	e.advanced = false
+	if remaining > 0 || geo.Distance(from, to) < 0.01 { // a leg with no length has no before
+		e.flown = true
+	}
+	return e.flown
+}
+
 func (e *Engine) advance() {
 	e.direct = nil
 	e.activeIdx++
+	e.advanced = true
 	e.passedEnd = false
 	e.atMAP = false
 }

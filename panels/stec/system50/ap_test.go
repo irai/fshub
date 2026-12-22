@@ -49,16 +49,48 @@ func TestEngageNeedsRDY(t *testing.T) {
 	a.Step(in)
 	a.Press("ON/OFF")
 	c, s := a.Step(in)
-	if !s.AP || !s.RDY || s.Mode != STB || c.Engage != labels.AxisRoll {
-		t.Fatalf("not engaged in STB on the roll axis alone: engage %b, %+v", c.Engage, s)
+	if !s.AP || !s.RDY || s.Mode != STB || c.Engage != 0 {
+		t.Fatalf("not in STB with the servos released: engage %b, %+v", c.Engage, s)
 	}
-	if st := s.State(); !st.AP || st.LatActive != "ROL" || st.VertActive != "" || st.FD {
+	if st := s.State(); st.AP || st.LatActive != "" || st.VertActive != "" || st.FD {
 		t.Fatalf("state %+v", st)
 	}
+	a.Press("PUSH")
 	a.Press("ALT")
 	a.Press("ON/OFF")
 	if c, s := a.Step(in); s.AP || s.ALT || c.Engage != 0 || s.Lit(STB) || s.Lit(ALT) || !s.RDY {
 		t.Fatalf("ON/OFF again: %+v, want everything out but RDY", s)
+	}
+}
+
+// STB is a standby: it drives no axis, whatever the knob, and stays on with
+// the servos released. A mode takes hold from the bank the aircraft has,
+// and going back to STB lets go of both axes.
+func TestStandbyDrivesNothing(t *testing.T) {
+	a := New(DefaultConfig())
+	in := level(0, false)
+	in.Bank, in.Servo.Engaged = 20, 0
+	a.Step(in)
+	a.Press("ON/OFF")
+	a.Knob("TURN", TurnClicks)
+	a.Press("ALT")
+	if c, s := settle(a, &in); !s.AP || s.Mode != STB || s.ALT || c.Engage != 0 {
+		t.Fatalf("STB for 16 s with the knob turned: engage %b, %+v", c.Engage, s)
+	}
+	a.Press("PUSH")
+	in.Now = in.Now.Add(40 * time.Millisecond)
+	if c, s := a.Step(in); !s.AP || c.Engage != labels.AxisRoll || math.Abs(float64(c.BankDeg)-20) > 0.5 {
+		t.Fatalf("HDG from STB: engage %b bank %.1f, want the roll axis from 20°, %+v", c.Engage, c.BankDeg, s)
+	}
+	in.Servo.Engaged = labels.AxisRoll | labels.AxisPitch
+	a.Press("ALT")
+	if c, _ := settle(a, &in); c.Engage != labels.AxisRoll|labels.AxisPitch {
+		t.Fatalf("HDG and ALT: engage %b", c.Engage)
+	}
+	a.Press("PUSH")
+	in.Servo.Engaged = 0
+	if c, s := settle(a, &in); !s.AP || s.Mode != STB || s.ALT || c.Engage != 0 {
+		t.Fatalf("back in STB: engage %b, %+v", c.Engage, s)
 	}
 }
 
@@ -129,10 +161,6 @@ func TestLateralModes(t *testing.T) {
 		bank float64 // want, within 0.5°
 		lat  string
 	}{
-		{"STB knob at its index: wings level", nil, 0, func(*Inputs) {}, 0, "ROL"},
-		{"STB knob one click: just past the dead zone", nil, 1, func(*Inputs) {}, maxBank * 2 / 110, "ROL"},
-		{"STB knob half right", nil, 5, func(*Inputs) {}, maxBank * 50 / 110, "ROL"},
-		{"STB knob full left: 90% standard rate", nil, -30, func(*Inputs) {}, -maxBank, "ROL"},
 		{"HDG: 60° right is the largest turn", []string{"PUSH"}, 0, func(in *Inputs) { in.HeadingBug = 150 }, maxBank, "HDG"},
 		{"HDG: 4° left", []string{"PUSH"}, 0, func(in *Inputs) { in.HeadingBug = 86 }, -6, "HDG"},
 		{"HDG: the short way across north", []string{"PUSH"}, 0, func(in *Inputs) { in.Heading, in.HeadingBug = 350, 20 }, maxBank, "HDG"},
@@ -222,6 +250,7 @@ func TestAltitudeHold(t *testing.T) {
 		t.Fatal("ALT engaged with no roll mode")
 	}
 	a.Press("ON/OFF")
+	a.Press("PUSH")
 	a.Press("ALT")
 	c, s := a.Step(in)
 	if !s.ALT || s.AltRef != 4000 || c.Engage != labels.AxisRoll|labels.AxisPitch {
@@ -254,6 +283,7 @@ func TestTrimPrompts(t *testing.T) {
 	in := level(0, true)
 	a.Step(in)
 	a.Press("ON/OFF")
+	a.Press("PUSH")
 	a.Press("ALT")
 	in.Servo.Load = -0.3 // the elevator holds the nose down: trim down
 	at := func(d time.Duration) Status {
@@ -287,11 +317,12 @@ func TestServoFaultDisconnects(t *testing.T) {
 	in := level(0, false)
 	a.Step(in)
 	a.Press("ON/OFF")
+	a.Press("PUSH")
 	settle(a, &in)
 	in = level(time.Minute, false)
 	in.Servo.Engaged, in.Servo.Fault = 0, labels.ServoLimits
 	_, s := a.Step(in)
-	if s.AP || s.Lit(STB) {
+	if s.AP || s.Lit(HDG) {
 		t.Fatalf("after a servo fault: %+v", s)
 	}
 	if st := s.State(); st.AP || st.Alert != "" {

@@ -36,7 +36,7 @@ func TestAutopilotRidesOutANetworkStall(t *testing.T) {
 		{"S-TEC 50", func(in *bus.Instance) (func(), func() bool) {
 			p := system50.NewPanel(system50.DefaultConfig())
 			in.AddPanel("ap", p)
-			return func() { p.Key("ON/OFF", false) }, func() bool { return p.Status().AP && p.A.LastInputs().Servo.Engaged != 0 }
+			return func() { p.Key("ON/OFF", false); p.Key("PUSH", false) }, func() bool { return p.Status().AP && p.A.LastInputs().Servo.Engaged != 0 }
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

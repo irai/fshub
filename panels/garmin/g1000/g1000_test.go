@@ -71,6 +71,9 @@ func TestPFDSoftkeyLevels(t *testing.T) {
 	u, _ := newTest(t, PFD, nil, ysbk)
 	wantKeys(t, u, "top", "", "INSET", "", "PFD", "OBS", "CDI", "ADF/DME", "XPDR", "IDENT", "TMR/REF", "NRST", "ALERTS")
 	u.Key("SK2", false)
+	if !u.set.inset {
+		t.Fatal("INSET does not show the inset map")
+	}
 	wantKeys(t, u, "INSET", "OFF", "DCLTR", "WX LGND", "TRAFFIC", "TOPO", "TERRAIN", "STRMSCP", "NEXRAD", "XM LTNG", "METAR", "BACK", "ALERTS")
 	u.Key("SK2", false) // DCLTR steps through its levels
 	wantKeys(t, u, "DCLTR-1", "OFF", "DCLTR-1")

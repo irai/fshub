@@ -1,12 +1,12 @@
 // Package system50 is an S-TEC System 50-style autopilot (STEC#n): a
-// two-axis rate autopilot with a roll axis (STB, HDG, NAV, APR and REV)
+// two-axis rate autopilot with a standby (STB), a roll axis (HDG, NAV, APR and REV)
 // and altitude hold, with the remote GNSS switch that feeds the
 // navigator's GPS roll steering to its heading mode.
 //
 // Like the GFC 600 panel it flies through the gateway's servos (SERVO_CMD,
 // panels/sim servo.go) and leaves the simulator's autopilot off, so it
 // couples to fshub's navigators the same way in every simulator. It drives
-// the aileron always and the elevator only in altitude hold; it has no
+// the aileron in a roll mode and the elevator only in altitude hold; it has no
 // autotrim and no yaw damper. The TRIM lights tell the pilot which way to
 // trim. See README.md for what is done and where the behaviour comes from.
 package system50

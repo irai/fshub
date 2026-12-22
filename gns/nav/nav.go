@@ -273,6 +273,11 @@ type Engine struct {
 	passedEnd bool      // passed last waypoint -> FROM
 	turnStart time.Time // when the turn onto the leg after turnLeg began
 	turnLeg   int
+	// flown says whether the leg passLeg may sequence by passing its end
+	// (mayPass); advanced marks a leg that became active by sequencing.
+	flown    bool
+	passLeg  [2]geo.LatLon
+	advanced bool
 	// rollout is the fly-by arc being flown when the waypoint sequenced at
 	// its bisector, kept for the second half of the turn. It can't be
 	// rebuilt from the plan: after a direct-to the turn was entered from the
@@ -486,6 +491,7 @@ func (e *Engine) ActivateLeg(i int) {
 	e.activeIdx = i
 	e.passedEnd = false
 	e.susp = false
+	e.passLeg, e.advanced = [2]geo.LatLon{}, false // the pilot's choice: mayPass starts again
 	e.resetProc()
 }
 

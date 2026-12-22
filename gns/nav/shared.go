@@ -349,6 +349,11 @@ func (e *Engine) load(r ResolvedPlan) {
 		e.DeletePlan()
 	default:
 		e.ActivatePlan(r.Plan)
+		if r.Direct == nil {
+			// ActivatePlan goes direct to a plan's only waypoint; the sender
+			// is still entering the plan and does not
+			e.direct = nil
+		}
 		for _, ref := range r.Procs {
 			e.LoadProcedure(ref)
 		}

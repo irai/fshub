@@ -70,7 +70,7 @@ func (u *Unit) pfdKeys() [12]softkey {
 	k[11] = u.alertsKey()
 	switch u.path() {
 	case "":
-		k[1] = sk("INSET", level("INSET"))
+		k[1] = sk("INSET", func(u *Unit) { u.set.inset = true; level("INSET")(u) })
 		k[3] = sk("PFD", level("PFD"))
 		// OBS: GPS only, with an active leg (PG 5.11: OBS mode)
 		obs, _ := u.Nav.OBS()
