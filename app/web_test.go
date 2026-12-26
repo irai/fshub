@@ -170,35 +170,6 @@ func TestBrowserOnlyShowsPanels(t *testing.T) {
 	}
 }
 
-// Services are listed and run only on the gateway.
-func TestServicesOnlyOnGateway(t *testing.T) {
-	const efb = setService + "adapter.efbout"
-	a := newTestApp(t, bus.NewMemStore(), false)
-	if _, err := a.SetSetting(efb, "1"); err == nil || a.keyOfType("adapter.efbout") != "" {
-		t.Fatal("a service runs on an instance that is not the gateway")
-	}
-	if _, ok := section(a, "Services"); ok {
-		t.Fatal("services can be switched on an instance that is not the gateway")
-	}
-
-	g := newTestApp(t, bus.NewMemStore(), true)
-	waitFor(t, "the gateway", g.IsGateway)
-	if it, ok := setting(g, efb); !ok || it.On || g.keyOfType("adapter.efbout") != "" {
-		t.Fatalf("the service at the start: %+v %t", it, ok)
-	}
-	set(t, g, efb, "1")
-	if it, _ := setting(g, efb); !it.On || it.Bad || g.keyOfType("adapter.efbout") == "" {
-		t.Fatalf("the service did not start on the gateway: %+v", it)
-	}
-	set(t, g, efb, "0")
-	if g.keyOfType("adapter.efbout") != "" {
-		t.Fatal("the service still runs")
-	}
-	if _, err := g.SetSetting(setService+"garmin.gtn625", "1"); err == nil {
-		t.Fatal("a panel turned on as a service")
-	}
-}
-
 // Stop fshub answers, and then ends Run's context. It asks first.
 func TestStopFromSettings(t *testing.T) { synctest.Test(t, testStopFromSettings) }
 

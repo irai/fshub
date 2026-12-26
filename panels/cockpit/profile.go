@@ -11,7 +11,9 @@
 //   - which unit of each sensor (GPS, ADC, AHRS) a panel reads;
 //   - which COM and NAV radio a navigator tunes;
 //   - which numbered system of each function (GPS 1, AP 1) a panel is
-//     (panels/avsys).
+//     (panels/avsys);
+//   - which services (EFB output, FIX Gateway) are on. They run on the
+//     gateway, whichever host that is.
 //
 // It is one object, replicated to every instance by the cockpit panel each
 // instance runs (Panel). An empty profile means the defaults, which are
@@ -102,6 +104,13 @@ type System struct {
 	N        int    `json:"n"`
 }
 
+// Service is a service's switch, by panel type name. With no entry nobody
+// has set it, and it is off.
+type Service struct {
+	Type string `json:"type"`
+	On   bool   `json:"on"`
+}
+
 // Profile is the cockpit profile. The zero value is the default cockpit.
 type Profile struct {
 	Rev        Rev         `json:"rev"`
@@ -110,6 +119,17 @@ type Profile struct {
 	Sensors    []Sensor    `json:"sensors,omitempty"`
 	Radios     []Radio     `json:"radios,omitempty"`
 	Systems    []System    `json:"systems,omitempty"`
+	Services   []Service   `json:"services,omitempty"`
+}
+
+// Service returns whether a service is on, and whether the profile says.
+func (p Profile) Service(typ string) (on, set bool) {
+	for _, s := range p.Services {
+		if s.Type == typ {
+			return s.On, true
+		}
+	}
+	return false, false
 }
 
 // SystemOf returns the system number of a function a panel is set to, or 0
@@ -207,7 +227,7 @@ func (p Profile) NavIndex(panel string) int {
 
 // Edit is one change to the profile, sent as COCKPIT_EDIT.
 type Edit struct {
-	Op      string   `json:"op"` // "navsource", "sensor", "group", "radio", "system"
+	Op      string   `json:"op"` // "navsource", "sensor", "group", "radio", "system", "service"
 	HSI     int      `json:"hsi,omitempty"`
 	Panel   string   `json:"panel,omitempty"`
 	VLOC    bool     `json:"vloc,omitempty"`
@@ -222,6 +242,9 @@ type Edit struct {
 	// panel back on system 1)
 	Function string `json:"function,omitempty"`
 	System   int    `json:"system,omitempty"`
+	// service: the panel type name, and its switch
+	Service string `json:"service,omitempty"`
+	On      bool   `json:"on,omitempty"`
 }
 
 // Encode writes an edit.
@@ -314,6 +337,11 @@ func (p *Profile) Apply(e Edit) error {
 				p.Radios[i].Nav = 0
 			}
 		}
+	case "service":
+		if e.Service == "" {
+			return ErrEdit
+		}
+		p.Services = replace(p.Services, func(s Service) bool { return s.Type == e.Service }, Service{Type: e.Service, On: e.On})
 	default:
 		return ErrEdit
 	}

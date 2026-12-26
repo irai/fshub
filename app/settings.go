@@ -13,7 +13,6 @@ import (
 	"github.com/irai/fshub/app/sysui"
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/gns/navdb"
-	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/face"
 	"github.com/irai/fshub/panels/sim"
@@ -31,7 +30,6 @@ import (
 // are about: "bezel:garmin.gtn625".
 const (
 	setMirrorID    = "mirror"
-	setService     = "service:"
 	setRSG         = "realsimgear:"
 	setBezel       = "bezel:"
 	setOnTop       = "ontop:"
@@ -44,7 +42,7 @@ const (
 // how it is doing.
 func (a *App) HostSettings() cockpit.HostSettings {
 	var s cockpit.HostSettings
-	for _, part := range []func() []cockpit.Section{a.screenSettings, a.serviceSettings, a.realSimGearSettings, a.panelSettings,
+	for _, part := range []func() []cockpit.Section{a.screenSettings, a.realSimGearSettings, a.panelSettings,
 		a.terrainSettings, a.aircraftSettings, a.bridgeSettings, a.figures.get(a), a.stopSettings} {
 		s.Sections = append(s.Sections, part()...)
 	}
@@ -62,18 +60,6 @@ func (a *App) SetSetting(id, value string) (string, error) {
 		}
 		a.setMirror(value)
 		return "", nil
-	case strings.HasPrefix(id, setService):
-		info, err := lookupType(about(setService))
-		if err != nil {
-			return "", err
-		}
-		if info.Viewable() {
-			return "", errors.New(info.Title + " is a panel, not a service")
-		}
-		if on && !a.IsGateway() {
-			return "", errors.New("services run only on the gateway")
-		}
-		return "", a.SetEnabled(info.Type, on)
 	case strings.HasPrefix(id, setRSG):
 		a.SetRealSimGear(about(setRSG), on)
 		return "", nil
@@ -141,27 +127,6 @@ func (a *App) screenSettings() []cockpit.Section {
 	}
 	return []cockpit.Section{{Title: "This host's screen",
 		Note: "The screen can be a second display of a panel that runs on another host.", Items: []cockpit.Setting{it}}}
-}
-
-// serviceSettings turns services on or off. They run only on the gateway,
-// the instance connected to the simulator.
-func (a *App) serviceSettings() []cockpit.Section {
-	s := cockpit.Section{Title: "Services", Note: "Services send the simulator's data to other programs. They run only on the gateway."}
-	if !a.IsGateway() {
-		return nil
-	}
-	for _, i := range panels.List() {
-		if !i.User || i.Viewable() {
-			continue
-		}
-		it := cockpit.Setting{ID: setService + i.Type, Kind: cockpit.KindSwitch, Title: i.Title, On: a.Enabled(i.Type)}
-		if it.On && a.keyOfType(i.Type) == "" {
-			it.Value, it.Bad = a.startError(i.Type), true
-		}
-		s.Items = append(s.Items, it)
-	}
-	sort.Slice(s.Items, func(i, j int) bool { return s.Items[i].Title < s.Items[j].Title })
-	return []cockpit.Section{s}
 }
 
 // realSimGearSettings lists the RealSimGear units plugged into this host,

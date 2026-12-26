@@ -1044,9 +1044,11 @@ Release 1.0 is the compatibility baseline.
      it was on by default everywhere, which ran every navigator on every
      instance, the gateway included.);
    - services with nothing to look at (EFB output, the X-Plane facade, the
-     FIX Gateway feed) are off by default and are turned on the same way.
-     They run only on the gateway, because they send the simulator's data
-     to other programs;
+     FIX Gateway feed) are off by default. They run only on the gateway,
+     because they send the simulator's data to other programs. (Revised
+     2026-12-27: their switches are in the cockpit profile, so any host
+     shows and changes them, with or without a gateway, and a new gateway
+     runs the same ones; `app/services.go`.);
    - every panel with a screen has one browser page, the same for every
      panel type: its face and screen as drawn in Go, the same as its
      window (revised 2026-12-14; each panel type had its own page and
@@ -1135,7 +1137,8 @@ configuration pages. fshub gets the same thing as a **cockpit profile**.
   - bindings: which GPS, air data and attitude source each panel uses, and
     which COM and NAV radio each navigator owns;
   - crossfill groups, each with a mode (below);
-  - the nav source for each HSI.
+  - the nav source for each HSI;
+  - the services that are on (EFB output, FIX Gateway).
 - With no profile, fshub generates one that matches today's behaviour:
   every navigator in one group, `#1` as nav source. It stays zero-config.
 - It is edited from a panel's setup page or the instructor panel, through

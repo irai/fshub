@@ -63,6 +63,27 @@ func TestProfileApply(t *testing.T) {
 	}
 }
 
+// A service is not set until someone switches it; off is kept, so it is
+// told apart from never set.
+func TestProfileServices(t *testing.T) {
+	var p Profile
+	if _, set := p.Service("adapter.efbout"); set {
+		t.Error("a service set by default")
+	}
+	for _, want := range []bool{true, false} {
+		if err := p.Apply(Edit{Op: "service", Service: "adapter.efbout", On: want}); err != nil {
+			t.Fatal(err)
+		}
+		q, err := Decode(p.Encode())
+		if on, set := q.Service("adapter.efbout"); err != nil || !set || on != want || len(q.Services) != 1 {
+			t.Errorf("switched to %t: %+v %v", want, q.Services, err)
+		}
+	}
+	if p.Apply(Edit{Op: "service"}) == nil {
+		t.Error("a service with no type accepted")
+	}
+}
+
 // An edit on one instance reaches the others; a restarted instance comes
 // back with the newest profile from its store and from the bus.
 func TestProfileReplicates(t *testing.T) { synctest.Test(t, testProfileReplicates) }

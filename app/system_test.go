@@ -269,8 +269,8 @@ func TestSettingsFromAnyHost(t *testing.T) {
 	if !simPC.OnTop("garmin.gtn625") || tablet.OnTop("garmin.gtn625") {
 		t.Fatal("always on top went on on the wrong host")
 	}
-	if _, err := act.Set(page, setService+"adapter.efbout", "1"); err == nil || !strings.Contains(err.Error(), "only on the gateway") {
-		t.Fatalf("a service on a host that is not the gateway: %v", err)
+	if _, ok := find(page, setService+"adapter.efbout"); ok {
+		t.Fatal("a service, which is the cockpit's, on a host's page")
 	}
 	if it, ok := find(sysui.Page{Kind: sysui.PageHost, Host: tablet.Instance.ID()}, gtn); !ok || !it.On {
 		t.Fatalf("the tablet's own: %+v %t", it, ok)

@@ -71,6 +71,7 @@ type App struct {
 	envLoad  envOnce
 	openMu   sync.Mutex // one OpenPanel or sync at a time, so two clicks start one panel
 	syncMu   sync.Mutex
+	svcMu    sync.Mutex        // one syncServices at a time (services.go)
 	syncErr  map[string]string // panel type -> last start error, logged once
 	screens  sync.Map          // panel key -> *webscreen.Encoder for the browser page and mirrors
 	webViews sync.Map          // panel key -> *webView, what its browser page shows (facepage.go)

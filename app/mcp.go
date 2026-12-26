@@ -273,7 +273,7 @@ func (a *App) mcpTools() []mcp.Tool {
 				"status": enum("New status.", "normal", "ncd", "test", "fail"),
 			}, "panel", "status"), Call: a.mcpFailLabel},
 		{Name: "enable_panel", Title: "Start or stop a panel",
-			Description: "Turn a panel type on or off on this instance (the gateway), as its switch in the fshub window does. The choice is kept across restarts. hub_status lists the types.",
+			Description: "Turn a panel type on or off on this instance (the gateway), as its switch in the fshub window does. A service (EFB output, FIX Gateway) is switched for the whole cockpit and runs on the gateway. The choice is kept across restarts. hub_status lists the types.",
 			Input: object(props{
 				"type": str("Panel type, for example garmin.gtn625 or gtn625."),
 				"on":   boolean("true starts it, false stops it."),
@@ -909,6 +909,16 @@ func (a *App) mcpEnablePanel(ctx context.Context, raw json.RawMessage) ([]mcp.Co
 			return nil, err
 		}
 		return []mcp.Content{mcp.Text(q.Type + " turned off")}, nil
+	}
+	info, err := lookupType(q.Type)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Viewable() && !a.IsGateway() {
+		if err := a.SetEnabled(info.Type, true); err != nil {
+			return nil, err
+		}
+		return []mcp.Content{mcp.Text(info.Type + " turned on for the cockpit; it runs on the gateway")}, nil
 	}
 	key, err := a.OpenPanel(q.Type)
 	if err != nil {

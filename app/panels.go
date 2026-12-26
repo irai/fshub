@@ -153,7 +153,8 @@ func lookupType(typ string) (panels.Info, error) {
 // stays on, across restarts, until turned off. So an instance runs only
 // the panels someone uses, and the gateway, which usually nobody looks at,
 // runs only the sim panel. Services (EFB output, X-Plane facade...) are
-// turned on in the gateway's settings.
+// turned on for the whole cockpit, in its profile; this host's store keeps
+// a copy of that (services.go).
 func (a *App) Enabled(typ string) bool {
 	info, ok := panels.Lookup(typ)
 	if !ok || !info.User {
@@ -166,17 +167,20 @@ func (a *App) Enabled(typ string) bool {
 func enabledKey(typ string) string { return "enabled." + typ }
 
 // SetEnabled turns a panel type on or off for this instance, saves the
-// choice and starts or stops the panel to match.
+// choice and starts or stops the panel to match. A service is turned on or
+// off for the whole cockpit.
 func (a *App) SetEnabled(typ string, on bool) error {
 	info, err := lookupType(typ)
 	if err != nil {
 		return err
 	}
-	v := "0"
-	if on {
-		v = "1"
+	if cp, ok := a.cockpitPanel(); ok && !info.Viewable() {
+		if err := a.setService(cp, info.Type, on); err != nil {
+			return err
+		}
+	} else {
+		a.Opts.Store.Set(enabledKey(info.Type), onOff(on))
 	}
-	a.Opts.Store.Set(enabledKey(info.Type), v)
 	if !on {
 		a.closeWindow(info.Type) // a window of a stopped panel would show a frozen screen
 	}
@@ -265,7 +269,8 @@ func (a *App) logSyncError(typ string, err error) {
 }
 
 // watchGateway starts the enabled services when this instance becomes the
-// gateway and stops them when it stops being one.
+// gateway and stops them when it stops being one, and follows their
+// switches in the cockpit profile, which any host changes.
 func (a *App) watchGateway(ctx context.Context) {
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
@@ -276,7 +281,8 @@ func (a *App) watchGateway(ctx context.Context) {
 			return
 		case <-t.C:
 		}
-		if gw := a.IsGateway(); gw != was {
+		changed := a.syncServices()
+		if gw := a.IsGateway(); gw != was || changed {
 			was = gw
 			a.syncPanels()
 		}

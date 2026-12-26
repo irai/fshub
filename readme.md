@@ -111,7 +111,7 @@ Tools for training and setup:
 | Panel | Name | What it is |
 |---|---|---|
 | Instructor | `instructor` | Teach: place the aircraft, set failures now or for later, fly your plan or a lesson with an instructor who checks and corrects you, and a debrief. See [its README](panels/instructor/README.md). |
-| EFB output | `efbout` | Sends position to ForeFlight or AvPlan. |
+| EFB output | `efbout` | Sends position to ForeFlight or AvPlan on a tablet. |
 | FIX Gateway | `fixgw` | Feeds pyEfis. |
 | X-Plane UDP | `xplaneudp` | Lets programs written for X-Plane's UDP read this simulator. |
 
@@ -143,9 +143,13 @@ window leaves fshub and its panels running; run `fshub.exe` again to bring
 the window back. To stop fshub, click **Settings**, then the computer's
 name, and **Stop fshub** at the end of its page.
 
-**Settings** has a page for how the panels work together (which radio each
-one tunes, for example), a page for each computer running fshub, and a
-status page. You can change any computer's settings from any other.
+**Settings** opens on the **Cockpit** page, for what the whole cockpit
+shares: how the panels work together (which radio each one tunes, for
+example), and the **Services** that send the simulator's data to other
+programs, such as **EFB output** for ForeFlight or AvPlan. A service runs
+on the simulator PC while the simulator is connected. There is also a page
+for each computer running fshub, and a status page. You can change any
+computer's settings from any other.
 
 The fshub window also simulates failures. Click a sensor, such as the
 pitot tube, to fail it, and click it again to restore it. Click a panel
