@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/panels/navbus"
@@ -39,7 +40,18 @@ func (a *App) SetDemo(on bool) { a.demoOn.Store(on) }
 // demo aircraft.
 func (a *App) simHooks() sim.Hooks {
 	return sim.Hooks{NoReal: a.Opts.NoSim, DemoOn: a.DemoOn, NewDemo: a.newDemo, AircraftDir: filepath.Join(ConfigDir(), "aircraft"),
-		NavCache: a.simNavCache, ServoDir: a.servoCacheDir(), Waiting: a.setSimWait}
+		NavCache: a.simNavCache, ServoDir: a.servoCacheDir(), Waiting: a.setSimWait, Airspace: a.airspaceFile}
+}
+
+// airspaceFile is the airspace this host read from a file, which the
+// gateway shares with the hosts that have none.
+func (a *App) airspaceFile() *airspace.Set {
+	env, err := a.env()
+	if err != nil {
+		a.Opts.Logger.Warn("fshub: no airspace to share", "error", err)
+		return nil
+	}
+	return env.Airspace
 }
 
 // setSimWait notes why a simulator that runs here is not connected, and

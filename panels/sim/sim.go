@@ -17,6 +17,7 @@ import (
 	"github.com/irai/fshub/bus/fsconv"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/msfs"
 	"github.com/irai/fshub/panels"
@@ -60,6 +61,9 @@ type Hooks struct {
 	// navigation database (Procs), or nil for none. It is called when a
 	// sim panel is made, so the cache is opened only on a gateway.
 	NavCache func() *navcache.Store
+	// Airspace returns the airspace file of this host, or nil for none
+	// (Airspace extension).
+	Airspace func() *airspace.Set
 	// ServoDir is the folder where the servos keep what they learn about
 	// each aircraft (Servo.Dir), "" for none.
 	ServoDir string
@@ -146,6 +150,9 @@ func (h Hooks) connect(ctx context.Context, allowDemo bool) (bus.SimPanel, error
 		if pr, ok := e.(Procs); ok && pr.Cache == nil && h.NavCache != nil {
 			e = Procs{Cache: h.NavCache()}
 		}
+		if as, ok := e.(Airspace); ok && as.Source == nil {
+			e = Airspace{Source: h.Airspace}
+		}
 		p.AddExtension(e)
 	}
 	if demo {
@@ -195,7 +202,7 @@ func RealSimRunning() bool {
 
 // DefaultExtensions are the gateway services every sim panel runs.
 func DefaultExtensions() []Extension {
-	return []Extension{Coupler{}, Procs{}, EFB{}, Calc{}, Systems{}, Instructor{}, Servo{}, AFCSDisplay{}, Avsys{}, Actuators{}}
+	return []Extension{Coupler{}, Procs{}, EFB{}, Calc{}, Systems{}, Instructor{}, Servo{}, AFCSDisplay{}, Avsys{}, Actuators{}, Airspace{}}
 }
 
 // Extension adds behaviour to the sim panel: more commands, labels or

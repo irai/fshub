@@ -28,6 +28,15 @@ func (u *Unit) SetAirspace(s *airspace.Set) {
 	u.airNotify.Reset()
 }
 
+// UpdateAirspace replaces the airspace with a newer set, as the aircraft
+// moves on: the pilot's settings and the alerts already given stay. Airspaces
+// in both sets must be the same pointers (airspace.Decode).
+func (u *Unit) UpdateAirspace(s *airspace.Set) {
+	u.mu.Lock()
+	u.airspace = s
+	u.mu.Unlock()
+}
+
 // airspaceStyle is the boundary colour and whether it is dashed (the chart
 // convention: controlled airspace blue/cyan, special use red, other dashed).
 // No class is magenta: magenta is the active leg and the course, and a

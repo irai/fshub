@@ -23,9 +23,11 @@ import (
 // Env is the navigation data an instance loads once and shares with its
 // navigator panels (panels.Config.Env).
 type Env struct {
-	DB       *navdb.DB
-	CIFP     *navdb.ProcDB // FAA CIFP procedures, or nil
-	Terrain  *terrain.DB
+	DB      *navdb.DB
+	CIFP    *navdb.ProcDB // FAA CIFP procedures, or nil
+	Terrain *terrain.DB
+	// Airspace is this host's own file, or nil. Panels use Airspaces, which
+	// also has what the gateway sends.
 	Airspace *airspace.Set
 	// PlansDir is where navigators keep stored flight plans.
 	PlansDir string
@@ -35,6 +37,10 @@ type Env struct {
 	refreshMu  sync.Mutex
 	refreshing bool
 	syncUsers  []syncUser // the panels that called SyncSim
+
+	airMu      sync.Mutex
+	nearAir    *airspace.Set // the gateway's, when Airspace is nil (airspace.go)
+	nearAirVer bus.Version
 }
 
 // syncUser is one panel that keeps SyncSim running: its Run context and its
@@ -65,8 +71,8 @@ type EnvOptions struct {
 	XPlaneCIFP string
 	// XPlaneAirspace is the OpenAir airspace file of an X-Plane install
 	// (navdb.XPlaneAirspaceFile), used when Airspace is empty. Neither
-	// simulator gives fshub airspace, so without a file the navigators draw
-	// none. Unlike Airspace, a file that fails to load is only logged.
+	// simulator gives fshub airspace, so without a file on this host or the
+	// gateway the navigators draw none. Unlike Airspace, a file that fails to load is only logged.
 	XPlaneAirspace string
 }
 
@@ -159,6 +165,9 @@ var simSyncCheck = 5 * time.Second
 //   - adds the world waypoint list (FacWaypointList) as intersections, so
 //     its enroute fixes can be entered and are drawn.
 //
+// A host with no airspace file also takes the airspace around the aircraft
+// from the gateway (airspace.go).
+//
 // While it runs, an ident the database lacks is looked up at the gateway as
 // it is spelled (WAYPOINT_FIND, find.go).
 //
@@ -169,6 +178,7 @@ func (e *Env) SyncSim(ctx context.Context, port bus.Port) {
 	if e == nil || e.DB == nil {
 		return
 	}
+	e.watchAirspace(port)
 	e.refreshMu.Lock()
 	e.syncUsers = append(e.syncUsers, syncUser{ctx, port})
 	if e.refreshing {

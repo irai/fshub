@@ -382,7 +382,8 @@ changed. Each host loads its copy into memory and looks waypoints up
 there, so maps and ident entry are as fast as before and keep working when
 the gateway is away. A host started with `-data` keeps and serves its own
 files; a gateway with none takes them from such a host. `earth_fix.dat`
-(licensed with X-Plane), terrain and airspace are never copied.
+(licensed with X-Plane), terrain and airspace files are never copied; the
+gateway sends only the airspace around the aircraft, held in memory (below).
 
 Procedures are never cached on disk. A `-cifp` file, if given, is used for airports
 the simulator has no procedures for; `-simprocs=false` turns this off.
@@ -459,9 +460,13 @@ Without `-airspace`, the `fshub` app reads the airspace file of the X-Plane
 installed on that host (`Resources\default data\airspaces\airspace.txt`,
 worldwide, about 24,000 airspaces, read in under a second), found the same
 way as `earth_fix.dat`. Like `earth_fix.dat`, it is licensed with X-Plane:
-it is read at run time and never copied or sent to another host. Neither
-simulator gives fshub airspace, so a host without X-Plane or a file shows
-none.
+it is read at run time and the file is never copied to another host.
+
+A host with neither gets airspace from the gateway: the airspaces within
+300 NM of the aircraft, sent again as it moves on (`panels/sim/airspace.go`,
+object `airspace/near`). That host holds them in memory only. A host with a
+file of its own keeps using it. Neither simulator gives fshub airspace, so
+when the gateway has no file either, the maps show none.
 AGL and surface limits are taken above the terrain elevation under the
 aircraft when `-terrain` tiles cover it (else as MSL), and flight levels as
 altitude at standard pressure. Unreadable lines are skipped and logged.
