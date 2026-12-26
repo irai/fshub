@@ -73,6 +73,43 @@ func fakeWebAPI(t *testing.T, status int, flightDelay ...time.Duration) (got *ma
 	return got
 }
 
+// WhyIdle tells X-Plane at its menu (the web API answers, with no
+// datarefs) from one that is not running and one with a flight. The menu's
+// answers are as X-Plane 12.4.4 gave them (2026-12-26).
+func TestWhyIdle(t *testing.T) {
+	flight, status := false, http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/capabilities":
+			w.WriteHeader(status)
+			fmt.Fprint(w, `{"api":{"versions":["v1","v2","v3"]},"x-plane":{"version":"12.4.4"}}`)
+		case flight && r.URL.Path == "/api/v3/datarefs":
+			fmt.Fprint(w, `{"data":[{"id":7,"value_type":"int"}]}`)
+		case flight && r.URL.Path == "/api/v3/datarefs/7/value":
+			fmt.Fprint(w, `{"data":0}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			fmt.Fprint(w, `{"error_code":"invalid_dataref_name"}`)
+		}
+	}))
+	old := webAPI
+	webAPI = srv.URL
+	t.Cleanup(func() { webAPI = old })
+	check := func(name string, want Idle) {
+		t.Helper()
+		if got := WhyIdle(context.Background()); got != want {
+			t.Errorf("%s: %v, want %v", name, got, want)
+		}
+	}
+	check("at the menu", NoFlight)
+	flight = true
+	check("in a flight", NoAnswer)
+	status = http.StatusForbidden
+	check("incoming traffic off", NotFound)
+	srv.Close()
+	check("not running", NotFound)
+}
+
 // The move starts a new flight in the air with the loaded aircraft and
 // livery, the sim's date and time, the engines running, at the true
 // airspeed for the IAS asked for. A VEHX move left X-Plane's simulation

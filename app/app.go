@@ -78,6 +78,7 @@ type App struct {
 	terr     terrainOnce       // terrain folder or download cache (terrain.go)
 	simNav   navCacheOnce      // the simulator's navigation database on disk (demo.go)
 	demoOn   atomic.Bool       // the demo aircraft is turned on, in this run only (demo.go)
+	simWait  atomic.Value      // string: why a simulator running here is not connected (cockpit.HostState.SimWait)
 	mcp      mcpState          // the MCP endpoint for code agents (mcp.go)
 
 	bridgeMu    sync.Mutex

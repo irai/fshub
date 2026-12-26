@@ -79,6 +79,34 @@ func itemOf(s sysui.System, name string) (sysui.Item, bool) {
 	return sysui.Item{}, false
 }
 
+// X-Plane at its menu on one host shows on every host, until there is a
+// gateway.
+func TestSimWaitOnAnyHost(t *testing.T) {
+	simPC, tablet := twoHosts(t)
+	both := []*App{simPC, tablet}
+	shown := func(w sysui.Wait, host string) func() bool {
+		return func() bool {
+			for _, a := range both {
+				if s := a.system(); s.Wait != w || s.WaitHost != host {
+					return false
+				}
+			}
+			return true
+		}
+	}
+	simPC.setSimWait(cockpit.SimWaitFlight)
+	waitFor(t, "waiting for a flight on both screens", shown(sysui.WaitFlight, "sim-pc"))
+	simPC.setSimWait(cockpit.SimWaitAnswer)
+	waitFor(t, "no answer on both screens", shown(sysui.WaitAnswer, "sim-pc"))
+	if err := (systemActions{simPC}).Demo(true); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "a gateway ends the waiting", shown(sysui.WaitNone, ""))
+	if s := simPC.HostState().SimWait; s != "" {
+		t.Fatalf("connected, but still waiting: %q", s)
+	}
+}
+
 // Any host shows the whole cockpit and can change all of it: the demo
 // aircraft, panels on other hosts, and failures. Every host shows the same.
 func TestWholeCockpitFromAnyHost(t *testing.T) {

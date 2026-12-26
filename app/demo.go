@@ -39,7 +39,15 @@ func (a *App) SetDemo(on bool) { a.demoOn.Store(on) }
 // demo aircraft.
 func (a *App) simHooks() sim.Hooks {
 	return sim.Hooks{NoReal: a.Opts.NoSim, DemoOn: a.DemoOn, NewDemo: a.newDemo, AircraftDir: filepath.Join(ConfigDir(), "aircraft"),
-		NavCache: a.simNavCache, ServoDir: a.servoCacheDir()}
+		NavCache: a.simNavCache, ServoDir: a.servoCacheDir(), Waiting: a.setSimWait}
+}
+
+// setSimWait notes why a simulator that runs here is not connected, and
+// logs a change.
+func (a *App) setSimWait(why string) {
+	if was, _ := a.simWait.Swap(why).(string); was != why && why != "" {
+		a.Opts.Logger.Info("fshub: a simulator runs here but is not connected", "waiting", why)
+	}
 }
 
 // servoCacheDir is where the gateway's servos keep what they learn about

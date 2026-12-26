@@ -63,6 +63,28 @@ type Hooks struct {
 	// ServoDir is the folder where the servos keep what they learn about
 	// each aircraft (Servo.Dir), "" for none.
 	ServoDir string
+	// Waiting is told after each attempt to connect why a simulator that
+	// runs on this host is not connected (cockpit.SimWaitFlight,
+	// SimWaitAnswer), or "" (nil = not told).
+	Waiting func(why string)
+}
+
+// waiting reports why to Waiting.
+func (h Hooks) waiting(why string) {
+	if h.Waiting != nil {
+		h.Waiting(why)
+	}
+}
+
+// simWait is why X-Plane, which did not answer on UDP, is not connected.
+func simWait(i xplane.Idle) string {
+	switch i {
+	case xplane.NoFlight:
+		return cockpit.SimWaitFlight
+	case xplane.NoAnswer:
+		return cockpit.SimWaitAnswer
+	}
+	return ""
 }
 
 // demoCheck is how often a running demo looks for a real simulator and
@@ -72,7 +94,7 @@ var demoCheck = 10 * time.Second
 // Connect tries MSFS, then X-Plane, then the demo aircraft if it is turned
 // on. MSFS and X-Plane fail fast when not running.
 func (h Hooks) Connect(ctx context.Context) (bus.SimPanel, error) {
-	return h.connect(true)
+	return h.connect(ctx, true)
 }
 
 // ConnectReal tries MSFS, then X-Plane, never the demo aircraft. The
@@ -80,10 +102,10 @@ func (h Hooks) Connect(ctx context.Context) (bus.SimPanel, error) {
 // instance (bus.RealSimHooks): the demo never runs while a real simulator
 // is connected anywhere in the cockpit.
 func (h Hooks) ConnectReal(ctx context.Context) (bus.SimPanel, error) {
-	return h.connect(false)
+	return h.connect(ctx, false)
 }
 
-func (h Hooks) connect(allowDemo bool) (bus.SimPanel, error) {
+func (h Hooks) connect(ctx context.Context, allowDemo bool) (bus.SimPanel, error) {
 	var sim fs.FlightSimulatorInterface
 	if !h.NoReal {
 		if m, err := msfs.NewFS2020(); err == nil {
@@ -101,8 +123,12 @@ func (h Hooks) connect(allowDemo bool) (bus.SimPanel, error) {
 		sim, demo = h.NewDemo(), true
 	}
 	if sim == nil {
+		if !h.NoReal && h.Waiting != nil {
+			h.waiting(simWait(xplane.WhyIdle(ctx)))
+		}
 		return nil, errors.New("sim: no simulator running")
 	}
+	h.waiting("")
 	p := New(sim)
 	p.standIn = demo
 	exts := h.Extensions

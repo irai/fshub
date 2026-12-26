@@ -195,6 +195,14 @@ func (a *App) system() sysui.System {
 				host.Units = append(host.Units, u)
 			}
 		}
+		if sys.Link == sysui.LinkNone && sys.Wait == sysui.WaitNone {
+			switch st.SimWait {
+			case cockpit.SimWaitFlight:
+				sys.Wait, sys.WaitHost = sysui.WaitFlight, h.Host
+			case cockpit.SimWaitAnswer:
+				sys.Wait, sys.WaitHost = sysui.WaitAnswer, h.Host
+			}
+		}
 		sort.SliceStable(host.Units, func(i, j int) bool { return host.Units[i].Name < host.Units[j].Name })
 		sys.Hosts = append(sys.Hosts, host)
 	}

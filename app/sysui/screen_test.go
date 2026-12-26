@@ -349,9 +349,12 @@ func TestStates(t *testing.T) {
 	lost.Link = LinkLost
 	first := System{Hosts: []Host{mkHost(1, "DESKTOP-1")}}
 	first.Hosts[0].This = true
+	menu, silent := first, first
+	menu.Wait, menu.WaitHost = WaitFlight, "DESKTOP-1"
+	silent.Wait, silent.WaitHost = WaitAnswer, "DESKTOP-1"
 	old := cockpitSys()
 	old.Hosts[2].Switch, old.Hosts[2].New, old.Demo, old.Sim = false, false, true, "Demo aircraft"
-	for name, sys := range map[string]System{"system": cockpitSys(), "faults": faults, "lost": lost, "first": first, "old": old} {
+	for name, sys := range map[string]System{"system": cockpitSys(), "faults": faults, "lost": lost, "first": first, "menu": menu, "silent": silent, "old": old} {
 		s, f := open(sys)
 		for _, size := range [][2]int{{1024, 768}, {800, 480}} {
 			img := s.DrawFlex(size[0], size[1], 1)

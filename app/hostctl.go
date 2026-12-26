@@ -20,6 +20,7 @@ import (
 // and what is on.
 func (a *App) HostState() cockpit.HostState {
 	s := cockpit.HostState{Demo: a.DemoOn()}
+	s.SimWait, _ = a.simWait.Load().(string)
 	windows := a.windowsOK()
 	for _, g := range byGroup(viewablePanels()) {
 		for _, i := range g {

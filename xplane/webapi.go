@@ -129,6 +129,40 @@ func webDataref(ctx context.Context, name string, out any) error {
 	return json.Unmarshal(v.Data, out)
 }
 
+// Idle is why X-Plane does not answer on UDP although it runs.
+type Idle int
+
+// Idle states.
+const (
+	NotFound Idle = iota // the web API does not answer either: not running, as far as fshub can tell
+	NoFlight             // running with no flight: at its main menu, or loading
+	NoAnswer             // a flight is loaded, but UDP port 49000 does not answer
+)
+
+// idleTimeout is how long WhyIdle may take. The election waits for it.
+const idleTimeout = time.Second
+
+// WhyIdle asks X-Plane's web API why XplaneIsRunning found nothing. At its
+// main menu X-Plane 12.4 answers no RREF request, and its web API answers
+// but has no datarefs until a flight is loaded (2026-12-26).
+func WhyIdle(ctx context.Context) Idle {
+	ctx, cancel := context.WithTimeout(ctx, idleTimeout)
+	defer cancel()
+	var c struct {
+		XPlane struct {
+			Version string `json:"version"`
+		} `json:"x-plane"`
+	}
+	if err := webDo(ctx, http.MethodGet, "/api/capabilities", nil, &c); err != nil || c.XPlane.Version == "" {
+		return NotFound
+	}
+	var paused float64
+	if err := webDataref(ctx, "sim/time/paused", &paused); err != nil {
+		return NoFlight
+	}
+	return NoAnswer
+}
+
 // airStart is the Flight Initialization API's request for a flight that
 // starts in the air.
 type airStart struct {

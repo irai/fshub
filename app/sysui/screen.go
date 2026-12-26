@@ -478,6 +478,18 @@ func (s *Screen) drawTop(c *gfx.Canvas, r image.Rectangle) {
 	case LinkLost:
 		state, col = "Connection lost, trying again", colFault
 	}
+	name := sys.Sim
+	title, help := "No gateway yet", "Start MSFS or X-Plane on any of these computers. That one becomes the gateway."
+	if sys.Link == LinkNone {
+		switch sys.Wait {
+		case WaitFlight:
+			name, state = "X-Plane", "Waiting for a flight"
+			title, help = "X-Plane is running, with no flight yet", "Start a flight on "+sys.WaitHost+". fshub then connects by itself."
+		case WaitAnswer:
+			name, state = "X-Plane", "Not answering, trying again"
+			title, help = "X-Plane is running, but does not answer", "fshub gets no answer from "+sys.WaitHost+" on UDP port 49000. It keeps trying."
+		}
+	}
 	line := col
 	if sys.Link == LinkNone {
 		line = colDead
@@ -486,7 +498,6 @@ func (s *Screen) drawTop(c *gfx.Canvas, r image.Rectangle) {
 	left := s.button(c, "settings", r.Max.X, r.Min.Y+3, "Settings", false, func() { s.openSettings(Page{}) })
 	strip := image.Rect(r.Min.X, r.Min.Y, left-12, r.Min.Y+stripH)
 	c.FillRound(strip, 8, colCard)
-	name := sys.Sim
 	if name == "" {
 		name = "Simulator"
 	}
@@ -510,11 +521,11 @@ func (s *Screen) drawTop(c *gfx.Canvas, r image.Rectangle) {
 	c.FillRound(frame, 8, colCard)
 	if sys.Link == LinkNone {
 		c.RoundRect(frame, 8, 1, colLine)
-		c.Text(frame.Min.X+14, frame.Min.Y+16, "No gateway yet", colText, gfx.UITitle)
+		c.Text(frame.Min.X+14, frame.Min.Y+16, title, colText, gfx.UITitle)
 		bx := s.button(c, "demo", frame.Max.X-14, frame.Min.Y+(frame.Dy()-30)/2, "Fly the demo aircraft", true, func() {
 			s.do(func() error { return s.act.Demo(true) }, nil)
 		})
-		c.Text(frame.Min.X+14, frame.Min.Y+42, clip("Start MSFS or X-Plane on any of these computers. That one becomes the gateway.", gfx.UIText, bx-frame.Min.X-30), colMuted, gfx.UIText)
+		c.Text(frame.Min.X+14, frame.Min.Y+42, clip(help, gfx.UIText, bx-frame.Min.X-30), colMuted, gfx.UIText)
 	} else {
 		edge := colBus
 		if sys.Link == LinkLost {

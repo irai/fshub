@@ -59,7 +59,17 @@ type HostState struct {
 	Failed []HostFailure `json:"failed,omitempty"`
 	// Demo: this host flies the demo aircraft while no simulator runs.
 	Demo bool `json:"demo,omitempty"`
+	// SimWait is why a simulator that runs on this host is not connected
+	// (SimWaitFlight, SimWaitAnswer), "" for none. A reader ignores a value
+	// it does not know.
+	SimWait string `json:"simWait,omitempty"`
 }
+
+// Values of HostState.SimWait. They never change meaning.
+const (
+	SimWaitFlight = "xplane.flight" // X-Plane runs with no flight loaded
+	SimWaitAnswer = "xplane.answer" // X-Plane has a flight, but does not answer on UDP
+)
 
 // HostPanel is a panel type a host can turn on.
 type HostPanel struct {
