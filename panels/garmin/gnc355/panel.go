@@ -15,7 +15,9 @@ import (
 const Type = "garmin.gnc355"
 
 func init() {
-	panels.Register(panels.Info{Type: Type, Title: "GNC 355 GPS/COM", Group: panels.GroupNavigators, Screen: true, User: true, New: navpanel.Factory("gnc355", New)})
+	panels.Register(panels.Info{Type: Type, Title: "GNC 355 GPS/COM", Group: panels.GroupNavigators, Screen: true, User: true,
+		Data: []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes, panels.DataProcedures, panels.DataAirspace, panels.DataTerrain, panels.DataTraffic},
+		New:  navpanel.Factory("gnc355", New)})
 }
 
 // Panel is a GNC 355 on the bus.

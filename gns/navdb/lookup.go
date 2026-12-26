@@ -86,7 +86,13 @@ func (db *DB) fetchAirport(ident string, procs *ProcDB) *Waypoint {
 	if ap == nil || ap.Airport == nil || ap.Airport.Ident != ident {
 		return nil
 	}
-	return db.AddAirport(ap.Airport)
+	w := db.AddAirport(ap.Airport)
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	if !db.permits(w) {
+		return nil // airports, or this source of them, are off
+	}
+	return w
 }
 
 // FetchableIdent reports whether FindOrFetch would ask the procedure source
@@ -116,7 +122,7 @@ func (db *DB) AddPartial(ws []*Waypoint) int {
 	for _, w := range ws {
 		w.Ident = strings.ToUpper(strings.TrimSpace(w.Ident))
 		w.Kind, w.Partial = Airport, true
-		if w.Ident != "" && db.addOnceLocked(w) == w {
+		if w.Ident != "" && db.permits(w) && db.addOnceLocked(w) == w {
 			n++
 		}
 	}
@@ -139,6 +145,9 @@ next:
 			continue
 		}
 		w.Kind = Intersection
+		if !db.permits(w) {
+			continue
+		}
 		for _, x := range db.byIdent[w.Ident] {
 			if x.Kind != Airport && geo.Distance(x.Pos, w.Pos) < 1 {
 				continue next

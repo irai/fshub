@@ -5,6 +5,7 @@ import (
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/gns/airspace"
+	"github.com/irai/fshub/panels"
 )
 
 // ObjAirspace is the airspace around the aircraft (airspace.Encode), from
@@ -18,22 +19,41 @@ const (
 )
 
 // Airspaces returns the airspace to draw and alert on: this host's own file,
-// else what the gateway sent, else nil. A set is never changed; a new one
-// takes its place, so compare the pointer to see a change.
+// else what the gateway sent, else nil. It is nil while airspace is off. A
+// set is never changed; a new one takes its place, so compare the pointer to
+// see a change.
 func (e *Env) Airspaces() *airspace.Set {
-	if e.Airspace != nil {
-		return e.Airspace
+	if e.Off()[panels.DataAirspace] {
+		return nil
+	}
+	if s := e.OwnAirspace(); s != nil {
+		return s
 	}
 	e.airMu.Lock()
 	defer e.airMu.Unlock()
 	return e.nearAir
 }
 
-// watchAirspace takes the gateway's airspace, on a host with none.
-func (e *Env) watchAirspace(port bus.Port) {
-	if e.Airspace != nil {
-		return
+// OwnAirspace returns the airspace of this host's own files that are on, or
+// nil. The gateway shares it with the other hosts.
+func (e *Env) OwnAirspace() *airspace.Set {
+	if e.Off()[panels.DataAirspace] {
+		return nil
 	}
+	if e.Airspace != nil {
+		return e.Airspace
+	}
+	for _, src := range []string{panels.SourceFile, panels.SourceXPlane} {
+		if s := e.AirspaceOf(panels.DataSource(panels.DataAirspace, src)); s != nil && e.On(panels.DataAirspace, src) {
+			return s
+		}
+	}
+	return nil
+}
+
+// watchAirspace takes the gateway's airspace. A host with a file of its own
+// keeps it too, for when the file is switched off.
+func (e *Env) watchAirspace(port bus.Port) {
 	port.Objects().Watch(ObjAirspace, AirspaceSchema, func(o bus.Object) {
 		e.airMu.Lock()
 		defer e.airMu.Unlock()

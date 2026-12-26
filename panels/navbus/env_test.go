@@ -24,18 +24,12 @@ func TestLoadEnvFixFile(t *testing.T) {
 	}
 	ref := geo.LatLon{Lat: -33.9, Lon: 151.1}
 
-	e, err := LoadEnv(EnvOptions{}, quiet)
-	if err != nil {
-		t.Fatal(err)
-	}
+	e := LoadEnv(EnvOptions{}, quiet)
 	if l := e.DB.FindKind("KADOM", navdb.Intersection, ref); len(l) != 0 {
 		t.Fatalf("demo data has KADOM: %v", l)
 	}
 
-	e, err = LoadEnv(EnvOptions{FixFile: fix}, quiet)
-	if err != nil {
-		t.Fatal(err)
-	}
+	e = LoadEnv(EnvOptions{FixFile: fix}, quiet)
 	if l := e.DB.FindKind("KADOM", navdb.Intersection, ref); len(l) != 1 {
 		t.Fatalf("KADOM with FixFile: %v", l)
 	}
@@ -48,10 +42,7 @@ func TestLoadEnvFixFile(t *testing.T) {
 	os.WriteFile(filepath.Join(data, "airports.csv"), []byte("ident,type,name,latitude_deg,longitude_deg\n"), 0o644)
 	os.WriteFile(filepath.Join(data, "navaids.csv"), []byte("ident,type\n"), 0o644)
 	os.WriteFile(filepath.Join(data, "earth_fix.dat"), []byte("I\n1101 Version\n\n-33.83 150.93 PROSP ENRT YM\n99\n"), 0o644)
-	e, err = LoadEnv(EnvOptions{DataDir: data, FixFile: fix}, quiet)
-	if err != nil {
-		t.Fatal(err)
-	}
+	e = LoadEnv(EnvOptions{DataDir: data, FixFile: fix}, quiet)
 	if l := e.DB.FindKind("KADOM", navdb.Intersection, ref); len(l) != 0 {
 		t.Fatalf("FixFile read beside the data folder's fixes: %v", l)
 	}
@@ -60,7 +51,7 @@ func TestLoadEnvFixFile(t *testing.T) {
 	}
 
 	// a missing file is not fatal
-	if _, err := LoadEnv(EnvOptions{FixFile: filepath.Join(dir, "none.dat")}, quiet); err != nil {
-		t.Fatal(err)
+	if e := LoadEnv(EnvOptions{FixFile: filepath.Join(dir, "none.dat")}, quiet); e.DB.Len() == 0 {
+		t.Fatal("no waypoints without the fix file")
 	}
 }

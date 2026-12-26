@@ -18,10 +18,11 @@ import (
 	"github.com/irai/fshub/panels/sim"
 )
 
-// The settings, on the system screen (app/sysui). They are in three parts:
+// The settings, on the system screen (app/sysui). They are in these parts:
 //
 //   - how the panels work together, which is one profile for the whole
-//     cockpit (cockpit.go);
+//     cockpit (cockpit.go), and in it the data the panels use (data.go) and
+//     the services (services.go);
 //   - each host's own, which its cockpit panel publishes, so any host shows
 //     and changes them (cockpit.HostSettings, this file);
 //   - the status: what is on the bus.
@@ -46,6 +47,7 @@ func (a *App) HostSettings() cockpit.HostSettings {
 		a.terrainSettings, a.aircraftSettings, a.bridgeSettings, a.figures.get(a), a.stopSettings} {
 		s.Sections = append(s.Sections, part()...)
 	}
+	s.Data = a.dataReports()
 	return s
 }
 
@@ -306,6 +308,10 @@ func (s systemActions) Settings(p sysui.Page) ([]sysui.Section, bool) {
 	switch p.Kind {
 	case sysui.PageWiring:
 		return a.wiring(), true
+	case sysui.PageData:
+		return a.dataPage()
+	case sysui.PageServices:
+		return a.servicePage()
 	case sysui.PageStatus:
 		return a.busStatus(), true
 	}
@@ -339,6 +345,10 @@ func (s systemActions) Set(p sysui.Page, id, value string) (string, error) {
 	switch {
 	case p.Kind == sysui.PageWiring:
 		return "", a.setWiring(id, value)
+	case p.Kind == sysui.PageServices:
+		return "", a.setServicePage(id, value)
+	case p.Kind == sysui.PageData:
+		return "", a.setDataSwitch(strings.TrimPrefix(id, setData), value == "1")
 	case p.Kind != sysui.PageHost:
 		return "", errors.New("fshub: nothing to set here")
 	case p.Host == a.Instance.ID():

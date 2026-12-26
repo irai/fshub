@@ -1,0 +1,142 @@
+package app
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/irai/fshub/app/sysui"
+	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/cockpit"
+	"github.com/irai/fshub/panels/navbus"
+)
+
+// bandOf is a band of an app's Data page, and one of its sources.
+func bandOf(a *App, kind, source string) (sysui.Band, sysui.BandSource) {
+	secs, _ := (systemActions{a}).Settings(sysui.Page{Kind: sysui.PageData})
+	for _, s := range secs {
+		if s.Band == nil || s.Band.ID != setData+kind {
+			continue
+		}
+		for _, src := range s.Band.Sources {
+			if src.ID == setData+panels.DataSource(kind, source) {
+				return *s.Band, src
+			}
+		}
+		return *s.Band, sysui.BandSource{}
+	}
+	return sysui.Band{}, sysui.BandSource{}
+}
+
+// Any host switches the data of the cockpit: the navigation data of every
+// host follows, and the page is the same on all.
+func TestDataIsTheCockpits(t *testing.T) {
+	simPC, tablet := twoHosts(t)
+	env := simPC.env()
+	page := sysui.Page{Kind: sysui.PageData}
+	act := systemActions{tablet}
+	waitFor(t, "the bands on the tablet", func() bool { b, _ := bandOf(tablet, panels.DataAirports, ""); return b.On })
+	secs, _ := act.Settings(page)
+	if len(secs) != 1+len(dataKinds) {
+		t.Fatalf("%d sections", len(secs))
+	}
+	airports := func() int {
+		n := 0
+		for k, c := range env.DB.Counts() {
+			if k.Kind == navdb.Airport {
+				n += c
+			}
+		}
+		return n
+	}
+	had := airports()
+	if had == 0 {
+		t.Fatal("no airports at the start")
+	}
+	if _, err := act.Set(page, setData+panels.DataAirports, "0"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the airports off on both hosts", func() bool {
+		a, _ := bandOf(simPC, panels.DataAirports, "")
+		b, _ := bandOf(tablet, panels.DataAirports, "")
+		return !a.On && !b.On && a.State == "Off" && airports() == 0
+	})
+	// a source keeps its switch while its kind is off
+	if _, src := bandOf(simPC, panels.DataAirports, panels.SourceSimulator); !src.On {
+		t.Fatal("the source went off with its kind")
+	}
+	if _, err := act.Set(page, setData+panels.DataAirports, "1"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the airports back", func() bool { return airports() == had })
+
+	if _, err := act.Set(page, setData+"airports/simulator", "0"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "one source off", func() bool {
+		b, src := bandOf(simPC, panels.DataAirports, panels.SourceSimulator)
+		return b.On && !src.On && src.State == "Off"
+	})
+	for _, id := range []string{"data:charts", "data:airports/nowhere", "service:x"} {
+		if _, err := act.Set(page, id, "0"); err == nil {
+			t.Errorf("%s was set", id)
+		}
+	}
+}
+
+// A file that can't be read shows on every host, and the panels that use a
+// kind of data are listed.
+func TestDataPageSays(t *testing.T) {
+	simPC, tablet := twoHosts(t)
+	bad := filepath.Join(t.TempDir(), "airspace.txt")
+	if err := os.WriteFile(bad, []byte("not airspace"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	simPC.Opts.Env.Airspace = bad + ".missing"
+	if _, err := simPC.AddPanel("garmin.gtn625", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the fault on the tablet", func() bool {
+		b, src := bandOf(tablet, panels.DataAirspace, panels.SourceFile)
+		return b.Bad && src.Bad && src.State == "Can't read the file"
+	})
+	b, _ := bandOf(tablet, panels.DataTraffic, "")
+	info, _ := panels.Lookup("garmin.gtn625")
+	if !slices.Contains(b.Users, info.ShortTitle()) {
+		t.Fatalf("used by %v", b.Users)
+	}
+}
+
+// Every kind has its texts, and every source a credit.
+func TestDataKinds(t *testing.T) {
+	for _, k := range dataKinds {
+		if k.title == "" || k.note == "" || k.off == "" || len(k.sources) == 0 {
+			t.Errorf("%s: not complete", k.id)
+		}
+		for _, s := range k.sources {
+			if s.title == "" || s.credit == "" {
+				t.Errorf("%s/%s: not complete", k.id, s.id)
+			}
+		}
+	}
+	if thousands(7) != "7" || thousands(41210) != "41,210" || thousands(1234567) != "1,234,567" {
+		t.Error("thousands")
+	}
+}
+
+// Switches that an older fshub dropped from the profile are put back by the
+// gateway, from its own copy.
+func TestDataSwitchPutBack(t *testing.T) {
+	store := bus.NewMemStore()
+	store.Set(keyData+"terrain", "0")
+	a := newTestApp(t, store, true)
+	cp := cockpit.New(store)
+	a.Instance.AddPanel(CockpitKey, cp)
+	waitFor(t, "the switch in the profile", func() bool { on, set := cp.Profile().DataSwitch("terrain"); return set && !on })
+	if a.dataOff().On(panels.DataTerrain, navbus.TerrainSource(nil)) {
+		t.Fatal("terrain is on")
+	}
+}

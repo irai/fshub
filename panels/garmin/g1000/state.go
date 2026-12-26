@@ -87,8 +87,10 @@ func (u *Unit) snapshot() state {
 	if port != nil {
 		u.readBus(port, &st)
 	}
-	if env != nil && env.Terrain != nil {
-		st.terrain = env.Terrain.Sampler()
+	if env != nil {
+		if t := env.TerrainNow(); t != nil {
+			st.terrain = t.Sampler()
+		}
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()

@@ -39,6 +39,17 @@ const (
 // HostSettings is the object "settings". Fields are only added.
 type HostSettings struct {
 	Sections []Section `json:"sections"`
+	// Data lists the sources of data this host has, for the Data page.
+	Data []DataReport `json:"data,omitempty"`
+}
+
+// DataReport is a source of data as one host has it.
+type DataReport struct {
+	ID    string `json:"id"`              // panels.DataSource
+	N     int    `json:"n,omitempty"`     // how many it gives: airports, tiles...
+	Where string `json:"where,omitempty"` // the file or folder
+	State string `json:"state,omitempty"` // what it is doing, if there is something to say
+	Err   string `json:"err,omitempty"`   // why it can't be used
 }
 
 // Section is a group of settings under one heading.

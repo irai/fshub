@@ -91,7 +91,7 @@ func (a *App) wiring() []sysui.Section {
 		}
 		nav.Items = append(nav.Items, it)
 	}
-	out := []sysui.Section{{Section: nav}, {Section: a.serviceSettings(dir, prof)}}
+	out := []sysui.Section{{Section: nav}}
 	grids := append(a.systemGrids(dir, prof, active), a.sensorGrids(dir, prof)...)
 	if len(grids) > 0 {
 		out = append(out, sysui.Section{Section: cockpit.Section{Title: "Systems",
@@ -109,15 +109,6 @@ func (a *App) setWiring(id, value string) error {
 	}
 	f := strings.SplitN(id, "|", 3)
 	switch {
-	case strings.HasPrefix(id, setService):
-		info, err := lookupType(strings.TrimPrefix(id, setService))
-		if err != nil {
-			return err
-		}
-		if info.Viewable() {
-			return errors.New(info.Title + " is a panel, not a service")
-		}
-		return a.SetEnabled(info.Type, value == "1")
 	case id == setPlan:
 		return cp.Edit(cockpit.Edit{Op: "group", Group: navbus.Family, Mode: cockpit.Mode(value)})
 	case id == setHSI:

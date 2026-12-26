@@ -43,6 +43,7 @@ const Type = "fshub.instructor"
 
 func init() {
 	panels.Register(panels.Info{Type: Type, Title: "Instructor", Group: panels.GroupTraining, User: true, Screen: true,
+		Data: []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes, panels.DataProcedures},
 		New: func(cfg panels.Config) (bus.Panel, error) {
 			env, _ := cfg.Env.(*navbus.Env)
 			dir := ""

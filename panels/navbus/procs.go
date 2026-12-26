@@ -10,7 +10,6 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/fs/facility"
-	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/simnav"
 )
 
@@ -89,10 +88,4 @@ func (s ProcSource) NavaidFacility(ident, region string, timeout time.Duration) 
 		return nil, err
 	}
 	return &fn, nil
-}
-
-// ProcDB returns a procedure database that fetches airports from the
-// simulator over the bus, falling back to fallback (a CIFP, or nil).
-func ProcDB(port bus.Port, db *navdb.DB, fallback *navdb.ProcDB) *navdb.ProcDB {
-	return navdb.NewFetchProcDB(simnav.Fetcher(ProcSource{port}, db, 5*time.Second), 3*time.Second, fallback)
 }

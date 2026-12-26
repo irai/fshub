@@ -69,6 +69,7 @@ type App struct {
 	Opts     Options
 	Instance *bus.Instance
 	envLoad  envOnce
+	data     dataState  // the data this host has (data.go)
 	openMu   sync.Mutex // one OpenPanel or sync at a time, so two clicks start one panel
 	syncMu   sync.Mutex
 	svcMu    sync.Mutex        // one syncServices at a time (services.go)

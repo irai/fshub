@@ -133,7 +133,7 @@ func ConvertWith(fa *facility.Airport, db *navdb.DB, freqs map[string]int) *navd
 		// an airport the open data lacks (navdb.FindOrFetch adds it): its
 		// details come from the simulator
 		w := AirportWaypoint(fa)
-		apt.Name, apt.ElevFt, apt.FromSim = w.Name, w.ElevFt, true
+		apt.Name, apt.ElevFt, apt.FromSim, apt.Source = w.Name, w.ElevFt, true, w.Source
 		if apt.Region == "" {
 			apt.Region = w.Region
 		}

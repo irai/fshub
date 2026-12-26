@@ -318,7 +318,23 @@ type ProcDB struct {
 	fallback *ProcDB
 	mu       sync.Mutex
 	fetched  map[string]*fetchEntry
+
+	on    func() bool   // the source is on (SetSwitch); nil: always
+	epoch func() uint64 // changes when answers must be fetched again; may be nil
+	seen  uint64        // the epoch of fetched
 }
+
+// SetSwitch makes the source one that can be turned off: while on reports
+// false the database has nothing of its own, only its fallback's. An
+// on-demand source also forgets its answers each time epoch changes. Either
+// may be nil. Call it before the database is used.
+func (p *ProcDB) SetSwitch(on func() bool, epoch func() uint64) { p.on, p.epoch = on, epoch }
+
+// SetFallback sets where procedures the database lacks come from. Call it
+// before the database is used.
+func (p *ProcDB) SetFallback(fb *ProcDB) { p.fallback = fb }
+
+func (p *ProcDB) isOn() bool { return p.on == nil || p.on() }
 
 // ProcFetcher gets the procedures of one airport. It runs on its own
 // goroutine and may block (Airport waits a bounded time). It returns a build
@@ -354,8 +370,14 @@ func (p *ProcDB) Airport(ident string) *AirportProcs {
 		return nil
 	}
 	ident = strings.ToUpper(ident)
+	if !p.isOn() {
+		return p.fallback.Airport(ident)
+	}
 	if p.fetch == nil {
-		return p.airports[ident]
+		if ap := p.airports[ident]; ap != nil {
+			return ap
+		}
+		return p.fallback.Airport(ident)
 	}
 	e := p.start(ident)
 	select {
@@ -389,8 +411,14 @@ func (p *ProcDB) Known(ident string) (*AirportProcs, bool) {
 		return nil, false
 	}
 	ident = strings.ToUpper(ident)
-	if p.fetch == nil {
-		return p.airports[ident], true
+	if ap := p.airports[ident]; p.fetch == nil && ap != nil && p.isOn() {
+		return ap, true
+	}
+	if p.fetch == nil || !p.isOn() {
+		if p.fallback == nil {
+			return nil, true
+		}
+		return p.fallback.Known(ident)
 	}
 	e := p.start(ident)
 	select {
@@ -407,14 +435,23 @@ func (p *ProcDB) Known(ident string) (*AirportProcs, bool) {
 // Prefetch starts fetching an airport in the background (no-op for a loaded
 // database or when already fetched).
 func (p *ProcDB) Prefetch(ident string) {
-	if p != nil && p.fetch != nil && ident != "" {
+	switch {
+	case p == nil || ident == "":
+	case p.fetch != nil && p.isOn():
 		p.start(strings.ToUpper(ident))
+	default:
+		p.fallback.Prefetch(ident)
 	}
 }
 
 func (p *ProcDB) start(ident string) *fetchEntry {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.epoch != nil {
+		if n := p.epoch(); n != p.seen {
+			p.seen, p.fetched = n, map[string]*fetchEntry{}
+		}
+	}
 	if e := p.fetched[ident]; e != nil {
 		select {
 		case <-e.done:

@@ -146,6 +146,9 @@ type DB struct {
 	dirty   bool
 	version Version // where the data came from and its cycle
 
+	// allow says which waypoints the database takes (SetAllow), nil for all
+	allow func(Kind, Source) bool
+
 	finder Finder             // where idents it lacks are looked up (remote.go)
 	asked  map[string]*lookup // by ident
 }
@@ -172,7 +175,16 @@ func (db *DB) Add(w *Waypoint) {
 	db.add(w)
 }
 
+// permits reports whether the database takes w (db.mu held).
+func (db *DB) permits(w *Waypoint) bool {
+	return w.Kind == User || db.allow == nil || db.allow(w.Kind, w.Source)
+}
+
+// add adds w, unless its source is off (SetAllow).
 func (db *DB) add(w *Waypoint) {
+	if !db.permits(w) {
+		return
+	}
 	db.all = append(db.all, w)
 	db.byIdent[w.Ident] = append(db.byIdent[w.Ident], w)
 	c := cellOf(w.Pos)

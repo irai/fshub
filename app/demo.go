@@ -46,12 +46,7 @@ func (a *App) simHooks() sim.Hooks {
 // airspaceFile is the airspace this host read from a file, which the
 // gateway shares with the hosts that have none.
 func (a *App) airspaceFile() *airspace.Set {
-	env, err := a.env()
-	if err != nil {
-		a.Opts.Logger.Warn("fshub: no airspace to share", "error", err)
-		return nil
-	}
-	return env.Airspace
+	return a.env().OwnAirspace()
 }
 
 // setSimWait notes why a simulator that runs here is not connected, and
@@ -118,20 +113,11 @@ func (a *App) simNavCache() *navcache.Store {
 }
 
 func (a *App) newDemo() fs.FlightSimulatorInterface {
-	var db *navdb.DB
-	if env, err := a.env(); err == nil {
-		db = env.DB
-	} else {
-		a.Opts.Logger.Warn("fshub: demo aircraft without navigation data", "error", err)
+	db, start := a.env().DB, demoStart
+	if n := db.Nearest(start, navdb.Airport, 1, 20000, nil); len(n) > 0 {
+		start = n[0].W.Pos
 	}
-	start := demoStart
-	var magVar func(geo.LatLon) float64
-	if db != nil {
-		if n := db.Nearest(start, navdb.Airport, 1, 20000, nil); len(n) > 0 {
-			start = n[0].W.Pos
-		}
-		magVar = func(p geo.LatLon) float64 { return navbus.MagVarAt(db, p) }
-	}
+	magVar := func(p geo.LatLon) float64 { return navbus.MagVarAt(db, p) }
 	a.Opts.Logger.Info("fshub: flying the demo aircraft", "lat", start.Lat, "lon", start.Lon)
 	return demo.New(demo.Options{Start: start, HeadingMag: 100, IASKt: 120, AltFt: 3500, MagVar: magVar})
 }

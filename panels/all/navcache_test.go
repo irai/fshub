@@ -159,7 +159,7 @@ func testGatewayNavCache(t *testing.T) {
 		t.Fatalf("an airport the simulator dropped is still listed: %+v", l[0])
 	}
 	_, port, _ := ins[1].Panel("screen")
-	procs := navbus.ProcDB(port, env.DB, nil)
+	procs := env.ProcDB(port)
 	var ap *navdb.AirportProcs
 	waitFor(t, "XMPA's procedures from the cache", 30*time.Second, func() bool {
 		ap = procs.Airport("XMPA")

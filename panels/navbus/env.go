@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -18,16 +19,19 @@ import (
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/terrain"
+	"github.com/irai/fshub/panels"
 )
 
 // Env is the navigation data an instance loads once and shares with its
 // navigator panels (panels.Config.Env).
 type Env struct {
-	DB      *navdb.DB
-	CIFP    *navdb.ProcDB // FAA CIFP procedures, or nil
+	DB   *navdb.DB
+	CIFP *navdb.ProcDB // procedures of files (CIFP, X-Plane), or nil
+	// Terrain is this host's terrain, or nil. Panels use TerrainNow, which
+	// has none while terrain is off.
 	Terrain *terrain.DB
-	// Airspace is this host's own file, or nil. Panels use Airspaces, which
-	// also has what the gateway sends.
+	// Airspace is a set given to the Env, or nil. Panels use Airspaces,
+	// which also has the files and what the gateway sends.
 	Airspace *airspace.Set
 	// PlansDir is where navigators keep stored flight plans.
 	PlansDir string
@@ -36,11 +40,23 @@ type Env struct {
 
 	refreshMu  sync.Mutex
 	refreshing bool
-	syncUsers  []syncUser // the panels that called SyncSim
+	syncUsers  []syncUser    // the panels that called SyncSim
+	wake       chan struct{} // the switches changed: sync now
 
 	airMu      sync.Mutex
-	nearAir    *airspace.Set // the gateway's, when Airspace is nil (airspace.go)
+	nearAir    *airspace.Set // the gateway's (airspace.go)
 	nearAirVer bus.Version
+	fileAir    map[string]*airspace.Set // of the files, by source (switch.go)
+
+	// the switches (switch.go)
+	opts     EnvOptions // where the files are
+	loaded   bool       // made by LoadEnv
+	applyMu  sync.Mutex // one Apply at a time
+	offMu    sync.Mutex
+	off      panels.DataOff
+	faults   map[string]string // why a source can't be read
+	cifpFile *navdb.ProcDB     // the CIFP file, once read
+	epoch    atomic.Uint64
 }
 
 // syncUser is one panel that keeps SyncSim running: its Run context and its
@@ -55,6 +71,8 @@ type syncUser struct {
 type EnvOptions struct {
 	DataDir, CIFP, TerrainDir, Airspace, PlansDir string
 	NoSimProcs                                    bool
+	// Off is what is switched off (Env.Apply changes it).
+	Off panels.DataOff
 	// TerrainDB is terrain the caller already opened (the app's download
 	// cache). It is used instead of TerrainDir.
 	TerrainDB *terrain.DB
@@ -65,82 +83,36 @@ type EnvOptions struct {
 	// X-Plane install (navdb.XPlaneFixFile).
 	FixFile string
 	// XPlaneCIFP is the CIFP folder of an X-Plane install (one file per
-	// airport, navdb.XPlaneCIFPDir). When there is no CIFP file, the
-	// navigators take procedures from it whenever the simulator gives them
-	// none: X-Plane gives fshub no procedures over UDP.
+	// airport, navdb.XPlaneCIFPDir). The navigators take procedures from it
+	// when neither the simulator nor the CIFP file has them: X-Plane gives
+	// fshub no procedures over UDP.
 	XPlaneCIFP string
 	// XPlaneAirspace is the OpenAir airspace file of an X-Plane install
-	// (navdb.XPlaneAirspaceFile), used when Airspace is empty. Neither
+	// (navdb.XPlaneAirspaceFile), used when Airspace is empty or off. Neither
 	// simulator gives fshub airspace, so without a file on this host or the
-	// gateway the navigators draw none. Unlike Airspace, a file that fails to load is only logged.
+	// gateway the navigators draw none.
 	XPlaneAirspace string
 }
 
 // LoadEnv loads navigation data. With no data dir it uses the built-in
-// demo set (Sydney area).
-func LoadEnv(o EnvOptions, log *slog.Logger) (*Env, error) {
-	e := &Env{DB: navdb.Demo(), PlansDir: o.PlansDir, SimProcs: !o.NoSimProcs}
-	if o.DataDir != "" {
-		start := time.Now()
-		db, err := navdb.LoadDir(o.DataDir)
-		if err != nil {
-			return nil, err
-		}
-		e.DB = db
-		log.Info("fshub: navigation data loaded", "waypoints", db.Len(), "took", time.Since(start).Round(time.Millisecond))
-	}
-	if o.FixFile != "" && !hasFile(o.DataDir, "earth_fix.dat") {
-		start, n := time.Now(), e.DB.Len()
-		if err := navdb.LoadXPlaneFixFile(e.DB, o.FixFile); err != nil {
-			// navigators still work, with airports, navaids and demo fixes
-			log.Warn("fshub: X-Plane fixes", "error", err)
-		} else {
-			log.Info("fshub: X-Plane fixes loaded", "file", o.FixFile, "fixes", e.DB.Len()-n,
-				"took", time.Since(start).Round(time.Millisecond))
-		}
-	}
-	if o.CIFP != "" {
-		f, err := os.Open(o.CIFP)
-		if err != nil {
-			return nil, err
-		}
-		e.CIFP, err = navdb.LoadCIFP(f, e.DB)
-		f.Close()
-		if err != nil {
-			return nil, err
-		}
-	} else if o.XPlaneCIFP != "" {
-		e.CIFP = navdb.NewFetchProcDB(navdb.XPlaneCIFPFetcher(o.XPlaneCIFP, e.DB), 3*time.Second, nil)
-		log.Info("fshub: X-Plane procedures", "dir", o.XPlaneCIFP)
-	}
+// demo set (Sydney area). A file that can't be read is logged and noted
+// (Fault), and the panels run without it.
+func LoadEnv(o EnvOptions, log *slog.Logger) *Env {
+	e := &Env{PlansDir: o.PlansDir, SimProcs: !o.NoSimProcs, opts: o, loaded: true}
+	e.setOff(o.Off)
+	e.DB = e.loadDB(log)
+	e.setProcFiles(log)
 	if o.TerrainDB != nil {
 		e.Terrain = o.TerrainDB
 	} else if o.TerrainDir != "" {
 		t, err := terrain.Open(o.TerrainDir)
 		if err != nil {
-			return nil, err
+			e.fault(log, "terrain", err, panels.DataSource(panels.DataTerrain, panels.SourceFile))
 		}
 		e.Terrain = t
 	}
-	if o.Airspace != "" {
-		as, err := airspace.LoadFile(o.Airspace)
-		if err != nil {
-			return nil, err
-		}
-		e.Airspace = as
-	} else if o.XPlaneAirspace != "" {
-		start := time.Now()
-		as, err := airspace.LoadFile(o.XPlaneAirspace)
-		if err != nil {
-			// navigators still work, without airspace
-			log.Warn("fshub: X-Plane airspace", "error", err)
-		} else {
-			e.Airspace = as
-			log.Info("fshub: X-Plane airspace loaded", "file", o.XPlaneAirspace, "airspaces", as.Len(),
-				"took", time.Since(start).Round(time.Millisecond))
-		}
-	}
-	return e, nil
+	e.loadAirspace(log)
+	return e
 }
 
 // hasFile reports whether dir (which may be "") holds a file called name.
@@ -165,7 +137,7 @@ var simSyncCheck = 5 * time.Second
 //   - adds the world waypoint list (FacWaypointList) as intersections, so
 //     its enroute fixes can be entered and are drawn.
 //
-// A host with no airspace file also takes the airspace around the aircraft
+// The host also takes the airspace around the aircraft
 // from the gateway (airspace.go).
 //
 // While it runs, an ident the database lacks is looked up at the gateway as
@@ -186,6 +158,8 @@ func (e *Env) SyncSim(ctx context.Context, port bus.Port) {
 		return
 	}
 	e.refreshing = true
+	e.wake = make(chan struct{}, 1)
+	wake := e.wake
 	e.refreshMu.Unlock()
 	// user is a panel that still runs; ok is false, and the sync over, when
 	// none does
@@ -210,6 +184,7 @@ func (e *Env) SyncSim(ctx context.Context, port bus.Port) {
 	}
 	go func() {
 		var listDone, fixDone bus.Addr // the sim panel each was last done with
+		epoch := e.Epoch()
 		tk := time.NewTicker(simSyncCheck)
 		defer tk.Stop()
 		for {
@@ -223,6 +198,9 @@ func (e *Env) SyncSim(ctx context.Context, port bus.Port) {
 			if addr == 0 {
 				listDone, fixDone = 0, 0 // the simulator went away: again when it is back
 			}
+			if n := e.Epoch(); n != epoch {
+				epoch, listDone, fixDone = n, 0, 0 // the switches changed
+			}
 			if addr != 0 && addr != listDone && e.loadAirportList(ctx, port, addr) {
 				listDone = addr
 			}
@@ -231,6 +209,7 @@ func (e *Env) SyncSim(ctx context.Context, port bus.Port) {
 			}
 			select {
 			case <-ctx.Done(): // this panel stopped: carry on with another
+			case <-wake:
 			case <-tk.C:
 			}
 		}
@@ -242,6 +221,9 @@ func (e *Env) SyncSim(ctx context.Context, port bus.Port) {
 // there yet (the gateway is still reading it, or the simulator has none:
 // X-Plane, the demo aircraft).
 func (e *Env) loadAirportList(ctx context.Context, port bus.Port, sim bus.Addr) bool {
+	if !e.On(panels.DataAirports, panels.SourceSimulator) {
+		return true // nothing to do until it is on
+	}
 	cctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	obj, err := port.Objects().Fetch(cctx, sim, FacAirportList, FacSchema)
@@ -269,6 +251,9 @@ func (e *Env) loadAirportList(ctx context.Context, port bus.Port, sim bus.Addr) 
 // that has none (X-Plane, MSFS 2020, the demo aircraft): the sim panel
 // advertises CapWaypointList only when it can serve one.
 func (e *Env) loadWaypointList(ctx context.Context, port bus.Port, sim bus.Addr) bool {
+	if !e.On(panels.DataFixes, panels.SourceSimulator) {
+		return true // nothing to do until it is on
+	}
 	if p, ok := port.Directory().Get(sim); !ok || p.Desc == nil || !p.Desc.HasCap(CapWaypointList) {
 		return false
 	}

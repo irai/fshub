@@ -1,9 +1,11 @@
 package app
 
 import (
+	"errors"
 	"sort"
 	"strings"
 
+	"github.com/irai/fshub/app/sysui"
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/cockpit"
@@ -19,7 +21,7 @@ import (
 // profile, and one lost when an older fshub edits the profile (it drops
 // what it does not know) is put back.
 
-// setService starts the id of a service's switch, on the cockpit's page:
+// setService starts the id of a service's switch, on the Services page:
 // "service:adapter.efbout".
 const setService = "service:"
 
@@ -88,6 +90,31 @@ func profileSettled(cp *cockpit.Panel) bool {
 		}
 	}
 	return !cockpit.Current(port).Rev.Newer(cp.Profile().Rev)
+}
+
+// servicePage is the Services page.
+func (a *App) servicePage() ([]sysui.Section, bool) {
+	cp, ok := a.cockpitPanel()
+	if !ok || cp.Port() == nil {
+		return nil, false
+	}
+	return []sysui.Section{{Section: a.serviceSettings(cp.Port().Directory(), cp.Profile())}}, true
+}
+
+// setServicePage changes a switch of the Services page.
+func (a *App) setServicePage(id, value string) error {
+	typ, ok := strings.CutPrefix(id, setService)
+	if !ok {
+		return errors.New("fshub: unknown setting " + id)
+	}
+	info, err := lookupType(typ)
+	if err != nil {
+		return err
+	}
+	if info.Viewable() {
+		return errors.New(info.Title + " is a panel, not a service")
+	}
+	return a.SetEnabled(info.Type, value == "1")
 }
 
 // serviceSettings are the services' switches, each with where it runs or

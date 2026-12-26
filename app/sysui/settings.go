@@ -10,7 +10,7 @@ import (
 )
 
 // The settings fill the window: the pages on the left (how the panels work
-// together, each host, and the status) and the page open on the right. A
+// together, the data, the services, the status, and each host) and the page open on the right. A
 // page is sections of settings, which say themselves how they are shown
 // (cockpit.Setting), so a host's page needs no code here for what it sets.
 
@@ -19,9 +19,11 @@ type PageKind int
 
 // The pages.
 const (
-	PageWiring PageKind = iota // how the panels work together
-	PageHost                   // one host's settings
-	PageStatus                 // what is on the bus
+	PageWiring   PageKind = iota // how the panels work together
+	PageHost                     // one host's settings
+	PageStatus                   // what is on the bus
+	PageData                     // the data the panels use, and its sources
+	PageServices                 // what fshub sends to other programs
 )
 
 // Page is a settings page.
@@ -30,9 +32,11 @@ type Page struct {
 	Host uint64 // of PageHost
 }
 
-// Section is a part of a page: settings, and maybe a grid or a table.
+// Section is a part of a page: settings, and maybe a grid or a table; or a
+// band.
 type Section struct {
 	cockpit.Section
+	Band  *Band // in place of everything else
 	Grid  *Grid
 	Table *Table
 }
@@ -87,6 +91,7 @@ type settings struct {
 	navM    int
 	confirm string // the action being asked about
 	pending map[string]pendSet
+	credits map[string]bool // the bands that show all their credits
 }
 
 // pendSet is a setting changed here whose host has not said so yet.
@@ -126,6 +131,12 @@ func (s *Screen) readSettings(now time.Time) {
 		if sec.Grid != nil {
 			for _, r := range sec.Grid.Rows {
 				at[r.ID] = r.At
+			}
+		}
+		if sec.Band != nil {
+			at[sec.Band.ID] = onOff(sec.Band.On)
+			for _, src := range sec.Band.Sources {
+				at[src.ID] = onOff(src.On)
 			}
 		}
 	}
@@ -221,6 +232,10 @@ func (s *Screen) drawSettings(c *gfx.Canvas) {
 		y = para(vc, x0, y, x1, t)
 	}
 	for _, sec := range s.set.secs {
+		if sec.Band != nil {
+			y = s.drawBand(vc, view.Min.X, view.Max.X, y, sec.Band)
+			continue
+		}
 		y = s.drawSection(vc, x0, x1, y, sec) + 24
 	}
 	s.set.scrollM = max(0, y+s.set.scroll-view.Max.Y)
@@ -267,7 +282,9 @@ func (s *Screen) drawPages(c *gfx.Canvas) {
 		s.add(c, id, r, func() { s.openSettings(p) })
 		y += hgt + 2
 	}
-	item("page:cockpit", "Cockpit", "", Page{})
+	item("page:cockpit", "Panel setup", "", Page{})
+	item("page:data", "Data", "", Page{Kind: PageData})
+	item("page:services", "Services", "", Page{Kind: PageServices})
 	item("page:status", "Status", "", Page{Kind: PageStatus})
 	y += 12
 	c.Text(b.Min.X+24, y, "Hosts", colMuted, gfx.UISmall)
@@ -381,7 +398,7 @@ func (s *Screen) drawSetting(c *gfx.Canvas, r image.Rectangle, it cockpit.Settin
 	switch it.Kind {
 	case cockpit.KindSwitch:
 		on := s.shownAs(it.ID, onOff(it.On)) == "1"
-		right = drawToggle(c, x1, line, on) - 12
+		right = drawToggle(c, x1, line, on, false) - 12
 		s.add(c, id, r, func() { s.change(it.ID, onOff(!on)) })
 	case cockpit.KindAction:
 		by := r.Min.Y + (r.Dy()-30)/2
@@ -451,15 +468,20 @@ func (s *Screen) drawSetting(c *gfx.Canvas, r image.Rectangle, it cockpit.Settin
 }
 
 // drawToggle draws a switch that ends at x, centred on line, and returns
-// where it starts.
-func drawToggle(c *gfx.Canvas, x int, line image.Rectangle, on bool) int {
+// where it starts. A dim one has no effect now, but keeps its place.
+func drawToggle(c *gfx.Canvas, x int, line image.Rectangle, on, dim bool) int {
 	const sw, sh = 34, 18
 	top := line.Min.Y + (line.Dy()-sh)/2
 	k := image.Rect(x-sw, top, x, top+sh)
-	if on {
+	switch {
+	case on && dim:
+		c.FillRound(k, sh/2, colRow)
+		c.RoundRect(k, sh/2, 1, colEdge)
+		c.Disc(k.Max.X-sh/2, k.Min.Y+sh/2, sh/2-4, colMuted)
+	case on:
 		c.FillRound(k, sh/2, colOK)
 		c.Disc(k.Max.X-sh/2, k.Min.Y+sh/2, sh/2-3, colText)
-	} else {
+	default:
 		c.FillRound(k, sh/2, colRow)
 		c.RoundRect(k, sh/2, 1, colEdge)
 		c.Disc(k.Min.X+sh/2, k.Min.Y+sh/2, sh/2-4, colMuted)

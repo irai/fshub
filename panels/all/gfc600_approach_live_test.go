@@ -96,10 +96,7 @@ func TestLiveGFCApproachXPlane(t *testing.T) {
 		t.Skip("no simulator running")
 	}
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
-	env, err := navbus.LoadEnv(navbus.EnvOptions{FixFile: navdb.XPlaneFixFile(), XPlaneCIFP: navdb.XPlaneCIFPDir(), PlansDir: t.TempDir()}, quiet)
-	if err != nil {
-		t.Fatal(err)
-	}
+	env := navbus.LoadEnv(navbus.EnvOptions{FixFile: navdb.XPlaneFixFile(), XPlaneCIFP: navdb.XPlaneCIFPDir(), PlansDir: t.TempDir()}, quiet)
 	net := bus.NewMemNet()
 	for i := 0; i < 2; i++ {
 		cfg := bus.Config{InstanceID: uint64(200 + i), Transport: net.Endpoint(fmt.Sprint(i)), Logger: quiet}

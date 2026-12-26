@@ -612,11 +612,15 @@ func (p *Panel) publishSlow(port bus.Port) {
 			port.Publish(labels.Airframe, bus.Normal, fsconv.ToAirframe(a).Append(nil))
 		}
 	}
-	// traffic: only while the handler has a current list, so the label goes
-	// stale (no traffic source) when it has none
+	// traffic: no computed data (no traffic source) while the handler has no
+	// current list, and while the pilot has traffic switched off. It has to
+	// be said: the bus sends the last list again until there is a new one.
 	if r, ok := h.(fs.TrafficReporter); ok {
-		if ts, ok := r.Traffic(); ok {
+		ts, ok := r.Traffic()
+		if ok && cockpit.Current(port).DataOn(panels.DataTraffic, panels.SourceSimulator) {
 			port.Publish(labels.Traffic, bus.Normal, []byte{}, fsconv.ToTraffic(ts, ci.Latitude, ci.Longitude)...)
+		} else {
+			port.Publish(labels.Traffic, bus.NoComputedData, []byte{})
 		}
 	}
 }

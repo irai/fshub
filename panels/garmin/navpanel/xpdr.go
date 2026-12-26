@@ -80,7 +80,7 @@ func xpdrControl(sim *navbus.SimQueue) unit.XPDRControl {
 // panel) when it is fresh, for the Traffic page. Without it the page shows
 // No Data.
 func feedTraffic(port bus.Port, u *unit.Unit) {
-	if t, ok := port.Latest(labels.Traffic, 0); ok && time.Since(t.At) < navbus.MaxAge {
+	if t, ok := port.Latest(labels.Traffic, 0); ok && t.Status == bus.Normal && time.Since(t.At) < navbus.MaxAge {
 		u.SetTraffic(traffic(fsconv.Traffic(t.Items())))
 	}
 }

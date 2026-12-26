@@ -173,9 +173,9 @@ func (p *Panel) snapshot() state {
 	st.plan, st.hasPlan = p.plans.Active(st.cdi)
 	if env != nil {
 		st.db, st.airspace = env.DB, env.Airspaces()
-		if env.Terrain != nil {
+		if t := env.TerrainNow(); t != nil {
 			// one sampler per frame: it reads a tile without the lock
-			st.terrain = env.Terrain.Sampler()
+			st.terrain = t.Sampler()
 			st.terrCache = &p.terr
 		}
 	}

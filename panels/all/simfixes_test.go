@@ -28,10 +28,7 @@ func testRemoteSimulatorFixes(t *testing.T) {
 	})
 	waitFor(t, "gateway sim panel", 4*time.Second, func() bool { return len(r.ins[1].Directory().ByRole("sim")) == 1 })
 
-	env, err := navbus.LoadEnv(navbus.EnvOptions{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err != nil {
-		t.Fatal(err)
-	}
+	env := navbus.LoadEnv(navbus.EnvOptions{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if l := env.DB.FindKind("GORPU", navdb.Intersection, gorpu); len(l) != 0 {
 		t.Fatalf("GORPU before the simulator: %+v", l)
 	}

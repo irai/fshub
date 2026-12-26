@@ -13,7 +13,8 @@
 //   - which numbered system of each function (GPS 1, AP 1) a panel is
 //     (panels/avsys);
 //   - which services (EFB output, FIX Gateway) are on. They run on the
-//     gateway, whichever host that is.
+//     gateway, whichever host that is;
+//   - which data (airports, terrain...), and which of its sources, are off.
 //
 // It is one object, replicated to every instance by the cockpit panel each
 // instance runs (Panel). An empty profile means the defaults, which are
@@ -26,6 +27,8 @@ import (
 	"errors"
 	"slices"
 	"sort"
+
+	"github.com/irai/fshub/panels"
 )
 
 // Object name and schema of the profile on the bus.
@@ -111,15 +114,52 @@ type Service struct {
 	On   bool   `json:"on"`
 }
 
+// DataSwitch is the switch of a kind of data ("airports") or of one of its
+// sources ("airports/simulator", panels.DataSource). With no entry it is on.
+type DataSwitch struct {
+	ID string `json:"id"`
+	On bool   `json:"on"`
+}
+
 // Profile is the cockpit profile. The zero value is the default cockpit.
 type Profile struct {
-	Rev        Rev         `json:"rev"`
-	Groups     []Group     `json:"groups,omitempty"`
-	NavSources []NavSource `json:"navSources,omitempty"`
-	Sensors    []Sensor    `json:"sensors,omitempty"`
-	Radios     []Radio     `json:"radios,omitempty"`
-	Systems    []System    `json:"systems,omitempty"`
-	Services   []Service   `json:"services,omitempty"`
+	Rev        Rev          `json:"rev"`
+	Groups     []Group      `json:"groups,omitempty"`
+	NavSources []NavSource  `json:"navSources,omitempty"`
+	Sensors    []Sensor     `json:"sensors,omitempty"`
+	Radios     []Radio      `json:"radios,omitempty"`
+	Systems    []System     `json:"systems,omitempty"`
+	Services   []Service    `json:"services,omitempty"`
+	Data       []DataSwitch `json:"data,omitempty"`
+}
+
+// DataSwitch returns whether the switch of a kind of data or of a source is
+// on, and whether the profile says.
+func (p Profile) DataSwitch(id string) (on, set bool) {
+	for _, d := range p.Data {
+		if d.ID == id {
+			return d.On, true
+		}
+	}
+	return true, false
+}
+
+// DataOn reports whether a source of a kind of data is used: both are on.
+func (p Profile) DataOn(kind, source string) bool {
+	on, _ := p.DataSwitch(kind)
+	src, _ := p.DataSwitch(panels.DataSource(kind, source))
+	return on && src
+}
+
+// DataOff returns the kinds of data and the sources that are off.
+func (p Profile) DataOff() panels.DataOff {
+	off := panels.DataOff{}
+	for _, d := range p.Data {
+		if !d.On {
+			off[d.ID] = true
+		}
+	}
+	return off
 }
 
 // Service returns whether a service is on, and whether the profile says.
@@ -227,7 +267,7 @@ func (p Profile) NavIndex(panel string) int {
 
 // Edit is one change to the profile, sent as COCKPIT_EDIT.
 type Edit struct {
-	Op      string   `json:"op"` // "navsource", "sensor", "group", "radio", "system", "service"
+	Op      string   `json:"op"` // "navsource", "sensor", "group", "radio", "system", "service", "data"
 	HSI     int      `json:"hsi,omitempty"`
 	Panel   string   `json:"panel,omitempty"`
 	VLOC    bool     `json:"vloc,omitempty"`
@@ -244,7 +284,9 @@ type Edit struct {
 	System   int    `json:"system,omitempty"`
 	// service: the panel type name, and its switch
 	Service string `json:"service,omitempty"`
-	On      bool   `json:"on,omitempty"`
+	// data: the kind of data or the source, and its switch (On)
+	Data string `json:"data,omitempty"`
+	On   bool   `json:"on,omitempty"`
 }
 
 // Encode writes an edit.
@@ -342,6 +384,11 @@ func (p *Profile) Apply(e Edit) error {
 			return ErrEdit
 		}
 		p.Services = replace(p.Services, func(s Service) bool { return s.Type == e.Service }, Service{Type: e.Service, On: e.On})
+	case "data":
+		if e.Data == "" {
+			return ErrEdit
+		}
+		p.Data = replace(p.Data, func(d DataSwitch) bool { return d.ID == e.Data }, DataSwitch{ID: e.Data, On: e.On})
 	default:
 		return ErrEdit
 	}

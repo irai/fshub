@@ -144,6 +144,7 @@ func (p *Panel) Edit(e Edit) error {
 	next.Radios = append([]Radio(nil), p.cur.Radios...)
 	next.Systems = append([]System(nil), p.cur.Systems...)
 	next.Services = append([]Service(nil), p.cur.Services...)
+	next.Data = append([]DataSwitch(nil), p.cur.Data...)
 	if err := next.Apply(e); err != nil {
 		p.mu.Unlock()
 		return err

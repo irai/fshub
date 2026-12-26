@@ -143,13 +143,20 @@ window leaves fshub and its panels running; run `fshub.exe` again to bring
 the window back. To stop fshub, click **Settings**, then the computer's
 name, and **Stop fshub** at the end of its page.
 
-**Settings** opens on the **Cockpit** page, for what the whole cockpit
-shares: how the panels work together (which radio each one tunes, for
-example), and the **Services** that send the simulator's data to other
-programs, such as **EFB output** for ForeFlight or AvPlan. A service runs
-on the simulator PC while the simulator is connected. There is also a page
-for each computer running fshub, and a status page. You can change any
-computer's settings from any other.
+**Settings** has these pages. You can change any computer's settings from
+any other.
+
+- **Panel setup**: how the panels work together, such as which radio each
+  one tunes.
+- **Data**: the airports, navaids, fixes, procedures, airspace, terrain and
+  traffic the panels use. For each it shows where the data comes from,
+  which panels use it, and its copyright. You can turn off one kind of
+  data, or one of its sources, for the whole cockpit. The panels keep
+  working without it.
+- **Services**: what sends the simulator's data to other programs, such as
+  **EFB output** for ForeFlight or AvPlan. A service runs on the simulator
+  PC while the simulator is connected.
+- **Status**, and a page for each computer running fshub.
 
 The fshub window also simulates failures. Click a sensor, such as the
 pitot tube, to fail it, and click it again to restore it. Click a panel

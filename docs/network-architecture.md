@@ -914,9 +914,11 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
       check the status of that data yet.
     - **Settings** (built 2026-12-16, `app/settings.go`, drawn by
       `app/sysui/settings.go`) replaced the browser's Flight, Setup and
-      Status pages. It has a page for the cockpit profile (edited through
-      this instance's cockpit panel), a page for each host, and a status
-      page with the hosts and everything on the bus.
+      Status pages. It has a page for how the panels work together
+      (Panel setup), one for the data the panels use (Data), one for the
+      services (Services), a status page with the hosts and everything on
+      the bus, and a page for each host. The first three edit the cockpit
+      profile, through this instance's cockpit panel.
       - A host's cockpit panel publishes its settings as the object
         `settings` (capability `host.settings`) and takes `HOST_SETTING`
         with the setting's id and new value as JSON. The object says how
@@ -1225,6 +1227,30 @@ weather on a Pi 3 with 1 GB of memory.
 - A panel with its own full data set keeps working alone. The services are
   for hosts that do not have it.
 
+**Switches (built 2026-12-27).** The pilot can turn off a kind of data
+(airports, navaids, fixes, procedures, airspace, terrain, traffic) or one
+source of it, for the whole cockpit, on the Data page of the settings
+(`app/data.go`). The panels run on without it.
+
+- The switches are `data` entries of the cockpit profile: an id
+  (`airports`, or `airports/simulator` for one source; `panels/data.go`)
+  and on or off. No entry means on. `COCKPIT_EDIT` has the op `data`.
+- Each instance applies them to the data its panels share
+  (`navbus.Env.Apply`), with no restart of a panel. The database refuses
+  what is off (`navdb.DB.SetAllow`), so the simulator's lists and lookups
+  can't bring it back. A flight plan keeps the waypoints it has.
+- The gateway shares no airspace from a file that is off, and sends
+  `TRAFFIC` with no computed data while traffic is off. It says so
+  because the bus sends the last frame again until there is a new one.
+- X-Plane's procedure files name fixes and navaids without a position. With
+  either off, those procedures are not used: they would have legs missing.
+- Each host reports the sources it has in its `settings` object (`Data`),
+  so the page is the same on every host. A file that can't be read is a
+  fault on that page. The panels start without it.
+- An older fshub ignores the switches on its own host. When it edits the
+  profile it drops them, and the gateway puts back those that were off.
+- Each panel type names the data it uses in `panels.Info.Data`.
+
 ### 5. Bus core scaling
 
 Not a problem at ten panels. Measure before changing anything: add a
@@ -1386,7 +1412,7 @@ smoothly on a browser on another host.
 5. Navigators take their COM and NAV index from the profile
    (`navbus/com.go`).
 6. `navbus.Source` (R2) reads sensor bindings from the profile.
-7. The Cockpit page of the settings, on any instance, edits the profile
+7. The Panel setup page of the settings, on any instance, edits the profile
    through `COCKPIT_EDIT`. The instructor panel can too.
 8. Repeater mode: a second screen shows another host's panel. Add screen
    fetch for a remote panel (`Screen` over the instance's HTTP port) and
@@ -1404,7 +1430,7 @@ on one instance reaches the others and survives a restart; mixed minors
   panel's id). A cockpit panel adopts another copy only when its revision
   is newer, so re-announcing a copy never starts another round.
 - Edits are `COCKPIT_EDIT` commands (navsource, sensor, group, radio) to
-  any cockpit panel, or the Cockpit page of the settings on any
+  any cockpit panel, or the Panel setup page of the settings on any
   instance. `PANEL_SETUP` is unchanged.
 - Repeater mode is not a crossfill mode. A second display of one unit is a
   mirror instead: a host with a screen can show a panel that runs on
@@ -1846,7 +1872,7 @@ only: its units share their state and nothing reaches the simulator.
 
 **Membership.** Nothing is assigned automatically. Every unit is on
 system 1 of its function unless the cockpit profile moves it (a `systems`
-entry; a function's grid on the Cockpit page of the settings). The profile's older
+entry; a function's grid on the Panel setup page of the settings). The profile's older
 `radios` entries are read as the COM and NAV system of a panel that has no
 `systems` entry for them, so saved profiles keep their meaning. Setting a
 unit's COM or NAV system replaces that binding.
@@ -2029,7 +2055,7 @@ Where it differs from the proposal:
   The stepping fallback of `navbus/com.go` is used only with an older
   gateway.
 - **CSV panels and the X-Plane UDP facade** are units of every function,
-  because they can write any variable. The Cockpit page of the settings leaves
+  because they can write any variable. The Panel setup page of the settings leaves
   them out of its grids while they are on system 1, even as the primary:
   they have no display or state of their own, and listed they filled
   every grid.

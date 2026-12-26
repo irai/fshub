@@ -45,7 +45,10 @@ type Info struct {
 	// system screen lists panels by group, so a long list stays easy to
 	// read. Empty is GroupOther.
 	Group string
-	New   Factory
+	// Data lists the kinds of data the panel uses (DataAirports...), so the
+	// Data page can say which panels a switch reaches.
+	Data []string
+	New  Factory
 }
 
 // The panel groups, by the job a panel does. A panel type names its own in

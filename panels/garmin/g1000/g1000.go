@@ -62,9 +62,11 @@ func (r Role) String() string {
 
 func init() {
 	panels.Register(panels.Info{Type: TypePFD, Title: "G1000 PFD", Group: panels.GroupDisplays, Screen: true, User: true,
-		New: navpanel.Factory("g1000pfd", func(env *navbus.Env, key string) *Panel { return New(env, key, PFD) })})
+		Data: []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes, panels.DataProcedures, panels.DataAirspace, panels.DataTerrain, panels.DataTraffic},
+		New:  navpanel.Factory("g1000pfd", func(env *navbus.Env, key string) *Panel { return New(env, key, PFD) })})
 	panels.Register(panels.Info{Type: TypeMFD, Title: "G1000 MFD", Group: panels.GroupDisplays, Screen: true, User: true,
-		New: navpanel.Factory("g1000mfd", func(env *navbus.Env, key string) *Panel { return New(env, key, MFD) })})
+		Data: []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes, panels.DataProcedures, panels.DataAirspace, panels.DataTerrain, panels.DataTraffic},
+		New:  navpanel.Factory("g1000mfd", func(env *navbus.Env, key string) *Panel { return New(env, key, MFD) })})
 }
 
 // Panel is one G1000 display on the bus. Its methods are safe for

@@ -101,7 +101,7 @@ func (p *Coach) Run(ctx context.Context, port bus.Port) error {
 		// a CIFP loaded on this host stands in when the gateway has none
 		p.procs = p.env.CIFP
 		if p.env.SimProcs {
-			p.procs = navbus.ProcDB(port, p.env.DB, p.env.CIFP)
+			p.procs = p.env.ProcDB(port)
 		}
 		if p.mon != nil {
 			p.prefetch(p.mon.L)

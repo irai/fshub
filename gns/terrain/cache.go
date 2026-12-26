@@ -512,6 +512,17 @@ func (d *DB) ClearCache() error {
 	return d.index()
 }
 
+// SourceID is the ID of the source tiles are downloaded from, "" when they
+// come from a folder.
+func (d *DB) SourceID() string {
+	if d == nil || d.cache == nil {
+		return ""
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.cache.src.ID
+}
+
 // Stats describe where terrain comes from, for the settings page.
 type Stats struct {
 	Folder     string // the folder tiles are read from when not downloaded

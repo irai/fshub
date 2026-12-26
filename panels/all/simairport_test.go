@@ -31,10 +31,7 @@ func testGTN635SimAirport(t *testing.T) {
 	})
 	for i := range r.ins {
 		waitFor(t, "sim panel", 4*time.Second, func() bool { return len(r.ins[i].Directory().ByRole("sim")) == 1 })
-		env, err := navbus.LoadEnv(navbus.EnvOptions{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-		if err != nil {
-			t.Fatal(err)
-		}
+		env := navbus.LoadEnv(navbus.EnvOptions{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 		p := gtn635.New(env, "screen")
 		r.ins[i].AddPanel("screen", p)
 		waitFor(t, "airport list loaded", 6*time.Second, func() bool {

@@ -935,7 +935,7 @@ func (s *Screen) drawSwitch(c *gfx.Canvas, r image.Rectangle, h Host, t Type) {
 	if on {
 		col = colText
 	}
-	right := drawToggle(c, r.Max.X-6, r, on) - 12
+	right := drawToggle(c, r.Max.X-6, r, on, false) - 12
 	box := image.Rect(r.Max.X-topRight-topW, r.Min.Y, r.Max.X-topRight, r.Max.Y)
 	topID, top := "ontop:"+t.Type, t.OnTop
 	if p, ok := s.pending[topKey(h.ID, t.Type)]; ok {

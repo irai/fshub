@@ -17,7 +17,8 @@ import (
 // file, so a navigator on any other host had none on its map.
 type Airspace struct {
 	// Source returns the gateway's airspace, or nil for none (Hooks.Airspace
-	// fills it in). It may take a second.
+	// fills it in). It may take a second. It is asked again all the time:
+	// the pilot can switch the file off, and on.
 	Source func() *airspace.Set
 }
 
@@ -39,24 +40,25 @@ func (a Airspace) Describe(d *bus.Descriptor) {
 
 // Run implements Extension.
 func (a Airspace) Run(ctx context.Context, p *Panel, port bus.Port) {
-	var set *airspace.Set
-	if a.Source != nil {
-		set = a.Source()
-	}
-	if set.Len() == 0 {
+	if a.Source == nil {
 		<-ctx.Done()
 		return
 	}
+	var set *airspace.Set
 	var centre geo.LatLon
-	sent := false
+	sent, put := false, false
 	tk := time.NewTicker(airspaceCheck)
 	defer tk.Stop()
 	for {
+		if s := a.Source(); s != set {
+			set, sent = s, false
+		}
 		ci := p.Sim.GetCoreInstruments()
 		here := geo.LatLon{Lat: ci.Latitude, Lon: ci.Longitude}
 		known := here != geo.LatLon{} // 0, 0 is no position yet
-		if known && (!sent || geo.Distance(centre, here) > airspaceMoveNM) {
-			centre, sent = here, true
+		// with none there is nothing to send, except that there is none now
+		if known && (set.Len() > 0 || put) && (!sent || geo.Distance(centre, here) > airspaceMoveNM) {
+			centre, sent, put = here, true, set.Len() > 0
 			near := set.InBox(here, airspaceNM)
 			if b, err := airspace.Encode(near); err != nil {
 				slog.Warn("sim: airspace", "error", err)

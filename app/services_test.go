@@ -10,9 +10,9 @@ import (
 
 const efbType = "adapter.efbout"
 
-// efbSetting is the EFB output's switch on an app's cockpit page.
+// efbSetting is the EFB output's switch on an app's Services page.
 func efbSetting(a *App) cockpit.Setting {
-	secs, _ := (systemActions{a}).Settings(sysui.Page{})
+	secs, _ := (systemActions{a}).Settings(sysui.Page{Kind: sysui.PageServices})
 	for _, s := range secs {
 		if it, ok := settingIn([]cockpit.Section{s.Section}, setService+efbType); ok {
 			return it
@@ -30,7 +30,7 @@ func TestServicesAreTheCockpits(t *testing.T) {
 	if it := efbSetting(tablet); it.On || it.Title != "EFB output" || it.Note == "" {
 		t.Fatalf("at the start: %+v", it)
 	}
-	if _, err := act.Set(sysui.Page{}, setService+efbType, "1"); err != nil {
+	if _, err := act.Set(sysui.Page{Kind: sysui.PageServices}, setService+efbType, "1"); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "the service on, on both hosts", func() bool { return efbSetting(simPC).On && efbSetting(tablet).On })
@@ -51,11 +51,11 @@ func TestServicesAreTheCockpits(t *testing.T) {
 		t.Fatal("the service runs on a host that is not the gateway")
 	}
 
-	if _, err := act.Set(sysui.Page{}, setService+efbType, "0"); err != nil {
+	if _, err := act.Set(sysui.Page{Kind: sysui.PageServices}, setService+efbType, "0"); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "the service off", func() bool { return simPC.keyOfType(efbType) == "" && !efbSetting(simPC).On })
-	if _, err := act.Set(sysui.Page{}, setService+"garmin.gtn625", "1"); err == nil {
+	if _, err := act.Set(sysui.Page{Kind: sysui.PageServices}, setService+"garmin.gtn625", "1"); err == nil {
 		t.Fatal("a panel turned on as a service")
 	}
 }

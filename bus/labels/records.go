@@ -654,7 +654,8 @@ func DecodeSimGPSLeg(b []byte) (v SimGPSLegRec) {
 // TrafficRec is one TRAFFIC item: an aircraft near the user's. The frame
 // has no record of its own, only these items, nearest first and at most
 // MaxTraffic of them (a frame must fit one datagram). An empty list means
-// no traffic in range; a stale label means no traffic source.
+// no traffic in range; a stale label, or one with no computed data,
+// means no traffic source.
 type TrafficRec struct {
 	ID        string  // ATC ID: registration or call sign
 	Lat, Lon  float64 // degrees

@@ -40,6 +40,19 @@ func (f *fake) Settings(p Page) ([]Section, bool) {
 				{ID: "hsi", Kind: cockpit.KindChoice, Title: "HSI 1 shows", Value: "gtn635#1", Options: opt("GTN635#1", "GNC355#1", "GNS530#1", "G1000PFD#1", "G1000MFD#1", "GTN625#2", "GTN625#3")}}}},
 			{Section: cockpit.Section{Title: "COM radios"}, Grid: com},
 		}, true
+	case PageData:
+		return []Section{
+			{Section: cockpit.Section{Title: "Data", Note: "The data fshub brings in for the panels on every host."}},
+			{Band: &Band{ID: "data:airports", Title: "Airports", Note: "Airports, runways and frequencies", On: true, State: "2 of 2 sources on", Off: "Panels find and draw no airports.",
+				Sources: []BandSource{{ID: "data:airports/ourairports", Title: "OurAirports", Where: `74,123 airports, C:\Users\pilot\AppData\Roaming\fshub\navdata on SIM-PC`, State: "In use", On: true},
+					{ID: "data:airports/simulator", Title: "Flight Simulator", Where: "1,204 airports, the simulator's own database, through the gateway", State: "Fills gaps", On: true}},
+				Users: []string{"G1000 MFD", "G1000 PFD", "GDU 1210", "GI 275 MFD", "GI 275 PFD", "GNC 355", "GNS 530", "GTN 625", "GTN 635", "Instructor"}, Credits: []string{"OurAirports: public domain."}}},
+			{Band: &Band{ID: "data:airspace", Title: "Airspace", Note: "Boundaries on maps, and airspace alerts", On: true, State: "Needs attention", Bad: true,
+				Sources: []BandSource{{ID: "data:airspace/file", Title: "Airspace file", Where: `D:\airspace.txt on SIM-PC`, State: "Can't read the file", Bad: true, On: true}}}},
+			{Band: &Band{ID: "data:terrain", Title: "Terrain", Note: "Terrain on maps", State: "Off", Off: "Maps draw no terrain.",
+				Sources: []BandSource{{ID: "data:terrain/aws", Title: "Terrain Tiles", On: true}}, Credits: []string{"a", "b", "c", "d", "e"}}},
+			{Band: &Band{ID: "data:none", Title: "Nothing", On: true, None: "No host has a file."}},
+		}, true
 	case PageStatus:
 		return []Section{{Section: cockpit.Section{Title: "On the bus", Note: "Every panel on every host."},
 			Table: &Table{Head: []string{"Panel", "Type", "Host", "Roles"}, Rows: [][]string{{"GTN625#1", "garmin.gtn625", "PANEL-PC", "gps, crossfill:garmin, navigator and a list of roles that runs on and on and on"}}}}}, true
@@ -187,7 +200,7 @@ func TestSettingsFromDialog(t *testing.T) {
 // runs off the side, and the end can be reached.
 func TestSettingsFit(t *testing.T) {
 	for _, size := range [][2]int{{800, 480}, {1024, 768}, {1920, 1080}} {
-		for name, p := range map[string]Page{"cockpit": {}, "host": {PageHost, 2}, "status": {Kind: PageStatus}} {
+		for name, p := range map[string]Page{"cockpit": {}, "data": {Kind: PageData}, "services": {Kind: PageServices}, "host": {PageHost, 2}, "status": {Kind: PageStatus}} {
 			s, _ := open(cockpitSys())
 			s.openSettings(p)
 			s.DrawFlex(size[0], size[1], 1)
@@ -207,6 +220,35 @@ func TestSettingsFit(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// The Data page has a switch for each kind of data and each source. One that
+// is off with its kind can still be set.
+func TestSettingsData(t *testing.T) {
+	s, f := open(cockpitSys())
+	s.click(t, "settings")
+	s.redraw()
+	s.click(t, "page:data")
+	s.redraw()
+	s.click(t, "set:data:airports")
+	f.wait(t, fmt.Sprintf("set %d/0 data:airports 0", PageData))
+	s.redraw()
+	s.click(t, "set:data:airports/simulator")
+	f.wait(t, fmt.Sprintf("set %d/0 data:airports/simulator 0", PageData))
+	s.redraw()
+	for i := 0; i < 100; i++ {
+		s.Wheel(500, 500, -1, false)
+	}
+	s.redraw()
+	s.click(t, "set:data:terrain/aws")
+	f.wait(t, fmt.Sprintf("set %d/0 data:terrain/aws 0", PageData))
+	was := s.set.scrollM
+	s.redraw()
+	s.click(t, "credits:data:terrain")
+	s.redraw()
+	if _, ok := s.rect("credits:data:terrain"); ok || s.set.scrollM == was {
+		t.Fatal("the credits are not all shown")
 	}
 }
 

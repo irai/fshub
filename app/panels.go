@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -21,44 +22,59 @@ import (
 type envOnce struct {
 	mu   sync.Mutex
 	env  *navbus.Env
-	err  error
 	done bool
 }
 
-func (a *App) env() (*navbus.Env, error) {
+// env returns the navigation data, and loads it the first time. A file that
+// can't be read is shown on the Data page; the panels run without it.
+func (a *App) env() *navbus.Env {
 	e := &a.envLoad
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if !e.done {
-		o := a.Opts.Env
-		if o.PlansDir == "" {
-			o.PlansDir = ConfigDir()
-		}
-		if o.DataDir == "" && navdata.Have(a.navCache()) {
-			o.DataDir = a.navCache()
-		}
-		if o.FixFile == "" {
-			// enroute fixes: the simulator gives airports only
-			o.FixFile = navdb.XPlaneFixFile()
-		}
-		if o.XPlaneCIFP == "" {
-			// procedures when the simulator gives none (X-Plane)
-			o.XPlaneCIFP = navdb.XPlaneCIFPDir()
-		}
-		if o.Airspace == "" && o.XPlaneAirspace == "" {
-			// airspace boundaries: neither simulator gives them
-			o.XPlaneAirspace = navdb.XPlaneAirspaceFile()
-		}
+		o := a.envOptions()
+		o.Off = a.dataOff()
 		if t, err := a.Terrain(); err != nil {
 			// navigators still work, showing terrain as not available
 			a.Opts.Logger.Warn("fshub: no terrain", "error", err)
 		} else {
 			o.TerrainDB = t
 		}
-		e.env, e.err = navbus.LoadEnv(o, a.Opts.Logger)
+		e.env = navbus.LoadEnv(o, a.Opts.Logger)
 		e.done = true
 	}
-	return e.env, e.err
+	return e.env
+}
+
+// envOptions is where this host's data is: the start options, and what is
+// found on this computer.
+func (a *App) envOptions() navbus.EnvOptions {
+	o := a.Opts.Env
+	if o.PlansDir == "" {
+		o.PlansDir = ConfigDir()
+	}
+	if o.DataDir == "" && navdata.Have(a.navCache()) {
+		o.DataDir = a.navCache()
+	}
+	if o.FixFile == "" {
+		// enroute fixes: the simulator gives airports only
+		o.FixFile = navdb.XPlaneFixFile()
+	}
+	if o.XPlaneCIFP == "" {
+		// procedures when the simulator gives none (X-Plane)
+		o.XPlaneCIFP = navdb.XPlaneCIFPDir()
+	}
+	if o.XPlaneAirspace == "" {
+		// airspace boundaries: neither simulator gives them
+		o.XPlaneAirspace = navdb.XPlaneAirspaceFile()
+	}
+	return o
+}
+
+// isFile reports whether path is a file.
+func isFile(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && !fi.IsDir()
 }
 
 func (a *App) navCache() string { return filepath.Join(ConfigDir(), "navdata") }
@@ -282,6 +298,7 @@ func (a *App) watchGateway(ctx context.Context) {
 		case <-t.C:
 		}
 		changed := a.syncServices()
+		a.syncData()
 		if gw := a.IsGateway(); gw != was || changed {
 			was = gw
 			a.syncPanels()
@@ -342,10 +359,7 @@ func (a *App) AddPanel(typ, key string, opts map[string]string) (string, error) 
 	if key == "" {
 		key = a.freeKey(typ)
 	}
-	env, err := a.env()
-	if err != nil {
-		return "", err
-	}
+	env := a.env()
 	if opts == nil {
 		opts = map[string]string{}
 	}

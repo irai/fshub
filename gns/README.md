@@ -399,8 +399,8 @@ ARINC 424 records (SID, STAR, APPCH, RWY, PRDAT). They give runway
 thresholds but no other fix positions, so fixes come from the waypoint
 data (X-Plane's `earth_fix.dat` has the terminal fixes). PRDAT lines give
 the approach's levels of service (LPV, LNAV/VNAV). These are used whenever
-the simulator gives no procedures for an airport and no `-cifp` file is
-given. Like `earth_fix.dat`, the files are licensed with X-Plane: never
+neither the simulator nor a `-cifp` file has procedures for an airport,
+and only while the X-Plane fixes and the navaids are on (Settings, Data). Like `earth_fix.dat`, the files are licensed with X-Plane: never
 commit or copy them. The tests use a hand-written file for the fictional
 KXMP (`gns/navdb/testdata/xp/KXMP.dat`).
 
@@ -456,7 +456,7 @@ from the trainer install is never read.
 
 Airspace comes from an OpenAir text file you supply with `-airspace <file>`
 (many national gliding/paragliding sites publish them). Nothing is shipped.
-Without `-airspace`, the `fshub` app reads the airspace file of the X-Plane
+Without `-airspace`, or with that file turned off in Settings, Data, the `fshub` app reads the airspace file of the X-Plane
 installed on that host (`Resources\default data\airspaces\airspace.txt`,
 worldwide, about 24,000 airspaces, read in under a second), found the same
 way as `earth_fix.dat`. Like `earth_fix.dat`, it is licensed with X-Plane:

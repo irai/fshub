@@ -89,6 +89,7 @@ type Base struct {
 	touch toucher // nil: no touch screen
 	vert  navbus.Verticaler
 	air   *airspace.Set // what the unit has
+	terr  *terrain.DB   // the same
 }
 
 // NewBase sets up the unit with the environment's databases and the
@@ -96,9 +97,6 @@ type Base struct {
 func NewBase(env *navbus.Env, key string, cfg Config) *Base {
 	u := cfg.Unit
 	*cfg.Procs = env.CIFP
-	if env.Terrain != nil {
-		u.SetTerrain(env.Terrain)
-	}
 	if env.PlansDir != "" {
 		name := cfg.Plans + "-flightplans.json"
 		if key != "" && key != "screen" {
@@ -110,6 +108,7 @@ func NewBase(env *navbus.Env, key string, cfg Config) *Base {
 	}
 	b := &Base{cfg: cfg, env: env, state: navbus.State{DB: env.DB}}
 	b.airspace()
+	b.terrain()
 	b.touch, _ = u.(toucher)
 	b.vert, _ = u.(navbus.Verticaler)
 	b.xfill = &navbus.Crossfill{U: u, DB: env.DB, Procs: func() *navdb.ProcDB { return *cfg.Procs }, Key: key}
@@ -130,6 +129,15 @@ func (b *Base) airspace() {
 	default:
 		b.cfg.Unit.UpdateAirspace(s)
 		b.air = s
+	}
+}
+
+// terrain gives the unit the host's terrain, and takes it away while terrain
+// is switched off.
+func (b *Base) terrain() {
+	if t := b.env.TerrainNow(); t != b.terr {
+		b.cfg.Unit.SetTerrain(t)
+		b.terr = t
 	}
 }
 
@@ -214,7 +222,7 @@ func (b *Base) Run(ctx context.Context, port bus.Port) error {
 		c.Start(ctx, port)
 	}
 	if b.env.SimProcs {
-		*c.Procs = navbus.ProcDB(port, b.env.DB, b.env.CIFP)
+		*c.Procs = b.env.ProcDB(port)
 		b.env.SyncSim(ctx, port)
 	}
 	b.xfill.Start(port)
@@ -237,6 +245,7 @@ func (b *Base) Run(ctx context.Context, port bus.Port) error {
 		case <-tk.C:
 		}
 		b.airspace()
+		b.terrain()
 		if s, ok := b.state.Read(port); ok {
 			if c.Sense != nil {
 				c.Sense(port)

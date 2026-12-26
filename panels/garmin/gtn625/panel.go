@@ -17,7 +17,9 @@ import (
 const Type = "garmin.gtn625"
 
 func init() {
-	panels.Register(panels.Info{Type: Type, Title: "GTN 625 navigator", Group: panels.GroupNavigators, Screen: true, User: true, New: navpanel.Factory("gtn625", New)})
+	panels.Register(panels.Info{Type: Type, Title: "GTN 625 navigator", Group: panels.GroupNavigators, Screen: true, User: true,
+		Data: []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes, panels.DataProcedures, panels.DataAirspace, panels.DataTerrain, panels.DataTraffic},
+		New:  navpanel.Factory("gtn625", New)})
 	// the volume knob is power only on the GTN 625
 	face.Register(Type, func() face.Face { return navpanel.GTNFace(false) })
 }
