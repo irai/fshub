@@ -319,11 +319,18 @@ simulator:
   on the simulator PC. Data you bought (in X-Plane's `Custom Data` folder)
   is used before the data X-Plane ships with.
 
-To add or replace data, give fshub these files:
+For airports and navaids of the whole world, open **Settings**, then
+**Data**, and click **Download** beside **OurAirports**. fshub gets the free
+OurAirports files (about 20 MB) and keeps them in `%APPDATA%\fshub\navdata`
+on the simulator PC. Your other computers copy them from there. Click
+**Update** to get newer ones. Without them, fshub has only a small sample
+around Sydney, and what the simulator gives.
+
+To add or replace other data, or to use files of your own, give fshub these:
 
 | Data | Option | Where to get it |
 |---|---|---|
-| Airports and navaids | `-data <folder>` | [OurAirports](https://ourairports.com/data/) CSV files. You can add X-Plane's `earth_fix.dat` to the same folder. |
+| Airports and navaids | `-data <folder>` | [OurAirports](https://ourairports.com/data/) CSV files, in place of the download. You can add X-Plane's `earth_fix.dat` to the same folder. |
 | US procedures | `-cifp <file>` | The FAA's free CIFP download. |
 | Terrain | `-terrain <folder>` | SRTM `.hgt` tiles. Without this option, tiles are downloaded as you fly; you can turn this off in **Settings**, on the computer's page. |
 | Airspace | `-airspace <file>` | An OpenAir file. |

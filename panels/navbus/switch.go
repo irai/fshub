@@ -112,6 +112,16 @@ func (e *Env) Apply(off panels.DataOff, log *slog.Logger) {
 	log.Info("navbus: data switched", "off", len(off))
 }
 
+// SetDataDir reads the waypoints again, from dir, while the panels run: its
+// files are new, or have changed. The panels and their flight plans stay.
+func (e *Env) SetDataDir(dir string, log *slog.Logger) {
+	e.applyMu.Lock()
+	defer e.applyMu.Unlock()
+	e.opts.DataDir = dir
+	e.DB.Replace(e.loadDB(log))
+	e.changed()
+}
+
 // turnedOn reports whether one of the sources of a kind of data is on now
 // and was not.
 func turnedOn(was, now panels.DataOff, kind string, sources ...string) bool {

@@ -44,7 +44,7 @@ func (f *fake) Settings(p Page) ([]Section, bool) {
 		return []Section{
 			{Section: cockpit.Section{Title: "Data", Note: "The data fshub brings in for the panels on every host."}},
 			{Band: &Band{ID: "data:airports", Title: "Airports", Note: "Airports, runways and frequencies", On: true, State: "2 of 2 sources on", Off: "Panels find and draw no airports.",
-				Sources: []BandSource{{ID: "data:airports/ourairports", Title: "OurAirports", Where: `74,123 airports, C:\Users\pilot\AppData\Roaming\fshub\navdata on SIM-PC`, State: "In use", On: true},
+				Sources: []BandSource{{ID: "data:airports/ourairports", Title: "OurAirports", Where: `74,123 airports, C:\Users\pilot\AppData\Roaming\fshub\navdata on SIM-PC`, State: "In use", On: true, Button: "Update", ButtonID: "get"},
 					{ID: "data:airports/simulator", Title: "Flight Simulator", Where: "1,204 airports, the simulator's own database, through the gateway", State: "Fills gaps", On: true}},
 				Users: []string{"G1000 MFD", "G1000 PFD", "GDU 1210", "GI 275 MFD", "GI 275 PFD", "GNC 355", "GNS 530", "GTN 625", "GTN 635", "Instructor"}, Credits: []string{"OurAirports: public domain."}}},
 			{Band: &Band{ID: "data:airspace", Title: "Airspace", Note: "Boundaries on maps, and airspace alerts", On: true, State: "Needs attention", Bad: true,
@@ -233,6 +233,9 @@ func TestSettingsData(t *testing.T) {
 	s.redraw()
 	s.click(t, "set:data:airports")
 	f.wait(t, fmt.Sprintf("set %d/0 data:airports 0", PageData))
+	s.redraw()
+	s.click(t, "set:data:airports/ourairports:get") // the button, not the switch under it
+	f.wait(t, fmt.Sprintf("set %d/0 get 1", PageData))
 	s.redraw()
 	s.click(t, "set:data:airports/simulator")
 	f.wait(t, fmt.Sprintf("set %d/0 data:airports/simulator 0", PageData))

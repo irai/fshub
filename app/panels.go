@@ -77,7 +77,13 @@ func isFile(path string) bool {
 	return err == nil && !fi.IsDir()
 }
 
-func (a *App) navCache() string { return filepath.Join(ConfigDir(), "navdata") }
+// navCache is fshub's own folder for the OurAirports files.
+func (a *App) navCache() string {
+	if a.Opts.NavDataDir != "" {
+		return a.Opts.NavDataDir
+	}
+	return filepath.Join(ConfigDir(), "navdata")
+}
 
 // navDataCheck is how often shareNavData looks at the gateway's copy.
 var navDataCheck = 15 * time.Second
@@ -89,9 +95,12 @@ var navDataCheck = 15 * time.Second
 //   - a host started with -data keeps and serves its own, so a gateway with
 //     none can take it from there;
 //   - every other host copies the gateway's files into its own folder (any
-//     other host's while the gateway serves none) and reloads its panels
+//     other host's while the gateway serves none) and loads them again
 //     when they change. It keeps the copy, so the data is there at the next
 //     start before the gateway is.
+//
+// Files that this host downloaded (navfetch.go) are loaded, and served by the
+// gateway, the same way.
 //
 // Each host still reads the data from its own memory: only the files move.
 func (a *App) shareNavData(ctx context.Context) {
@@ -102,6 +111,7 @@ func (a *App) shareNavData(ctx context.Context) {
 	var warned string
 	tk := time.NewTicker(navDataCheck)
 	defer tk.Stop()
+	fetched, downloaded := a.navGet.ready(), false
 	for {
 		changed := false
 		if own == "" {
@@ -118,6 +128,7 @@ func (a *App) shareNavData(ctx context.Context) {
 				}
 			}
 		}
+		changed, downloaded = changed || downloaded, false
 		// what this host serves: its -data always, its copy while it is the
 		// gateway
 		dir := own
@@ -132,16 +143,20 @@ func (a *App) shareNavData(ctx context.Context) {
 		}
 		serving = dir
 		if changed {
-			log.Info("fshub: navigation data copied from another host; reloading panels")
+			log.Info("fshub: new navigation data")
 			a.envLoad.mu.Lock()
-			a.envLoad.done = false
+			env := a.envLoad.env
 			a.envLoad.mu.Unlock()
-			a.reloadPanels()
+			if env != nil { // else it is read when a panel starts
+				env.SetDataDir(a.navCache(), log)
+			}
 		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-tk.C:
+		case <-fetched:
+			downloaded = true
 		}
 	}
 }
@@ -382,25 +397,6 @@ func (a *App) freeKey(typ string) string {
 		k := short + "-" + strconv.Itoa(i)
 		if !used[k] {
 			return k
-		}
-	}
-}
-
-// reloadPanels rebuilds this instance's panels under the same keys, so
-// they pick up newly copied navigation data.
-func (a *App) reloadPanels() {
-	a.openMu.Lock()
-	defer a.openMu.Unlock()
-	for _, k := range a.Instance.LocalKeys() {
-		p, _, ok := a.Instance.Panel(k)
-		if !ok {
-			continue
-		}
-		typ := p.Descriptor().Type
-		if info, ok := panels.Lookup(typ); ok && info.User && info.Viewable() {
-			if _, err := a.AddPanel(typ, k, nil); err != nil {
-				a.Opts.Logger.Error("fshub: reloading panel", "key", k, "type", typ, "error", err)
-			}
 		}
 	}
 }

@@ -30,6 +30,9 @@ type BandSource struct {
 	State string
 	Bad   bool
 	On    bool
+	// Button is something to do about the source, "" for nothing. A press
+	// sets ButtonID.
+	Button, ButtonID string
 }
 
 // Sizes of a band.
@@ -160,6 +163,14 @@ func (s *Screen) drawBandSource(c *gfx.Canvas, r image.Rectangle, src BandSource
 		right -= gfx.TextW(st, gfx.UISmall)
 		mid(c, right, r, st, col, gfx.UISmall)
 		right -= 16
+	}
+	if src.Button != "" {
+		// after the row's own, so that a press on it is not the switch
+		bid := "set:" + src.ID + ":" + src.ButtonID
+		defer func(x int) {
+			s.button(c, bid, x, r.Min.Y+(r.Dy()-30)/2, src.Button, false, func() { s.change(src.ButtonID, "1") })
+		}(right)
+		right -= gfx.TextW(src.Button, gfx.UIText) + 28 + 16
 	}
 	col := colText
 	if !on || !bandOn {

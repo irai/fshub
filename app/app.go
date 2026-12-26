@@ -56,6 +56,12 @@ type Options struct {
 	// NavCache is the folder of the gateway's copy of the simulator's
 	// navigation database ("" = <user cache dir>/fshub/simnav; "-" = none).
 	NavCache string
+	// NavDataDir is the folder of the OurAirports files that fshub
+	// downloads or copies from another host, "" for navdata in ConfigDir.
+	NavDataDir string
+	// NavDataURL is where they are downloaded from, "" for the OurAirports
+	// web site.
+	NavDataURL string
 	// ServoCache is the folder where the gateway's servos keep what they
 	// learn about each aircraft ("" = <user cache dir>/fshub/servo; "-" =
 	// none).
@@ -70,6 +76,7 @@ type App struct {
 	Instance *bus.Instance
 	envLoad  envOnce
 	data     dataState  // the data this host has (data.go)
+	navGet   navFetch   // the download of the OurAirports files (navfetch.go)
 	openMu   sync.Mutex // one OpenPanel or sync at a time, so two clicks start one panel
 	syncMu   sync.Mutex
 	svcMu    sync.Mutex        // one syncServices at a time (services.go)

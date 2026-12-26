@@ -1250,6 +1250,13 @@ source of it, for the whole cockpit, on the Data page of the settings
 - An older fshub ignores the switches on its own host. When it edits the
   profile it drops them, and the gateway puts back those that were off.
 - Each panel type names the data it uses in `panels.Info.Data`.
+- The OurAirports files can be downloaded with a button on the page, on any
+  host (`app/navfetch.go`). The gateway downloads, because its copy is the
+  master; with no gateway, the host the button is pressed on does. The
+  button is the `HOST_SETTING` `navdata:download`, and a host that takes it
+  has `navFetch` in its `settings` object. The files replace the old ones
+  only when all four have come and can be read. New files, downloaded or
+  copied, are loaded with no restart of a panel (`navbus.Env.SetDataDir`).
 
 ### 5. Bus core scaling
 

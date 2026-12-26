@@ -48,6 +48,7 @@ func (a *App) HostSettings() cockpit.HostSettings {
 		s.Sections = append(s.Sections, part()...)
 	}
 	s.Data = a.dataReports()
+	s.NavFetch = a.navFetchState()
 	return s
 }
 
@@ -81,6 +82,8 @@ func (a *App) SetSetting(id, value string) (string, error) {
 		return "", nil
 	case strings.HasPrefix(id, setTerrain):
 		return "", a.SetTerrain(about(setTerrain), value)
+	case id == setNavFetch:
+		return "", a.startNavFetch()
 	case id == setInputEvents:
 		return a.saveInputEvents()
 	case id == setStop:
@@ -347,6 +350,8 @@ func (s systemActions) Set(p sysui.Page, id, value string) (string, error) {
 		return "", a.setWiring(id, value)
 	case p.Kind == sysui.PageServices:
 		return "", a.setServicePage(id, value)
+	case p.Kind == sysui.PageData && id == setNavFetch:
+		return a.pressNavFetch()
 	case p.Kind == sysui.PageData:
 		return "", a.setDataSwitch(strings.TrimPrefix(id, setData), value == "1")
 	case p.Kind != sysui.PageHost:

@@ -41,6 +41,17 @@ type HostSettings struct {
 	Sections []Section `json:"sections"`
 	// Data lists the sources of data this host has, for the Data page.
 	Data []DataReport `json:"data,omitempty"`
+	// NavFetch is this host's download of the OurAirports files, nil when it
+	// can't download them.
+	NavFetch *NavFetch `json:"navFetch,omitempty"`
+}
+
+// NavFetch is how a host's download of the OurAirports files is doing.
+type NavFetch struct {
+	Have bool   `json:"have,omitempty"` // it has the files in its own folder
+	Busy bool   `json:"busy,omitempty"` // downloading now
+	N    int64  `json:"n,omitempty"`    // bytes so far
+	Err  string `json:"err,omitempty"`  // why the last one failed
 }
 
 // DataReport is a source of data as one host has it.

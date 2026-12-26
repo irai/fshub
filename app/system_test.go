@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http/httptest"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -30,7 +31,7 @@ func twoHosts(t *testing.T) (simPC, tablet *App) {
 		store := bus.NewMemStore()
 		store.Set(keyTerrainDownload, "0")
 		a := &App{Opts: Options{Store: store, Logger: quiet, NoSim: true, Display: "none", Host: name, Env: navbus.EnvOptions{PlansDir: t.TempDir()},
-			TerrainCache: t.TempDir(), NavCache: "-", ServoCache: "-"}}
+			TerrainCache: t.TempDir(), NavCache: "-", ServoCache: "-", NavDataDir: filepath.Join(t.TempDir(), "navdata"), NavDataURL: "http://127.0.0.1:1/"}}
 		t.Cleanup(a.closeTerrain)
 		in, err := bus.New(bus.Config{Transport: mem.Endpoint(name), Store: store, App: "fshub test", Host: name,
 			Timing: bus.FastTiming(), Logger: quiet, Sim: a.simHooks()})

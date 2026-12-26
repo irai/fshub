@@ -362,6 +362,8 @@ func (a *App) dataPage() ([]sysui.Section, bool) {
 	}
 	port, prof := cp.Port(), cp.Profile()
 	has := map[string][]hostReport{}
+	_, fetch := a.navFetcher(port)
+	given := a.navFetchState() == nil // a host has its files from -data
 	for _, r := range a.dataReports() {
 		has[r.ID] = append(has[r.ID], hostReport{r, a.host()})
 	}
@@ -371,6 +373,7 @@ func (a *App) dataPage() ([]sysui.Section, bool) {
 		}
 		hs, _ := cockpit.SettingsOf(port, c)
 		for _, r := range hs.Data {
+			given = given || hs.NavFetch == nil && r.ID == panels.DataSource(panels.DataAirports, panels.SourceOurAirports)
 			has[r.ID] = append(has[r.ID], hostReport{r, c.Host})
 		}
 	}
@@ -378,7 +381,17 @@ func (a *App) dataPage() ([]sysui.Section, bool) {
 	out := []sysui.Section{{Section: cockpit.Section{Title: "Data",
 		Note: "The data fshub brings in for the panels on every host. Turn off one kind of data, or one of its sources. The panels keep working without it."}}}
 	for _, k := range dataKinds {
-		out = append(out, sysui.Section{Band: k.band(prof, has, users[k.id])})
+		b := k.band(prof, has, users[k.id])
+		for i := range b.Sources {
+			src := &b.Sources[i]
+			if b.On && src.On && src.ID == setData+panels.DataSource(k.id, panels.SourceOurAirports) {
+				navFetchRow(src, fetch, given)
+				if src.Bad {
+					b.State, b.Bad = "Needs attention", true
+				}
+			}
+		}
+		out = append(out, sysui.Section{Band: b})
 	}
 	return out, true
 }

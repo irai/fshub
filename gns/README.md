@@ -274,7 +274,8 @@ says).
 
 ## Data
 
-Point `fshub -data <dir>` at a folder containing OurAirports
+Click **Download** beside OurAirports in Settings, Data (`app/navfetch.go`),
+or point `fshub -data <dir>` at a folder containing OurAirports
 `airports.csv`, `navaids.csv`, `airport-frequencies.csv`, `runways.csv`
 (download from https://ourairports.com/data/) and optionally an X-Plane
 `earth_fix.dat` for intersections.
@@ -377,7 +378,7 @@ The file format is in the package comment of `panels/sim/navcache`.
 navaids, runways, frequencies) has its master copy on the gateway too
 (`panels/navdata`, `app/panels.go`). The gateway serves its files, and
 every other host copies them into `<config dir>/fshub/navdata`, checks the
-gateway's index every 15 seconds, and reloads its panels when a file
+gateway's index every 15 seconds, and loads them again when a file
 changed. Each host loads its copy into memory and looks waypoints up
 there, so maps and ident entry are as fast as before and keep working when
 the gateway is away. A host started with `-data` keeps and serves its own
