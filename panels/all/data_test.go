@@ -2,6 +2,7 @@ package all
 
 import (
 	"context"
+	"fmt"
 	"image"
 	"io"
 	"log/slog"
@@ -15,6 +16,7 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/fs/facility"
 	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
@@ -174,11 +176,74 @@ func TestDataSourceUncoversAnother(t *testing.T) {
 	}
 }
 
+// A VOR that the simulator, X-Plane and the open data have is one VOR, of the
+// first of them that is on. Each source uncovers the next one when it goes
+// off, on a host whose panels run, and takes its place back.
+func TestNavaidSources(t *testing.T) { synctest.Test(t, testNavaidSources) }
+
+func testNavaidSources(t *testing.T) {
+	pos := geo.LatLon{Lat: -34.2, Lon: 151.2} // XVD in earth_nav.dat
+	data := t.TempDir()
+	os.WriteFile(filepath.Join(data, "airports.csv"), []byte("ident,type\n"), 0o644)
+	os.WriteFile(filepath.Join(data, "navaids.csv"), []byte("ident,name,type,frequency_khz,latitude_deg,longitude_deg\nXVD,Open Hill,VOR,112500,-34.2,151.2\n"), 0o644)
+	r := newRig(t, 2)
+	r.sim.Update(func(f *simtest.FakeSim) {
+		f.Waypoints = []facility.ListWaypoint{{Ident: "XVD", Lat: pos.Lat, Lon: pos.Lon}}
+		f.Navaids = []facility.ListNavaid{{Ident: "XVD", Type: facility.NavaidVOR, Lat: pos.Lat, Lon: pos.Lon, FreqKHz: 112400}}
+	})
+	env := navbus.LoadEnv(navbus.EnvOptions{DataDir: data, NavFile: "../../gns/navdb/testdata/earth_nav.dat"}, quietLog)
+	p, err := panels.New("garmin.gi275", panels.Config{Env: env, Options: map[string]string{"key": "screen"}, Store: bus.NewMemStore()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.ins[1].AddPanel("screen", p)
+	const sim, xp, open = "navaids/simulator", "navaids/xplane", "navaids/ourairports"
+	for i, c := range []struct {
+		off  panels.DataOff
+		freq float64
+		name string
+	}{
+		{nil, 112400, "EXAMPLE HILL"},
+		{panels.DataOff{sim: true}, 112300, "EXAMPLE HILL"},
+		{panels.DataOff{sim: true, xp: true}, 112500, "Open Hill"},
+		{panels.DataOff{xp: true}, 112400, "Open Hill"},
+		{panels.DataOff{xp: true, open: true}, 112400, ""},
+		{panels.DataOff{open: true}, 112400, "EXAMPLE HILL"},
+		{panels.DataOff{panels.DataNavaids: true}, 0, ""},
+		{nil, 112400, "EXAMPLE HILL"},
+	} {
+		env.Apply(c.off, quietLog)
+		var l []*navdb.Waypoint
+		waitFor(t, fmt.Sprintf("case %d", i), 30*time.Second, func() bool {
+			l = l[:0]
+			for _, w := range env.DB.Find("XVD", pos) {
+				if w.Kind == navdb.VOR {
+					l = append(l, w)
+				}
+			}
+			if c.freq == 0 {
+				return len(l) == 0
+			}
+			return len(l) == 1 && l[0].FreqKHz == c.freq
+		})
+		if c.freq == 0 {
+			continue
+		}
+		if l[0].Name != c.name {
+			t.Errorf("case %d: called %q", i, l[0].Name)
+		}
+		time.Sleep(10 * time.Second)
+		if n := len(env.DB.Find("XVD", pos)); n != 1 {
+			t.Errorf("case %d: %d waypoints at the VOR", i, n)
+		}
+	}
+}
+
 // A file that can't be read is a fault of its source, not of the panels.
 func TestDataFaults(t *testing.T) {
 	none := filepath.Join(t.TempDir(), "none")
-	env := navbus.LoadEnv(navbus.EnvOptions{DataDir: none, CIFP: none, TerrainDir: none, Airspace: none}, quietLog)
-	for _, id := range []string{"airports/ourairports", "navaids/ourairports", "procedures/cifp", "terrain/file", "airspace/file"} {
+	env := navbus.LoadEnv(navbus.EnvOptions{DataDir: none, CIFP: none, NavFile: none, TerrainDir: none, Airspace: none}, quietLog)
+	for _, id := range []string{"airports/ourairports", "navaids/ourairports", "navaids/xplane", "procedures/cifp", "terrain/file", "airspace/file"} {
 		if env.Fault(id) == "" {
 			t.Errorf("%s: no fault", id)
 		}

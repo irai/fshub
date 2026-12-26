@@ -99,11 +99,18 @@ func (e *Env) Apply(off panels.DataOff, log *slog.Logger) {
 	// simulator's lists are added again even when a source only went off
 	e.changed()
 	if e.loaded { // an Env made by hand has no files to read again
-		for _, k := range []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes} {
+		// the navaids are put together again on any change: one of the
+		// simulator or X-Plane took the place of the same one of the files,
+		// and has its name from there
+		nav := []string{panels.SourceSimulator, panels.SourceXPlane, panels.SourceOurAirports, panels.SourceBuiltin}
+		reload := turnedOn(off, was, panels.DataNavaids, nav...) || turnedOn(was, off, panels.DataNavaids, nav...)
+		for _, k := range []string{panels.DataAirports, panels.DataFixes} {
 			if turnedOn(was, off, k, panels.SourceOurAirports, panels.SourceXPlane, panels.SourceBuiltin) {
-				e.DB.Replace(e.loadDB(log))
-				break
+				reload = true
 			}
+		}
+		if reload {
+			e.DB.Replace(e.loadDB(log))
 		}
 		e.loadCIFP(log)
 		e.loadAirspace(log)
@@ -169,7 +176,8 @@ func (e *Env) loadDB(log *slog.Logger) *navdb.DB {
 	open := panels.SourceOurAirports
 	aptID, navID := panels.DataSource(panels.DataAirports, open), panels.DataSource(panels.DataNavaids, open)
 	fixID := panels.DataSource(panels.DataFixes, panels.SourceXPlane)
-	e.clear(aptID, navID, fixID)
+	xpNavID := panels.DataSource(panels.DataNavaids, panels.SourceXPlane)
+	e.clear(aptID, navID, fixID, xpNavID)
 	var db *navdb.DB
 	switch {
 	case o.DataDir == "":
@@ -195,6 +203,14 @@ func (e *Env) loadDB(log *slog.Logger) *navdb.DB {
 		} else {
 			log.Info("fshub: X-Plane fixes loaded", "file", o.FixFile, "fixes", db.Len()-n,
 				"took", time.Since(start).Round(time.Millisecond))
+		}
+	}
+	if o.NavFile != "" && off.On(panels.DataNavaids, panels.SourceXPlane) {
+		start := time.Now()
+		if n, err := navdb.LoadXPlaneNavFile(db, o.NavFile); err != nil {
+			e.fault(log, "X-Plane navaids", err, xpNavID)
+		} else {
+			log.Info("fshub: X-Plane navaids loaded", "file", o.NavFile, "navaids", n, "took", time.Since(start).Round(time.Millisecond))
 		}
 	}
 	return db

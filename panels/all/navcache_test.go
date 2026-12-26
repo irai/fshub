@@ -88,6 +88,7 @@ func testGatewayNavCache(t *testing.T) {
 		fake := simtest.New()
 		fake.Airports = airports
 		fake.Waypoints = []facility.ListWaypoint{{Ident: "XMPFX", Region: "YM", Lat: -33.9, Lon: 149.2}}
+		fake.Navaids = []facility.ListNavaid{{Ident: "XVD", Region: "YM", Type: facility.NavaidVOR, Lat: -33.5, Lon: 149.5, FreqKHz: 112300}}
 		cs := &countSim{FakeSim: fake}
 		in, _ := bus.New(bus.Config{InstanceID: 1, Transport: bus.NewMemNet().Endpoint("0"), Timing: bus.FastTiming(), Logger: quiet,
 			Sim: countHooks{cs, c}})
@@ -152,8 +153,8 @@ func testGatewayNavCache(t *testing.T) {
 	}
 	env := &navbus.Env{DB: navdb.Demo(), SimProcs: true}
 	ins[1].AddPanel("screen", gtn625.New(env, "screen"))
-	waitFor(t, "the cached airport and waypoint lists reach the GTN", 30*time.Second, func() bool {
-		return len(env.DB.Find("XMPC", xmpc)) == 1 && len(env.DB.Find("XMPFX", xmpc)) == 1
+	waitFor(t, "the cached airport, waypoint and navaid lists reach the GTN", 30*time.Second, func() bool {
+		return len(env.DB.Find("XMPC", xmpc)) == 1 && len(env.DB.Find("XMPFX", xmpc)) == 1 && len(env.DB.FindKind("XVD", navdb.VOR, xmpc)) == 1
 	})
 	if l := env.DB.Find("XMPB", xmpb); len(l) != 0 {
 		t.Fatalf("an airport the simulator dropped is still listed: %+v", l[0])

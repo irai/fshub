@@ -23,11 +23,16 @@ const (
 	// FacWaypointList is the simulator's world waypoint list (gzipped JSON
 	// of []facility.ListWaypoint): the enroute fixes.
 	FacWaypointList = "fac/waypoints"
-	FacSchema       = 1 // JSON of the msfs facility structs
-	CapProcs        = "procs.sim"
+	// FacNavaidList is the simulator's world navaid list (gzipped JSON of
+	// []facility.ListNavaid): VORs, NDBs and DMEs.
+	FacNavaidList = "fac/navaids"
+	FacSchema     = 1 // JSON of the msfs facility structs
+	CapProcs      = "procs.sim"
 	// CapWaypointList: the sim panel serves FacWaypointList.
 	CapWaypointList = "nav.waypoint_list"
-	NotFound        = "facility not found"
+	// CapNavaidList: the sim panel serves FacNavaidList.
+	CapNavaidList = "nav.navaid_list"
+	NotFound      = "facility not found"
 )
 
 // ProcSource is a simnav.Source that asks the sim panel over the bus, so a

@@ -278,7 +278,8 @@ Click **Download** beside OurAirports in Settings, Data (`app/navfetch.go`),
 or point `fshub -data <dir>` at a folder containing OurAirports
 `airports.csv`, `navaids.csv`, `airport-frequencies.csv`, `runways.csv`
 (download from https://ourairports.com/data/) and optionally an X-Plane
-`earth_fix.dat` for intersections.
+`earth_fix.dat` for intersections. MSFS 2024 and an installed X-Plane give
+navaids too (see "Navaids" below).
 
 ### Database cycle
 
@@ -323,6 +324,12 @@ ident within 1 NM. This is how enroute fixes newer than the X-Plane data
 magnetic variation in the list is not used: its sign convention has not
 been checked against the simulator.
 
+Last, the gateway reads the simulator's VOR and NDB lists the same way and
+puts them on the bus as one list (object `fac/navaids`, capability
+`nav.navaid_list`): ident, region, type, position, elevation and frequency.
+The simulator lists ILS localizers with its VORs; the gateway leaves them
+out. See "Navaids" below for how the navigators use it.
+
 An airport ident the waypoint data lacks (YBTH on the demo data, or an
 airport missing from OurAirports), or a partial airport, is fetched the
 same way when the pilot enters it (ENT on the GNS, Enter on the GTN keypad, a crossfilled plan),
@@ -353,7 +360,7 @@ It is made at run time and is never in the repository.
   marked, a changed one is replaced, and an airport no longer listed is
   removed.
 - With X-Plane, or with no simulator and the demo aircraft on, the gateway
-  answers `PROC_FETCH` and serves the airport and waypoint lists from the
+  answers `PROC_FETCH` and serves the airport, waypoint and navaid lists from the
   cache, with the same capabilities, so navigators on any host need no
   change. The cache is on the gateway only: X-Plane or the demo aircraft
   must run on the host that was the gateway when MSFS ran.
@@ -368,11 +375,28 @@ It is made at run time and is never in the repository.
   answers from the cache when its record is up to date, and asks MSFS only
   for a record that is missing or old. When MSFS does not answer, the
   gateway gives the older cached record.
-- The cache holds the navaids of approaches only. MSFS gives no list of
-  VORs and NDBs through this connection, so those still come from the open
-  or X-Plane data.
+- The cache holds the full record of the navaids of approaches only. The
+  others are in the navaid list, with no name or variation.
 
 The file format is in the package comment of `panels/sim/navcache`.
+
+**Navaids.** VORs, NDBs and stand-alone DMEs come from three sources, used in
+this order (`navdb.DB.AddNavaids`):
+
+1. the simulator's navaid list (MSFS 2024, or the gateway's cache of it).
+   Its frequencies are the ones the radios in the simulator receive;
+2. the `earth_nav.dat` of the X-Plane installed on the same host, found like
+   its `earth_fix.dat` (row codes 2, 3 and 13). It is read at run time and
+   stays in the memory of that host;
+3. the OurAirports `navaids.csv`.
+
+A station that several sources have is one waypoint: the same ident and kind
+within 5 NM, or within 30 NM with the same frequency, because the sources
+put a few stations far apart. It has the position and frequency of the
+first source, and the name, region, variation or elevation that source
+lacks from the next. A source that is switched off gives nothing, not even a
+name. A DME that belongs to an NDB is left out, because it would show as a
+VOR on top of it.
 
 **Base data.** The waypoint base data (the OurAirports files: airports,
 navaids, runways, frequencies) has its master copy on the gateway too
@@ -383,7 +407,7 @@ changed. Each host loads its copy into memory and looks waypoints up
 there, so maps and ident entry are as fast as before and keep working when
 the gateway is away. A host started with `-data` keeps and serves its own
 files; a gateway with none takes them from such a host. `earth_fix.dat`
-(licensed with X-Plane), terrain and airspace files are never copied; the
+and `earth_nav.dat` (licensed with X-Plane), terrain and airspace files are never copied; the
 gateway sends only the airspace around the aircraft, held in memory (below).
 
 Procedures are never cached on disk. A `-cifp` file, if given, is used for airports

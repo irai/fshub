@@ -62,7 +62,7 @@ func (db *DB) Replace(from *DB) {
 	next := New()
 	next.allow = allow
 	same := make(map[key]*Waypoint, len(was))
-	var apts, fixes []*Waypoint
+	var apts, fixes, navaids []*Waypoint
 	for _, w := range was {
 		if w.Source != SourceSimulator {
 			same[keyOf(w)] = w
@@ -73,10 +73,15 @@ func (db *DB) Replace(from *DB) {
 			apts = append(apts, w)
 		case Intersection:
 			fixes = append(fixes, w)
+		case VOR, NDB:
+			if w.raw != nil {
+				w = w.raw // what the files say now fills it in
+			}
+			navaids = append(navaids, w)
 		}
 	}
 	for _, w := range from.all {
-		if o := same[keyOf(w)]; o != nil && w.Kind != User {
+		if o := same[keyOf(w)]; o != nil && w.Kind != User && (w.Kind != VOR && w.Kind != NDB || sameFacts(o, w)) {
 			w = o
 		}
 		next.add(w)
@@ -86,6 +91,7 @@ func (db *DB) Replace(from *DB) {
 			next.addOnceLocked(w)
 		}
 	}
+	next.AddNavaids(navaids) // before the fixes, which leave out navaids
 	next.AddFixes(fixes)
 	next.index()
 

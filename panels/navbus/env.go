@@ -71,6 +71,9 @@ type syncUser struct {
 type EnvOptions struct {
 	DataDir, CIFP, TerrainDir, Airspace, PlansDir string
 	NoSimProcs                                    bool
+	// NavFile is the user's X-Plane earth_nav.dat (navdb.XPlaneNavFile), ""
+	// for none: more navaids, used before those of DataDir.
+	NavFile string
 	// Off is what is switched off (Env.Apply changes it).
 	Off panels.DataOff
 	// TerrainDB is terrain the caller already opened (the app's download
@@ -183,7 +186,7 @@ func (e *Env) SyncSim(ctx context.Context, port bus.Port) {
 		return live[0], true
 	}
 	go func() {
-		var listDone, fixDone bus.Addr // the sim panel each was last done with
+		var listDone, fixDone, navDone bus.Addr // the sim panel each was last done with
 		epoch := e.Epoch()
 		tk := time.NewTicker(simSyncCheck)
 		defer tk.Stop()
@@ -196,16 +199,19 @@ func (e *Env) SyncSim(ctx context.Context, port bus.Port) {
 			e.DB.SetFinder(finder(ctx, port))
 			addr := procsAddr(port)
 			if addr == 0 {
-				listDone, fixDone = 0, 0 // the simulator went away: again when it is back
+				listDone, fixDone, navDone = 0, 0, 0 // the simulator went away: again when it is back
 			}
 			if n := e.Epoch(); n != epoch {
-				epoch, listDone, fixDone = n, 0, 0 // the switches changed
+				epoch, listDone, fixDone, navDone = n, 0, 0, 0 // the switches changed
 			}
 			if addr != 0 && addr != listDone && e.loadAirportList(ctx, port, addr) {
 				listDone = addr
 			}
 			if addr != 0 && addr != fixDone && e.loadWaypointList(ctx, port, addr) {
 				fixDone = addr
+			}
+			if addr != 0 && addr != navDone && e.loadNavaidList(ctx, port, addr) {
+				navDone = addr
 			}
 			select {
 			case <-ctx.Done(): // this panel stopped: carry on with another
@@ -278,6 +284,46 @@ func (e *Env) loadWaypointList(ctx context.Context, port bus.Port, sim bus.Addr)
 	return true
 }
 
+// loadNavaidList fetches the simulator's world navaid list from the sim panel
+// and adds its VORs and NDBs, in the place of the same ones of the files
+// (navdb.DB.AddNavaids). It reports false like loadWaypointList.
+func (e *Env) loadNavaidList(ctx context.Context, port bus.Port, sim bus.Addr) bool {
+	if !e.On(panels.DataNavaids, panels.SourceSimulator) {
+		return true // nothing to do until it is on
+	}
+	if p, ok := port.Directory().Get(sim); !ok || p.Desc == nil || !p.Desc.HasCap(CapNavaidList) {
+		return false
+	}
+	cctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	obj, err := port.Objects().Fetch(cctx, sim, FacNavaidList, FacSchema)
+	if err != nil {
+		return false
+	}
+	list, err := DecodeNavaidList(obj.Data)
+	if err != nil {
+		slog.Warn("navbus: simulator navaid list", "error", err)
+		return true // a bad list is not fetched again from this sim panel
+	}
+	ws := make([]*navdb.Waypoint, 0, len(list))
+	for _, a := range list {
+		w := &navdb.Waypoint{Ident: a.Ident, Region: a.Region, SubType: a.Type, Pos: geo.LatLon{Lat: a.Lat, Lon: a.Lon},
+			ElevFt: a.ElevFt, FreqKHz: a.FreqKHz, Source: navdb.SourceSimulator, MagVar: math.NaN()}
+		switch a.Type {
+		case facility.NavaidVOR, facility.NavaidVORDME, facility.NavaidDME:
+			w.Kind = navdb.VOR
+		case facility.NavaidNDB:
+			w.Kind = navdb.NDB
+		default:
+			continue
+		}
+		ws = append(ws, w)
+	}
+	n := e.DB.AddNavaids(ws)
+	slog.Info("navbus: simulator navaid list", "navaids", len(list), "added", n)
+	return true
+}
+
 // DecodeAirportList decodes the FacAirportList object.
 func DecodeAirportList(b []byte) ([]facility.ListAirport, error) {
 	var list []facility.ListAirport
@@ -287,6 +333,12 @@ func DecodeAirportList(b []byte) ([]facility.ListAirport, error) {
 // DecodeWaypointList decodes the FacWaypointList object.
 func DecodeWaypointList(b []byte) ([]facility.ListWaypoint, error) {
 	var list []facility.ListWaypoint
+	return list, decodeList(b, &list)
+}
+
+// DecodeNavaidList decodes the FacNavaidList object.
+func DecodeNavaidList(b []byte) ([]facility.ListNavaid, error) {
+	var list []facility.ListNavaid
 	return list, decodeList(b, &list)
 }
 

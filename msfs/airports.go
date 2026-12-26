@@ -47,6 +47,47 @@ func (h *FS2020) AllWaypoints(timeout time.Duration) ([]ListWaypoint, error) {
 	return out, err
 }
 
+// AllNavaids returns every VOR, NDB and stand-alone DME in the simulator's
+// navigation database, the same way as AllAirports and with the same
+// limits. The simulator lists ILS localizers with its VORs: they are left
+// out, because a navigator finds those through the approaches.
+func (h *FS2020) AllNavaids(timeout time.Duration) ([]facility.ListNavaid, error) {
+	var out []facility.ListNavaid
+	add := func(typ string, a simconnect.FacilityListAirport) {
+		out = append(out, facility.ListNavaid{Ident: a.Ident, Region: a.Region, Type: typ, Lat: round5(a.Lat), Lon: round5(a.Lon),
+			ElevFt: math.Round(a.AltitudeM / ftToM), FreqKHz: math.Round(float64(a.FreqHz)/100) / 10})
+	}
+	err := allFacilities("VOR list", simconnect.FACILITY_LIST_TYPE_VOR, simconnect.RECV_VOR_LIST,
+		simconnect.Message.ToRecvVORList, timeout, func(a simconnect.FacilityListAirport) {
+			if t := vorType(a.Flags); t != "" {
+				add(t, a)
+			}
+		})
+	if err != nil {
+		return nil, err
+	}
+	err = allFacilities("NDB list", simconnect.FACILITY_LIST_TYPE_NDB, simconnect.RECV_NDB_LIST,
+		simconnect.Message.ToRecvNDBList, timeout, func(a simconnect.FacilityListAirport) { add(facility.NavaidNDB, a) })
+	if err != nil {
+		return nil, err // one list alone would hide that the other is missing
+	}
+	return out, nil
+}
+
+// vorType is the type of a station of the VOR list, "" for a localizer.
+func vorType(flags uint32) string {
+	nav, dme := flags&simconnect.VOR_LIST_HAS_NAV_SIGNAL != 0, flags&simconnect.VOR_LIST_HAS_DME != 0
+	switch {
+	case flags&(simconnect.VOR_LIST_HAS_LOCALIZER|simconnect.VOR_LIST_HAS_GLIDE_SLOPE) != 0:
+		return ""
+	case nav && dme:
+		return facility.NavaidVORDME
+	case dme:
+		return facility.NavaidDME
+	}
+	return facility.NavaidVOR
+}
+
 func round5(v float64) float64 { return math.Round(v*1e5) / 1e5 }
 
 // allFacilities requests the whole list of one facility type on its own

@@ -34,6 +34,8 @@ type FakeSim struct {
 	Airports map[string]*facility.Airport
 	// Waypoints is the world waypoint list (facility.WaypointLister).
 	Waypoints []facility.ListWaypoint
+	// Navaids is the world navaid list (facility.NavaidLister).
+	Navaids []facility.ListNavaid
 	// Stats is what LinkStats reports (fs.LinkStatsReporter).
 	Stats fs.LinkStats
 	// Demand is the last rate set for each data group (fs.DemandSetter).
@@ -173,6 +175,13 @@ func (f *FakeSim) AllWaypoints(time.Duration) ([]facility.ListWaypoint, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]facility.ListWaypoint(nil), f.Waypoints...), nil
+}
+
+// AllNavaids is the world navaid list (MSFS 2024): Navaids.
+func (f *FakeSim) AllNavaids(time.Duration) ([]facility.ListNavaid, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]facility.ListNavaid(nil), f.Navaids...), nil
 }
 
 // NavaidFacility implements simnav.Source: the fake has no navaids.

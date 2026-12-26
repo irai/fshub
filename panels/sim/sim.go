@@ -348,6 +348,7 @@ const (
 	CapCalc         = "sim.calc"             // SIM_CALC runs (MSFS with the bridge)
 	CapAirportList  = "nav.airport_list"     // the facility object with every airport
 	CapWaypointList = navbus.CapWaypointList // the facility object with every waypoint
+	CapNavaidList   = navbus.CapNavaidList   // the facility object with every navaid
 )
 
 // SimDescriber is an Extension whose description depends on what the

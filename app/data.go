@@ -54,7 +54,7 @@ type dataKind struct {
 
 const (
 	creditOurAirports = "OurAirports: public domain."
-	creditMSFS        = "Flight Simulator: part of Microsoft Flight Simulator, licensed with your copy. Used in this cockpit only."
+	creditMSFS        = "MS Flight Simulator: licensed with your copy of Microsoft Flight Simulator. Used in this cockpit only."
 	creditXPlane      = "X-Plane: licensed with your copy of X-Plane. fshub reads the file and never copies it to another host."
 	viaGateway        = "the simulator's own database, through the gateway"
 	noFiles           = "No files"
@@ -63,7 +63,7 @@ const (
 
 var (
 	srcOurAirports = dataSource{id: panels.SourceOurAirports, title: "OurAirports", idle: noFiles, credit: creditOurAirports}
-	srcMSFS        = dataSource{id: panels.SourceSimulator, title: "Flight Simulator", where: viaGateway, idle: waitsForSim, credit: creditMSFS}
+	srcMSFS        = dataSource{id: panels.SourceSimulator, title: "MS Flight Simulator", where: viaGateway, idle: waitsForSim, credit: creditMSFS}
 	srcBuiltin     = dataSource{id: panels.SourceBuiltin, title: "Built-in sample", where: "around Sydney, used when there are no OurAirports files",
 		credit: "Built-in sample: made by hand for fshub, with approximate positions. Not for real navigation."}
 )
@@ -76,7 +76,7 @@ var dataKinds = []dataKind{
 		sources: []dataSource{srcOurAirports, srcBuiltin, srcMSFS}},
 	{id: panels.DataNavaids, title: "Navaids", note: "VORs and NDBs", unit: "navaids",
 		off:     "Panels find and draw no VORs or NDBs. Tuning a radio still works. The simulator lists some navaids as fixes too: those stay.",
-		sources: []dataSource{srcOurAirports, srcBuiltin}},
+		sources: []dataSource{srcMSFS, {id: panels.SourceXPlane, title: "X-Plane", credit: creditXPlane}, srcOurAirports, srcBuiltin}},
 	{id: panels.DataFixes, title: "Fixes", note: "Enroute and terminal waypoints", unit: "fixes",
 		off:     "Panels find and draw no fixes. A flight plan keeps the ones it has.",
 		sources: []dataSource{{id: panels.SourceXPlane, title: "X-Plane", credit: creditXPlane}, srcBuiltin, srcMSFS}},
@@ -271,6 +271,9 @@ func (a *App) readData(env *navbus.Env) []cockpit.DataReport {
 		}
 		if o.DataDir == "" && env != nil { // only on a host that uses it
 			add(k.kind, panels.SourceBuiltin, "", count(navdb.SourceDemo))
+		}
+		if k.kind == panels.DataNavaids && o.NavFile != "" {
+			add(k.kind, panels.SourceXPlane, o.NavFile, count(navdb.SourceXPlaneFix))
 		}
 		if n := count(navdb.SourceSimulator); n > 0 {
 			add(k.kind, panels.SourceSimulator, "", n)

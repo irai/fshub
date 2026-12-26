@@ -326,6 +326,10 @@ on the simulator PC. Your other computers copy them from there. Click
 **Update** to get newer ones. Without them, fshub has only a small sample
 around Sydney, and what the simulator gives.
 
+VORs and NDBs also come from MSFS 2024, and from X-Plane on a computer that
+has it installed. fshub uses the simulator's first, then X-Plane's, then
+OurAirports'. Each has its own switch on the **Data** page.
+
 To add or replace other data, or to use files of your own, give fshub these:
 
 | Data | Option | Where to get it |

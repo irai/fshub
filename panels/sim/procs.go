@@ -161,6 +161,42 @@ func (pr Procs) serveWaypointList(ctx context.Context, l facility.WaypointLister
 	return list
 }
 
+// serveNavaidList puts the simulator's world navaid list on the bus as the
+// object navbus.FacNavaidList (gzipped JSON), once per connection, and keeps
+// it in the cache.
+func (pr Procs) serveNavaidList(ctx context.Context, l facility.NavaidLister, port bus.Port) {
+	start := time.Now()
+	list, err := l.AllNavaids(time.Minute)
+	if err != nil {
+		slog.Warn("sim: simulator navaid list", "error", err)
+		return
+	}
+	sort.Slice(list, func(i, j int) bool {
+		a, b := list[i], list[j]
+		if a.Ident != b.Ident {
+			return a.Ident < b.Ident
+		}
+		if a.Type != b.Type {
+			return a.Type < b.Type
+		}
+		if a.Lat != b.Lat {
+			return a.Lat < b.Lat
+		}
+		return a.Lon < b.Lon
+	})
+	b, err := gzipJSON(list)
+	if err != nil || ctx.Err() != nil {
+		return
+	}
+	port.Objects().Put(navbus.FacNavaidList, navbus.FacSchema, b)
+	if pr.Cache != nil {
+		if err := pr.Cache.SetNavaidList(b); err != nil {
+			slog.Warn("sim: navigation cache", "error", err)
+		}
+	}
+	slog.Info("sim: simulator navaid list", "navaids", len(list), "bytes", len(b), "took", time.Since(start).Round(time.Millisecond))
+}
+
 // generation marks the simulator's navigation database: a hash of its
 // world airport and waypoint lists, which an AIRAC update or a new scenery
 // package changes. The simulator states no cycle, so this is how the cache
@@ -216,6 +252,9 @@ func (pr Procs) DescribeSim(p *Panel, d *bus.Descriptor) {
 	if _, ok := p.Sim.(facility.WaypointLister); ok || cached && pr.Cache.HasWaypointList() {
 		d.Caps = append(d.Caps, CapWaypointList)
 	}
+	if _, ok := p.Sim.(facility.NavaidLister); ok || cached && pr.Cache.HasNavaidList() {
+		d.Caps = append(d.Caps, CapNavaidList)
+	}
 }
 
 // Run implements Extension.
@@ -246,6 +285,9 @@ func (pr Procs) Run(ctx context.Context, p *Panel, port bus.Port) {
 					index.setWaypoints(wpts)
 				}
 			}
+			if nl, ok := p.Sim.(facility.NavaidLister); ok {
+				pr.serveNavaidList(ctx, nl, port)
+			}
 			if pr.Cache != nil && ctx.Err() == nil {
 				g := generation(apts, wpts)
 				gen.Store(g)
@@ -259,6 +301,9 @@ func (pr Procs) Run(ctx context.Context, p *Panel, port bus.Port) {
 		}
 		if b := pr.Cache.WaypointList(); b != nil {
 			port.Objects().Put(navbus.FacWaypointList, navbus.FacSchema, b)
+		}
+		if b := pr.Cache.NavaidList(); b != nil {
+			port.Objects().Put(navbus.FacNavaidList, navbus.FacSchema, b)
 		}
 		slog.Info("sim: navigation data from the cache", "airports", pr.Cache.Len())
 	}

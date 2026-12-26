@@ -1242,6 +1242,10 @@ source of it, for the whole cockpit, on the Data page of the settings
 - The gateway shares no airspace from a file that is off, and sends
   `TRAFFIC` with no computed data while traffic is off. It says so
   because the bus sends the last frame again until there is a new one.
+- Navaids come from the simulator first, then the X-Plane file on the same
+  host, then OurAirports. A station that several have is one waypoint, so a
+  change of a navaid source puts them together again from the sources that
+  are on (`navdb.DB.AddNavaids`).
 - X-Plane's procedure files name fixes and navaids without a position. With
   either off, those procedures are not used: they would have legs missing.
 - Each host reports the sources it has in its `settings` object (`Data`),
@@ -1501,7 +1505,9 @@ above:
 - Step 5: the sim panel advertises `procs.sim` only with a
   `facility.Source`, `nav.airport_list` only with a `facility.Lister`,
   `nav.waypoint_list` (object `fac/waypoints`, the enroute fixes) only
-  with a `facility.WaypointLister`,
+  with a `facility.WaypointLister`, `nav.navaid_list` (object
+  `fac/navaids`, the VORs, NDBs and DMEs) only with a
+  `facility.NavaidLister`,
   `sim.calc` only when the simulator runs calculator code, and
   `sim.traffic` only with a traffic source.
 - **Step 6 not done.** An X-Plane facility provider needs parsers for

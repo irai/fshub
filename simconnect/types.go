@@ -159,6 +159,8 @@ func (m Message) ToRecvFacilityDataEnd() uint32 {
 const (
 	FACILITY_LIST_TYPE_AIRPORT  = 0
 	FACILITY_LIST_TYPE_WAYPOINT = 1
+	FACILITY_LIST_TYPE_NDB      = 2
+	FACILITY_LIST_TYPE_VOR      = 3
 )
 
 // FacilityListAirport is one SIMCONNECT_DATA_FACILITY_AIRPORT.
@@ -167,7 +169,18 @@ type FacilityListAirport struct {
 	Region    string
 	Lat, Lon  float64
 	AltitudeM float64
+
+	FreqHz uint32 // of a navaid list
+	Flags  uint32 // of a VOR list: VOR_LIST_HAS_...
 }
+
+// What a station of the VOR list has (SIMCONNECT_RECV_ID_VOR_LIST_HAS_...).
+const (
+	VOR_LIST_HAS_NAV_SIGNAL  = 1
+	VOR_LIST_HAS_LOCALIZER   = 2
+	VOR_LIST_HAS_GLIDE_SLOPE = 4
+	VOR_LIST_HAS_DME         = 8
+)
 
 // RecvAirportList is SIMCONNECT_RECV_AIRPORT_LIST: one packet of a list
 // split over OutOf packets (EntryNumber counts from 0).
@@ -198,6 +211,21 @@ func (m Message) ToRecvWaypointList() (RecvAirportList, error) {
 	return m.toFacilityList(4)
 }
 
+// ToRecvNDBList decodes a RECV_NDB_LIST message into the same form. A
+// SIMCONNECT_DATA_FACILITY_NDB is a waypoint entry followed by the frequency
+// in Hz.
+func (m Message) ToRecvNDBList() (RecvAirportList, error) {
+	return m.toFacilityList(4 + 4)
+}
+
+// ToRecvVORList decodes a RECV_VOR_LIST message into the same form. A
+// SIMCONNECT_DATA_FACILITY_VOR is an NDB entry followed by flags and the
+// localizer and glide slope, which are left out. The list has the
+// localizers of ILSs too: see Flags.
+func (m Message) ToRecvVORList() (RecvAirportList, error) {
+	return m.toFacilityList(4 + 4 + 4 + 4 + 3*8 + 4)
+}
+
 // toFacilityList decodes a facility list whose entries are an airport entry
 // and extra more bytes.
 func (m Message) toFacilityList(extra int) (RecvAirportList, error) {
@@ -225,11 +253,18 @@ func (m Message) toFacilityList(extra int) (RecvAirportList, error) {
 	for i := 0; i < n; i++ {
 		e := m[hdr+i*size : hdr+(i+1)*size]
 		f := func(o int) float64 { return math.Float64frombits(binary.LittleEndian.Uint64(e[o : o+8])) }
-		l.Airports = append(l.Airports, FacilityListAirport{
+		a := FacilityListAirport{
 			Ident:  ToString(e[:identLen]),
 			Region: ToString(e[identLen : identLen+3]),
 			Lat:    f(identLen + 3), Lon: f(identLen + 11), AltitudeM: f(identLen + 19),
-		})
+		}
+		if more := e[size-extra:]; extra >= 8 { // after the magnetic variation
+			a.FreqHz = binary.LittleEndian.Uint32(more[4:])
+			if extra >= 12 {
+				a.Flags = binary.LittleEndian.Uint32(more[8:])
+			}
+		}
+		l.Airports = append(l.Airports, a)
 	}
 	return l, nil
 }

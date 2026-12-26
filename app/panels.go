@@ -60,6 +60,9 @@ func (a *App) envOptions() navbus.EnvOptions {
 		// enroute fixes: the simulator gives airports only
 		o.FixFile = navdb.XPlaneFixFile()
 	}
+	if o.NavFile == "" {
+		o.NavFile = navdb.XPlaneNavFile()
+	}
 	if o.XPlaneCIFP == "" {
 		// procedures when the simulator gives none (X-Plane)
 		o.XPlaneCIFP = navdb.XPlaneCIFPDir()

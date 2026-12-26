@@ -1,7 +1,7 @@
 // Package navcache is the gateway's copy on disk of the simulator's
 // navigation database: every airport with its runways, frequencies and
-// procedures, the navaids its approaches are flown on, and the world airport
-// and waypoint lists. The sim panel fills it while the simulator is
+// procedures, the navaids its approaches are flown on, and the world airport,
+// waypoint and navaid lists. The sim panel fills it while the simulator is
 // connected and serves it when no simulator runs, so navigators have the
 // same data then.
 //
@@ -49,6 +49,7 @@ const (
 	packName      = "facilities.pack"
 	airportsName  = "airports.json.gz"
 	waypointsName = "waypoints.json.gz"
+	navaidsName   = "navaids.json.gz"
 	magic         = "FSHNAV1\n"
 
 	kindPut    = 1 // data: gzipped JSON of the record
@@ -482,6 +483,9 @@ func (s *Store) HasAirportList() bool { return s.hasFile(airportsName) }
 // HasWaypointList reports whether the world waypoint list is stored.
 func (s *Store) HasWaypointList() bool { return s.hasFile(waypointsName) }
 
+// HasNavaidList reports whether the world navaid list is stored.
+func (s *Store) HasNavaidList() bool { return s.hasFile(navaidsName) }
+
 func (s *Store) hasFile(name string) bool {
 	if s == nil {
 		return false
@@ -517,6 +521,13 @@ func (s *Store) WaypointList() []byte { return s.readFile(waypointsName) }
 
 // SetWaypointList stores the world waypoint list.
 func (s *Store) SetWaypointList(gz []byte) error { return s.writeFile(waypointsName, gz) }
+
+// NavaidList returns the world navaid list as the sim panel puts it on the
+// bus (gzipped JSON of []facility.ListNavaid), or nil.
+func (s *Store) NavaidList() []byte { return s.readFile(navaidsName) }
+
+// SetNavaidList stores the world navaid list.
+func (s *Store) SetNavaidList(gz []byte) error { return s.writeFile(navaidsName, gz) }
 
 func (s *Store) readFile(name string) []byte {
 	if s == nil {

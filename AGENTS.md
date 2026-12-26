@@ -147,7 +147,8 @@ running. The rules:
   another host as a whole;
 - it holds what the simulator gives: each airport's facility record
   (runways, frequencies, SIDs, STARs, approaches), the navaids its
-  approaches are flown on, and the world airport and waypoint lists;
+  approaches are flown on, and the world airport, waypoint and navaid
+  lists;
 - it follows the simulator. Each answer from the simulator goes into it, and
   a background crawl fetches the rest. A record is up to date when it was
   fetched from the simulator's current database (a hash of its lists) in

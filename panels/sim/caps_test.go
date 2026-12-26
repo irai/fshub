@@ -29,7 +29,7 @@ func TestCapabilitiesFollowTheSimulator(t *testing.T) {
 		return out
 	}
 	full := caps(simtest.New())
-	for _, c := range []string{navbus.CapProcs, CapAirportList, CapWaypointList, CapTraffic} {
+	for _, c := range []string{navbus.CapProcs, CapAirportList, CapWaypointList, CapNavaidList, CapTraffic} {
 		if !full[c] {
 			t.Errorf("fake simulator lacks %s: %v", c, full)
 		}
@@ -61,8 +61,12 @@ func TestCapabilitiesFollowTheSimulator(t *testing.T) {
 	if got := cached(); !got[navbus.CapProcs] || !got[CapAirportList] || got[CapWaypointList] {
 		t.Errorf("a cache with an airport and the airport list: %v", got)
 	}
+	c.SetNavaidList([]byte("list"))
+	if !cached()[CapNavaidList] {
+		t.Error("the cached navaid list is not offered")
+	}
 	none := caps(&bare{})
-	for _, c := range []string{navbus.CapProcs, CapAirportList, CapWaypointList, CapTraffic, CapCalc} {
+	for _, c := range []string{navbus.CapProcs, CapAirportList, CapWaypointList, CapNavaidList, CapTraffic, CapCalc} {
 		if none[c] {
 			t.Errorf("bare simulator claims %s", c)
 		}

@@ -79,3 +79,36 @@ func TestToRecvWaypointList(t *testing.T) {
 		}
 	}
 }
+
+// TestToRecvNavaidLists: NDB entries are waypoint entries with a frequency,
+// VOR entries NDB entries with flags and an ILS's parts after them.
+func TestToRecvNavaidLists(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		identLen, extra int
+	}{{"SunRise", 9, 1}, {"SunRise exact", 9, 0}, {"KittyHawk", 6, 0}} {
+		for _, vor := range []bool{false, true} {
+			tail, decode := 8, Message.ToRecvNDBList
+			if vor {
+				tail, decode = 44, Message.ToRecvVORList
+			}
+			m := facilityListMsg(tc.identLen, tail, tc.extra, "XAA", "XBB")
+			size := tc.identLen + 27 + tail
+			for i := range 2 {
+				e := m[28+i*size+tc.identLen+27:]
+				binary.LittleEndian.PutUint32(e[4:], uint32(112300000+i))
+				if vor {
+					binary.LittleEndian.PutUint32(e[8:], VOR_LIST_HAS_NAV_SIGNAL|VOR_LIST_HAS_DME)
+				}
+			}
+			l, err := decode(m)
+			if err != nil || len(l.Airports) != 2 {
+				t.Fatalf("%s vor %v: %v %+v", tc.name, vor, err, l)
+			}
+			b := l.Airports[1]
+			if b.Ident != "XBB" || b.Lat != -33.40944 || b.AltitudeM != 735.7 || b.FreqHz != 112300001 || vor != (b.Flags == 9) {
+				t.Errorf("%s vor %v: %+v", tc.name, vor, b)
+			}
+		}
+	}
+}

@@ -178,6 +178,26 @@ type ListWaypoint struct {
 	Lon    float64 `json:"o"`
 }
 
+// ListNavaid is one VOR, NDB or stand-alone DME of a simulator's whole
+// navaid list. ILS localizers are not in it.
+type ListNavaid struct {
+	Ident   string  `json:"i"`
+	Region  string  `json:"r,omitempty"`
+	Type    string  `json:"t"` // NavaidVOR...
+	Lat     float64 `json:"a"`
+	Lon     float64 `json:"o"`
+	ElevFt  float64 `json:"e,omitempty"`
+	FreqKHz float64 `json:"f"` // VOR and DME e.g. 112300, NDB e.g. 362
+}
+
+// Types of ListNavaid. A reader skips one it does not know.
+const (
+	NavaidVOR    = "VOR"
+	NavaidVORDME = "VOR-DME"
+	NavaidDME    = "DME"
+	NavaidNDB    = "NDB"
+)
+
 // Source is a simulator connector that answers facility requests.
 // Simulator handlers implement it when they can; the sim panel finds it by
 // type assertion and advertises capability CapProcs.
@@ -198,4 +218,10 @@ type Lister interface {
 // a navigator knows only the fixes of the open or X-Plane data.
 type WaypointLister interface {
 	AllWaypoints(timeout time.Duration) ([]ListWaypoint, error)
+}
+
+// NavaidLister is a simulator connector that lists every navaid it has
+// (capability CapNavaidList).
+type NavaidLister interface {
+	AllNavaids(timeout time.Duration) ([]ListNavaid, error)
 }

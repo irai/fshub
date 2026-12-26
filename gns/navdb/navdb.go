@@ -82,6 +82,10 @@ type Waypoint struct {
 	FromSim bool
 	// Source is where the waypoint came from.
 	Source Source
+
+	// raw is a navaid as its own source gave it, when other sources filled
+	// in what it lacked (AddNavaids); nil when none did.
+	raw *Waypoint
 }
 
 // Source is where a waypoint came from. Data from several sources lives in
@@ -93,7 +97,7 @@ type Source uint8
 const (
 	SourceUnit      Source = iota // made in the unit: user waypoints, map points
 	SourceOpenData                // OurAirports CSV files (public domain)
-	SourceXPlaneFix               // the user's X-Plane earth_fix.dat, read at run time
+	SourceXPlaneFix               // the user's X-Plane files (earth_fix.dat, earth_nav.dat), read at run time
 	SourceSimulator               // the simulator's navigation database, at run time
 	SourceDemo                    // fshub's built-in demo data
 )
@@ -103,7 +107,7 @@ func (s Source) String() string {
 	case SourceOpenData:
 		return "open data"
 	case SourceXPlaneFix:
-		return "X-Plane fixes"
+		return "X-Plane"
 	case SourceSimulator:
 		return "simulator"
 	case SourceDemo:
