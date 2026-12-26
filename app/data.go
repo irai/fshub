@@ -445,14 +445,11 @@ func (k dataKind) band(prof cockpit.Profile, has map[string][]hostReport, users 
 				bad = bad || bs.Bad
 				first = first && (len(rs) == 0 || bs.Bad)
 			}
-		} else {
-			bs.State = "Off"
 		}
 		b.Sources = append(b.Sources, bs)
 	}
 	switch {
-	case !b.On:
-		b.State = "Off"
+	case !b.On: // the switch says so
 	case bad:
 		b.State, b.Bad = "Needs attention", true
 	case len(b.Sources) == 0:

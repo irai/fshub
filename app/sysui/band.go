@@ -13,7 +13,7 @@ type Band struct {
 	ID          string // of its switch
 	Title, Note string
 	On          bool
-	State       string // how it is doing, beside the switch
+	State       string // how it is doing, after the note
 	Bad         bool   // State says something is wrong
 	Off         string // what is lost while it is off
 	Sources     []BandSource
@@ -55,23 +55,20 @@ func (s *Screen) drawBand(c *gfx.Canvas, left, right, y int, b *Band) int {
 	c.Fill(image.Rect(left, y, right, y+1), colLine)
 	id := "set:" + b.ID
 	r := drawToggle(c, x1, head, on, false) - 12
-	state, col := b.State, colSoft
-	switch {
-	case on != b.On:
+	state := b.State
+	if on != b.On {
 		state = "" // the host has not said yet
-	case b.Bad:
-		col = colFault
 	}
-	sw := gfx.TextW(state, gfx.UISmall)
-	mid(c, r-sw, head, state, col, gfx.UISmall)
-	s.add(c, id, image.Rect(r-sw-12, head.Min.Y, x1+6, head.Max.Y), func() { s.change(b.ID, onOff(!on)) })
+	s.add(c, id, image.Rect(r, head.Min.Y, x1+6, head.Max.Y), func() { s.change(b.ID, onOff(!on)) })
 	name := colText
 	if !on {
 		name = colMuted
 	}
 	mid(c, x0, head, b.Title, name, gfx.UITitle)
 	nx := x0 + gfx.TextW(b.Title, gfx.UITitle) + 14
-	mid(c, nx, head, clip(b.Note, gfx.UISmall, r-sw-16-nx), colMuted, gfx.UISmall)
+	note := clip(b.Note, gfx.UISmall, r-nx-gfx.TextW(state, gfx.UISmall)-24)
+	mid(c, nx, head, note, colMuted, gfx.UISmall)
+	drawState(c, nx+gfx.TextW(note, gfx.UISmall), r, head, state, b.Bad)
 	y = head.Max.Y + 14
 
 	bx := x0 + bandLabelW
@@ -154,15 +151,9 @@ func (s *Screen) drawBandSource(c *gfx.Canvas, r image.Rectangle, src BandSource
 	on := s.shownAs(src.ID, onOff(src.On)) == "1"
 	x0, x1 := r.Min.X+14, r.Max.X-14
 	right := drawToggle(c, x1, r, on, !bandOn) - 12
-	if src.State != "" && on == src.On {
-		col := colSoft
-		if src.Bad {
-			col = colFault
-		}
-		st := clip(src.State, gfx.UISmall, (right-x0)/2)
-		right -= gfx.TextW(st, gfx.UISmall)
-		mid(c, right, r, st, col, gfx.UISmall)
-		right -= 16
+	state := src.State
+	if on != src.On {
+		state = "" // the host has not said yet
 	}
 	if src.Button != "" {
 		// after the row's own, so that a press on it is not the switch
@@ -176,10 +167,12 @@ func (s *Screen) drawBandSource(c *gfx.Canvas, r image.Rectangle, src BandSource
 	if !on || !bandOn {
 		col = colMuted
 	}
-	if src.Where == "" {
-		mid(c, x0, r, clip(src.Title, gfx.UIText, right-x0), col, gfx.UIText)
-	} else {
-		c.Text(x0, r.Min.Y+6, clip(src.Title, gfx.UIText, right-x0), col, gfx.UIText)
+	line := r
+	if src.Where != "" {
+		line = image.Rect(r.Min.X, r.Min.Y+3, r.Max.X, r.Min.Y+27)
+	}
+	drawNameState(c, x0, right, line, src.Title, col, state, src.Bad)
+	if src.Where != "" {
 		c.Text(x0, r.Min.Y+26, clip(src.Where, gfx.UISmall, right-x0), colMuted, gfx.UISmall)
 	}
 	s.add(c, id, r, func() { s.change(src.ID, onOff(!on)) })

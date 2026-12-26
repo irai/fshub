@@ -62,7 +62,7 @@ func TestDataIsTheCockpits(t *testing.T) {
 	waitFor(t, "the airports off on both hosts", func() bool {
 		a, _ := bandOf(simPC, panels.DataAirports, "")
 		b, _ := bandOf(tablet, panels.DataAirports, "")
-		return !a.On && !b.On && a.State == "Off" && airports() == 0
+		return !a.On && !b.On && a.State == "" && airports() == 0
 	})
 	// a source keeps its switch while its kind is off
 	if _, src := bandOf(simPC, panels.DataAirports, panels.SourceSimulator); !src.On {
@@ -78,7 +78,7 @@ func TestDataIsTheCockpits(t *testing.T) {
 	}
 	waitFor(t, "one source off", func() bool {
 		b, src := bandOf(simPC, panels.DataAirports, panels.SourceSimulator)
-		return b.On && !src.On && src.State == "Off"
+		return b.On && !src.On && src.State == ""
 	})
 	for _, id := range []string{"data:charts", "data:airports/nowhere", "service:x"} {
 		if _, err := act.Set(page, id, "0"); err == nil {

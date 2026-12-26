@@ -945,13 +945,11 @@ func (s *Screen) drawSwitch(c *gfx.Canvas, r image.Rectangle, h Host, t Type) {
 		drawCheck(c, box.Min.X+(topW-checkSize)/2, r.Min.Y+(r.Dy()-checkSize)/2, top, s.press == topID)
 		right = box.Min.X - 4
 	}
+	state := ""
 	if on && t.Err != "" {
-		e := "did not start"
-		ew := gfx.TextW(e, gfx.UISmall)
-		mid(c, right-ew, r, e, colFault, gfx.UISmall)
-		right -= ew + 8
+		state = "did not start"
 	}
-	mid(c, r.Min.X+6, r, clip(t.Title, gfx.UIText, right-r.Min.X-6), col, gfx.UIText)
+	drawNameState(c, r.Min.X+6, right, r, t.Title, col, state, true)
 	s.add(c, id, r, func() { s.power(h.ID, t.Type, !on) })
 	if t.Window { // over the row, so it is the one clicked
 		s.add(c, topID, box, func() { s.onTop(h.ID, t.Type, !top) })

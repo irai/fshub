@@ -3,6 +3,7 @@ package sysui
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"time"
 
 	"github.com/irai/fshub/gns/gfx"
@@ -421,7 +422,9 @@ func (s *Screen) drawSetting(c *gfx.Canvas, r image.Rectangle, it cockpit.Settin
 	if it.Note == "" && it.Kind == cockpit.KindAction {
 		line.Max.Y = r.Max.Y
 	}
-	if it.Value != "" && it.Kind != cockpit.KindChoice {
+	if it.Kind == cockpit.KindSwitch {
+		drawNameState(c, x0, right, line, it.Title, colText, it.Value, it.Bad)
+	} else if it.Value != "" && it.Kind != cockpit.KindChoice {
 		col := colSoft
 		if it.Bad {
 			col = colFault
@@ -432,7 +435,9 @@ func (s *Screen) drawSetting(c *gfx.Canvas, r image.Rectangle, it cockpit.Settin
 		mid(c, right-vw, line, v, col, gfx.UISmall)
 		right -= vw + 12
 	}
-	mid(c, x0, line, clip(it.Title, gfx.UIText, right-x0), colText, gfx.UIText)
+	if it.Kind != cockpit.KindSwitch {
+		mid(c, x0, line, clip(it.Title, gfx.UIText, right-x0), colText, gfx.UIText)
+	}
 	y := r.Min.Y + 31
 	for _, l := range wrap(it.Note, gfx.UISmall, noteWidth(it, r.Dx())) {
 		c.Text(x0, y, l, colMuted, gfx.UISmall)
@@ -465,6 +470,29 @@ func (s *Screen) drawSetting(c *gfx.Canvas, r image.Rectangle, it cockpit.Settin
 			}
 		})
 	}
+}
+
+// drawNameState draws the name of something with a switch and, after it, how
+// it is doing, between x and right. The state is never beside the switch:
+// there it reads as what the switch does.
+func drawNameState(c *gfx.Canvas, x, right int, line image.Rectangle, name string, col color.RGBA, state string, bad bool) {
+	name = clip(name, gfx.UIText, right-x)
+	mid(c, x, line, name, col, gfx.UIText)
+	drawState(c, x+gfx.TextW(name, gfx.UIText), right, line, state, bad)
+}
+
+// drawState draws a state after the text that ends at x: a dot, then the
+// words.
+func drawState(c *gfx.Canvas, x, right int, line image.Rectangle, state string, bad bool) {
+	if state == "" || right-x < 60 {
+		return
+	}
+	col := colSoft
+	if bad {
+		col = colFault
+	}
+	c.Disc(x+12, line.Min.Y+line.Dy()/2, 2, col)
+	mid(c, x+22, line, clip(state, gfx.UISmall, right-x-22), col, gfx.UISmall)
 }
 
 // drawToggle draws a switch that ends at x, centred on line, and returns

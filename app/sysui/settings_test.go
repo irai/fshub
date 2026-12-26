@@ -49,7 +49,7 @@ func (f *fake) Settings(p Page) ([]Section, bool) {
 				Users: []string{"G1000 MFD", "G1000 PFD", "GDU 1210", "GI 275 MFD", "GI 275 PFD", "GNC 355", "GNS 530", "GTN 625", "GTN 635", "Instructor"}, Credits: []string{"OurAirports: public domain."}}},
 			{Band: &Band{ID: "data:airspace", Title: "Airspace", Note: "Boundaries on maps, and airspace alerts", On: true, State: "Needs attention", Bad: true,
 				Sources: []BandSource{{ID: "data:airspace/file", Title: "Airspace file", Where: `D:\airspace.txt on SIM-PC`, State: "Can't read the file", Bad: true, On: true}}}},
-			{Band: &Band{ID: "data:terrain", Title: "Terrain", Note: "Terrain on maps", State: "Off", Off: "Maps draw no terrain.",
+			{Band: &Band{ID: "data:terrain", Title: "Terrain", Note: "Terrain on maps", Off: "Maps draw no terrain.",
 				Sources: []BandSource{{ID: "data:terrain/aws", Title: "Terrain Tiles", On: true}}, Credits: []string{"a", "b", "c", "d", "e"}}},
 			{Band: &Band{ID: "data:none", Title: "Nothing", On: true, None: "No host has a file."}},
 		}, true
