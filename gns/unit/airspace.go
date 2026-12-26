@@ -29,6 +29,15 @@ func (u *Unit) SetAirspace(s *airspace.Set) {
 	u.airNotify.Reset()
 }
 
+// UpdateAirspace replaces the airspace with a newer set, as the aircraft
+// moves on: the pilot's settings and the alerts already given stay. Airspaces
+// in both sets must be the same pointers (airspace.Decode).
+func (u *Unit) UpdateAirspace(s *airspace.Set) {
+	u.mu.Lock()
+	u.airspace = s
+	u.mu.Unlock()
+}
+
 // alarmOn reports whether alert messages are enabled for the airspace's
 // class (Setup 1). Prohibited areas cannot be switched off (guide).
 func (u *Unit) alarmOn(a *airspace.Airspace) bool {

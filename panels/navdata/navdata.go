@@ -7,7 +7,8 @@
 //
 // Only the OurAirports CSV files are shared: they are public domain.
 // earth_fix.dat comes with the user's X-Plane licence and is never sent;
-// terrain and airspace files stay with the host they were given to.
+// terrain and airspace files stay with the host they were given to (the sim
+// panel sends the airspace around the aircraft, panels/sim/airspace.go).
 package navdata
 
 import (

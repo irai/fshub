@@ -216,7 +216,7 @@ func (p *Panel) snapshot() state {
 		st.traffic, st.trafficOK = efis.TrafficItems(s.Items()), true
 	}
 	if env != nil {
-		st.db, st.airspace = env.DB, env.Airspace
+		st.db, st.airspace = env.DB, env.Airspaces()
 		if env.Terrain != nil {
 			// one sampler per frame: it reads a tile without the lock
 			// (SVT and the maps look up thousands of points)

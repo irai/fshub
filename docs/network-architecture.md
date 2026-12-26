@@ -1461,6 +1461,10 @@ above:
   (`fs/facility/imports_test.go`). `msfs/bridge` stays where it is: it is
   the EFB bridge's protocol, and the EFB route types it holds belong to
   MSFS's EFB.
+- Airspace: the sim panel owns the object `airspace/near`, the airspaces
+  within 300 NM of the aircraft from the gateway's OpenAir file (gzipped
+  JSON, `airspace.Encode`), put again each 75 NM flown. A host with no
+  airspace file watches it and holds it in memory only.
 - Step 5: the sim panel advertises `procs.sim` only with a
   `facility.Source`, `nav.airport_list` only with a `facility.Lister`,
   `nav.waypoint_list` (object `fac/waypoints`, the enroute fixes) only

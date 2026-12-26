@@ -195,3 +195,19 @@ func TestAirspaceQuietNearApproachAirport(t *testing.T) {
 		t.Fatal("Nearest Airspace list empty")
 	}
 }
+
+// TestAirspaceUpdateKeepsSettings: a refreshed set, as the aircraft moves on,
+// leaves the Map Menu's Airspace key as the pilot left it.
+func TestAirspaceUpdateKeepsSettings(t *testing.T) {
+	u := newTestUnit(t)
+	u.SetAirspace(&airspace.Set{})
+	if !u.mapAirspace {
+		t.Fatal("airspace not shown once there is data")
+	}
+	u.mapAirspace = false
+	next := &airspace.Set{}
+	u.UpdateAirspace(next)
+	if u.mapAirspace || u.airspace != next {
+		t.Fatalf("after an update: shown %v", u.mapAirspace)
+	}
+}

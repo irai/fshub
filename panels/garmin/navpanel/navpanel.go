@@ -40,6 +40,9 @@ type Unit interface {
 	SetLinkStatus(string)
 	SetTerrain(*terrain.DB)
 	SetAirspace(*airspace.Set)
+	// UpdateAirspace replaces the airspace with a newer set, as the aircraft
+	// moves on: the pilot's settings and the alerts already given stay.
+	UpdateAirspace(*airspace.Set)
 	LoadCatalog(path string) error
 	DrawScaled(s int) *image.RGBA
 }
@@ -85,6 +88,7 @@ type Base struct {
 	leg   *navbus.SimLeg
 	touch toucher // nil: no touch screen
 	vert  navbus.Verticaler
+	air   *airspace.Set // what the unit has
 }
 
 // NewBase sets up the unit with the environment's databases and the
@@ -94,9 +98,6 @@ func NewBase(env *navbus.Env, key string, cfg Config) *Base {
 	*cfg.Procs = env.CIFP
 	if env.Terrain != nil {
 		u.SetTerrain(env.Terrain)
-	}
-	if env.Airspace != nil {
-		u.SetAirspace(env.Airspace)
 	}
 	if env.PlansDir != "" {
 		name := cfg.Plans + "-flightplans.json"
@@ -108,11 +109,28 @@ func NewBase(env *navbus.Env, key string, cfg Config) *Base {
 		}
 	}
 	b := &Base{cfg: cfg, env: env, state: navbus.State{DB: env.DB}}
+	b.airspace()
 	b.touch, _ = u.(toucher)
 	b.vert, _ = u.(navbus.Verticaler)
 	b.xfill = &navbus.Crossfill{U: u, DB: env.DB, Procs: func() *navdb.ProcDB { return *cfg.Procs }, Key: key}
 	b.leg = &navbus.SimLeg{U: u, DB: env.DB, Crossfill: b.xfill}
 	return b
+}
+
+// airspace gives the unit the host's airspace when there is a new set: the
+// gateway sends one after the panel started, and again as the aircraft
+// moves.
+func (b *Base) airspace() {
+	switch s := b.env.Airspaces(); {
+	case s == b.air:
+		return
+	case b.air == nil:
+		b.cfg.Unit.SetAirspace(s)
+		b.air = s
+	default:
+		b.cfg.Unit.UpdateAirspace(s)
+		b.air = s
+	}
 }
 
 // sanitize makes a panel key safe in a file name.
@@ -218,6 +236,7 @@ func (b *Base) Run(ctx context.Context, port bus.Port) error {
 			return nil
 		case <-tk.C:
 		}
+		b.airspace()
 		if s, ok := b.state.Read(port); ok {
 			if c.Sense != nil {
 				c.Sense(port)

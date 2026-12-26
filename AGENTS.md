@@ -127,6 +127,11 @@ Never commit or redistribute:
   folder; keep each source's credits in `gns/terrain/sources.go`);
 - trainer files.
 
+**Airspace.** The gateway sends the hosts of the cockpit the airspaces
+within 300 NM of the aircraft (`airspace/near`), from its OpenAir file, which
+may be X-Plane's. Those hosts keep them in memory, never in a file. Never
+send the file itself or the whole list.
+
 **Simulator database cache.** The gateway keeps the navigation database of
 the user's own simulator on disk (`panels/sim/navcache`), so the navigators
 have the same airports, fixes and procedures when the simulator is not

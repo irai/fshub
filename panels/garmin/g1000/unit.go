@@ -297,6 +297,15 @@ func (u *Unit) SetAirspace(s *airspace.Set) {
 	u.mu.Unlock()
 }
 
+// UpdateAirspace replaces the airspace with a newer set, as the aircraft
+// moves on: the pilot's settings and the alerts already given stay. Airspaces
+// in both sets must be the same pointers (airspace.Decode).
+func (u *Unit) UpdateAirspace(s *airspace.Set) {
+	u.mu.Lock()
+	u.air = s
+	u.mu.Unlock()
+}
+
 // Draw renders the display.
 func (u *Unit) Draw() *image.RGBA { return u.DrawScaled(1) }
 
