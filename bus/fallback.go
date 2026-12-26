@@ -146,7 +146,8 @@ func (e *election) handleWho(from string, f *codec.Frame) {
 // relay forwards a received datagram to the instances that asked for
 // relay (gateway only), except its sender. Commands and acks are not
 // relayed: they are already unicast to their target. Nor is WHO, which asks
-// for an answer to the address it came from, or a frame relayed before
+// for an answer to the address it came from, DIAL_BACK, which is for the
+// gateway alone, or a frame relayed before
 // (there can briefly be two gateways).
 func (in *Instance) relay(p Packet) {
 	in.mu.Lock()
@@ -163,7 +164,7 @@ func (in *Instance) relay(p Packet) {
 		if err != nil {
 			break
 		}
-		if f.Flags&(codec.FlagCommand|codec.FlagAck|codec.FlagRelayed) == 0 && labels.Label(f.Label) != labels.Who {
+		if f.Flags&(codec.FlagCommand|codec.FlagAck|codec.FlagRelayed) == 0 && labels.Label(f.Label) != labels.Who && labels.Label(f.Label) != labels.DialBack {
 			fr := relayFrame(b[:len(b)-len(rest)], &f, p.From)
 			if len(out)+len(fr) > codec.MaxDatagram && len(out) > 0 {
 				full = append(full, out)

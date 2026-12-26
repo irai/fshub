@@ -57,6 +57,39 @@ func TestKeypadPartialAirportName(t *testing.T) {
 	}
 }
 
+// TestKeypadGatewayFix: a fix the database lacks is looked up at the gateway
+// while it is typed, shows as the best match, and goes into the flight plan
+// on Enter. The fix is made up.
+func TestKeypadGatewayFix(t *testing.T) {
+	for _, u := range []*Unit{newTestUnit(t), newGTN635(t)} {
+		pos := geo.LatLon{Lat: -33.77, Lon: 150.94}
+		u.DB.SetFinder(func(ident string) ([]*navdb.Waypoint, error) {
+			if ident != "XMPFX" {
+				return nil, nil
+			}
+			return []*navdb.Waypoint{{Ident: "XMPFX", Pos: pos, Kind: navdb.Intersection, MagVar: math.NaN()}}, nil
+		})
+		tapTile(u, 1, 1)
+		u.Touch(fplRow.Min.X+50, fplRow.Min.Y+20)
+		typeIdent(t, u, "XMPFX")
+		var m *navdb.Waypoint
+		for i := 0; i < 100 && m == nil; i++ {
+			u.Draw()
+			u.mu.Lock()
+			m = u.top().(*keypadPage).match(u)
+			u.mu.Unlock()
+			time.Sleep(10 * time.Millisecond)
+		}
+		if m == nil || m.Ident != "XMPFX" {
+			t.Fatalf("match beside the entry: %+v", m)
+		}
+		u.Touch(555, 180+kpGTN.keyH/2) // Enter
+		if fp := u.Nav.Plan(); fp == nil || len(fp.Waypoints) != 1 || fp.Waypoints[0].Ident != "XMPFX" {
+			t.Fatalf("plan %v", planIdents(u))
+		}
+	}
+}
+
 func testFlightPlanSimAirport(t *testing.T, u *Unit) {
 	ybth := geo.LatLon{Lat: -33.4068, Lon: 149.6512}
 	u.Procs = navdb.NewFetchProcDB(func(ident string) (func() *navdb.AirportProcs, error) {

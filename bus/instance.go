@@ -70,6 +70,8 @@ type Instance struct {
 
 	el election
 	fb fallback
+
+	dialBackLogged map[string]bool // peers asked to connect back (dialback.go)
 }
 
 type peer struct {
@@ -200,7 +202,8 @@ func New(cfg Config) (*Instance, error) {
 		peers: map[uint64]*peer{}, descCache: map[uint64]*Descriptor{}, descFetch: map[uint64]bool{},
 		latest: map[sigKey]Signal{}, objCache: map[objKey]Object{}, objFetching: map[objKey]bool{},
 		pending: map[uint32]chan Result{}, dedupe: map[dedupeKey][]byte{}, held: map[Addr]time.Time{},
-		runCtxReady: make(chan struct{}),
+		dialBackLogged: map[string]bool{},
+		runCtxReady:    make(chan struct{}),
 	}
 	in.idv.Store(id)
 	// Random, not from the instance id: a target remembers the last request
@@ -833,6 +836,8 @@ func (in *Instance) handleFrame(from string, f *codec.Frame) {
 		in.handleAnnounce(f)
 	case labels.Who:
 		in.el.handleWho(from, f)
+	case labels.DialBack:
+		in.handleDialBack(from, f)
 	default:
 		if f.Src == codec.AddrInstance {
 			return
@@ -907,11 +912,11 @@ func (in *Instance) handleHeartbeat(from string, f *codec.Frame) {
 		in.resolveConflictsLocked()
 		in.notifyDirLocked()
 	}
-	req := p.req
+	uni, req := p.uni, p.req
 	in.mu.Unlock()
 
 	for _, hp := range fetch {
-		go in.fetchDescriptor(req, hp)
+		go in.fetchDescriptor(uni, req, hp)
 	}
 }
 
@@ -927,10 +932,10 @@ func samePanels(a, b []hbPanel) bool {
 	return true
 }
 
-func (in *Instance) fetchDescriptor(req string, hp hbPanel) {
+func (in *Instance) fetchDescriptor(uni, req string, hp hbPanel) {
 	ctx, cancel := context.WithTimeout(in.baseCtx(), 2*time.Second)
 	defer cancel()
-	resp, err := in.tr.Request(ctx, req, encodeRequest(reqDescriptor, hp.Addr, 0, "", nil))
+	resp, err := in.request(ctx, uni, req, encodeRequest(reqDescriptor, hp.Addr, 0, "", nil))
 	in.mu.Lock()
 	defer in.mu.Unlock()
 	delete(in.descFetch, hp.DescHash)

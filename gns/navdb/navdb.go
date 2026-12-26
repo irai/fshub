@@ -145,6 +145,9 @@ type DB struct {
 	grid    map[cell][]*Waypoint
 	dirty   bool
 	version Version // where the data came from and its cycle
+
+	finder Finder             // where idents it lacks are looked up (remote.go)
+	asked  map[string]*lookup // by ident
 }
 
 type cell struct{ lat, lon int }
@@ -258,7 +261,19 @@ func (db *DB) FindKind(ident string, k Kind, ref geo.LatLon) []*Waypoint {
 // SpellNFind returns the first waypoint (in ident order) whose ident starts
 // with prefix, optionally restricted to kinds. Returns nil when none match.
 // This mirrors the unit's behaviour of completing an ident as it is spelled.
+//
+// When no waypoint has exactly the ident spelled so far, the Finder is asked
+// for it in the background (SetFinder): a later call, at the next redraw,
+// finds what it adds.
 func (db *DB) SpellNFind(prefix string, kinds ...Kind) *Waypoint {
+	w := db.spellNFind(prefix, kinds)
+	if len(prefix) >= 2 && (w == nil || !strings.EqualFold(w.Ident, prefix)) {
+		db.ask(prefix)
+	}
+	return w
+}
+
+func (db *DB) spellNFind(prefix string, kinds []Kind) *Waypoint {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 	db.index()

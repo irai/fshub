@@ -37,6 +37,9 @@ import (
 // and a background crawl fetches the rest, nearest the aircraft first, and
 // fetches it all again when the simulator's database changes. A simulator
 // that has none (X-Plane, the demo aircraft) leaves the cache as it is.
+//
+// It also serves WAYPOINT_FIND, one ident looked up in the world lists while
+// a pilot spells it (find.go).
 type Procs struct {
 	// Cache is the gateway's copy of the simulator's navigation database,
 	// or nil for none (Hooks.NavCache fills it in).
@@ -190,7 +193,7 @@ func generation(apts []facility.ListAirport, wpts []facility.ListWaypoint) uint6
 
 // Describe implements Extension.
 func (Procs) Describe(d *bus.Descriptor) {
-	d.Accepts = append(d.Accepts, labels.CmdProcFetch)
+	d.Accepts = append(d.Accepts, labels.CmdProcFetch, labels.CmdWaypointFind)
 	d.Owns = append(d.Owns, bus.ObjectSchema{Name: "fac/*", Min: navbus.FacSchema, Max: navbus.FacSchema})
 	d.Caps = append(d.Caps, navbus.CapProcs)
 }
@@ -200,7 +203,7 @@ func (Procs) Describe(d *bus.Descriptor) {
 // lists its airports; or each of them from the cache with a simulator that
 // has none (X-Plane, the demo aircraft).
 func (pr Procs) DescribeSim(p *Panel, d *bus.Descriptor) {
-	d.Accepts = append(d.Accepts, labels.CmdProcFetch)
+	d.Accepts = append(d.Accepts, labels.CmdProcFetch, labels.CmdWaypointFind)
 	d.Owns = append(d.Owns, bus.ObjectSchema{Name: "fac/*", Min: navbus.FacSchema, Max: navbus.FacSchema})
 	src, live := pr.source(p)
 	if src != nil {
@@ -219,17 +222,29 @@ func (pr Procs) DescribeSim(p *Panel, d *bus.Descriptor) {
 func (pr Procs) Run(ctx context.Context, p *Panel, port bus.Port) {
 	src, live := pr.source(p)
 	var gen atomic.Uint64 // the simulator's database, once its lists are in
+	var index waypointIndex
+	port.Serve(labels.CmdWaypointFind, index.serve)
+	if pr.Cache != nil && !live {
+		go index.load(pr.Cache) // about a second for the whole world
+	}
 	switch {
 	case live:
 		go func() {
+			if pr.Cache != nil {
+				index.load(pr.Cache) // until the simulator has given its lists
+			}
 			// one list at a time: each opens its own connection to the simulator
 			var apts []facility.ListAirport
 			var wpts []facility.ListWaypoint
 			if l, ok := p.Sim.(AirportLister); ok {
-				apts = pr.serveAirportList(ctx, l, port)
+				if apts = pr.serveAirportList(ctx, l, port); apts != nil {
+					index.setAirports(apts)
+				}
 			}
 			if wl, ok := p.Sim.(facility.WaypointLister); ok {
-				wpts = pr.serveWaypointList(ctx, wl, port)
+				if wpts = pr.serveWaypointList(ctx, wl, port); wpts != nil {
+					index.setWaypoints(wpts)
+				}
 			}
 			if pr.Cache != nil && ctx.Err() == nil {
 				g := generation(apts, wpts)

@@ -22,6 +22,7 @@ const (
 	Claim          Label = 0x0003 // gateway election claim
 	Who            Label = 0x0004 // discovery fallback: "who's there"
 	Subscribe      Label = 0x0005 // USB link: labels a native panel wants
+	DialBack       Label = 0x0006 // "I can't connect to you: connect to me" (reliable requests)
 )
 
 // Signal labels.
@@ -81,6 +82,7 @@ var Table = []LabelInfo{
 	{Claim, "CLAIM", 0, 10, 0},
 	{Who, "WHO", 7, 1, 0},
 	{Subscribe, "SUBSCRIBE", 6, 1, 0.2},
+	{DialBack, "DIAL_BACK", 7, 2, 0},
 	{GPSPosition, "GPS_POSITION", 2, 10, 1},
 	{Attitude, "ATTITUDE", 1, 50, 1},
 	{AirData, "AIR_DATA", 2, 20, 1},
@@ -149,6 +151,7 @@ const (
 	CmdSimPause         Cmd = 0x0008 // pause or resume the simulator (instructor)
 	CmdNavSourceSelect  Cmd = 0x0010
 	CmdProcFetch        Cmd = 0x0011
+	CmdWaypointFind     Cmd = 0x0013 // look an ident up in the gateway's navigation data (JSON navbus.WaypointQuery)
 	CmdEFBRouteResponse Cmd = 0x0012
 	CmdEFBRouteOffer    Cmd = 0x0020
 	CmdEFBRouteRequest  Cmd = 0x0021
@@ -185,6 +188,7 @@ var Commands = []CmdInfo{
 	{CmdSimSetString, "SIM_SET_STRING"},
 	{CmdNavSourceSelect, "NAV_SOURCE_SELECT"},
 	{CmdProcFetch, "PROC_FETCH"},
+	{CmdWaypointFind, "WAYPOINT_FIND"},
 	{CmdEFBRouteResponse, "EFB_ROUTE_RESPONSE"},
 	{CmdEFBRouteOffer, "EFB_ROUTE_OFFER"},
 	{CmdEFBRouteRequest, "EFB_ROUTE_REQUEST"},

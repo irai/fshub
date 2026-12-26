@@ -16,10 +16,19 @@ import (
 // open data that misses an airport, and still take any airport the
 // simulator knows. procs may be nil.
 //
+// Any other waypoint the database lacks is looked up with the Finder first
+// (SetFinder), which waits up to findWait.
+//
 // Call it when the pilot enters a whole ident (Enter), not on each
 // character: a fetch can take a few seconds.
 func (db *DB) FindOrFetch(ident string, ref geo.LatLon, procs *ProcDB) []*Waypoint {
-	if l := db.Find(ident, ref); len(l) > 0 || procs == nil {
+	l := db.Find(ident, ref)
+	if len(l) == 0 {
+		// the gateway may have it although this host does not (yet)
+		db.askWait(ident)
+		l = db.Find(ident, ref)
+	}
+	if len(l) > 0 || procs == nil {
 		if len(l) > 0 {
 			l[0] = db.Complete(l[0], procs)
 		}

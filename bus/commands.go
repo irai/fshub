@@ -79,7 +79,7 @@ func (in *Instance) command(ctx context.Context, from *localPanel, sel Selector,
 		return resultOf(decodeAck(in.runCommand(&f)))
 	}
 	if len(fr) > codec.MaxDatagram {
-		resp, err := in.tr.Request(ctx, peerReq, encodeRequest(reqCommand, target.Addr, 0, "", fr))
+		resp, err := in.request(ctx, peerUni, peerReq, encodeRequest(reqCommand, target.Addr, 0, "", fr))
 		if err != nil {
 			return Result{}, err
 		}

@@ -159,6 +159,9 @@ var simSyncCheck = 5 * time.Second
 //   - adds the world waypoint list (FacWaypointList) as intersections, so
 //     its enroute fixes can be entered and are drawn.
 //
+// While it runs, an ident the database lacks is looked up at the gateway as
+// it is spelled (WAYPOINT_FIND, find.go).
+//
 // Every panel that reads the Env's database calls it from Run: the
 // navigators, the displays with a map, the instructor panels. One sync runs
 // per Env, for as long as any of those panels does.
@@ -202,9 +205,10 @@ func (e *Env) SyncSim(ctx context.Context, port bus.Port) {
 		for {
 			u, ok := user()
 			if !ok {
-				return
+				return // the finder of the last panel fails from here on
 			}
 			ctx, port := u.ctx, u.port
+			e.DB.SetFinder(finder(ctx, port))
 			addr := procsAddr(port)
 			if addr == 0 {
 				listDone, fixDone = 0, 0 // the simulator went away: again when it is back

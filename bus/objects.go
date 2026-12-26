@@ -208,7 +208,7 @@ func (in *Instance) FetchObject(ctx context.Context, owner Addr, name string, ma
 
 func (in *Instance) fetchObject(ctx context.Context, owner Addr, name string, maxSchema uint16) (Object, error) {
 	in.mu.Lock()
-	var req string
+	var uni, req string
 	var localObj *Object
 	for _, lp := range in.local {
 		if lp.addr == owner {
@@ -222,7 +222,7 @@ func (in *Instance) fetchObject(ctx context.Context, owner Addr, name string, ma
 		for _, p := range in.peers {
 			for _, hp := range p.hb.Panels {
 				if hp.Addr == owner {
-					req = p.req
+					uni, req = p.uni, p.req
 				}
 			}
 		}
@@ -234,7 +234,7 @@ func (in *Instance) fetchObject(ctx context.Context, owner Addr, name string, ma
 	if req == "" {
 		return Object{}, ErrNoTarget
 	}
-	resp, err := in.tr.Request(ctx, req, encodeRequest(reqObject, owner, maxSchema, name, nil))
+	resp, err := in.request(ctx, uni, req, encodeRequest(reqObject, owner, maxSchema, name, nil))
 	if err != nil {
 		return Object{}, err
 	}

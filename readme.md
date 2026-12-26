@@ -344,6 +344,12 @@ fshub bus dump                # list the fshub computers and panels it can see
 - Run `fshub bus dump` on any device to see which fshub computers it can
   see.
 
+**A screen shows live data but knows few waypoints or airports.** The
+firewall on the simulator PC lets part of the traffic through. Current
+versions work around it when both computers have them; the log then says
+"can't connect to another host". Allow `fshub` for Private networks, as
+above, and update fshub on both computers.
+
 **A Raspberry Pi loses the gateway now and then, or its autopilot
 disconnects.** The Wi-Fi link is dropping out. Ping the Pi from the
 simulator PC: lost replies, or replies over 100 ms, show it. Wi-Fi power

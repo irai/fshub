@@ -162,6 +162,16 @@ setup page, not from a file.
   once itself, because there may be others it has not heard of.
 - Windows: the installer adds the firewall rule for UDP 4570 and the TCP
   service port. This is the one thing that would otherwise trip users up.
+- Connecting back: a firewall can drop the TCP connections to an instance
+  while its UDP gets through. Its signals then arrive, but no descriptor and
+  no object does. A requester that is not connected after 300 ms sends
+  `DIAL_BACK` (label 0x0006: its instance id, a token and its TCP port) to
+  the owner's unicast address, every 500 ms. The owner connects to that port
+  at the address the datagram came from, sends `FSBK` and the token, and
+  answers requests on that connection. Whichever connection is there first is
+  used. For the next minute that owner is asked at once. An owner connects
+  back only to an instance it knows from its heartbeats, and one that does
+  not know the label ignores it.
 
 ## Gateway election
 
@@ -601,6 +611,7 @@ variable, so they are typed:
 |---|---|---|---|
 | `NAV_SOURCE_SELECT` | HSI (1/2), source: navigator panel address or VLOC | GDU CDI/source key, GNS CDI key, GTN CDI key | The gateway owns the coupler. It switches which navigator drives the sim GPS and sets `NAV_SOURCE`, then publishes `CDI_SOURCE`. This replaces the GNS's direct `FSSet(NavSource)`. |
 | `PROC_FETCH` | airport ident | navigators (on the PROC page, on prefetch near an airport, on destination change) | The reply is an object (procedures for that airport), fetched over TCP. It replaces each navigator's own `simnav.Fetcher`. A few per minute at most. |
+| `WAYPOINT_FIND` | ident, aircraft position (JSON) | navigators and displays, as an ident is spelled and on Enter, when their own database lacks it | The ack holds up to 12 waypoints with that ident, nearest first, or the first one that starts with it. They come from the gateway's world lists, in the simulator or in its cache. It needs only UDP, so it works before the lists have reached a host, and when they can't. |
 | `EFB_ROUTE_RESPONSE` | EFB request id, route | the nav source navigator | The answer to an `EFB_ROUTE_REQUEST` event (below). |
 
 **From the gateway to panels (events).** These are rare, so they are sent as

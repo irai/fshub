@@ -45,6 +45,17 @@ type UDPNet struct {
 	closed   chan struct{}
 	// broadcast fallback: peers found by "who's there", sent heartbeats by unicast
 	extra map[string]time.Time
+
+	// requests whose owner connects back (udpdial.go), under mu
+	dial     func(ctx context.Context, to string) (net.Conn, error) // tests change it
+	waiting  map[uint64]chan net.Conn                               // by token: requests waiting for the owner
+	backFrom map[string]time.Time                                   // owners that last connected back
+	served   map[uint64]time.Time                                   // tokens connected back to
+}
+
+func newUDPNet(cfg UDPConfig) *UDPNet {
+	return &UDPNet{cfg: cfg, rx: make(chan Packet, 1024), localIPs: map[string]bool{}, closed: make(chan struct{}), extra: map[string]time.Time{},
+		dial: dialTCP, waiting: map[uint64]chan net.Conn{}, backFrom: map[string]time.Time{}, served: map[uint64]time.Time{}}
 }
 
 // ListenUDP opens the transport.
@@ -55,7 +66,7 @@ func ListenUDP(cfg UDPConfig) (*UDPNet, error) {
 	if cfg.Port == 0 {
 		cfg.Port = BusPort
 	}
-	t := &UDPNet{cfg: cfg, rx: make(chan Packet, 1024), localIPs: map[string]bool{}, closed: make(chan struct{}), extra: map[string]time.Time{}}
+	t := newUDPNet(cfg)
 	t.group = &net.UDPAddr{IP: net.ParseIP(cfg.Group), Port: cfg.Port}
 	// Use one interface for everything: the named one, else the one with
 	// the default route. Hosts often have several (VPN, WSL, Wi-Fi and
@@ -257,12 +268,23 @@ func (t *UDPNet) acceptLoop() {
 	}
 }
 
+// handleConn answers the requests on c. A connection whose first message is
+// an owner's hello goes to the request that waits for it instead.
 func (t *UDPNet) handleConn(c net.Conn) {
-	defer c.Close()
-	for {
+	handed := false
+	defer func() {
+		if !handed {
+			c.Close()
+		}
+	}()
+	for first := true; ; first = false {
 		c.SetDeadline(time.Now().Add(30 * time.Second))
 		req, err := readMsg(c)
 		if err != nil {
+			return
+		}
+		if token, ok := parseHello(req); ok && first {
+			handed = t.handOver(token, c)
 			return
 		}
 		t.mu.Lock()
@@ -303,21 +325,12 @@ func writeMsg(w io.Writer, b []byte) error {
 }
 
 func (t *UDPNet) Request(ctx context.Context, to string, req []byte) ([]byte, error) {
-	d := net.Dialer{}
-	c, err := d.DialContext(ctx, "tcp4", to)
+	c, err := t.dial(ctx, to)
 	if err != nil {
 		return nil, err
 	}
 	defer c.Close()
-	if dl, ok := ctx.Deadline(); ok {
-		c.SetDeadline(dl)
-	} else {
-		c.SetDeadline(time.Now().Add(5 * time.Second))
-	}
-	if err := writeMsg(c, req); err != nil {
-		return nil, err
-	}
-	return readMsg(c)
+	return exchange(ctx, c, req)
 }
 
 func (t *UDPNet) Wireless() bool { return t.wireless }
