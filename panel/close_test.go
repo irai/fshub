@@ -16,22 +16,22 @@ func (p *countingPort) Close() error {
 	return nil
 }
 
-func attachSerial(t *testing.T, h *PanelCtxt, name string) (*Panel, *countingPort) {
+func attachPanel(t *testing.T, h *PanelCtxt, name string, comm Transport) *Panel {
 	t.Helper()
-	conn := &countingPort{}
-	p := &Panel{Id: "radio:" + name, PortName: name, Comm: &SerialTransport{P: conn}, PanelCtxt: h}
+	p := &Panel{Id: "radio:" + name, PortName: name, Comm: comm, PanelCtxt: h}
 	if _, err := h.register(p); err != nil {
 		t.Fatal(err)
 	}
-	return p, conn
+	return p
 }
 
 // On exit both the host and the adapter can close each panel while the
 // serial scanner is still running.
 func TestConcurrentPanelClose(t *testing.T) {
 	h := &PanelCtxt{panels: map[string]*Panel{}, serialPortInUse: map[string]port{}}
-	a, first := attachSerial(t, h, "COM3")
-	b, second := attachSerial(t, h, "COM4")
+	first, second := &countingPort{}, &countingPort{}
+	a := attachPanel(t, h, "COM3", &SerialTransport{P: first})
+	b := attachPanel(t, h, "COM4", &SerialTransport{P: second})
 	if !h.portInUse("COM3") || !h.portInUse("COM4") {
 		t.Fatal("scanner can reopen a connected port")
 	}
@@ -53,9 +53,10 @@ func TestConcurrentPanelClose(t *testing.T) {
 
 func TestCloseAfterReconnect(t *testing.T) {
 	h := &PanelCtxt{panels: map[string]*Panel{}, serialPortInUse: map[string]port{}}
-	old, conn := attachSerial(t, h, "COM3")
+	conn := &countingPort{}
+	old := attachPanel(t, h, "COM3", &SerialTransport{P: conn})
 	old.Close()
-	current, _ := attachSerial(t, h, "COM3")
+	current := attachPanel(t, h, "COM3", testSerialTransport())
 	old.Close()
 
 	if h.panels[current.Id] != current || h.serialPortInUse["COM3"].panel != current {
@@ -63,6 +64,18 @@ func TestCloseAfterReconnect(t *testing.T) {
 	}
 	if conn.closes.Load() != 1 {
 		t.Fatal("old port closed twice")
+	}
+}
+
+func TestTCPReconnectBeforeClose(t *testing.T) {
+	h := &PanelCtxt{panels: map[string]*Panel{}}
+	first, second := &countingPort{}, &countingPort{}
+	old := attachPanel(t, h, "127.0.0.1:5000", &TCPTransport{P: first})
+	current := attachPanel(t, h, old.PortName, &TCPTransport{P: second})
+	old.Close()
+
+	if first.closes.Load() != 1 || second.closes.Load() != 0 || h.panels[current.Id] != current {
+		t.Fatal("only the old TCP connection should be closed")
 	}
 }
 

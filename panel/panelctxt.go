@@ -168,11 +168,18 @@ func (h *PanelCtxt) register(p *Panel) (*Panel, error) {
 		p.Comm.Close()
 		return nil, ErrPanelShutdown
 	}
+	previous := h.panels[p.Id]
 	h.panels[p.Id] = p
 	if _, ok := p.Comm.(*SerialTransport); ok {
 		h.serialPortInUse[p.PortName] = port{name: p.PortName, panel: p}
 	}
 	h.mu.Unlock()
+
+	// A TCP peer can reuse its address before its old handler calls Close.
+	// The old handler no longer owns this ID, so release its connection here.
+	if previous != nil && previous != p {
+		previous.Comm.Close()
+	}
 	return p, nil
 }
 
