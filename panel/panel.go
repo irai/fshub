@@ -32,16 +32,12 @@ type Panel struct {
 	writeMu   sync.Mutex
 }
 
+// Close disconnects the panel once, even if the host and adapter both close it.
 func (h *Panel) Close() error {
-	if _, found := h.PanelCtxt.getPanel(h.Id); !found {
+	if !h.PanelCtxt.unregister(h) {
 		return nil
 	}
 	slog.Info("panel disconnected", slog.String("id", h.Id))
-	h.PanelCtxt.delPanel(h.Id)
-
-	if _, ok := h.Comm.(*SerialTransport); ok {
-		delete(h.PanelCtxt.serialPortInUse, h.PortName)
-	}
 	h.Comm.Close()
 	return nil
 }
