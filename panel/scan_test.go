@@ -27,6 +27,9 @@ func TestPortFailedLogsOnce(t *testing.T) {
 	if n := count(); n != 1 {
 		t.Fatalf("logged %d times, want 1:\n%s", n, buf.String())
 	}
+	if !h.portInUse("COM4") {
+		t.Fatal("failed port will be retried immediately")
+	}
 	h.portFailed("COM4", "not a panel", errors.New("access denied"))
 	if n := count(); n != 2 {
 		t.Fatalf("a new error: logged %d times, want 2", n)

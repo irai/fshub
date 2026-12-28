@@ -36,7 +36,7 @@ var _ Transport = (*SerialTransport)(nil)
 
 func (h *PanelCtxt) AcceptSerial() (*Panel, error) {
 	for {
-		if h.shutdown {
+		if h.isShutdown() {
 			return nil, ErrPanelShutdown
 		}
 		ports, err := enumerator.GetDetailedPortsList()
@@ -46,7 +46,7 @@ func (h *PanelCtxt) AcceptSerial() (*Panel, error) {
 		h.forgetGonePorts(ports)
 
 		for _, p := range ports {
-			if e, found := h.serialPortInUse[p.Name]; found && e.retry.After(time.Now()) {
+			if h.portInUse(p.Name) {
 				continue
 			}
 
@@ -68,12 +68,19 @@ func (h *PanelCtxt) AcceptSerial() (*Panel, error) {
 			}
 			panel.PortName = p.Name
 			panel.Id = panel.Name + ":" + panel.PortName
-			h.setPanel(panel.Id, panel)
-			h.serialPortInUse[panel.PortName] = port{name: panel.PortName, retry: time.Now().Add(time.Hour * 24 * 365), panel: panel}
-			return panel, nil
+			return h.register(panel)
 		}
 		time.Sleep(time.Second * 5)
 	}
+}
+
+// Only failed ports have a retry deadline. A connected port stays
+// reserved until its panel closes.
+func (h *PanelCtxt) portInUse(name string) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	e := h.serialPortInUse[name]
+	return e.panel != nil || e.retry.After(time.Now())
 }
 
 // picoVID is the Raspberry Pi USB vendor id. Every fshub hardware panel is
@@ -93,13 +100,17 @@ func isPanelPort(p *enumerator.PortDetails) bool {
 // USB serial devices (a GPS, a modem) fail every retry and would fill the
 // log.
 func (h *PanelCtxt) portFailed(name, msg string, err error) {
+	reason := err.Error()
+	h.mu.Lock()
 	prev := h.serialPortInUse[name]
-	if prev.lastErr != err.Error() {
+	h.serialPortInUse[name] = port{name: name, retry: time.Now().Add(30 * time.Second), lastErr: reason}
+	h.mu.Unlock()
+
+	if prev.lastErr != reason {
 		slog.Warn(msg, "port", name, "error", err)
 	} else {
 		slog.Debug(msg, "port", name, "error", err)
 	}
-	h.serialPortInUse[name] = port{name: name, retry: time.Now().Add(30 * time.Second), lastErr: err.Error()}
 }
 
 // forgetGonePorts drops failed ports that were unplugged, so a device
@@ -109,6 +120,8 @@ func (h *PanelCtxt) forgetGonePorts(ports []*enumerator.PortDetails) {
 	for _, p := range ports {
 		present[p.Name] = true
 	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	for name, e := range h.serialPortInUse {
 		if e.panel == nil && !present[name] {
 			delete(h.serialPortInUse, name)

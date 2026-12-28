@@ -33,7 +33,7 @@ type PanelCtxt struct {
 	serialPortInUse map[string]port
 	panels          map[string]*Panel // key is panel id (name:port)
 	shutdown        bool
-	mu              sync.RWMutex
+	mu              sync.RWMutex // guards ln, shutdown and both maps
 }
 
 func NewCtxt() (ctxt *PanelCtxt, err error) {
@@ -49,13 +49,13 @@ func NewCtxt() (ctxt *PanelCtxt, err error) {
 
 	go func(ctxt *PanelCtxt) {
 		for {
-			if ctxt.shutdown {
+			if ctxt.isShutdown() {
 				ctxt.panelChannel <- nil
 				return
 			}
 			panel, err := ctxt.AcceptSerial()
 			if err != nil {
-				if ctxt.shutdown {
+				if ctxt.isShutdown() {
 					ctxt.panelChannel <- nil
 					return
 				}
@@ -69,13 +69,13 @@ func NewCtxt() (ctxt *PanelCtxt, err error) {
 
 	go func(ctxt *PanelCtxt) {
 		for {
-			if ctxt.shutdown {
+			if ctxt.isShutdown() {
 				ctxt.panelChannel <- nil
 				return
 			}
 			panel, err := ctxt.AcceptTCP()
 			if err != nil {
-				if ctxt.shutdown {
+				if ctxt.isShutdown() {
 					ctxt.panelChannel <- nil
 					return
 				}
@@ -116,6 +116,11 @@ func (h *PanelCtxt) reopenTCP() error {
 		return err
 	}
 	h.mu.Lock()
+	if h.shutdown {
+		h.mu.Unlock()
+		ln.Close()
+		return nil
+	}
 	h.ln = ln
 	h.mu.Unlock()
 	return nil
@@ -129,38 +134,68 @@ func (h *PanelCtxt) Accept() (*Panel, error) {
 	return panel, nil
 }
 
-func (h *PanelCtxt) Shutdown() {
-	h.shutdown = true // shutdown serial listener goroutine
-	h.ln.Close()      // shutdown tcp listener goroutine
-
-	panels := make([]*Panel, 0, len(h.panels))
+func (h *PanelCtxt) isShutdown() bool {
 	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.shutdown
+}
+
+// Shutdown stops accepting panels and closes all registered connections.
+func (h *PanelCtxt) Shutdown() {
+	h.mu.Lock()
+	h.shutdown = true
+	ln := h.ln
+	panels := make([]*Panel, 0, len(h.panels))
 	for _, p := range h.panels {
 		panels = append(panels, p)
 	}
-	h.mu.RUnlock()
+	h.mu.Unlock()
+
+	if ln != nil {
+		ln.Close()
+	}
 	for _, p := range panels {
 		p.Close()
 	}
 }
 
-func (h *PanelCtxt) getPanel(id string) (*Panel, bool) {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	x, ok := h.panels[id]
-	return x, ok
+// A panel that finishes identifying after the shutdown snapshot must
+// close here, since Shutdown won't see it.
+func (h *PanelCtxt) register(p *Panel) (*Panel, error) {
+	h.mu.Lock()
+	if h.shutdown {
+		h.mu.Unlock()
+		p.Comm.Close()
+		return nil, ErrPanelShutdown
+	}
+	previous := h.panels[p.Id]
+	h.panels[p.Id] = p
+	if _, ok := p.Comm.(*SerialTransport); ok {
+		h.serialPortInUse[p.PortName] = port{name: p.PortName, panel: p}
+	}
+	h.mu.Unlock()
+
+	// A TCP peer can reuse its address before its old handler calls Close.
+	// The old handler no longer owns this ID, so release its connection here.
+	if previous != nil && previous != p {
+		previous.Comm.Close()
+	}
+	return p, nil
 }
 
-func (h *PanelCtxt) setPanel(id string, panel *Panel) {
+// Only the caller that removes this connection closes its transport.
+// A reconnected panel can already have the same ID.
+func (h *PanelCtxt) unregister(p *Panel) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.panels[id] = panel
-}
-
-func (h *PanelCtxt) delPanel(id string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	delete(h.panels, id)
+	if h.panels[p.Id] != p {
+		return false
+	}
+	delete(h.panels, p.Id)
+	if h.serialPortInUse[p.PortName].panel == p {
+		delete(h.serialPortInUse, p.PortName)
+	}
+	return true
 }
 
 func (h *PanelCtxt) identify(comm Transport) (panel *Panel, err error) {

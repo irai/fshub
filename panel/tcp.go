@@ -20,7 +20,13 @@ type TCPTransport struct {
 var _ Transport = (*TCPTransport)(nil)
 
 func (h *PanelCtxt) AcceptTCP() (panel *Panel, err error) {
-	conn, err := h.ln.Accept()
+	h.mu.RLock()
+	ln := h.ln
+	h.mu.RUnlock()
+	if ln == nil {
+		return nil, net.ErrClosed
+	}
+	conn, err := ln.Accept()
 	if err != nil {
 		return nil, err
 	}
@@ -35,8 +41,7 @@ func (h *PanelCtxt) AcceptTCP() (panel *Panel, err error) {
 	}
 	panel.PortName = conn.RemoteAddr().String()
 	panel.Id = panel.Name + ":" + panel.PortName
-	h.setPanel(panel.Id, panel)
-	return panel, nil
+	return h.register(panel)
 }
 
 func (m *TCPTransport) SetReadtimeout(d time.Duration) {
