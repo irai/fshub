@@ -89,8 +89,6 @@ What the trainer showed:
 - **ATK on arrivals and departures** was not tried on the trainer. Ours is grey
   there, as on an approach.
 - **VNAV Options > Along Track** is from the guide only, and has no test.
-- **A simulator's own autopilot** gets the CDI's cross-track, which stays on
-  the inbound course in a hold. The demo aircraft's NAV mode did not fly the
-  outbound side for that reason. This was so for procedure holds before. The
-  GFC 600 and System 50 get the cross-track from the racetrack.
+- **A simulator's own autopilot** flies the hold from the simulator GPS that
+  fshub writes: see gns/checks/2026-12-29-user-holds.md.
 - Not tried with MSFS or X-Plane.

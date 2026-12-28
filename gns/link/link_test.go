@@ -61,6 +61,19 @@ func TestNeverWritesHeadingBug(t *testing.T) {
 	}
 }
 
+// TestOutputInHold: on the outbound side the simulator gets the racetrack's
+// cross-track and track error, not the inbound course's.
+func TestOutputInHold(t *testing.T) {
+	o := Output(nav.Solution{Active: true, DTKMag: 232, XTKNM: 1.4, TKE: 178, SteerMag: 52, SteerXTKNM: -0.1, TRKMag: 50})
+	if o.CrossTrackNM != -0.1 || o.TrackErrorDeg != -2 || o.DesiredTrackMag != 232 || o.CourseToSteerMag != 52 {
+		t.Errorf("in a hold: %+v", o)
+	}
+	o = Output(nav.Solution{Active: true, DTKMag: 232, XTKNM: 0.3, SteerXTKNM: 0.3, TKE: 4, SteerMag: 240, TRKMag: 236})
+	if o.CrossTrackNM != 0.3 || o.TrackErrorDeg != 4 {
+		t.Errorf("on a leg: %+v", o)
+	}
+}
+
 func TestCourseThrottleAndDeadband(t *testing.T) {
 	sim := &fakeSim{}
 	c := New(sim)
@@ -113,7 +126,7 @@ func TestGPSOverrideAndRelease(t *testing.T) {
 	ds := driverSim{&fakeSim{}}
 	c := New(ds)
 	tm := clock(c)
-	sol := nav.Solution{Active: true, ToIdent: "YSCN", DTKMag: 233, BRGMag: 232, DISNM: 16.5, XTKNM: -0.2, SteerMag: 233, CDIScaleNM: 1}
+	sol := nav.Solution{Active: true, ToIdent: "YSCN", DTKMag: 233, BRGMag: 232, DISNM: 16.5, XTKNM: -0.2, SteerXTKNM: -0.2, SteerMag: 233, CDIScaleNM: 1}
 	c.Update(Input{Sol: sol, Valid: true, Mode: GPSOverride})
 	if len(ds.outs) != 1 || ds.outs[0].NextIdent != "YSCN" || ds.outs[0].CrossTrackNM != -0.2 {
 		t.Fatalf("outputs %+v", ds.outs)

@@ -127,16 +127,27 @@ const (
 )
 
 // Output builds the simulator GPS output from a solution.
+//
+// A simulator has one cross-track for its HSI needle and its autopilot
+// (MSFS: GPS WP CROSS TRK). While the steering follows a path other than the
+// desired track (round a hold, a procedure turn, the turn onto a direct-to)
+// it is the path's, or the autopilot would turn back to the inbound course on
+// the outbound side. The simulator's needle then shows the path too; fshub's
+// own displays keep theirs on the course (NAV_SOLUTION).
 func Output(sol nav.Solution) fs.GPSOutput {
+	xtk, tke := sol.XTKNM, sol.TKE
+	if sol.SteerXTKNM != sol.XTKNM {
+		xtk, tke = sol.SteerXTKNM, geo.Norm180(sol.TRKMag-sol.SteerMag)
+	}
 	return fs.GPSOutput{
 		Active:           sol.Active,
 		NextIdent:        sol.ToIdent,
 		DesiredTrackMag:  sol.DTKMag,
 		BearingMag:       sol.BRGMag,
 		DistanceNM:       sol.DISNM,
-		CrossTrackNM:     sol.XTKNM,
+		CrossTrackNM:     xtk,
 		CourseToSteerMag: sol.SteerMag,
-		TrackErrorDeg:    sol.TKE,
+		TrackErrorDeg:    tke,
 		CDIScaleNM:       sol.CDIScaleNM,
 		ToFrom:           sol.ToFrom,
 	}
