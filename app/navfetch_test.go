@@ -67,7 +67,10 @@ func TestDownloadButton(t *testing.T) {
 		return src
 	}
 	waitFor(t, "the button", func() bool {
-		p, _ := tablet.cockpitPort()
+		p, err := tablet.cockpitPort()
+		if err != nil { // the cockpit panel is not on the bus yet
+			return false
+		}
 		h, _ := tablet.navFetcher(p)
 		return h == simPC.Instance.ID() && row(tablet).Button == "Download"
 	})
