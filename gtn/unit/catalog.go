@@ -22,7 +22,8 @@ const catalogMax = 99
 
 type savedPlan struct {
 	Comment   string               `json:"comment,omitempty"`
-	Waypoints []nav.SharedWaypoint `json:"waypoints"`
+	Waypoints []nav.SharedWaypoint `json:"waypoints"`           // without the user legs
+	UserLegs  []nav.SharedUserLeg  `json:"user_legs,omitempty"` // Along Track waypoints and holds
 }
 
 type savedCatalog struct {
@@ -68,6 +69,7 @@ func (u *Unit) LoadCatalog(path string) error {
 		for _, s := range sp.Waypoints {
 			fp.Waypoints = append(fp.Waypoints, nav.ResolveWaypoint(u.DB, s))
 		}
+		fp.AddUserLegs(sp.UserLegs)
 		if len(fp.Waypoints) > 0 {
 			u.catalog = append(u.catalog, fp)
 		}
@@ -83,7 +85,13 @@ func (u *Unit) saveCatalog() {
 	}
 	var sc savedCatalog
 	for _, fp := range u.catalog {
-		sc.Plans = append(sc.Plans, savedPlan{Comment: fp.Comment, Waypoints: nav.ShareWaypoints(fp.Waypoints)})
+		sp := savedPlan{Comment: fp.Comment, UserLegs: fp.ShareUserLegs()}
+		for _, w := range fp.Waypoints {
+			if fp.Leg(w) == nil {
+				sp.Waypoints = append(sp.Waypoints, nav.ShareWaypoint(w))
+			}
+		}
+		sc.Plans = append(sc.Plans, sp)
 	}
 	sc.Users = u.userWpts.Saved()
 	for _, f := range u.gtn.users {

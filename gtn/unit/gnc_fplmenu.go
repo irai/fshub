@@ -302,16 +302,32 @@ func (p *gncWptOptions) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		return then(func() { u.push(newKeypad(nil, func(nw *navdb.Waypoint) { f.insert(u, at, nw) })) })
 	}
 	n := len(fp.Waypoints)
-	u.bigKey(c, gwoBefore, &softKey{label: "Insert\nBefore", fn: insert(i)})
+	hold, held := fp.Leg(w).IsUserHold(), fp.HoldAt(i) >= 0
+	u.bigKey(c, gwoBefore, &softKey{label: "Insert\nBefore", disabled: hold, fn: insert(i)})
 	u.bigKey(c, gwoLeg, &softKey{label: "Activate Leg", disabled: cat || i == 0 || n < 2, fn: then(func() {
 		u.Nav.ActivateLeg(i)
 		u.recompute()
 	})})
-	u.bigKey(c, gwoAfter, &softKey{label: "Insert\nAfter", fn: insert(i + 1)})
-	// user holds are not modelled: the key is there, unavailable
-	u.bigKey(c, gwoHold, &softKey{label: "Hold at\nWPT", disabled: true})
+	u.bigKey(c, gwoAfter, &softKey{label: "Insert\nAfter", disabled: held, fn: insert(i + 1)})
+	// a hold's own row edits it, as does its waypoint's
+	at, holdKey := i, "Hold at\nWPT"
+	if hold {
+		at = i - 1
+	}
+	if hold || held {
+		holdKey = "Edit\nHold"
+	}
+	u.bigKey(c, gwoHold, &softKey{label: holdKey, disabled: !fp.CanHold(at), fn: func() { f.openHold(u, at, u.back) }})
 	u.bigKey(c, gwoInfo, &softKey{label: "WPT\nInfo", fn: then(func() { u.push(u.wptInfoPage(w)) })})
-	u.bigKey(c, gwoProc, &softKey{label: "Load\nPROC", disabled: cat, fn: then(func() { u.push(&procMainPage{}) })})
+	if hold {
+		// where the GTN has Hold Options (not observed on a GNC)
+		u.bigKey(c, gwoProc, &softKey{label: "Exit\nHold", disabled: cat || i != u.Nav.ActiveIndex() || !u.Nav.InHold(), fn: then(func() {
+			u.Nav.ExitHold()
+			u.recompute()
+		})})
+	} else {
+		u.bigKey(c, gwoProc, &softKey{label: "Load\nPROC", disabled: cat, fn: then(func() { u.push(&procMainPage{}) })})
+	}
 	u.bigKey(c, gwoRemove, &softKey{label: "Remove", fn: then(func() {
 		if cat {
 			fp.Remove(i)
@@ -332,7 +348,11 @@ func (p *gncWptOptions) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 // ("______") when the plan has no departure (trainer).
 func routeIDs(fp *nav.FlightPlan) (string, string) {
 	const blank = "______"
-	switch n := len(fp.Waypoints); n {
+	n := len(fp.Waypoints)
+	if n > 1 && fp.HoldAt(n-2) >= 0 {
+		n-- // a hold at the destination
+	}
+	switch n {
 	case 0:
 		return blank, blank
 	case 1:
@@ -505,6 +525,7 @@ func (u *Unit) activateStored(fp *nav.FlightPlan, invert bool) {
 	if invert {
 		cp.Invert()
 	}
+	cp.DropPastEFC(u.now())
 	u.Nav.ActivatePlan(cp)
 	u.recompute()
 	u.showFromHome(newFPLPage())
@@ -662,7 +683,13 @@ func (p *rtePreview) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		row := image.Rect(list.Min.X+1, y, list.Max.X-1, y+rowH)
 		c.RoundRect(row, 3, 1, keyRim)
 		c.Text(row.Min.X+5, row.Min.Y+(rowH-gfx.LineH(gfx.Body))/2, w.Ident, white, gfx.Body)
-		drawIcon(c, kindIcon(w.Kind), image.Rect(row.Max.X-20, row.Min.Y+4, row.Max.X-4, row.Max.Y-4), false)
+		mark := image.Rect(row.Max.X-20, row.Min.Y+4, row.Max.X-4, row.Max.Y-4)
+		switch {
+		case p.fp.Leg(w).IsUserHold():
+			drawHoldIcon(c, row.Max.X-14, row.Min.Y+rowH/2, 18, white)
+		case p.fp.ATK(w) == nil:
+			drawIcon(c, kindIcon(w.Kind), mark, false)
+		}
 		y += rowH
 	}
 	if p.stored {
@@ -697,9 +724,12 @@ func (p *rtePreview) drawMap(u *Unit, c *gfx.Canvas, mr image.Rectangle) {
 			a, b := v.project(pts[i-1]), v.project(pts[i])
 			sub.ThickLine(a.X, a.Y, b.X, b.Y, 3, white)
 		}
+		for _, w := range p.fp.Waypoints {
+			drawDotted(sub, v.points(nav.HoldLap(p.fp.Leg(w), u.holdKt(), 0)), mr, white)
+		}
 	}
 	for _, w := range p.fp.Waypoints {
-		drawWaypointSymbol(sub, v.project(w.Pos), w)
+		drawPlanSymbol(sub, v.project(w.Pos), p.fp, w)
 	}
 	if u.state.Valid {
 		if a := v.project(u.state.Pos); a.In(mr) {

@@ -298,7 +298,7 @@ func (p *fplPage) menu(u *Unit) []menuItem {
 				return
 			}
 			u.openConfirm("COPY FLIGHT PLAN", []string{fmt.Sprintf("Copy to flight plan %02d", n)}, func() {
-				u.storePlan(fp.WithoutProcedures())
+				u.storePlan(fp.WithoutProcedures().WithoutUserLegs())
 			})
 		}},
 		{label: "Invert Flight Plan?", disabled: len(w) == 0, fn: func() { u.Nav.InvertPlan() }},
@@ -519,7 +519,7 @@ func fplRows(fp *nav.FlightPlan, n int) []fplRow {
 	}
 	titled := false
 	for _, x := range w {
-		if fp.Leg(x) != nil {
+		if l := fp.Leg(x); l != nil && l.Proc != nil {
 			titled = true
 			break
 		}

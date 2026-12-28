@@ -31,6 +31,7 @@ const (
 	alertSecs      = 11.0  // countdown length: the trainer's first value was "in 11 sec" or "in 10 sec"
 	maxLeadSecs    = 60.0  // longest turn anticipation, in flight time (trainer, 158° turn at 150 kt)
 	nowShowSecs    = 6.0   // shortest time "now" shows
+	holdEntrySecs  = 9.0   // how long the trainer names a hold's entry before the countdown of the turn onto it
 	rollRateDegS   = 5.0   // roll-in rate behind the "now" lead
 	maxTurnDeg     = 175.0 // the guide's "Steep turn ahead" limit
 	gravity        = 9.80665
@@ -289,7 +290,7 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 			if secs <= alertSecs {
 				sol.Alert = "Hold " + HoldEntry(s.TrackTrue, next.Course, next.Turn)
 			}
-		case (cur != nil || next != nil) && secs <= alertSecs:
+		case (cur != nil && cur.ATK == nil || next != nil && next.ATK == nil) && secs <= alertSecs:
 			if nc, ok := e.nextCourse(e.activeIdx); ok {
 				sol.Alert = nextDTKAdvisory(toMag(nc, s.MagVar), secs)
 			}
@@ -309,8 +310,12 @@ func (e *Engine) applyTurn(s State, sol *Solution, from geo.LatLon, to *navdb.Wa
 	switch {
 	case remaining > t.lead:
 		// countdown to the "now" cue, which leads the arc by t.nowLead()
-		if secs := (remaining-t.lead)/s.GSKt*3600 - t.nowLead(); secs <= alertSecs {
+		secs := (remaining-t.lead)/s.GSKt*3600 - t.nowLead()
+		if secs <= alertSecs {
 			sol.Alert = turnAdvisory(t.change, nextMag, math.Max(secs, 0))
+		} else if next := e.plan.Leg(e.plan.Waypoints[e.activeIdx+1]); next.IsHoldAt(to.Pos) && secs <= alertSecs+holdEntrySecs {
+			// "Hold teardrop", then the turn onto the entry (trainer)
+			sol.Alert = "Hold " + HoldEntry(t.inTrue, next.Course, next.Turn)
 		}
 	default:
 		// In the turn: guidance follows the arc, DTK shows the next leg.
@@ -395,6 +400,9 @@ func (e *Engine) rolloutTurn(gs float64) *turnGeom {
 func (e *Engine) TurnArcs() [][]geo.LatLon {
 	s := e.last
 	var out [][]geo.LatLon
+	if o := e.offHold(); o != nil {
+		return o.TurnArcs()
+	}
 	if e.dturn != nil && e.direct == e.dturn.wp {
 		// the turn onto the direct-to course, from the aircraft
 		if pts := e.dturn.points(s.Pos, 16); pts != nil {

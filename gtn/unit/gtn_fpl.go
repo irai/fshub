@@ -122,15 +122,19 @@ func (p *gtnFPLMenu) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	} else {
 		u.bigKey(c, gfmPTK, &softKey{label: "Parallel\nTrack", disabled: n == 0 || cat, fn: p.then(u, func() { u.push(newPTKPage()) })})
 	}
-	u.bigKey(c, gfmInvert, &softKey{label: "Invert", disabled: n < 2, fn: p.then(u, func() {
+	u.bigKey(c, gfmInvert, &softKey{label: "Invert", disabled: n < 2, fn: func() {
 		if cat {
+			u.back()
 			fp.Invert()
 			u.keepCatalogPlan(fp)
 			return
 		}
-		u.Nav.InvertPlan()
-		u.recompute()
-	})})
+		u.push(&gtnConfirm{text: "Invert active flight plan?", ok: func() {
+			u.back() // the menu
+			u.Nav.InvertPlan()
+			u.recompute()
+		}})
+	}})
 	u.bigKey(c, gfmVNAV, &softKey{label: "VNAV", disabled: cat, fn: p.then(u, func() { u.push(&vnavPage{}) })})
 	// temperature compensation is not modelled; the key is there, unavailable
 	u.bigKey(c, gfmTemp, &softKey{label: "TEMP\nCOMP", disabled: true})
@@ -145,6 +149,7 @@ func (p *gtnFPLMenu) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 type gtnConfirm struct {
 	text     string
 	from, to string
+	hold     bool // from is a hold's length: the hold's symbol in the arrow's place
 	ok       func()
 }
 
@@ -186,7 +191,11 @@ func (p *gtnConfirm) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		x, y := cx-w/2, wr.Min.Y+72
 		c.Text(x, y, p.from, white, gfx.Ident)
 		ax := x + gfx.TextW(p.from, gfx.Ident) + 9
-		drawArrow(c, ax+6, y+gfx.LineH(gfx.Ident)/2, magenta)
+		if p.hold {
+			drawHoldIcon(c, ax+7, y+gfx.LineH(gfx.Ident)/2, 20, magenta)
+		} else {
+			drawArrow(c, ax+6, y+gfx.LineH(gfx.Ident)/2, magenta)
+		}
 		c.Text(ax+24, y, p.to, white, gfx.Ident)
 	} else {
 		lines := wrapText(p.text, gfx.Ident, wr.Dx()-20)
@@ -201,8 +210,8 @@ func (p *gtnConfirm) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 // ---- Waypoint Options ----
 
 // gtnWptOptions is a flight plan waypoint's options page (trainer, PG
-// 4.2.1). Along Track, Hold at WPT and Load SAR are not modelled: their
-// keys are there, unavailable.
+// 4.2.1). Along Track and Hold at WPT are in userleg.go. Load SAR is not
+// modelled: its key is there, unavailable.
 type gtnWptOptions struct {
 	fpl   *fplPage
 	i     int
@@ -241,7 +250,7 @@ func (p *gtnWptOptions) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	insert := func(at int) func() {
 		return then(func() { u.push(newKeypad(nil, func(nw *navdb.Waypoint) { f.insert(u, at, nw) })) })
 	}
-	n := len(fp.Waypoints)
+	n, atk, held := len(fp.Waypoints), fp.ATK(w) != nil, fp.HoldAt(i) >= 0
 	u.bigKey(c, gwoLegG, &softKey{label: "Activate Leg", disabled: cat || i == 0 || n < 2, fn: func() {
 		u.push(&gtnConfirm{text: "Activate Leg?", from: fp.Waypoints[i-1].Ident, to: w.Ident, ok: func() {
 			u.back() // the options
@@ -250,12 +259,16 @@ func (p *gtnWptOptions) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		}})
 	}})
 	u.bigKey(c, gwoBeforeG, &softKey{label: "Insert\nBefore", fn: insert(i)})
-	u.bigKey(c, gwoAfterG, &softKey{label: "Insert\nAfter", fn: insert(i + 1)})
-	u.bigKey(c, gwoAlongG, &softKey{label: "Along\nTrack", disabled: true})
-	u.bigKey(c, gwoHoldG, &softKey{label: "Hold at\nWPT", disabled: true})
-	u.bigKey(c, gwoProcG, &softKey{label: "Load\nPROC", disabled: cat, fn: then(func() { u.push(&procMainPage{}) })})
+	u.bigKey(c, gwoAfterG, &softKey{label: "Insert\nAfter", disabled: held, fn: insert(i + 1)})
+	u.bigKey(c, gwoAlongG, &softKey{label: "Along\nTrack", disabled: !fp.CanATK(i), fn: func() { f.openATK(u, i, u.back) }})
+	hold := "Hold at\nWPT"
+	if held {
+		hold = "Edit\nHold"
+	}
+	u.bigKey(c, gwoHoldG, &softKey{label: hold, disabled: !fp.CanHold(i), fn: func() { f.openHold(u, i, u.back) }})
+	u.bigKey(c, gwoProcG, &softKey{label: "Load\nPROC", disabled: cat || atk, fn: then(func() { u.push(&procMainPage{}) })})
 	u.bigKey(c, gwoSARG, &softKey{label: "Load\nSAR", disabled: true})
-	u.bigKey(c, gwoInfoG, &softKey{label: "Waypoint Info", fn: then(func() { u.push(u.wptInfoPage(w)) })})
+	u.bigKey(c, gwoInfoG, &softKey{label: "Waypoint Info", disabled: atk, fn: then(func() { u.push(u.wptInfoPage(w)) })})
 	u.bigKey(c, gwoRemoveG, &softKey{label: "Remove", fn: func() {
 		u.push(&gtnConfirm{text: "Remove " + w.Ident + "?", ok: func() {
 			u.back() // the options

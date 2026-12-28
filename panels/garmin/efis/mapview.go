@@ -131,6 +131,25 @@ func (v MapView) Plan(sp nav.SharedPlan) {
 		}
 		v.Line(pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1], w, col)
 	}
+	// the holds the pilot put at waypoints (GTN PG 4.2.3)
+	for _, l := range sp.UserLegs {
+		i := l.At - 1
+		if i < first || i >= len(wps) || len(sp.Legs) == 0 {
+			continue
+		}
+		col := color.Color(White)
+		if i == active {
+			col = Magenta
+		}
+		px, py := 0.0, 0.0
+		for j, p := range l.Lap(geo.LatLon{Lat: wps[i].Lat, Lon: wps[i].Lon}, 0, 0) {
+			x, y := v.XY(p)
+			if j > 0 {
+				v.Line(px, py, x, y, 2, col)
+			}
+			px, py = x, y
+		}
+	}
 	if d := sp.Direct; d != nil {
 		x, y := v.XY(geo.LatLon{Lat: d.Lat, Lon: d.Lon})
 		fx, fy := float64(v.AC.X), float64(v.AC.Y)

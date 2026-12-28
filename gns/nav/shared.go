@@ -42,8 +42,18 @@ type SharedPlan struct {
 	// have no procedure data of their own. Partners never load them: a
 	// navigator rebuilds the procedures from Procs. Older senders leave
 	// them out.
-	Legs      []SharedWaypoint `json:"legs,omitempty"`
-	ActiveLeg int              `json:"activeLeg,omitempty"`
+	Legs []SharedWaypoint `json:"legs,omitempty"`
+	// UserLegs are the Along Track waypoints and user holds of the plan,
+	// wherever they are in it. They are not in Waypoints: a partner adds them
+	// after the procedures. Older readers ignore them and fly the plan
+	// without them; older senders have none.
+	UserLegs  []SharedUserLeg `json:"userLegs,omitempty"`
+	ActiveLeg int             `json:"activeLeg,omitempty"`
+	// DirectHold is the hold of a direct-to off the plan (one on the plan is
+	// in UserLegs), and InDirectHold that it is being flown. Older readers
+	// ignore them and go direct only.
+	DirectHold   *SharedUserLeg `json:"directHold,omitempty"`
+	InDirectHold bool           `json:"inDirectHold,omitempty"`
 
 	// Guidance on the plan, shared with the plan so that every navigator
 	// of a GPS system flies the same after the last pilot input on any of
@@ -109,6 +119,10 @@ func (e *Engine) Share() SharedPlan {
 		if i := e.planIndex(e.direct); i >= 0 {
 			sp.DirectAt = i + 1
 		}
+		if l := e.DirectHold(); l != nil {
+			h := shareHold(0, e.direct.Ident, l)
+			sp.DirectHold, sp.InDirectHold = &h, e.InHold()
+		}
 	}
 	fp := e.plan
 	if fp == nil {
@@ -121,6 +135,7 @@ func (e *Engine) Share() SharedPlan {
 		}
 		sp.Legs = append(sp.Legs, ShareWaypoint(w))
 	}
+	sp.UserLegs = fp.ShareUserLegs()
 	for k := navdb.Departure; k <= navdb.Approach; k++ {
 		if r := fp.Procedure(k); r != nil && r.Proc != nil && r.Proc.Airport != nil {
 			sp.Procs = append(sp.Procs, SharedProc{Kind: int(k), Airport: r.Proc.Airport.Ident, Ident: r.Proc.Ident, Trans: r.Trans, Runway: r.Runway})
@@ -149,6 +164,11 @@ type ResolvedPlan struct {
 	// present position.
 	DirectFrom geo.LatLon
 	Missing    []string // procedures not found
+	// UserLegs are SharedPlan's, added once the procedures are loaded.
+	UserLegs []SharedUserLeg
+	// DirectHold and InDirectHold are SharedPlan's.
+	DirectHold   *SharedUserLeg
+	InDirectHold bool
 	// the guidance shared with the plan (SharedPlan)
 	OBS       bool
 	OBSCourse float64
@@ -215,6 +235,7 @@ func Resolve(sp SharedPlan, db *navdb.DB, procs *navdb.ProcDB) ResolvedPlan {
 		}
 		r.Procs = append(r.Procs, ProcRef{Proc: proc, Trans: p.Trans, Runway: p.Runway})
 	}
+	r.UserLegs = sp.UserLegs
 	r.Active = sp.Active
 	r.ActiveAt = sp.ActiveAt
 	if sp.Direct != nil {
@@ -230,6 +251,7 @@ func Resolve(sp SharedPlan, db *navdb.DB, procs *navdb.ProcDB) ResolvedPlan {
 				}
 			}
 		}
+		r.DirectHold, r.InDirectHold = sp.DirectHold, sp.InDirectHold
 		if sp.DirectFrom != nil {
 			r.DirectFrom = geo.LatLon{Lat: sp.DirectFrom.Lat, Lon: sp.DirectFrom.Lon}
 		}
@@ -254,6 +276,9 @@ func (e *Engine) Load(r ResolvedPlan) {
 	e.obs, e.susp, e.ptk = r.OBS, r.Susp, r.PTK
 	if r.OBS {
 		e.obsCourse = geo.Norm360(r.OBSCourse)
+	}
+	if o := e.offHold(); o != nil {
+		o.obs, o.susp, o.obsCourse = e.obs, e.susp, e.obsCourse
 	}
 }
 
@@ -281,11 +306,17 @@ func (e *Engine) follow(r ResolvedPlan) bool {
 		}
 		same := e.direct != nil && (e.direct == w ||
 			e.planIndex(w) < 0 && strings.EqualFold(e.direct.Ident, w.Ident) && geo.Distance(e.direct.Pos, w.Pos) < 0.01)
-		if !same || r.DirectFrom != (geo.LatLon{}) && r.DirectFrom != e.directOrigin {
+		var hold *SharedUserLeg
+		if l := e.DirectHold(); l != nil {
+			h := shareHold(0, e.direct.Ident, l)
+			hold = &h
+		}
+		if !same || r.DirectFrom != (geo.LatLon{}) && r.DirectFrom != e.directOrigin || !sameHold(hold, r.DirectHold) {
 			// a new direct-to, or the same one started again
-			e.DirectTo(w)
-			if r.DirectFrom != (geo.LatLon{}) {
-				e.directOrigin = r.DirectFrom
+			e.loadDirect(w, r)
+		} else if r.InDirectHold && !e.InHold() {
+			if o := e.offHold(); o != nil {
+				o.sequence() // the sender reached the hold first
 			}
 		}
 		return true
@@ -336,7 +367,7 @@ func samePlan(a, b SharedPlan) bool {
 			return false
 		}
 	}
-	return true
+	return sameUserLegs(a.UserLegs, b.UserLegs)
 }
 
 // load replaces the plan with r's.
@@ -357,6 +388,7 @@ func (e *Engine) load(r ResolvedPlan) {
 		for _, ref := range r.Procs {
 			e.LoadProcedure(ref)
 		}
+		e.plan.AddUserLegs(r.UserLegs)
 		e.PlanChanged()
 		if r.Active != "" && r.Direct == nil {
 			if i := r.ActiveAt - 1; i > 0 && i < len(e.plan.Waypoints) && strings.EqualFold(e.plan.Waypoints[i].Ident, r.Active) {
@@ -379,11 +411,31 @@ func (e *Engine) load(r ResolvedPlan) {
 				r.Direct = w
 			}
 		}
-		e.DirectTo(r.Direct)
-		if r.DirectFrom != (geo.LatLon{}) {
-			e.directOrigin = r.DirectFrom
+		e.loadDirect(r.Direct, r)
+	}
+}
+
+// loadDirect starts r's direct-to, to w, with its hold and its course.
+func (e *Engine) loadDirect(w *navdb.Waypoint, r ResolvedPlan) {
+	if r.DirectHold != nil && e.planIndex(w) < 0 {
+		e.DirectToHold(w, r.DirectHold.hold())
+	} else {
+		e.DirectTo(w)
+	}
+	o := e.offHold()
+	if r.DirectFrom != (geo.LatLon{}) {
+		e.directOrigin = r.DirectFrom
+		if o != nil {
+			o.directOrigin = r.DirectFrom
 		}
 	}
+	if o != nil && r.InDirectHold {
+		o.ActivateLeg(1)
+	}
+}
+
+func sameHold(a, b *SharedUserLeg) bool {
+	return (a == nil) == (b == nil) && (a == nil || *a == *b)
 }
 
 // DropLeading removes the first en route waypoints of a plan with the given
@@ -439,6 +491,9 @@ func (a SharedPlan) Equal(b SharedPlan) bool {
 		return false
 	}
 	if (a.Direct == nil) != (b.Direct == nil) || a.Direct != nil && *a.Direct != *b.Direct {
+		return false
+	}
+	if !sameHold(a.DirectHold, b.DirectHold) || a.InDirectHold != b.InDirectHold {
 		return false
 	}
 	if (a.DirectFrom == nil) != (b.DirectFrom == nil) || a.DirectFrom != nil && *a.DirectFrom != *b.DirectFrom {

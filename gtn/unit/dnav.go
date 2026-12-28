@@ -309,7 +309,12 @@ func (p *dnavPage) drawFuncFace(u *Unit, c *gfx.Canvas, kr image.Rectangle, uf u
 func (p *dnavPage) drawStrip(u *Unit, c *gfx.Canvas) {
 	c.FillRound(dnavStrip, 5, black)
 	c.RoundRect(dnavStrip, 5, 1, keyRim)
+	if u.sol.Active && u.Nav.InHold() {
+		u.drawHoldStrip(c)
+		return
+	}
 	from, to, next := "______", "______", "______"
+	hold := false // the next leg is a hold: its symbol and length
 	if u.sol.Active {
 		to = u.sol.ToIdent
 		if u.sol.FromIdent != "" {
@@ -318,20 +323,63 @@ func (p *dnavPage) drawStrip(u *Unit, c *gfx.Canvas) {
 		if fp := u.Nav.Plan(); fp != nil {
 			if i := u.Nav.ActiveIndex(); i >= 0 && i+1 < len(fp.Waypoints) {
 				next = fp.Waypoints[i+1].Ident
+				if l := fp.Leg(fp.Waypoints[i+1]); l.IsUserHold() {
+					hold, next = true, holdLength(l)
+				}
 			}
 		}
 	}
+	if u.sol.Active && u.Nav.DirectHold() != nil {
+		hold, next = true, u.sol.ToIdent // trainer: the waypoint again, not the length
+	}
 	cy := dnavStrip.Min.Y + (dnavStrip.Dy()-gfx.LineH(gfx.Body))/2
 	w := dnavStrip.Dx() / 3
-	c.TextC(dnavStrip.Min.X+w/2, cy, from, white, gfx.Body)
+	direct := u.sol.Active && u.sol.DirectTo
+	if !direct {
+		c.TextC(dnavStrip.Min.X+w/2, cy, from, white, gfx.Body)
+	}
 	c.TextC(dnavStrip.Min.X+w+w/2, cy, to, magenta, gfx.Body)
 	c.TextC(dnavStrip.Min.X+2*w+w/2, cy, next, white, gfx.Body)
-	drawArrow(c, dnavStrip.Min.X+w, dnavStrip.Min.Y+dnavStrip.Dy()/2, magenta)
-	drawArrow(c, dnavStrip.Min.X+2*w, dnavStrip.Min.Y+dnavStrip.Dy()/2, white)
+	my := dnavStrip.Min.Y + dnavStrip.Dy()/2
+	if direct {
+		drawDirectSymbol(c, dnavStrip.Min.X+w, my, 10, magenta)
+	} else {
+		drawArrow(c, dnavStrip.Min.X+w, my, magenta)
+	}
+	if hold {
+		drawHoldIcon(c, dnavStrip.Min.X+2*w, my, 22, white)
+	} else {
+		drawArrow(c, dnavStrip.Min.X+2*w, my, white)
+	}
+}
+
+// drawHoldStrip is the strip while holding: the time on the present straight
+// leg, the hold's symbol and waypoint, and the next waypoint (trainer; quick
+// reference: "As you fly the holding pattern, a timer appears on the Default
+// NAV Page").
+func (u *Unit) drawHoldStrip(c *gfx.Canvas) {
+	r := dnavStrip
+	next := "______"
+	if fp := u.Nav.Plan(); fp != nil {
+		if i := u.Nav.ActiveIndex(); i >= 0 && i+1 < len(fp.Waypoints) {
+			next = fp.Waypoints[i+1].Ident
+		}
+	}
+	w, my := r.Dx()/3, r.Min.Y+r.Dy()/2
+	cy := r.Min.Y + (r.Dy()-gfx.LineH(gfx.Body))/2
+	c.TextC(r.Min.X+w/2, cy, fmtMMSS(u.sol.HoldTimer), white, gfx.Body)
+	drawHoldIcon(c, r.Min.X+w, my, 22, magenta)
+	c.TextC(r.Min.X+w+w/2, cy, u.sol.ToIdent, magenta, gfx.Body)
+	drawArrow(c, r.Min.X+2*w, my, white)
+	c.TextC(r.Min.X+2*w+w/2, cy, next, white, gfx.Body)
 }
 
 // drawOBS is the OBS key: toggles OBS / SUSP (guide figure 1-9).
 func (p *dnavPage) drawOBS(u *Unit, c *gfx.Canvas) {
+	if l := u.obsLabel(); l != "OBS" && u.sol.Active && !p.config {
+		u.drawSuspKey(c, dnavOBS, l)
+		return
+	}
 	obsOn, _ := u.Nav.OBS()
 	k := &softKey{label: "OBS", disabled: !u.sol.Active || p.config, fn: func() {
 		u.Nav.PressOBS()

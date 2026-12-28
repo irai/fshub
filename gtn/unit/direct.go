@@ -7,6 +7,7 @@ import (
 
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
 )
 
@@ -20,7 +21,8 @@ import (
 type directPage struct {
 	tab    int // 0 Waypoint, 1 FPL, 2 NRST APT
 	wpt    *navdb.Waypoint
-	list   int // first row shown in the FPL / NRST APT lists
+	hold   *nav.UserHold // hold there (PG 5.8), nil none
+	list   int           // first row shown in the FPL / NRST APT lists
 	scroll dragScroll
 }
 
@@ -34,7 +36,19 @@ func newDirectPage(u *Unit) *directPage {
 
 func (p *directPage) title() string { return "Direct To" }
 
+// choose makes w the waypoint; a hold set for another goes.
+func (p *directPage) choose(w *navdb.Waypoint) {
+	if w != p.wpt {
+		p.hold = nil
+	}
+	p.wpt = w
+}
+
 func (p *directPage) keys(u *Unit) frameKeys {
+	act := "Activate"
+	if p.hold != nil {
+		act = "Hold\nActivate" // trainer
+	}
 	return frameKeys{
 		menu: &softKey{label: "Remove", icon: iconRemove, disabled: u.Nav.DirectTarget() == nil, fn: func() {
 			u.Nav.CancelDirect()
@@ -42,7 +56,7 @@ func (p *directPage) keys(u *Unit) frameKeys {
 			u.back()
 		}},
 		back:  &softKey{label: "Cancel", icon: iconCancel, fn: u.back},
-		right: []*softKey{{label: "Activate", icon: iconDirect, disabled: p.wpt == nil, fn: func() { p.activate(u) }}},
+		right: []*softKey{{label: act, icon: iconDirect, disabled: p.wpt == nil, fn: func() { p.activate(u) }}},
 		hint:  "Edit Wpt / Psh Activate",
 	}
 }
@@ -51,7 +65,11 @@ func (p *directPage) activate(u *Unit) {
 	if p.wpt == nil {
 		return
 	}
-	u.Nav.DirectTo(p.wpt)
+	if p.hold != nil {
+		u.Nav.DirectToHold(p.wpt, *p.hold)
+	} else {
+		u.Nav.DirectTo(p.wpt)
+	}
 	u.vnav.on = true // guide 4.3.3.3: VNAV re-enables on a Direct-To
 	u.recompute()
 	u.showFromHome(&mapPage{})
@@ -66,7 +84,7 @@ func (p *directPage) knob(u *Unit, k Knob, n int) {
 }
 
 func (p *directPage) keypad(u *Unit) *keypadPage {
-	return newKeypad(p.wpt, func(w *navdb.Waypoint) { p.wpt, p.tab = w, 0 })
+	return newKeypad(p.wpt, func(w *navdb.Waypoint) { p.choose(w); p.tab = 0 })
 }
 
 // dtGeometry is the Direct-To page layout (trainer, scaled).
@@ -136,7 +154,11 @@ func (p *directPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	case 1:
 		var ws []*navdb.Waypoint
 		if fp := u.Nav.Plan(); fp != nil {
-			ws = fp.Waypoints
+			for _, w := range fp.Waypoints {
+				if !fp.Leg(w).IsUserHold() {
+					ws = append(ws, w)
+				}
+			}
 		}
 		p.drawList(u, c, ws, "No flight plan")
 	case 2:
@@ -161,8 +183,8 @@ func (p *directPage) drawWaypoint(u *Unit, c *gfx.Canvas) {
 	}
 	u.hit(dtWpt, func() { u.push(p.keypad(u)) })
 
-	// Course To shows the course the direct-to will fly; Hold and SAR are
-	// not in this version
+	// Course To shows the course the direct-to will fly; Hold opens Hold At
+	// Waypoint; SAR is not modelled
 	crs := "___"
 	if p.wpt != nil && u.state.Valid {
 		crs = u.fmtAngle(geo.Bearing(u.state.Pos, p.wpt.Pos), u.state.MagVar)
@@ -170,10 +192,17 @@ func (p *directPage) drawWaypoint(u *Unit, c *gfx.Canvas) {
 	for i, sr := range g.side[:g.sides] {
 		drawKeyFace(c, sr, false)
 		c.TextC(sr.Min.X+sr.Dx()/2, sr.Min.Y+4, []string{"Course To", "Hold", "SAR"}[i], dim, gfx.Label)
-		v := []string{crs + "°", "___°", "___"}[i]
+		holdCrs := "___"
+		if p.hold != nil {
+			holdCrs = u.fmtAngle(p.hold.Course, magVar(u, p.wpt))
+		}
+		v := []string{crs + "°", holdCrs + "°", "___"}[i]
 		col := dim
-		if i == 0 && p.wpt != nil {
+		if i < 2 && p.wpt != nil {
 			col = cyan
+		}
+		if i == 1 && p.wpt != nil {
+			u.hit(sr, func() { p.openHold(u) })
 		}
 		c.TextC(sr.Min.X+sr.Dx()/2, sr.Min.Y+26, v, col, gfx.Ident)
 	}
@@ -206,6 +235,17 @@ func (p *directPage) drawWaypoint(u *Unit, c *gfx.Canvas) {
 	drawValueUnit(c, g.valX+10, y, dis, u.distU(), white, gfx.Ident, 2)
 }
 
+// openHold shows Hold At Waypoint for the direct-to's waypoint; Load Hold
+// returns here (trainer). It starts inbound on the course to the waypoint.
+func (p *directPage) openHold(u *Unit) {
+	w := p.wpt
+	crs := 0.0
+	if u.state.Valid && geo.Distance(u.state.Pos, w.Pos) > 0.05 {
+		crs = geo.Norm360(geo.Bearing(w.Pos, u.state.Pos) + 180)
+	}
+	u.push(newHoldPage(u, w, u.Nav.Plan(), crs, p.hold, func(h nav.UserHold) { p.hold = &h }))
+}
+
 // drawList shows waypoints to pick from (FPL and NRST APT tabs).
 func (p *directPage) drawList(u *Unit, c *gfx.Canvas, ws []*navdb.Waypoint, empty string) {
 	g := u.dtGeom()
@@ -230,7 +270,7 @@ func (p *directPage) drawList(u *Unit, c *gfx.Canvas, ws []*navdb.Waypoint, empt
 		if u.state.Valid {
 			c.TextR(rr.Max.X-6, rr.Min.Y+8, u.fmtDist(geo.Distance(u.state.Pos, w.Pos))+" "+u.distU(), sub, gfx.Label)
 		}
-		u.hit(rr, func() { p.wpt = w })
+		u.hit(rr, func() { p.choose(w) })
 	}
 	// scroll arrows
 	up := image.Rect(dtContent.Max.X-32, dtContent.Min.Y+6, dtContent.Max.X-6, dtContent.Min.Y+60)

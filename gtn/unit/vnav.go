@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/irai/fshub/gns/geo"
@@ -346,8 +347,8 @@ func (p *altOptions) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		kind = "Between"
 	}
 	k := func(i int) image.Rectangle {
-		x, y := r.Min.X+20+(i%2)*200, r.Min.Y+34+(i/2)*92
-		return image.Rect(x, y, x+180, y+80)
+		x, y := r.Min.X+20+(i%2)*200, r.Min.Y+30+(i/2)*70
+		return image.Rect(x, y, x+180, y+64)
 	}
 	u.valueKey(c, k(0), "Type", kind, "", true, func() {
 		u.push(&choicePage{heading: "Constraint Type", choices: consKindNames, set: func(i int) {
@@ -377,4 +378,10 @@ func (p *altOptions) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		u.altCons[p.w] = &a
 		u.back()
 	}})
+	if u.model != GNC355 {
+		// PG 4.2.1.4: an ATK waypoint to put a constraint at
+		u.drawKey(c, k(4), &softKey{label: "Along Track", disabled: !fp.CanATK(p.i), fn: func() {
+			(&fplPage{}).openATK(u, p.i, func() { p.i = slices.Index(u.Nav.Plan().Waypoints, p.w) })
+		}})
+	}
 }

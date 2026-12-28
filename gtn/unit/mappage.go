@@ -167,6 +167,9 @@ func (p *mapPage) drag(u *Unit, x, y, dx, dy int) {
 	p.pan = v.unproject(image.Pt(v.centre.X-dx, v.centre.Y-dy))
 }
 
+// mapSuspKey is the SUSP / UNSUSP key on the Map page (trainer, scaled).
+var mapSuspKey = image.Rect(403, 181, 474, 244)
+
 func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	c.Fill(r, black)
 	if !u.state.Valid {
@@ -234,7 +237,16 @@ func (p *mapPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 	if u.model == GNC355 {
 		corner[2].Y, corner[3].Y = r.Min.Y+100, r.Min.Y+100
 	}
+	susp := u.obsLabel()
+	if u.model == GNC355 || p.panned || p.menu || p.config {
+		susp = "OBS"
+	}
 	for i, pt := range corner {
+		if i == 3 && susp != "OBS" {
+			// trainer: the key takes the place of the lower right field
+			u.drawSuspKey(c, mapSuspKey, susp)
+			break
+		}
 		f := u.mapFields[i]
 		c.TextC(pt.X, pt.Y, f.label(), white, gfx.Label)
 		num, unit := f.value(u)
@@ -329,6 +341,7 @@ func (u *Unit) drawMap(c *gfx.Canvas, v mapView, ring float64) {
 	// flight plan legs under the symbols: the active leg magenta
 	u.drawRoute(c, v)
 	u.drawWaypoints(c, v, ring)
+	u.drawATKs(c, v)
 }
 
 // drawWaypointSymbol draws the map symbol for w at pt.

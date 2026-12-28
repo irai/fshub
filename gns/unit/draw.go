@@ -180,6 +180,13 @@ func (u *Unit) drawMap(c *gfx.Canvas, v mapView, labels bool, lvl int) {
 			p0, p1 := fp.Waypoints[i-1].Pos, fp.Waypoints[i].Pos
 			a, b := v.project(p0), v.project(p1)
 			c.ThickLine(a.X, a.Y, b.X, b.Y, 2, col)
+			if w := fp.Waypoints[i]; fp.ATK(w) != nil && b.In(v.r) {
+				// an Along Track waypoint of a GTN's: in no database
+				drawSymbol(c, b, w)
+				if labels {
+					c.Text(b.X+5, b.Y-6, w.Ident, gfx.White, 1)
+				}
+			}
 			if u.Nav.PTKLeg(i) {
 				// guide: the parallel track line in magenta, the original
 				// course line in white
@@ -198,6 +205,17 @@ func (u *Unit) drawMap(c *gfx.Canvas, v mapView, labels bool, lvl int) {
 		a := v.project(u.Nav.DirectOrigin())
 		b := v.project(d.Pos)
 		c.ThickLine(a.X, a.Y, b.X, b.Y, 2, gfx.Magenta)
+	}
+	// the holds ahead, a GTN pilot's at a waypoint included
+	for _, h := range u.Nav.MapHolds() {
+		col := color.Color(gfx.White)
+		if h.Active {
+			col = gfx.Magenta
+		}
+		pts := gfx.Points(h.Lap, v.project)
+		for i := 1; i < len(pts); i++ {
+			c.Line(pts[i-1].X, pts[i-1].Y, pts[i].X, pts[i].Y, col)
+		}
 	}
 	drawAircraft(c, v.acft, geo.Norm180(u.state.TrackTrue-v.rotation))
 }

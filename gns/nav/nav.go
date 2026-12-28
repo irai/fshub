@@ -14,6 +14,7 @@ package nav
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -114,32 +115,48 @@ func (fp *FlightPlan) Clone() *FlightPlan {
 	return c
 }
 
-// Insert places w before index i (i == len appends).
+// Insert places w before index i (i == len appends). Nothing goes between a
+// waypoint and the user hold at it: w goes behind the hold.
 func (fp *FlightPlan) Insert(i int, w *navdb.Waypoint) {
-	if i < 0 {
-		i = 0
-	}
-	if i > len(fp.Waypoints) {
-		i = len(fp.Waypoints)
-	}
+	i = fp.insertIndex(i)
 	fp.Waypoints = append(fp.Waypoints, nil)
 	copy(fp.Waypoints[i+1:], fp.Waypoints[i:])
 	fp.Waypoints[i] = w
 }
 
-// Remove deletes waypoint i.
+// insertIndex is where Insert puts a waypoint asked for at i.
+func (fp *FlightPlan) insertIndex(i int) int {
+	i = max(0, min(len(fp.Waypoints), i))
+	if fp.HoldAt(i-1) >= 0 {
+		i++
+	}
+	return i
+}
+
+// Remove deletes waypoint i, and with it the user hold at it (trainer). Its
+// Along Track waypoints stay where they are.
 func (fp *FlightPlan) Remove(i int) {
 	if i < 0 || i >= len(fp.Waypoints) {
 		return
+	}
+	if j := fp.HoldAt(i); j >= 0 {
+		fp.Remove(j)
 	}
 	delete(fp.legs, fp.Waypoints[i])
 	fp.Waypoints = append(fp.Waypoints[:i], fp.Waypoints[i+1:]...)
 }
 
 // Invert reverses the plan. Procedures do not invert and are removed.
+//
+// The pilot's ATK waypoints and holds go too, as on the trainer: they belong
+// to the direction the plan was flown in.
 func (fp *FlightPlan) Invert() {
 	if len(fp.legs) > 0 {
 		*fp = *fp.WithoutProcedures()
+		fp.Waypoints = slices.DeleteFunc(fp.Waypoints, func(w *navdb.Waypoint) bool {
+			return fp.ATK(w) != nil || fp.Leg(w).IsUserHold()
+		})
+		fp.legs = nil
 	}
 	fp.procs = [3]*ProcRef{}
 	w := fp.Waypoints
@@ -251,6 +268,10 @@ type Solution struct {
 // Engine is the navigation state machine. Not safe for concurrent use.
 type Engine struct {
 	CDIScale CDIScale
+	// HoldCues gives turn advisories into and around a hold, and anticipates
+	// the turn onto a teardrop or parallel entry, as the GTN and GNC do
+	// (trainer). The GNS and G1000 only name the entry.
+	HoldCues bool
 
 	plan      *FlightPlan // active flight plan (may be nil)
 	activeIdx int         // index in plan of the active TO waypoint (>=1 when plan navigating)
@@ -259,6 +280,7 @@ type Engine struct {
 	direct       *navdb.Waypoint // direct-to target, nil if none
 	directOrigin geo.LatLon
 	dturn        *directTurn // the turn onto the direct-to course, while it is flown
+	dhold        *directHold // a hold on a direct-to off the plan (directhold.go)
 
 	// integrity monitoring (integrity.go)
 	aprDown  bool     // the approach was downgraded to LNAV
@@ -303,6 +325,10 @@ type Engine struct {
 	holdTimer    time.Time
 	holdPhaseOut bool // true from the inbound turn until abeam the fix outbound
 	holdPrevX    float64
+	holdLeaving  bool   // on the way out to the next leg
+	holdEntry    string // the entry being flown, "" for a direct one or once it is over
+	holdProg     int    // how far along the entry's path, an index into it
+	holdSeq      bool   // the hold became active by sequencing
 
 	last State
 	sol  Solution
@@ -445,10 +471,7 @@ func (e *Engine) InsertWaypoint(i int, w *navdb.Waypoint) {
 	if e.plan == nil {
 		e.plan = &FlightPlan{}
 	}
-	e.plan.Insert(i, w)
-	if e.planNav && i <= e.activeIdx {
-		e.activeIdx++
-	}
+	e.insertPlain(e.plan.insertIndex(i), w)
 	e.PlanChanged()
 }
 
@@ -459,7 +482,18 @@ func (e *Engine) RemoveWaypoint(i int) {
 		return
 	}
 	removed := e.plan.Waypoints[i]
-	e.plan.Remove(i)
+	if l := e.activeLeg(); l.IsUserHold() && (i == e.activeIdx || e.plan.HoldAt(i) == e.activeIdx) {
+		e.susp = false // the hold being flown goes, and its suspension
+	}
+	if j := e.plan.HoldAt(i); j >= 0 {
+		if e.direct == e.plan.Waypoints[j] {
+			e.direct = nil
+		}
+		if e.planNav && j < e.activeIdx {
+			e.activeIdx--
+		}
+	}
+	e.plan.Remove(i) // with its hold
 	if e.direct == removed {
 		e.direct = nil
 	}
@@ -501,7 +535,7 @@ func (e *Engine) DirectTo(w *navdb.Waypoint) {
 	if w == nil {
 		return
 	}
-	e.direct = w
+	e.direct, e.dhold = w, nil
 	e.directOrigin = e.last.Pos
 	// tracking away from the waypoint: the course starts where the turn
 	// onto it can end, and roll steering flies the turn (directturn.go)
@@ -616,7 +650,20 @@ func segmentClosest(a, b, p geo.LatLon) (geo.LatLon, float64, bool) {
 }
 
 // PressOBS toggles OBS mode (or SUSP release), as the OBS key does.
+//
+// In a hold the GTN's key only suspends and resumes sequencing: resumed, the
+// hold is flown round to the fix and the plan goes on from there, with the
+// turn onto the next leg anticipated (trainer; Exit Hold does the same).
 func (e *Engine) PressOBS() {
+	if o := e.offHold(); o != nil {
+		o.PressOBS()
+		e.susp, e.obs, e.obsCourse = o.susp, o.obs, o.obsCourse
+		return
+	}
+	if e.HoldCues && e.InHold() {
+		e.susp = !e.susp
+		return
+	}
 	if e.susp {
 		// Releasing SUSP on a manual leg, a manual hold or at the MAP
 		// sequences to the next leg (the missed approach at the MAP).
@@ -644,7 +691,12 @@ func (e *Engine) PressOBS() {
 
 // SetOBSCourse sets the selected course in OBS mode (from the OBS page or
 // an external HSI/CDI course selector).
-func (e *Engine) SetOBSCourse(magDeg float64) { e.obsCourse = geo.Norm360(magDeg) }
+func (e *Engine) SetOBSCourse(magDeg float64) {
+	e.obsCourse = geo.Norm360(magDeg)
+	if o := e.offHold(); o != nil {
+		o.obsCourse = e.obsCourse
+	}
+}
 
 // OBS reports whether OBS mode is active and its course.
 func (e *Engine) OBS() (bool, float64) { return e.obs, e.obsCourse }
@@ -677,6 +729,10 @@ func toMag(trueDeg, magVar float64) float64 { return geo.Norm360(trueDeg - magVa
 // waypoint sequencing.
 func (e *Engine) Update(s State) Solution {
 	e.last = s
+	if o := e.offHold(); o != nil {
+		e.sol = e.updateOffHold(s, o)
+		return e.sol
+	}
 	sol := Solution{TRKMag: toMag(s.TrackTrue, s.MagVar), GSKt: s.GSKt, Mode: ModeENR}
 	defer func() { e.sol = sol }()
 
