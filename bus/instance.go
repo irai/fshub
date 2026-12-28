@@ -325,6 +325,25 @@ func (in *Instance) RemovePanel(key string) {
 	}
 }
 
+// RemovePanelIf stops and removes the panel under key only while it is still
+// p, the panel the caller added. AddPanel replaces a panel with the same key,
+// so a caller that cleans up late, such as the handler of a connection that
+// ended after the panel reconnected, must not remove its replacement. p must
+// be comparable (a pointer).
+func (in *Instance) RemovePanelIf(key string, p Panel) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	for _, lp := range in.local {
+		if lp.key == key {
+			if lp.p == p {
+				in.removeLocked(lp)
+				in.notifyDirLocked()
+			}
+			return
+		}
+	}
+}
+
 func (in *Instance) removeLocked(lp *localPanel) {
 	if lp.cancel != nil {
 		lp.cancel()
