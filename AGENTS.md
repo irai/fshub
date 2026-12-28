@@ -292,3 +292,14 @@ Scopes in use: `gns`, `gtn`, `msfs`, `xplane`, `hardware`, `docs`. Add
 `bus`, `gateway` and `panel` as those areas are built. The body says what
 changed and why. Never commit secrets, user data or licensed data (see
 above).
+
+**Merging locally.** Branch names are temporary, so they must not appear in
+the history of `main`:
+
+- Rebase the branch onto `main`, run the tests, then run
+  `git merge --ff-only <branch>` on `main`.
+- To update a branch, rebase it. Don't merge `main` into it.
+- If a merge commit is really needed, write its message with `-m`, as a
+  conventional commit that says what the work is. Never keep git's default
+  `Merge branch '...'`.
+- Don't rewrite commits already pushed to `main`.
