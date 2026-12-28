@@ -166,6 +166,8 @@ func planLeg(sp nav.SharedPlan) PlanLeg {
 	switch {
 	case sp.OBS:
 		return leg // the pilot set the course: no leg of the plan to hold
+	case sp.InDirectHold || (sp.Direct == nil && holdAt(sp, sp.ActiveLeg)):
+		return leg // holding at a waypoint: no straight leg to keep to
 	case sp.Direct != nil:
 		leg.Valid, leg.To, leg.ToPos = true, sp.Direct.Ident, pos(*sp.Direct)
 		if sp.DirectFrom != nil {
@@ -216,6 +218,17 @@ func planLeg(sp nav.SharedPlan) PlanLeg {
 		leg.Phase = PhaseEnroute
 	}
 	return leg
+}
+
+// holdAt reports whether leg i of a plan is a hold the pilot put at a
+// waypoint.
+func holdAt(sp nav.SharedPlan, i int) bool {
+	for _, l := range sp.UserLegs {
+		if l.At-1 == i && l.ATK == 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // The phases of a flight plan, by where its active leg is.

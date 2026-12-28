@@ -247,7 +247,13 @@ Implemented:
   roll-steering output (`Solution.SteerMag` / `SteerXTKNM`) around the whole
   racetrack (standard rate or 25° bank) and through the procedure turn; hold
   timer on the Default NAV page, reset abeam the fix outbound and when turning
-  inbound.
+  inbound. The simulator GPS gets the racetrack's cross-track, so the
+  simulator's autopilot flies it too, and its HSI needle shows it
+  (gns/checks/2026-12-29-user-holds.md).
+- Along Track waypoints and holds at a waypoint that the pilot of a GTN or
+  GNC 355 puts in the plan (`gns/nav/userleg.go`, `directhold.go`;
+  gns/checks/2026-12-29-user-holds.md). The GNS flies and shows them; it
+  cannot make them.
 - CDI scale ramps between 2.0 and 1.0 NM over the mile 30–31 NM from the
   departure/destination airport; on-unit OBS course page (Default NAV MENU
   "Set OBS Course?" while in OBS mode; layout ours).

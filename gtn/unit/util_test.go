@@ -29,7 +29,7 @@ func tapUtil(u *Unit, row, col int) {
 // typeNum types digits on the numeric keypad.
 func typeNum(u *Unit, digits string) {
 	for _, d := range []byte(digits) {
-		u.Touch(numKeyCentre(d).X, numKeyCentre(d).Y)
+		u.Touch(u.numLayout().key(d).X, u.numLayout().key(d).Y)
 	}
 }
 

@@ -95,7 +95,7 @@ func (u *Unit) storeActive() {
 	}
 	for i, s := range u.catalog {
 		if s == nil {
-			c := fp.WithoutProcedures().Clone()
+			c := fp.WithoutProcedures().WithoutUserLegs()
 			u.catalog[i] = c
 			u.saveCatalog()
 			u.addAlert("Flight plan stored in catalog " + strconv.Itoa(i+1))

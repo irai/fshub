@@ -173,6 +173,8 @@ type Unit struct {
 	xpdrMode   string       // STBY, ON, ALT, GND, OFF
 	msgs       []string     // system messages
 	msgSeen    int          // messages already viewed
+	efcGiven   time.Time    // the EFC time already told of (userleg.go)
+	atkBefore  bool         // Along Track Offset's last Mode
 	linkMode   link.Mode    // simulator output mode
 	// noHSICourse: a GNS on the same GPS system turned the HSI course off
 	// (the GTN has no such setting; it is on by default)
@@ -253,6 +255,7 @@ func NewModel(db *navdb.DB, m Model) *Unit {
 		altCons:    map[*navdb.Waypoint]*altCons{},
 		fplCols:    defaultGTNFPLCols,
 	}
+	u.Nav.HoldCues = true   // trainer
 	u.updateTimers(u.now()) // power on
 	u.home = &homePage{}
 	for i := range u.gnc.airAlert {
@@ -295,6 +298,7 @@ func (u *Unit) Update(s nav.State) {
 	now := u.now()
 	u.updateTimers(now)
 	u.updateSched(now)
+	u.updateEFC(now)
 	u.unlock()
 }
 

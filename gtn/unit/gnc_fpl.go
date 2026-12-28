@@ -71,6 +71,9 @@ func (u *Unit) fplValue(f fplField, fp *nav.FlightPlan, i int, dist map[int]floa
 		if i == 0 {
 			return "___", u.angleU()
 		}
+		if l := fp.Leg(w); l.IsUserHold() {
+			return u.fmtAngle(l.Course, magVar(u, w)), u.angleU()
+		}
 		prev := fp.Waypoints[i-1]
 		return u.fmtAngle(geo.Bearing(prev.Pos, w.Pos), magVar(u, prev)), u.angleU()
 	case fplDIS:
@@ -81,7 +84,10 @@ func (u *Unit) fplValue(f fplField, fp *nav.FlightPlan, i int, dist map[int]floa
 		if i == active {
 			return u.fmtDist(d), u.distU()
 		}
-		return u.fmtDist(fp.LegDistance(i)), u.distU()
+		if static {
+			return u.fmtDist(fp.LegDistance(i)), u.distU()
+		}
+		return u.fmtDist(u.legNM(fp, i)), u.distU()
 	case fplCUM:
 		if !ahead {
 			return "___", u.distU()
@@ -167,7 +173,12 @@ func (p *fplPage) drawGNC(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 			idc = magenta // the active waypoint (PG 3-31)
 		}
 		c.Text(kr.Min.X+7, kr.Min.Y+3, w.Ident, idc, gfx.Ident)
-		c.Text(kr.Min.X+7, kr.Min.Y+30, truncate(w.Name, gfx.Label, gncFPLIdent-14), nc, gfx.Label)
+		name := w.Name
+		if l := fp.Leg(w); l.IsUserHold() {
+			name = u.holdLabel(fp, i, i == active)
+			drawHoldIcon(c, kr.Max.X-17, kr.Min.Y+38, 18, nc)
+		}
+		c.Text(kr.Min.X+7, kr.Min.Y+30, truncate(name, gfx.Label, gncFPLIdent-14), nc, gfx.Label)
 		drawIcon(c, kindIcon(w.Kind), image.Rect(kr.Max.X-24, kr.Min.Y+6, kr.Max.X-8, kr.Min.Y+22), false)
 		tag := fixTag(fp, w)
 		if !static && u.Nav.PTKLeg(i) {

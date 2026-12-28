@@ -283,7 +283,11 @@ func (u *Unit) drawBar(c *gfx.Canvas, fk frameKeys) {
 		cell(0, "TER INH", yellow)
 	}
 	if u.sol.OBSAnnun != "" {
-		cell(4, u.sol.OBSAnnun, cyan)
+		col := colorT(cyan)
+		if u.sol.OBSAnnun == "SUSP" {
+			col = magenta // trainer
+		}
+		cell(4, u.sol.OBSAnnun, col)
 	}
 	if u.drawAlert(c) {
 		return // a waypoint alert takes the hint's place

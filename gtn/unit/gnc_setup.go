@@ -234,14 +234,10 @@ func (u *Unit) comLookup(khz int) string {
 
 // obsKey is the OBS key the GNC shows on the Direct-To page: it starts OBS
 // mode and asks for the course, or ends it; at a suspended leg it reads
-// UNSUSP and releases the suspension.
+// UNSUSP and releases the suspension, and in a hold being left SUSP.
 func (u *Unit) obsKey() *softKey {
 	on, crs := u.Nav.OBS()
-	lbl := "OBS"
-	if u.sol.OBSAnnun == "SUSP" {
-		lbl = "UNSUSP"
-	}
-	return &softKey{label: lbl, disabled: !u.sol.Active, fn: func() {
+	return &softKey{label: u.obsLabel(), disabled: !u.sol.Active, fn: func() {
 		u.Nav.PressOBS()
 		u.recompute()
 		if now, _ := u.Nav.OBS(); now && !on {

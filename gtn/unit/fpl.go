@@ -216,17 +216,38 @@ func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 		c.FillRound(rr, 6, black)
 		c.RoundRect(rr, 6, 1, keyRim)
 		kr := image.Rect(rr.Min.X, rr.Min.Y, rr.Min.X+fplIdent, rr.Max.Y)
-		drawKeyFace(c, kr, false)
 		// the active waypoint and its data are magenta, the others cyan
 		// (trainer)
 		idc, dc := colorT(cyan), colorT(white)
+		leg := fp.Leg(w)
+		hold := leg.IsUserHold()
+		if hold {
+			// under its waypoint, joined to it (trainer)
+			kr.Min.X += 37
+			c.Fill(image.Rect(rr.Min.X-1, rr.Min.Y, kr.Min.X, rr.Max.Y), black)
+		}
 		if i == active {
 			idc, dc = magenta, magenta
 			activeRow = row
 		}
-		c.Text(kr.Min.X+8, kr.Min.Y+5, w.Ident, idc, gfx.Ident)
-		c.Text(kr.Min.X+8, kr.Min.Y+36, truncate(w.Name, gfx.Body, fplIdent-16), white, gfx.Body)
-		drawIcon(c, kindIcon(w.Kind), image.Rect(kr.Max.X-26, kr.Min.Y+7, kr.Max.X-8, kr.Min.Y+25), false)
+		if p.sel == i {
+			c.FillRoundGrad(kr, 5, colorRGBA(30, 140, 160), selTeal) // under Hold Options
+			c.RoundRect(kr, 5, 1, keyRim)
+		} else {
+			drawKeyFace(c, kr, false)
+		}
+		if hold {
+			drawHoldLink(c, kr)
+			c.Text(kr.Min.X+8, kr.Min.Y+6, u.holdLabel(fp, i, i == active), white, gfx.Body)
+			c.Text(kr.Min.X+8, kr.Min.Y+33, w.Ident, idc, gfx.Ident)
+			drawIcon(c, kindIcon(w.Kind), image.Rect(kr.Max.X-26, kr.Min.Y+38, kr.Max.X-8, kr.Min.Y+56), false)
+		} else {
+			c.Text(kr.Min.X+8, kr.Min.Y+5, w.Ident, idc, gfx.Ident)
+			c.Text(kr.Min.X+8, kr.Min.Y+36, truncate(w.Name, gfx.Body, fplIdent-16), white, gfx.Body)
+			if fp.ATK(w) == nil { // trainer: an ATK waypoint has no symbol here
+				drawIcon(c, kindIcon(w.Kind), image.Rect(kr.Max.X-26, kr.Min.Y+7, kr.Max.X-8, kr.Min.Y+25), false)
+			}
+		}
 		// procedure fix role, small, left of the symbol (trainer "iaf")
 		tag := fixTag(fp, w)
 		if !static && u.Nav.PTKLeg(i) {
@@ -249,16 +270,34 @@ func (p *fplPage) draw(u *Unit, c *gfx.Canvas, r image.Rectangle) {
 				drawValueUnit(c, fplCol[1]+40, rr.Min.Y+6+k*28, v, un, dc, gfx.Body, 2)
 			}
 		}
-		u.hit(kr, func() { u.push(&gtnWptOptions{fpl: p, i: i, ident: w.Ident}) })
+		u.hit(kr, func() {
+			if hold {
+				u.push(&holdOptions{fpl: p, i: i})
+				return
+			}
+			u.push(&gtnWptOptions{fpl: p, i: i, ident: w.Ident})
+		})
 	}
-	if activeRow > 0 {
+	if activeRow >= 0 && (u.Nav.DirectTarget() != nil || fp.Leg(ws[active]).IsUserHold()) {
+		// direct to it, or holding at it: an arrow at the row, from nowhere
+		// (trainer)
+		x, y := fplRow.Min.X-8, fplRow.Min.Y+activeRow*fplPitch+20
+		if fp.Leg(ws[active]).IsUserHold() {
+			x += 14
+		}
+		drawArrow(c, x+2, y, magenta)
+	} else if activeRow >= 0 && active > 0 {
 		// active leg: a magenta bracket from the FROM waypoint to the TO
 		// waypoint (trainer)
 		x := fplRow.Min.X - 8
 		y1 := fplRow.Min.Y + (activeRow-1)*fplPitch + 20
 		y2 := fplRow.Min.Y + activeRow*fplPitch + 20
-		c.ThickLine(x+8, y1, x+3, y1, 2, magenta)
-		c.ThickLine(x+3, y1, x, y1+3, 2, magenta)
+		if activeRow > 0 {
+			c.ThickLine(x+8, y1, x+3, y1, 2, magenta)
+			c.ThickLine(x+3, y1, x, y1+3, 2, magenta)
+		} else {
+			y1 = r.Min.Y + 24 // from a waypoint scrolled off the top (trainer)
+		}
 		c.ThickLine(x, y1+3, x, y2-3, 2, magenta)
 		c.ThickLine(x, y2-3, x+3, y2, 2, magenta)
 		c.FillPoly([][2]float64{{float64(x + 2), float64(y2 - 6)}, {float64(x + 10), float64(y2)}, {float64(x + 2), float64(y2 + 6)}}, magenta)
@@ -301,10 +340,19 @@ func (u *Unit) distancesAhead(fp *nav.FlightPlan) map[int]float64 {
 	d := u.sol.DISNM
 	out[a] = d
 	for i := a + 1; i < len(fp.Waypoints); i++ {
-		d += fp.LegDistance(i)
+		d += u.legNM(fp, i)
 		out[i] = d
 	}
 	return out
+}
+
+// legNM is the length of the leg ending at plan waypoint i; of a hold of the
+// pilot's, once round it (trainer).
+func (u *Unit) legNM(fp *nav.FlightPlan, i int) float64 {
+	if l := fp.Leg(fp.Waypoints[i]); l.IsUserHold() {
+		return nav.HoldLapNM(l, u.holdKt(), u.state.AltFt)
+	}
+	return fp.LegDistance(i)
 }
 
 // fixTag is a procedure waypoint's role: "iaf", "faf" or "map".
@@ -367,14 +415,18 @@ func fplName(fp *nav.FlightPlan, def string) string {
 	if fp == nil || len(fp.Waypoints) == 0 || fp.Comment != "" {
 		return def
 	}
-	first, last := fp.Waypoints[0], fp.Waypoints[len(fp.Waypoints)-1]
+	n := len(fp.Waypoints)
+	if n > 1 && fp.HoldAt(n-2) >= 0 {
+		n-- // a hold at the destination
+	}
+	first, last := fp.Waypoints[0], fp.Waypoints[n-1]
 	if l := fp.Leg(first); l != nil && l.Proc != nil && l.Proc.Airport != nil {
 		first = l.Proc.Airport
 	}
 	if l := fp.Leg(last); l != nil && l.Proc != nil && l.Proc.Airport != nil {
 		last = l.Proc.Airport
 	}
-	if len(fp.Waypoints) == 1 {
+	if n == 1 {
 		// trainer: one waypoint is the destination, "______ / KSLE"
 		return "______ / " + last.Ident
 	}

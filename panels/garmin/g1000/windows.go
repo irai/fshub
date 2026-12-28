@@ -680,7 +680,11 @@ func (u *Unit) drawFPL(c *gfx.Canvas, w *window, r image.Rectangle, wide bool) {
 			if row.idx > 0 && fp != nil {
 				prev := fp.Waypoints[row.idx-1]
 				dtk := geo.Bearing(prev.Pos, row.w.Pos) - magVarOf(row.w, u.state.MagVar)
-				c.TextR(colDTK, y, efis.Deg3(dtk), col, fBody)
+				if fp.Leg(row.w).IsUserHold() {
+					c.TextR(colDTK, y, "HOLD", col, fBody) // from a GTN
+				} else {
+					c.TextR(colDTK, y, efis.Deg3(dtk), col, fBody)
+				}
 				c.TextR(colDIS, y, fmtNM(fp.LegDistance(row.idx)), col, fBody)
 				if colALT > 0 {
 					c.TextR(colALT, y, fmtNM(cum), col, fBody)

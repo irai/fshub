@@ -313,12 +313,18 @@ func (u *Unit) drawRoute(c *gfx.Canvas, v mapView) {
 				c.ThickLine(a.X, a.Y, b.X, b.Y, 3, pc)
 				col = dim
 			}
+			if fp.Leg(fp.Waypoints[i]).IsUserHold() {
+				continue // the racetrack, below
+			}
 			a, b := v.project(p0), v.project(p1)
 			c.ThickLine(a.X, a.Y, b.X, b.Y, 3, col)
 		}
 	}
 	if d := u.Nav.DirectTarget(); d != nil {
 		a, b := v.project(u.Nav.DirectOrigin()), v.project(d.Pos)
-		c.ThickLine(a.X, a.Y, b.X, b.Y, 3, magenta)
+		if !u.Nav.InHold() { // holding there: the course to it is flown
+			c.ThickLine(a.X, a.Y, b.X, b.Y, 3, magenta)
+		}
 	}
+	u.drawHolds(c, v)
 }

@@ -2,7 +2,8 @@ package fs
 
 // GPSOutput is navigation computed by an external GPS navigator (gns) for
 // the simulator's own HSI/CDI and autopilot. Angles are degrees magnetic,
-// distances nautical miles; CrossTrackNM is positive right of course.
+// distances nautical miles; CrossTrackNM is positive right of course. In a
+// hold it and TrackErrorDeg are from the racetrack, for the autopilot.
 type GPSOutput struct {
 	Active           bool // a destination is active
 	NextIdent        string

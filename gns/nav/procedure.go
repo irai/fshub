@@ -25,8 +25,9 @@ const (
 	SegMissed
 )
 
-// PlanLeg is how the plan reaches a procedure waypoint. Ordinary flight plan
-// waypoints have none (a great-circle TF leg from the previous waypoint).
+// PlanLeg is how the plan reaches a procedure waypoint, an Along Track
+// waypoint or a user hold (userleg.go). Ordinary flight plan waypoints have
+// none (a great-circle TF leg from the previous waypoint).
 type PlanLeg struct {
 	Seg  Segment
 	Proc *navdb.Procedure
@@ -45,6 +46,10 @@ type PlanLeg struct {
 	AltFt     float64 // CA/VA/FA/HA: altitude that ends the leg
 	FAF, MAP  bool
 	Flyover   bool
+
+	ATK  *AlongTrack // an Along Track waypoint: what it is along track from
+	User bool        // a hold the pilot defined
+	EFC  time.Time   // user hold: expect further clearance, zero for none
 }
 
 // IsHold reports a holding leg.
@@ -107,12 +112,16 @@ func (fp *FlightPlan) Procedure(k navdb.ProcKind) *ProcRef {
 }
 
 // WithoutProcedures returns a copy of the plan with procedure waypoints
-// removed (used when storing a plan in the catalog).
+// removed (used when storing a plan in the catalog). The pilot's own Along
+// Track waypoints and holds in the en route part stay.
 func (fp *FlightPlan) WithoutProcedures() *FlightPlan {
 	out := &FlightPlan{Comment: fp.Comment}
 	for _, w := range fp.Waypoints {
-		if fp.Leg(w) == nil {
+		if fp.Enroute(w) {
 			out.Waypoints = append(out.Waypoints, w)
+			if l := fp.Leg(w); l != nil {
+				out.setLeg(w, l)
+			}
 		}
 	}
 	return out
@@ -643,7 +652,7 @@ func (e *Engine) flyBy(i int) bool {
 		return false
 	}
 	if l := e.plan.Leg(wps[i]); l != nil {
-		if l.Flyover || l.MAP || l.Arc || l.IsHold() || l.courseLeg() || l.Type == "PI" {
+		if l.Flyover || l.MAP || l.Arc || l.IsHold() && !(e.HoldCues && !e.susp && i == e.activeIdx) || l.courseLeg() || l.Type == "PI" {
 			return false
 		}
 	}
@@ -663,6 +672,11 @@ func (e *Engine) flyBy(i int) bool {
 // turnAt is the fly-by turn at plan waypoint i, entered on a leg from inFrom.
 func (e *Engine) turnAt(i int, inFrom geo.LatLon, gs float64) *turnGeom {
 	if !e.flyBy(i) {
+		if i+1 < len(e.plan.Waypoints) {
+			if l := e.plan.Leg(e.plan.Waypoints[i+1]); l != nil && l.IsHold() && geo.Distance(l.Src.Fix.Pos, e.plan.Waypoints[i].Pos) < 0.1 {
+				return e.entryTurn(i, inFrom, l, gs)
+			}
+		}
 		return nil
 	}
 	return newTurn(inFrom, e.plan.Waypoints[i], e.legFrom(i+1), e.plan.Waypoints[i+1], gs)
@@ -742,6 +756,7 @@ func (e *Engine) trackActive(s State) {
 	e.legStartTime = s.Time
 	e.holdLaps, e.holdWasTo = 0, false
 	e.holdEntered, e.holdTimer, e.holdPhaseOut, e.holdPrevX = false, time.Time{}, false, 0
+	e.holdEntry, e.holdProg, e.holdSeq, e.holdLeaving = "", 0, e.advanced, false
 	if l := e.activeLeg(); l != nil && l.manual(s.BaroValid) {
 		e.susp = true
 	}
@@ -790,6 +805,12 @@ func (e *Engine) procStep(s State, sol *Solution, l *PlanLeg, to *navdb.Waypoint
 		return true
 	case l.IsHold():
 		e.holdStep(s, sol, l)
+		if h := newHold(l, s.GSKt, s.AltFt); h != nil && e.leaving(s, h) {
+			// the turn onto the next leg, as from any other: steered by its arc,
+			// not by the racetrack
+			sol.steerXTK = false
+			return false
+		}
 		inbound := math.Abs(geo.Norm180(s.TrackTrue-l.Course)) < 90
 		if sol.ToFrom == "TO" && inbound && gsOK {
 			if secs := sol.DISNM / s.GSKt * 3600; secs <= alertSecs {
@@ -800,7 +821,7 @@ func (e *Engine) procStep(s State, sol *Solution, l *PlanLeg, to *navdb.Waypoint
 		e.holdWasTo = sol.ToFrom == "TO"
 		if passed {
 			e.holdLaps++
-			end := l.Type == "HF" || (l.Type == "HA" && s.BaroValid && s.BaroAltFt >= l.AltFt)
+			end := l.Type == "HF" || e.HoldCues || (l.Type == "HA" && s.BaroValid && s.BaroAltFt >= l.AltFt)
 			if end && !e.susp && e.activeIdx+1 < len(e.plan.Waypoints) {
 				e.advance()
 			}
