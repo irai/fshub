@@ -41,15 +41,28 @@ func Host(ctx context.Context, in *bus.Instance, log *slog.Logger) error {
 		log.Info("csvpanel: panel connected", "name", p.Name, "port", p.PortName, "key", key)
 		in.AddPanel(key, a)
 		go func() {
-			select {
-			case <-a.Done():
-			case <-ctx.Done():
-			}
-			p.Close()
-			in.RemovePanel(key)
+			release(ctx, in, key, a, p.Close)
 			log.Info("csvpanel: panel disconnected", "name", p.Name)
 		}()
 	}
+}
+
+// connected is a panel on the bus that lives as long as its connection.
+type connected interface {
+	bus.Panel
+	Done() <-chan struct{}
+}
+
+// release waits for the connection of p, added under key, to end, then
+// closes it and takes p off the bus. The key is the same after a reconnect,
+// so by then it can belong to the panel's new connection, which stays.
+func release(ctx context.Context, in *bus.Instance, key string, p connected, closeConn func() error) {
+	select {
+	case <-p.Done():
+	case <-ctx.Done():
+	}
+	closeConn()
+	in.RemovePanelIf(key, p)
 }
 
 // portKey keeps the part of a port name that is stable across reconnects:
@@ -81,11 +94,6 @@ func hostNative(ctx context.Context, in *bus.Instance, log *slog.Logger, p *pane
 	key := "usb:" + p.Name + "@" + portKey(p.PortName)
 	log.Info("native: fsbus panel connected", "name", p.Name, "type", px.Descriptor().Type, "port", p.PortName)
 	in.AddPanel(key, px)
-	select {
-	case <-px.Done():
-	case <-ctx.Done():
-	}
-	p.Close()
-	in.RemovePanel(key)
+	release(ctx, in, key, px, p.Close)
 	log.Info("native: panel disconnected", "name", p.Name)
 }

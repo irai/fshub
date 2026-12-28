@@ -417,6 +417,22 @@ func TestRemovePanelIsQuick(t *testing.T) {
 	eventually(t, "removed", func() bool { return len(c.insts[1].Directory().List()) == 0 })
 }
 
+// A late clean-up of a replaced panel leaves its replacement on the bus.
+func TestRemovePanelIf(t *testing.T) {
+	in := newCockpit(t, 1, nil).insts[0]
+	old, cur := newTestPanel("garmin.gtn625"), newTestPanel("garmin.gtn625")
+	in.AddPanel("a", old)
+	in.AddPanel("a", cur)
+	in.RemovePanelIf("a", old)
+	if p, _, ok := in.Panel("a"); !ok || p != Panel(cur) {
+		t.Fatal("removing the replaced panel removed its replacement")
+	}
+	in.RemovePanelIf("a", cur)
+	if _, _, ok := in.Panel("a"); ok {
+		t.Fatal("panel still registered")
+	}
+}
+
 // An instance claiming an older minor and a newer one interoperate: the
 // newer one's extra record fields and labels are ignored by the older.
 func TestMixedMinorVersions(t *testing.T) {
