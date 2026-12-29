@@ -45,7 +45,7 @@ func (k ProcKind) String() string {
 // Leg is one ARINC 424 leg (path and terminator).
 type Leg struct {
 	Type     string    // path terminator: IF, TF, DF, CF, RF, AF, HM, HF, HA, PI, VI, CI, CA, ...
-	Fix      *Waypoint // terminating (or reference) fix; nil for legs without one
+	Fix      *Waypoint // terminating (or reference) fix; nil for legs without one. A runway ("RW04") is at its landing threshold, whatever the source: the glidepath is built on it
 	FixIdent string
 	Desc     string // 4-char waypoint description code
 	Turn     byte   // 'L', 'R' or 0

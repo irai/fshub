@@ -144,8 +144,9 @@ func ConvertWith(fa *facility.Airport, db *navdb.DB, freqs map[string]int) *navd
 			apt.Freqs = w.Freqs
 		}
 	}
-	ap := navdb.NewAirportProcs(apt, magVar, runwayThresholds(fa))
-	c := &conv{db: db, magVar: magVar, cache: map[string]*navdb.Waypoint{}}
+	thr := runwayThresholds(fa)
+	ap := navdb.NewAirportProcs(apt, magVar, thr)
+	c := &conv{db: db, fa: fa, thr: thr, cache: map[string]*navdb.Waypoint{}}
 
 	for _, a := range fa.Approaches {
 		p := &navdb.Procedure{Kind: navdb.Approach, SBAS: a.HasLPV, LNAVVNAV: a.HasLNAVVNAV, LP: a.HasLP}
@@ -181,22 +182,27 @@ func ConvertWith(fa *facility.Airport, db *navdb.DB, freqs map[string]int) *navd
 
 const ftPerNM = 6076.12
 
+// midRunway reports whether p, given for the runway fix ident ("RW04"), is
+// near the centre of that runway instead of at its threshold. MSFS 2024 gives
+// every runway fix there (seen on 2026-12-30, at each of 2705 airports with
+// approaches), though the distances of its own legs run to the threshold. The
+// test is the geometry alone, so it holds for data from any simulator.
+func midRunway(fa *facility.Airport, ident string, p geo.LatLon) bool {
+	for _, r := range fa.Runways {
+		if ident == "RW"+r.Primary || ident == "RW"+r.Secondary {
+			return geo.Distance(geo.LatLon{Lat: r.Lat, Lon: r.Lon}, p) < r.LengthFt/4/ftPerNM
+		}
+	}
+	return false
+}
+
 // runwayThresholds returns "RW04" -> threshold: the position of the runway
 // fix in the airport's procedure legs (the published threshold, displaced
 // or not) where one exists, else the pavement end from the runway's centre,
 // heading and length (which includes displaced thresholds). A runway fix at
-// the runway's centre is no threshold: MSFS 2024 gives them all there (seen
-// on 2026-12-30, at every one of 2705 airports with approaches).
+// the runway's centre is no threshold (midRunway).
 func runwayThresholds(fa *facility.Airport) map[string]geo.LatLon {
 	out := map[string]geo.LatLon{}
-	centre := func(ident string, p geo.LatLon) bool {
-		for _, r := range fa.Runways {
-			if ident == "RW"+r.Primary || ident == "RW"+r.Secondary {
-				return geo.Distance(geo.LatLon{Lat: r.Lat, Lon: r.Lon}, p) < r.LengthFt/4/ftPerNM
-			}
-		}
-		return false
-	}
 	for _, r := range fa.Runways {
 		c := geo.LatLon{Lat: r.Lat, Lon: r.Lon}
 		half := r.LengthFt / 2 / ftPerNM
@@ -210,7 +216,7 @@ func runwayThresholds(fa *facility.Airport) map[string]geo.LatLon {
 	runwayFix := func(legs []facility.Leg) {
 		for _, l := range legs {
 			if l.FixType == 'R' && (l.FixLat != 0 || l.FixLon != 0) && len(l.FixIdent) > 2 {
-				if p := (geo.LatLon{Lat: l.FixLat, Lon: l.FixLon}); !centre(l.FixIdent, p) {
+				if p := (geo.LatLon{Lat: l.FixLat, Lon: l.FixLon}); !midRunway(fa, l.FixIdent, p) {
 					out[l.FixIdent] = p
 				}
 			}
@@ -263,13 +269,16 @@ func approachNames(a *facility.Approach) (rt byte, name, ident string) {
 }
 
 type conv struct {
-	db     *navdb.DB
-	magVar float64
-	cache  map[string]*navdb.Waypoint
+	db    *navdb.DB
+	fa    *facility.Airport
+	thr   map[string]geo.LatLon // runwayThresholds(fa)
+	cache map[string]*navdb.Waypoint
 }
 
 // wpt returns the waypoint for a fix reference, or nil when the simulator
-// gave no position.
+// gave no position. A runway fix is always at the threshold, as
+// navdb.Leg.Fix promises: one given at the runway's centre is moved there.
+// Left at the centre, the glidepath is half a runway too long, and too high.
 func (c *conv) wpt(ident string, typ byte, lat, lon float64) *navdb.Waypoint {
 	if ident == "" || (lat == 0 && lon == 0) {
 		return nil
@@ -289,6 +298,9 @@ func (c *conv) wpt(ident string, typ byte, lat, lon float64) *navdb.Waypoint {
 		k = navdb.NDB
 	case 'R':
 		sub = "runway"
+		if t, ok := c.thr[ident]; ok && midRunway(c.fa, ident, pos) {
+			pos = t
+		}
 	}
 	w := c.db.Match(ident, k, sub, pos, math.NaN())
 	c.cache[key] = w

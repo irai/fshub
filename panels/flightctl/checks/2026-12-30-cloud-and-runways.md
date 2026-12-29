@@ -45,10 +45,8 @@ Adds to [the Demo Aircraft window](2026-12-29-demo-aircraft-window.md).
 
 ## Differs or not done yet
 
-- **The navigators still use the simulator's runway fix as it is**, so on
-  MSFS 2024 data the missed approach point and the foot of the glidepath are
-  at the middle of the runway. On a 6000 ft runway a 3° path is then about
-  160 ft too high at the threshold.
+- The navigators had the same fault in the approach itself; it is corrected
+  in [another record](../../../gns/checks/2026-12-30-runway-points.md).
 - The cloud is in this window only. Synthetic vision still shows the ground.
 - The height is above the airport's elevation, not the runway threshold's,
   which the navigation data lacks. A chart may give its height above the

@@ -3,9 +3,11 @@ package simnav
 import (
 	"math"
 	"testing"
+	"time"
 
 	"github.com/irai/fshub/fs/facility"
 	"github.com/irai/fshub/gns/geo"
+	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
 )
 
@@ -195,5 +197,63 @@ func TestRunwayFixAtTheCentre(t *testing.T) {
 		if got := runwayThresholds(fa)["RW16"]; geo.Distance(got, tt.want) > 0.001 {
 			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
 		}
+	}
+}
+
+// The glidepath an engine flies on converted data crosses the threshold at
+// the coded height, whether the simulator gives the runway fix at the
+// runway's centre or at a displaced threshold. The data stays as it was.
+func TestGlidepathMeetsTheThreshold(t *testing.T) {
+	c := geo.LatLon{Lat: -33, Lon: 151}
+	end, displaced := geo.Destination(c, 340, 0.5), geo.Destination(c, 340, 0.4)
+	for _, tt := range []struct {
+		name      string
+		fix, want geo.LatLon
+	}{{"given at the centre", c, end}, {"given at the threshold", end, end}, {"given at a displaced threshold", displaced, displaced}} {
+		t.Run(tt.name, func(t *testing.T) {
+			at := func(typ, id string, ft byte, p geo.LatLon) facility.Leg {
+				return facility.Leg{Type: typ, FixIdent: id, FixType: ft, FixLat: p.Lat, FixLon: p.Lon}
+			}
+			faf := at("TF", "FAFIX", 'W', geo.Destination(end, 340, 5))
+			faf.FAF = true
+			rw := at("TF", "RW16", 'R', tt.fix)
+			rw.MAP, rw.FlyOver, rw.VertAngle, rw.AltDesc, rw.Alt1Ft = true, true, 357, ' ', 550
+			fa := &facility.Airport{Ident: "XMPA", Lat: c.Lat, Lon: c.Lon, ElevFt: 500,
+				Runways: []facility.Runway{{Lat: c.Lat, Lon: c.Lon, HeadingT: 160, LengthFt: ftPerNM, Primary: "16", Secondary: "34"}},
+				Approaches: []*facility.Approach{{Type: facility.ApproachRNAV, Runway: "16", HasLPV: true,
+					Final:  []facility.Leg{at("IF", "INTMD", 'W', geo.Destination(end, 340, 10)), faf, rw},
+					Missed: []facility.Leg{at("DF", "MISSD", 'W', geo.Destination(c, 160, 10))}}}}
+			p := Convert(fa, nil).Approaches[0]
+			for _, l := range p.Legs("", "") {
+				if l.FixIdent == "RW16" && geo.Distance(l.Fix.Pos, tt.want) > 0.001 {
+					t.Fatalf("the runway fix is %.2f NM from the threshold", geo.Distance(l.Fix.Pos, tt.want))
+				}
+			}
+			if got := fa.Approaches[0].Final[2]; got.FixLat != tt.fix.Lat || got.FixLon != tt.fix.Lon {
+				t.Error("the simulator's own record was changed")
+			}
+
+			e := nav.New()
+			if err := e.LoadProcedure(nav.ProcRef{Proc: p, Trans: navdb.VectorsOption}); err != nil {
+				t.Fatal(err)
+			}
+			e.ActivateVTF()
+			seen := 0
+			for nm := 7.0; nm >= 0.2; nm -= 0.05 {
+				alt := 550 + nm*ftPerNM*math.Tan(geo.Rad(3))
+				sol := e.Update(nav.State{Valid: true, Pos: geo.Destination(tt.want, 340, nm), TrackTrue: 160, GSKt: 90, AltFt: alt,
+					Time: time.Unix(int64((7-nm)*40), 0)})
+				if !sol.GPValid {
+					continue
+				}
+				seen++
+				if math.Abs(sol.GPDevFt) > 5 {
+					t.Fatalf("%.2f NM out, on a 3 degree path to the threshold: %.0f ft off the glidepath", nm, sol.GPDevFt)
+				}
+			}
+			if seen < 50 {
+				t.Fatalf("the glidepath showed %d times", seen)
+			}
+		})
 	}
 }

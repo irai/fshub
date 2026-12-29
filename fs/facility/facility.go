@@ -21,10 +21,13 @@ var ErrNotFound = errors.New("facility not found")
 
 // Leg is one procedure leg (ARINC 424 path and terminator).
 type Leg struct {
-	Type         string // "IF", "TF", "CF", "RF", "AF", "HM", ...; "" if unknown
-	FixIdent     string
-	FixRegion    string
-	FixType      byte // 'A' airport, 'V' VOR, 'N' NDB, 'W' waypoint, 'R' runway; 0 none
+	Type      string // "IF", "TF", "CF", "RF", "AF", "HM", ...; "" if unknown
+	FixIdent  string
+	FixRegion string
+	FixType   byte // 'A' airport, 'V' VOR, 'N' NDB, 'W' waypoint, 'R' runway; 0 none
+	// The fix's position; for a runway fix ("RW04"), the landing threshold. A
+	// connector that has the threshold must give it. gns/simnav moves a runway
+	// fix given at the runway's centre, as MSFS does, to the runway's end.
 	FixLat       float64
 	FixLon       float64
 	FlyOver      bool

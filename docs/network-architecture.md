@@ -1520,6 +1520,10 @@ above:
   the bus is unchanged, so `fac` stays at schema 1 and no downgrade is
   needed. `msfs` keeps type aliases. The approach and frequency type
   numbers are MSFS's; other connectors map theirs to them.
+- A runway fix in a facility record is the landing threshold. The records
+  travel and are cached as the simulator gave them; `gns/simnav` corrects a
+  runway fix given at the runway's centre when a navigator builds the
+  procedures, so records cached earlier are right too.
 - Step 3: the rule covers `msfs`, `xplane` and `simconnect`
   (`fs/facility/imports_test.go`). `msfs/bridge` stays where it is: it is
   the EFB bridge's protocol, and the EFB route types it holds belong to

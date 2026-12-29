@@ -345,6 +345,14 @@ map to the open data's codes: TWR, GND, CTAF, ATIS, APP, CTR ...). The airport i
 in-memory database, so the map, nearest lists and other panels in the
 instance find it. This is an fshub addition.
 
+**Runway points.** A runway fix (`RW04`) in a navigator's procedure is always
+at the landing threshold, whatever the data came from: the glidepath, the
+missed approach point and the distance to the runway are all built on it. A
+new data source must give the threshold. `gns/simnav`, the step every
+simulator's records go through, moves a runway fix that lies at the centre of
+its runway to the runway's end. MSFS 2024 gives all of them at the centre. The
+navigators don't check or correct positions.
+
 **Simulator database cache.** The gateway keeps the simulator's whole
 navigation database on disk, in `<user cache dir>/fshub/simnav` (on
 Windows, `%LocalAppData%\fshub\simnav`), so the navigators work the same
