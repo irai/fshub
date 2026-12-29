@@ -1,7 +1,9 @@
-# Check record: steady shores in the terrain view (2026-12-30)
+# Check record: steady shores in the terrain view and on the maps (2026-12-30)
 
 Applies to the Demo Aircraft window and to synthetic vision on the G1000 PFD
-and the GDU 1210: they share `gns/terrain/relief.View`.
+and the GDU 1210, which share `gns/terrain/relief.View`, and to the
+topographic maps of the G1000, the GDU 1210 and the GI 275, which share
+`efis.MapView.Terrain` (see The maps, below).
 
 ## Sources
 
@@ -50,4 +52,28 @@ and the GDU 1210: they share `gns/terrain/relief.View`.
 - Land under half a metre is drawn as water.
 - The terrain data's points are about 90 m apart: a narrow river or pier is
   not drawn.
-- The moving maps draw their water their own way and were not changed.
+
+## The maps
+
+The topographic maps read the heights at points on the screen, which move over
+the ground with the aircraft, so the shore wobbled at close range. The shore
+now comes from points at fixed places on the earth (`relief/shore.go`,
+`relief.Map.Sea`), read only where a map has land under 100 ft or water. The
+terrain pages (red and yellow) draw no water and are as they were.
+
+| Behaviour | Source | Test |
+|---|---|---|
+| The shore is within 2 px of its place as the map moves and turns | request | `TestMapShoreIsSteady` |
+
+10 seconds at 120 kt over Botany Bay, real terrain. The band is how wide the
+strip is, in pixels, whose points change between water and land; a steady
+shore gives 1 to 1.5, as the map moves by parts of a pixel.
+
+| Map (range top to bottom, about) | Band before | Band now | ms a frame before | now |
+|---|---|---|---|---|
+| G1000, 20 NM | 2.33 | 1.37 | 0.97 | 1.05 |
+| G1000, 50 NM | 1.49 | 1.33 | 0.68 | 0.87 |
+| GDU 1210, 14 NM | 4.20 | 1.63 | 0.45 | 0.60 |
+| GDU 1210, 30 NM, turning | 1.58 | 1.01 | 1.75 | 1.88 |
+| GI 275, 10 NM ring | 1.50 | 1.31 | 0.32 | 0.46 |
+| GI 275, 20 NM ring, turning | 1.30 | 1.04 | 1.14 | 1.24 |

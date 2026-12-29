@@ -76,6 +76,11 @@ type Map struct {
 	// a peak shows over the grid cells round it instead of being smoothed
 	// away. The colour edges move out by up to a cell.
 	Conservative bool
+	// Sea, when its alpha is not 0, is the colour of water, and the Colour
+	// drawn with is asked about land only. The shore is then drawn from points
+	// at fixed places on the earth (shore), so it keeps its shape as the map
+	// moves and turns.
+	Sea color.RGBA
 }
 
 // PeakNM is the grid spacing beyond which Map.Peak is used: about the
@@ -167,6 +172,9 @@ func (m Map) Draw(c *gfx.Canvas, r image.Rectangle, elev Elev, col Colour) {
 				h[j*nx+i] = nan
 				continue
 			}
+			if m.Sea.A != 0 {
+				v = math.Max(v, 0) // the sea is level: its bed lights no slopes
+			}
 			h[j*nx+i] = float32(v)
 			seen = true
 		}
@@ -200,6 +208,14 @@ func (m Map) Draw(c *gfx.Canvas, r image.Rectangle, elev Elev, col Colour) {
 			hi = math.Max(hi, float64(h[k])+float64(grad[k]))
 		}
 	}
+	var sea *shore
+	if m.Sea.A != 0 {
+		lo = math.Max(lo, 1) // land only
+		hi = math.Max(hi, lo)
+		if lo < shoreFt {
+			sea = m.newShore(elev, h, nx, ny, at, gNM, inv0(c.S))
+		}
+	}
 	lut := newTable(col, lo, hi)
 
 	s := c.S
@@ -226,6 +242,9 @@ func (m Map) Draw(c *gfx.Canvas, r image.Rectangle, elev Elev, col Colour) {
 			cs[i] = shade[a] + (shade[b]-shade[a])*wy
 			cv[i] = h[b] - h[a]
 		}
+		if sea != nil {
+			sea.row(j, wy)
+		}
 		o := c.Img.PixOffset(pr.Min.X, py)
 		for px := pr.Min.X; px < pr.Max.X; {
 			i := (px - x0) / cell
@@ -250,12 +269,22 @@ func (m Map) Draw(c *gfx.Canvas, r image.Rectangle, elev Elev, col Colour) {
 					}
 					pg *= ginv
 				}
+				land := float32(1)
+				if sea != nil {
+					if land = sea.land(i, wx); land <= 0 {
+						pix[o], pix[o+1], pix[o+2], pix[o+3] = m.Sea.R, m.Sea.G, m.Sea.B, 0xff
+						continue
+					}
+				}
 				p := lut.at(ph, pg)
 				if p.A == 0 {
 					continue
 				}
-				if ph > 0 { // water is flat, whatever the sea bed is like
+				if ph > 0 || m.Sea.A != 0 { // water is flat, whatever the sea bed is like
 					p = lit(p, ps)
+				}
+				if land < 1 { // the pixel the shore crosses
+					p = Lerp(m.Sea, p, float64(land))
 				}
 				if p.A == 0xff {
 					pix[o], pix[o+1], pix[o+2], pix[o+3] = p.R, p.G, p.B, 0xff

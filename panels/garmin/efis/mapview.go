@@ -404,7 +404,7 @@ func (v MapView) Terrain(elev func(geo.LatLon) (float64, bool), altFt float64, r
 		return
 	}
 	m := relief.Map{Here: v.Here, X: float64(v.AC.X), Y: float64(v.AC.Y), Up: v.Up, PxPerNM: v.PxPerNM,
-		Relief: relief.ReliefTopo}
+		Relief: relief.ReliefTopo, Sea: topoSea}
 	r := v.C.Bounds()
 	if v.ClipR > 0 {
 		cx, cy, r2 := float64(v.ClipC.X), float64(v.ClipC.Y), v.ClipR*v.ClipR
@@ -412,7 +412,7 @@ func (v MapView) Terrain(elev func(geo.LatLon) (float64, bool), altFt float64, r
 		k := int(math.Ceil(v.ClipR))
 		r = r.Intersect(image.Rect(v.ClipC.X-k, v.ClipC.Y-k, v.ClipC.X+k, v.ClipC.Y+k))
 	}
-	col, key := topo, relief.Key{Tag: terrainTag{v.ClipR, v.ClipC, relative}}
+	col, key := topoLand, relief.Key{Tag: terrainTag{v.ClipR, v.ClipC, relative}}
 	if relative {
 		key.AltFt = altFt
 		rel := relief.Relative(altFt, TerrainRed, TerrainYellow, TerrainBlack)
@@ -422,7 +422,7 @@ func (v MapView) Terrain(elev func(geo.LatLon) (float64, bool), altFt float64, r
 			}
 			return rel(ft)
 		}
-		m.Relief, m.Conservative = relief.ReliefRelative, true
+		m.Relief, m.Conservative, m.Sea = relief.ReliefRelative, true, color.RGBA{}
 	}
 	v.Cache.Draw(v.C, r, m, key, elev, col)
 }

@@ -117,3 +117,55 @@ func TestSurface(t *testing.T) {
 		}
 	}
 }
+
+// TestMapShoreIsSteady moves and turns a topographic map over a coast of
+// bays. The shore is drawn where it is on the earth, whichever way the map's
+// own grid falls, and steadier than from that grid's heights.
+func TestMapShoreIsSteady(t *testing.T) {
+	// past is how far p is into the sea, NM
+	past := func(p geo.LatLon) float64 {
+		n, e := (p.Lat-here.Lat)*60, (p.Lon-here.Lon)*60*math.Cos(geo.Rad(here.Lat))
+		return n - 0.3*math.Sin(e*4)
+	}
+	elev := func(p geo.LatLon) (float64, bool) {
+		if d := past(p); d > 0 {
+			return -d * 600, true // a deep sea bed
+		} else {
+			return 3.3 - d*20, true // low land
+		}
+	}
+	land, sea := color.RGBA{0, 0x80, 0, 0xff}, color.RGBA{0, 0, 0x83, 0xff}
+	worst := func(fixed bool) float64 {
+		out := 0.0
+		for i := range 9 {
+			m := Map{Here: geo.Destination(here, 70, float64(i)*0.021), X: 150, Y: 150, Up: float64(i) * 7, PxPerNM: 45, Relief: ReliefTopo}
+			col := func(ft float64) color.RGBA {
+				if ft <= 0 {
+					return sea
+				}
+				return land
+			}
+			if fixed {
+				m.Sea = sea
+				col = func(float64) color.RGBA { return land }
+			}
+			c := gfx.New(300, 300)
+			m.Draw(c, c.Bounds(), elev, col)
+			for y := 0; y < 300; y++ {
+				for x := 0; x < 300; x++ {
+					rt, up := (float64(x)+0.5-m.X)/m.PxPerNM, (m.Y-float64(y)-0.5)/m.PxPerNM
+					d := past(geo.Destination(m.Here, m.Up+geo.Deg(math.Atan2(rt, up)), math.Hypot(rt, up)))
+					if p := c.Img.RGBAAt(x, y); (p.B > p.G) != (d > 0) {
+						out = math.Max(out, math.Abs(d)*m.PxPerNM)
+					}
+				}
+			}
+		}
+		return out
+	}
+	fixed, screen := worst(true), worst(false)
+	t.Logf("wrong up to %.1f px from the shore; %.1f from the map's grid", fixed, screen)
+	if fixed > 2 || fixed > screen/2 {
+		t.Errorf("wrong up to %.1f px from the shore; %.1f from the map's grid", fixed, screen)
+	}
+}
