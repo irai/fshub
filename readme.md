@@ -285,6 +285,15 @@ simulator.
 | The stick | Selects a bank, in steps of 5° up to 30°, and a pitch, in steps of 1° up to 10°. The aircraft holds them until you change them. Drag the knob, or tap beside it for one step. With no pitch selected, the aircraft keeps its altitude. |
 | LEVEL | Lets go of the stick: the aircraft goes back to straight and level. |
 | PAUSE | Stops the aircraft where it is. |
+| Clear sky | The button at the top right. It opens a slider that sets the cloud base, in feet above the airport, and shows the base you chose. The airport is the destination in your navigator (the approach's airport, or the last one in the flight plan), or else the nearest. |
+
+To practise an instrument approach, load it in the navigator and set the
+cloud base 100 ft above the minimums. Use the height on your chart, not the
+altitude: for minimums of 420 ft, 400 ft above the airport, set 500. The
+view is grey until you come out of the cloud,
+and haze hides what is far away. A sign over the runway ahead gives its number.
+Synthetic vision on the flight displays still shows the ground, so turn it
+off if you want to fly on the instruments alone.
 
 **FLOWN BY** says who has the aircraft: you, the demo's own pilot, or an
 fshub autopilot. While the GFC 600 or the System 50 flies, the stick is off;
@@ -297,8 +306,10 @@ It is a simple model for trying panels, not a flight simulator:
 
 - it has no VOR or ILS receiver, so fly GPS courses and approaches;
 - it has no ground, so it can fly through a hill;
-- parallel runways are drawn on top of each other, as the navigation data
-  has no runway ends;
+- the approach lights are the same at every runway of 4000 ft or more, and
+  are not the ones on your chart;
+- without the navigation data fshub keeps from MSFS, runways are placed by
+  their number, and parallel ones lie on top of each other;
 - it ignores controls it does not have.
 
 It turns off when MSFS or X-Plane starts on any of your computers, and

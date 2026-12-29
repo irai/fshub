@@ -12,8 +12,13 @@ import (
 
 // BenchmarkScene draws the outside view over flat ground. The window draws it
 // 30 times a second.
-func BenchmarkScene(b *testing.B) {
-	p := NewWithEnv(&navbus.Env{DB: navdb.Demo()})
+func BenchmarkScene(b *testing.B) { benchScene(b, &navbus.Env{DB: navdb.Demo()}, 0) }
+
+func benchScene(b *testing.B, env *navbus.Env, base float64) {
+	p := NewWithEnv(env)
+	if base > 0 {
+		p.SetCloud(base)
+	}
 	c := gfx.New(W, H)
 	now := time.Unix(1, 0)
 	for b.Loop() {

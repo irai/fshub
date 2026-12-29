@@ -18,7 +18,8 @@ import (
 // by the renderer of the synthetic vision displays (efis.SVT), with the
 // runways of the navigation data. Lines on the ground every half mile show
 // the movement where the land has no features of its own. There is nothing
-// made up in it: no trees, fields or buildings.
+// made up in it but the runways' lights (runway.go): no trees, fields or
+// buildings.
 
 // The camera.
 const (
@@ -98,6 +99,9 @@ func (p *Panel) drawScene(c *gfx.Canvas, now time.Time, pl place, a angles, move
 		alt, under = g+clearFt, terrain
 	}
 	sin, cos := math.Sincos(camDown * math.Pi / 180)
+	p.lookField(now, db, pl.pos)
+	sky := p.cloudNow()
+	mist := sky.fogAt(pl.altFt)
 	eye := geo.Destination(pl.pos, s.cam+180, camBackM*cos/metresNM)
 	eyeAlt := alt + (camBackM*sin+camUpM)*ftPerM
 	if g, ok := elev(eye); ok {
@@ -105,6 +109,16 @@ func (p *Panel) drawScene(c *gfx.Canvas, now time.Time, pl place, a angles, move
 	}
 	svt := efis.SVT{OK: true, Here: eye, AltFt: eyeAlt, HeadingTrue: s.cam, Pitch: -camDown,
 		CX: mid[0], CY: mid[1], PxPerDeg: ppd, Terrain: elev, Cache: &s.cache, Haze: skyLow}
+	cam := axesOf(s.cam, -camDown, 0)
+	focal := mid[0] / math.Tan(fovDeg/2*math.Pi/180)
+	drawPlane := func() {
+		s.plane.draw(v, viewRect, axesOf(a.hdg, s.pitch, s.roll), cam, cam.f.mul(-camBackM).add(vec{0, 0, camUpM}), focal, mid)
+	}
+	if mist.in >= 1 { // nothing but cloud
+		v.FillGrad(viewRect, cloudHaze, cloudIn)
+		drawPlane()
+		return under
+	}
 
 	_, hy := svt.Point(0, 0)
 	horizon := int(math.Round(hy))
@@ -124,11 +138,22 @@ func (p *Panel) drawScene(c *gfx.Canvas, now time.Time, pl place, a angles, move
 	reach := clamp(agl/1000*2.5, 5, 10)
 	hills := newRidges(svt, 2*reach)
 	groundLines(v, svt, hills, pl.pos, agl, reach)
-	runways(v, svt, hills, db, reach)
-
-	cam := axesOf(s.cam, -camDown, 0)
-	focal := mid[0] / math.Tan(fovDeg/2*math.Pi/180)
-	s.plane.draw(v, viewRect, axesOf(a.hdg, s.pitch, s.roll), cam, cam.f.mul(-camBackM).add(vec{0, 0, camUpM}), focal, mid)
+	rwys := p.runwaysNear(eye, db)
+	for _, r := range rwys {
+		drawStrip(v, svt, hills, r)
+	}
+	if mist.on {
+		// at a hill the ground is nearer than the airport's elevation says
+		mist.drawHaze(v, hy, ppd, math.Min(eyeAlt-sky.fieldFt, agl+eyeAlt-alt))
+	}
+	for _, r := range rwys {
+		drawLights(v, svt, hills, mist, pl, r)
+	}
+	drawSigns(v, svt, hills, mist, rwys)
+	if mist.in > 0 {
+		v.Shade(viewRect, faded(cloudIn, mist.in))
+	}
+	drawPlane()
 	return under
 }
 
@@ -249,75 +274,6 @@ func (r *ridges) hide(az, el, nm float64) bool {
 		return false
 	}
 	return el < r.top[i][min(j, ridgeNM-1)]-ridgeSlack
-}
-
-// The runways.
-const (
-	runwayPieceNM = 0.033 // 200 ft: a dash of the centre line, and the gap after it
-	runwayMaxNM   = 4.0   // the markings show this close
-)
-
-var (
-	runwayCol  = rgba(0x565a60)
-	runwayMark = rgba(0xf0f0ec)
-)
-
-// runways draws the runways near the aircraft, on the ground, in pieces, so
-// the rest of one still shows when a part of it is behind the camera. Like
-// the synthetic vision displays it draws each through the airport's
-// reference point along the heading its name gives: the navigation data has
-// no runway ends.
-func runways(c *gfx.Canvas, v efis.SVT, hills *ridges, db *navdb.DB, reach float64) {
-	if db == nil {
-		return
-	}
-	for _, w := range db.InBox(v.Here, reach) {
-		dist := geo.Distance(v.Here, w.Pos)
-		if w.Kind != navdb.Airport || dist > reach {
-			continue
-		}
-		mv := w.MagVar
-		if math.IsNaN(mv) {
-			mv = 0
-		}
-		for _, r := range w.Runways {
-			hdg, ok := efis.RunwayHeading(r.Name)
-			if !ok || r.LengthFt <= 0 {
-				continue
-			}
-			hdg += mv
-			long := float64(r.LengthFt) / (metresNM * ftPerM)
-			half := float64(max(r.WidthFt, 75)) / 2 / (metresNM * ftPerM)
-			n := max(1, round(long/runwayPieceNM))
-			if dist > runwayMaxNM {
-				n = min(n, 8)
-			}
-			var last [3]spot // left edge, middle, right edge
-			for i := 0; i <= n; i++ {
-				m := geo.Destination(w.Pos, hdg, long*(float64(i)/float64(n)-0.5))
-				at := [3]spot{look(v, hills, geo.Destination(m, hdg-90, half)), look(v, hills, m), look(v, hills, geo.Destination(m, hdg+90, half))}
-				if i > 0 && at[0].ok && at[2].ok && last[0].ok && last[2].ok {
-					c.FillPoly([][2]float64{{last[0].x, last[0].y}, {last[2].x, last[2].y}, {at[2].x, at[2].y}, {at[0].x, at[0].y}}, runwayCol)
-					if d := at[1].nm; d < runwayMaxNM {
-						a, wide := 1-d/runwayMaxNM, clamp(0.5/d, 0.5, 3)
-						for _, e := range []int{0, 2} {
-							softLine(c, last[e].x, last[e].y, at[e].x, at[e].y, wide, runwayMark, a)
-						}
-						if i%2 == 0 && last[1].ok && at[1].ok {
-							softLine(c, last[1].x, last[1].y, at[1].x, at[1].y, wide, runwayMark, a)
-						}
-						if i == 1 {
-							softLine(c, last[0].x, last[0].y, last[2].x, last[2].y, wide, runwayMark, a)
-						}
-						if i == n {
-							softLine(c, at[0].x, at[0].y, at[2].x, at[2].y, wide, runwayMark, a)
-						}
-					}
-				}
-				last = at
-			}
-		}
-	}
 }
 
 // softLine draws a line w panel pixels wide with smooth edges. A line

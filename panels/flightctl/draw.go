@@ -103,6 +103,7 @@ func (p *Panel) drawView(c *gfx.Canvas, st simState) {
 	if at, ok := p.attitude(); ok {
 		hdg = "HDG " + deg(float64(at.HeadingMag))
 	}
+	p.drawCloudControl(c, now)
 	c.ShadeRound(dataBar, 6, barShade)
 	for i, s := range []string{kt, ft, hdg, vs} {
 		c.TextC(dataBar.Min.X+50+i*100, mid(dataBar, gfx.UIBold), s, textCol, gfx.UIBold)

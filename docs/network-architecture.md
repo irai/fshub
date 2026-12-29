@@ -2203,6 +2203,10 @@ hand instead of through autopilot modes; corpus `bus/testdata/1.8/`:
 - Since 1.12 `STICK` can also hold a pitch attitude (`PitchHold`,
   `PitchDeg`), through the servos' pitch axis with autotrim, and the window
   uses that instead of the elevator position. See minor 1.12.
+- Since 2026-12-30 the window has cloud, with a slider for its base. The
+  cloud is only in the window that sets it: nothing goes on the bus, and
+  two windows can differ
+  ([check record](../panels/flightctl/checks/2026-12-30-cloud-and-runways.md)).
 - Not yet tried on MSFS or X-Plane. Two flight test panels holding the
   stick at once fight: the newest record wins each time.
 

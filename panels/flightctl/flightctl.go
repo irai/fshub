@@ -21,6 +21,9 @@
 //     aircraft from the demo's pilot. fshub's autopilot keeps it until AP
 //     DISENGAGE.
 //
+// The button at the top right of the view opens a slider that sets the
+// cloud base, for practising instrument approaches (cloud.go).
+//
 // Where the aircraft is, is set on the instructor panel.
 //
 // The panel type keeps its first name, fshub.flightctl: it was the flight
@@ -39,6 +42,8 @@ import (
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/gns/nav"
+	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/failures"
@@ -113,7 +118,9 @@ type Panel struct {
 	crs     pending
 	speed   pending
 	stick   stick
-	grabbed time.Time // when the stick took the aircraft from the demo's pilot
+	cloud   cloud         // cloud.go
+	procs   *navdb.ProcDB // the runways' thresholds, from the gateway; or nil
+	grabbed time.Time     // when the stick took the aircraft from the demo's pilot
 
 	mmu    sync.Mutex // the motion (motion.go)
 	places history[place]
@@ -128,7 +135,7 @@ type Panel struct {
 	rgen   int
 	rtimer *time.Timer
 	rat    image.Point
-	onPad  bool        // the finger holds the stick
+	holds  hit         // what the finger drags: hitDrag the stick, hitCloud the slider
 	grip   image.Point // where on the stick's knob it holds it
 }
 
@@ -193,6 +200,13 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	st := p.stick
 	p.mu.Unlock()
 	p.env.SyncSim(ctx, port) // the gateway's airports, for the runways
+	if p.env != nil && p.env.DB != nil {
+		procs := p.env.ProcDB(port)
+		p.mu.Lock()
+		p.procs = procs
+		p.mu.Unlock()
+	}
+	navbus.WatchPlans(port, func(_ bus.Addr, sp nav.SharedPlan) { p.setPlan(sp) }) // the approach's airport, for the cloud
 	port.Subscribe(p.Descriptor().Subscribes...)
 	port.Publish(labels.Stick, bus.Normal, st.rec().Append(nil))
 	// commands from other panels and bezels carry no release, so a touch
@@ -642,7 +656,8 @@ func (p *Panel) Key(name string, hold bool) {
 }
 
 // Knob implements bus.Input: "CRS" and "HDG" in degrees, "SPD" in knots,
-// "ROLL" in steps of BankStep and "PITCH" in steps of PitchStep.
+// "ROLL" in steps of BankStep, "PITCH" in steps of PitchStep, and "CLOUD",
+// the cloud base, in steps of 10 ft.
 func (p *Panel) Knob(name string, n int) {
 	if n == 0 || !p.simState().demo {
 		return
@@ -658,6 +673,8 @@ func (p *Panel) Knob(name string, n int) {
 		p.Roll(n)
 	case "PITCH":
 		p.Pitch(n)
+	case "CLOUD":
+		p.stepCloud(n)
 	}
 }
 
@@ -668,7 +685,7 @@ func (p *Panel) Touch(x, y int) {
 	p.stopRepeat()
 	h := p.touch(x, y, 1)
 	p.rmu.Lock()
-	p.onPad = h == hitDrag
+	p.holds = h
 	p.rmu.Unlock()
 	if h == hitRepeat {
 		p.startRepeat(image.Pt(x, y))
@@ -680,8 +697,12 @@ func (p *Panel) Touch(x, y int) {
 func (p *Panel) Release(x, y int) {
 	p.stopRepeat()
 	p.rmu.Lock()
-	p.onPad = false
+	was := p.holds
+	p.holds = hitNone
 	p.rmu.Unlock()
+	if was == hitCloud {
+		p.showCloud(cloudLinger)
+	}
 }
 
 // Wheel turns whatever is under the mouse on a local screen n steps, ten
@@ -699,6 +720,11 @@ func (p *Panel) Wheel(x, y, n int, shift bool) {
 		p.TurnCourse(n)
 	case pt.In(spdBox):
 		p.stepSpeed(n)
+	case pt.In(cloudBtn):
+		p.stepCloud(n)
+	case pt.In(cloudBox) && p.cloudNow().open(p.now()):
+		p.showCloud(cloudLinger)
+		p.stepCloud(n)
 	}
 }
 
@@ -707,12 +733,16 @@ func (p *Panel) Wheel(x, y, n int, shift bool) {
 func (p *Panel) Drag(x, y, dx, dy int) {
 	pt := image.Pt(x, y)
 	p.rmu.Lock()
-	off, onPad, grip := p.rtimer != nil && !sameControl(p.rat, pt), p.onPad, p.grip
+	off, holds, grip := p.rtimer != nil && !sameControl(p.rat, pt), p.holds, p.grip
 	p.rmu.Unlock()
 	if off {
 		p.stopRepeat()
 	}
-	if onPad && p.simState().demo {
+	switch {
+	case holds != hitDrag && holds != hitCloud, !p.simState().demo:
+	case holds == hitCloud:
+		p.slideCloud(x)
+	default:
 		p.dragStick(pt, grip)
 	}
 }
@@ -763,7 +793,7 @@ func (r remote) Knob(name string, n int)    { r.p.Knob(name, n) }
 func (r remote) Touch(x, y int) {
 	h := r.p.touch(x, y, 1)
 	r.p.rmu.Lock()
-	r.p.onPad = h == hitDrag
+	r.p.holds = h
 	r.p.rmu.Unlock()
 }
 func (r remote) Drag(x, y, dx, dy int) { r.p.Drag(x, y, dx, dy) }
@@ -776,7 +806,20 @@ func (p *Panel) touch(x, y, n int) hit {
 		return hitNone
 	}
 	pt := image.Pt(x, y)
+	if p.cloudNow().open(p.now()) {
+		if pt.In(cloudBox) {
+			p.slideCloud(x)
+			return hitCloud
+		}
+		p.showCloud(0) // a touch anywhere else closes it
+		if pt.In(cloudBtn) {
+			return hitOnce
+		}
+	}
 	switch {
+	case pt.In(cloudBtn):
+		p.showCloud(cloudIdle)
+		return hitOnce
 	case pt.In(hdgBox):
 		p.TurnHeading(n * signAt(pt, hdgBox))
 		return hitRepeat
@@ -814,9 +857,10 @@ const (
 	hitOnce
 	hitRepeat
 	hitDrag
+	hitCloud
 )
 
-func (h hit) String() string { return [...]string{"none", "once", "repeat", "drag"}[h] }
+func (h hit) String() string { return [...]string{"none", "once", "repeat", "drag", "cloud"}[h] }
 
 // signAt: the left half of a box steps down, the right half up.
 func signAt(pt image.Point, r image.Rectangle) int {

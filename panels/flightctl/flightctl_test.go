@@ -18,6 +18,7 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/fs"
+	"github.com/irai/fshub/fs/facility"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/simtest"
 )
@@ -74,10 +75,19 @@ func (c *controlsSim) controls() (fs.ControlInput, time.Time, bool) {
 func newRig(t *testing.T) *rig { return makeRig(t, "DEMO") }
 
 // makeRig is a rig with a simulator of a name.
-func makeRig(t *testing.T, name string) *rig {
+func makeRig(t *testing.T, name string, airports ...*facility.Airport) *rig {
 	r := &rig{fake: simtest.New()}
+	for _, a := range airports {
+		if r.fake.Airports == nil {
+			r.fake.Airports = map[string]*facility.Airport{}
+		}
+		r.fake.Airports[a.Ident] = a
+	}
 	r.ctl = &controlsSim{FakeSim: r.fake, name: name}
 	ext := []sim.Extension{sim.Avsys{}, sim.Actuators{}, sim.Servo{}}
+	if len(airports) > 0 {
+		ext = append(ext, sim.Procs{})
+	}
 	net := bus.NewMemNet()
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	for i := 0; i < 2; i++ {

@@ -56,9 +56,9 @@ aircraft from outside and has the controls to fly it.
 - The HSI is gone: the navigators and the displays show it.
 - The demo aircraft has no ground. When it is under it, the view is drawn
   from just above and says so.
-- A runway is drawn through the airport's reference point along the heading
-  its name gives, so parallel runways lie on each other. The navigation data
-  has no runway ends.
+- Runways were drawn through the airport's reference point. Since
+  [2026-12-30](2026-12-30-cloud-and-runways.md) they lie between their
+  thresholds.
 - The picture is about 150 ms behind the aircraft, to move evenly.
 - Where there is no terrain data the ground is flat, at sea level.
 - After a large change of power the pitch is off by up to about 1° for some
