@@ -14,13 +14,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/msfs/bridge"
 )
 
 var (
 	// ErrCalcUnsupported: the bridge is connected but too old to run
 	// calculator code.
-	ErrCalcUnsupported = errors.New("msfs: the fshub bridge does not run calculator code")
+	ErrCalcUnsupported = fs.NotSupported("msfs: the fshub bridge does not run calculator code")
 	// ErrCalcFailed: execute_calculator_code reported a failure.
 	ErrCalcFailed = errors.New("msfs: calculator code failed")
 	// ErrCalcCode: the code is empty or longer than bridge.MaxCalcCode.

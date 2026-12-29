@@ -12,7 +12,6 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/fs"
-	"github.com/irai/fshub/msfs/bridge"
 	"github.com/irai/fshub/panels/sim/aircraft"
 )
 
@@ -61,7 +60,7 @@ func (m msfsSys) watch(name string, b aircraft.Binding, fn func(float64)) (func(
 	if b.MSFS == nil || b.MSFS.Read == "" {
 		return nil, false
 	}
-	id, err := m.cs.WatchCalc(b.MSFS.Read, bridge.CalcNumber, 0.01, func(v bridge.CalcValue) { fn(v.Number) })
+	id, err := m.cs.WatchCalc(b.MSFS.Read, fs.CalcNumber, 0.01, func(v fs.CalcValue) { fn(v.Number) })
 	if err != nil {
 		slog.Debug("sim: system watch", "system", name, "error", err)
 		return nil, false

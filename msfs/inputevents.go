@@ -6,19 +6,13 @@ import (
 	"sort"
 	"time"
 
+	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/simconnect"
 )
 
 // InputEvent is one input event of the user aircraft: a B: event of its
-// MSFS 2024 behaviours, for example LIGHTING_LANDING_LIGHTS, which
-// calculator code drives with "(>B:LIGHTING_LANDING_LIGHTS_Toggle)" or
-// "1 (>B:LIGHTING_LANDING_LIGHTS_Set)". Params is what the simulator says
-// the event takes.
-type InputEvent struct {
-	Name   string
-	String bool // its value is a string, not a number
-	Params string
-}
+// MSFS 2024 behaviours.
+type InputEvent = fs.InputEvent
 
 // InputEvents lists the user aircraft's input events, sorted by name, so
 // people writing an aircraft profile (panels/sim/aircraft) can find the

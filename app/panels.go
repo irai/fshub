@@ -315,6 +315,12 @@ func (a *App) watchGateway(ctx context.Context) {
 			return
 		case <-t.C:
 		}
+		// a simulator on another host ends the demo here, connected or not
+		if a.DemoOn() {
+			if s := a.realSim(); s != "" {
+				a.stopDemo(s)
+			}
+		}
 		changed := a.syncServices()
 		a.syncData()
 		if gw := a.IsGateway(); gw != was || changed {

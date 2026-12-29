@@ -279,7 +279,7 @@ func (a *App) mcpTools() []mcp.Tool {
 				"on":   boolean("true starts it, false stops it."),
 			}, "type", "on"), Call: a.mcpEnablePanel},
 		{Name: "demo_aircraft", Title: "Demo aircraft",
-			Description: "Turn the demo aircraft on or off. With no simulator connected, it flies a simple aircraft so panels have data. It does not replace a connected simulator.",
+			Description: "Turn the demo aircraft on or off. With no simulator connected, it flies a simple aircraft so panels have data. It is refused while a simulator runs on any host, and turns off when one starts.",
 			Input:       object(props{"on": boolean("true turns it on.")}, "on"), Call: a.mcpDemo},
 	}
 }
@@ -944,15 +944,13 @@ func (a *App) mcpDemo(ctx context.Context, raw json.RawMessage) ([]mcp.Content, 
 	if err != nil {
 		return nil, err
 	}
-	a.SetDemo(q.On)
+	if err := a.SetDemo(q.On); err != nil {
+		return nil, err
+	}
 	if !q.On {
 		return []mcp.Content{mcp.Text("demo aircraft turned off")}, nil
 	}
-	msg := "demo aircraft turned on; it flies when no simulator is connected"
-	if a.Instance.GatewayID() != 0 && len(a.Instance.Directory().ByRole("sim")) > 0 {
-		msg += " (a gateway is already on the bus: hub_status shows which simulator it has)"
-	}
-	return []mcp.Content{mcp.Text(msg)}, nil
+	return []mcp.Content{mcp.Text("demo aircraft turned on; it turns off when a simulator starts")}, nil
 }
 
 // ---- simulator ----

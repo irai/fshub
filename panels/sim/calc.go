@@ -10,8 +10,7 @@ import (
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
-	"github.com/irai/fshub/msfs"
-	"github.com/irai/fshub/msfs/bridge"
+	"github.com/irai/fshub/fs"
 )
 
 // Calc gives panels gauge calculator code in MSFS through the fshub bridge
@@ -26,13 +25,8 @@ import (
 // bridge watch.
 type Calc struct{}
 
-// calcSim is what Calc needs from the simulator handler (*msfs.FS2020).
-type calcSim interface {
-	ExecCalc(codes ...string) error
-	EvalCalc(ctx context.Context, code string, kind bridge.CalcKind) (bridge.CalcValue, error)
-	WatchCalc(code string, kind bridge.CalcKind, epsilon float64, fn func(bridge.CalcValue)) (uint32, error)
-	UnwatchCalc(id uint32) error
-}
+// calcSim is what Calc needs from the simulator handler.
+type calcSim = fs.Calculator
 
 // Describe implements Extension. The commands are accepted with any
 // simulator; without MSFS and its bridge they answer unsupported.
@@ -118,7 +112,7 @@ func newCalcHub(sim calcSim, send func(ctx context.Context, to bus.Addr, rec []b
 // calcStatus maps a handler error to a command result: a simulator or
 // bridge that can't run calculator code is unsupported, not an error.
 func calcStatus(err error) bus.Result {
-	if errors.Is(err, msfs.ErrNoBridge) || errors.Is(err, msfs.ErrCalcUnsupported) {
+	if errors.Is(err, fs.ErrUnsupported) {
 		return bus.Result{Status: labels.StatusUnsupported, Rec: []byte(err.Error())}
 	}
 	return fail(err)
@@ -140,7 +134,7 @@ func (h *calcHub) exec(ctx context.Context, c bus.Cmd) bus.Result {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	v, err := h.sim.EvalCalc(ctx, cmd.Codes[0], bridge.CalcKind(cmd.Kind))
+	v, err := h.sim.EvalCalc(ctx, cmd.Codes[0], fs.CalcKind(cmd.Kind))
 	if err != nil {
 		return calcStatus(err)
 	}
@@ -160,7 +154,7 @@ func (h *calcHub) setWatches(c bus.Cmd) bus.Result {
 	var bad error
 	want := map[uint32]watchKey{}
 	for _, x := range cmd.Watches {
-		if x.Code == "" || len(x.Code) > bridge.MaxCalcCode || (x.Kind != labels.CalcNumber && x.Kind != labels.CalcString) {
+		if x.Code == "" || len(x.Code) > fs.MaxCalcCode || (x.Kind != labels.CalcNumber && x.Kind != labels.CalcString) {
 			bad = errors.New("sim: SIM_CALC_WATCH with a bad watch")
 			continue
 		}
@@ -203,7 +197,7 @@ func (h *calcHub) subscribeLocked(s watchSub, k watchKey) (*sharedWatch, error) 
 		sw = &sharedWatch{subs: map[watchSub]bool{}}
 		// msfs keeps the watch while the bridge is away and sends it when
 		// the bridge connects
-		id, err := h.sim.WatchCalc(k.code, bridge.CalcKind(k.kind), k.eps, func(v bridge.CalcValue) { h.update(k, sw, v) })
+		id, err := h.sim.WatchCalc(k.code, fs.CalcKind(k.kind), k.eps, func(v fs.CalcValue) { h.update(k, sw, v) })
 		if err != nil {
 			return nil, err
 		}
@@ -230,7 +224,7 @@ func (h *calcHub) unsubscribeLocked(s watchSub, k watchKey) {
 
 // update is the bridge's new value for a shared watch (on the SimConnect
 // dispatch goroutine: it only records it).
-func (h *calcHub) update(k watchKey, sw *sharedWatch, v bridge.CalcValue) {
+func (h *calcHub) update(k watchKey, sw *sharedWatch, v fs.CalcValue) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.shared[k] != sw {

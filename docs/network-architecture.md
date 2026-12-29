@@ -231,8 +231,34 @@ Followers keep checking the gateway they follow:
 - A gateway flying the demo aircraft says so in its heartbeat (stand-in
   flag, at the end of the fixed record). A follower that can connect to a
   real simulator claims over it with a higher epoch, and the demo gateway
-  steps down. The demo never claims over a real simulator, so it never runs
-  while MSFS or X-Plane is connected anywhere in the cockpit.
+  steps down. The demo never claims over a real simulator.
+- Only one simulator is active in a cockpit. The demo aircraft also stops
+  for a simulator that runs but can't be connected yet, such as X-Plane at
+  its menu, on any host. It takes up to about 5 seconds for one on the
+  demo's own host, and 10 to 15 for one on another host. Stopping turns the demo off: it does not come back when the
+  simulator closes, so the panels never jump from a real flight to the demo
+  by themselves. While a simulator runs, turning the demo on is refused.
+
+### Simulators
+
+Each simulator link describes itself with an `fs.Simulator`: its id and
+title, whether it runs on this host (`State`) and how to connect to it
+(`Connect`). `Simulators` in `panels/sim/simulators.go` lists them, in the
+order they are looked for. Adding a simulator takes its own package and a
+line there.
+
+- The connection is an `fs.FlightSimulatorInterface`. What only some
+  simulators do is a small optional interface in `fs` (`fs.Positioner`,
+  `fs.AudioPanel`, `fs.Calculator`), found by type assertion. Code outside
+  the simulator's package never names its connection type.
+- A control the simulator lacks answers `fs.ErrUnsupported`, and the panel
+  gets `UNSUPPORTED`. This includes the demo aircraft.
+  `docs/simulator-controls.md` lists what each one does.
+- The demo aircraft is a simulator like the others once connected. It is not
+  in the list, because it flies only when the pilot turns it on.
+- A simulator that runs but is not connected is shown on every host. Its
+  code in the `host` object is `<id>.flight` (no flight loaded) or
+  `<id>.answer` (it does not answer).
 
 ### Split-brain protection (two gateways)
 

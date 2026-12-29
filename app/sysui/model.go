@@ -23,14 +23,14 @@ const (
 	LinkLost             // the gateway lost the simulator and tries again
 )
 
-// Wait is why X-Plane, which runs on a host, is not connected.
+// Wait is why a simulator that runs on a host is not connected.
 type Wait int
 
 // Wait states.
 const (
 	WaitNone   Wait = iota
 	WaitFlight      // it has no flight yet: at its menu, or loading
-	WaitAnswer      // it has a flight, but does not answer on UDP
+	WaitAnswer      // it has a flight, but does not answer
 )
 
 // System is the cockpit as the screen shows it.
@@ -39,9 +39,12 @@ type System struct {
 	Sim      string // "MSFS 2024"; "" when not known
 	Aircraft string
 	Gateway  string // the gateway's host name
-	// Wait is set with LinkNone when X-Plane runs on WaitHost.
+	// Wait is set with LinkNone when the simulator WaitSim ("X-Plane") runs
+	// on WaitHost. WaitLink is what does not answer: "UDP port 49000".
 	Wait     Wait
 	WaitHost string
+	WaitSim  string
+	WaitLink string
 	// Demo: the simulator is the demo aircraft.
 	Demo   bool
 	Groups []Group // the gateway's sensors and systems that can fail

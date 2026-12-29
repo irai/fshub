@@ -1,14 +1,19 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
+	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/gns/airspace"
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/panels/cockpit"
+	"github.com/irai/fshub/panels/failures"
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/demo"
@@ -32,15 +37,68 @@ var demoStart = geo.LatLon{Lat: -33.9244, Lon: 150.9883}
 // DemoOn reports whether the demo aircraft is turned on for this instance.
 func (a *App) DemoOn() bool { return a.demoOn.Load() }
 
-// SetDemo turns the demo aircraft on or off until fshub ends. Turning it on starts it at the next election step if no simulator is connected;
-// turning it off ends it within a few seconds (sim.Hooks).
-func (a *App) SetDemo(on bool) { a.demoOn.Store(on) }
+// SetDemo turns the demo aircraft on or off until fshub ends. Turning it on
+// starts it at the next election step, and is refused while a simulator
+// runs on any host: only one simulator is active in a cockpit. Turning it
+// off ends it within a few seconds (sim.Hooks).
+func (a *App) SetDemo(on bool) error {
+	if on {
+		if s := a.realSim(); s != "" {
+			return errors.New(s + ". The demo aircraft flies only when no simulator is running")
+		}
+	}
+	a.demoOn.Store(on)
+	return nil
+}
+
+// stopDemo turns the demo aircraft off because a simulator runs. It stays
+// off when that simulator closes, so the panels never jump from the real
+// flight to the demo by themselves.
+func (a *App) stopDemo(why string) {
+	if a.demoOn.Swap(false) {
+		a.Opts.Logger.Info("fshub: demo aircraft turned off", "why", why)
+	}
+}
+
+// realSim says which real simulator runs in this cockpit, "MSFS is running
+// on SIM-PC", or "" for none. It may be connected, or run on a host that
+// can't connect to it yet.
+func (a *App) realSim() string {
+	in := a.Instance
+	if in == nil {
+		return ""
+	}
+	dir := in.Directory().List()
+	if sp, ok := failures.SimPanel(dir, in.GatewayID()); ok && len(sp.Desc.Caps) > 0 {
+		if name := strings.TrimPrefix(sp.Desc.Caps[0], "sim."); name != demo.Name {
+			return navbus.SimTitle(name) + " is running on " + sp.Host
+		}
+	}
+	waits := map[uint64]string{}
+	waits[in.ID()], _ = a.simWait.Load().(string)
+	if port, err := a.cockpitPort(); err == nil {
+		for _, p := range dir {
+			if p.Instance != in.ID() && p.HasRole(cockpit.Role) {
+				if h, ok := cockpit.HostOf(port, p); ok {
+					waits[p.Instance] = h.SimWait
+				}
+			}
+		}
+	}
+	for _, h := range append([]bus.PeerInfo{in.Self()}, in.Peers()...) {
+		if s, _, ok := sim.ParseWait(waits[h.ID]); ok {
+			return s.Title + " is running on " + h.Host
+		}
+	}
+	return ""
+}
 
 // simHooks connects the election to a simulator on this host, or to the
 // demo aircraft.
 func (a *App) simHooks() sim.Hooks {
 	return sim.Hooks{NoReal: a.Opts.NoSim, DemoOn: a.DemoOn, NewDemo: a.newDemo, AircraftDir: filepath.Join(ConfigDir(), "aircraft"),
-		NavCache: a.simNavCache, ServoDir: a.servoCacheDir(), Waiting: a.setSimWait, Airspace: a.airspaceFile}
+		NavCache: a.simNavCache, ServoDir: a.servoCacheDir(), Waiting: a.setSimWait, Airspace: a.airspaceFile,
+		RealFound: func(title string) { a.stopDemo(title + " is running on this host") }}
 }
 
 // airspaceFile is the airspace this host read from a file, which the

@@ -141,7 +141,9 @@ func (a *App) show(info panels.Info) error {
 // PowerDemo implements cockpit.Host. The demo is flown from the flight test
 // panel, so turning it on turns that on too.
 func (a *App) PowerDemo(on bool) error {
-	a.SetDemo(on)
+	if err := a.SetDemo(on); err != nil {
+		return err
+	}
 	if on {
 		return a.PowerPanel(flightctl.Type, true)
 	}

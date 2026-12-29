@@ -483,11 +483,11 @@ func (s *Screen) drawTop(c *gfx.Canvas, r image.Rectangle) {
 	if sys.Link == LinkNone {
 		switch sys.Wait {
 		case WaitFlight:
-			name, state = "X-Plane", "Waiting for a flight"
-			title, help = "X-Plane is running, with no flight yet", "Start a flight on "+sys.WaitHost+". fshub then connects by itself."
+			name, state = sys.WaitSim, "Waiting for a flight"
+			title, help = sys.WaitSim+" is running, with no flight yet", "Start a flight on "+sys.WaitHost+". fshub then connects by itself."
 		case WaitAnswer:
-			name, state = "X-Plane", "Not answering, trying again"
-			title, help = "X-Plane is running, but does not answer", "fshub gets no answer from "+sys.WaitHost+" on UDP port 49000. It keeps trying."
+			name, state = sys.WaitSim, "Not answering, trying again"
+			title, help = sys.WaitSim+" is running, but does not answer", "fshub gets no answer from "+sys.WaitHost+" on "+sys.WaitLink+". It keeps trying."
 		}
 	}
 	line := col
@@ -522,9 +522,12 @@ func (s *Screen) drawTop(c *gfx.Canvas, r image.Rectangle) {
 	if sys.Link == LinkNone {
 		c.RoundRect(frame, 8, 1, colLine)
 		c.Text(frame.Min.X+14, frame.Min.Y+16, title, colText, gfx.UITitle)
-		bx := s.button(c, "demo", frame.Max.X-14, frame.Min.Y+(frame.Dy()-30)/2, "Fly the demo aircraft", true, func() {
-			s.do(func() error { return s.act.Demo(true) }, nil)
-		})
+		bx := frame.Max.X
+		if sys.Wait == WaitNone { // the demo never flies while a simulator runs
+			bx = s.button(c, "demo", frame.Max.X-14, frame.Min.Y+(frame.Dy()-30)/2, "Fly the demo aircraft", true, func() {
+				s.do(func() error { return s.act.Demo(true) }, nil)
+			})
+		}
 		c.Text(frame.Min.X+14, frame.Min.Y+42, clip(help, gfx.UIText, bx-frame.Min.X-30), colMuted, gfx.UIText)
 	} else {
 		edge := colBus

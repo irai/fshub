@@ -593,8 +593,9 @@ func (s *Sim) ReleaseGPS() error {
 	return nil
 }
 
-// FSSet implements fs.FlightSimulatorInterface. Variables the demo has no
-// use for are ignored, as a simulator ignores events its aircraft lacks.
+// FSSet implements fs.FlightSimulatorInterface. A variable the demo has no
+// use for changes nothing and answers fs.ErrUnsupported, as the other
+// simulators do, so the panel knows that nothing happened.
 func (s *Sim) FSSet(v fs.Variable, index uint32, value float32) error {
 	val := float64(value)
 	on := value > 0
@@ -682,6 +683,8 @@ func (s *Sim) FSSet(v fs.Variable, index uint32, value float32) error {
 			c = "0" + c
 		}
 		s.xpdr = c
+	default:
+		return fs.Unsupported("set", v)
 	}
 	return nil
 }
@@ -715,6 +718,8 @@ func (s *Sim) FSInc(v fs.Variable, index uint32, value float32) error {
 	case fs.ComRadioFreqFract:
 		r := s.comAt(index)
 		r.s = comStep(r.s, int(value), false)
+	default:
+		return fs.Unsupported("step", v)
 	}
 	return nil
 }
@@ -741,10 +746,11 @@ func (s *Sim) Idents() int {
 
 // FSSetString implements fs.FlightSimulatorInterface (the transponder mode).
 func (s *Sim) FSSetString(v fs.Variable, index uint32, value string) error {
-	if v == fs.TransponderState {
-		s.mu.Lock()
-		s.xpdrState = value
-		s.mu.Unlock()
+	if v != fs.TransponderState {
+		return fs.Unsupported("set text", v)
 	}
+	s.mu.Lock()
+	s.xpdrState = value
+	s.mu.Unlock()
 	return nil
 }

@@ -352,6 +352,7 @@ func TestStates(t *testing.T) {
 	menu, silent := first, first
 	menu.Wait, menu.WaitHost = WaitFlight, "DESKTOP-1"
 	silent.Wait, silent.WaitHost = WaitAnswer, "DESKTOP-1"
+	menu.WaitSim, silent.WaitSim, silent.WaitLink = "X-Plane", "X-Plane", "UDP port 49000"
 	old := cockpitSys()
 	old.Hosts[2].Switch, old.Hosts[2].New, old.Demo, old.Sim = false, false, true, "Demo aircraft"
 	for name, sys := range map[string]System{"system": cockpitSys(), "faults": faults, "lost": lost, "first": first, "menu": menu, "silent": silent, "old": old} {

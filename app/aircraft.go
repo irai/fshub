@@ -11,16 +11,9 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/fs"
-	"github.com/irai/fshub/msfs"
 	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/sim"
 )
-
-// inputEventLister is the simulator connection that can list the user
-// aircraft's input events (MSFS 2024).
-type inputEventLister interface {
-	InputEvents(timeout time.Duration) ([]msfs.InputEvent, error)
-}
 
 // gatewaySim returns the simulator connection of this instance's sim panel,
 // if this instance is the gateway.
@@ -69,7 +62,7 @@ func (a *App) aircraftSettings() []cockpit.Section {
 		sec.Items = append(sec.Items, cockpit.Setting{Title: "Profile", Value: p})
 	}
 	sec.Items = append(sec.Items, cockpit.Setting{Title: "Profile files", Value: aircraftDir()})
-	if _, ok := s.(inputEventLister); ok {
+	if _, ok := s.(fs.InputEventLister); ok {
 		sec.Items = append(sec.Items, cockpit.Setting{ID: setInputEvents, Kind: cockpit.KindAction, Title: "Write your own profile",
 			Note: "Saves a guide with this aircraft's input events next to the profile files.", Button: "Save the guide"})
 	}
@@ -90,7 +83,7 @@ func (a *App) saveInputEvents() (string, error) {
 	if !ok {
 		return "", errors.New("this host is not connected to a simulator")
 	}
-	l, ok := s.(inputEventLister)
+	l, ok := s.(fs.InputEventLister)
 	if !ok {
 		return "", errors.New(s.Name() + " has no input events")
 	}
@@ -110,7 +103,7 @@ func (a *App) saveInputEvents() (string, error) {
 
 // profileGuide is how to write an aircraft profile, with the aircraft's
 // input events (B: events) and the neutral system names.
-func profileGuide(title string, events []msfs.InputEvent) string {
+func profileGuide(title string, events []fs.InputEvent) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, `Writing an aircraft profile for fshub
 =====================================

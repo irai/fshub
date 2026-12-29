@@ -2,6 +2,8 @@ package bridge
 
 // Calculator code messages (PROTOCOL.md, "Calculator code").
 
+import "github.com/irai/fshub/fs"
+
 // Capabilities for calculator code.
 const (
 	CapCalcExec  = "calc.exec"  // CALC_EXEC and CALC_RESULT
@@ -9,23 +11,20 @@ const (
 )
 
 // MaxCalcCode is the longest code, in bytes, that a bridge accepts.
-const MaxCalcCode = 1024
+const MaxCalcCode = fs.MaxCalcCode
 
 // CalcKind says which result of calculator code is wanted.
-type CalcKind uint8
+type CalcKind = fs.CalcKind
 
 const (
-	CalcNone   CalcKind = 0
-	CalcNumber CalcKind = 1
-	CalcString CalcKind = 2
+	CalcNone   = fs.CalcNone
+	CalcNumber = fs.CalcNumber
+	CalcString = fs.CalcString
 )
 
 // CalcValue is the result of calculator code. String is set for CalcString
 // results, Number for CalcNumber ones.
-type CalcValue struct {
-	Number float64
-	String string
-}
+type CalcValue = fs.CalcValue
 
 // CalcResult answers a CALC_EXEC that had a request id.
 type CalcResult struct {

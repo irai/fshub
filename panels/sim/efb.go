@@ -8,7 +8,6 @@ import (
 
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
-	"github.com/irai/fshub/msfs"
 	"github.com/irai/fshub/msfs/bridge"
 	"github.com/irai/fshub/panels/navbus"
 )
@@ -30,7 +29,7 @@ var efbUp atomic.Bool
 
 // Run implements Extension.
 func (EFB) Run(ctx context.Context, p *Panel, port bus.Port) {
-	f, ok := p.Sim.(*msfs.FS2020)
+	f, ok := p.Sim.(bridge.RouteSyncer)
 	if !ok {
 		return
 	}
@@ -49,7 +48,7 @@ func (EFB) Run(ctx context.Context, p *Panel, port bus.Port) {
 			}
 		}()
 	}
-	f.SetEFBRouteHandlers(msfs.EFBRouteHandlers{
+	f.SetEFBRouteHandlers(bridge.RouteHandlers{
 		Hello: func(bridge.Hello) { efbUp.Store(true) },
 		Route: func(src bridge.RouteSource, r bridge.Route) {
 			send(labels.CmdEFBRouteOffer, labels.EFBRouteCmd{Source: uint8(src), Route: bridge.EncodeRoute(src, r)}.Append(nil))
@@ -80,7 +79,7 @@ func (EFB) Run(ctx context.Context, p *Panel, port bus.Port) {
 		return bus.OK
 	})
 	<-ctx.Done()
-	f.SetEFBRouteHandlers(msfs.EFBRouteHandlers{})
+	f.SetEFBRouteHandlers(bridge.RouteHandlers{})
 }
 
 // navSourceAddr is the navigator the EFB talks to: the coupled nav source,

@@ -199,6 +199,9 @@ with them now:
 - The gateway holds no state that can't be rebuilt, so failover is cheap.
 - Adding a panel type touches only its own package, one registry line and
   the registry tables.
+- Adding a simulator touches only its own package and one line in
+  `panels/sim/simulators.go`. Only one simulator is active in a cockpit,
+  and the demo aircraft turns off when a real one runs.
 
 ### Systems and primaries
 

@@ -7,11 +7,11 @@ package msfs
 // its retries and BridgeHello reports false.
 
 import (
-	"errors"
 	"log/slog"
 	"sync"
 	"time"
 
+	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/msfs/bridge"
 	"github.com/irai/fshub/simconnect"
 )
@@ -24,25 +24,12 @@ const (
 	exceptionAlreadyMade  = 32 // SIMCONNECT_EXCEPTION_ALREADY_CREATED
 )
 
-var ErrNoBridge = errors.New("msfs: fshub bridge not connected")
+// ErrNoBridge: the fshub bridge is not installed or did not answer.
+var ErrNoBridge = fs.NotSupported("msfs: fshub bridge not connected")
 
 // EFBRouteHandlers receive bridge events. They are called from the
 // SimConnect dispatch goroutine and must not block.
-type EFBRouteHandlers struct {
-	// Route: a route from the EFB, pushed by "Send Route To Avionics"
-	// (SourceEFBBroadcast) or answering RequestEFBRoute (SourceEFBQuery).
-	Route func(src bridge.RouteSource, r bridge.Route)
-	// Request: the player pressed "Sync Route From Avionics". Answer at most
-	// once with RespondEFBRouteRequest, within 60 s, and only if this
-	// navigator should provide the route: the aircraft's own avionics may
-	// answer too, and the EFB expects a single answer.
-	Request func(id int64)
-	// Result: the bridge's answer to RequestEFBRoute (no route) or
-	// RespondEFBRouteRequest.
-	Result func(res bridge.Result)
-	// Hello: the bridge (re)started or answered our HELLO.
-	Hello func(h bridge.Hello)
-}
+type EFBRouteHandlers = bridge.RouteHandlers
 
 type efbBridge struct {
 	link        *bridge.Link

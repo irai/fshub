@@ -59,8 +59,9 @@ type HostState struct {
 	Failed []HostFailure `json:"failed,omitempty"`
 	// Demo: this host flies the demo aircraft while no simulator runs.
 	Demo bool `json:"demo,omitempty"`
-	// SimWait is why a simulator that runs on this host is not connected
-	// (SimWaitFlight, SimWaitAnswer), "" for none. A reader ignores a value
+	// SimWait is why a simulator that runs on this host is not connected:
+	// its id (fs.Simulator) and the reason, such as SimWaitFlight, or ""
+	// for none (sim.ParseWait). A reader ignores a value
 	// it does not know.
 	SimWait string `json:"simWait,omitempty"`
 }

@@ -99,17 +99,44 @@ func TestSimWaitOnAnyHost(t *testing.T) {
 	waitFor(t, "waiting for a flight on both screens", shown(sysui.WaitFlight, "sim-pc"))
 	simPC.setSimWait(cockpit.SimWaitAnswer)
 	waitFor(t, "no answer on both screens", shown(sysui.WaitAnswer, "sim-pc"))
+	// X-Plane runs, so no host can fly the demo
+	for _, a := range both {
+		if err := (systemActions{a}).Demo(true); err == nil || !strings.Contains(err.Error(), "X-Plane is running on sim-pc") || a.DemoOn() {
+			t.Fatalf("demo with X-Plane running: %v, on %t", err, a.DemoOn())
+		}
+	}
+	simPC.setSimWait("")
+	waitFor(t, "X-Plane closed on both screens", shown(sysui.WaitNone, ""))
+	simPC.setSimWait("newsim.answer") // a simulator only a newer fshub knows
 	if err := (systemActions{simPC}).Demo(true); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "a gateway ends the waiting", shown(sysui.WaitNone, ""))
+	waitFor(t, "a gateway ends the waiting", func() bool { return simPC.IsGateway() && shown(sysui.WaitNone, "")() })
 	if s := simPC.HostState().SimWait; s != "" {
 		t.Fatalf("connected, but still waiting: %q", s)
 	}
 }
 
-// Any host shows the whole cockpit and can change all of it: the demo
-// aircraft, panels on other hosts, and failures. Every host shows the same.
+// A simulator that starts on one host turns off the demo aircraft flying
+// from another, before it is connected, and the demo stays off when the
+// simulator closes.
+func TestSimulatorEndsDemoOnAnotherHost(t *testing.T) {
+	simPC, tablet := twoHosts(t)
+	if err := (systemActions{tablet}).Demo(true); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the demo from the tablet", tablet.IsGateway)
+	simPC.setSimWait(cockpit.SimWaitFlight)
+	waitFor(t, "the demo off", func() bool { return !tablet.DemoOn() })
+	simPC.setSimWait("")
+	waitFor(t, "no gateway", func() bool { return tablet.Instance.GatewayID() == 0 && simPC.system().Wait == sysui.WaitNone })
+	time.Sleep(300 * time.Millisecond)
+	if tablet.DemoOn() || tablet.IsGateway() {
+		t.Fatal("the demo came back by itself")
+	}
+}
+
+// Any host shows the whole cockpit and can change all of it: the demo// aircraft, panels on other hosts, and failures. Every host shows the same.
 func TestWholeCockpitFromAnyHost(t *testing.T) {
 	simPC, tablet := twoHosts(t)
 	both := []*App{simPC, tablet}

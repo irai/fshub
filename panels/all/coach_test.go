@@ -324,7 +324,7 @@ func flightInstructorPlateFromTheGateway(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		cfg := bus.Config{InstanceID: uint64(i + 1), Transport: net.Endpoint(fmt.Sprint(i)), Timing: bus.FastTiming(), Logger: quiet}
 		if i == 0 {
-			cfg.Sim = sim.Hooks{NoReal: true, DemoOn: func() bool { return true }, RealRunning: func() bool { return false },
+			cfg.Sim = sim.Hooks{NoReal: true, DemoOn: func() bool { return true },
 				NavCache: func() *navcache.Store { return cache },
 				NewDemo: func() fs.FlightSimulatorInterface {
 					return demo.New(demo.Options{Start: start, HeadingMag: 180, IASKt: 120, AltFt: 3500})

@@ -21,10 +21,12 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/display"
+	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/failures"
 	"github.com/irai/fshub/panels/navbus"
+	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/demo"
 	xdraw "golang.org/x/image/draw"
 )
@@ -196,11 +198,11 @@ func (a *App) system() sysui.System {
 			}
 		}
 		if sys.Link == sysui.LinkNone && sys.Wait == sysui.WaitNone {
-			switch st.SimWait {
-			case cockpit.SimWaitFlight:
-				sys.Wait, sys.WaitHost = sysui.WaitFlight, h.Host
-			case cockpit.SimWaitAnswer:
-				sys.Wait, sys.WaitHost = sysui.WaitAnswer, h.Host
+			if s, state, ok := sim.ParseWait(st.SimWait); ok {
+				sys.Wait, sys.WaitHost, sys.WaitSim, sys.WaitLink = sysui.WaitAnswer, h.Host, s.Title, s.Link
+				if state == fs.SimNoFlight {
+					sys.Wait = sysui.WaitFlight
+				}
 			}
 		}
 		sort.SliceStable(host.Units, func(i, j int) bool { return host.Units[i].Name < host.Units[j].Name })

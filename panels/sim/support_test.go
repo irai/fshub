@@ -15,6 +15,7 @@ import (
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/msfs"
+	"github.com/irai/fshub/panels/sim/demo"
 	"github.com/irai/fshub/panels/sim/simtest"
 	"github.com/irai/fshub/xplane"
 )
@@ -30,15 +31,15 @@ What a panel can change in each simulator with SIM_SET (set), SIM_INC
 (step) and SIM_SET_STRING (text). Anything else is answered UNSUPPORTED,
 and nothing is sent to the simulator.
 
-This file is written from the code. Don't edit it. Change msfs/actions.go
-or xplane/actions.go, set UPDATE_SUPPORT=1 and run
+This file is written from the code. Don't edit it. Change msfs/actions.go,
+xplane/actions.go or panels/sim/demo, set UPDATE_SUPPORT=1 and run
 "go test ./panels/sim -run TestSupportTable".
 
 A control listed here is sent to the simulator. The aircraft may still
 ignore it, and the table does not say it was tried in the simulator.
 
-| Variable | MSFS | X-Plane |
-|---|---|---|
+| Variable | MSFS | X-Plane | Demo aircraft |
+|---|---|---|---|
 `
 
 const supportFoot = `
@@ -51,6 +52,14 @@ MAGNETO_BOTH, MAGNETO_LEFT and MAGNETO_RIGHT are the positions of a
 magneto switch. 1 turns the switch to that position and 0 turns it to off.
 The index is the engine, 1 to 4; 0 is every engine.
 `
+
+// demoSupports asks the demo aircraft itself: it has no table of actions.
+func demoSupports(v fs.Variable) fs.Support {
+	d := demo.New(demo.Options{})
+	defer d.Close()
+	can := func(err error) bool { return !errors.Is(err, fs.ErrUnsupported) }
+	return fs.Support{Set: can(d.FSSet(v, 1, 1)), Inc: can(d.FSInc(v, 1, 1)), SetString: can(d.FSSetString(v, 1, "1"))}
+}
 
 func supportTable() string {
 	cell := func(s fs.Support) string {
@@ -72,7 +81,7 @@ func supportTable() string {
 	var b strings.Builder
 	b.WriteString(supportHead)
 	for _, v := range fs.Variables() {
-		fmt.Fprintf(&b, "| `%s` | %s | %s |\n", v.Name, cell(msfs.Supports(v)), cell(xplane.Supports(v)))
+		fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", v.Name, cell(msfs.Supports(v)), cell(xplane.Supports(v)), cell(demoSupports(v)))
 	}
 	b.WriteString(supportFoot)
 	return b.String()

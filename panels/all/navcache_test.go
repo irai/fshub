@@ -139,7 +139,7 @@ func testGatewayNavCache(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		cfg := bus.Config{InstanceID: uint64(i + 1), Transport: net.Endpoint(fmt.Sprint(i)), Timing: bus.FastTiming(), Logger: quiet}
 		if i == 0 {
-			cfg.Sim = sim.Hooks{NoReal: true, DemoOn: func() bool { return true }, RealRunning: func() bool { return false },
+			cfg.Sim = sim.Hooks{NoReal: true, DemoOn: func() bool { return true },
 				NavCache: func() *navcache.Store { return c },
 				NewDemo: func() fs.FlightSimulatorInterface {
 					return demo.New(demo.Options{Start: geo.LatLon{Lat: -33.9244, Lon: 150.9883}, HeadingMag: 90, IASKt: 120, AltFt: 3500})
