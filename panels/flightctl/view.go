@@ -137,7 +137,7 @@ func (p *Panel) drawScene(c *gfx.Canvas, now time.Time, pl place, a angles, move
 	}
 	agl := alt
 	if g, ok := elev(pl.pos); ok {
-		agl = math.Max(0, alt-g)
+		agl = math.Max(0, alt-relief.Surface(g, alt))
 	}
 	// from higher up the nearest ground in the picture is further away
 	reach := clamp(agl/1000*2.5, 5, 10)
@@ -185,7 +185,7 @@ func look(v efis.SVT, hills *ridges, p geo.LatLon) spot {
 	if !ok {
 		return spot{}
 	}
-	az, el, nm := v.Look(p, ft)
+	az, el, nm := v.Look(p, relief.Surface(ft, v.AltFt))
 	if math.Abs(az) > azLimit || hills.hide(az, el, nm) {
 		return spot{}
 	}
@@ -261,7 +261,7 @@ func newRidges(v efis.SVT, reach float64) *ridges {
 		top, nm := -90.0, ridgeNear
 		for j := range r.top[i] {
 			if ft, ok := v.Terrain(near.Destination(v.HeadingTrue+az, nm)); ok {
-				top = math.Max(top, math.Atan((ft-v.AltFt)/(nm*metresNM*ftPerM))*180/math.Pi)
+				top = math.Max(top, math.Atan((relief.Surface(ft, v.AltFt)-v.AltFt)/(nm*metresNM*ftPerM))*180/math.Pi)
 			}
 			r.top[i][j] = top
 			nm *= r.k

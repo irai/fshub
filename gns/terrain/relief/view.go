@@ -36,7 +36,7 @@ type View struct {
 	Focal float64
 	FarNM float64 // the farthest terrain drawn
 	// Ground is the colour of land by height; Water of the sea (height
-	// at or below 0); Haze is the colour distant terrain fades to.
+	// at or below 0, to half way to the lowest land); Haze is the colour distant terrain fades to.
 	Ground       Colour
 	Water, Haze  color.RGBA
 	HazeMax      float64 // how far distant terrain fades to Haze, 0 to 1; the last of it fades out
@@ -224,7 +224,11 @@ func (v View) Draw(c *gfx.Canvas, elev Elev) bool {
 	} else if a := (float64(no) - pitchRow) / v.PxPerDeg; a < 89 {
 		bottom = math.Tan(math.Max(a, -89) * math.Pi / 180)
 	}
-	ground := newTable(v.Ground, pyr.lo, pyr.hi)
+	ground := newTable(v.Ground, math.Max(0, pyr.lo), math.Max(0, pyr.hi))
+	// the lowest land has the colour of the first step above the water: a
+	// Ramp's water is transparent, and the haze would show through
+	lowest := 1 / ground.inv
+	floor := float32(Surface(math.Inf(-1), v.AltFt))
 	water, hazeCol := pack(v.Water), pack(v.Haze)
 	e := v.Exaggeration
 	if e <= 0 {
@@ -249,15 +253,16 @@ func (v View) Draw(c *gfx.Canvas, elev Elev) bool {
 		crest := bottom    // the slope down to it
 		var last uint32
 		lastRow := float64(no)
+		var lastD, lastH, lastLand float64 // the step last belongs to
 		known, hidden := false, false
 		// colour is the ground's colour at step s: lit by the slope along
 		// and across the line of sight, and fading with distance
 		colour := func(q *point, s int) uint32 {
 			col := water
-			if q.h > 0 {
+			if q.land > 0 {
 				ge, gn := float64(q.ge), float64(q.gn)
 				k := light(ge*east+gn*north, ge*north-gn*east, float64(q.crest), e)
-				col = shade(pack(ground.col(q.h)), k)
+				col = shade(pack(ground.col(max(q.h, lowest))), k)
 			}
 			return mix(col, hazeCol, haze[s])
 		}
@@ -274,6 +279,7 @@ func (v View) Draw(c *gfx.Canvas, elev Elev) bool {
 				continue
 			}
 			known = true
+			q.h = max(q.h, floor)
 			down := (v.AltFt - float64(q.h)) * invFt[s]
 			if down >= crest {
 				hidden = true // behind nearer ground
@@ -284,20 +290,32 @@ func (v View) Draw(c *gfx.Canvas, elev Elev) bool {
 				continue // too little to see: the next step takes it in
 			}
 			col := colour(&q, s)
-			if top >= float64(no) {
-				last, lastRow = col, float64(no)
+			if top >= float64(no) && !hidden {
+				last, lastRow, lastLand = col, float64(no), float64(q.land)
 			} else if hidden {
-				// the ground comes out from behind a hill between the step
+				// the ground comes out from behind a hill, or into the
+				// picture, between the step
 				// before and this one: its colour goes from that step's to this
 				// one's, not from the hill's
-				last, lastRow = col, top
+				last, lastRow, lastLand = col, top, float64(q.land)
 				if p, ok := pyr.at(oe+dist[s-1]*east, on+dist[s-1]*north, lvl[s-1]); ok {
+					p.h = max(p.h, floor)
 					last, lastRow = colour(&p, s-1), math.Max(top, rowOf(&p, s-1))
+					lastD, lastH, lastLand = dist[s-1], float64(p.h), float64(p.land)
 				}
 			}
 			hidden = false
-			paint(lv, nu, no, iu, row, top, lastRow, last, col)
+			if land := float64(q.land); (land > 0) != (lastLand > 0) {
+				// a shore between the two steps: an edge where it is, not a
+				// colour mixed from one step to the other
+				f := lastLand / (lastLand - land)
+				at := rowAt((v.AltFt - (lastH + (float64(q.h)-lastH)*f)) / ((lastD + (d-lastD)*f) * ftPerNM))
+				paintShore(lv, nu, no, iu, row, top, math.Max(row, math.Min(lastRow, at)), last, col)
+			} else {
+				paint(lv, nu, no, iu, row, top, lastRow, last, col)
+			}
 			top, crest, last, lastRow = row, down, col, row
+			lastD, lastH, lastLand = d, float64(q.h), float64(q.land)
 			if top <= 0 {
 				break
 			}
@@ -352,6 +370,22 @@ func paint(lv []uint32, nu, no, iu int, row, top, lastRow float64, last, col uin
 	}
 	for io := start; io <= end; io, k, t = io+1, k+nu, t+dt {
 		lv[k] = mix(col, last, uint32(min(256, max(0, t>>8))))
+	}
+}
+
+// paintShore fills column iu from row up to top as paint does, with near below
+// the row the shore is at and col above it. The pixel the shore crosses is a
+// mix of the two.
+func paintShore(lv []uint32, nu, no, iu int, row, top, shore float64, near, col uint32) {
+	first := int(math.Floor(row + 0.5))
+	end := min(int(math.Floor(top+0.5)), no-1)
+	for io := max(first, 0); io <= end; io++ {
+		k := io*nu + iu
+		p := mix(col, near, uint32(256*math.Min(1, math.Max(0, float64(io)+0.5-shore))))
+		if io == first {
+			p = over(mul(p, uint32(256*math.Min(1, math.Max(0, float64(first)+0.5-row)))), lv[k])
+		}
+		lv[k] = p
 	}
 }
 

@@ -17,7 +17,7 @@ func TestTerrainAndPointsAgree(t *testing.T) {
 	s := SVT{OK: true, Here: here, AltFt: 1000, Pitch: -9, CX: 320, CY: 180, PxPerDeg: 11,
 		Terrain: func(p geo.LatLon) (float64, bool) {
 			if p.Lat > shore {
-				return 1, true
+				return 4, true // the lowest land: the data is in metres
 			}
 			return 0, true // water
 		}}
