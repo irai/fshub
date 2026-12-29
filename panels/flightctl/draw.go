@@ -23,14 +23,18 @@ var (
 	pauseBtn = image.Rect(120, 440, 222, 472)
 	levelBtn = image.Rect(228, 440, 330, 472)
 
-	stickPad = image.Rect(355, 370, 455, 470)
+	stickPad = image.Rect(342, 370, 470, 470)
 	pilotBox = image.Rect(480, 370, 628, 470)
 	apBtn    = image.Rect(488, 438, 620, 464) // in pilotBox, while fshub's autopilot flies
 )
 
-// padTravel is how far the stick moves from the middle of its pad to the
-// end, pixels.
-const padTravel = 36
+// The stick's pad, pixels from its middle: how far the knob goes for the most
+// bank and pitch, where the arrows start, and the knob's radius.
+const (
+	padTravelX, padTravelY = 48, 36
+	padArrowX, padArrowY   = 53, 41
+	knobR                  = 12
+)
 
 // Colours.
 var (
@@ -179,32 +183,41 @@ func button(c *gfx.Canvas, r image.Rectangle, label string, lit, on bool) {
 }
 
 // drawStick draws the stick on its pad: right banks right, up raises the
-// nose.
+// nose. The marks are 10° of bank and 5° of pitch.
 func (p *Panel) drawStick(c *gfx.Canvas, st simState) {
 	box(c, stickPad)
 	m := padMid()
 	c.HLine(stickPad.Min.X+14, stickPad.Max.X-14, m.Y, boxEdge)
 	c.VLine(m.X, stickPad.Min.Y+14, stickPad.Max.Y-14, boxEdge)
 	x, y := float64(m.X), float64(m.Y)
+	for b := -MaxBank; b <= MaxBank; b += 10 {
+		c.VLine(m.X+b*padTravelX/MaxBank, m.Y-3, m.Y+4, boxEdge)
+	}
+	for e := -MaxPitch; e <= MaxPitch; e += 5 {
+		c.HLine(m.X-3, m.X+4, m.Y+e*padTravelY/MaxPitch, boxEdge)
+	}
 	for _, d := range [][2]float64{{0, -1}, {0, 1}, {-1, 0}, {1, 0}} {
-		tip, base := 46.0, 39.0
+		tip, base := 47.0, 41.0
+		if d[0] != 0 {
+			tip, base = 60, 54
+		}
 		c.FillPoly([][2]float64{{x + d[0]*tip, y + d[1]*tip}, {x + d[0]*base + d[1]*5, y + d[1]*base + d[0]*5},
 			{x + d[0]*base - d[1]*5, y + d[1]*base - d[0]*5}}, textDim)
 	}
 	c.Text(m.X+9, stickPad.Min.Y+2, "UP", textDim, gfx.UISmall)
-	bank, elev, held := p.Stick()
-	k := image.Pt(m.X+round(bank/MaxBank*padTravel), m.Y-round(clamp(elev/PadPitch, -1, 1)*padTravel))
+	_, _, held := p.Stick()
+	k := p.knob()
 	col := textOff
 	if held && st.demo {
 		col = btnLit
 	}
 	c.ThickLine(m.X, m.Y, k.X, k.Y, 4, col)
-	c.Disc(k.X, k.Y, 12, col)
+	c.Disc(k.X, k.Y, knobR, col)
 	ring := textCol
 	if !st.demo || p.autopilot() {
 		ring = textDim
 	}
-	c.Ring(k.X, k.Y, 12, 2, ring)
+	c.Ring(k.X, k.Y, knobR, 2, ring)
 }
 
 // drawPilot says who flies the aircraft.
@@ -218,11 +231,27 @@ func (p *Panel) drawPilot(c *gfx.Canvas, st simState) {
 	}
 	who, how := p.Pilot()
 	c.Text(x, pilotBox.Min.Y+22, who, textCol, gfx.UITitle)
+	if bank, pitch, held := p.Stick(); held && !p.autopilot() {
+		c.Text(x, pilotBox.Min.Y+46, angle("Bank", bank, "right", "left", "level"), textCol, gfx.UIText)
+		c.Text(x, pilotBox.Min.Y+68, angle("Pitch", pitch, "up", "down", "level"), textCol, gfx.UIText)
+		return
+	}
 	c.Text(x, pilotBox.Min.Y+46, how, textDim, gfx.UISmall)
 	if p.autopilot() {
 		c.FillRound(apBtn, 5, apRed)
 		c.TextC(apBtn.Min.X+apBtn.Dx()/2, mid(apBtn, gfx.UISmall), "AP DISENGAGE", textCol, gfx.UISmall)
 	}
+}
+
+// angle says an angle the stick holds: "Bank 15° right".
+func angle(name string, v int, plus, minus, zero string) string {
+	switch {
+	case v > 0:
+		return name + " " + strconv.Itoa(v) + "° " + plus
+	case v < 0:
+		return name + " " + strconv.Itoa(-v) + "° " + minus
+	}
+	return name + " " + zero
 }
 
 // mid is the top of a line of text in the middle of r.

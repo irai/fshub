@@ -75,7 +75,7 @@ var golden = []struct {
 		return ServoStatusRec{Supported: true, Engaged: AxisRoll | AxisPitch, Aileron: -0.1, Elevator: 0.2, Rudder: 0.01, Trim: 0.15, TrimRunning: -1, ElevatorLoad: 0.05}.Append(nil)
 	}, func(b []byte) any { return DecodeServoStatus(b) }},
 	{"stick", func() []byte {
-		return StickRec{Axes: AxisRoll | AxisPitch, BankDeg: -15, Elevator: 0.1}.Append(nil)
+		return StickRec{Axes: AxisRoll | AxisPitch, BankDeg: -15, Elevator: 0.1, PitchHold: true, PitchDeg: 6.5}.Append(nil)
 	}, func(b []byte) any { return DecodeStick(b) }},
 	{"afcs_state", func() []byte {
 		return AFCSStateRec{AP: true, YD: true, FD: true, LatActive: "GPS", VertActive: "VS", VertArm1: "ALTS", VertArm2: "GP",
@@ -100,7 +100,7 @@ var golden = []struct {
 		func(b []byte) any { return DecodeSimPause(b) }},
 }
 
-const corpusVersion = "1.11"
+const corpusVersion = "1.12"
 
 func TestGoldenCorpus(t *testing.T) {
 	dir := filepath.Join("..", "testdata", corpusVersion)

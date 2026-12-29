@@ -13,9 +13,11 @@
 //     on, that flies it.
 //   - COURSE is NAV 1's OBS.
 //   - SPEED is the throttle, on the demo aircraft's scale.
-//   - The stick holds the bank and the elevator it is left at (STICK, which
-//     the sim panel's servos fly, panels/sim servo.go). In the middle it
-//     lets go: the aircraft stays level at its altitude. Moving it takes the
+//   - The stick selects a bank and a pitch angle, and the aircraft holds
+//     them (STICK, which the sim panel's servos fly, panels/sim servo.go).
+//     Dragging its knob moves it, and a tap beside the knob moves it one
+//     step that way. With no pitch selected the aircraft keeps its
+//     altitude, in a turn too. Moving the stick takes the
 //     aircraft from the demo's pilot. fshub's autopilot keeps it until AP
 //     DISENGAGE.
 //
@@ -62,18 +64,13 @@ const (
 	SpeedStep = 5
 )
 
-// The stick. Its pad reaches MaxBank and PadPitch. The ROLL and PITCH knobs
-// and keys move it by BankStep and PitchStep, the elevator up to MaxStick.
-// One PitchStep is about 200 fpm at 120 kt. It stays where it is put until
-// LEVEL.
+// The stick. It moves in steps, so an angle is easy to find again, and stays
+// where it is put until LEVEL.
 const (
-	BankStep  = 5.0  // degrees of bank
-	MaxBank   = 30.0 // degrees
-	PitchStep = 0.01 // elevator, of full travel
-	PadPitch  = 0.10 // elevator at the end of the pad
-	MaxStick  = 0.5  // the most the elevator moves either way
-	// padDead is how far round the middle of the pad is the middle.
-	padDead = 0.12
+	BankStep  = 5  // degrees of bank
+	MaxBank   = 30 // degrees
+	PitchStep = 1  // degrees of pitch
+	MaxPitch  = 10 // degrees
 )
 
 // Hold to repeat: a control held down acts again after repeatDelay, then
@@ -115,7 +112,7 @@ type Panel struct {
 	port    bus.Port
 	crs     pending
 	speed   pending
-	stick   labels.StickRec
+	stick   stick
 	grabbed time.Time // when the stick took the aircraft from the demo's pilot
 
 	mmu    sync.Mutex // the motion (motion.go)
@@ -131,7 +128,32 @@ type Panel struct {
 	rgen   int
 	rtimer *time.Timer
 	rat    image.Point
-	onPad  bool // the finger holds the stick
+	onPad  bool        // the finger holds the stick
+	grip   image.Point // where on the stick's knob it holds it
+}
+
+// stick is where the stick is, degrees: the bank to hold, right positive,
+// and the pitch to hold, nose up from level flight. 0 and 0 is let go.
+type stick struct {
+	bank, pitch int
+	// level is the pitch attitude of level flight when the pitch was
+	// selected: the angle of attack. At low speed the nose is well above the
+	// horizon in level flight, and "5° up" from the horizon would descend.
+	level float64
+}
+
+func (s stick) held() bool { return s.bank != 0 || s.pitch != 0 }
+
+// rec is the stick as STICK. While the stick has the aircraft the servos
+// also hold wings level, so a bank taken off by hand rolls out smoothly.
+func (s stick) rec() (r labels.StickRec) {
+	if s.held() {
+		r.Axes, r.BankDeg = labels.AxisRoll, float32(s.bank)
+	}
+	if s.pitch != 0 {
+		r.PitchHold, r.PitchDeg = true, float32(s.level+float64(s.pitch))
+	}
+	return r
 }
 
 // pending is a value the panel sent and the time it sent it.
@@ -153,7 +175,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	d.Impl = "fshub demo aircraft window"
 	d.Roles = []string{"flight-controls"}
 	d.Subscribes = []labels.Label{labels.Attitude, labels.AirData, labels.GPSPosition, labels.SimInfo, labels.APState,
-		labels.NavReceiver, labels.AFCSState}
+		labels.NavReceiver, labels.AFCSState, labels.Airframe}
 	d.Publishes = []bus.LabelRate{{Label: labels.Stick, MaxHz: labels.Info(labels.Stick).MaxHz}}
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch, labels.CmdDrag}
 	d.Caps = []string{"screen.640x480"}
@@ -172,7 +194,7 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.mu.Unlock()
 	p.env.SyncSim(ctx, port) // the gateway's airports, for the runways
 	port.Subscribe(p.Descriptor().Subscribes...)
-	port.Publish(labels.Stick, bus.Normal, st.Append(nil))
+	port.Publish(labels.Stick, bus.Normal, st.rec().Append(nil))
 	// commands from other panels and bezels carry no release, so a touch
 	// from them never repeats
 	navbus.ServeInput(port, remote{p})
@@ -472,63 +494,95 @@ func (p *Panel) Pilot() (who, how string) {
 	return "Demo pilot", how
 }
 
+// levelPitch is the pitch attitude that flies level now: the angle of
+// attack, without the part a turn adds.
+func (p *Panel) levelPitch() float64 {
+	s, ok := p.signal(labels.Airframe)
+	if !ok {
+		return 0
+	}
+	a := labels.DecodeAirframe(s.Rec)
+	bank := 0.0
+	if at, ok := p.attitude(); ok {
+		bank = clamp(float64(at.Roll), -60, 60) * math.Pi / 180
+	}
+	zero := float64(a.ZeroLiftAOADeg)
+	return zero + (float64(a.AOADeg)-zero)*math.Cos(bank)
+}
+
 // Roll moves the stick n steps of BankStep further right (negative: left),
-// up to MaxBank. The servos hold that bank until LEVEL; the first step
-// starts from wings level.
+// up to MaxBank.
 func (p *Panel) Roll(n int) {
-	if !p.take() {
-		return
-	}
-	p.moveStick(func(s *labels.StickRec) {
-		s.Axes |= labels.AxisRoll
-		b := math.Round((float64(s.BankDeg)+float64(n)*BankStep)/BankStep) * BankStep
-		s.BankDeg = float32(clamp(b, -MaxBank, MaxBank))
-	})
+	bank, pitch, _ := p.Stick()
+	p.putStick(bank+n*BankStep, pitch)
 }
 
-// Pitch moves the stick n steps, nose up (negative: nose down).
+// Pitch moves the stick n steps of PitchStep nose up (negative: down), up
+// to MaxPitch.
 func (p *Panel) Pitch(n int) {
+	bank, pitch, _ := p.Stick()
+	p.putStick(bank, pitch+n*PitchStep)
+}
+
+// putStick selects a bank and a pitch, to the nearest step.
+func (p *Panel) putStick(bank, pitch int) {
 	if !p.take() {
 		return
 	}
-	p.moveStick(func(s *labels.StickRec) {
-		s.Axes |= labels.AxisPitch
-		s.Elevator = stickAt(float64(s.Elevator) + float64(n)*PitchStep)
+	snap := func(v, step, lim int) int {
+		return min(max(round(float64(v)/float64(step))*step, -lim), lim)
+	}
+	bank, pitch = snap(bank, BankStep, MaxBank), snap(pitch, PitchStep, MaxPitch)
+	level := p.levelPitch()
+	p.moveStick(func(s *stick) {
+		if s.pitch == 0 {
+			s.level = level // kept while a pitch is held, so it stays put
+		}
+		s.bank, s.pitch = bank, pitch
 	})
 }
 
-// putStick puts the stick at a point of its pad: right banks right, up
-// raises the nose. An axis in the middle is let go, so a turn with the
-// stick level keeps the altitude.
-func (p *Panel) putStick(x, y int) {
-	if !p.take() {
-		return
-	}
-	m := padMid()
-	axis := func(d int) float64 {
-		v := clamp(float64(d)/padTravel, -1, 1)
-		if math.Abs(v) < padDead {
-			return 0
-		}
-		return v
-	}
-	r, e := axis(x-m.X), axis(m.Y-y)
-	p.moveStick(func(s *labels.StickRec) {
-		*s = labels.StickRec{BankDeg: float32(math.Round(r * MaxBank)), Elevator: stickAt(e * PadPitch)}
-		if s.BankDeg != 0 {
-			s.Axes |= labels.AxisRoll
-		}
-		if s.Elevator != 0 {
-			s.Axes |= labels.AxisPitch
-		}
-	})
+// knob is the middle of the stick's knob on its pad.
+func (p *Panel) knob() image.Point {
+	bank, pitch, _ := p.Stick()
+	return padMid().Add(image.Pt(bank*padTravelX/MaxBank, -pitch*padTravelY/MaxPitch))
 }
 
-// Level lets go of the controls: no bank held, the elevator centred. The
-// demo aircraft then rolls its wings level and holds the altitude it is at.
-func (p *Panel) Level() {
-	p.moveStick(func(s *labels.StickRec) { *s = labels.StickRec{} })
+// dragStick has the knob follow the finger that took it at grip.
+func (p *Panel) dragStick(at, grip image.Point) {
+	d := at.Sub(grip).Sub(padMid())
+	p.putStick(round(float64(d.X)*MaxBank/padTravelX), round(float64(-d.Y)*MaxPitch/padTravelY))
 }
+
+// touchStick is a touch on the pad: on the knob it takes hold of it, without
+// moving it; beside it, it moves the stick one step toward that side.
+func (p *Panel) touchStick(at image.Point) hit {
+	d := at.Sub(padMid())
+	edge := abs(d.X) >= padArrowX || abs(d.Y) >= padArrowY
+	if g := at.Sub(p.knob()); !edge && g.X*g.X+g.Y*g.Y <= (knobR+3)*(knobR+3) {
+		p.rmu.Lock()
+		p.grip = g
+		p.rmu.Unlock()
+		return hitDrag
+	}
+	switch across := abs(d.X)*stickPad.Dy() > abs(d.Y)*stickPad.Dx(); {
+	case across && d.X > 0:
+		p.Roll(1)
+	case across:
+		p.Roll(-1)
+	case d.Y < 0:
+		p.Pitch(1)
+	default:
+		p.Pitch(-1)
+	}
+	return hitOnce
+}
+
+func abs(v int) int { return max(v, -v) }
+
+// Level lets go of the controls. The demo aircraft then rolls its wings
+// level and holds the altitude it is at.
+func (p *Panel) Level() { p.moveStick(func(s *stick) { *s = stick{} }) }
 
 // FlyLevel is the LEVEL button: the aircraft flies straight and level,
 // whether the stick or the demo's pilot had it.
@@ -538,31 +592,26 @@ func (p *Panel) FlyLevel() {
 	}
 }
 
-// Stick is where the stick is: the bank it holds (degrees, right
-// positive), the elevator (-1..1), and whether the panel holds the
-// controls.
-func (p *Panel) Stick() (bank, elevator float64, held bool) {
+// Stick is the bank (right positive) and the pitch (nose up from level
+// flight) the stick holds, degrees, and whether it has the aircraft.
+func (p *Panel) Stick() (bank, pitch int, held bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return float64(p.stick.BankDeg), float64(p.stick.Elevator), p.stick.Axes != 0
+	return p.stick.bank, p.stick.pitch, p.stick.held()
 }
 
-// moveStick changes the stick and sends it (STICK). The bus resends it at
-// the label's minimum rate, which keeps the sim panel holding it.
-func (p *Panel) moveStick(f func(*labels.StickRec)) {
+// moveStick changes the stick and sends it (STICK) if it moved. The bus
+// resends it at the label's minimum rate, which keeps the sim panel holding
+// it.
+func (p *Panel) moveStick(f func(*stick)) {
 	p.mu.Lock()
+	was := p.stick
 	f(&p.stick)
 	st, port := p.stick, p.port
 	p.mu.Unlock()
-	if port != nil {
-		port.Publish(labels.Stick, bus.Normal, st.Append(nil))
+	if port != nil && st != was {
+		port.Publish(labels.Stick, bus.Normal, st.rec().Append(nil))
 	}
-}
-
-// stickAt limits the elevator's travel, in steps of 1%, so steps that add
-// up come back to exactly the centre.
-func stickAt(v float64) float32 {
-	return float32(math.Round(clamp(v, -MaxStick, MaxStick)*100) / 100)
 }
 
 // Key implements bus.Input: "LEFT", "RIGHT", "UP" (nose up), "DN" or
@@ -593,7 +642,7 @@ func (p *Panel) Key(name string, hold bool) {
 }
 
 // Knob implements bus.Input: "CRS" and "HDG" in degrees, "SPD" in knots,
-// "ROLL" in steps of BankStep and "PITCH" in elevator steps.
+// "ROLL" in steps of BankStep and "PITCH" in steps of PitchStep.
 func (p *Panel) Knob(name string, n int) {
 	if n == 0 || !p.simState().demo {
 		return
@@ -658,13 +707,13 @@ func (p *Panel) Wheel(x, y, n int, shift bool) {
 func (p *Panel) Drag(x, y, dx, dy int) {
 	pt := image.Pt(x, y)
 	p.rmu.Lock()
-	off, onPad := p.rtimer != nil && !sameControl(p.rat, pt), p.onPad
+	off, onPad, grip := p.rtimer != nil && !sameControl(p.rat, pt), p.onPad, p.grip
 	p.rmu.Unlock()
 	if off {
 		p.stopRepeat()
 	}
 	if onPad && p.simState().demo {
-		p.putStick(x, y)
+		p.dragStick(pt, grip)
 	}
 }
 
@@ -704,18 +753,20 @@ func (p *Panel) stopRepeat() {
 }
 
 // remote is the panel's input from bus commands (other panels, bezels,
-// mirrors). They send no release, so a touch never starts a repeat, and a
-// drag moves the stick only on its pad.
+// mirrors). They send no release, so a touch never starts a repeat; one that
+// takes the stick's knob has the drags after it move the stick, until the
+// next touch.
 type remote struct{ p *Panel }
 
 func (r remote) Key(name string, hold bool) { r.p.Key(name, hold) }
 func (r remote) Knob(name string, n int)    { r.p.Knob(name, n) }
-func (r remote) Touch(x, y int)             { r.p.touch(x, y, 1) }
-func (r remote) Drag(x, y, dx, dy int) {
-	if image.Pt(x, y).In(stickPad) && r.p.simState().demo {
-		r.p.putStick(x, y)
-	}
+func (r remote) Touch(x, y int) {
+	h := r.p.touch(x, y, 1)
+	r.p.rmu.Lock()
+	r.p.onPad = h == hitDrag
+	r.p.rmu.Unlock()
 }
+func (r remote) Drag(x, y, dx, dy int) { r.p.Drag(x, y, dx, dy) }
 
 // touch acts on a tap, n steps for a − or +, and returns what it hit, so
 // the front end knows whether holding should repeat it or a drag should
@@ -751,8 +802,7 @@ func (p *Panel) touch(x, y, n int) hit {
 		p.FlyLevel()
 		return hitOnce
 	case pt.In(stickPad):
-		p.putStick(x, y)
-		return hitDrag
+		return p.touchStick(pt)
 	}
 	return hitNone
 }

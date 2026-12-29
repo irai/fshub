@@ -88,6 +88,26 @@ func (s *Sim) enterLon() {
 	s.dynLon = true
 }
 
+// How fast the scripted aircraft rolls and pitches, deg/s, so it eases back
+// to level when the controls are let go.
+const (
+	easeRollRate  = 12.0
+	easePitchRate = 4.0
+)
+
+// toward moves v toward target by at most step.
+func toward(v, target, step float64) float64 {
+	return v + math.Max(-step, math.Min(step, target-v))
+}
+
+// pitchDeg is the pitch attitude.
+func (s *Sim) pitchDeg() float64 {
+	if s.dynLon {
+		return s.theta
+	}
+	return s.pitch
+}
+
 // stepControls flies the controlled axes for sec seconds. It returns which
 // axes it flew; the scripted model flies the others.
 func (s *Sim) stepControls(sec float64) (lat, lon bool) {
@@ -113,6 +133,12 @@ func (s *Sim) stepControls(sec float64) (lat, lon bool) {
 		// the scripted model holds the altitude it is at; the selected
 		// altitude stays as the pilot set it
 		s.altRef = math.Max(0, math.Round(s.alt/altStepFt)*altStepFt)
+		s.pitch = s.theta
+	}
+	if !lon {
+		// the scripted aircraft is flown by a pilot who keeps it trimmed, so
+		// servos that take the pitch with autotrim start in trim too
+		s.trim = s.trimFor(s.ias)
 	}
 	s.dynLat, s.dynLon = lat, lon
 	if !lat && !lon {
@@ -195,10 +221,7 @@ func clamp1(v float64) float64 { return math.Max(-1, math.Min(1, v)) }
 func (s *Sim) ControlState() (fs.ControlState, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	pitch := s.vs / 200
-	if s.dynLon {
-		pitch = s.theta
-	}
+	pitch := s.pitchDeg()
 	elev := 0.0
 	if s.ctl.UseElevator {
 		elev = s.ctl.Elevator

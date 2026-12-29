@@ -30,8 +30,8 @@ import (
 //
 // The same extension carries the hand controls (STICK) of the Demo
 // Aircraft window (panels/flightctl): while the autopilot drives no axis, the
-// servos hold the bank the stick selects and the elevator stays where the
-// stick puts it. They give the controls back when the stick lets go or
+// servos hold the bank and the pitch attitude the stick selects, or keep the
+// elevator where an older panel's stick puts it. They give the controls back when the stick lets go or
 // stops arriving.
 type Servo struct {
 	// Gains override the default gains (nil = DefaultServoGains).
@@ -178,13 +178,17 @@ func (Servo) Describe(d *bus.Descriptor) {
 // let go. The label is resent at least 10 times a second.
 const stickMaxAge = 500 * time.Millisecond
 
-// maxStickBank is the most bank the hand controls ask for, degrees.
-const maxStickBank = 45
+// maxStickBank and maxStickPitch are the most the hand controls ask for,
+// degrees.
+const (
+	maxStickBank  = 45
+	maxStickPitch = 30
+)
 
 // withStick puts the hand controls (STICK, from the Demo Aircraft window) in
-// place of an autopilot command that drives no axis: a bank the stick
-// holds becomes a roll command for the servos, and a pitch it holds is an
-// elevator position (hand) to add to what the servos drive. The
+// place of an autopilot command that drives no axis: a bank
+// or a pitch attitude it holds becomes a command for the servos, which also
+// trim. An elevator position (hand) is added to what the servos drive. The
 // autopilot comes first.
 func withStick(cmd labels.ServoCmdRec, cmdOK bool, st labels.StickRec, stOK bool) (c labels.ServoCmdRec, ok bool, elev float64, hand bool) {
 	if !stOK || (cmdOK && cmd.Engage != 0) {
@@ -194,6 +198,11 @@ func withStick(cmd labels.ServoCmdRec, cmdOK bool, st labels.StickRec, stOK bool
 	// release, not a stale command
 	if st.Axes&labels.AxisRoll != 0 {
 		c.Engage, c.BankDeg = labels.AxisRoll, float32(clamp(float64(st.BankDeg), maxStickBank))
+	}
+	if st.PitchHold {
+		c.Engage |= labels.AxisPitch | labels.AxisTrim
+		c.PitchDeg = float32(clamp(float64(st.PitchDeg), maxStickPitch))
+		return c, true, 0, false
 	}
 	return c, true, clamp(float64(st.Elevator), 1), st.Axes&labels.AxisPitch != 0
 }

@@ -108,14 +108,20 @@ func DecodeServoStatus(b []byte) (v ServoStatusRec) {
 
 // StickRec is STICK: the hand flight controls of the Demo Aircraft
 // window (fshub.flightctl), flying the aircraft without the autopilot. With
-// AxisRoll the sim panel's servos hold BankDeg; with AxisPitch the
-// elevator stays at Elevator. Every axis goes back to the pilot when Axes
-// is 0 or the label stops arriving. The autopilot comes first: while its
+// AxisRoll the sim panel's servos hold BankDeg; with PitchHold they hold
+// PitchDeg (1.12); with AxisPitch and no PitchHold the elevator stays at
+// Elevator. An axis goes back to the pilot when nothing holds it or the
+// label stops arriving. The autopilot comes first: while its
 // SERVO_CMD drives any axis, the stick is ignored.
 type StickRec struct {
 	Axes     uint8   // AxisRoll and AxisPitch bits held by hand; 0 lets go
 	BankDeg  float32 // bank to hold, right positive
 	Elevator float32 // -1..1, nose up positive
+
+	// Since 1.12. PitchHold is not in Axes, whose AxisPitch bit means the
+	// elevator position: an older sim panel then leaves the pitch alone.
+	PitchHold bool
+	PitchDeg  float32 // pitch attitude to hold, nose up positive
 }
 
 func (v StickRec) Append(b []byte) []byte {
@@ -123,6 +129,8 @@ func (v StickRec) Append(b []byte) []byte {
 	w.U8(v.Axes)
 	w.F32(v.BankDeg)
 	w.F32(v.Elevator)
+	w.Bool(v.PitchHold)
+	w.F32(v.PitchDeg)
 	return w.B
 }
 
@@ -130,6 +138,7 @@ func DecodeStick(b []byte) (v StickRec) {
 	r := codec.NewReader(b)
 	v.Axes = r.U8()
 	v.BankDeg, v.Elevator = r.F32(), r.F32()
+	v.PitchHold, v.PitchDeg = r.Bool(), r.F32()
 	return v
 }
 

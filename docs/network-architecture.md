@@ -2200,6 +2200,9 @@ hand instead of through autopilot modes; corpus `bus/testdata/1.8/`:
   `STICK` are as they were. Its stick takes the aircraft from the demo's own
   pilot; only fshub's autopilot keeps it
   ([check record](../panels/flightctl/checks/2026-12-29-demo-aircraft-window.md)).
+- Since 1.12 `STICK` can also hold a pitch attitude (`PitchHold`,
+  `PitchDeg`), through the servos' pitch axis with autotrim, and the window
+  uses that instead of the elevator position. See minor 1.12.
 - Not yet tried on MSFS or X-Plane. Two flight test panels holding the
   stick at once fight: the newest record wins each time.
 
@@ -2237,6 +2240,19 @@ Added for the GMA 340 (`docs/gma340-design.md`); corpus
   simulator's transmitter.
 - With an older gateway the panel works its lights, but nothing reaches the
   simulator.
+
+#### Protocol minor 1.12 (hand flying by angle)
+
+Added so the Demo Aircraft window's stick holds a pitch angle; corpus
+`bus/testdata/1.12/`:
+
+- `STICK` grows two fields at its end: `PitchHold` and `PitchDeg`, the
+  pitch attitude to hold. The sim panel's servos fly it as they fly an
+  autopilot's, with autotrim (at most 30°). It replaces the elevator position
+  in the same record, which let the pitch and the climb wander as the speed
+  changed.
+- `PitchHold` is not a bit of `Axes`: with an older gateway the stick
+  banks, and the pitch does nothing.
 
 ### Testing with MSFS
 

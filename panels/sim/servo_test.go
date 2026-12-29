@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus/labels"
@@ -34,11 +35,68 @@ func TestWithStick(t *testing.T) {
 		{"stick, autopilot off", labels.ServoCmdRec{}, true, roll, true, labels.ServoCmdRec{Engage: labels.AxisRoll, BankDeg: 10}, true, true, 0.05},
 		{"autopilot first", ap, true, roll, true, ap, true, false, 0},
 		{"bank limited", labels.ServoCmdRec{}, false, labels.StickRec{Axes: labels.AxisRoll, BankDeg: 80}, true, labels.ServoCmdRec{Engage: labels.AxisRoll, BankDeg: maxStickBank}, true, false, 0},
+		{"pitch held", labels.ServoCmdRec{}, false, labels.StickRec{PitchHold: true, PitchDeg: 5}, true, labels.ServoCmdRec{Engage: labels.AxisPitch | labels.AxisTrim, PitchDeg: 5}, true, false, 0},
 		{"let go", labels.ServoCmdRec{}, false, labels.StickRec{}, true, labels.ServoCmdRec{}, true, false, 0},
 	} {
 		got, ok, elev, hand := withStick(c.cmd, c.cmdOK, c.st, c.stOK)
 		if got != c.want || ok != c.wantOK || hand != c.wantHand || math.Abs(elev-c.wantElev) > 1e-6 {
 			t.Errorf("%s: %+v %v elev %.2f hand %v", c.name, got, ok, elev, hand)
+		}
+	}
+}
+
+// A pitch the stick holds stays put at any speed of the demo aircraft, up
+// from level flight climbs and down descends, and letting go brings the
+// nose back smoothly.
+func TestStickPitchHeld(t *testing.T) {
+	for _, kt := range []float64{65, 120, 230} {
+		for _, up := range []float64{1, 5, -5} {
+			t.Run(fmt.Sprintf("%.0f kt %+.0f", kt, up), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					s := demo.New(demo.Options{Start: geo.LatLon{Lat: -33.9, Lon: 151}, HeadingMag: 90, IASKt: kt, AltFt: 5000})
+					sv := newServoLoop(DefaultServoGains())
+					s.Step(servoRate) // the scripted aircraft is in trim
+					af, _ := s.Airframe()
+					want := af.AOADeg + up
+					st := labels.StickRec{Axes: labels.AxisRoll, PitchHold: true, PitchDeg: float32(want)}
+					step := func() {
+						time.Sleep(servoRate)
+						cmd, ok, _, _ := withStick(labels.ServoCmdRec{}, false, st, true)
+						cs, csOK := s.ControlState()
+						switch act := sv.step(time.Now(), cmd, ok, cs, csOK); act.do {
+						case servoDrive:
+							s.SetControls(act.in)
+						case servoRelease:
+							s.ReleaseControls()
+						}
+						s.Step(servoRate)
+					}
+					for at := time.Duration(0); at < 60*time.Second; at += servoRate {
+						step()
+						c := s.GetCoreInstruments()
+						off := math.Abs(c.PitchDegrees - want)
+						if at > 6*time.Second && off > 1.2 || at > 25*time.Second && off > 0.5 {
+							t.Fatalf("%v: pitch %.1f, want %.1f", at, c.PitchDegrees, want)
+						}
+						if at > 6*time.Second && at < 12*time.Second && c.VSI*up <= 0 {
+							t.Fatalf("%v: %+.0f fpm with the pitch %+.0f", at, c.VSI, up)
+						}
+					}
+					st = labels.StickRec{}
+					last := s.GetCoreInstruments().PitchDegrees
+					for range 500 {
+						step()
+						p := s.GetCoreInstruments().PitchDegrees
+						if math.Abs(p-last) > 0.5 {
+							t.Fatalf("the nose jumped from %.1f to %.1f when let go", last, p)
+						}
+						last = p
+					}
+					if math.Abs(last) > 0.1 {
+						t.Fatalf("pitch %.1f 10 s after letting go", last)
+					}
+				})
+			})
 		}
 	}
 }

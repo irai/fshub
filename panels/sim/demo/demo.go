@@ -146,6 +146,7 @@ type Sim struct {
 	beta, betaRate float64           // sideslip, deg, and its rate
 	ball           float64           // slip ball, -1..1, right positive
 	theta, gamma   float64           // pitch and flight path angle, deg
+	pitch          float64           // pitch of the scripted aircraft, deg: it follows the climb
 	q              float64           // pitch rate, deg/s
 	trim           float64           // elevator trim, -1..1
 	trimPower      float64           // the trim's strength next to the elevator's
@@ -262,8 +263,8 @@ func (s *Sim) Step(dt time.Duration) {
 	case s.hdgHold:
 		want, steer = geo.Norm360(s.bug+s.magVar), true
 	}
-	if !dynLat {
-		s.roll = 0
+	if !dynLat && !steer {
+		s.roll = toward(s.roll, 0, easeRollRate*sec)
 	}
 	if steer {
 		delta := geo.Norm180(want - s.hdg)
@@ -271,9 +272,11 @@ func (s *Sim) Step(dt time.Duration) {
 		s.hdg = geo.Norm360(s.hdg + math.Max(-max, math.Min(max, delta)))
 		// bank: about 20° in a standard-rate turn, less as the turn ends;
 		// a stopped aircraft turns on the spot, wings level
+		bank := 0.0
 		if s.ias > 0 {
-			s.roll = math.Max(-20, math.Min(20, delta*2))
+			bank = math.Max(-20, math.Min(20, delta*2))
 		}
+		s.roll = toward(s.roll, bank, easeRollRate*sec)
 	}
 
 	// vertical (the dynamic model flew the altitude and the speed)
@@ -323,6 +326,10 @@ func (s *Sim) Step(dt time.Duration) {
 		default:
 			s.alt = s.altRef
 		}
+	}
+
+	if !dynLon {
+		s.pitch = toward(s.pitch, s.vs/200, easePitchRate*sec)
 	}
 
 	// speed: the power's, or in FLC the selected airspeed
@@ -382,10 +389,7 @@ func (s *Sim) updateMagVar(now time.Time) {
 func (s *Sim) GetCoreInstruments() fs.CoreInstruments {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	pitch := s.vs / 200
-	if s.dynLon {
-		pitch = s.theta
-	}
+	pitch := s.pitchDeg()
 	ias, alt, vsi := s.ias, s.alt, s.vs
 	if s.dynLon {
 		ias += s.turb.ug

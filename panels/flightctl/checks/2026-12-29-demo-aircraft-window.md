@@ -14,6 +14,10 @@ aircraft from outside and has the controls to fly it.
   aircraft's shape and the step sizes are our own.
 - The ground is the terrain fshub has already, through the synthetic vision
   renderer (`efis.SVT`). The runways come from the navigation data.
+- The user's report after flying the first version, the same day: the stick
+  changed too fast and continuously; a bank of 15° and a pitch of some
+  degrees must stay where they are put. The pad then set the elevator, not
+  the pitch, and a click anywhere moved the stick there.
 
 ## Evidence
 
@@ -34,7 +38,11 @@ aircraft from outside and has the controls to fly it.
 | COURSE is NAV 1's OBS | request | the same |
 | SPEED is the throttle, on the demo's scale; under 40 kt it stops | request | the same |
 | − and + repeat while held, faster after ten repeats | design | `TestHoldRepeats` |
-| The stick holds the bank and the elevator it is left at; an axis in the middle is let go; LEVEL lets go of both | design | `TestStickFliesTheAircraft` |
+| The stick selects a bank in steps of 5° (to 30°) and a pitch in steps of 1° (to 10°), and stays there; LEVEL lets go of both | request (see below) | `TestStickFliesTheAircraft` |
+| The aircraft holds the bank and the pitch selected, also while the speed changes | request | `TestDemoAircraftWindowWithTheGTN`, `TestStickPitchHeld` |
+| Pitch is counted from level flight, so up climbs and down descends at any speed | design | `TestStickPitchHeld` |
+| A tap beside the knob is one step; the knob moves only when it is dragged | design | `TestStickFliesTheAircraft` |
+| Let go, the aircraft rolls and pitches back to level smoothly | design | `TestStickPitchHeld` |
 | The stick takes the aircraft from the demo's pilot, not from fshub's autopilot | design | `TestWhoFlies` |
 | PAUSE stops the aircraft where it is | design | `TestDemoAircraftWindowWithTheGTN` |
 | With a real simulator it says so and sends nothing | design | `TestOnlyTheDemoAircraft` |
@@ -53,4 +61,7 @@ aircraft from outside and has the controls to fly it.
   has no runway ends.
 - The picture is about 150 ms behind the aircraft, to move evenly.
 - Where there is no terrain data the ground is flat, at sea level.
+- After a large change of power the pitch is off by up to about 1° for some
+  seconds, until the servos have trimmed. Slow climbs with little power can
+  lose speed to the stall, as in an aircraft.
 - Not tried on a Raspberry Pi. Its screen draws 15 frames a second.

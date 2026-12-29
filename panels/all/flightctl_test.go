@@ -119,6 +119,23 @@ func demoAircraftWindowWithTheGTN(t *testing.T) {
 	flt.Pitch(5)
 	waitFor(t, "climbing", 15*time.Second, func() bool { return ci().VSI > 200 })
 	flownBy("You", "with the stick")
+	// the pitch and a bank stay where they are put, while the speed changes
+	flt.Roll(3)
+	time.Sleep(8 * time.Second)
+	pitch := ci().PitchDegrees
+	if pitch < 4 || pitch > 8 {
+		t.Fatalf("pitch %.1f with 5 up from level selected", pitch)
+	}
+	for i := range 60 {
+		if i == 20 {
+			flt.Knob("SPD", -50)
+		}
+		time.Sleep(time.Second)
+		c := ci()
+		if math.Abs(c.RollDegrees-15) > 1 || math.Abs(c.PitchDegrees-pitch) > 1.5 {
+			t.Fatalf("after %d s: bank %.1f pitch %.1f, want 15 and %.1f held", i, c.RollDegrees, c.PitchDegrees, pitch)
+		}
+	}
 	waitFor(t, "above 3600 ft", 30*time.Second, func() bool { return ci().IndicatedAltitute > 3600 })
 	savePNG(t, "demo-aircraft.png", flt.DrawScaled(2))
 	flt.Key("LEVEL", false)

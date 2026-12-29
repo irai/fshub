@@ -7,7 +7,6 @@ import (
 	"image/png"
 	"io"
 	"log/slog"
-	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -163,12 +162,11 @@ func tap(p *Panel, x, y int) {
 func minus(r image.Rectangle) (x, y int) { return r.Min.X + 14, r.Min.Y + 40 }
 func plus(r image.Rectangle) (x, y int)  { return r.Max.X - 14, r.Min.Y + 40 }
 
-// pad is a point on the stick's pad, 1 at its ends.
+// pad is a point on the stick's pad, 1 at the ends of the knob's travel.
 func pad(right, up float64) (x, y int) {
 	m := padMid()
-	return m.X + round(right*padTravel), m.Y - round(up*padTravel)
+	return m.X + round(right*padTravelX), m.Y - round(up*padTravelY)
 }
-
 func TestControlsSendSimCommands(t *testing.T) { synctest.Test(t, testControlsSendSimCommands) }
 
 func testControlsSendSimCommands(t *testing.T) {
@@ -223,54 +221,86 @@ func testControlsSendSimCommands(t *testing.T) {
 	sets(t, r, "set AP_HEADING_HOLD 0 1")
 }
 
-// The stick holds the bank and the elevator where it is left, an axis in
-// the middle is let go, and LEVEL lets go of both.
+// The stick selects a bank and a pitch angle in steps, and the servos fly
+// them until it is moved again or LEVEL.
 func TestStickFliesTheAircraft(t *testing.T) { synctest.Test(t, testStickFliesTheAircraft) }
 
 func testStickFliesTheAircraft(t *testing.T) {
 	r := newRig(t)
 	p := startPanel(t, r)
-	// the fake stays wings level, so the servos keep rolling toward the bank
-	surfaces := func(what string, roll int, elev float64, pitch bool) {
+	// the fake stays wings level with the nose on the horizon, so the servos
+	// keep moving the controls toward the angles
+	surfaces := func(what string, roll, pitch int) {
 		t.Helper()
 		waitFor(t, what, 3*time.Second, func() bool {
 			c, at, _ := r.ctl.controls()
-			return time.Since(at) < 200*time.Millisecond && c.UseAileron && c.Aileron*float64(roll) > 0 &&
-				c.UseElevator == pitch && math.Abs(c.Elevator-elev) < 1e-6
+			return time.Since(at) < 200*time.Millisecond && c.UseAileron && c.Aileron*float64(roll) >= 0 && (c.Aileron != 0) == (roll != 0) &&
+				c.UseElevator == (pitch != 0) && c.Elevator*float64(pitch) >= 0 && (c.Elevator != 0) == (pitch != 0)
 		})
 	}
-	check := func(bank, elev float64) {
+	check := func(what string, bank, pitch int) {
 		t.Helper()
-		if b, e, held := p.Stick(); !held || b != bank || math.Abs(e-elev) > 1e-6 {
-			t.Fatalf("stick bank %.0f elevator %.2f held %v, want %.0f %.2f", b, e, held, bank, elev)
+		if b, e, held := p.Stick(); b != bank || e != pitch || held != (bank != 0 || pitch != 0) {
+			t.Fatalf("%s: stick bank %d pitch %d held %v, want %d %d", what, b, e, held, bank, pitch)
 		}
 	}
-	// drag it half way right: a turn, the altitude left to the aircraft
+	// a tap on the knob does not move it; drag it half way right: a turn,
+	// the altitude left to the aircraft
 	x, y := pad(0, 0)
-	p.Touch(x, y)
+	tap(p, x+5, y-4)
+	check("a tap on the knob", 0, 0)
+	p.Touch(x+5, y-4)
+	p.Drag(x+6, y-4, 0, 0) // a finger that wobbles
+	check("a wobble", 0, 0)
 	x, y = pad(0.5, 0)
-	p.Drag(x, y, 0, 0)
-	check(15, 0)
-	surfaces("roll right", 1, 0, false)
+	p.Drag(x+5, y-4, 0, 0)
+	check("dragged", 15, 0)
+	surfaces("roll right", 1, 0)
 	// the finger may leave the pad: the stick stays at its end
 	p.Drag(x+200, y-200, 0, 0)
-	check(MaxBank, PadPitch)
+	check("off the pad", MaxBank, MaxPitch)
 	p.Release(x, y)
 	p.Drag(0, 0, 0, 0) // no finger holds it any more
-	check(MaxBank, PadPitch)
-	surfaces("roll right, elevator up", 1, PadPitch, true)
-	savePNG(t, "demo-aircraft-stick.png", p)
-
-	p.Knob("ROLL", -100)
-	p.Knob("PITCH", -100)
-	check(-MaxBank, -MaxStick)
-	surfaces("roll left, elevator down", -1, -MaxStick, true)
+	check("let go", MaxBank, MaxPitch)
+	time.Sleep(5 * time.Second)
+	check("later", MaxBank, MaxPitch)
+	surfaces("roll right, nose up", 1, 1)
 
 	tap(p, levelBtn.Min.X+5, levelBtn.Min.Y+5)
 	waitFor(t, "controls released", 3*time.Second, func() bool { _, _, rel := r.ctl.controls(); return rel })
-	if _, _, held := p.Stick(); held {
-		t.Fatal("stick still held after LEVEL")
+	check("LEVEL", 0, 0)
+
+	// a tap on an arrow is one step, and holding it is no more than that
+	m := padMid()
+	right, left, up, down := m.Add(image.Pt(57, 0)), m.Add(image.Pt(-57, 0)), m.Add(image.Pt(0, -45)), m.Add(image.Pt(0, 45))
+	for range 3 {
+		tap(p, right.X, right.Y)
 	}
+	p.Touch(up.X, up.Y)
+	time.Sleep(3 * time.Second)
+	p.Drag(up.X+3, up.Y, 0, 0)
+	p.Release(up.X, up.Y)
+	tap(p, up.X, up.Y)
+	check("taps", 15, 2)
+	savePNG(t, "demo-aircraft-stick.png", p)
+	tap(p, left.X, left.Y)
+	for range 4 {
+		tap(p, down.X, down.Y)
+	}
+	check("taps back", 10, -2)
+	surfaces("roll right, nose down", 1, -1)
+
+	p.Knob("ROLL", -100)
+	p.Knob("PITCH", -100)
+	check("the knobs", -MaxBank, -MaxPitch)
+
+	// a bus command that takes the knob drags it too
+	p.Level()
+	remote{p}.Drag(m.X+48, m.Y, 48, 0)
+	check("a remote drag that took nothing", 0, 0)
+	remote{p}.Touch(m.X, m.Y)
+	remote{p}.Drag(m.X-16, m.Y+18, -16, 18)
+	check("a remote drag", -10, -5)
 }
 
 // autopilot is one of fshub's autopilots with AP on, as a GFC 600.
@@ -311,8 +341,7 @@ func testWhoFlies(t *testing.T) {
 	if who, how := p.Pilot(); who != "Demo pilot" || how != "to the heading" {
 		t.Fatal(who, how)
 	}
-	x, y := pad(1, 0)
-	tap(p, x, y)
+	p.Key("RIGHT", false)
 	if _, _, held := p.Stick(); !held {
 		t.Fatal("the stick did not take the aircraft")
 	}
@@ -401,7 +430,8 @@ func testTouchHits(t *testing.T) {
 		{"FLY HDG", in(flyBtn), hitOnce},
 		{"PAUSE", in(pauseBtn), hitOnce},
 		{"LEVEL", in(levelBtn), hitOnce},
-		{"stick", in(stickPad), hitDrag},
+		{"the stick's knob", padMid(), hitDrag},
+		{"beside the knob", in(stickPad), hitOnce},
 		{"AP DISENGAGE with no autopilot", in(apBtn), hitNone},
 		{"the view", image.Pt(5, 5), hitNone},
 	} {
