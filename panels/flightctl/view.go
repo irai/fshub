@@ -83,7 +83,9 @@ func (p *Panel) drawScene(c *gfx.Canvas, now time.Time, pl place, a angles, move
 	s.follow(now, a, moves)
 	v := c.Sub(viewRect)
 	mid := [2]float64{float64(viewRect.Dx()) / 2, float64(viewRect.Dy()) / 2}
-	ppd := float64(viewRect.Dx()) / fovDeg
+	// the picture of a camera, so that a runway is straight
+	focal := mid[0] / math.Tan(fovDeg/2*math.Pi/180)
+	ppd := focal * math.Pi / 180 // in the middle of it
 
 	elev, terrain, db := flat, false, (*navdb.DB)(nil)
 	if p.env != nil {
@@ -91,6 +93,10 @@ func (p *Panel) drawScene(c *gfx.Canvas, now time.Time, pl place, a angles, move
 		if t := p.env.TerrainNow(); t != nil {
 			elev, terrain = t.Sampler(), true
 		}
+	}
+	rwys := p.runwaysNear(pl.pos, db)
+	if terrain {
+		elev = levelled(elev, rwys)
 	}
 	alt := pl.altFt
 	if g, ok := elev(pl.pos); !ok {
@@ -108,9 +114,8 @@ func (p *Panel) drawScene(c *gfx.Canvas, now time.Time, pl place, a angles, move
 		eyeAlt = math.Max(eyeAlt, g+clearFt)
 	}
 	svt := efis.SVT{OK: true, Here: eye, AltFt: eyeAlt, HeadingTrue: s.cam, Pitch: -camDown,
-		CX: mid[0], CY: mid[1], PxPerDeg: ppd, Terrain: elev, Cache: &s.cache, Haze: skyLow}
+		CX: mid[0], CY: mid[1], PxPerDeg: ppd, Focal: focal, Terrain: elev, Cache: &s.cache, Haze: skyLow}
 	cam := axesOf(s.cam, -camDown, 0)
-	focal := mid[0] / math.Tan(fovDeg/2*math.Pi/180)
 	drawPlane := func() {
 		s.plane.draw(v, viewRect, axesOf(a.hdg, s.pitch, s.roll), cam, cam.f.mul(-camBackM).add(vec{0, 0, camUpM}), focal, mid)
 	}
@@ -138,7 +143,6 @@ func (p *Panel) drawScene(c *gfx.Canvas, now time.Time, pl place, a angles, move
 	reach := clamp(agl/1000*2.5, 5, 10)
 	hills := newRidges(svt, 2*reach)
 	groundLines(v, svt, hills, pl.pos, agl, reach)
-	rwys := p.runwaysNear(eye, db)
 	for _, r := range rwys {
 		drawStrip(v, svt, hills, r)
 	}

@@ -291,7 +291,7 @@ To practise an instrument approach, load it in the navigator and set the
 cloud base 100 ft above the minimums. Use the height on your chart, not the
 altitude: for minimums of 420 ft, 400 ft above the airport, set 500. The
 view is grey until you come out of the cloud,
-and haze hides what is far away. A sign over the runway ahead gives its number.
+and haze hides what is far away. A sign at the landing end of the runway ahead gives its number.
 Synthetic vision on the flight displays still shows the ground, so turn it
 off if you want to fly on the instruments alone.
 

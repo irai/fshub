@@ -30,7 +30,11 @@ type View struct {
 	// aircraft symbol at zero pitch; the pitch scale is PxPerDeg.
 	CX, CY   float64
 	PxPerDeg float64
-	FarNM    float64 // the farthest terrain drawn
+	// Focal, when set, draws the view as a camera sees it instead, Focal
+	// pixels from a flat picture: straight lines on the ground stay straight.
+	// The picture plane stands upright, and the pitch moves the horizon on it.
+	Focal float64
+	FarNM float64 // the farthest terrain drawn
 	// Ground is the colour of land by height; Water of the sea (height
 	// at or below 0); Haze is the colour distant terrain fades to.
 	Ground       Colour
@@ -201,6 +205,9 @@ func (v View) Draw(c *gfx.Canvas, elev Elev) bool {
 	reach := make([]float64, steps+1)
 	invFt := make([]float64, steps+1)
 	pitchRow := v.Pitch*v.PxPerDeg - omin // the row of the horizon
+	if v.Focal > 0 {
+		pitchRow = math.Tan(v.Pitch*math.Pi/180)*v.Focal - omin
+	}
 	for i, d := range dist {
 		lvl[i] = math.Max(0, math.Log2(d*grid/pyr.base)-levelBias)
 		// terrain ends in the haze, not at an edge
@@ -212,7 +219,9 @@ func (v View) Draw(c *gfx.Canvas, elev Elev) bool {
 	// what hides a step is compared as a slope down from the aircraft, not as
 	// a row: the arctangent is then worked out for the ground that shows only
 	bottom := math.Inf(1)
-	if a := (float64(no) - pitchRow) / v.PxPerDeg; a < 89 {
+	if v.Focal > 0 {
+		bottom = (float64(no) - pitchRow) / v.Focal
+	} else if a := (float64(no) - pitchRow) / v.PxPerDeg; a < 89 {
 		bottom = math.Tan(math.Max(a, -89) * math.Pi / 180)
 	}
 	ground := newTable(v.Ground, pyr.lo, pyr.hi)
@@ -223,7 +232,18 @@ func (v View) Draw(c *gfx.Canvas, elev Elev) bool {
 	}
 	drew := false
 	for iu := 0; iu < nu; iu++ {
-		az := (umin + float64(iu)) / v.PxPerDeg
+		az, stretch := (umin+float64(iu))/v.PxPerDeg, 0.0
+		if v.Focal > 0 {
+			a := math.Atan((umin + float64(iu)) / v.Focal)
+			az, stretch = a*180/math.Pi, v.Focal/math.Cos(a)
+		}
+		// rowAt is the row of ground seen at a slope down from the aircraft
+		rowAt := func(down float64) float64 {
+			if stretch > 0 {
+				return down*stretch + pitchRow
+			}
+			return atanDeg(down)*v.PxPerDeg + pitchRow
+		}
 		east, north := math.Sincos((v.Heading + az) * math.Pi / 180)
 		top := float64(no) // the painted top, a fractional row
 		crest := bottom    // the slope down to it
@@ -242,7 +262,7 @@ func (v View) Draw(c *gfx.Canvas, elev Elev) bool {
 			return mix(col, hazeCol, haze[s])
 		}
 		rowOf := func(q *point, s int) float64 {
-			return atanDeg((v.AltFt-float64(q.h))*invFt[s])*v.PxPerDeg + pitchRow
+			return rowAt((v.AltFt - float64(q.h)) * invFt[s])
 		}
 		for s, d := range dist {
 			if reach[s] >= crest {
@@ -259,7 +279,7 @@ func (v View) Draw(c *gfx.Canvas, elev Elev) bool {
 				hidden = true // behind nearer ground
 				continue
 			}
-			row := atanDeg(down)*v.PxPerDeg + pitchRow
+			row := rowAt(down)
 			if top-row < minRow {
 				continue // too little to see: the next step takes it in
 			}

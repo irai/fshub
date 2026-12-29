@@ -62,6 +62,7 @@ type SVT struct {
 	Pitch, Roll float64
 	CX, CY      float64 // where the horizon crosses the aircraft symbol at zero pitch
 	PxPerDeg    float64
+	Focal       float64 // relief.View's: a camera's picture, for an outside view; 0 for a display
 	Terrain     func(geo.LatLon) (float64, bool)
 	Cache       *relief.Cache // the terrain kept between frames, or nil
 	// DimRunways greys the runways more than 45° off the heading (the
@@ -84,7 +85,7 @@ func (s SVT) DrawTerrain(c *gfx.Canvas) bool {
 	}
 	v := relief.View{
 		Here: s.Here, AltFt: s.AltFt, Heading: s.HeadingTrue, Pitch: s.Pitch, Roll: s.Roll,
-		CX: s.CX, CY: s.CY, PxPerDeg: s.PxPerDeg,
+		CX: s.CX, CY: s.CY, PxPerDeg: s.PxPerDeg, Focal: s.Focal,
 		FarNM: svtFarNM, NearNM: svtNearNM, Steps: svtSteps, ShadeTolNM: svtTolNM,
 		Ground: svtGround, Water: svtWater, Haze: haze, HazeMax: 0.6, Exaggeration: 5,
 		Cache: s.Cache,
@@ -98,6 +99,11 @@ func (s SVT) DrawTerrain(c *gfx.Canvas) bool {
 func (s SVT) Point(az, el float64) (float64, float64) {
 	sin, cos := math.Sincos(s.Roll * math.Pi / 180)
 	u, o := az*s.PxPerDeg, (s.Pitch-el)*s.PxPerDeg
+	if s.Focal > 0 {
+		const rad = math.Pi / 180
+		u = math.Tan(az*rad) * s.Focal
+		o = (math.Tan(s.Pitch*rad) - math.Tan(el*rad)/math.Cos(az*rad)) * s.Focal
+	}
 	return s.CX + o*sin + u*cos, s.CY + o*cos - u*sin
 }
 

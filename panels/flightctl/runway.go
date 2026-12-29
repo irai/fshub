@@ -16,7 +16,7 @@ import (
 )
 
 // The runways. A runway a few miles away is only some pixels wide and its
-// painted number can't be read, so a sign over the landing end gives it.
+// painted number can't be read, so a sign at the landing end gives it.
 // Closer in, the threshold, the number, approach lights and a PAPI show. The
 // lights are the same at every runway long enough to have them: the
 // navigation data does not say what a runway really has.
@@ -57,6 +57,7 @@ func (e end) at(ft, right float64) geo.LatLon {
 type strip struct {
 	ends         [2]end
 	longFt, half float64 // the length, and half the width, feet
+	airport      string
 }
 
 // strips are an airport's runways. They lie between the thresholds the
@@ -78,7 +79,7 @@ func strips(w *navdb.Waypoint, thr map[string]geo.LatLon) []strip {
 			}
 		}
 		crs := geo.Bearing(a, b)
-		out = append(out, strip{[2]end{{na, a, crs}, {nb, b, geo.Bearing(b, a)}}, long, float64(max(widthFt, 75)) / 2})
+		out = append(out, strip{[2]end{{na, a, crs}, {nb, b, geo.Bearing(b, a)}}, long, float64(max(widthFt, 75)) / 2, w.Ident})
 		done[na], done[nb] = true, true
 	}
 	for _, r := range w.Runways {
@@ -331,25 +332,23 @@ func drawLights(c *gfx.Canvas, v efis.SVT, hills *ridges, f fog, pl place, r str
 	}
 }
 
-// drawSigns puts a sign with the name of the end the aircraft would land on
-// over each runway, above its far end so that it covers no paint. The runway it is lined up with best is white. One that
-// would cover another's is left out, so of parallel runways far away only
-// the one ahead has a sign.
+// drawSigns puts a sign with the name of the end the aircraft would land on at
+// that end of each runway, the end where it touches down. The runway it is
+// lined up with best is white. A sign that would cover another is left out, so
+// of parallel runways far away only the one ahead has a sign.
 func drawSigns(c *gfx.Canvas, v efis.SVT, hills *ridges, f fog, rs []strip) {
 	type sign struct {
-		name string
-		s    spot
-		off  float64
+		name   string
+		s, far spot
+		off    float64
 	}
 	var l []sign
 	for _, r := range rs {
 		e, off := r.landing(v.Here, v.HeadingTrue)
 		s := look(v, hills, e.thr)
-		if far := look(v, hills, e.at(r.longFt, 0)); far.ok {
-			s.x, s.y = far.x, math.Min(s.y, far.y)
-		}
 		if e.name != "" && s.ok && s.nm > 0.15 && s.nm < runwayFarNM && f.hides(s.nm) < 0.8 {
-			l = append(l, sign{e.name, s, off})
+			// how the runway runs in the picture, from a part near its start
+			l = append(l, sign{e.name, s, look(v, hills, e.at(r.longFt/4, 0)), off})
 		}
 	}
 	sort.SliceStable(l, func(i, j int) bool { return l[i].off < l[j].off })
@@ -358,7 +357,7 @@ next:
 	for i, g := range l {
 		x, y := round(g.s.x), round(g.s.y)
 		w := gfx.TextW(g.name, gfx.UIBold) + 10
-		r := image.Rect(x-w/2, y-30, x-w/2+w, y-12)
+		r, post := signBox(x, y, w, g.s, g.far)
 		for _, u := range used {
 			if r.Overlaps(u) {
 				continue next
@@ -369,8 +368,24 @@ next:
 		if i == 0 && g.off < 30 {
 			back, txt = textCol, panelBg
 		}
-		c.VLine(x, r.Max.Y, y, back)
+		c.Fill(post, back)
 		c.FillRound(r, 4, back)
-		c.TextC(x, mid(r, gfx.UIBold), g.name, txt, gfx.UIBold)
+		c.TextC(r.Min.X+w/2, mid(r, gfx.UIBold), g.name, txt, gfx.UIBold)
 	}
+}
+
+// signBox is where the sign of a runway that starts at x, y goes, and the
+// post that joins them. The sign must not cover the runway. Over a runway that
+// runs across the picture it stands on a post. One that runs up the picture
+// has it beside its start, on the side the runway leans away from.
+func signBox(x, y, w int, start, on spot) (box, post image.Rectangle) {
+	const tall, high, aside = 18, 12, 22
+	dx, dy := on.x-start.x, start.y-on.y
+	if !on.ok || dy < math.Abs(dx)/2 {
+		return image.Rect(x-w/2, y-high-tall, x-w/2+w, y-high), image.Rect(x, y-high, x+1, y)
+	}
+	if dx > 0 {
+		return image.Rect(x-aside-w, y-tall/2, x-aside, y+tall/2), image.Rect(x-aside, y, x, y+1)
+	}
+	return image.Rect(x+aside, y-tall/2, x+aside+w, y+tall/2), image.Rect(x, y, x+aside, y+1)
 }
