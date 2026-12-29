@@ -13,6 +13,7 @@ import (
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/nav"
 	"github.com/irai/fshub/gns/navdb"
+	"github.com/irai/fshub/panels/garmin/efis"
 	"github.com/irai/fshub/panels/navbus"
 )
 
@@ -216,40 +217,6 @@ func TestFog(t *testing.T) {
 	}
 }
 
-// Runways lie between the thresholds the gateway gives, parallel ones apart;
-// one it has none for goes through the airport's reference point.
-func TestStrips(t *testing.T) {
-	o := geo.LatLon{Lat: 10, Lon: 10}
-	e := geo.Destination(o, 90, 0.5)
-	thr := map[string]geo.LatLon{
-		"RW17L": geo.Destination(e, 353, 0.5), "RW35R": geo.Destination(e, 173, 0.5),
-		"RW17R": geo.Destination(o, 353, 0.5), "RW35L": geo.Destination(o, 173, 0.5),
-	}
-	w := &navdb.Waypoint{Ident: "XMPA", Kind: navdb.Airport, Pos: o, MagVar: 3,
-		Runways: []navdb.Runway{{Name: "17R/35L", LengthFt: 6000, WidthFt: 98}, {Name: "08/26", LengthFt: 3000}, {Name: "H1"}}}
-	l := strips(w, thr)
-	if len(l) != 3 {
-		t.Fatalf("%d runways: %+v", len(l), l)
-	}
-	for i, c := range []struct {
-		name string
-		crs  float64
-		half float64
-	}{{"17R", 173, 49}, {"08", 83, 50}, {"17L", 173, 50}} {
-		r := l[i]
-		if r.ends[0].name != c.name || r.ends[1].name != otherEnd(c.name) || math.Abs(r.ends[0].crs-c.crs) > 0.1 || r.half != c.half {
-			t.Errorf("runway %d: %+v, want %+v", i, r, c)
-		}
-	}
-	if d := geo.Distance(l[0].ends[0].thr, l[2].ends[0].thr); math.Abs(d-0.5) > 0.01 {
-		t.Errorf("the parallel runways are %.2f NM apart", d)
-	}
-	// the end the aircraft comes to
-	if e, off := l[0].landing(geo.Destination(thr["RW35L"], 173, 3), 350); e.name != "35L" || off > 0.1 {
-		t.Errorf("from the south: %s, %.1f° off", e.name, off)
-	}
-}
-
 // The thresholds come from the gateway over the bus.
 func TestThresholdsFromTheGateway(t *testing.T) { synctest.Test(t, testThresholdsFromTheGateway) }
 
@@ -262,18 +229,10 @@ func testThresholdsFromTheGateway(t *testing.T) {
 	db.Add(&navdb.Waypoint{Ident: "XMPA", Kind: navdb.Airport, Pos: here, MagVar: math.NaN(), Partial: true})
 	p := NewWithEnv(&navbus.Env{DB: db, SimProcs: true})
 	r.ins[1].AddPanel("flt", p)
-	var l []strip
-	waitFor(t, "the runway", 20*time.Second, func() bool { l = p.runwaysNear(here, db); return len(l) == 1 })
-	if e := l[0].ends[0]; e.name != "17" || math.Abs(e.crs-173) > 0.1 || geo.Distance(e.at(3000, 0), rwy) > 0.01 {
+	var l []efis.Strip
+	waitFor(t, "the runway", 20*time.Second, func() bool { l = p.runwaysNear(here); return len(l) == 1 })
+	if e := l[0].Ends[0]; e.Name != "17" || math.Abs(e.Course-173) > 0.1 || geo.Distance(e.At(3000, 0), rwy) > 0.01 {
 		t.Fatalf("the runway is %+v", l[0])
-	}
-}
-
-func TestOtherEnd(t *testing.T) {
-	for n, want := range map[string]string{"16R": "34L", "34L": "16R", "11C": "29C", "36": "18", "18": "36", "09": "27", "27": "09", "H1": "", "": ""} {
-		if got := otherEnd(n); got != want {
-			t.Errorf("%q: %q, want %q", n, got, want)
-		}
 	}
 }
 

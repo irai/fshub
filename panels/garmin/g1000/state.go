@@ -71,7 +71,8 @@ type state struct {
 	// it (downgraded); noGS a localizer with no glideslope
 	gp, noGP, noGS bool
 
-	svt     efis.SVT // synthetic vision (svt.go)
+	svt     efis.SVT     // synthetic vision (svt.go)
+	runways []efis.Strip // the runways on it
 	lean    leanAssist
 	apprApt string // the active approach's airport and runway, for SVT
 	apprRwy string
@@ -80,7 +81,7 @@ type state struct {
 // snapshot reads the bus into a state. Called without the lock.
 func (u *Unit) snapshot() state {
 	u.mu.Lock()
-	port, now, env := u.port, u.now(), u.env
+	port, now, env, procs, svt := u.port, u.now(), u.env, u.Procs, u.svtOn()
 	u.mu.Unlock()
 	st := state{now: now, profile: efis.ProfileFor("")}
 	st.engPr = efis.EngineFor(st.profile.Name)
@@ -90,6 +91,9 @@ func (u *Unit) snapshot() state {
 	if env != nil {
 		if t := env.TerrainNow(); t != nil {
 			st.terrain = t.Sampler()
+			if here, ok := st.here(); ok && svt {
+				st.runways = efis.StripsNear(port, env, procs, here, efis.SVTRunwayNM)
+			}
 		}
 	}
 	u.mu.Lock()

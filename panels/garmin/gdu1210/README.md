@@ -154,8 +154,10 @@ demo aircraft, and recorded in `checks/`.
   flight path marker; no obstacles or pathway boxes. It needs terrain
   tiles (the app downloads them around the aircraft); without them the
   ground is the plain brown of a non-SVT unit.
-- **Runways** are drawn through the airport's reference point along the
-  heading their name gives: the database has no runway ends. Close for a
+- **Runways** on SVT lie between their thresholds, from the airport records
+  of the gateway, on level ground (`efis/strips.go`, `efis/level.go`). On the
+  maps, and on SVT at an airport with no record, they are drawn through the
+  airport's reference point along the heading their name gives: close for a
   single runway, approximate for parallel and crossing ones.
 - **The full PFD** is the split PFD centred with a wider attitude display;
   the real unit lays its full-screen PFD out again with larger tapes.

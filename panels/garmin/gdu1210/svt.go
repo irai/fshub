@@ -14,12 +14,16 @@ import (
 // svt is synthetic vision for this frame, with the attitude display's
 // pitch and roll.
 func svt(st state, pitch, roll float64) efis.SVT {
+	ground := st.terrain
+	if st.svtGround != nil {
+		ground = st.svtGround
+	}
 	return efis.SVT{
 		OK:   st.svt && st.gpsOK && st.airOK && st.attOK,
 		Here: geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}, AltFt: float64(st.gps.AltFt),
 		HeadingTrue: float64(st.att.HeadingTrue), Pitch: pitch, Roll: roll,
 		CX: attCX, CY: attCY, PxPerDeg: pxPerDeg,
-		Terrain: st.terrain, Cache: st.terrCache,
+		Terrain: ground, Cache: st.terrCache,
 	}
 }
 
@@ -38,7 +42,7 @@ func svtPoint(pitch, roll, az, el float64) (float64, float64) {
 
 // drawSVTRunways draws nearby runways on the synthetic terrain (PG 4-13).
 func drawSVTRunways(c *gfx.Canvas, st state, pitch, roll float64) {
-	svt(st, pitch, roll).Runways(c, st.db, "", "")
+	svt(st, pitch, roll).Runways(c, st.runways, "", "")
 }
 
 // drawFPM draws the flight path marker with SVT (PG 4-13).

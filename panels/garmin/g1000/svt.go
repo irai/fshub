@@ -24,12 +24,16 @@ func (u *Unit) svtOn() bool { return u.set.synTerr }
 // svtFrame fills the frame's synthetic vision. Called with the lock held.
 func (u *Unit) svtFrame(st *state) {
 	here, ok := st.here()
+	ground := st.terrain
+	if ground != nil {
+		ground = efis.Level(ground, st.runways) // for the picture only
+	}
 	st.svt = efis.SVT{
 		OK:   u.svtOn() && ok && st.airOK && st.attOK && st.terrain != nil,
 		Here: here, AltFt: float64(st.gps.AltFt),
 		HeadingTrue: float64(st.att.HeadingTrue), Pitch: float64(st.att.Pitch), Roll: float64(st.att.Roll),
 		CX: attCX, CY: attCY, PxPerDeg: pxPerDeg,
-		Terrain: st.terrain, Cache: &u.svtC, DimRunways: true,
+		Terrain: ground, Cache: &u.svtC, DimRunways: true,
 	}
 	if fp := u.Nav.Plan(); fp != nil && u.Nav.ApproachActive() {
 		if r := fp.Procedure(navdb.Approach); r != nil && r.Proc != nil {
@@ -78,7 +82,7 @@ func (u *Unit) drawSVT(c *gfx.Canvas, st *state) bool {
 	if !st.svt.OK || !st.svt.DrawTerrain(c) {
 		return false
 	}
-	st.svt.Runways(c, u.DB, st.apprApt, st.apprRwy)
+	st.svt.Runways(c, st.runways, st.apprApt, st.apprRwy)
 	return true
 }
 

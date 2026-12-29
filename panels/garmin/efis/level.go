@@ -1,4 +1,4 @@
-package flightctl
+package efis
 
 import (
 	"math"
@@ -48,32 +48,32 @@ func (p *apron) share(x, y float64) float64 {
 		across := math.Max(0, math.Abs(dx*r.uy-dy*r.ux)-r.half)
 		d = math.Min(d, math.Hypot(along, across))
 	}
-	t := clamp(1-(d-padFt)/padSlope, 0, 1)
+	t := math.Max(0, math.Min(1, 1-(d-padFt)/padSlope))
 	return t * t * (3 - 2*t)
 }
 
 // newApron levels the ground under the runways of one airport. ok is false
 // where there is no terrain data.
-func newApron(elev func(geo.LatLon) (float64, bool), rs []strip) (p *apron, ok bool) {
-	p = &apron{at: rs[0].ends[0].thr}
+func newApron(elev func(geo.LatLon) (float64, bool), rs []Strip) (p *apron, ok bool) {
+	p = &apron{at: rs[0].Ends[0].Threshold}
 	p.cosl = math.Max(0.02, math.Cos(p.at.Lat*math.Pi/180))
 	var pts [][3]float64
 	var reach [2]float64
 	for _, r := range rs {
-		x0, y0 := p.xy(r.ends[0].thr)
-		x1, y1 := p.xy(r.ends[1].thr)
+		x0, y0 := p.xy(r.Ends[0].Threshold)
+		x1, y1 := p.xy(r.Ends[1].Threshold)
 		long := math.Hypot(x1-x0, y1-y0)
 		if long < 1 {
 			continue
 		}
-		p.rwys = append(p.rwys, levelRunway{(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / long, (y1 - y0) / long, long / 2, r.half})
+		p.rwys = append(p.rwys, levelRunway{(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / long, (y1 - y0) / long, long / 2, r.HalfFt})
 		reach[0] = math.Max(reach[0], math.Max(math.Abs(x0), math.Abs(x1)))
 		reach[1] = math.Max(reach[1], math.Max(math.Abs(y0), math.Abs(y1)))
-		n := max(2, round(r.longFt/padEvery))
+		n := max(2, int(math.Round(r.LongFt/padEvery)))
 		for i := range n + 1 {
 			f := float64(i) / float64(n)
-			q := geo.LatLon{Lat: r.ends[0].thr.Lat + f*(r.ends[1].thr.Lat-r.ends[0].thr.Lat),
-				Lon: r.ends[0].thr.Lon + f*geo.Norm180(r.ends[1].thr.Lon-r.ends[0].thr.Lon)}
+			q := geo.LatLon{Lat: r.Ends[0].Threshold.Lat + f*(r.Ends[1].Threshold.Lat-r.Ends[0].Threshold.Lat),
+				Lon: r.Ends[0].Threshold.Lon + f*geo.Norm180(r.Ends[1].Threshold.Lon-r.Ends[0].Threshold.Lon)}
 			if ft, ok := elev(q); ok {
 				pts = append(pts, [3]float64{x0 + f*(x1-x0), y0 + f*(y1-y0), ft})
 			}
@@ -125,12 +125,13 @@ func fitPlane(pts [][3]float64) (a, b, c float64) {
 	return middle(), b, c
 }
 
-// levelled is elev with level ground under the runways.
-func levelled(elev func(geo.LatLon) (float64, bool), rs []strip) func(geo.LatLon) (float64, bool) {
+// Level is elev with level ground under the runways, for a picture only:
+// terrain alerting must read the terrain as it is.
+func Level(elev func(geo.LatLon) (float64, bool), rs []Strip) func(geo.LatLon) (float64, bool) {
 	var pads []*apron
 	for i := 0; i < len(rs); {
 		j := i + 1
-		for j < len(rs) && rs[j].airport == rs[i].airport {
+		for j < len(rs) && rs[j].Airport == rs[i].Airport {
 			j++
 		}
 		if p, ok := newApron(elev, rs[i:j]); ok {

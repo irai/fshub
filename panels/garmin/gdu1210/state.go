@@ -64,7 +64,11 @@ type state struct {
 	db        *navdb.DB                              // airports and navaids, or nil
 	airspace  *airspace.Set                          // the user's OpenAir airspace, or nil
 	terrain   func(geo.LatLon) (ft float64, ok bool) // terrain height, or nil; not for concurrent use
-	terrCache *relief.Cache                          // the terrain kept between frames, or nil
+	// synthetic vision's runways, and the terrain made level under them. The
+	// terrain alerts read the terrain as it is.
+	runways   []efis.Strip
+	svtGround func(geo.LatLon) (ft float64, ok bool)
+	terrCache *relief.Cache // the terrain kept between frames, or nil
 
 	navSources int // navigators on the bus (bearing pointer GPS2 needs two)
 	// engine pages (engmenu.go)
@@ -210,7 +214,7 @@ func (p *Panel) snapshot() state {
 		p.lean.update(st.eng[0].EGTF)
 	}
 	st.lean = p.lean
-	env := p.env
+	env, procs := p.env, p.procs
 	p.mu.Unlock()
 	if s, ok := p.latest(labels.Traffic, 0); ok {
 		st.traffic, st.trafficOK = efis.TrafficItems(s.Items()), true
@@ -222,6 +226,10 @@ func (p *Panel) snapshot() state {
 			// (SVT and the maps look up thousands of points)
 			st.terrain = t.Sampler()
 			st.terrCache = &p.terr
+			if st.svt && st.gpsOK {
+				st.runways = efis.StripsNear(port, env, procs, geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}, efis.SVTRunwayNM)
+				st.svtGround = efis.Level(st.terrain, st.runways)
+			}
 		}
 	}
 	if port != nil {

@@ -94,9 +94,9 @@ func (p *Panel) drawScene(c *gfx.Canvas, now time.Time, pl place, a angles, move
 			elev, terrain = t.Sampler(), true
 		}
 	}
-	rwys := p.runwaysNear(pl.pos, db)
+	rwys := p.runwaysNear(pl.pos)
 	if terrain {
-		elev = levelled(elev, rwys)
+		elev = efis.Level(elev, rwys)
 	}
 	alt := pl.altFt
 	if g, ok := elev(pl.pos); !ok {

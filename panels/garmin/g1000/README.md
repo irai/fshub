@@ -44,7 +44,8 @@ PFD:
   glideslope.
 - Synthetic vision (PG 8): PFD, SYN VIS, SYN TERR draws the terrain from
   the user's terrain data, with runways (white within 45° of the heading,
-  grey beyond, the approach runway outlined), the flight path marker and a
+  grey beyond, the approach runway outlined; between their thresholds, on
+  level ground), the flight path marker and a
   pitch scale cut to 10° up and 7.5° down. PATHWAY, HRZN HDG and APTSIGNS
   add pathway boxes, horizon headings every 30° and airport signs; they
   are grey until SYN TERR is on. The drawing is shared with the TXi

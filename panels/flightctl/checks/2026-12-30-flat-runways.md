@@ -27,7 +27,7 @@ The Demo Aircraft window (`panels/flightctl`). No avionics behaviour changed.
 - The ground under an airport's runways is one plane, fitted to most of the
   terrain along them, so that a building or a hole hardly moves it. It goes
   300 ft past the runways and meets the terrain in another 1200 ft
-  (`level.go`).
+  (`panels/garmin/efis/level.go`).
 - The view is a camera's (`relief.View.Focal`): a straight line on the ground
   is straight. The flight displays keep theirs.
 - The sign is at the end the aircraft would land on. It stands on a post over
@@ -44,7 +44,8 @@ The Demo Aircraft window (`panels/flightctl`). No avionics behaviour changed.
 
 - The tests above, and pictures of Sydney from the user's position, on final
   for 34L at 3.2 and 0.45 NM, and for 07 at 1.6 NM.
-- 3.6 ms a frame, 3.9 ms under cloud, as before.
+- 8.2 ms a frame over real terrain heights, near airports or away from them:
+  the level ground adds nothing to be measured.
 - Not tried on a Raspberry Pi.
 
 ## Differs or not done
@@ -54,6 +55,6 @@ The Demo Aircraft window (`panels/flightctl`). No avionics behaviour changed.
 - The height comes from the terrain, not from surveyed thresholds, so it can
   be some feet off.
 - The bumps of the terrain data further from the runways are still there.
-- The synthetic vision of the flight displays draws its runways its own way
-  (`efis.SVT.Runways`): through the airport's reference point, along the
-  heading of the name. It was not changed.
+- The synthetic vision of the flight displays drew its runways through the
+  airport's reference point. It now shares this code
+  ([record](../../garmin/g1000/checks/2026-12-30-svt-runways.md)).

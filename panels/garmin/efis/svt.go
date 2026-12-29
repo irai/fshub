@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"slices"
 	"strconv"
 
 	"github.com/irai/fshub/gns/geo"
@@ -116,8 +117,8 @@ func (s SVT) Look(p geo.LatLon, altFt float64) (az, el, nm float64) {
 	return az, el, nm
 }
 
-// svtRunwayNM is how far away SVT draws runways.
-const svtRunwayNM = 10.0
+// SVTRunwayNM is how far away SVT draws runways.
+const SVTRunwayNM = 10.0
 
 var (
 	svtRunwayCol = color.RGBA{0xb4, 0xb4, 0xb8, 0xff} // within 45° of the heading
@@ -126,54 +127,59 @@ var (
 
 // Runways draws the runways near the aircraft on the synthetic terrain
 // (G1000 PG 8, Runways): within 45° of the heading in white, the others
-// grey; the runway of the active approach is outlined in white. A runway
-// is drawn through the airport's reference point along the heading its
-// name gives (the database has no runway ends).
-func (s SVT) Runways(c *gfx.Canvas, db *navdb.DB, apprAirport, apprRunway string) {
-	if !s.OK || s.Terrain == nil || db == nil {
+// grey; the runway of the active approach is outlined in white. They come
+// from StripsNear, and lie on the ground Terrain gives, which Level has made
+// flat under them.
+func (s SVT) Runways(c *gfx.Canvas, rwys []Strip, apprAirport, apprRunway string) {
+	if !s.OK || s.Terrain == nil {
 		return
 	}
-	for _, w := range db.InBox(s.Here, svtRunwayNM) {
-		if w.Kind != navdb.Airport || geo.Distance(s.Here, w.Pos) > svtRunwayNM {
+	for _, r := range rwys {
+		// up the left edge and back down the right one, in pieces: the part
+		// beside and behind the aircraft is left out, and in a picture drawn
+		// by angles a long edge is a curve
+		e := r.Ends[0]
+		var left, right [][2]float64
+		n := max(2, int(math.Ceil(r.LongFt/500)))
+		for i := 0; i <= n; i++ {
+			ft := r.LongFt * float64(i) / float64(n)
+			a, okA := s.groundPoint(e.At(ft, -r.HalfFt))
+			b, okB := s.groundPoint(e.At(ft, r.HalfFt))
+			if okA && okB {
+				left, right = append(left, a), append(right, b)
+			} else if len(left) > 0 {
+				break // the rest is behind
+			}
+		}
+		if len(left) < 2 {
 			continue
 		}
-		mv := w.MagVar
-		if math.IsNaN(mv) {
-			mv = 0
+		slices.Reverse(right)
+		poly := append(left, right...)
+		col := svtRunwayDim
+		if d := math.Abs(geo.Norm180(e.Course - s.HeadingTrue)); !s.DimRunways || d <= 45 || d >= 135 {
+			col = svtRunwayCol
 		}
-		for _, r := range w.Runways {
-			rh, ok := RunwayHeading(r.Name)
-			if !ok || r.LengthFt <= 0 {
-				continue
-			}
-			rh += mv
-			half := float64(r.LengthFt) / 2 / 6076.12
-			wid := float64(max(r.WidthFt, 75)) / 2 / 6076.12
-			var poly [][2]float64
-			visible := true
-			for _, k := range [][2]float64{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}} {
-				p := geo.Destination(geo.Destination(w.Pos, rh, k[0]*half), rh+90, k[1]*wid)
-				az, el, d := s.Look(p, w.ElevFt)
-				if d < 0.02 || math.Abs(az) > 80 {
-					visible = false
-					break
-				}
-				x, y := s.Point(az, el)
-				poly = append(poly, [2]float64{x, y})
-			}
-			if !visible {
-				continue
-			}
-			col := svtRunwayDim
-			if d := math.Abs(geo.Norm180(rh - s.HeadingTrue)); !s.DimRunways || d <= 45 || d >= 135 {
-				col = svtRunwayCol
-			}
-			c.FillPoly(poly, col)
-			if w.Ident == apprAirport && runwayMatch(r.Name, apprRunway) {
-				Outline(c, poly, 2, White)
-			}
+		c.FillPoly(poly, col)
+		if r.Airport == apprAirport && runwayMatch(r.Ends[0].Name+"/"+r.Ends[1].Name, apprRunway) {
+			Outline(c, poly, 2, White)
 		}
 	}
+}
+
+// groundPoint is the screen point of p on the ground. ok is false where there
+// is no terrain, and too near or too far to the side to draw.
+func (s SVT) groundPoint(p geo.LatLon) (at [2]float64, ok bool) {
+	ft, ok := s.Terrain(p)
+	if !ok {
+		return at, false
+	}
+	az, el, nm := s.Look(p, ft)
+	if nm < 0.02 || math.Abs(az) > 80 {
+		return at, false
+	}
+	x, y := s.Point(az, el)
+	return [2]float64{x, y}, true
 }
 
 // runwayMatch reports whether a runway named "11C/29C" includes the end

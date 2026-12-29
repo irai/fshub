@@ -25,6 +25,7 @@ import (
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/gns/nav"
+	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/terrain/relief"
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/avsys"
@@ -71,7 +72,8 @@ type Panel struct {
 	trend efis.Trends
 	knob  string // the PFD knob's function (bottom bar): HDG, ALT, VS, CRS, BARO
 	now   func() time.Time
-	env   *navbus.Env // navigation data and terrain for the map, or nil
+	env   *navbus.Env   // navigation data and terrain for the map, or nil
+	procs *navdb.ProcDB // the airports' procedures and runways, or nil
 	// terr keeps the maps' and synthetic vision's terrain between frames
 	terr relief.Cache
 	set  settings
@@ -233,6 +235,9 @@ func (p *Panel) Descriptor() bus.Descriptor {
 func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.mu.Lock()
 	p.port = port
+	if p.env != nil {
+		p.procs = p.env.ProcDB(port) // the runways' thresholds, for synthetic vision
+	}
 	p.mu.Unlock()
 	p.env.SyncSim(ctx, port) // the gateway's airports and fixes, for the map
 	port.Subscribe(p.Descriptor().Subscribes...)
