@@ -71,8 +71,9 @@ type state struct {
 	// it (downgraded); noGS a localizer with no glideslope
 	gp, noGP, noGS bool
 
-	svt     efis.SVT     // synthetic vision (svt.go)
-	runways []efis.Strip // the runways on it
+	svt     efis.SVT          // synthetic vision (svt.go)
+	runways []efis.Strip      // the runways on it
+	rwyNear efis.RunwayFinder // where runways are, for the maps
 	lean    leanAssist
 	apprApt string // the active approach's airport and runway, for SVT
 	apprRwy string
@@ -89,10 +90,11 @@ func (u *Unit) snapshot() state {
 		u.readBus(port, &st)
 	}
 	if env != nil {
+		st.rwyNear = efis.RunwaysFrom(port, env, procs)
 		if t := env.TerrainNow(); t != nil {
 			st.terrain = t.Sampler()
 			if here, ok := st.here(); ok && svt {
-				st.runways = efis.StripsNear(port, env, procs, here, efis.SVTRunwayNM)
+				st.runways = st.rwyNear(here, efis.SVTRunwayNM)
 			}
 		}
 	}

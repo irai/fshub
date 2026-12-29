@@ -11,6 +11,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -21,18 +22,22 @@ import (
 	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/terrain"
+	"github.com/irai/fshub/panels"
+	"github.com/irai/fshub/panels/garmin/efis"
 	"github.com/irai/fshub/panels/garmin/g1000"
 	"github.com/irai/fshub/panels/garmin/gdu1210"
+	"github.com/irai/fshub/panels/garmin/gi275"
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sim"
 	"github.com/irai/fshub/panels/sim/demo"
 	"github.com/irai/fshub/panels/sim/navcache"
 )
 
-// svtDisplays flies the demo aircraft past pos and returns the two displays
-// with synthetic vision, on a host that has the airports only by the gateway's
+// rwyDisplays flies the demo aircraft past pos and returns the two displays
+// with synthetic vision ("svt ...") and the three with a map ("map ...",
+// zoomed in to a few miles), on a host that has the airports only by the gateway's
 // records in store.
-func svtDisplays(t *testing.T, env *navbus.Env, store *navcache.Store, pos geo.LatLon, hdgMag, altFt float64) map[string]func() image.Image {
+func rwyDisplays(t *testing.T, env *navbus.Env, store *navcache.Store, pos geo.LatLon, hdgMag, altFt float64) map[string]func() image.Image {
 	t.Helper()
 	plane := demo.New(demo.Options{Start: pos, HeadingMag: hdgMag, IASKt: 90, AltFt: altFt,
 		MagVar: func(p geo.LatLon) float64 { return navbus.MagVarAt(env.DB, p) }})
@@ -56,18 +61,39 @@ func svtDisplays(t *testing.T, env *navbus.Env, store *navcache.Store, pos geo.L
 	pfd, gdu := g1000.New(env, "pfd", g1000.PFD), gdu1210.NewWithEnv(env)
 	ins[1].AddPanel("pfd", pfd)
 	ins[1].AddPanel("gdu", gdu)
-	waitFor(t, "the demo aircraft reaches the displays", 20*time.Second, func() bool { return pfd.U.Solution().GSKt > 50 })
+	mfd, gduMap := g1000.New(env, "mfd", g1000.MFD), gdu1210.NewWithEnv(env)
+	ins[1].AddPanel("mfd", mfd)
+	ins[1].AddPanel("gdumap", gduMap)
+	info, ok := panels.Lookup(gi275.Type)
+	if !ok {
+		t.Fatal("no GI 275")
+	}
+	gi, err := info.New(panels.Config{Env: env, Options: map[string]string{"pages": "map"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ins[1].AddPanel("gi", gi)
+	waitFor(t, "the demo aircraft reaches the displays", 20*time.Second, func() bool {
+		return pfd.U.Solution().GSKt > 50 && mfd.U.Solution().GSKt > 50
+	})
+	mfd.Knob("RANGE", -3)           // from 20 to 7.5 NM, top to bottom
+	gduMap.Knob("MFD_OUTER", 1)     // from Home to the Map page
+	gduMap.Knob("RANGE", -2)        // from 20 to 5 NM
+	gi.(bus.Input).Knob("SMALL", 2) // from 10 to 2 NM
 	for _, k := range []string{"PFD", "SYN VIS", "SYN TERR"} {
 		pressSoftkey(t, pfd.U, k)
 	}
-	return map[string]func() image.Image{"g1000": func() image.Image { return pfd.U.Draw() }, "gdu1210": gdu.Draw}
+	return map[string]func() image.Image{
+		"svt g1000": func() image.Image { return pfd.U.Draw() }, "svt gdu1210": gdu.Draw,
+		"map g1000": func() image.Image { return mfd.U.Draw() }, "map gdu1210": gduMap.Draw,
+		"map gi275": gi.(interface{ Draw() image.Image }).Draw}
 }
 
-// Synthetic vision puts parallel runways where the gateway's records have
-// them. Both went through the airport's reference point, one on the other.
-func TestSyntheticVisionRunways(t *testing.T) { synctest.Test(t, testSyntheticVisionRunways) }
+// Synthetic vision and the moving maps put parallel runways where the
+// gateway's records have them. Both went through the airport's reference point, one on the other.
+func TestParallelRunways(t *testing.T) { synctest.Test(t, testParallelRunways) }
 
-func testSyntheticVisionRunways(t *testing.T) {
+func testParallelRunways(t *testing.T) {
 	apt := geo.LatLon{Lat: -40.5, Lon: 170.5}
 	east := geo.Destination(apt, 90, 0.5)
 	store, err := navcache.Open(t.TempDir())
@@ -95,35 +121,36 @@ func testSyntheticVisionRunways(t *testing.T) {
 	db.Add(&navdb.Waypoint{Ident: "XMPA", Kind: navdb.Airport, Pos: apt, ElevFt: 330, MagVar: 0,
 		Runways: []navdb.Runway{{Name: "18L/36R", LengthFt: 9000}, {Name: "18R/36L", LengthFt: 9000}}})
 	env := &navbus.Env{DB: db, Terrain: ground, SimProcs: true}
-	draw := svtDisplays(t, env, store, geo.Destination(geo.Destination(apt, 90, 0.25), 180, 2.5), 0, 1100)
+	draw := rwyDisplays(t, env, store, geo.Destination(geo.Destination(apt, 90, 0.25), 180, 2.5), 0, 1100)
 
-	// two is whether a row of the picture has two runways apart
-	runway := color.RGBA{0xb4, 0xb4, 0xb8, 0xff}
-	two := func(img image.Image) bool {
-		b := img.Bounds()
+	// two is whether so many rows of the picture have two runways apart
+	two := func(img image.Image, runway color.RGBA, want int) bool {
+		b, rows := img.Bounds(), 0
 		for y := b.Min.Y; y < b.Max.Y; y++ {
-			first, last := -1, -1
+			last := -1
 			for x := b.Min.X; x < b.Max.X; x++ {
 				if img.At(x, y) != runway {
 					continue
 				}
 				if last >= 0 && x-last > 30 {
-					return true
-				}
-				if first < 0 {
-					first = x
+					rows++
+					break
 				}
 				last = x
 			}
 		}
-		return false
+		return rows >= want
 	}
 	for name, d := range draw {
-		waitFor(t, name+": two runways side by side", 20*time.Second, func() bool { return two(d()) })
+		col, rows := color.RGBA{0xb4, 0xb4, 0xb8, 0xff}, 3 // in perspective, a few rows high
+		if strings.HasPrefix(name, "map") {
+			col, rows = efis.RunwayCol, 20
+		}
+		waitFor(t, name+": two runways side by side", 20*time.Second, func() bool { return two(d(), col, rows) })
 	}
 	if dir := os.Getenv("GTN_SCREENSHOTS"); dir != "" {
 		for name, d := range draw {
-			savePNGTo(t, filepath.Join(dir, "svt-runways-"+name+".png"), d())
+			savePNGTo(t, filepath.Join(dir, "runways-"+name+".png"), d())
 		}
 	}
 }

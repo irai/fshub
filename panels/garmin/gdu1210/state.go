@@ -67,6 +67,7 @@ type state struct {
 	// synthetic vision's runways, and the terrain made level under them. The
 	// terrain alerts read the terrain as it is.
 	runways   []efis.Strip
+	rwyNear   efis.RunwayFinder // where runways are, for the map
 	svtGround func(geo.LatLon) (ft float64, ok bool)
 	terrCache *relief.Cache // the terrain kept between frames, or nil
 
@@ -221,13 +222,14 @@ func (p *Panel) snapshot() state {
 	}
 	if env != nil {
 		st.db, st.airspace = env.DB, env.Airspaces()
+		st.rwyNear = efis.RunwaysFrom(port, env, procs)
 		if t := env.TerrainNow(); t != nil {
 			// one sampler per frame: it reads a tile without the lock
 			// (SVT and the maps look up thousands of points)
 			st.terrain = t.Sampler()
 			st.terrCache = &p.terr
 			if st.svt && st.gpsOK {
-				st.runways = efis.StripsNear(port, env, procs, geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}, efis.SVTRunwayNM)
+				st.runways = st.rwyNear(geo.LatLon{Lat: st.gps.Lat, Lon: st.gps.Lon}, efis.SVTRunwayNM)
 				st.svtGround = efis.Level(st.terrain, st.runways)
 			}
 		}

@@ -118,7 +118,7 @@ func drawMapPage(c *gfx.Canvas, st state) {
 			v.Airspace(st.airspace, st.rangeNM)
 		}
 		if st.mapRunways && st.setupOn[siAirports] {
-			v.Runways(st.db, st.rangeNM)
+			v.Runways(st.rwyNear, st.rangeNM)
 		}
 		v.Navaids(st.db, st.rangeNM, efis.NavFilter{
 			Airports: st.setupOn[siAirports], VORs: st.setupOn[siVORs],

@@ -270,8 +270,8 @@ func drawMapPage(c *gfx.Canvas, st state) {
 	if st.mapAirspc && st.airspace != nil {
 		v.Airspace(st.airspace, rng)
 	}
-	if st.mapRunways && st.db != nil {
-		v.Runways(st.db, rng)
+	if st.mapRunways {
+		v.Runways(st.rwyNear, rng)
 	}
 	if st.db != nil {
 		v.Navaids(st.db, rng, efis.NavFilter{Airports: true, VORs: true, NDBs: st.mapRange <= 20,

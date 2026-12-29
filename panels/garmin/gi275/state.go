@@ -63,6 +63,7 @@ type state struct {
 	afrOK bool
 
 	db        *navdb.DB                              // airports and navaids, or nil
+	rwyNear   efis.RunwayFinder                      // where runways are, for the map
 	airspace  *airspace.Set                          // the user's airspace, or nil
 	terrain   func(geo.LatLon) (ft float64, ok bool) // terrain height, or nil; not for concurrent use
 	terrCache *relief.Cache                          // the terrain kept between frames, or nil
@@ -96,7 +97,7 @@ func (p *Panel) snapshot() state {
 	port := p.port
 	st := state{now: p.now(), in: p.in, settings: p.set, menu: p.menu, profile: efis.DefaultProfile,
 		engPr: efis.DefaultEngine}
-	env := p.env
+	env, procs := p.env, p.procs
 	p.mu.Unlock()
 	fresh := func(l labels.Label) ([]byte, bool) { return efis.Fresh(port, l, 0) }
 	if rec, ok := fresh(labels.Attitude); ok {
@@ -173,6 +174,7 @@ func (p *Panel) snapshot() state {
 	st.plan, st.hasPlan = p.plans.Active(st.cdi)
 	if env != nil {
 		st.db, st.airspace = env.DB, env.Airspaces()
+		st.rwyNear = efis.RunwaysFrom(port, env, procs)
 		if t := env.TerrainNow(); t != nil {
 			// one sampler per frame: it reads a tile without the lock
 			st.terrain = t.Sampler()

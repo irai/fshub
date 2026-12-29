@@ -619,34 +619,16 @@ func RunwayHeading(name string) (float64, bool) {
 	return float64(n * 10), true
 }
 
-// Runways draws the airports' runways at short ranges. The database has
-// each runway's name and length but not its ends, so a runway is drawn
-// through the airport's reference point along the heading its name gives:
-// close for a single runway, approximate for parallel and crossing ones.
-func (v MapView) Runways(db *navdb.DB, rangeNM float64) {
-	if db == nil || rangeNM > RunwayMaxNM {
+// Runways draws the airports' runways at short ranges, between their
+// thresholds. near finds them (RunwaysFrom); nil draws none.
+func (v MapView) Runways(near RunwayFinder, rangeNM float64) {
+	if near == nil || rangeNM > RunwayMaxNM {
 		return
 	}
-	for _, w := range db.InBox(v.Here, rangeNM*1.5) {
-		if w.Kind != navdb.Airport {
-			continue
-		}
-		mv := w.MagVar
-		if math.IsNaN(mv) {
-			mv = 0
-		}
-		for _, r := range w.Runways {
-			hdg, ok := RunwayHeading(r.Name)
-			if !ok || r.LengthFt <= 0 {
-				continue
-			}
-			half := float64(r.LengthFt) / 2 / 6076.12 // NM
-			a := geo.Destination(w.Pos, hdg+mv+180, half)
-			b := geo.Destination(w.Pos, hdg+mv, half)
-			x0, y0 := v.XY(a)
-			x1, y1 := v.XY(b)
-			wpx := int(math.Max(3, math.Min(10, float64(max(r.WidthFt, 75))/6076.12*v.PxPerNM)))
-			v.Line(x0, y0, x1, y1, wpx, RunwayCol)
-		}
+	for _, r := range near(v.Here, rangeNM*1.5) {
+		x0, y0 := v.XY(r.Ends[0].Threshold)
+		x1, y1 := v.XY(r.Ends[1].Threshold)
+		wpx := int(math.Max(3, math.Min(10, 2*r.HalfFt/ftNM*v.PxPerNM)))
+		v.Line(x0, y0, x1, y1, wpx, RunwayCol)
 	}
 }

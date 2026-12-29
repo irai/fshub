@@ -42,6 +42,7 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/terrain/relief"
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/avsys"
@@ -69,10 +70,10 @@ const (
 
 func init() {
 	panels.Register(panels.Info{Type: Type, Title: "GI 275 MFD", Group: panels.GroupDisplays, Screen: true, User: true,
-		Data: []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes, panels.DataAirspace, panels.DataTerrain, panels.DataTraffic},
+		Data: []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes, panels.DataProcedures, panels.DataAirspace, panels.DataTerrain, panels.DataTraffic},
 		New:  factory(Type)})
 	panels.Register(panels.Info{Type: TypePFD, Title: "GI 275 PFD", Group: panels.GroupDisplays, Screen: true, User: true,
-		Data: []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes, panels.DataAirspace, panels.DataTerrain, panels.DataTraffic},
+		Data: []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes, panels.DataProcedures, panels.DataAirspace, panels.DataTerrain, panels.DataTraffic},
 		New:  factory(TypePFD)})
 }
 
@@ -258,7 +259,8 @@ type Panel struct {
 	in  install
 	typ string // the panel type: Type or TypePFD
 
-	env *navbus.Env // navigation data and terrain for the maps, or nil
+	env   *navbus.Env   // navigation data and terrain for the maps, or nil
+	procs *navdb.ProcDB // the airports' procedures and runways, or nil
 	// terr keeps the maps' terrain between frames
 	terr relief.Cache
 
@@ -350,6 +352,9 @@ func (p *Panel) ctl() *avsys.Controls {
 func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.mu.Lock()
 	p.port = port
+	if p.env != nil {
+		p.procs = p.env.ProcDB(port) // the runways' thresholds, for the map
+	}
 	p.mu.Unlock()
 	p.env.SyncSim(ctx, port) // the gateway's airports and fixes, for the maps
 	port.Subscribe(p.Descriptor().Subscribes...)

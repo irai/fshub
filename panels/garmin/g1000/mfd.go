@@ -137,7 +137,7 @@ func (u *Unit) drawMap(c *gfx.Canvas, r image.Rectangle, st *state, o mapOpts) {
 		v.Airspace(u.air, o.rangeNM)
 	}
 	if o.dcltr < 3 && u.DB != nil {
-		v.Runways(u.DB, o.rangeNM)
+		v.Runways(st.rwyNear, o.rangeNM)
 		f := efis.NavFilter{Airports: true, VORs: true, NDBs: o.dcltr == 0, Ints: o.dcltr == 0, NDBNM: 30, IntNM: 15}
 		v.Navaids(u.DB, o.rangeNM, f)
 	}

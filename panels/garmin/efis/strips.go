@@ -13,7 +13,7 @@ import (
 )
 
 // Where the runways are, for the views that draw them on the ground:
-// synthetic vision and the Demo Aircraft window.
+// synthetic vision, the moving maps and the Demo Aircraft window.
 
 const ftNM = 6076.12
 
@@ -144,4 +144,13 @@ func StripsNear(port bus.Port, env *navbus.Env, procs *navdb.ProcDB, here geo.La
 		out = append(out, Strips(w, thr)...)
 	}
 	return out
+}
+
+// RunwayFinder finds the runways of the airports within nm of a point.
+type RunwayFinder func(here geo.LatLon, nm float64) []Strip
+
+// RunwaysFrom is StripsNear for a panel, for the views of one frame: a map
+// can be centred away from the aircraft.
+func RunwaysFrom(port bus.Port, env *navbus.Env, procs *navdb.ProcDB) RunwayFinder {
+	return func(here geo.LatLon, nm float64) []Strip { return StripsNear(port, env, procs, here, nm) }
 }
