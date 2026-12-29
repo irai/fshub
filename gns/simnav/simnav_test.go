@@ -179,3 +179,21 @@ func TestVertAngle(t *testing.T) {
 		}
 	}
 }
+
+// A runway fix at the runway's centre, as MSFS 2024 gives them, is not the
+// threshold: that is the end of the runway. One near the end is.
+func TestRunwayFixAtTheCentre(t *testing.T) {
+	c := geo.LatLon{Lat: -33, Lon: 151}
+	near := geo.Destination(c, 340, 0.45) // displaced, of a runway 1 NM long
+	for _, tt := range []struct {
+		name      string
+		fix, want geo.LatLon
+	}{{"at the centre", c, geo.Destination(c, 340, 0.5)}, {"displaced", near, near}} {
+		fa := &facility.Airport{Ident: "XMPA", Lat: c.Lat, Lon: c.Lon,
+			Runways:    []facility.Runway{{Lat: c.Lat, Lon: c.Lon, HeadingT: 160, LengthFt: ftPerNM, Primary: "16", Secondary: "34"}},
+			Approaches: []*facility.Approach{{Runway: "16", Final: []facility.Leg{{Type: "TF", FixIdent: "RW16", FixType: 'R', FixLat: tt.fix.Lat, FixLon: tt.fix.Lon}}}}}
+		if got := runwayThresholds(fa)["RW16"]; geo.Distance(got, tt.want) > 0.001 {
+			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}

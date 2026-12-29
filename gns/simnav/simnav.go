@@ -184,9 +184,19 @@ const ftPerNM = 6076.12
 // runwayThresholds returns "RW04" -> threshold: the position of the runway
 // fix in the airport's procedure legs (the published threshold, displaced
 // or not) where one exists, else the pavement end from the runway's centre,
-// heading and length (which includes displaced thresholds).
+// heading and length (which includes displaced thresholds). A runway fix at
+// the runway's centre is no threshold: MSFS 2024 gives them all there (seen
+// on 2026-12-30, at every one of 2705 airports with approaches).
 func runwayThresholds(fa *facility.Airport) map[string]geo.LatLon {
 	out := map[string]geo.LatLon{}
+	centre := func(ident string, p geo.LatLon) bool {
+		for _, r := range fa.Runways {
+			if ident == "RW"+r.Primary || ident == "RW"+r.Secondary {
+				return geo.Distance(geo.LatLon{Lat: r.Lat, Lon: r.Lon}, p) < r.LengthFt/4/ftPerNM
+			}
+		}
+		return false
+	}
 	for _, r := range fa.Runways {
 		c := geo.LatLon{Lat: r.Lat, Lon: r.Lon}
 		half := r.LengthFt / 2 / ftPerNM
@@ -200,7 +210,9 @@ func runwayThresholds(fa *facility.Airport) map[string]geo.LatLon {
 	runwayFix := func(legs []facility.Leg) {
 		for _, l := range legs {
 			if l.FixType == 'R' && (l.FixLat != 0 || l.FixLon != 0) && len(l.FixIdent) > 2 {
-				out[l.FixIdent] = geo.LatLon{Lat: l.FixLat, Lon: l.FixLon}
+				if p := (geo.LatLon{Lat: l.FixLat, Lon: l.FixLon}); !centre(l.FixIdent, p) {
+					out[l.FixIdent] = p
+				}
 			}
 		}
 	}
