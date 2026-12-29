@@ -191,14 +191,7 @@ func rangeText(nm float64) string { return strconv.FormatFloat(nm, 'f', -1, 64) 
 
 // rangeRing draws a dashed ring of radius r with its label.
 func rangeRing(c *gfx.Canvas, ac image.Point, r, nm float64) {
-	ringCol := color.RGBA{0x80, 0x80, 0x88, 0xff}
-	for a := 0; a < 360; a += 6 {
-		x0, y0 := efis.Polar(float64(ac.X), float64(ac.Y), r, float64(a))
-		x1, y1 := efis.Polar(float64(ac.X), float64(ac.Y), r, float64(a+3))
-		c.Line(int(x0), int(y0), int(x1), int(y1), ringCol)
-	}
-	lx, ly := efis.Polar(float64(ac.X), float64(ac.Y), r, -45)
-	c.TextOn(int(lx)-20, int(ly)-10, rangeText(nm), efis.White, mapBg, efis.Body)
+	efis.RangeRing(c, ac, r, nm, mapBg)
 }
 
 // drawTrafficPage draws the traffic map (PG section 7): the aircraft in

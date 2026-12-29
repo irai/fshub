@@ -35,11 +35,11 @@ type View struct {
 	// at or below 0); Haze is the colour distant terrain fades to.
 	Ground       Colour
 	Water, Haze  color.RGBA
-	HazeMax      float64 // how far the farthest terrain fades to Haze, 0 to 1
+	HazeMax      float64 // how far distant terrain fades to Haze, 0 to 1; the last of it fades out
 	ShadeTolNM   float64 // how far a sample may be from its exact position
 	Steps        int     // distance samples, spaced geometrically
 	NearNM       float64 // the first sample
-	Exaggeration float64 // the hill shading's vertical scale
+	Exaggeration float64 // the hill shading's vertical scale on gentle ground
 	// Cache, when set, keeps the terrain heights between frames.
 	Cache *Cache
 }
@@ -48,6 +48,51 @@ type View struct {
 // the columns are much closer together than the steps, so a little
 // aliasing along it is a fair price for sharper terrain.
 const levelBias = 0.6
+
+// minRow is the least of a pixel row a step must add to be drawn: far away
+// many steps fall in one row.
+const minRow = 0.2
+
+// minGridStep is the finest the terrain is read, as a share of its distance.
+// The steps along the line of sight may be closer than this: they then find
+// the ridge lines more exactly in the same heights.
+const minGridStep = 0.04
+
+// The view's light and shade.
+const (
+	ambient   = 0.40 // the light on ground turned right away from the sun
+	maxLight  = 1.35 // the brightest a slope gets, flat ground being 1
+	hollow    = 1.6  // how much hollows darken and crests lighten
+	coolShade = 0.22 // how much of its blue the ground keeps in shade
+)
+
+// light is how bright ground is, flat ground being 1. al and ar are its
+// slopes away from the viewer and to the right, and crest is how far it
+// stands above the ground round it (point.crest). The light comes from
+// behind the viewer, to the left and above.
+func light(al, ar, crest, e float64) float64 {
+	const lr, lf, lu = -0.55, -0.35, 0.70
+	// gentle ground is exaggerated in full, so low hills show; steep ground
+	// less and less, so mountain sides keep their detail instead of all
+	// going black or white
+	s := e / (1 + e*(math.Abs(al)+math.Abs(ar))/2.2)
+	al, ar = al*s, ar*s
+	k := (-ar*lr - al*lf + lu) / (lu * math.Sqrt(al*al+ar*ar+1))
+	k = ambient + (1-ambient)*math.Max(0, k)
+	k *= 1 + math.Max(-0.3, math.Min(0.2, crest*hollow))
+	return math.Min(maxLight, k)
+}
+
+// shade is an opaque colour in light k: brighter above 1, and below it
+// darker and a little bluer, as ground lit only by the sky is.
+func shade(p uint32, k float64) uint32 {
+	fr, fb := uint32(k*256), uint32(k*256)
+	if k < 1 {
+		fb = uint32((k + (1-k)*coolShade) * 256)
+	}
+	m := func(x, f uint32) uint32 { return min(255, (x*f+128)>>8) }
+	return m(p&0xff, fr) | m(p>>8&0xff, fr)<<8 | m(p>>16&0xff, fb)<<16 | p&0xff000000
+}
 
 // buffers holds the level view between frames.
 var buffers sync.Pool
@@ -82,14 +127,6 @@ func mul(p, t uint32) uint32 {
 func over(p, d uint32) uint32 {
 	a := p >> 24
 	return p + mul(d, 256-(a+a>>7))
-}
-
-// scale is an opaque colour made brighter or darker by k, each channel
-// at most 255.
-func scale(p uint32, k float64) uint32 {
-	f := uint32(k * 256)
-	m := func(x uint32) uint32 { return min(255, (x*f+128)>>8) }
-	return m(p&0xff) | m(p>>8&0xff)<<8 | m(p>>16&0xff)<<16 | p&0xff000000
 }
 
 // atanDeg is the arctangent of x in degrees, to within about 0.001°: the
@@ -150,24 +187,33 @@ func (v View) Draw(c *gfx.Canvas, elev Elev) bool {
 	for i, d := 0, near; i <= steps; i, d = i+1, d*f {
 		dist[i] = d
 	}
-	pyr, oe, on := v.Cache.pyramid(elev, v.Here, math.Max(v.ShadeTolNM, 0.01), v.FarNM, f-1)
+	grid := math.Max(f-1, minGridStep)
+	pyr, oe, on := v.Cache.pyramid(elev, v.Here, math.Max(v.ShadeTolNM, 0.01), v.FarNM, grid)
 	if pyr == nil {
 		return false
 	}
 	// per step: the pyramid level it reads (its grid as far apart as the
-	// steps), the haze, the highest row the highest terrain reaches, so a
-	// step that can't show above the ground drawn is not looked up, and
-	// one over its distance in feet
+	// steps), the haze, the slope down to the highest terrain, so a step
+	// that can't show above the ground drawn is not looked up, and one over
+	// its distance in feet
 	lvl := make([]float64, steps+1)
 	haze := make([]uint32, steps+1)
 	reach := make([]float64, steps+1)
 	invFt := make([]float64, steps+1)
 	pitchRow := v.Pitch*v.PxPerDeg - omin // the row of the horizon
 	for i, d := range dist {
-		lvl[i] = math.Max(0, math.Log2(d*(f-1)/pyr.base)-levelBias)
-		haze[i] = uint32(256 * math.Min(1, v.HazeMax*math.Pow(d/v.FarNM, 0.8)))
+		lvl[i] = math.Max(0, math.Log2(d*grid/pyr.base)-levelBias)
+		// terrain ends in the haze, not at an edge
+		far := d / v.FarNM
+		haze[i] = uint32(256 * math.Min(1, v.HazeMax*math.Pow(far, 0.8)+(1-v.HazeMax)*math.Pow(far, 6)))
 		invFt[i] = 1 / (d * ftPerNM)
-		reach[i] = atanDeg((v.AltFt-pyr.hi)*invFt[i])*v.PxPerDeg + pitchRow
+		reach[i] = (v.AltFt - pyr.hi) * invFt[i]
+	}
+	// what hides a step is compared as a slope down from the aircraft, not as
+	// a row: the arctangent is then worked out for the ground that shows only
+	bottom := math.Inf(1)
+	if a := (float64(no) - pitchRow) / v.PxPerDeg; a < 89 {
+		bottom = math.Tan(math.Max(a, -89) * math.Pi / 180)
 	}
 	ground := newTable(v.Ground, pyr.lo, pyr.hi)
 	water, hazeCol := pack(v.Water), pack(v.Haze)
@@ -175,58 +221,70 @@ func (v View) Draw(c *gfx.Canvas, elev Elev) bool {
 	if e <= 0 {
 		e = 2
 	}
-	// light from behind the viewer and to the left, above
-	const lr, lf, lu = -0.45, -0.55, 0.70
-	ln := math.Sqrt(lr*lr + lf*lf + lu*lu)
-	flat := lu / ln
 	drew := false
 	for iu := 0; iu < nu; iu++ {
 		az := (umin + float64(iu)) / v.PxPerDeg
 		east, north := math.Sincos((v.Heading + az) * math.Pi / 180)
 		top := float64(no) // the painted top, a fractional row
+		crest := bottom    // the slope down to it
 		var last uint32
 		lastRow := float64(no)
-		known := false
+		known, hidden := false, false
+		// colour is the ground's colour at step s: lit by the slope along
+		// and across the line of sight, and fading with distance
+		colour := func(q *point, s int) uint32 {
+			col := water
+			if q.h > 0 {
+				ge, gn := float64(q.ge), float64(q.gn)
+				k := light(ge*east+gn*north, ge*north-gn*east, float64(q.crest), e)
+				col = shade(pack(ground.col(q.h)), k)
+			}
+			return mix(col, hazeCol, haze[s])
+		}
+		rowOf := func(q *point, s int) float64 {
+			return atanDeg((v.AltFt-float64(q.h))*invFt[s])*v.PxPerDeg + pitchRow
+		}
 		for s, d := range dist {
-			if reach[s] >= top {
-				known = true // nothing here can show; the column has data
+			if reach[s] >= crest {
+				known, hidden = true, true // nothing here can show; the column has data
 				continue
 			}
-			hv, ge, gn, ok := pyr.at(oe+d*east, on+d*north, lvl[s])
+			q, ok := pyr.at(oe+d*east, on+d*north, lvl[s])
 			if !ok {
 				continue
 			}
 			known = true
-			row := atanDeg((v.AltFt-hv)*invFt[s])*v.PxPerDeg + pitchRow
-			if row >= top {
-				continue // hidden behind nearer ground
+			down := (v.AltFt - float64(q.h)) * invFt[s]
+			if down >= crest {
+				hidden = true // behind nearer ground
+				continue
 			}
-			// the colour, lit by the slope along and across the line of sight
-			var col uint32
-			if hv <= 0 {
-				col = water
-			} else {
-				al := (ge*east + gn*north) * e // rising away from the aircraft
-				ar := (ge*north - gn*east) * e // rising to the right
-				k := (-ar*lr - al*lf + lu) / (ln * math.Sqrt(al*al+ar*ar+1)) / flat
-				col = scale(pack(ground.col(float32(hv))), math.Max(0.45, math.Min(1.4, k)))
+			row := atanDeg(down)*v.PxPerDeg + pitchRow
+			if top-row < minRow {
+				continue // too little to see: the next step takes it in
 			}
-			col = mix(col, hazeCol, haze[s])
+			col := colour(&q, s)
 			if top >= float64(no) {
 				last, lastRow = col, float64(no)
+			} else if hidden {
+				// the ground comes out from behind a hill between the step
+				// before and this one: its colour goes from that step's to this
+				// one's, not from the hill's
+				last, lastRow = col, top
+				if p, ok := pyr.at(oe+dist[s-1]*east, on+dist[s-1]*north, lvl[s-1]); ok {
+					last, lastRow = colour(&p, s-1), math.Max(top, rowOf(&p, s-1))
+				}
 			}
+			hidden = false
 			paint(lv, nu, no, iu, row, top, lastRow, last, col)
-			top, last, lastRow = row, col, row
+			top, crest, last, lastRow = row, down, col, row
 			if top <= 0 {
 				break
 			}
 		}
 		if known && top > pitchRow {
-			// beyond the farthest terrain: the haze down to the horizon
-			if top >= float64(no) {
-				last = hazeCol
-			}
-			paint(lv, nu, no, iu, pitchRow, top, lastRow, last, hazeCol)
+			// beyond the farthest terrain: the haze up to the horizon
+			paint(lv, nu, no, iu, pitchRow, top, top, hazeCol, hazeCol)
 		}
 		drew = drew || known
 	}

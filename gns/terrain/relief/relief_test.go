@@ -114,13 +114,79 @@ func TestHillShade(t *testing.T) {
 	// rising to the north, the ground faces south (the bottom of a north
 	// up map); falling to the north, it faces north
 	facesNorth := func(p geo.LatLon) (float64, bool) { h, _ := slope(p); return 5000 - h, true }
+	facesSouth := func(p geo.LatLon) (float64, bool) { h, _ := slope(p); return 5000 + h, true }
 	flat := func(geo.LatLon) (float64, bool) { return 2000, true }
-	n, s, f := draw(facesNorth), draw(slope), draw(flat)
+	n, s, f := draw(facesNorth), draw(facesSouth), draw(flat)
 	if !(n > f && f > s) {
 		t.Errorf("facing north %d, flat %d, facing south %d: want lightest to darkest", n, f, s)
 	}
 	if f != 0x80 {
 		t.Errorf("flat ground %d, want its colour 128", f)
+	}
+	// the sea is flat, though the data has the sea bed under it
+	bed := func(p geo.LatLon) (float64, bool) { h, _ := slope(p); return h - 9000, true }
+	if s := draw(bed); s != 0x80 {
+		t.Errorf("sea %d, want its colour 128", s)
+	}
+}
+
+// TestLight keeps the light of the 3D view useful at every slope: ground
+// facing the light is brighter than flat ground and ground facing away
+// darker, and mountain sides do not all go to one brightness.
+func TestLight(t *testing.T) {
+	at := func(ar float64) float64 { return light(0, ar, 0, 5) }
+	if f := at(0); math.Abs(f-1) > 1e-9 {
+		t.Errorf("flat ground %.3f, want 1", f)
+	}
+	last := at(-0.05) // facing right, away from the light
+	for _, s := range []float64{0.2, 0.5, 1} {
+		k := at(-s)
+		if k >= last-0.01 || k < ambient*0.9 {
+			t.Errorf("slope %.2f away from the light: %.3f after %.3f", s, k, last)
+		}
+		last = k
+	}
+	if at(0.3) <= 1 {
+		t.Errorf("slope facing the light %.3f, want above 1", at(0.3))
+	}
+	if hollow, crest := light(0, 0, -0.1, 5), light(0, 0, 0.1, 5); hollow >= 1 || crest <= 1 {
+		t.Errorf("hollow %.3f, crest %.3f, want below and above 1", hollow, crest)
+	}
+}
+
+// TestGroundBehindAHill draws a red ridge with green ground behind it: the
+// ground just above the ridge line is its own colour, not a mix with the
+// ridge's, which shows as blocks along the ridges.
+func TestGroundBehindAHill(t *testing.T) {
+	ridge := func(p geo.LatLon) (float64, bool) {
+		if d := geo.Distance(here, p); d > 2 && d < 2.5 {
+			return 2000, true
+		}
+		return 100, true
+	}
+	c := gfx.New(100, 200)
+	v := View{Here: here, AltFt: 5000, CX: 50, CY: 20, PxPerDeg: 10, FarNM: 20, Steps: 60, NearNM: 0.02,
+		Ground: func(ft float64) color.RGBA {
+			if ft > 1500 {
+				return red
+			}
+			return color.RGBA{0, 0x80, 0, 0xff}
+		}}
+	v.Draw(c, ridge)
+	ground, mixed, seen := 0, 0, false
+	for y := 199; y > 0; y-- { // from the bottom up
+		p := c.Img.RGBAAt(50, y)
+		switch {
+		case p.R > 0x60 && p.G < 8:
+			seen, ground = true, 0
+		case seen && p.R < 8:
+			ground++
+		case seen && ground == 0:
+			mixed++
+		}
+	}
+	if !seen || ground < 10 || mixed > 2 {
+		t.Errorf("ridge seen %v, %d rows of ground above it, %d mixed rows between", seen, ground, mixed)
 	}
 }
 

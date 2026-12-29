@@ -169,7 +169,7 @@ func (u *Unit) drawMap(c *gfx.Canvas, r image.Rectangle, st *state, o mapOpts) {
 	if up != 0 {
 		orient = "HDG UP"
 	}
-	c.TextR(mr.Max.X-8, mr.Min.Y+30, orient, efis.White, fSmall)
+	efis.EdgeText(c, mr.Max.X-8-gfx.TextW(orient, fSmall), mr.Min.Y+30, orient, efis.White, fSmall)
 	rs := efis.RangeText(o.rangeNM)
 	if o.rangeNM < 1 {
 		rs = strconv.Itoa(int(math.Round(o.rangeNM*6076/100))*100) + "FT"

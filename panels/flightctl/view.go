@@ -47,7 +47,7 @@ const (
 var (
 	skyTop    = rgba(0x3f7fc4)
 	skyLow    = rgba(0xbcd6ea)
-	groundFar = rgba(0x8fae9f) // under the terrain, and all there is without any
+	groundFar = rgba(0x8fae9f) // all there is without terrain data
 	groundLow = rgba(0x4a7a48)
 )
 
@@ -104,14 +104,17 @@ func (p *Panel) drawScene(c *gfx.Canvas, now time.Time, pl place, a angles, move
 		eyeAlt = math.Max(eyeAlt, g+clearFt)
 	}
 	svt := efis.SVT{OK: true, Here: eye, AltFt: eyeAlt, HeadingTrue: s.cam, Pitch: -camDown,
-		CX: mid[0], CY: mid[1], PxPerDeg: ppd, Terrain: elev, Cache: &s.cache}
+		CX: mid[0], CY: mid[1], PxPerDeg: ppd, Terrain: elev, Cache: &s.cache, Haze: skyLow}
 
 	_, hy := svt.Point(0, 0)
 	horizon := int(math.Round(hy))
 	v.FillGrad(image.Rect(viewRect.Min.X, viewRect.Min.Y, viewRect.Max.X, horizon), skyTop, skyLow)
-	v.FillGrad(image.Rect(viewRect.Min.X, horizon, viewRect.Max.X, viewRect.Max.Y), groundFar, groundLow)
 	if terrain {
+		// the haze the terrain ends in: nothing darker shows at its edge
+		v.Fill(image.Rect(viewRect.Min.X, horizon, viewRect.Max.X, viewRect.Max.Y), skyLow)
 		svt.DrawTerrain(v)
+	} else {
+		v.FillGrad(image.Rect(viewRect.Min.X, horizon, viewRect.Max.X, viewRect.Max.Y), groundFar, groundLow)
 	}
 	agl := alt
 	if g, ok := elev(pl.pos); ok {

@@ -26,25 +26,29 @@ import (
 const (
 	svtFarNM  = 25.0 // farthest terrain drawn
 	svtNearNM = 0.02 // first sample
-	svtSteps  = 110  // distance samples a column, spaced geometrically
+	svtSteps  = 180  // distance samples a column, spaced geometrically
 	// svtTolNM is how far a sample may be from its exact position: the
 	// columns use a flat chart around the aircraft (geo.Local), as exact
 	// positions cost most of a frame
 	svtTolNM = 0.1
 )
 
-// svtGround is the colour of land by height: green low, through olive,
-// to brown and grey-brown on high ground.
+// svtGround is the colour of land by height: the muted green the trainer
+// shows on low ground, then the maps' colours (topo): tan hills, brown
+// mountains, grey rock and pale summits.
 var svtGround = relief.Ramp([]relief.Stop{
-	{Ft: 0, Col: color.RGBA{0x3d, 0x6d, 0x41, 0xff}},
-	{Ft: 2000, Col: color.RGBA{0x58, 0x72, 0x42, 0xff}},
-	{Ft: 5000, Col: color.RGBA{0x7a, 0x70, 0x48, 0xff}},
-	{Ft: 10000, Col: color.RGBA{0x86, 0x7c, 0x68, 0xff}},
+	{Ft: 0, Col: color.RGBA{0x3d, 0x73, 0x4f, 0xff}},
+	{Ft: 700, Col: color.RGBA{0x52, 0x7e, 0x46, 0xff}},
+	{Ft: 2000, Col: color.RGBA{0x84, 0x8c, 0x4a, 0xff}},
+	{Ft: 4000, Col: color.RGBA{0xae, 0x96, 0x56, 0xff}},
+	{Ft: 7000, Col: color.RGBA{0xa4, 0x7c, 0x50, 0xff}},
+	{Ft: 10000, Col: color.RGBA{0x96, 0x86, 0x78, 0xff}},
+	{Ft: 14000, Col: color.RGBA{0xb0, 0xae, 0xac, 0xff}}, // the pitch scale is white
 })
 
 var (
-	svtWater = color.RGBA{0x10, 0x28, 0x9a, 0xff}
-	svtHaze  = color.RGBA{0x6a, 0x8a, 0x86, 0xff} // distance fade, toward the sky's colour
+	svtWater = color.RGBA{0x06, 0x12, 0x8c, 0xff}
+	svtHaze  = color.RGBA{0x86, 0xa0, 0xc4, 0xff} // distance fade, toward the sky's colour
 )
 
 // SVT is one frame of synthetic vision: where the aircraft is, its
@@ -63,6 +67,9 @@ type SVT struct {
 	// DimRunways greys the runways more than 45° off the heading (the
 	// G1000's synthetic vision)
 	DimRunways bool
+	// Haze is the colour distant terrain fades to; zero for the flight
+	// displays' own, which goes with their deep blue sky.
+	Haze color.RGBA
 }
 
 // DrawTerrain shades the ground from terrain heights. It reports whether it
@@ -71,11 +78,15 @@ func (s SVT) DrawTerrain(c *gfx.Canvas) bool {
 	if !s.OK || s.Terrain == nil {
 		return false
 	}
+	haze := s.Haze
+	if haze.A == 0 {
+		haze = svtHaze
+	}
 	v := relief.View{
 		Here: s.Here, AltFt: s.AltFt, Heading: s.HeadingTrue, Pitch: s.Pitch, Roll: s.Roll,
 		CX: s.CX, CY: s.CY, PxPerDeg: s.PxPerDeg,
 		FarNM: svtFarNM, NearNM: svtNearNM, Steps: svtSteps, ShadeTolNM: svtTolNM,
-		Ground: svtGround, Water: svtWater, Haze: svtHaze, HazeMax: 0.3, Exaggeration: 6,
+		Ground: svtGround, Water: svtWater, Haze: haze, HazeMax: 0.6, Exaggeration: 5,
 		Cache: s.Cache,
 	}
 	return v.Draw(c, s.Terrain)

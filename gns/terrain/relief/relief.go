@@ -254,7 +254,9 @@ func (m Map) Draw(c *gfx.Canvas, r image.Rectangle, elev Elev, col Colour) {
 				if p.A == 0 {
 					continue
 				}
-				p = lit(p, ps)
+				if ph > 0 { // water is flat, whatever the sea bed is like
+					p = lit(p, ps)
+				}
 				if p.A == 0xff {
 					pix[o], pix[o+1], pix[o+2], pix[o+3] = p.R, p.G, p.B, 0xff
 					continue

@@ -86,6 +86,18 @@ func (v MapView) Line(x0, y0, x1, y1 float64, w int, col color.Color) {
 	v.C.ThickLine(int(math.Round(x0)), int(math.Round(y0)), int(math.Round(x1)), int(math.Round(y1)), w, col)
 }
 
+// edge is the thin dark edge round what is drawn on a map, so it stays
+// clear over bright terrain.
+var edge = color.RGBA{0x08, 0x08, 0x0c, 0xff}
+
+// EdgeText draws text with a dark edge, for writing on a map.
+func EdgeText(c *gfx.Canvas, x, y int, s string, col color.Color, size int) {
+	for _, d := range [4]image.Point{{X: -1}, {X: 1}, {Y: -1}, {Y: 1}} {
+		c.Text(x+d.X, y+d.Y, s, edge, size)
+	}
+	c.Text(x, y, s, col, size)
+}
+
 // ClipCircle cuts the segment to the circle centred (cx, cy) of radius r.
 // ok is false when no part of it is inside.
 func ClipCircle(x0, y0, x1, y1, cx, cy, r float64) (float64, float64, float64, float64, bool) {
@@ -124,6 +136,13 @@ func (v MapView) Plan(sp nav.SharedPlan) {
 	}
 	active := ActiveIndex(sp)
 	first := DrawFrom(sp)
+	for i := first; i < len(pts); i++ { // the edges first, under every leg
+		w := 4
+		if i == active {
+			w = 6
+		}
+		v.Line(pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1], w, edge)
+	}
 	for i := first; i < len(pts); i++ {
 		col, w := color.Color(White), 2
 		if i == active {
@@ -156,6 +175,7 @@ func (v MapView) Plan(sp nav.SharedPlan) {
 		if sp.DirectFrom != nil {
 			fx, fy = v.XY(geo.LatLon{Lat: sp.DirectFrom.Lat, Lon: sp.DirectFrom.Lon})
 		}
+		v.Line(fx, fy, x, y, 6, edge)
 		v.Line(fx, fy, x, y, 4, Magenta)
 		v.Wpt(x, y, d.Ident, Magenta)
 	}
@@ -221,7 +241,7 @@ func (v MapView) Wpt(x, y float64, ident string, col color.Color) {
 	}
 	v.C.FillPoly([][2]float64{{x, y - 6}, {x + 6, y}, {x, y + 6}, {x - 6, y}}, col)
 	if v.Inside(x+9+float64(gfx.TextW(ident, Body)), y, 0) {
-		v.C.Text(int(x)+9, int(y)-gfx.LineH(Body)/2, ident, col, Body)
+		EdgeText(v.C, int(x)+9, int(y)-gfx.LineH(Body)/2, ident, col, Body)
 	}
 }
 
@@ -251,7 +271,7 @@ func (v MapView) Navaids(db *navdb.DB, rangeNM float64, f NavFilter) {
 			}
 			c := color.RGBA{0x30, 0xa8, 0xa0, 0xff}
 			Tri(v.C, x, y-5, x-5, y+4, x+5, y+4, c)
-			v.C.Text(int(x)+7, int(y)-gfx.LineH(Small)/2, w.Ident, Grey, Small)
+			EdgeText(v.C, int(x)+7, int(y)-gfx.LineH(Small)/2, w.Ident, White, Small)
 		case navdb.Airport:
 			if w.Partial || !f.Airports {
 				continue
@@ -259,7 +279,7 @@ func (v MapView) Navaids(db *navdb.DB, rangeNM float64, f NavFilter) {
 			c := color.RGBA{0x40, 0xc0, 0xff, 0xff}
 			v.C.Ring(int(x), int(y), 6, 2, c)
 			v.C.ThickLine(int(x)-8, int(y), int(x)+8, int(y), 2, c)
-			v.C.Text(int(x)+9, int(y)-gfx.LineH(Small)/2, w.Ident, White, Small)
+			EdgeText(v.C, int(x)+9, int(y)-gfx.LineH(Small)/2, w.Ident, White, Small)
 		case navdb.VOR:
 			if !f.VORs {
 				continue
@@ -267,14 +287,14 @@ func (v MapView) Navaids(db *navdb.DB, rangeNM float64, f NavFilter) {
 			c := color.RGBA{0x40, 0xa0, 0xff, 0xff}
 			Outline(v.C, Hexagon(x, y, 7), 2, c)
 			v.C.Disc(int(x), int(y), 2, c)
-			v.C.Text(int(x)+10, int(y)-gfx.LineH(Small)/2, w.Ident, White, Small)
+			EdgeText(v.C, int(x)+10, int(y)-gfx.LineH(Small)/2, w.Ident, White, Small)
 		case navdb.NDB:
 			if !f.NDBs || rangeNM > f.NDBNM {
 				continue
 			}
 			c := color.RGBA{0xc0, 0x80, 0x40, 0xff}
 			v.C.Ring(int(x), int(y), 5, 2, c)
-			v.C.Text(int(x)+8, int(y)-gfx.LineH(Small)/2, w.Ident, Grey, Small)
+			EdgeText(v.C, int(x)+8, int(y)-gfx.LineH(Small)/2, w.Ident, White, Small)
 		}
 	}
 }
@@ -330,7 +350,7 @@ func (v MapView) Traffic(ts []labels.TrafficRec, o Own, ok bool, ownAlt float64)
 		if h < 0 {
 			ty = int(y) + 9
 		}
-		v.C.TextC(int(x), ty, s, col, Small)
+		EdgeText(v.C, int(x)-gfx.TextW(s, Small)/2, ty, s, col, Small)
 		if vs := float64(t.VSFpm); math.Abs(vs) >= TrafficVSArrowFt {
 			dir := -1.0
 			if vs < 0 {
@@ -374,10 +394,11 @@ func TerrainLegend(c *gfx.Canvas, r image.Rectangle, rim color.Color) {
 
 // Terrain shades the map through the shared terrain renderer
 // (gns/terrain/relief), smooth and hill shaded. Topographic shading goes
-// dark green low to brown high; relative shading, as on a terrain display,
-// colours terrain red within 100 ft below the aircraft or above it and
-// yellow within 1000 ft below (altFt is the aircraft's altitude). Water
-// (0 ft and below) is the map background.
+// from green low through tan to brown high, with the sea (0 ft and below)
+// navy blue; relative shading, as on a terrain display, colours terrain red
+// within 100 ft below the aircraft or above it and yellow within 1000 ft
+// below (altFt is the aircraft's altitude), and leaves water the map
+// background.
 func (v MapView) Terrain(elev func(geo.LatLon) (float64, bool), altFt float64, relative bool) {
 	if elev == nil {
 		return
@@ -413,15 +434,30 @@ type terrainTag struct {
 	relative bool
 }
 
-// topo is the map's topographic shading: dark green near sea level through
-// olive to brown on high ground; water undrawn.
-var topo = relief.Ramp([]relief.Stop{
-	{Ft: 0, Col: color.RGBA{0x1c, 0x44, 0x1e, 0xff}},
-	{Ft: 1500, Col: color.RGBA{0x3a, 0x54, 0x20, 0xff}},
-	{Ft: 4000, Col: color.RGBA{0x62, 0x54, 0x2a, 0xff}},
-	{Ft: 9000, Col: color.RGBA{0x76, 0x5c, 0x44, 0xff}},
-	{Ft: 14000, Col: color.RGBA{0x8c, 0x84, 0x7c, 0xff}},
+// topoLand is land on a topographic map: green near sea level, tan on the
+// hills, brown on the mountains, then grey rock and pale summits (the tan,
+// the narrow green coast and the navy sea: TXi trainer).
+var topoLand = relief.Ramp([]relief.Stop{
+	{Ft: 0, Col: color.RGBA{0x4a, 0x6e, 0x34, 0xff}},
+	{Ft: 500, Col: color.RGBA{0x66, 0x7c, 0x3a, 0xff}},
+	{Ft: 1500, Col: color.RGBA{0x92, 0x8c, 0x48, 0xff}},
+	{Ft: 3000, Col: color.RGBA{0xb4, 0x99, 0x55, 0xff}},
+	{Ft: 6000, Col: color.RGBA{0xa8, 0x80, 0x4c, 0xff}},
+	{Ft: 9000, Col: color.RGBA{0x90, 0x70, 0x50, 0xff}},
+	{Ft: 12000, Col: color.RGBA{0x9c, 0x94, 0x8c, 0xff}},
+	{Ft: 15000, Col: color.RGBA{0xd4, 0xd4, 0xd6, 0xff}},
 })
+
+// topoSea is the sea on a topographic map.
+var topoSea = color.RGBA{0x00, 0x00, 0x83, 0xff}
+
+// topo is the map's topographic shading.
+func topo(ft float64) color.RGBA {
+	if ft <= 0 {
+		return topoSea
+	}
+	return topoLand(ft)
+}
 
 // TopoColour is the map's topographic shade for a terrain height, before
 // hill shading.
@@ -462,10 +498,11 @@ func (v MapView) TrackVector(gsKt, trkTrue, sec float64) {
 // RangeRing draws a dashed ring of radius r round the aircraft with its
 // label, on bg.
 func RangeRing(c *gfx.Canvas, ac image.Point, r, nm float64, bg color.Color) {
-	ringCol := color.RGBA{0x80, 0x80, 0x88, 0xff}
+	ringCol := color.RGBA{0xc0, 0xc0, 0xc8, 0xff}
 	for a := 0; a < 360; a += 6 {
 		x0, y0 := Polar(float64(ac.X), float64(ac.Y), r, float64(a))
 		x1, y1 := Polar(float64(ac.X), float64(ac.Y), r, float64(a+3))
+		c.ThickLine(int(x0), int(y0), int(x1), int(y1), 3, edge)
 		c.Line(int(x0), int(y0), int(x1), int(y1), ringCol)
 	}
 	lx, ly := Polar(float64(ac.X), float64(ac.Y), r, -45)
