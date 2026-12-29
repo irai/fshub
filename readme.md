@@ -27,6 +27,7 @@ connected over your home network, with no setup.
 - [Get started](#get-started)
 - [Add more screens](#add-more-screens)
 - [Fly with your panels](#fly-with-your-panels)
+- [Fly without a simulator: the demo aircraft](#fly-without-a-simulator-the-demo-aircraft)
 - [Network ports](#network-ports)
 - [Hardware panels](#hardware-panels)
 - [Navigation, terrain and airspace data](#navigation-terrain-and-airspace-data)
@@ -38,9 +39,8 @@ connected over your home network, with no setup.
 
 ## Screenshots
 
-Two of the units, as their windows look: the G1000 and the GTN 635. Here
-they fly one flight plan together. It was entered on the GTN, and the G1000
-has it too.
+The G1000 and the GTN 635, as their windows look, fly one flight plan
+together. It was entered on the GTN, and the G1000 has it too.
 
 **G1000 PFD**, with synthetic vision and the autopilot following the GPS:
 
@@ -55,6 +55,11 @@ has it too.
 | Map | Flight plan |
 |---|---|
 | ![GTN 635 in its bezel on the Map page: the aircraft on the active leg, with COM and transponder windows on the right](docs/images/gtn635-map.png) | ![GTN 635 in its bezel on the Flight Plan page: YSBK, TWRN and YWOL with track and distance for each leg](docs/images/gtn635-fpl.png) |
+
+**Demo Aircraft**, the small aircraft you can fly with no simulator, here in
+a climbing turn by hand:
+
+![Demo Aircraft window: a small high-wing aircraft seen from behind, banked right over green hills, with heading, course and speed controls and a stick below](docs/images/demo-aircraft.png)
 
 The pictures show the demo aircraft, with fshub's small demo database and
 made-up terrain. In use, the units show your simulator's airports and real
@@ -86,6 +91,9 @@ terrain. [The panels](#the-panels) lists every unit.
   through it. Each device can show different panels. Two units of the same
   kind (two GTNs, say) share one flight plan and one set of radios, as in a
   real aircraft.
+- **One simulator at a time.** fshub finds MSFS or X-Plane when it runs. If
+  you are flying the demo aircraft then, it turns off, so the panels never
+  follow two aircraft.
 - **Nothing to configure.** There are no IP addresses to type and no
   aircraft profiles to write. Start fshub on each device, and choose which
   panel it shows.
@@ -94,9 +102,9 @@ terrain. [The panels](#the-panels) lists every unit.
 
 | Panel | Name | What it is |
 |---|---|---|
-| GTN 625 | `gtn625` | GTN 625-style touch-screen GPS navigator. |
-| GTN 635 | `gtn635` | GTN 635-style GPS/COM, with transponder control. |
-| GNC 355 | `gnc355` | GNC 355-style GPS/COM. |
+| GTN 625 | `gtn625` | GTN 625-style touch-screen GPS navigator, with Along Track waypoints and holds at any waypoint. |
+| GTN 635 | `gtn635` | GTN 635-style GPS/COM: the GTN 625 with a COM radio and transponder control. |
+| GNC 355 | `gnc355` | GNC 355-style GPS/COM, with holds at any waypoint. |
 | GNS 530 | `gns530` | GNS 530W-style GPS/NAV/COM navigator. |
 | GDU 1210 | `gdu1210` | TXi-style PFD, MFD and engine display. See [its README](panels/garmin/gdu1210/README.md). |
 | G1000 PFD / MFD | `g1000pfd`, `g1000mfd` | G1000-style PFD and MFD with softkeys, FMS, radios, transponder and autopilot keys. See [its README](panels/garmin/g1000/README.md). |
@@ -106,10 +114,15 @@ terrain. [The panels](#the-panels) lists every unit.
 | S-TEC System 50 | `system50` | S-TEC System 50-style two-axis autopilot. See [its README](panels/stec/system50/README.md). |
 | GMA 340 | `gma340` | GMA 340-style audio panel: the COM radio you talk on, and the radios, idents and marker tones you hear. See [its README](panels/garmin/gma340/README.md). |
 
+The flight displays show terrain on their maps and in synthetic vision: a
+green coast, tan hills, brown mountains and a blue sea, shaded so ridges and
+valleys stand out.
+
 Tools for training and setup:
 
 | Panel | Name | What it is |
 |---|---|---|
+| Demo Aircraft | `flightctl` | Shows the demo aircraft from outside, with the controls to fly it. It works with the demo aircraft only. See [below](#fly-without-a-simulator-the-demo-aircraft). |
 | Instructor | `instructor` | Teach: place the aircraft, set failures now or for later, fly your plan or a lesson with an instructor who checks and corrects you, and a debrief. See [its README](panels/instructor/README.md). |
 | EFB output | `efbout` | Sends position to ForeFlight or AvPlan on a tablet. |
 | FIX Gateway | `fixgw` | Feeds pyEfis. |
@@ -256,9 +269,40 @@ journalctl -u fshub -f
 - **Change aircraft freely.** Your panels, flight plan and window layout
   stay as they are.
 
-For testing without a simulator, click **Fly the demo aircraft** in the
-fshub window. It flies a simple model, so you can check that the panels
-work. It is not a way to fly.
+## Fly without a simulator: the demo aircraft
+
+fshub has a small aircraft of its own, so you can try the panels and learn
+them with no simulator. Click **Fly the demo aircraft** in the fshub window.
+The Demo Aircraft window opens and shows the aircraft from behind, over the
+real terrain and runways. Your panels work with it as they do with a
+simulator.
+
+| Control | What it does |
+|---|---|
+| HEADING | Sets the heading bug. **FLY HDG** turns the aircraft to it. |
+| COURSE | Sets the course of NAV 1. |
+| SPEED | Sets the speed. |
+| The stick | Selects a bank, in steps of 5° up to 30°, and a pitch, in steps of 1° up to 10°. The aircraft holds them until you change them. Drag the knob, or tap beside it for one step. With no pitch selected, the aircraft keeps its altitude. |
+| LEVEL | Lets go of the stick: the aircraft goes back to straight and level. |
+| PAUSE | Stops the aircraft where it is. |
+
+**FLOWN BY** says who has the aircraft: you, the demo's own pilot, or an
+fshub autopilot. While the GFC 600 or the System 50 flies, the stick is off;
+press **AP DISENGAGE** in the window to take the aircraft back.
+
+To start somewhere else, open the **Instructor** panel and choose the place
+on its **Position** page.
+
+It is a simple model for trying panels, not a flight simulator:
+
+- it has no VOR or ILS receiver, so fly GPS courses and approaches;
+- it has no ground, so it can fly through a hill;
+- parallel runways are drawn on top of each other, as the navigation data
+  has no runway ends;
+- it ignores controls it does not have.
+
+It turns off when MSFS or X-Plane starts on any of your computers, and
+stays off until you turn it on again.
 
 ## Network ports
 
@@ -372,6 +416,11 @@ versions work around it when both computers have them; the log then says
 "can't connect to another host". Allow `fshub` for Private networks, as
 above, and update fshub on both computers.
 
+**A control works on one computer but not from another.** The computers may
+run different versions of fshub. They work together, but a new control may
+need the new version on the gateway too. Put the same version on all of
+them.
+
 **A Raspberry Pi loses the gateway now and then, or its autopilot
 disconnects.** The Wi-Fi link is dropping out. Ping the Pi from the
 simulator PC: lost replies, or replies over 100 ms, show it. Wi-Fi power
@@ -444,6 +493,7 @@ The MSFS 2024 bridge is a prebuilt WASM module in
 | [docs/network-architecture.md](docs/network-architecture.md) | The design: panels, the gateway, fsbus, systems and primaries. |
 | [gns/README.md](gns/README.md), [gtn/README.md](gtn/README.md) | The navigators, and the clean-room rules. |
 | [msfs/bridge/PROTOCOL.md](msfs/bridge/PROTOCOL.md) | The MSFS bridge protocol. |
+| [docs/simulator-controls.md](docs/simulator-controls.md) | What the panels can change in MSFS, X-Plane and the demo aircraft. |
 | [docs/realsimgear.md](docs/realsimgear.md) | RealSimGear hardware. |
 | [docs/mcp.md](docs/mcp.md) | Driving fshub from a code agent over MCP. |
 

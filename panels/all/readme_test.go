@@ -3,6 +3,7 @@ package all
 import (
 	"context"
 	"fmt"
+	"image"
 	"image/png"
 	"io"
 	"log/slog"
@@ -20,6 +21,7 @@ import (
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/gns/terrain"
 	"github.com/irai/fshub/panels/face"
+	"github.com/irai/fshub/panels/flightctl"
 	"github.com/irai/fshub/panels/garmin/g1000"
 	"github.com/irai/fshub/panels/garmin/gtn635"
 	"github.com/irai/fshub/panels/navbus"
@@ -29,7 +31,7 @@ import (
 
 // TestReadmeScreenshots makes the pictures in readme.md: a G1000 PFD and
 // MFD and a GTN 635, in their bezels, flying one flight plan in the demo
-// aircraft. It runs only when README_SCREENSHOTS names a folder (docs/images
+// aircraft, and the Demo Aircraft window with a turn flown by hand. It runs only when README_SCREENSHOTS names a folder (docs/images
 // in the repository, as an absolute path). The navigation data is
 // navdb.Demo and the terrain is made up, so the pictures hold no licensed
 // data.
@@ -70,6 +72,8 @@ func testReadmeScreenshots(t *testing.T, dir string) {
 	in.AddPanel("gtn", gtn)
 	in.AddPanel("pfd", pfd)
 	in.AddPanel("mfd", mfd)
+	flt := flightctl.NewWithEnv(env)
+	in.AddPanel("flt", flt)
 	waitFor(t, "the demo aircraft reaches the units", 10*time.Second, func() bool {
 		return gtn.U.Solution().GSKt > 50 && pfd.U.Solution().GSKt > 50 && mfd.U.Solution().GSKt > 50
 	})
@@ -108,21 +112,25 @@ func testReadmeScreenshots(t *testing.T, dir string) {
 	pfd.Key("HDG_PUSH", false) // the heading bug to the heading flown
 	time.Sleep(3 * time.Second)
 
-	save := func(name, typ string, p bus.Panel, scale int) {
+	saveImage := func(name string, img image.Image) {
 		t.Helper()
-		f, ok := face.For(typ)
-		if !ok {
-			t.Fatalf("%s has no face", typ)
-		}
 		out, err := os.Create(filepath.Join(dir, name))
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer out.Close()
 		enc := png.Encoder{CompressionLevel: png.BestCompression}
-		if err := enc.Encode(out, face.New(p, f).DrawScaled(scale)); err != nil {
+		if err := enc.Encode(out, img); err != nil {
 			t.Fatal(err)
 		}
+	}
+	save := func(name, typ string, p bus.Panel, scale int) {
+		t.Helper()
+		f, ok := face.For(typ)
+		if !ok {
+			t.Fatalf("%s has no face", typ)
+		}
+		saveImage(name, face.New(p, f).DrawScaled(scale))
 	}
 	save("g1000-pfd.png", g1000.TypePFD, pfd, 1)
 	save("g1000-mfd.png", g1000.TypeMFD, mfd, 1)
@@ -136,6 +144,16 @@ func testReadmeScreenshots(t *testing.T, dir string) {
 	gtn.U.Touch(220, 190) // the Flight Plan tile
 	time.Sleep(time.Second)
 	save("gtn635-fpl.png", gtn635.Type, gtn, 2)
+
+	// the autopilot off, a climbing turn by hand towards the hills
+	flt.Disengage()
+	waitFor(t, "the autopilot off", 5*time.Second, func() bool { return !flt.APEngaged() })
+	flt.Roll(3)
+	flt.Pitch(3)
+	waitFor(t, "the turn to the west", 3*time.Minute, func() bool {
+		return math.Abs(geo.Norm180(plane.GetCoreInstruments().HeadingIndicator-265)) < 5
+	})
+	saveImage("demo-aircraft.png", flt.DrawScaled(2))
 }
 
 // madeUpTerrain is four tiles of invented hills around Sydney.
