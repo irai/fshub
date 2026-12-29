@@ -57,7 +57,7 @@ the GFC is its autopilot. The sim panel's `AFCSDisplay` extension passes
 the state of AP 1's active GFC to it (`fs.AutopilotDisplay`), so its
 `AP_STATE` shows AP on, in the GFC's modes. The heading bug, selected
 altitude and VS stay the aircraft's, as the panels set them. The demo's
-own HDG, NAV and ALT are a test pilot for the flight test panel; they show
+own HDG, NAV and ALT are a test pilot for the Demo Aircraft window; they show
 in `AP_STATE` only when no GFC is running.
 
 ## Inputs

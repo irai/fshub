@@ -100,8 +100,13 @@ type ScaledScreen interface {
 	DrawScaled(s int) image.Image
 }
 
-// MaxFPS caps redraws (the Pi 3 shares one CPU budget with the panel).
+// MaxFPS caps redraws (the Pi 3 shares one CPU budget with the panel),
+// except for a FrameRater.
 const MaxFPS = 15
+
+// FrameRater is a panel drawn at its own frame rate, for a picture that
+// moves all the time.
+type FrameRater interface{ FPS() int }
 
 // Run shows the panel returned by get (looked up each frame, so a reloaded
 // panel is picked up) until ctx ends. Frames are pushed only when they
@@ -120,6 +125,7 @@ func Run(ctx context.Context, dev Device, get func() bus.Panel) error {
 	var last uint64
 	var fit image.Rectangle // where the panel's image is drawn
 	var srcW, srcH int
+	fps := MaxFPS
 	tk := time.NewTicker(time.Second / MaxFPS)
 	defer tk.Stop()
 	touches := dev.Touches()
@@ -174,6 +180,14 @@ func Run(ctx context.Context, dev Device, get func() bus.Panel) error {
 			p := get()
 			if p == nil {
 				continue
+			}
+			want := MaxFPS
+			if f, ok := p.(FrameRater); ok && f.FPS() > 0 {
+				want = f.FPS()
+			}
+			if want != fps {
+				fps = want
+				tk.Reset(time.Second / time.Duration(fps))
 			}
 			if nw, nh := dev.Size(); nw != w || nh != h {
 				// resized: draw again at the new size even if the panel

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/irai/fshub/bus"
@@ -143,6 +144,40 @@ func TestRunRecyclesFrames(t *testing.T) {
 	if c := dev.last.RGBAAt(400, 240); c != (color.RGBA{255, 255, 255, 255}) {
 		t.Fatalf("centre %v", c)
 	}
+}
+
+// fastPanel asks for its own frame rate.
+type fastPanel struct{ recyclingPanel }
+
+func (p *fastPanel) FPS() int { return 40 }
+
+// TestRunFrameRate: a FrameRater is drawn at its own rate, the others at
+// MaxFPS.
+func TestRunFrameRate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		slow, fast := &recyclingPanel{}, &fastPanel{}
+		var shown atomic.Bool // the fast one
+		ctx, cancel := context.WithCancel(context.Background())
+		go Run(ctx, &fakeDev{touches: make(chan Touch)}, func() bus.Panel {
+			if shown.Load() {
+				return fast
+			}
+			return slow
+		})
+		time.Sleep(2 * time.Second)
+		shown.Store(true)
+		time.Sleep(2 * time.Second)
+		shown.Store(false)
+		time.Sleep(2 * time.Second)
+		cancel()
+		synctest.Wait()
+		if n := slow.recycled.Load(); n < 4*MaxFPS-4 || n > 4*MaxFPS+1 {
+			t.Errorf("%d frames in 4 s, want %d", n, 4*MaxFPS)
+		}
+		if n := fast.recycled.Load(); n < 2*40-4 || n > 2*40+1 {
+			t.Errorf("%d frames in 2 s, want %d", n, 2*40)
+		}
+	})
 }
 
 // winDev is a device the user can resize and close, like a desktop window.

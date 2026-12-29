@@ -106,8 +106,8 @@ func DecodeServoStatus(b []byte) (v ServoStatusRec) {
 	return v
 }
 
-// StickRec is STICK: the hand flight controls of a flight test panel
-// (fshub.flightctl), flying the aircraft without the autopilot. With
+// StickRec is STICK: the hand flight controls of the Demo Aircraft
+// window (fshub.flightctl), flying the aircraft without the autopilot. With
 // AxisRoll the sim panel's servos hold BankDeg; with AxisPitch the
 // elevator stays at Elevator. Every axis goes back to the pilot when Axes
 // is 0 or the label stops arriving. The autopilot comes first: while its

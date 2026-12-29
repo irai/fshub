@@ -24,6 +24,9 @@ type WindowOptions struct {
 	// At is where the window was before; it is used only if it is still
 	// on a monitor.
 	At Placement
+	// Fixed: the window can't be resized, and only its place is taken from
+	// At, not its size. It can still go full screen.
+	Fixed bool
 	// OnTop keeps the window above the other programs' windows, in use or
 	// not. Window.SetOnTop changes it later.
 	OnTop bool

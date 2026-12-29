@@ -25,9 +25,9 @@
 // from the power (THROTTLE), as the speed it flies level at; FLC flies the
 // selected airspeed instead. The gateway sets these
 // variables from the controls of AP 1 (panels/avsys), so those work on the
-// demo aircraft as they do on a simulator's own autopilot. The flight test
-// panel flies it by hand instead, through the dynamic model (STICK). AP_STATE shows the test pilot's modes
-// only while no flight control system is running, and the test pilot never
+// demo aircraft as they do on a simulator's own autopilot. The Demo
+// Aircraft window (panels/flightctl) flies it by hand instead, through the
+// dynamic model (STICK). AP_STATE shows the test pilot's modes only while no flight control system is running, and the test pilot never
 // counts as an autopilot that fights the servos. When the servos take the
 // controls, the test pilot lets go.
 package demo
@@ -64,7 +64,7 @@ const (
 	vsStepFPM = 100.0 // one AP_VERTICAL_SPEED detent
 	maxVSSel  = 9900.0
 	// FullThrottleKt is the speed the demo aircraft flies level at full
-	// throttle (THROTTLE 100 %). The flight test panel's speed slider
+	// throttle (THROTTLE 100 %). The Demo Aircraft window's speed
 	// moves the throttle with the same scale (flightctl.fullThrottleKt).
 	FullThrottleKt = maxIAS
 	gainDegNM      = 30.0 // NAV mode: intercept angle per NM of cross-track
@@ -136,6 +136,7 @@ type Sim struct {
 	fail      failures      // instructor failures (instructor.go)
 	paused    bool          // the clock stands still (instructor.go)
 	last      time.Time
+	sampled   time.Time // when it was where it is (CoreSampleTime)
 
 	// flight controls (controls.go)
 	ctl            fs.ControlInput
@@ -221,7 +222,21 @@ func (s *Sim) tick(now time.Time) {
 	if !last.IsZero() && !paused {
 		s.Step(now.Sub(last))
 	}
+	s.mu.Lock()
+	s.sampled = now
+	s.mu.Unlock()
 }
+
+// CoreSampleTime implements fs.SampleTimer: the time of the last step. The
+// position moves in steps, so a label sent between two of them says when
+// the aircraft was there, and a display that interpolates moves evenly.
+func (s *Sim) CoreSampleTime() time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sampled
+}
+
+var _ fs.SampleTimer = (*Sim)(nil)
 
 // Step advances the flight by dt (tests call it directly).
 func (s *Sim) Step(dt time.Duration) {

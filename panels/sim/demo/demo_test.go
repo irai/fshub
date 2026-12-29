@@ -224,7 +224,7 @@ func TestMovesWithTheWind(t *testing.T) {
 	}
 }
 
-// The throttle closed (the flight test panel's slider at the bottom) slows
+// The throttle closed (a speed of 0 in the Demo Aircraft window) slows
 // the aircraft down and stops it where it is, wind or not; a little
 // throttle starts it again at the slowest flying speed.
 func TestStop(t *testing.T) {

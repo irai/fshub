@@ -41,6 +41,9 @@ type Info struct {
 	// User: people may start it by hand (false for the sim panel and
 	// hardware proxies, which the app creates itself).
 	User bool
+	// Fixed: the panel's window opens at the panel's own size and can't be
+	// resized.
+	Fixed bool
 	// Group is the job the panel does in the cockpit, one of Groups. The
 	// system screen lists panels by group, so a long list stays easy to
 	// read. Empty is GroupOther.

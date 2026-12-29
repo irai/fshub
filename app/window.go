@@ -274,6 +274,7 @@ func (a *App) OpenWindow(typ string) error {
 		Title:   info.Title + " - fshub",
 		At:      at,
 		OnTop:   a.OnTop(typ),
+		Fixed:   info.Fixed,
 		OnPlace: func(p display.Placement) { a.saveWindow(typ, p) },
 		OnItem: func(id int, on bool) {
 			switch id {

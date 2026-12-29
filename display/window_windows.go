@@ -143,6 +143,7 @@ const (
 	spiGetWorkArg = 0x0030
 
 	wsOverlappedWindow = 0x00CF0000
+	wsResizable        = 0x00050000 // WS_THICKFRAME, WS_MAXIMIZEBOX: in wsOverlappedWindow
 	cwUseDefault       = -0x80000000
 	csVRedraw          = 0x0001
 	csHRedraw          = 0x0002
@@ -326,15 +327,22 @@ func (win *Window) loop(ready chan<- error) {
 		}
 	}
 	r := rect{0, 0, int32(cw), int32(ch)}
-	pAdjustWindowRectEx.Call(uintptr(unsafe.Pointer(&r)), wsOverlappedWindow, 0, 0)
+	style := uintptr(wsOverlappedWindow)
+	if o.Fixed {
+		style &^= wsResizable
+	}
+	pAdjustWindowRectEx.Call(uintptr(unsafe.Pointer(&r)), style, 0, 0)
 	x, y, w, h := int32(cwUseDefault), int32(cwUseDefault), r.right-r.left, r.bottom-r.top
 	if at := o.At; at.W > 0 && at.H > 0 && onMonitor(at) {
-		x, y, w, h = int32(at.X), int32(at.Y), int32(at.W), int32(at.H)
+		x, y = int32(at.X), int32(at.Y)
+		if !o.Fixed {
+			w, h = int32(at.W), int32(at.H)
+		}
 	}
 	title, _ := syscall.UTF16PtrFromString(o.Title)
 	hwnd, _, err := pCreateWindowExW.Call(0,
 		uintptr(unsafe.Pointer(className)), uintptr(unsafe.Pointer(title)),
-		wsOverlappedWindow, uintptr(x), uintptr(y), uintptr(w), uintptr(h),
+		style, uintptr(x), uintptr(y), uintptr(w), uintptr(h),
 		0, 0, instance, 0)
 	if hwnd == 0 {
 		ready <- fmt.Errorf("display: create window: %w", err)

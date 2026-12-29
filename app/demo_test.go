@@ -17,7 +17,7 @@ import (
 
 // The demo aircraft is switched on from the system screen. With it on, an
 // instance started with -nosim becomes the gateway flying it, and the
-// flight test panel, which turning the demo on starts, sees it.
+// Demo Aircraft window, which turning the demo on opens, sees it.
 func TestDemoAircraft(t *testing.T) { synctest.Test(t, testDemoAircraft) }
 
 func testDemoAircraft(t *testing.T) {
@@ -60,9 +60,9 @@ func testDemoAircraft(t *testing.T) {
 	}
 	key := a.keyOfType(flightctl.Type)
 	if key == "" {
-		t.Fatal("no flight test panel")
+		t.Fatal("no Demo Aircraft window")
 	}
-	waitFor(t, "the flight test panel sees the demo", func() bool {
+	waitFor(t, "the Demo Aircraft window sees the demo", func() bool {
 		p, _, _ := in.Panel(key)
 		return p.(*flightctl.Panel).Speed() > 0 // the demo's airspeed
 	})

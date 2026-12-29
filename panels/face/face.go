@@ -8,7 +8,7 @@
 // it at the size it is shown, so it stays sharp at any size and a pressed
 // key shows. Each panel type with a bezel registers its face from its own
 // package (Register); panels that draw their whole front themselves (the
-// audio panel, the flight test panel) need none.
+// audio panel, the Demo Aircraft window) need none.
 //
 // The face is the only drawing of a panel's bezel. The artwork is our own:
 // no manufacturer logos or fonts (gns/README.md, clean-room rules).

@@ -138,8 +138,8 @@ func (a *App) show(info panels.Info) error {
 	return nil
 }
 
-// PowerDemo implements cockpit.Host. The demo is flown from the flight test
-// panel, so turning it on turns that on too.
+// PowerDemo implements cockpit.Host. The demo is flown from its own
+// window, Demo Aircraft, so turning it on opens that too.
 func (a *App) PowerDemo(on bool) error {
 	if err := a.SetDemo(on); err != nil {
 		return err

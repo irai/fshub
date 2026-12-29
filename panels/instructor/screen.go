@@ -424,7 +424,7 @@ func (p *Panel) scrollBy(pt image.Point, d int) bool {
 
 // ---- input ----
 
-// Hold to repeat, as on the flight test panel.
+// Hold to repeat, as in the Demo Aircraft window.
 const (
 	repeatDelay = 400 * time.Millisecond
 	repeatEvery = 110 * time.Millisecond

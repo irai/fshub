@@ -973,7 +973,7 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
     type with a bezel registers its face from its own package (GTN 625,
     GTN 635, GNC 355, GNS 530, GDU 1210, GI 275); the GNS 530's is read
     from its `layout.json`. Panels that draw their whole front (the audio
-    panel, the flight test panel, the autopilots) have none. The face is
+    panel, the Demo Aircraft window, the autopilots) have none. The face is
     the only drawing of a bezel: the window, the Pi and the browser all
     show it.
   - The browser page (rebuilt 2026-12-14, `app/facepage.go`): one page
@@ -1387,8 +1387,8 @@ scenario.
   knob that sent 3 used to move MSFS one step.
 - Step 5: a panel is not stopped when nobody looks at it, because a
   navigator would lose its active plan. It starts when first opened and
-  stays on until turned off. Turning the demo aircraft on starts the
-  flight test panel; the demo itself is off at every start of fshub; a RealSimGear bezel starts its navigator when the
+  stays on until turned off. Turning the demo aircraft on opens
+  its window, Demo Aircraft; the demo itself is off at every start of fshub; a RealSimGear bezel starts its navigator when the
   cockpit has none.
 
 MSFS check: parked with no panel open, SimConnect data messages drop to
@@ -1774,7 +1774,7 @@ autopilot. Corpus: `bus/testdata/1.4/`.
     servos hold. It has no autopilot of its own, so the sim panel's
     `AFCSDisplay` extension gives it the GFC's state
     (`fs.AutopilotDisplay`) and its `AP_STATE` shows the GFC's modes. Its
-    scripted HDG, NAV and ALT are a test pilot for the flight test panel,
+    scripted HDG, NAV and ALT are a test pilot for the Demo Aircraft window,
     never an autopilot that makes the servos let go;
   - MSFS: axis and trim events;
   - X-Plane: joystick override datarefs.
@@ -1934,7 +1934,7 @@ of each, with its own system number and its own primary per function:
 | GNC 355 | GPS, COM |
 | GNS 530 | GPS, COM, NAV |
 | GFC 600 | AP |
-| flight test panel, GDU 1210 | AP controls |
+| Demo Aircraft window, GDU 1210 | AP controls |
 | CSV panel, X-Plane UDP facade | AP controls, COM, NAV, XPDR |
 | MobiFlight board | the functions its mapping writes |
 | native Pico | the function roles in its descriptor |
@@ -2193,6 +2193,13 @@ hand instead of through autopilot modes; corpus `bus/testdata/1.8/`:
 - The demo aircraft holds the altitude it is at when the dynamic model
   gives the pitch axis back (after LEVEL, or an autopilot disconnect).
   Before, it went back to the last selected altitude.
+- Since 2026-12-29 the flight test panel is the Demo Aircraft window. It
+  shows the demo aircraft from outside and works with the demo aircraft
+  only (capability `sim.DEMO`), so `STICK` no longer flies MSFS or
+  X-Plane. Its type (`fshub.flightctl`), its short name (`FLT`) and
+  `STICK` are as they were. Its stick takes the aircraft from the demo's own
+  pilot; only fshub's autopilot keeps it
+  ([check record](../panels/flightctl/checks/2026-12-29-demo-aircraft-window.md)).
 - Not yet tried on MSFS or X-Plane. Two flight test panels holding the
   stick at once fight: the newest record wins each time.
 

@@ -1,27 +1,28 @@
-// Package flightctl is the flight test panel (FLT#n): hand controls for
-// flying the aircraft while testing a navigator, like the control panel of
-// the Garmin GNS/GTN Windows trainer. It has a SPEED slider, a stick (ROLL
-// L and R, PITCH UP and DN, and LEVEL, which centres both), readouts of the
-// altitude, vertical speed, pitch and bank, and an HSI with a rotating
-// compass card, heading bug, course pointer, deviation bar and GS flags.
-// Knobs at the HSI's bottom corners set the course (CRS, the OBS) and the
-// heading bug (HDG); holding one keeps it turning.
+// Package flightctl is the Demo Aircraft window (FLT#n): it shows the demo
+// aircraft (panels/sim/demo) from outside, flying over the real ground, and
+// has the controls to fly it. It is the demo's own window, as MSFS and
+// X-Plane have theirs, so it works with the demo aircraft only: with a real
+// simulator, or with none, it says so and its controls do nothing.
 //
-// It has no autopilot controls: the aircraft is flown by hand. Each click
-// of ROLL L or R banks the aircraft 5° further, and the bank is held; PITCH
-// moves the elevator in steps that stay. The stick is the STICK label: the
-// sim panel's servos hold the bank and set the elevator (panels/sim
-// servo.go). LEVEL rolls the wings level, centres the elevator and gives
-// the controls back. While an autopilot flies (AP_STATE or AFCS_STATE),
-// the stick is off and the status box is AP DISENGAGE, which turns the
-// autopilot off through the AP controls. The other controls send SIM_*
-// commands to the sim panel, so the panel drives MSFS, X-Plane or the demo
-// aircraft (panels/sim/demo) the same way. The HSI follows the nav source
-// the gateway's coupler selected (CDI_SOURCE): that navigator's
-// NAV_SOLUTION on GPS, the simulator's NAV_RECEIVER on VLOC.
+// It has no instruments: those are the panels'. Under the view (view.go)
+// are the heading, the course and the speed, each with − and +; FLY HDG,
+// PAUSE and LEVEL; a stick; and who flies the aircraft now.
 //
-// The layout follows the trainer's panel loosely and is drawn with our own
-// simple shapes; nothing is copied from the trainer (gns/README.md).
+//   - HEADING is the heading bug and FLY HDG has the demo's own pilot fly
+//     it (its HDG mode, through the AP controls). With fshub's autopilot
+//     on, that flies it.
+//   - COURSE is NAV 1's OBS.
+//   - SPEED is the throttle, on the demo aircraft's scale.
+//   - The stick holds the bank and the elevator it is left at (STICK, which
+//     the sim panel's servos fly, panels/sim servo.go). In the middle it
+//     lets go: the aircraft stays level at its altitude. Moving it takes the
+//     aircraft from the demo's pilot. fshub's autopilot keeps it until AP
+//     DISENGAGE.
+//
+// Where the aircraft is, is set on the instructor panel.
+//
+// The panel type keeps its first name, fshub.flightctl: it was the flight
+// test panel.
 package flightctl
 
 import (
@@ -35,10 +36,11 @@ import (
 	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/gns/geo"
+	"github.com/irai/fshub/gns/gfx"
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/avsys"
+	"github.com/irai/fshub/panels/failures"
 	"github.com/irai/fshub/panels/navbus"
-	"github.com/irai/fshub/panels/sensor"
 )
 
 // Type is the panel type name.
@@ -47,39 +49,51 @@ const Type = "fshub.flightctl"
 // Screen size in panel pixels.
 const (
 	W = 640
-	H = 300
+	H = 480
 )
 
-// Speed slider range, knots. The bottom of the slider is 0, which stops
-// the demo aircraft; flying speeds start at MinFlight. A speed between
-// them goes to the nearer one.
+// Speeds, knots. 0 stops the demo aircraft where it is; flying speeds start
+// at MinFlight. A speed between them goes to the nearer one. − and + step
+// it by SpeedStep.
 const (
 	MinSpeed  = 0
 	MinFlight = 40
 	MaxSpeed  = 250
+	SpeedStep = 5
 )
 
-// Stick steps. A click of ROLL banks the aircraft BankStep further, up to
-// MaxBank; a press of PITCH moves the elevator PitchStep of its travel, up
-// to MaxStick, about 200 fpm at 120 kt on the demo aircraft. Both stay
-// until LEVEL.
+// The stick. Its pad reaches MaxBank and PadPitch. The ROLL and PITCH knobs
+// and keys move it by BankStep and PitchStep, the elevator up to MaxStick.
+// One PitchStep is about 200 fpm at 120 kt. It stays where it is put until
+// LEVEL.
 const (
-	BankStep  = 5.0  // degrees of bank per click
+	BankStep  = 5.0  // degrees of bank
 	MaxBank   = 30.0 // degrees
-	PitchStep = 0.01 // elevator per press, of full travel
+	PitchStep = 0.01 // elevator, of full travel
+	PadPitch  = 0.10 // elevator at the end of the pad
 	MaxStick  = 0.5  // the most the elevator moves either way
+	// padDead is how far round the middle of the pad is the middle.
+	padDead = 0.12
 )
 
 // Hold to repeat: a control held down acts again after repeatDelay, then
-// every repeatEvery, until it is let go (Release).
+// every repeatEvery, until it is let go (Release). After fastAfter repeats
+// it goes fastBy times as fast, so a heading half way round is not a long
+// wait.
 const (
 	repeatDelay = 400 * time.Millisecond
 	repeatEvery = 120 * time.Millisecond
+	fastAfter   = 10
+	fastBy      = 5
 )
 
 func init() {
-	panels.Register(panels.Info{Type: Type, Title: "Flight test panel", Group: panels.GroupTools, Screen: true, User: true,
-		New: func(panels.Config) (bus.Panel, error) { return New(), nil }})
+	panels.Register(panels.Info{Type: Type, Title: "Demo Aircraft", Group: panels.GroupTools, Screen: true, User: true, Fixed: true,
+		Data: []string{panels.DataAirports, panels.DataTerrain},
+		New: func(cfg panels.Config) (bus.Panel, error) {
+			env, _ := cfg.Env.(*navbus.Env)
+			return NewWithEnv(env), nil
+		}})
 }
 
 // pendingFor is how long a course the panel just sent is shown instead of
@@ -89,22 +103,35 @@ func init() {
 // it the same way (HeadingBug).
 const pendingFor = 1500 * time.Millisecond
 
-// Panel is the flight test panel. Its methods are safe for concurrent use.
+// Panel is the Demo Aircraft window. Its methods are safe for concurrent
+// use.
 type Panel struct {
 	ctlOnce  sync.Once
 	controls *avsys.Controls // ctl()
+	env      *navbus.Env     // terrain and runways for the view, or nil
+	now      func() time.Time
 
-	mu    sync.Mutex
-	port  bus.Port
-	now   func() time.Time
-	crs   pending
-	speed pending
-	stick labels.StickRec
+	mu      sync.Mutex
+	port    bus.Port
+	crs     pending
+	speed   pending
+	stick   labels.StickRec
+	grabbed time.Time // when the stick took the aircraft from the demo's pilot
+
+	mmu    sync.Mutex // the motion (motion.go)
+	places history[place]
+	points history[angles]
+	moves  int
+
+	dmu    sync.Mutex // one drawing at a time
+	scene  scene
+	frames gfx.FramePool
 
 	rmu    sync.Mutex // the control held down on a local screen
 	rgen   int
 	rtimer *time.Timer
 	rat    image.Point
+	onPad  bool // the finger holds the stick
 }
 
 // pending is a value the panel sent and the time it sent it.
@@ -113,23 +140,25 @@ type pending struct {
 	at time.Time
 }
 
-// New returns a flight test panel.
-func New() *Panel {
-	return &Panel{now: time.Now}
-}
+// New returns a Demo Aircraft window without terrain or runways.
+func New() *Panel { return NewWithEnv(nil) }
+
+// NewWithEnv returns a Demo Aircraft window that shows env's terrain and
+// runways.
+func NewWithEnv(env *navbus.Env) *Panel { return &Panel{env: env, now: time.Now} }
 
 // Descriptor implements bus.Panel.
 func (p *Panel) Descriptor() bus.Descriptor {
 	d := bus.NewDescriptor(Type, bus.KindSoftware)
-	d.Impl = "fshub flight test panel"
+	d.Impl = "fshub demo aircraft window"
 	d.Roles = []string{"flight-controls"}
-	d.Subscribes = []labels.Label{labels.Attitude, labels.AirData, labels.APState, labels.CDISource,
-		labels.NavSolution, labels.NavReceiver, labels.AFCSState}
+	d.Subscribes = []labels.Label{labels.Attitude, labels.AirData, labels.GPSPosition, labels.SimInfo, labels.APState,
+		labels.NavReceiver, labels.AFCSState}
 	d.Publishes = []bus.LabelRate{{Label: labels.Stick, MaxHz: labels.Info(labels.Stick).MaxHz}}
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch, labels.CmdDrag}
-	d.Caps = []string{"screen.640x300"}
-	// its HDG knob is the heading bug, one of the autopilot's controls: a
-	// unit of them (panels/avsys)
+	d.Caps = []string{"screen.640x480"}
+	// the heading and FLY HDG are the autopilot's controls: a unit of them
+	// (panels/avsys)
 	p.ctl().Describe(&d)
 	return d
 }
@@ -141,6 +170,7 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	p.port = port
 	st := p.stick
 	p.mu.Unlock()
+	p.env.SyncSim(ctx, port) // the gateway's airports, for the runways
 	port.Subscribe(p.Descriptor().Subscribes...)
 	port.Publish(labels.Stick, bus.Normal, st.Append(nil))
 	// commands from other panels and bezels carry no release, so a touch
@@ -148,14 +178,15 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	navbus.ServeInput(port, remote{p})
 	p.ctl().Start(ctx, port)
 	defer p.stopRepeat()
-	tk := time.NewTicker(apCheckEvery)
+	tk := time.NewTicker(checkEvery)
 	defer tk.Stop()
 	for {
 		select {
 		case <-tk.C:
-			// the stick is off while the autopilot flies: a bank held from
-			// before must not come back when it disengages
-			if _, _, held := p.Stick(); held && p.APEngaged() {
+			p.sample()
+			// the stick lets go when someone else takes the aircraft: a bank
+			// held from before must not come back later
+			if _, _, held := p.Stick(); held && (p.taken() || !p.simState().demo) {
 				p.Level()
 			}
 		case <-ctx.Done():
@@ -167,71 +198,74 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	}
 }
 
+// checkEvery is how often the panel looks who flies the aircraft.
+const checkEvery = 250 * time.Millisecond
+
+// grabFor is how long after the stick took the aircraft the demo's pilot
+// may still be reported as flying it.
+const grabFor = 2 * time.Second
+
 // ctl returns the panel's units of the systems it controls: the heading
-// bug and the AP disconnect are the autopilot system's; the throttle and
+// bug and the autopilot modes are the autopilot system's; the throttle and
 // the course go to the sim panel as SIM_SET commands, in the order sent.
 func (p *Panel) ctl() *avsys.Controls {
 	p.ctlOnce.Do(func() { p.controls = avsys.NewControls("flightctl", avsys.APC) })
 	return p.controls
 }
 
-// fresh returns a label's record when it is usable: present, recent and
-// not flagged failed.
-func (p *Panel) fresh(l labels.Label, src bus.Addr) ([]byte, bool) {
+// simState is what flies in the cockpit now.
+type simState struct {
+	demo     bool   // the demo aircraft
+	name     string // the simulator's name for people, "" for none
+	canPause bool
+	paused   bool
+}
+
+func (p *Panel) simState() (st simState) {
 	p.mu.Lock()
 	port := p.port
 	p.mu.Unlock()
 	if port == nil {
-		return nil, false
+		return st
 	}
-	if src == 0 {
-		src = sensor.Source(port, l) // the sensor this panel reads
+	sp, ok := failures.SimPanel(port.Directory().List(), 0)
+	if !ok {
+		return st
 	}
-	s, ok := port.Latest(l, src)
-	if !ok || s.Status == bus.FailureWarning || s.Status == bus.NoComputedData || time.Since(s.At) > navbus.MaxAge {
-		return nil, false
+	st.demo, st.canPause = sp.Desc.HasCap(navbus.CapSimDemo), sp.Desc.HasCap(navbus.CapSimPause)
+	st.name = "A simulator"
+	if s, ok := p.signal(labels.SimInfo); ok {
+		si := labels.DecodeSimInfo(s.Rec)
+		st.paused = si.Paused
+		if si.Sim != "" {
+			st.name = navbus.SimTitle(si.Sim)
+		}
 	}
-	return s.Rec, true
+	return st
 }
 
 func (p *Panel) apState() (labels.APStateRec, bool) {
-	rec, ok := p.fresh(labels.APState, 0)
+	s, ok := p.signal(labels.APState)
 	if !ok {
 		return labels.APStateRec{}, false
 	}
-	return labels.DecodeAPState(rec), true
+	return labels.DecodeAPState(s.Rec), true
 }
 
 func (p *Panel) airData() (labels.AirDataRec, bool) {
-	rec, ok := p.fresh(labels.AirData, 0)
+	s, ok := p.signal(labels.AirData)
 	if !ok {
 		return labels.AirDataRec{}, false
 	}
-	return labels.DecodeAirData(rec), true
+	return labels.DecodeAirData(s.Rec), true
 }
 
 func (p *Panel) attitude() (labels.AttitudeRec, bool) {
-	rec, ok := p.fresh(labels.Attitude, 0)
+	s, ok := p.signal(labels.Attitude)
 	if !ok {
 		return labels.AttitudeRec{}, false
 	}
-	return labels.DecodeAttitude(rec), true
-}
-
-// value returns the pending value while it is recent, else the reported one.
-func (p *Panel) value(pv *pending, reported float64) float64 {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if !pv.at.IsZero() && p.now().Sub(pv.at) < pendingFor {
-		return pv.v
-	}
-	return reported
-}
-
-func (p *Panel) remember(pv *pending, v float64) {
-	p.mu.Lock()
-	pv.v, pv.at = v, p.now()
-	p.mu.Unlock()
+	return labels.DecodeAttitude(s.Rec), true
 }
 
 // HeadingBug is the heading bug shown, degrees magnetic: the autopilot
@@ -246,22 +280,58 @@ func (p *Panel) HeadingBug() float64 {
 	return float64(ap.HeadingLock)
 }
 
-// Course is the course the HSI's pointer shows, degrees magnetic: the nav
-// source's course when it has one, else NAV1's OBS. The CRS knob turns it
-// from there, so in the navigator's OBS mode the first click moves the
-// course one degree from where it is.
-func (p *Panel) Course() float64 {
-	var crs float64
-	if d := p.CDI(); d.Valid {
-		crs = d.CourseMag
-	} else if rec, ok := p.fresh(labels.NavReceiver, 0); ok {
-		crs = float64(labels.DecodeNavReceiver(rec).ObsCourseMag)
-	}
-	return p.value(&p.crs, crs)
+// TurnHeading turns the heading bug n degrees.
+func (p *Panel) TurnHeading(n int) {
+	p.ctl().Set("HEADING_BUG", 0, float32(geo.Norm360(math.Round(p.HeadingBug())+float64(n))))
 }
 
-// Speed is the speed the slider shows: what it last set, else the
-// indicated airspeed.
+// FlyingHeading reports whether the demo's pilot or fshub's autopilot flies
+// the heading bug.
+func (p *Panel) FlyingHeading() bool {
+	const on = labels.APModeMaster | labels.APModeHDG
+	a, ok := p.ctl().APC()
+	return ok && a.Modes&on == on
+}
+
+// FlyHeading has the heading bug flown, at the present altitude, or stops
+// that: the aircraft then keeps the altitude and the heading it has. The
+// stick lets go.
+func (p *Panel) FlyHeading() {
+	if p.FlyingHeading() {
+		p.ctl().Set("AP_HEADING_HOLD", 0, 0)
+		return
+	}
+	p.Level()
+	p.ctl().Set("AP_MASTER", 0, 1)
+	p.ctl().Set("AP_HEADING_HOLD", 0, 1)
+}
+
+// Course is the course shown, degrees magnetic: NAV 1's OBS.
+func (p *Panel) Course() float64 {
+	var crs float64
+	if s, ok := p.signal(labels.NavReceiver); ok {
+		crs = float64(labels.DecodeNavReceiver(s.Rec).ObsCourseMag)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.crs.at.IsZero() && p.now().Sub(p.crs.at) < pendingFor {
+		return p.crs.v
+	}
+	return crs
+}
+
+// TurnCourse turns the course n degrees (NAV 1's OBS, which also sets the
+// navigator's course in OBS mode).
+func (p *Panel) TurnCourse(n int) {
+	v := geo.Norm360(math.Round(p.Course()) + float64(n))
+	p.mu.Lock()
+	p.crs = pending{v, p.now()}
+	p.mu.Unlock()
+	p.ctl().Set("NAV_OBS", 1, float32(v))
+}
+
+// Speed is the speed shown: what the panel last set, else the indicated
+// airspeed.
 func (p *Panel) Speed() float64 {
 	ad, _ := p.airData()
 	p.mu.Lock()
@@ -273,16 +343,15 @@ func (p *Panel) Speed() float64 {
 }
 
 // fullThrottleKt is the speed the demo aircraft flies level at full
-// throttle (demo.FullThrottleKt): the slider's scale for THROTTLE.
+// throttle (demo.FullThrottleKt): the scale for THROTTLE.
 const fullThrottleKt = 300.0
 
-// SetSpeed moves the slider: the throttle, scaled so the demo aircraft
-// flies level at kt (fullThrottleKt is full throttle). The
+// SetSpeed sets the throttle so the demo aircraft flies level at kt. The
 // selected airspeed is the autopilot's target and is not touched. 0 stops
-// the demo aircraft where it is; below MinFlight the speed goes to 0 or
+// the aircraft where it is; below MinFlight the speed goes to 0 or
 // MinFlight, whichever is nearer.
 func (p *Panel) SetSpeed(kt float64) {
-	kt = math.Round(math.Max(MinSpeed, math.Min(MaxSpeed, kt)))
+	kt = math.Round(clamp(kt, MinSpeed, MaxSpeed))
 	if kt < MinFlight {
 		if kt >= MinFlight/2 {
 			kt = MinFlight
@@ -292,12 +361,31 @@ func (p *Panel) SetSpeed(kt float64) {
 	}
 	p.mu.Lock()
 	same := !p.speed.at.IsZero() && p.speed.v == kt
+	p.speed = pending{kt, p.now()}
 	p.mu.Unlock()
-	if same {
-		return
+	if !same {
+		p.ctl().Set("THROTTLE", 1, float32(throttlePct(kt)))
 	}
-	p.remember(&p.speed, kt)
-	p.ctl().Set("THROTTLE", 1, float32(throttlePct(kt)))
+}
+
+// changeSpeed changes the speed by kt knots. Below MinFlight a step down
+// stops and a step up starts.
+func (p *Panel) changeSpeed(kt float64) {
+	v := math.Round(p.Speed()) + kt
+	if v < MinFlight {
+		v = MinSpeed
+		if kt > 0 {
+			v = MinFlight
+		}
+	}
+	p.SetSpeed(v)
+}
+
+// stepSpeed moves the speed n steps, to a multiple of SpeedStep.
+func (p *Panel) stepSpeed(n int) {
+	v := p.Speed()
+	to := math.Round(v/SpeedStep)*SpeedStep + float64(n*SpeedStep)
+	p.changeSpeed(to - math.Round(v))
 }
 
 // throttlePct is the throttle, %, for a level speed of kt.
@@ -305,37 +393,102 @@ func throttlePct(kt float64) float64 {
 	return math.Min(100, math.Round(kt/fullThrottleKt*1000)/10)
 }
 
-// TurnHeading turns the HDG knob n degrees.
-func (p *Panel) TurnHeading(n int) {
-	p.ctl().Set("HEADING_BUG", 0, float32(geo.Norm360(math.Round(p.HeadingBug())+float64(n))))
+// Pause stops the demo aircraft's clock, or starts it again (SIM_PAUSE).
+func (p *Panel) Pause() {
+	st := p.simState()
+	if st.demo && st.canPause {
+		p.ctl().Send(labels.CmdSimPause, labels.SimPauseCmd{Paused: !st.paused}.Append(nil))
+	}
 }
 
-// TurnCourse turns the CRS knob n degrees (NAV1 OBS, which also sets the
-// navigator's course in OBS mode).
-func (p *Panel) TurnCourse(n int) {
-	v := geo.Norm360(math.Round(p.Course()) + float64(n))
-	p.remember(&p.crs, v)
-	p.ctl().Set("NAV_OBS", 1, float32(v))
+// APEngaged reports whether an autopilot flies the aircraft: the demo's own
+// pilot (AP_STATE) or fshub's (AFCS_STATE).
+func (p *Panel) APEngaged() bool {
+	ap, ok := p.apState()
+	return ok && ap.Master || p.autopilot()
 }
 
-// Roll banks the aircraft n steps of BankStep further right (negative:
-// left), up to MaxBank. The servos hold that bank until LEVEL; the first
-// click starts from wings level.
-func (p *Panel) Roll(n int) {
+// autopilot reports whether one of fshub's autopilots flies the aircraft.
+// The stick is off while it does.
+func (p *Panel) autopilot() bool {
+	s, ok := p.signal(labels.AFCSState)
+	return ok && labels.DecodeAFCSState(s.Rec).AP
+}
+
+// taken reports whether something other than the stick flies the aircraft.
+func (p *Panel) taken() bool {
+	if p.autopilot() {
+		return true
+	}
+	p.mu.Lock()
+	grabbed := p.grabbed
+	p.mu.Unlock()
+	return p.now().Sub(grabbed) > grabFor && p.APEngaged()
+}
+
+// take gives the aircraft to the stick: the demo's own pilot lets go. It
+// reports false while fshub's autopilot flies, which keeps the aircraft
+// until AP DISENGAGE.
+func (p *Panel) take() bool {
+	if p.autopilot() {
+		return false
+	}
 	if p.APEngaged() {
-		return // the stick is off while the autopilot flies
+		p.mu.Lock()
+		p.grabbed = p.now()
+		p.mu.Unlock()
+		p.Disengage()
+	}
+	return true
+}
+
+// Disengage turns the autopilot off (AP DISENGAGE), through the AP
+// controls as any autopilot head does (panels/avsys).
+func (p *Panel) Disengage() { p.ctl().Set("AP_MASTER", 0, 0) }
+
+// Pilot says who flies the aircraft and how.
+func (p *Panel) Pilot() (who, how string) {
+	if p.autopilot() {
+		s, _ := p.signal(labels.AFCSState)
+		r := labels.DecodeAFCSState(s.Rec)
+		return "Autopilot", strings.TrimSpace(r.LatActive + "  " + r.VertActive)
+	}
+	if _, _, held := p.Stick(); held {
+		return "You", "with the stick"
+	}
+	ap, _ := p.apState()
+	switch {
+	case ap.HeadingHold:
+		how = "to the heading"
+	case ap.NavHold:
+		how = "along the GPS course"
+	case ap.VsHold, ap.FLC:
+		how = "to a new altitude"
+	case ap.AltitudeHold:
+		how = "holding altitude"
+	default:
+		how = "straight and level"
+	}
+	return "Demo pilot", how
+}
+
+// Roll moves the stick n steps of BankStep further right (negative: left),
+// up to MaxBank. The servos hold that bank until LEVEL; the first step
+// starts from wings level.
+func (p *Panel) Roll(n int) {
+	if !p.take() {
+		return
 	}
 	p.moveStick(func(s *labels.StickRec) {
 		s.Axes |= labels.AxisRoll
 		b := math.Round((float64(s.BankDeg)+float64(n)*BankStep)/BankStep) * BankStep
-		s.BankDeg = float32(math.Max(-MaxBank, math.Min(MaxBank, b)))
+		s.BankDeg = float32(clamp(b, -MaxBank, MaxBank))
 	})
 }
 
-// Pitch moves the stick n steps back, nose up (negative: forward, nose
-// down).
+// Pitch moves the stick n steps, nose up (negative: nose down).
 func (p *Panel) Pitch(n int) {
-	if p.APEngaged() {
+	if !p.take() {
 		return
 	}
 	p.moveStick(func(s *labels.StickRec) {
@@ -344,34 +497,46 @@ func (p *Panel) Pitch(n int) {
 	})
 }
 
+// putStick puts the stick at a point of its pad: right banks right, up
+// raises the nose. An axis in the middle is let go, so a turn with the
+// stick level keeps the altitude.
+func (p *Panel) putStick(x, y int) {
+	if !p.take() {
+		return
+	}
+	m := padMid()
+	axis := func(d int) float64 {
+		v := clamp(float64(d)/padTravel, -1, 1)
+		if math.Abs(v) < padDead {
+			return 0
+		}
+		return v
+	}
+	r, e := axis(x-m.X), axis(m.Y-y)
+	p.moveStick(func(s *labels.StickRec) {
+		*s = labels.StickRec{BankDeg: float32(math.Round(r * MaxBank)), Elevator: stickAt(e * PadPitch)}
+		if s.BankDeg != 0 {
+			s.Axes |= labels.AxisRoll
+		}
+		if s.Elevator != 0 {
+			s.Axes |= labels.AxisPitch
+		}
+	})
+}
+
 // Level lets go of the controls: no bank held, the elevator centred. The
-// demo aircraft then rolls its wings level and holds the altitude it is
-// at; a simulator gets the surfaces back centred.
+// demo aircraft then rolls its wings level and holds the altitude it is at.
 func (p *Panel) Level() {
 	p.moveStick(func(s *labels.StickRec) { *s = labels.StickRec{} })
 }
 
-// apCheckEvery is how often the panel lets go of the stick while the
-// autopilot is engaged.
-const apCheckEvery = 250 * time.Millisecond
-
-// APEngaged reports whether an autopilot flies the aircraft: the
-// simulator's (AP_STATE, which also shows fshub's GFC 600 on the demo
-// aircraft) or a GFC 600's (AFCS_STATE). The stick is off while it does.
-func (p *Panel) APEngaged() bool {
-	if ap, ok := p.apState(); ok && ap.Master {
-		return true
+// FlyLevel is the LEVEL button: the aircraft flies straight and level,
+// whether the stick or the demo's pilot had it.
+func (p *Panel) FlyLevel() {
+	if p.take() {
+		p.Level()
 	}
-	if rec, ok := p.fresh(labels.AFCSState, 0); ok && labels.DecodeAFCSState(rec).AP {
-		return true
-	}
-	return false
 }
-
-// Disengage turns the autopilot off (AP DISENGAGE), through the AP
-// controls as any autopilot head does (panels/avsys), so the stick works
-// again.
-func (p *Panel) Disengage() { p.ctl().Set("AP_MASTER", 0, 0) }
 
 // Stick is where the stick is: the bank it holds (degrees, right
 // positive), the elevator (-1..1), and whether the panel holds the
@@ -397,12 +562,16 @@ func (p *Panel) moveStick(f func(*labels.StickRec)) {
 // stickAt limits the elevator's travel, in steps of 1%, so steps that add
 // up come back to exactly the centre.
 func stickAt(v float64) float32 {
-	return float32(math.Round(math.Max(-MaxStick, math.Min(MaxStick, v))*100) / 100)
+	return float32(math.Round(clamp(v, -MaxStick, MaxStick)*100) / 100)
 }
 
-// Key implements bus.Input: "LEFT", "RIGHT", "UP" (pitch up), "DN" or
-// "DOWN" (pitch down), "LEVEL", and "AP_DISC" (AP DISENGAGE).
+// Key implements bus.Input: "LEFT", "RIGHT", "UP" (nose up), "DN" or
+// "DOWN" (nose down), "LEVEL", "FLY_HDG", "PAUSE", and "AP_DISC" (AP
+// DISENGAGE).
 func (p *Panel) Key(name string, hold bool) {
+	if !p.simState().demo {
+		return
+	}
 	switch strings.ToUpper(name) {
 	case "AP_DISC", "DISENGAGE":
 		p.Disengage()
@@ -415,28 +584,27 @@ func (p *Panel) Key(name string, hold bool) {
 	case "DN", "DOWN", "PITCH_DN":
 		p.Pitch(-1)
 	case "LEVEL":
-		p.Level()
+		p.FlyLevel()
+	case "FLY_HDG":
+		p.FlyHeading()
+	case "PAUSE":
+		p.Pause()
 	}
 }
 
 // Knob implements bus.Input: "CRS" and "HDG" in degrees, "SPD" in knots,
 // "ROLL" in steps of BankStep and "PITCH" in elevator steps.
 func (p *Panel) Knob(name string, n int) {
+	if n == 0 || !p.simState().demo {
+		return
+	}
 	switch strings.ToUpper(name) {
 	case "CRS", "OBS":
 		p.TurnCourse(n)
 	case "HDG":
 		p.TurnHeading(n)
 	case "SPD":
-		// below MinFlight a click down stops and a click up starts
-		kt := math.Round(p.Speed()) + float64(n)
-		if kt < MinFlight {
-			kt = MinSpeed
-			if n > 0 {
-				kt = MinFlight
-			}
-		}
-		p.SetSpeed(kt)
+		p.changeSpeed(float64(n))
 	case "ROLL":
 		p.Roll(n)
 	case "PITCH":
@@ -446,16 +614,26 @@ func (p *Panel) Knob(name string, n int) {
 
 // Touch implements bus.Input for a local screen (a panel window or the
 // Pi's screen), which says when the finger comes up (Release): a control
-// held down repeats until then.
+// held down repeats until then, and the stick follows the finger.
 func (p *Panel) Touch(x, y int) {
 	p.stopRepeat()
-	if p.touch(x, y) == hitRepeat {
+	h := p.touch(x, y, 1)
+	p.rmu.Lock()
+	p.onPad = h == hitDrag
+	p.rmu.Unlock()
+	if h == hitRepeat {
 		p.startRepeat(image.Pt(x, y))
 	}
 }
 
 // Release is told by a local screen when the finger or button comes up.
-func (p *Panel) Release(x, y int) { p.stopRepeat() }
+// The stick stays where it is.
+func (p *Panel) Release(x, y int) {
+	p.stopRepeat()
+	p.rmu.Lock()
+	p.onPad = false
+	p.rmu.Unlock()
+}
 
 // Wheel turns whatever is under the mouse on a local screen n steps, ten
 // times as far with Shift.
@@ -463,21 +641,30 @@ func (p *Panel) Wheel(x, y, n int, shift bool) {
 	if shift {
 		n *= 10
 	}
-	p.wheel(x, y, n)
+	pt := image.Pt(x, y)
+	switch {
+	case !p.simState().demo:
+	case pt.In(hdgBox):
+		p.TurnHeading(n)
+	case pt.In(crsBox):
+		p.TurnCourse(n)
+	case pt.In(spdBox):
+		p.stepSpeed(n)
+	}
 }
 
-// Drag implements bus.Input: a finger on the speed slider moves it. A
-// finger that slides off a held control stops its repeat.
+// Drag implements bus.Input: the stick follows the finger that took it, off
+// its pad too. A finger that slides off a held control stops its repeat.
 func (p *Panel) Drag(x, y, dx, dy int) {
 	pt := image.Pt(x, y)
 	p.rmu.Lock()
-	held := p.rtimer != nil && !sameControl(p.rat, pt)
+	off, onPad := p.rtimer != nil && !sameControl(p.rat, pt), p.onPad
 	p.rmu.Unlock()
-	if held {
+	if off {
 		p.stopRepeat()
 	}
-	if pt.In(sliderHit) {
-		p.SetSpeed(speedAt(y))
+	if onPad && p.simState().demo {
+		p.putStick(x, y)
 	}
 }
 
@@ -485,7 +672,7 @@ func (p *Panel) startRepeat(at image.Point) {
 	p.rmu.Lock()
 	defer p.rmu.Unlock()
 	p.rgen++
-	gen := p.rgen
+	gen, count := p.rgen, 0
 	p.rat = at
 	var tick func()
 	tick = func() {
@@ -495,8 +682,13 @@ func (p *Panel) startRepeat(at image.Point) {
 			return
 		}
 		p.rtimer = time.AfterFunc(repeatEvery, tick)
+		count++
+		n := 1
+		if count > fastAfter {
+			n = fastBy
+		}
 		p.rmu.Unlock()
-		p.touch(at.X, at.Y)
+		p.touch(at.X, at.Y, n)
 	}
 	p.rtimer = time.AfterFunc(repeatDelay, tick)
 }
@@ -512,79 +704,57 @@ func (p *Panel) stopRepeat() {
 }
 
 // remote is the panel's input from bus commands (other panels, bezels,
-// mirrors). They send no release, so a touch never starts a repeat.
+// mirrors). They send no release, so a touch never starts a repeat, and a
+// drag moves the stick only on its pad.
 type remote struct{ p *Panel }
 
 func (r remote) Key(name string, hold bool) { r.p.Key(name, hold) }
 func (r remote) Knob(name string, n int)    { r.p.Knob(name, n) }
-func (r remote) Touch(x, y int)             { r.p.touch(x, y) }
-func (r remote) Drag(x, y, dx, dy int)      { r.p.Drag(x, y, dx, dy) }
+func (r remote) Touch(x, y int)             { r.p.touch(x, y, 1) }
+func (r remote) Drag(x, y, dx, dy int) {
+	if image.Pt(x, y).In(stickPad) && r.p.simState().demo {
+		r.p.putStick(x, y)
+	}
+}
 
-// touch acts on a tap and returns what it hit, so the front end knows
-// whether holding should repeat it or a drag should follow.
-func (p *Panel) touch(x, y int) hit {
+// touch acts on a tap, n steps for a − or +, and returns what it hit, so
+// the front end knows whether holding should repeat it or a drag should
+// follow.
+func (p *Panel) touch(x, y, n int) hit {
+	if !p.simState().demo {
+		return hitNone
+	}
 	pt := image.Pt(x, y)
 	switch {
-	case pt.In(sliderHit):
-		p.SetSpeed(speedAt(y))
-		return hitDrag
-	case pt.In(apBtn) && p.APEngaged():
-		p.Disengage()
-		return hitOnce
-	case pt.In(stickBox) && p.APEngaged():
-		return hitNone // the stick is off while the autopilot flies
-	case pt.In(rollLBtn):
-		p.Roll(-1)
-		return hitOnce // 5° a click: holding does not repeat
-	case pt.In(rollRBtn):
-		p.Roll(1)
-		return hitOnce
-	case pt.In(pitchUpBtn):
-		p.Pitch(1)
+	case pt.In(hdgBox):
+		p.TurnHeading(n * signAt(pt, hdgBox))
 		return hitRepeat
-	case pt.In(pitchDnBtn):
-		p.Pitch(-1)
+	case pt.In(crsBox):
+		p.TurnCourse(n * signAt(pt, crsBox))
 		return hitRepeat
+	case pt.In(spdBox):
+		p.stepSpeed(signAt(pt, spdBox)) // the range is short: no fast steps
+		return hitRepeat
+	case pt.In(flyBtn):
+		p.FlyHeading()
+		return hitOnce
+	case pt.In(pauseBtn):
+		p.Pause()
+		return hitOnce
+	case p.autopilot():
+		if pt.In(apBtn) {
+			p.Disengage()
+			return hitOnce
+		}
+		return hitNone // the stick is off while fshub's autopilot flies
 	case pt.In(levelBtn):
-		p.Level()
+		p.FlyLevel()
 		return hitOnce
-	case near(pt, crsKnob, knobR+6):
-		p.TurnCourse(knobStep(pt, crsKnob))
-		return hitRepeat
-	case near(pt, hdgKnob, knobR+6):
-		p.TurnHeading(knobStep(pt, hdgKnob))
-		return hitRepeat
+	case pt.In(stickPad):
+		p.putStick(x, y)
+		return hitDrag
 	}
 	return hitNone
-}
-
-// sameControl reports whether two points are on the same half of the same
-// control, so a finger that wobbles keeps its repeat.
-func sameControl(a, b image.Point) bool {
-	for _, k := range []image.Point{crsKnob, hdgKnob} {
-		if near(a, k, knobR+6) {
-			return near(b, k, knobR+6) && knobStep(a, k) == knobStep(b, k)
-		}
-	}
-	for _, r := range []image.Rectangle{pitchUpBtn, pitchDnBtn} {
-		if a.In(r) {
-			return b.In(r)
-		}
-	}
-	return false
-}
-
-// wheel turns whatever is under the pointer n steps.
-func (p *Panel) wheel(x, y, n int) {
-	pt := image.Pt(x, y)
-	switch {
-	case near(pt, crsKnob, knobR+6):
-		p.TurnCourse(n)
-	case near(pt, hdgKnob, knobR+6):
-		p.TurnHeading(n)
-	case pt.In(speedBox):
-		p.Knob("SPD", 5*n)
-	}
 }
 
 type hit int
@@ -598,15 +768,21 @@ const (
 
 func (h hit) String() string { return [...]string{"none", "once", "repeat", "drag"}[h] }
 
-// knobStep: the left half of a knob turns it down, the right half up.
-func knobStep(pt, c image.Point) int {
-	if pt.X < c.X {
+// signAt: the left half of a box steps down, the right half up.
+func signAt(pt image.Point, r image.Rectangle) int {
+	if pt.X < r.Min.X+r.Dx()/2 {
 		return -1
 	}
 	return 1
 }
 
-func near(a, b image.Point, r int) bool {
-	dx, dy := a.X-b.X, a.Y-b.Y
-	return dx*dx+dy*dy <= r*r
+// sameControl reports whether two points are on the same half of the same
+// box, so a finger that wobbles keeps its repeat.
+func sameControl(a, b image.Point) bool {
+	for _, r := range []image.Rectangle{hdgBox, crsBox, spdBox} {
+		if a.In(r) {
+			return b.In(r) && signAt(a, r) == signAt(b, r)
+		}
+	}
+	return false
 }

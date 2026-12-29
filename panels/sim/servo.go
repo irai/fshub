@@ -28,8 +28,8 @@ import (
 // data. They hold no state that can't be rebuilt: a new gateway after a
 // failover starts its integrators from zero.
 //
-// The same extension carries the hand controls (STICK) of a flight test
-// panel (panels/flightctl): while the autopilot drives no axis, the
+// The same extension carries the hand controls (STICK) of the Demo
+// Aircraft window (panels/flightctl): while the autopilot drives no axis, the
 // servos hold the bank the stick selects and the elevator stays where the
 // stick puts it. They give the controls back when the stick lets go or
 // stops arriving.
@@ -181,7 +181,7 @@ const stickMaxAge = 500 * time.Millisecond
 // maxStickBank is the most bank the hand controls ask for, degrees.
 const maxStickBank = 45
 
-// withStick puts the hand controls (STICK, from a flight test panel) in
+// withStick puts the hand controls (STICK, from the Demo Aircraft window) in
 // place of an autopilot command that drives no axis: a bank the stick
 // holds becomes a roll command for the servos, and a pitch it holds is an
 // elevator position (hand) to add to what the servos drive. The
@@ -261,7 +261,7 @@ func (sv Servo) Run(ctx context.Context, p *Panel, port bus.Port) {
 				continue
 			}
 			// the hand controls, while the autopilot drives nothing: the
-			// newest STICK from any flight test panel
+			// newest STICK from any Demo Aircraft window
 			var stick labels.StickRec
 			stickOK := false
 			if sig, sok := port.Latest(labels.Stick, 0); sok && now.Sub(sig.At) < stickMaxAge && sig.Status == bus.Normal {

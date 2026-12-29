@@ -28,7 +28,7 @@ import (
 // instance for the panels under test.
 type rig struct {
 	fake *simtest.FakeSim
-	ctl  *controlsSim // with newStickRig: the fake with flight controls
+	ctl  *controlsSim // the fake with flight controls
 	ins  []*bus.Instance
 }
 
@@ -36,6 +36,7 @@ type rig struct {
 // (fs.FlightControls), recording what the servo extension sets.
 type controlsSim struct {
 	*simtest.FakeSim
+	name     string
 	mu       sync.Mutex
 	in       fs.ControlInput
 	at       time.Time
@@ -62,33 +63,29 @@ func (c *controlsSim) ReleaseControls() error {
 	return nil
 }
 
+// Name: the panel works with the demo aircraft only.
+func (c *controlsSim) Name() string { return c.name }
+
 func (c *controlsSim) controls() (fs.ControlInput, time.Time, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.in, c.at, c.released
 }
 
-func newRig(t *testing.T) *rig { return makeRig(t, false) }
+func newRig(t *testing.T) *rig { return makeRig(t, "DEMO") }
 
-// newStickRig is a rig whose sim panel has the servo extension and a
-// simulator that can move the controls.
-func newStickRig(t *testing.T) *rig { return makeRig(t, true) }
-
-func makeRig(t *testing.T, controls bool) *rig {
+// makeRig is a rig with a simulator of a name.
+func makeRig(t *testing.T, name string) *rig {
 	r := &rig{fake: simtest.New()}
-	var simIf fs.FlightSimulatorInterface = r.fake
-	ext := []sim.Extension{sim.Avsys{}, sim.Actuators{}}
-	if controls {
-		r.ctl = &controlsSim{FakeSim: r.fake}
-		simIf, ext = r.ctl, append(ext, sim.Servo{})
-	}
+	r.ctl = &controlsSim{FakeSim: r.fake, name: name}
+	ext := []sim.Extension{sim.Avsys{}, sim.Actuators{}, sim.Servo{}}
 	net := bus.NewMemNet()
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	for i := 0; i < 2; i++ {
 		cfg := bus.Config{InstanceID: uint64(i + 1), Transport: net.Endpoint(fmt.Sprint(i)), Timing: bus.FastTiming(), Logger: quiet}
 		if i == 0 {
 			cfg.Sim = sim.Hooks{NoReal: true, Extensions: ext,
-				DemoOn: func() bool { return true }, NewDemo: func() fs.FlightSimulatorInterface { return simIf }}
+				DemoOn: func() bool { return true }, NewDemo: func() fs.FlightSimulatorInterface { return r.ctl }}
 		}
 		in, err := bus.New(cfg)
 		if err != nil {
@@ -113,7 +110,7 @@ func waitFor(t *testing.T, what string, d time.Duration, cond func() bool) {
 	}
 }
 
-// startPanel puts a flight test panel on the second instance and waits
+// startPanel puts a Demo Aircraft window on the second instance and waits
 // until it sees the simulator.
 func startPanel(t *testing.T, r *rig) *Panel {
 	t.Helper()
@@ -123,7 +120,7 @@ func startPanel(t *testing.T, r *rig) *Panel {
 		_, ok := p.apState()
 		_, ok2 := p.airData()
 		_, ok3 := p.ctl().APC() // the heading bug's system
-		return ok && ok2 && ok3
+		return ok && ok2 && ok3 && p.simState().name != ""
 	})
 	return p
 }
@@ -156,6 +153,22 @@ func sets(t *testing.T, r *rig, want ...string) {
 	})
 }
 
+// tap presses a control for a moment.
+func tap(p *Panel, x, y int) {
+	p.Touch(x, y)
+	p.Release(x, y)
+}
+
+// minus and plus are points on the halves of a box.
+func minus(r image.Rectangle) (x, y int) { return r.Min.X + 14, r.Min.Y + 40 }
+func plus(r image.Rectangle) (x, y int)  { return r.Max.X - 14, r.Min.Y + 40 }
+
+// pad is a point on the stick's pad, 1 at its ends.
+func pad(right, up float64) (x, y int) {
+	m := padMid()
+	return m.X + round(right*padTravel), m.Y - round(up*padTravel)
+}
+
 func TestControlsSendSimCommands(t *testing.T) { synctest.Test(t, testControlsSendSimCommands) }
 
 func testControlsSendSimCommands(t *testing.T) {
@@ -165,64 +178,66 @@ func testControlsSendSimCommands(t *testing.T) {
 		f.Nav = fs.Navigation{Source: "NAV1", ObsCourseMag: 5}
 	})
 	p := startPanel(t, r)
+	waitFor(t, "the heading and the course", 3*time.Second, func() bool { return p.HeadingBug() == 90 && p.Course() == 5 })
 
-	// two quick HDG knob clicks build on each other, not on the lagging sim
-	p.Knob("HDG", 5)
-	p.Knob("HDG", 5)
-	sets(t, r, "set HEADING_BUG 0 100")
+	// quick taps build on each other, not on the lagging simulator
+	x, y := plus(hdgBox)
+	tap(p, x, y)
+	tap(p, x, y)
+	sets(t, r, "set HEADING_BUG 0 92")
+	p.Wheel(x, y, -1, true)
+	sets(t, r, "set HEADING_BUG 0 82")
 
-	// CRS knob: NAV1 OBS, wrapping through north
-	p.Knob("CRS", -10)
-	sets(t, r, "set NAV_OBS 1 355")
+	// the course is NAV 1's OBS, and goes through north
+	x, y = minus(crsBox)
+	p.Wheel(x, y, -1, true)
+	tap(p, x, y)
+	sets(t, r, "set NAV_OBS 1 355", "set NAV_OBS 1 354")
 
-	// the slider: top is the maximum speed, a drag moves it
-	p.Touch(sliderSlot.Min.X+8, sliderSlot.Min.Y)
-	p.Drag(sliderSlot.Min.X+8, sliderY(150), 0, 0)
-	// the slider is the throttle, on the demo aircraft's scale
+	// the speed is the throttle, on the demo aircraft's scale, in steps of 5
 	thr := func(kt float64) string { return fmt.Sprintf("set THROTTLE 1 %v", float32(throttlePct(kt))) }
-	sets(t, r, thr(MaxSpeed), thr(150))
-	if s := p.Speed(); s != 150 {
-		t.Fatalf("slider shows %.0f", s)
+	x, y = plus(spdBox)
+	tap(p, x, y)
+	sets(t, r, thr(105))
+	p.SetSpeed(MinFlight)
+	x, y = minus(spdBox)
+	tap(p, x, y) // under the slowest flying speed: stop
+	sets(t, r, "set THROTTLE 1 0")
+	x, y = plus(spdBox)
+	tap(p, x, y)
+	if p.Speed() != MinFlight {
+		t.Fatalf("speed %.0f after one step from a stop", p.Speed())
 	}
-	// the bottom of the slider is 0 (stop); the SPD knob steps from 0 to
-	// the slowest flying speed and back
-	p.Drag(sliderSlot.Min.X+8, sliderSlot.Max.Y, 0, 0)
-	sets(t, r, "set THROTTLE 1 0")
-	p.Knob("SPD", 1)
-	sets(t, r, thr(MinFlight))
-	p.Knob("SPD", -1)
-	sets(t, r, "set THROTTLE 1 0")
-	p.SetSpeed(150)
-	sets(t, r, thr(150))
-	savePNG(t, "flightctl-controls.png", p)
-	// no autopilot modes or targets: nothing above touched them
+	p.Knob("SPD", 1000)
+	sets(t, r, thr(MaxSpeed))
+	savePNG(t, "demo-aircraft-controls.png", p)
+	// nothing above engaged or disengaged an autopilot
 	for _, s := range r.fake.SetsCopy() {
 		if strings.Contains(s, "AP_") || strings.Contains(s, "_HOLD") {
 			t.Fatalf("an autopilot write: %s", s)
 		}
 	}
+
+	x, y = flyBtn.Min.X+5, flyBtn.Min.Y+5
+	tap(p, x, y)
+	sets(t, r, "set AP_HEADING_HOLD 0 1")
 }
 
-// The stick: each ROLL click banks 5° further and the servos hold it, PITCH
-// moves the elevator in steps that stay, LEVEL lets go.
+// The stick holds the bank and the elevator where it is left, an axis in
+// the middle is let go, and LEVEL lets go of both.
 func TestStickFliesTheAircraft(t *testing.T) { synctest.Test(t, testStickFliesTheAircraft) }
 
 func testStickFliesTheAircraft(t *testing.T) {
-	r := newStickRig(t)
+	r := newRig(t)
 	p := startPanel(t, r)
-	// rollRight: the servos roll toward the bank (the fake stays wings
-	// level), and the elevator is the stick's
-	surfaces := func(what string, rollRight bool, elev float64) {
+	// the fake stays wings level, so the servos keep rolling toward the bank
+	surfaces := func(what string, roll int, elev float64, pitch bool) {
 		t.Helper()
 		waitFor(t, what, 3*time.Second, func() bool {
 			c, at, _ := r.ctl.controls()
-			return time.Since(at) < 200*time.Millisecond && c.UseAileron && (c.Aileron > 0) == rollRight && c.Aileron != 0 &&
-				c.UseElevator && math.Abs(c.Elevator-elev) < 1e-6
+			return time.Since(at) < 200*time.Millisecond && c.UseAileron && c.Aileron*float64(roll) > 0 &&
+				c.UseElevator == pitch && math.Abs(c.Elevator-elev) < 1e-6
 		})
-	}
-	click := func(btn image.Rectangle) {
-		p.Touch(btn.Min.X+5, btn.Min.Y+5)
-		p.Release(0, 0)
 	}
 	check := func(bank, elev float64) {
 		t.Helper()
@@ -230,197 +245,168 @@ func testStickFliesTheAircraft(t *testing.T) {
 			t.Fatalf("stick bank %.0f elevator %.2f held %v, want %.0f %.2f", b, e, held, bank, elev)
 		}
 	}
-	click(rollRBtn)
-	click(rollRBtn)
-	p.Key("UP", false)
-	p.Key("LEFT", false)
-	check(BankStep, PitchStep)
-	surfaces("roll right, elevator up", true, PitchStep)
+	// drag it half way right: a turn, the altitude left to the aircraft
+	x, y := pad(0, 0)
+	p.Touch(x, y)
+	x, y = pad(0.5, 0)
+	p.Drag(x, y, 0, 0)
+	check(15, 0)
+	surfaces("roll right", 1, 0, false)
+	// the finger may leave the pad: the stick stays at its end
+	p.Drag(x+200, y-200, 0, 0)
+	check(MaxBank, PadPitch)
+	p.Release(x, y)
+	p.Drag(0, 0, 0, 0) // no finger holds it any more
+	check(MaxBank, PadPitch)
+	surfaces("roll right, elevator up", 1, PadPitch, true)
+	savePNG(t, "demo-aircraft-stick.png", p)
 
-	// holding a ROLL button does not repeat
-	p.Touch(rollRBtn.Min.X+5, rollRBtn.Min.Y+5)
-	time.Sleep(time.Second)
-	p.Release(0, 0)
-	check(2*BankStep, PitchStep)
-
-	// the bank and the elevator stop at their limits
 	p.Knob("ROLL", -100)
 	p.Knob("PITCH", -100)
 	check(-MaxBank, -MaxStick)
-	surfaces("roll left, elevator down", false, -MaxStick)
-	savePNG(t, "flightctl-stick.png", p)
+	surfaces("roll left, elevator down", -1, -MaxStick, true)
 
-	// LEVEL: centred, and the controls go back
-	p.Touch(levelBtn.Min.X+5, levelBtn.Min.Y+5)
+	tap(p, levelBtn.Min.X+5, levelBtn.Min.Y+5)
 	waitFor(t, "controls released", 3*time.Second, func() bool { _, _, rel := r.ctl.controls(); return rel })
 	if _, _, held := p.Stick(); held {
 		t.Fatal("stick still held after LEVEL")
 	}
 }
 
-// While an autopilot flies, the stick is off and lets go of any bank it
-// held, and the status box is AP DISENGAGE, which turns the autopilot off.
-func TestStickOffWithTheAutopilot(t *testing.T) { synctest.Test(t, testStickOffWithTheAutopilot) }
+// autopilot is one of fshub's autopilots with AP on, as a GFC 600.
+type autopilot struct{}
 
-func testStickOffWithTheAutopilot(t *testing.T) {
-	r := newStickRig(t)
-	p := startPanel(t, r)
-	p.Roll(1)
-	if _, _, held := p.Stick(); !held {
-		t.Fatal("stick not held with the autopilot off")
-	}
-	if got := p.touch(apBtn.Min.X+5, apBtn.Min.Y+5); got != hitNone {
-		t.Fatalf("status box with the autopilot off: %v", got)
-	}
-	r.fake.Update(func(f *simtest.FakeSim) { f.AP = fs.Autopilot{Master: true, AltitudeHold: true} })
-	waitFor(t, "the autopilot seen", 3*time.Second, p.APEngaged)
-	waitFor(t, "the stick let go", 3*time.Second, func() bool { _, _, held := p.Stick(); return !held })
-	for _, b := range []image.Rectangle{rollRBtn, pitchUpBtn, levelBtn} {
-		if got := p.touch(b.Min.X+5, b.Min.Y+5); got != hitNone {
-			t.Fatalf("stick button %v with the autopilot on: %v", b, got)
-		}
-	}
-	p.Key("UP", false)
-	if _, _, held := p.Stick(); held {
-		t.Fatal("the stick moved with the autopilot on")
-	}
-	savePNG(t, "flightctl-ap.png", p)
-	if got := p.touch(apBtn.Min.X+5, apBtn.Min.Y+5); got != hitOnce {
-		t.Fatalf("AP DISENGAGE: %v", got)
-	}
-	sets(t, r, "set AP_MASTER 0 0")
-}
-
-// Holding a button on a local screen repeats it until the finger comes up;
-// a touch from a bus command never repeats.
-func TestHoldRepeats(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		p := New()
-		p.Touch(pitchDnBtn.Min.X+5, pitchDnBtn.Min.Y+5)
-		time.Sleep(repeatDelay + 2*repeatEvery + repeatEvery/2)
-		p.Release(0, 0)
-		time.Sleep(time.Second)
-		if _, e, _ := p.Stick(); math.Abs(e+4*PitchStep) > 1e-6 {
-			t.Fatalf("elevator %.2f after a press and three repeats", e)
-		}
-		// a finger sliding off stops the repeat
-		p.Level()
-		p.Touch(pitchUpBtn.Min.X+5, pitchUpBtn.Min.Y+5)
-		p.Drag(5, 5, 0, 0)
-		time.Sleep(time.Second)
-		if _, e, _ := p.Stick(); math.Abs(e-PitchStep) > 1e-6 {
-			t.Fatalf("elevator %.2f after sliding off", e)
-		}
-		p.Level()
-		remote{p}.Touch(pitchUpBtn.Min.X+5, pitchUpBtn.Min.Y+5)
-		time.Sleep(time.Second)
-		if _, e, _ := p.Stick(); math.Abs(e-PitchStep) > 1e-6 {
-			t.Fatalf("elevator %.2f after a remote touch", e)
-		}
-	})
-}
-
-// The HDG knob repeats too: a press and one repeat are two degrees.
-func TestHoldRepeatsHeading(t *testing.T) { synctest.Test(t, testHoldRepeatsHeading) }
-
-func testHoldRepeatsHeading(t *testing.T) {
-	r := newRig(t)
-	r.fake.Update(func(f *simtest.FakeSim) { f.AP = fs.Autopilot{HeadingLock: 90} })
-	p := startPanel(t, r)
-	waitFor(t, "the heading bug", 3*time.Second, func() bool { return p.HeadingBug() == 90 })
-	p.Touch(hdgKnob.X+5, hdgKnob.Y)
-	time.Sleep(repeatDelay + repeatEvery/2)
-	p.Release(0, 0)
-	if b := p.HeadingBug(); b != 92 {
-		t.Fatalf("heading bug %.0f after a press and one repeat", b)
-	}
-	sets(t, r, "set HEADING_BUG 0 92")
-}
-
-// a navigator stand-in that publishes a solution and says it drives HSI 1.
-type fakeNav struct {
-	sol labels.NavSolutionRec
-	src labels.CDISourceRec
-}
-
-func (f *fakeNav) Descriptor() bus.Descriptor {
-	d := bus.NewDescriptor("test.nav", bus.KindSoftware)
-	d.Roles = []string{"navigator", "nav-source"}
-	d.Publishes = []bus.LabelRate{{Label: labels.NavSolution, MaxHz: 5}, {Label: labels.CDISource, MaxHz: 5}}
+func (autopilot) Descriptor() bus.Descriptor {
+	d := bus.NewDescriptor("test.ap", bus.KindSoftware)
+	d.Publishes = []bus.LabelRate{{Label: labels.AFCSState, MaxHz: labels.Info(labels.AFCSState).MaxHz}}
 	return d
 }
 
-func (f *fakeNav) Run(ctx context.Context, port bus.Port) error {
-	tk := time.NewTicker(50 * time.Millisecond)
+func (autopilot) Run(ctx context.Context, port bus.Port) error {
+	tk := time.NewTicker(100 * time.Millisecond)
 	defer tk.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-tk.C:
+			port.Publish(labels.AFCSState, bus.Normal, labels.AFCSStateRec{AP: true, LatActive: "GPS", VertActive: "ALT"}.Append(nil))
 		}
-		src := f.src
-		src.Src = uint8(port.Addr())
-		port.Publish(labels.NavSolution, bus.Normal, f.sol.Append(nil))
-		port.Publish(labels.CDISource, bus.Normal, src.Append(nil))
 	}
 }
 
-func TestHSIShowsTheNavSource(t *testing.T) { synctest.Test(t, testHSIShowsTheNavSource) }
+// The stick takes the aircraft from the demo's own pilot. When that is
+// engaged again later the stick lets go, so its bank does not come back.
+// fshub's autopilot keeps the aircraft until AP DISENGAGE.
+func TestWhoFlies(t *testing.T) { synctest.Test(t, testWhoFlies) }
 
-func testHSIShowsTheNavSource(t *testing.T) {
+func testWhoFlies(t *testing.T) {
 	r := newRig(t)
-	r.fake.Update(func(f *simtest.FakeSim) {
-		f.CI.HeadingIndicator = 40
-		f.Nav = fs.Navigation{Source: "VOR1", ObsCourseMag: 120, CdiNeedle: 64, CdiValid: true, ToFrom: "FROM",
-			GlideslopeValid: true, GlideslopeDev: -32}
-	})
-	p := startPanel(t, r)
-	if d := p.CDI(); d.Source != "" {
-		t.Fatalf("a nav source with none on the bus: %+v", d)
+	engage := func(on bool) {
+		r.fake.Update(func(f *simtest.FakeSim) { f.AP = fs.Autopilot{Master: on, HeadingHold: on} })
 	}
-	nav := &fakeNav{sol: labels.NavSolutionRec{Valid: true, Active: true, ToIdent: "YSCN", DTKMag: 45, XTKNM: 0.25,
-		CDIScaleNM: 1, ToFrom: labels.ToFromTo}}
-	r.ins[0].AddPanel("nav", nav)
-	waitFor(t, "GPS deviation on the HSI", 3*time.Second, func() bool {
-		d := p.CDI()
-		return d.Source == "GPS" && d.Valid && d.CourseMag == 45 && math.Abs(d.Dev+0.25) < 1e-6 && d.ToFrom == labels.ToFromTo && !d.GSValid
-	})
-	savePNG(t, "flightctl-gps.png", p)
+	engage(true)
+	p := startPanel(t, r)
+	waitFor(t, "the demo's pilot seen", 3*time.Second, p.APEngaged)
+	if who, how := p.Pilot(); who != "Demo pilot" || how != "to the heading" {
+		t.Fatal(who, how)
+	}
+	x, y := pad(1, 0)
+	tap(p, x, y)
+	if _, _, held := p.Stick(); !held {
+		t.Fatal("the stick did not take the aircraft")
+	}
+	sets(t, r, "set AP_MASTER 0 0")
+	engage(false)
+	time.Sleep(2 * grabFor)
+	if who, _ := p.Pilot(); who != "You" {
+		t.Fatalf("flown by %q with the stick held", who)
+	}
+	engage(true)
+	waitFor(t, "the stick let go", 3*time.Second, func() bool { _, _, held := p.Stick(); return !held })
 
-	// the CDI key on VLOC: the NAV receiver drives the HSI
-	r.ins[0].RemovePanel("nav")
-	nav = &fakeNav{src: labels.CDISourceRec{HSI: 1, VLOC: true}}
-	r.ins[0].AddPanel("nav", nav)
-	waitFor(t, "VLOC on the HSI", 3*time.Second, func() bool {
-		d := p.CDI()
-		return d.Source == "VLOC" && d.Valid && d.CourseMag == 120 && math.Abs(d.Dev-64.0/127) < 1e-6 &&
-			d.ToFrom == labels.ToFromFrom && d.GSValid && d.GSDev < 0
-	})
-	savePNG(t, "flightctl-vloc.png", p)
+	engage(false)
+	r.ins[0].AddPanel("ap", autopilot{})
+	waitFor(t, "fshub's autopilot seen", 3*time.Second, func() bool { who, _ := p.Pilot(); return who == "Autopilot" })
+	for _, at := range []image.Point{padMid(), levelBtn.Min.Add(image.Pt(5, 5))} {
+		if got := p.touch(at.X, at.Y, 1); got != hitNone {
+			t.Fatalf("%v with fshub's autopilot on: %v", at, got)
+		}
+	}
+	p.Key("UP", false)
+	if _, _, held := p.Stick(); held {
+		t.Fatal("the stick moved with fshub's autopilot on")
+	}
+	savePNG(t, "demo-aircraft-ap.png", p)
+	if got := p.touch(apBtn.Min.X+5, apBtn.Min.Y+5, 1); got != hitOnce {
+		t.Fatalf("AP DISENGAGE: %v", got)
+	}
+}
+
+// Holding − or + on a local screen repeats it until the finger comes up or
+// slides off, faster after a while; a touch from a bus command never
+// repeats.
+func TestHoldRepeats(t *testing.T) { synctest.Test(t, testHoldRepeats) }
+
+func testHoldRepeats(t *testing.T) {
+	r := newRig(t)
+	r.fake.Update(func(f *simtest.FakeSim) { f.AP = fs.Autopilot{HeadingLock: 90} })
+	p := startPanel(t, r)
+	want := 90.0
+	waitFor(t, "the heading", 3*time.Second, func() bool { return p.HeadingBug() == want })
+	check := func(what string, by float64) {
+		t.Helper()
+		if want += by; p.HeadingBug() != want {
+			t.Fatalf("%s: heading %.0f, want %.0f", what, p.HeadingBug(), want)
+		}
+		r.fake.Update(func(f *simtest.FakeSim) { f.AP.HeadingLock = uint32(want) }) // the simulator follows
+	}
+	x, y := plus(hdgBox)
+	p.Touch(x, y)
+	time.Sleep(repeatDelay + repeatEvery/2)
+	p.Release(x, y)
+	time.Sleep(time.Second)
+	check("a press and one repeat", 2)
+
+	p.Touch(x, y)
+	time.Sleep(repeatDelay + (fastAfter+1)*repeatEvery + repeatEvery/2)
+	p.Release(x, y)
+	check("held for longer", 1+fastAfter+2*fastBy)
+
+	p.Touch(x, y)
+	p.Drag(5, 5, 0, 0)
+	time.Sleep(time.Second)
+	check("the finger slid off", 1)
+
+	remote{p}.Touch(x, y)
+	time.Sleep(time.Second)
+	check("a remote touch", 1)
 }
 
 // TestTouchHits: what each control does with a touch held down, and the
 // screen at twice its size.
-func TestTouchHits(t *testing.T) {
-	p := New()
+func TestTouchHits(t *testing.T) { synctest.Test(t, testTouchHits) }
+
+func testTouchHits(t *testing.T) {
+	p := startPanel(t, newRig(t))
+	in := func(r image.Rectangle) image.Point { return r.Min.Add(image.Pt(5, 5)) }
 	for _, c := range []struct {
 		name string
-		x, y int
+		at   image.Point
 		want hit
 	}{
-		{"ROLL L", rollLBtn.Min.X + 5, rollLBtn.Min.Y + 5, hitOnce},
-		{"ROLL R", rollRBtn.Min.X + 5, rollRBtn.Min.Y + 5, hitOnce},
-		{"PITCH UP", pitchUpBtn.Min.X + 5, pitchUpBtn.Min.Y + 5, hitRepeat},
-		{"PITCH DN", pitchDnBtn.Min.X + 5, pitchDnBtn.Min.Y + 5, hitRepeat},
-		{"LEVEL", levelBtn.Min.X + 5, levelBtn.Min.Y + 5, hitOnce},
-		{"CRS knob", crsKnob.X - 5, crsKnob.Y, hitRepeat},
-		{"HDG knob", hdgKnob.X + 5, hdgKnob.Y, hitRepeat},
-		{"slider", sliderSlot.Min.X + 8, sliderSlot.Min.Y + 40, hitDrag},
-		{"nothing", 5, 5, hitNone},
+		{"HEADING", in(hdgBox), hitRepeat},
+		{"COURSE", in(crsBox), hitRepeat},
+		{"SPEED", in(spdBox), hitRepeat},
+		{"FLY HDG", in(flyBtn), hitOnce},
+		{"PAUSE", in(pauseBtn), hitOnce},
+		{"LEVEL", in(levelBtn), hitOnce},
+		{"stick", in(stickPad), hitDrag},
+		{"AP DISENGAGE with no autopilot", in(apBtn), hitNone},
+		{"the view", image.Pt(5, 5), hitNone},
 	} {
-		if got := p.touch(c.x, c.y); got != c.want {
-			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		if got := p.touch(c.at.X, c.at.Y, 1); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
 	if b := p.DrawScaled(2).Bounds(); b.Dx() != 2*W || b.Dy() != 2*H {
@@ -428,13 +414,32 @@ func TestTouchHits(t *testing.T) {
 	}
 }
 
-func TestSliderScale(t *testing.T) {
-	for _, kt := range []float64{MinSpeed, 100, 150, MaxSpeed} {
-		if got := speedAt(sliderY(kt)); math.Abs(got-kt) > 1 {
-			t.Errorf("%.0f kt -> y %d -> %.1f kt", kt, sliderY(kt), got)
-		}
+// With a real simulator the window is off: it shows no flight and sends
+// nothing.
+func TestOnlyTheDemoAircraft(t *testing.T) { synctest.Test(t, testOnlyTheDemoAircraft) }
+
+func testOnlyTheDemoAircraft(t *testing.T) {
+	r := makeRig(t, "XPLANE12")
+	p := startPanel(t, r)
+	if st := p.simState(); st.demo || st.name != "X-Plane 12" {
+		t.Fatalf("%+v", st)
 	}
-	if speedAt(0) != MaxSpeed || speedAt(H) != MinSpeed {
-		t.Fatal("slider does not clamp")
+	for _, b := range []image.Rectangle{hdgBox, crsBox, spdBox, flyBtn, pauseBtn, levelBtn, stickPad} {
+		tap(p, b.Max.X-10, b.Min.Y+10)
+		p.Wheel(b.Max.X-10, b.Min.Y+10, 1, false)
 	}
+	for _, k := range []string{"LEFT", "UP", "FLY_HDG", "AP_DISC"} {
+		p.Key(k, false)
+	}
+	for _, k := range []string{"HDG", "CRS", "SPD", "ROLL"} {
+		p.Knob(k, 1)
+	}
+	time.Sleep(3 * time.Second)
+	if s := r.fake.SetsCopy(); len(s) != 0 {
+		t.Fatalf("sent to a real simulator: %v", s)
+	}
+	if _, _, held := p.Stick(); held {
+		t.Fatal("the stick is held")
+	}
+	savePNG(t, "demo-aircraft-off.png", p)
 }

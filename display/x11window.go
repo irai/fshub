@@ -114,7 +114,10 @@ func openXWindow(x *xConn, o WindowOptions) (*xWindow, error) {
 	at := o.At
 	placed := at.W > 0 && at.H > 0 && image.Rect(at.X, at.Y, at.X+at.W, at.Y+at.H).Overlaps(image.Rect(0, 0, x.scr.width, x.scr.height))
 	if placed {
-		px, py, cw, ch = at.X, at.Y, at.W, at.H
+		px, py = at.X, at.Y
+		if !o.Fixed {
+			cw, ch = at.W, at.H
+		}
 	}
 	win.w, win.h = cw, ch
 
@@ -146,12 +149,18 @@ func openXWindow(x *xConn, o WindowOptions) (*xWindow, error) {
 		{atomWMClass, atomString, 8, []byte("fshub\x00fshub\x00")},
 		{win.atomProtocols, atomAtom, 32, protos},
 	}
-	if placed {
+	if placed || o.Fixed {
 		// USPosition | USSize | PWinGravity, with StaticGravity: the
 		// position is the panel's own top-left, not the frame's, so a
 		// window comes back exactly where it was
 		hints := make([]uint32, 18)
-		hints[0], hints[1], hints[2], hints[3], hints[4], hints[17] = 1|2|1<<9, uint32(px), uint32(py), uint32(cw), uint32(ch), 10
+		if placed {
+			hints[0], hints[1], hints[2], hints[3], hints[4], hints[17] = 1|2|1<<9, uint32(px), uint32(py), uint32(cw), uint32(ch), 10
+		}
+		if o.Fixed { // PMinSize | PMaxSize, the same: it can't be resized
+			hints[0] |= 1<<4 | 1<<5
+			hints[5], hints[6], hints[7], hints[8] = uint32(cw), uint32(ch), uint32(cw), uint32(ch)
+		}
 		var b []byte
 		for _, v := range hints {
 			b = le.AppendUint32(b, v)
