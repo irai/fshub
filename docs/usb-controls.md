@@ -47,8 +47,12 @@ detent.
 - A device is a unit of the systems its actions change (`avsys.Controls`),
   and of no others. An action that adds a system makes the panel join the bus
   again.
-- Autopilot actions work the controls of AP 1. That is the GFC 600 when it
-  flies, else the aircraft's own autopilot.
+- Autopilot actions work the controls of AP 1. That is the GFC 600 or the
+  System 50 when it runs, else the aircraft's own autopilot. The way there is
+  the same with X-Plane, MSFS and the demo aircraft: the device's panel sends
+  to the bus, and the gateway to the simulator that is running.
+- The demo aircraft does not read the device, as a simulator does. A control
+  left to the simulator does nothing there: give it an action.
 - The choices are saved by model and USB serial number, as
   `usbcontrol.<model>.<serial>.do.<control>`.
 

@@ -233,6 +233,31 @@ func (a *AP) Press(key string) {
 	}
 }
 
+// Head presses the controls a control head asks for: changed are the mode
+// keys worked on it, and modes the modes it now shows (labels.APMode*).
+// Heads see STB as AP off, as the aircraft's displays do, so AP asked for in
+// STB leaves it on. HDG off is the knob's push back to STB. NAV and APR
+// pressed again stay, as on the programmer. The unit has no flight
+// director, VS or IAS mode.
+func (a *AP) Head(changed, modes uint16) {
+	press := func(bit uint16, key string, want func(on bool, s Status) bool) {
+		if changed&bit != 0 && want(modes&bit != 0, a.now()) {
+			a.Press(key)
+		}
+	}
+	press(labels.APModeMaster, "AP", func(on bool, s Status) bool { return on != s.AP })
+	press(labels.APModeHDG, "PUSH", func(on bool, s Status) bool { return on != (s.Mode == HDG) })
+	press(labels.APModeNAV, NAV, func(_ bool, s Status) bool { return s.Mode != NAV })
+	press(labels.APModeAPR, APR, func(_ bool, s Status) bool { return s.Mode != APR })
+	press(labels.APModeALT, "ALT", func(on bool, s Status) bool { return on != s.ALT })
+}
+
+func (a *AP) now() Status {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.status()
+}
+
 func (a *AP) setMode(m string) {
 	if m == NAV && a.mode != NAV {
 		a.navSeen = false

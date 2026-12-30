@@ -62,6 +62,22 @@ panel's GNSS switch with its light.
 On a screen, touch the knob's cap to push it, or its ring left or right
 of centre to turn it a click; dragging sideways on it turns it too.
 
+### From a control head
+
+While this panel flies AP 1, the autopilot buttons of other panels (a
+Honeycomb Bravo, a hardware autopilot panel) work it:
+
+| Button | What it does |
+|---|---|
+| AP | Switches on in STB, or off. In STB the heads see AP off, so AP again leaves it on once their light has gone out; use the unit's `ON/OFF` or `AP DISC`. |
+| HDG | HDG, or from HDG back to STB. |
+| NAV, APR | Their mode. |
+| ALT | Altitude hold on or off. |
+| FD, VS, IAS | Nothing: the unit has no such mode. |
+
+With the AP off, only AP does anything. The autopilot always starts off,
+whatever the heads show.
+
 ## Modes
 
 Each roll mode lights alone in the MODES window, and ALT lights beside it
@@ -125,6 +141,7 @@ is no flight director.
   inputs.
 - `draw_test.go`: the screen. Set `STEC_SCREENSHOTS` to a folder to save a
   PNG.
+- `panels/all/aphead_test.go`: a Honeycomb Bravo's buttons working it.
 - `panels/all/stec_test.go`: the whole chain on the bus with the demo
   aircraft and a GTN: STB with the servos released, HDG to the bug with ALT, then GPSS onto a GTN
   direct-to, then AP DISC.

@@ -21,6 +21,7 @@ import (
 	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/avsys"
+	"github.com/irai/fshub/panels/cockpit"
 	"github.com/irai/fshub/panels/garmin/efis"
 	"github.com/irai/fshub/panels/navbus"
 	"github.com/irai/fshub/panels/sensor"
@@ -53,6 +54,7 @@ type Panel struct {
 	mu    sync.Mutex
 	st    Status
 	latch avsys.PrimaryLatch
+	heads avsys.Follower[avsys.APCtl] // the AP system's control heads
 }
 
 // NewPanel returns a System 50 panel.
@@ -64,7 +66,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 	d.Impl = "fshub S-TEC System 50"
 	d.Roles = []string{Role}
 	d.Subscribes = []labels.Label{labels.Attitude, labels.AirData, labels.APState, labels.CDISource,
-		labels.NavSolution, labels.GPSSteering, labels.NavReceiver, labels.ServoStatus}
+		labels.NavSolution, labels.GPSSteering, labels.NavReceiver, labels.ServoStatus, labels.APCmd}
 	d.Publishes = []bus.LabelRate{
 		{Label: labels.ServoCmd, MaxHz: labels.Info(labels.ServoCmd).MaxHz},
 		{Label: labels.AFCSState, MaxHz: labels.Info(labels.AFCSState).MaxHz},
@@ -94,7 +96,25 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	}
 }
 
+// takeControls does what the AP system's control heads ask for: an
+// autopilot controller or a hardware autopilot panel (panels/avsys). Only
+// AP n's active unit takes them. The first state seen is where the heads
+// are, not a key pressed: the autopilot always starts off.
+func (p *Panel) takeControls(port bus.Port, now time.Time) {
+	n := avsys.NumberOf(cockpit.Current(port), port.Descriptor().Name(), avsys.AP)
+	if a, ok := avsys.ActiveUnit(port, avsys.AP, n); !ok || a != port.Addr() {
+		p.heads = avsys.Follower[avsys.APCtl]{}
+		return
+	}
+	first := !p.heads.Seen()
+	old, cur, ok := p.heads.Next(port, avsys.APC, n, now, avsys.DecodeAPCtl, avsys.APCtl{})
+	if ok && !first {
+		p.A.Head(old.Modes^cur.Modes, cur.Modes)
+	}
+}
+
 func (p *Panel) step(port bus.Port, now time.Time) {
+	p.takeControls(port, now)
 	cmd, st := p.A.Step(readInputs(port, now))
 	cmd.Primary = p.latch.Update(port, avsys.AP)
 	p.mu.Lock()
