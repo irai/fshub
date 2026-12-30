@@ -80,6 +80,7 @@ type App struct {
 	envLoad  envOnce
 	data     dataState  // the data this host has (data.go)
 	navGet   navFetch   // the download of the OurAirports files (navfetch.go)
+	vfrGet   vfrImport  // the import of a VFR waypoint file (vfrimport.go)
 	openMu   sync.Mutex // one OpenPanel or sync at a time, so two clicks start one panel
 	syncMu   sync.Mutex
 	svcMu    sync.Mutex        // one syncServices at a time (services.go)

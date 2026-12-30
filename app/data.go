@@ -82,7 +82,7 @@ var dataKinds = []dataKind{
 		sources: []dataSource{{id: panels.SourceXPlane, title: "X-Plane", credit: creditXPlane}, srcBuiltin, srcMSFS}},
 	{id: panels.DataVFR, title: "VFR waypoints", note: "Visual reporting and tracking points", unit: "waypoints",
 		off: "Panels find and draw none of the waypoints of your file. The few that X-Plane and the simulator list among their fixes stay.",
-		sources: []dataSource{{id: panels.SourceFile, title: "VFR waypoint file",
+		sources: []dataSource{{id: panels.SourceFile, title: "VFR waypoint file", idle: "Not imported",
 			credit: "VFR waypoint file: see the terms of the file you supplied. fshub reads it and never copies it to another host."}}},
 	{id: panels.DataProcedures, title: "Procedures", note: "Departures, arrivals and approaches", unit: "airports",
 		off: "Panels offer no departures, arrivals or approaches. A procedure that is loaded stays in the flight plan.",
@@ -393,11 +393,11 @@ func (a *App) dataPage() ([]sysui.Section, bool) {
 		Note: "The data fshub brings in for the panels on every host. Turn off one kind of data, or one of its sources. The panels keep working without it."}}}
 	for _, k := range dataKinds {
 		b := k.band(prof, has, users[k.id])
-		if k.id == panels.DataVFR {
-			b.None = "No host has a VFR waypoint file. Put yours at " + a.vfrFile() + ". Its first line names the columns: code, name, lat and lon."
-		}
 		for i := range b.Sources {
 			src := &b.Sources[i]
+			if k.id == panels.DataVFR {
+				a.vfrRow(src, b.On)
+			}
 			if b.On && src.On && src.ID == setData+panels.DataSource(k.id, panels.SourceOurAirports) {
 				navFetchRow(src, fetch, given)
 				if src.Bad {

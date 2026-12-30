@@ -364,6 +364,8 @@ func (s systemActions) Set(p sysui.Page, id, value string) (string, error) {
 		return "", a.setServicePage(id, value)
 	case p.Kind == sysui.PageData && id == setNavFetch:
 		return a.pressNavFetch()
+	case p.Kind == sysui.PageData && id == setVFRImport:
+		return a.pressVFRImport()
 	case p.Kind == sysui.PageData:
 		return "", a.setDataSwitch(strings.TrimPrefix(id, setData), value == "1")
 	case p.Kind != sysui.PageHost:

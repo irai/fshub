@@ -91,7 +91,8 @@ func (a *App) navCache() string {
 	return filepath.Join(ConfigDir(), "navdata")
 }
 
-// vfrFile is where the user puts the file of VFR waypoints.
+// vfrFile is where this host keeps the user's file of VFR waypoints: the
+// Import button puts it there (vfrimport.go), or the user does.
 func (a *App) vfrFile() string {
 	if a.Opts.VFRFile != "" {
 		return a.Opts.VFRFile
@@ -118,6 +119,7 @@ func (a *App) watchVFRFile(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-tk.C:
+		case <-a.vfrGet.ready():
 		}
 		now := stamp()
 		if now == last {

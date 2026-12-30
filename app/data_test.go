@@ -114,8 +114,9 @@ func TestDataPageSays(t *testing.T) {
 	}
 }
 
-// The user adds a file of VFR waypoints while fshub runs: the page says where
-// to put it, the waypoints are found with no restart, and they go with the file.
+// The user adds a file of VFR waypoints while fshub runs. On a host that can't
+// ask for one, the page says where to put it. The waypoints are found with no
+// restart, and they go with the file.
 func TestVFRFile(t *testing.T) {
 	was := vfrFileCheck
 	vfrFileCheck = 50 * time.Millisecond
@@ -127,8 +128,8 @@ func TestVFRFile(t *testing.T) {
 	env := simPC.env()
 	found := func() bool { return len(env.DB.Find("XMPV", geo.LatLon{})) == 1 }
 	waitFor(t, "the band", func() bool {
-		b, _ := bandOf(simPC, panels.DataVFR, "")
-		return b.On && len(b.Sources) == 0 && strings.Contains(b.None, simPC.vfrFile())
+		b, src := bandOf(simPC, panels.DataVFR, panels.SourceFile)
+		return b.On && src.State == "Not imported" && src.Button == "" && strings.Contains(src.Where, simPC.vfrFile())
 	})
 	time.Sleep(4 * vfrFileCheck) // it has looked: no file
 
@@ -155,6 +156,82 @@ func TestVFRFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "no waypoint without the file", func() bool { return !found() })
+}
+
+// The Import button: the user chooses a file, which fshub keeps. A file that is
+// no good, or none, changes nothing.
+func TestVFRImport(t *testing.T) {
+	was := vfrFileCheck
+	vfrFileCheck = time.Hour // the import itself has it loaded
+	simPC, tablet := twoHosts(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { simPC.watchVFRFile(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done; vfrFileCheck = was })
+	env := simPC.env()
+	found := func(id string) bool { return len(env.DB.Find(id, geo.LatLon{})) == 1 }
+
+	chosen := filepath.Join(t.TempDir(), "my points.csv")
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(chosen, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	picked := chosen
+	simPC.vfrGet.pick = func() (string, error) { return picked, nil }
+	press := func() (string, error) {
+		return (systemActions{simPC}).Set(sysui.Page{Kind: sysui.PageData}, setVFRImport, "1")
+	}
+	button := func(want string) {
+		t.Helper()
+		waitFor(t, "the button "+want, func() bool {
+			_, src := bandOf(simPC, panels.DataVFR, panels.SourceFile)
+			return src.Button == want && (want == "" || src.ButtonID == setVFRImport)
+		})
+	}
+	button("Import")
+
+	picked = ""
+	if said, err := press(); said != "" || err != nil || isFile(simPC.vfrFile()) {
+		t.Fatalf("cancelled: %q, %v", said, err)
+	}
+	picked = chosen
+	write("code,name,lat,lon\nXMPV,EXAMPLE TANK,-33.9,151.0\nXMPW,EXAMPLE MAST,-33.8,151.0\nXMPX,NOWHERE,,\n")
+	said, err := press()
+	if err != nil || !strings.HasPrefix(said, "2 VFR waypoints imported") || !strings.HasSuffix(said, ": 1") {
+		t.Fatalf("import: %q, %v", said, err)
+	}
+	waitFor(t, "the waypoints", func() bool { return found("XMPV") && found("XMPW") })
+	if err := os.Remove(chosen); err != nil { // fshub has its own
+		t.Fatal(err)
+	}
+	button("Replace")
+	if _, src := bandOf(tablet, panels.DataVFR, panels.SourceFile); src.Button != "" {
+		t.Fatalf("the tablet has no file dialog, but a button %q", src.Button)
+	}
+
+	if _, err := press(); err == nil {
+		t.Fatal("a file that is gone was imported")
+	}
+	write("ident,latitude\nXMPA,-34\n")
+	if _, err := press(); err == nil || !strings.Contains(err.Error(), "my points.csv") || !strings.Contains(err.Error(), "code, lat and lon") {
+		t.Fatalf("a bad file: %v", err)
+	}
+	kept, err := os.ReadFile(simPC.vfrFile())
+	if err != nil || !strings.Contains(string(kept), "XMPW") || isFile(simPC.vfrFile()+".new") {
+		t.Fatalf("after a bad file: %q, %v", kept, err)
+	}
+
+	write("code,name,lat,lon\nXMPY,EXAMPLE DAM,-33.7,151.0\n")
+	if _, err := press(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the new waypoints in place of the old", func() bool { return found("XMPY") && !found("XMPV") })
+	if err := simPC.setDataSwitch(panels.DataVFR, false); err != nil {
+		t.Fatal(err)
+	}
+	button("")
 }
 
 // Every kind has its texts, and every source a credit.

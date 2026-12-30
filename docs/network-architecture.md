@@ -1272,9 +1272,9 @@ source of it, for the whole cockpit, on the Data page of the settings
   host, then OurAirports. A station that several have is one waypoint, so a
   change of a navaid source puts them together again from the sources that
   are on (`navdb.DB.AddNavaids`).
-- VFR waypoints (`vfr/file`) come from a CSV file the user puts in the
-  config folder of a host (`navdb.LoadVFRFile`, `app/panels.go`). The file
-  stays on that host. In the database they are intersections with a source of
+- VFR waypoints (`vfr/file`) come from a CSV file the user imports on
+  this page (`app/vfrimport.go`) or puts in the config folder of a host
+  (`navdb.LoadVFRFile`, `app/panels.go`). The file stays on that host. In the database they are intersections with a source of
   their own, so their switch is apart from that of the fixes.
 - X-Plane's procedure files name fixes and navaids without a position. With
   either off, those procedures are not used: they would have legs missing.

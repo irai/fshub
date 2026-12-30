@@ -16,6 +16,7 @@ repository).
 | It takes the place of the same fix of another source, not of a navaid | fshub | `TestLoadVFRFile` |
 | Its switch is apart from that of the fixes | fshub | `TestVFRWaypointSwitch` |
 | A new, changed or removed file is taken with no restart | fshub | `TestVFRFile` |
+| A file is imported from the Data page; a bad one changes nothing | fshub | `TestVFRImport` |
 
 Limits:
 
