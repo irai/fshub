@@ -284,7 +284,7 @@ var usbListNames = map[usbcontrol.Kind]string{usbcontrol.Button: "button", usbco
 func usbLists() map[string][]cockpit.Option {
 	out := map[string][]cockpit.Option{}
 	for _, n := range usbListNames {
-		out[n] = []cockpit.Option{{Value: "", Title: "Simulator"}}
+		out[n] = []cockpit.Option{{Value: "", Title: "Not used"}}
 	}
 	for _, act := range usbcontrol.Actions {
 		n := usbListNames[act.Kind]
@@ -309,7 +309,7 @@ func (a *App) usbSettings() []cockpit.Section {
 			used.Value = "none yet"
 		}
 		s := cockpit.Section{Title: u.dev.Title, Lists: usbLists(),
-			Note:  "Each control does the action below in the simulator that is running. X-Plane and MSFS read this device too: if a control acts twice, clear it in the simulator, or set it to Simulator here. fshub never changes the simulator's settings.",
+			Note:  "Each control does the action below in the simulator that is running. X-Plane and MSFS read this device too: if a control acts twice, clear it in the simulator, or set it to Not used here. fshub never changes the simulator's settings.",
 			Items: []cockpit.Setting{on, used}}
 		if u.dev.Lights != nil {
 			s.Items = append(s.Items, cockpit.Setting{ID: pre + "lights", Kind: cockpit.KindSwitch, Title: "Lights show the aircraft",
@@ -318,7 +318,8 @@ func (a *App) usbSettings() []cockpit.Section {
 		s.Items = append(s.Items,
 			cockpit.Setting{ID: pre + "usual", Kind: cockpit.KindAction, Title: "Give every control its usual action",
 				Note: "What the device is labelled for.", Button: "Use all", Confirm: "Replace the actions below?"},
-			cockpit.Setting{ID: pre + "none", Kind: cockpit.KindAction, Title: "Leave every control to the simulator",
+			cockpit.Setting{ID: pre + "none", Kind: cockpit.KindAction, Title: "Use none of the controls",
+				Note:   "fshub ignores them. The simulator's own settings still work.",
 				Button: "Clear all", Confirm: "Remove the actions below?"})
 		m := a.usbMapping(u.id, u.dev)
 		for _, c := range u.dev.Controls {

@@ -65,11 +65,11 @@ func (f *fake) Settings(p Page) ([]Section, bool) {
 	return []Section{
 		{Section: cockpit.Section{Title: "RealSimGear", Items: []cockpit.Setting{
 			{ID: "rsg", Kind: cockpit.KindSwitch, Title: "RealSimGear GNS530", Note: "COM4, serial number SN42", Value: "waiting: the port is in use by another program", Bad: true, On: true}}}},
-		{Section: cockpit.Section{Title: "Honeycomb Bravo", Note: "A control set to Simulator is left to the simulator's own settings.", Items: []cockpit.Setting{
+		{Section: cockpit.Section{Title: "Honeycomb Bravo", Note: "A control set to Not used is left to the simulator's own settings.", Items: []cockpit.Setting{
 			{Title: "Last control used", Value: "HDG button"},
 			{ID: "usual", Kind: cockpit.KindAction, Title: "Give every control its usual action", Note: "What the device is labelled for.", Button: "Use all", Confirm: "Replace the actions below?"},
-			{ID: "do.hdg", Kind: cockpit.KindPick, Title: "HDG button", Value: "hdg mode", Options: opt("Simulator", "Autopilot", "HDG mode", "NAV mode", "APR mode", "ALT mode", "COM 1 swap", "COM 2 swap", "NAV 1 swap", "Transponder ident")},
-			{ID: "do.nav", Kind: cockpit.KindPick, Title: "NAV button", Value: "simulator", Options: opt("Simulator", "NAV mode")}}}},
+			{ID: "do.hdg", Kind: cockpit.KindPick, Title: "HDG button", Value: "hdg mode", Options: opt("Not used", "Autopilot", "HDG mode", "NAV mode", "APR mode", "ALT mode", "COM 1 swap", "COM 2 swap", "NAV 1 swap", "Transponder ident")},
+			{ID: "do.nav", Kind: cockpit.KindPick, Title: "NAV button", Value: "not used", Options: opt("Not used", "NAV mode")}}}},
 		{Section: cockpit.Section{Title: "Terrain", Note: "Terrain is downloaded around the aircraft as it flies and kept on this host. When the cache is full, the tiles used longest ago are removed.",
 			Items: []cockpit.Setting{
 				{ID: "cache", Kind: cockpit.KindChoice, Title: "Cache size limit", Value: "1 gb", Options: opt("250 MB", "500 MB", "1 GB", "2 GB", "5 GB", "10 GB")},

@@ -12,7 +12,7 @@ time. fshub can't take it from the simulator, so:
 
 - every control starts with its usual action: what it is labelled for;
 - a control does that **and** whatever the simulator has assigned to it.
-  Clear it in the simulator if both act, or set it to **Simulator** in
+  Clear it in the simulator if both act, or set it to **Not used** in
   fshub, which then does nothing with it;
 - fshub never reads or changes the simulator's own control settings.
 
@@ -26,8 +26,8 @@ A device plugged in has its own section on its host's page:
 - **Last control used** names the control you just worked, so you can find
   it in the list;
 - **Lights show the aircraft** turns fshub's use of the lights on or off;
-- **Use all** gives every control its usual action, and **Clear all** leaves
-  every control to the simulator;
+- **Use all** gives every control its usual action, and **Clear all** sets
+  them all to **Not used**;
 - each control has a list of actions. Only actions that suit it are listed:
   a switch can't be a heading knob.
 
@@ -53,7 +53,7 @@ detent.
   the same with X-Plane, MSFS and the demo aircraft: the device's panel sends
   to the bus, and the gateway to the simulator that is running.
 - The demo aircraft does not read the device, as X-Plane and MSFS do. A
-  control set to Simulator does nothing there.
+  control set to Not used does nothing there.
 - The choices are saved by model and USB serial number, as
   `usbcontrol.<model>.<serial>.do.<control>`.
 
