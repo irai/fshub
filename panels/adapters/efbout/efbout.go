@@ -9,6 +9,9 @@
 //     packets. The pre-network controller sent these, and AvPlan worked
 //     with it.
 //
+// The data comes from the bus, so the output is the same whatever the
+// simulator. Broadcasts go to every network this host is on (outputs).
+//
 // It runs as an adapter panel (EFB#n) on any instance.
 //
 // Port 49002, not 4000: EFB apps treat traffic on 4000 as a GDL 90
@@ -132,32 +135,24 @@ func BECN(hostname string) []byte {
 	return binary.LittleEndian.AppendUint16(b, 49010) // as the controller sent it
 }
 
-// beaconAddr is X-Plane's beacon multicast group.
-var beaconAddr = &net.UDPAddr{IP: net.IPv4(239, 255, 1, 1), Port: 49707}
-
 // Run implements bus.Panel.
 func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 	ua, err := net.ResolveUDPAddr("udp4", p.addr)
 	if err != nil {
 		return err
 	}
-	c, err := net.ListenUDP("udp4", &net.UDPAddr{})
-	if err != nil {
-		return err
-	}
-	defer c.Close()
-	// The beacon goes out only when broadcasting: sent to one address, the
-	// output is for that address alone (and tests stay off the LAN).
-	beacon := ua.IP.Equal(net.IPv4bcast)
-	if beacon {
-		enableBroadcast(c)
-	}
+	out := &outputs{to: ua}
+	defer out.close()
 	host, _ := os.Hostname()
 	port.Subscribe(labels.GPSPosition, labels.Attitude)
 	tk := time.NewTicker(200 * time.Millisecond)
 	defer tk.Stop()
 	n := 0
 	for {
+		// networks come and go: Wi-Fi joins, a VPN connects
+		if n%25 == 0 {
+			out.refresh()
+		}
 		select {
 		case <-ctx.Done():
 			return nil
@@ -166,8 +161,8 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 		n++
 		if s, ok := sensor.Latest(port, labels.Attitude); ok && s.Status == bus.Normal && time.Since(s.At) < 3*time.Second {
 			a := labels.DecodeAttitude(s.Rec)
-			c.WriteToUDP([]byte(XATT(p.name, a)), ua)
-			c.WriteToUDP(DATA17(a), ua)
+			out.send([]byte(XATT(p.name, a)))
+			out.send(DATA17(a))
 		}
 		pos, fresh := labels.GPSPositionRec{}, false
 		if s, ok := sensor.Latest(port, labels.GPSPosition); ok && s.Status == bus.Normal && time.Since(s.At) < 3*time.Second {
@@ -175,16 +170,14 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 			fresh = pos.Fix
 		}
 		if fresh {
-			c.WriteToUDP(DATA20(pos), ua)
+			out.send(DATA20(pos))
 		}
 		if n%5 != 0 {
 			continue
 		}
 		if fresh {
-			c.WriteToUDP([]byte(XGPS(p.name, pos)), ua)
-			if beacon {
-				c.WriteToUDP(BECN(host), beaconAddr)
-			}
+			out.send([]byte(XGPS(p.name, pos)))
+			out.beacon(BECN(host))
 		}
 	}
 }

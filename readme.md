@@ -343,7 +343,8 @@ firewall rule needed):
 | 49000, 49002 | UDP | X-Plane data and commands. |
 | 8086 | TCP, 127.0.0.1 | X-Plane's web API, used to move the aircraft from the instructor panel (X-Plane 12.4 or later). |
 
-Only when you turn on the matching panel: 49002 UDP broadcast (EFB
+Only when you turn on the matching panel: 49002 UDP broadcast and 49707
+UDP multicast, on every network the computer is on (EFB
 output), 3490 TCP (FIX Gateway), 49000 UDP (X-Plane UDP).
 
 ## Hardware panels
