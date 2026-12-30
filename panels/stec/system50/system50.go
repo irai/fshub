@@ -55,6 +55,7 @@ type Panel struct {
 	st    Status
 	latch avsys.PrimaryLatch
 	heads avsys.Follower[avsys.APCtl] // the AP system's control heads
+	share avsys.APShare               // the settings of the AP system's units
 }
 
 // NewPanel returns a System 50 panel.
@@ -71,6 +72,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 		{Label: labels.ServoCmd, MaxHz: labels.Info(labels.ServoCmd).MaxHz},
 		{Label: labels.AFCSState, MaxHz: labels.Info(labels.AFCSState).MaxHz},
 	}
+	p.share.Describe(&d)
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch, labels.CmdDrag}
 	d.Caps = []string{"screen." + strconv.Itoa(W) + "x" + strconv.Itoa(H)}
 	return d
@@ -98,8 +100,9 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 
 // takeControls does what the AP system's control heads ask for: an
 // autopilot controller or a hardware autopilot panel (panels/avsys). Only
-// AP n's active unit takes them. The first state seen is where the heads
-// are, not a key pressed: the autopilot always starts off.
+// AP n's active unit takes them, and the other units get the result through
+// the shared settings. The first state seen is where the heads are, not a
+// key pressed: an autopilot that starts alone starts off.
 func (p *Panel) takeControls(port bus.Port, now time.Time) {
 	n := avsys.NumberOf(cockpit.Current(port), port.Descriptor().Name(), avsys.AP)
 	if a, ok := avsys.ActiveUnit(port, avsys.AP, n); !ok || a != port.Addr() {
@@ -115,7 +118,10 @@ func (p *Panel) takeControls(port bus.Port, now time.Time) {
 
 func (p *Panel) step(port bus.Port, now time.Time) {
 	p.takeControls(port, now)
-	cmd, st := p.A.Step(readInputs(port, now))
+	in := readInputs(port, now)
+	_, in.Standby = avsys.FlownBy(port)
+	cmd, st := p.A.Step(in)
+	p.share.Tick(port, now, p.A)
 	cmd.Primary = p.latch.Update(port, avsys.AP)
 	p.mu.Lock()
 	p.st = st

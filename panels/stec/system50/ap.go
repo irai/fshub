@@ -85,6 +85,9 @@ type Inputs struct {
 	CDI                  CDIInput
 	Steer                SteerInput
 	Servo                ServoInput
+	// Standby: another unit flies the AP system. This one shows what that
+	// one does, and nothing it senses itself lets go.
+	Standby bool
 }
 
 // CDIInput is the selected CDI source (CDI_SOURCE): what NAV, APR and REV
@@ -147,6 +150,7 @@ type AP struct {
 	cfg Config
 
 	mu        sync.Mutex
+	presses   uint64 // controls worked, for the shared settings (share.go)
 	in        Inputs
 	ap        bool
 	mode      string
@@ -183,6 +187,7 @@ func (a *AP) LastInputs() Inputs {
 func (a *AP) Press(key string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.presses++
 	in := a.in
 	switch k := strings.ToUpper(key); k {
 	case "ON/OFF", "ONOFF", "AP":
@@ -294,6 +299,7 @@ func (a *AP) Knob(name string, n int) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if strings.ToUpper(name) == "TURN" {
+		a.presses++
 		a.turnKnob(n)
 	}
 }
@@ -350,6 +356,10 @@ func (a *AP) Step(in Inputs) (labels.ServoCmdRec, Status) {
 // annunciation for it: everything goes out.
 func (a *AP) monitor(in Inputs) {
 	if !a.ap {
+		return
+	}
+	if in.Standby {
+		a.engAt = in.Now // the servos' grace starts when this unit takes over
 		return
 	}
 	want := a.axes()

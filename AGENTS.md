@@ -234,7 +234,8 @@ every function (`panels/avsys`, `panels/sim/avsys.go`,
   an existing function goes in `avsys.VarFunction`.
 - **Units of one system show the same state.** Don't write these rules
   again; use `avsys.Shared` (a state in a label) or `avsys.ObjectShare`
-  (a state in an object):
+  (a state in an object). Flight control systems use `avsys.APShare`,
+  whatever their type, where the primary's own mode changes count too:
   1. only a pilot action raises the version;
   2. a unit adopts only a strictly newer version, and adopting never
      raises it;

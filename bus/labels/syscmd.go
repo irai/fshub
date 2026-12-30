@@ -132,3 +132,49 @@ func DecodeAPCmd(b []byte) (v APCmdRec) {
 	v.Ver, v.Flags = readSysVersion(&r)
 	return v
 }
+
+// Settings of a flight control system the APMode* bits do not cover, as
+// bits of APSharedRec.Extra. Never reuse a bit.
+const (
+	APExtraStandby uint8 = 1 << 0 // on, with no mode and the servos released (the System 50's STB); APModeMaster is clear
+	APExtraREV     uint8 = 1 << 1 // with APModeAPR: a back course, needle sensing reversed
+	APExtraGPSS    uint8 = 1 << 2 // GPS steering selected in place of the heading bug, in heading mode
+)
+
+// APSharedRec is AP_SHARED: the settings of a flight control system, which
+// all the units of its AP system take (panels/avsys APShare). Modes are the
+// engaged APMode* bits. A reference is 0 when its mode is not engaged;
+// AltitudeFt is the altitude held, not the selected one. Turn is the turn
+// knob's position in clicks. The heading bug and the selected altitude are
+// the aircraft's (AP_STATE).
+type APSharedRec struct {
+	Modes      uint16
+	Extra      uint8
+	Turn       int16
+	AltitudeFt int32
+	VSFPM      int32
+	IASKt      uint16
+	Ver        SysVersion
+	Flags      uint8
+}
+
+func (v APSharedRec) Append(b []byte) []byte {
+	w := codec.Writer{B: b}
+	w.U16(v.Modes)
+	w.U8(v.Extra)
+	w.I16(v.Turn)
+	w.I32(v.AltitudeFt)
+	w.I32(v.VSFPM)
+	w.U16(v.IASKt)
+	v.Ver.append(&w, v.Flags)
+	return w.B
+}
+
+func DecodeAPShared(b []byte) (v APSharedRec) {
+	r := codec.NewReader(b)
+	v.Modes, v.Extra, v.Turn = r.U16(), r.U8(), r.I16()
+	v.AltitudeFt, v.VSFPM = r.I32(), r.I32()
+	v.IASKt = r.U16()
+	v.Ver, v.Flags = readSysVersion(&r)
+	return v
+}

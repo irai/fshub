@@ -86,6 +86,7 @@ type share struct {
 	port bus.Port
 	last Settings
 	have bool
+	from bus.Addr          // whose settings these are, 0 for this unit's own
 	ver  avsys.ObjectShare // the shared-state rules (panels/avsys)
 }
 
@@ -108,14 +109,28 @@ func (s *share) tick() {
 		s.mu.Unlock()
 		return
 	}
-	if port == nil || cur == s.last {
+	if port == nil || cur == s.last && !s.orphaned(port) {
 		s.mu.Unlock()
 		return
 	}
-	s.last = cur
+	s.last, s.from = cur, 0
 	s.mu.Unlock()
 	b, _ := json.Marshal(cur)
 	s.ver.Put(port, ObjSettings, SettingsSchema, b)
+}
+
+// orphaned reports that the settings are those of a unit that has gone,
+// and this unit flies in its place. It then puts them as its own: a unit
+// that joins finds them nowhere else. The caller holds mu.
+func (s *share) orphaned(port bus.Port) bool {
+	if s.from == 0 {
+		return false
+	}
+	if _, ok := port.Directory().Get(s.from); ok {
+		return false
+	}
+	a, ok := avsys.ActiveUnit(port, avsys.AP, avsys.NumberOf(cockpit.Current(port), port.Descriptor().Name(), avsys.AP))
+	return ok && a == port.Addr()
 }
 
 // sameSystem reports whether the panel at a is a flight control system on
@@ -150,6 +165,6 @@ func (s *share) remote(o bus.Object) {
 	// what we now have is the other unit's: don't send it back
 	now := s.a.Settings()
 	s.mu.Lock()
-	s.last, s.have = now, true
+	s.last, s.have, s.from = now, true, o.Owner
 	s.mu.Unlock()
 }

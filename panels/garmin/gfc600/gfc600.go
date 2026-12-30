@@ -64,6 +64,9 @@ type Panel struct {
 	port  bus.Port
 	out   Output
 	share *share // settings shared with the GFCs on the same AP system
+	// sys is what is shared with every flight control system on it,
+	// whatever its type (apshare.go)
+	sys   avsys.APShare
 	latch avsys.PrimaryLatch
 	heads avsys.Follower[avsys.APCtl] // the AP system's control heads
 	// ctl sets the heading bug after a move (Output.SyncBug). The GFC is
@@ -81,7 +84,7 @@ const bugResend = time.Second
 // NewPanel returns a GFC 600 panel.
 func NewPanel(cfg Config) *Panel {
 	a := New(cfg)
-	return &Panel{A: a, share: &share{a: a}, ctl: avsys.NewControls("gfc600")}
+	return &Panel{A: a, share: &share{a: a}, sys: avsys.APShare{Whole: sharesWhole}, ctl: avsys.NewControls("gfc600")}
 }
 
 // Descriptor implements bus.Panel.
@@ -95,6 +98,7 @@ func (p *Panel) Descriptor() bus.Descriptor {
 		{Label: labels.ServoCmd, MaxHz: labels.Info(labels.ServoCmd).MaxHz},
 		{Label: labels.AFCSState, MaxHz: labels.Info(labels.AFCSState).MaxHz},
 	}
+	p.sys.Describe(&d)
 	d.Accepts = []labels.Cmd{labels.CmdKey, labels.CmdKnob, labels.CmdTouch, labels.CmdDrag}
 	d.Caps = []string{"screen." + strconv.Itoa(W) + "x" + strconv.Itoa(H)}
 	d.Owns = []bus.ObjectSchema{{Name: ObjSettings, Min: SettingsSchema, Max: SettingsSchema}}
@@ -131,7 +135,11 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 // the gateway takes the active unit's SERVO_CMD (panels/avsys).
 func (p *Panel) step(port bus.Port, now time.Time) {
 	p.takeControls(port, now)
-	out := p.A.Step(readInputs(port, now))
+	in := readInputs(port, now)
+	flownBy, standby := avsys.FlownBy(port)
+	in.Standby = standby && !sharesWhole(flownBy)
+	out := p.A.Step(in)
+	p.sys.Tick(port, now, p.A)
 	p.share.tick()
 	// whether this unit was AP n's primary when the gateway last said: a
 	// new gateway keeps that unit
@@ -161,7 +169,7 @@ var headKeys = []struct {
 // heads (an autopilot controller, a hardware AP panel) are units of the
 // controls of AP n (panels/avsys); while a flight control system flies
 // AP n, it is their autopilot. Only AP n's active unit takes them, and the
-// other GFCs get the result through the shared settings. Like the gateway's
+// other units get the result through the shared settings. Like the gateway's
 // actuators it acts once per change: on the modes a new version moved, and
 // of those only the ones it does not already have.
 func (p *Panel) takeControls(port bus.Port, now time.Time) {

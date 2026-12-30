@@ -64,6 +64,7 @@ const (
 	// The audio panel: what its units want, and what the simulator has.
 	AudioCmd Label = 0x0360 // the MIC radio and the receivers to hear
 	Audio    Label = 0x0370 // the simulator's audio panel and marker receiver
+	APShared Label = 0x04E0 // the settings the flight control systems of one AP system share
 )
 
 // LabelInfo describes a label's send rules.
@@ -123,6 +124,7 @@ var Table = []LabelInfo{
 	{Stick, "STICK", 1, 20, 10},
 	{AudioCmd, "AUDIO_CMD", 3, 10, 2}, // resent like COM_CMD
 	{Audio, "AUDIO", 4, 10, 1},
+	{APShared, "AP_SHARED", 3, 10, 2}, // resent like COM_CMD
 }
 
 // Info returns the send rules for l. Unknown labels (from newer hosts) get

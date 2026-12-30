@@ -34,6 +34,12 @@ one off and the next GFC on AP 1 takes over and flies on in the same
 modes. A GFC that comes back is second in line and takes the system's
 settings. A GFC on AP 2 is a separate autopilot.
 
+With another type of autopilot on the same AP system (a System 50) a GFC
+shares the modes both have: AP, FD, HDG, NAV, APR, ALT, VS and IAS with their
+references (`apshare.go`, label `AP_SHARED`). While the other one flies,
+the GFC is a standby: it shows that unit's modes, changes none by itself, and
+its keys work that unit. A mode the flying unit does not have goes out again.
+
 The servos must hold roll and pitch within 1.5 s of the engagement, else
 the AP disconnects abnormally (PG 2.1). After that a servo fault
 disconnects at once. Servos that let go with no fault get another 1.5 s:

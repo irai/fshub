@@ -567,6 +567,7 @@ var labelDecoders = map[labels.Label]func(bus.Signal) any{
 	labels.NavCmd:        rec(labels.DecodeRadioCmd),
 	labels.XpdrCmd:       rec(labels.DecodeXpdrCmd),
 	labels.APCmd:         rec(labels.DecodeAPCmd),
+	labels.APShared:      rec(labels.DecodeAPShared),
 	labels.AudioCmd:      rec(labels.DecodeAudioCmd),
 	labels.Audio:         rec(labels.DecodeAudio),
 	labels.Stick:         rec(labels.DecodeStick),

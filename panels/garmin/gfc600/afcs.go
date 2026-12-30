@@ -71,6 +71,9 @@ type Inputs struct {
 	Lat, Lon             float64 // GPS position, to see a move (movedTo)
 	Nav                  NavInput
 	Servo                ServoInput
+	// Standby: a flight control system of another type flies the AP system.
+	// This one shows what that one does, and changes no mode by itself.
+	Standby bool
 }
 
 // NavInput is the selected nav source (CDI_SOURCE) as the autopilot needs
@@ -143,12 +146,15 @@ const servoGrace = 1500 * time.Millisecond
 type AFCS struct {
 	cfg Config
 
-	mu     sync.Mutex
-	in     Inputs // the latest inputs, for references taken on a key press
-	ap, fd bool
-	yd     bool
-	cws    bool
-	engAt  time.Time
+	mu sync.Mutex
+	in Inputs // the latest inputs, for references taken on a key press
+	// presses counts the controls worked, for the settings shared with
+	// other types of autopilot (apshare.go)
+	presses uint64
+	ap, fd  bool
+	yd      bool
+	cws     bool
+	engAt   time.Time
 	// servoOut is when the servos stopped holding roll and pitch with the
 	// AP engaged (zero while they hold)
 	servoOut time.Time
@@ -237,6 +243,7 @@ func (a *AFCS) latText() string {
 func (a *AFCS) Press(key string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.presses++
 	in := a.in
 	switch strings.ToUpper(key) {
 	case "AP":
@@ -288,31 +295,7 @@ func (a *AFCS) Press(key string) {
 			a.cancelNav(in)
 			return
 		}
-		if !in.Nav.Valid || !a.ensureFD(in) {
-			return
-		}
-		// NAV after APR cancels GS and GP (PG 1.4); APR after NAV turns
-		// the navigation mode into the approach mode
-		a.vertArm = ""
-		if !apr && (a.vert == GS || a.vert == GP) {
-			a.setPIT(in, false)
-		}
-		a.navSrc, a.navID, a.apr = in.Nav.Source, in.Nav.ID, apr
-		// CDI under half scale captures at once, else NAV arms (PG 2.5)
-		if a.lat == NAV || math.Abs(in.Nav.Dev) < 0.5 && a.locCaptureOK(in) {
-			a.setLat(NAV, in.Now, false)
-		} else {
-			a.latArm = NAV
-		}
-		if apr {
-			// GPS approach arms GP, LOC approach arms GS (PG 2.3, 2.5)
-			switch in.Nav.Source {
-			case "GPS":
-				a.vertArm = GP
-			case "LOC":
-				a.vertArm = GS
-			}
-		}
+		a.selectNav(in, apr)
 	case "BC", "VNV":
 		a.keyMessage("DISABLD KEY", in.Now) // not in this version
 	case "ALT":
@@ -370,6 +353,35 @@ func (a *AFCS) Press(key string) {
 	}
 }
 
+// selectNav selects NAV, or APR with apr, on the nav source.
+func (a *AFCS) selectNav(in Inputs, apr bool) {
+	if !in.Nav.Valid || !a.ensureFD(in) {
+		return
+	}
+	// NAV after APR cancels GS and GP (PG 1.4); APR after NAV turns
+	// the navigation mode into the approach mode
+	a.vertArm = ""
+	if !apr && (a.vert == GS || a.vert == GP) {
+		a.setPIT(in, false)
+	}
+	a.navSrc, a.navID, a.apr = in.Nav.Source, in.Nav.ID, apr
+	// CDI under half scale captures at once, else NAV arms (PG 2.5)
+	if a.lat == NAV || math.Abs(in.Nav.Dev) < 0.5 && a.locCaptureOK(in) {
+		a.setLat(NAV, in.Now, false)
+	} else {
+		a.latArm = NAV
+	}
+	if apr {
+		// GPS approach arms GP, LOC approach arms GS (PG 2.3, 2.5)
+		switch in.Nav.Source {
+		case "GPS":
+			a.vertArm = GP
+		case "LOC":
+			a.vertArm = GS
+		}
+	}
+}
+
 // cancelNav deselects NAV or APR, armed or active, with the GS or GP that
 // came with it: the lateral mode rolls wings level in ROL and the
 // vertical mode goes to PIT.
@@ -394,6 +406,7 @@ func (a *AFCS) locCaptureOK(in Inputs) bool {
 func (a *AFCS) Wheel(n int) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.presses++
 	a.wheel(n)
 }
 
@@ -671,16 +684,21 @@ func (a *AFCS) Step(in Inputs) Output {
 		a.iasPrev = in.IAS
 	}
 	a.in = in
-	a.monitor(in)
-	if a.movedTo(in) {
-		if a.fd {
-			a.resync(in) // no mode flies back to where it was
+	moved := a.movedTo(in)
+	if in.Standby {
+		a.standby(in)
+	} else {
+		a.monitor(in)
+		if moved {
+			if a.fd {
+				a.resync(in) // no mode flies back to where it was
+			}
+			a.moveUntil = in.Now.Add(moveEngageFor)
 		}
-		a.moveUntil = in.Now.Add(moveEngageFor)
-	}
-	a.afterMove(in)
-	if a.fd {
-		a.transitions(in)
+		a.afterMove(in)
+		if a.fd {
+			a.transitions(in)
+		}
 	}
 	var bank, pitch float64
 	if a.fd {

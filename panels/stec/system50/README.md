@@ -35,8 +35,21 @@ X-Plane and the demo aircraft.
   In altitude hold the TRIM UP and DN lights prompt a manual trim.
 
 It is a unit of an AP system (`panels/avsys`), AP 1 unless the cockpit
-profile moves it. Turn off the GFC 600 when you use it: the servos take
-the first AP 1 unit that sends.
+profile moves it. Several units on one AP system are one autopilot
+(`avsys.APShare`, label `AP_SHARED`):
+
+- Another System 50, on any host, shows the same programmer: on or off, the
+  mode, ALT and the altitude held, the GNSS switch and the turn knob. A key
+  on any of them works them all. One that is switched on later takes the
+  state the others have.
+- The servos take the first unit on AP 1 that sends. When it is switched
+  off, the next one flies on in the same modes.
+- The heading bug is the aircraft's, so every unit flies the same one.
+- A GFC 600 shows and works the modes both have: AP, HDG, NAV, APR and ALT.
+  What the flying unit does not have goes back: VS pressed on a GFC does
+  nothing while a System 50 flies. STB shows as AP off on a GFC, and HDG
+  pressed there then engages. While a GFC flies in a mode this unit does
+  not have (ROL, VS, GP), this one shows STB or its roll mode alone.
 
 ## The face
 
@@ -75,8 +88,8 @@ Honeycomb Bravo, a hardware autopilot panel) work it:
 | ALT | Altitude hold on or off. |
 | FD, VS, IAS | Nothing: the unit has no such mode. |
 
-With the AP off, only AP does anything. The autopilot always starts off,
-whatever the heads show.
+With the AP off, only AP does anything. An autopilot that starts alone
+starts off, whatever the heads show.
 
 ## Modes
 
@@ -127,8 +140,6 @@ is no flight director.
 
 ## Not done yet
 
-- Several S-TECs on one AP system don't share their state (the GFCs do,
-  `avsys.ObjectShare`). Use one per cockpit.
 - No hardware (Pico) version yet. A hardware panel would send the same
   keys and knob.
 - Not flown in MSFS or X-Plane yet: tested on the demo aircraft only.
@@ -141,6 +152,10 @@ is no flight director.
   inputs.
 - `draw_test.go`: the screen. Set `STEC_SCREENSHOTS` to a folder to save a
   PNG.
+- `share_test.go`: the shared settings, and a standby that loses its
+  inputs.
+- `panels/all/apshare_test.go`: several units on the bus: joining in STB
+  and in a mode, keys on either, failover, a GFC 600 with it, no loop.
 - `panels/all/aphead_test.go`: a Honeycomb Bravo's buttons working it.
 - `panels/all/stec_test.go`: the whole chain on the bus with the demo
   aircraft and a GTN: STB with the servos released, HDG to the bug with ALT, then GPSS onto a GTN

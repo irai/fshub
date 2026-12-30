@@ -2040,7 +2040,23 @@ arrives and one already made is not made again.
 - The controls show the modes of whoever flies: `AFCS_STATE` of AP n's
   active unit, else `AP_STATE`.
 
-GFCs on one AP system still share `afcs.settings`, and navigators on one
+The computers of one AP system share their settings whatever their type
+(2026-12-31): label `AP_SHARED`, `avsys.APShare`. It keeps the shared-state
+rules, with these differences:
+
+- The primary also raises the version when it changes a mode by itself: a
+  capture, a disconnect. A standby never does, and what it senses changes
+  nothing, so a stalled host can't switch off the autopilot that flies.
+- Types differ in modes. The primary takes what it has of a change and sends
+  back what it does, and the others show that.
+- Every unit sends the system's settings with their version, not only the
+  unit they were set on. So a unit that joins gets them from any other. It is
+  a label, not an object, so settings never outlive the units: an autopilot
+  that starts alone starts off.
+- The heading bug and selected altitude stay the aircraft's.
+
+GFCs on one AP system still share `afcs.settings` with each other, armed
+modes included, and navigators on one
 GPS system still share `fpl`. They stay objects, because a plan does not
 fit a signal. Their version bookkeeping is `avsys.ObjectShare`, the same
 rules 1, 2 and 5.
@@ -2084,6 +2100,7 @@ Tests (`panels/all/systems_test.go`, `panels/avsys/shared_test.go`):
 | COM 2 apart from COM 1; a system the aircraft lacks | `TestIndependentComSystems`, `TestSystemTheAircraftLacks` |
 | Two autopilot controllers on the demo aircraft | `TestAPControlsOnTheDemoAircraft` |
 | A controller with a GFC: no fight, no loop | `TestAPControlsWithAFlightControlSystem` |
+| Autopilots of one and of two types: joining, keys on any, failover, no loop | `panels/all/apshare_test.go` |
 | A unit's direct write refused | `TestUnitMayNotBypassItsSystem` |
 | A CSV panel as a unit | `TestCSVPanelIsAUnit` |
 | The rules alone: no loop, joining, two edits at once, following | `TestSharedNoLoop` and the other `TestShared*` |
@@ -2267,6 +2284,18 @@ Added so the Demo Aircraft window's stick holds a pitch angle; corpus
   changed.
 - `PitchHold` is not a bit of `Axes`: with an older gateway the stick
   banks, and the pitch does nothing.
+
+#### Protocol minor 1.13 (shared autopilot settings)
+
+Added so that all the autopilots of AP 1 show and do the same (user report,
+2026-12-31: a System 50 switched on on a second host did not show that the
+first was on); corpus `bus/testdata/1.13/`:
+
+- `AP_SHARED` (0x04E0), from every flight control system: the engaged modes
+  (`APMode*` bits), standby, REV and GPSS, the turn knob, the altitude, vertical
+  speed and airspeed held, and the version.
+- A flight control system from before it sends none and takes none: update
+  every host that runs one.
 
 ### Testing with MSFS
 
