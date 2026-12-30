@@ -35,6 +35,7 @@ const (
 	KindChoice = "choice" // Value is one of Options; set with another's Value
 	KindAction = "action" // a button, Button; set with ""
 	KindPick   = "pick"   // a KindChoice whose options show only while it is open
+	KindEntry  = "entry"  // Value is typed: letters and digits. Set with them, "" to clear; On says there is one to clear
 )
 
 // HostSettings is the object "settings". Fields are only added.

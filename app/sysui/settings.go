@@ -10,7 +10,7 @@ import (
 	"github.com/irai/fshub/panels/cockpit"
 )
 
-// The settings fill the window: the pages on the left (how the panels work
+// The settings fill the window: the pages on the left (home, how the panels work
 // together, the data, the services, the status, and each host) and the page open on the right. A
 // page is sections of settings, which say themselves how they are shown
 // (cockpit.Setting), so a host's page needs no code here for what it sets.
@@ -25,6 +25,7 @@ const (
 	PageStatus                   // what is on the bus
 	PageData                     // the data the panels use, and its sources
 	PageServices                 // what fshub sends to other programs
+	PageHome                     // where the user flies from
 )
 
 // Page is a settings page.
@@ -92,6 +93,8 @@ type settings struct {
 	navM    int
 	confirm string // the action being asked about
 	picking string // the KindPick whose options show
+	entry   string // the KindEntry that is open (entry.go)
+	typed   string // and what is typed in it
 	pending map[string]pendSet
 	credits map[string]bool // the bands that show all their credits
 }
@@ -284,6 +287,7 @@ func (s *Screen) drawPages(c *gfx.Canvas) {
 		s.add(c, id, r, func() { s.openSettings(p) })
 		y += hgt + 2
 	}
+	item("page:home", "Home", "", Page{Kind: PageHome})
 	item("page:cockpit", "Panel setup", "", Page{})
 	item("page:data", "Data", "", Page{Kind: PageData})
 	item("page:services", "Services", "", Page{Kind: PageServices})
@@ -351,7 +355,7 @@ func noteWidth(it cockpit.Setting, w int) int {
 	switch it.Kind {
 	case cockpit.KindSwitch:
 		return w - 28 - 60
-	case cockpit.KindAction:
+	case cockpit.KindAction, cockpit.KindEntry:
 		return w - 28 - gfx.TextW(it.Button, gfx.UIText) - 44
 	}
 	return w - 28
@@ -359,11 +363,14 @@ func noteWidth(it cockpit.Setting, w int) int {
 
 func (s *Screen) settingHeight(it cockpit.Setting, w int) int {
 	hgt := setRowH
-	if it.Kind == cockpit.KindAction {
+	if it.Kind == cockpit.KindAction || it.Kind == cockpit.KindEntry {
 		hgt = 46
 	}
 	if it.Note != "" {
 		hgt = max(hgt, 32+len(wrap(it.Note, gfx.UISmall, noteWidth(it, w)))*noteLineH+6)
+	}
+	if it.Kind == cockpit.KindEntry && s.set.entry == it.ID {
+		hgt += entryH
 	}
 	if s.showsOptions(it) {
 		_, rows := chips(it.Options, w-28)
@@ -437,6 +444,12 @@ func (s *Screen) drawSetting(c *gfx.Canvas, r image.Rectangle, it cockpit.Settin
 				s.set.picking = ""
 			}
 		})
+	case cockpit.KindEntry:
+		if s.set.entry == it.ID {
+			s.drawEntry(c, image.Rect(x0, r.Max.Y-entryH, x1, r.Max.Y), it)
+			break
+		}
+		right = s.button(c, id, x1, r.Min.Y+3, it.Button, false, func() { s.openEntry(it.ID) }) - 12
 	case cockpit.KindAction:
 		by := r.Min.Y + (r.Dy()-30)/2
 		if it.Confirm != "" && s.set.confirm == it.ID {

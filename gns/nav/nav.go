@@ -330,8 +330,9 @@ type Engine struct {
 	holdProg     int    // how far along the entry's path, an index into it
 	holdSeq      bool   // the hold became active by sequencing
 
-	last State
-	sol  Solution
+	last    State
+	lastFix geo.LatLon // the last valid position, zero for none yet
+	sol     Solution
 }
 
 // New returns an idle engine.
@@ -729,6 +730,9 @@ func toMag(trueDeg, magVar float64) float64 { return geo.Norm360(trueDeg - magVa
 // waypoint sequencing.
 func (e *Engine) Update(s State) Solution {
 	e.last = s
+	if s.Valid {
+		e.lastFix = s.Pos
+	}
 	if o := e.offHold(); o != nil {
 		e.sol = e.updateOffHold(s, o)
 		return e.sol

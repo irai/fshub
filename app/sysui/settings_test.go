@@ -40,6 +40,11 @@ func (f *fake) Settings(p Page) ([]Section, bool) {
 				{ID: "hsi", Kind: cockpit.KindChoice, Title: "HSI 1 shows", Value: "gtn635#1", Options: opt("GTN635#1", "GNC355#1", "GNS530#1", "G1000PFD#1", "G1000MFD#1", "GTN625#2", "GTN625#3")}}}},
 			{Section: cockpit.Section{Title: "COM radios"}, Grid: com},
 		}, true
+	case PageHome:
+		return []Section{
+			{Section: cockpit.Section{Title: "Home", Items: []cockpit.Setting{{ID: "home", Kind: cockpit.KindEntry, Title: "Home airport", Value: "XMPL Example", On: true, Button: "Change",
+				Note: "Several places in the world can have the same waypoint name. While there is no position from the simulator, the navigators take the one nearest your home airport."}}}},
+		}, true
 	case PageData:
 		return []Section{
 			{Section: cockpit.Section{Title: "Data", Note: "The data fshub brings in for the panels on every host."}},
@@ -227,7 +232,7 @@ func TestSettingsFromDialog(t *testing.T) {
 // runs off the side, and the end can be reached.
 func TestSettingsFit(t *testing.T) {
 	for _, size := range [][2]int{{800, 480}, {1024, 768}, {1920, 1080}} {
-		for name, p := range map[string]Page{"cockpit": {}, "data": {Kind: PageData}, "services": {Kind: PageServices}, "host": {PageHost, 2}, "status": {Kind: PageStatus}} {
+		for name, p := range map[string]Page{"cockpit": {}, "home": {Kind: PageHome}, "data": {Kind: PageData}, "services": {Kind: PageServices}, "host": {PageHost, 2}, "status": {Kind: PageStatus}} {
 			s, _ := open(cockpitSys())
 			s.openSettings(p)
 			s.DrawFlex(size[0], size[1], 1)

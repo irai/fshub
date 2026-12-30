@@ -69,18 +69,7 @@ func (e *entry) find(db *navdb.DB, ref geo.LatLon) *navdb.Waypoint {
 	if p == "" || db == nil {
 		return nil
 	}
-	w := db.SpellNFind(p, e.kinds...)
-	if w == nil {
-		return nil
-	}
-	if l := db.Find(w.Ident, ref); len(l) > 0 {
-		for _, x := range l {
-			if len(e.kinds) == 0 || kindIn(x.Kind, e.kinds) {
-				return x
-			}
-		}
-	}
-	return w
+	return db.SpellNearest(p, ref, e.kinds...)
 }
 
 func kindIn(k navdb.Kind, ks []navdb.Kind) bool {

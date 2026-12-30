@@ -164,7 +164,7 @@ func (u *Unit) winKey(w *window, name string) {
 			if w.list != nil {
 				pick = w.list[w.listSel]
 			} else {
-				pick = w.ent.find(u.DB, u.state.Pos)
+				pick = w.ent.find(u.DB, u.Nav.LookupRef())
 			}
 			w.list, w.ent = nil, nil
 			if pick != nil {
@@ -353,7 +353,7 @@ func (u *Unit) drawDirect(c *gfx.Canvas, w *window, r image.Rectangle) {
 	var shown *navdb.Waypoint
 	switch {
 	case w.ent != nil:
-		shown = w.ent.find(u.DB, u.state.Pos)
+		shown = w.ent.find(u.DB, u.Nav.LookupRef())
 		w.ent.draw(c, x, y, shown, fMid)
 	case w.wpt != nil:
 		shown = w.wpt
@@ -659,7 +659,7 @@ func (u *Unit) drawFPL(c *gfx.Canvas, w *window, r image.Rectangle, wide bool) {
 			field(c, x, y, trunc(row.hdr, 34), efis.White, fBody, cursor)
 		case row.w == nil:
 			if w.ent != nil && cursor {
-				w.ent.draw(c, x+14, y, w.ent.find(u.DB, u.state.Pos), fBody)
+				w.ent.draw(c, x+14, y, w.ent.find(u.DB, u.Nav.LookupRef()), fBody)
 			} else {
 				field(c, x+14, y, "_____", efis.Cyan, fBody, cursor)
 			}
@@ -670,7 +670,7 @@ func (u *Unit) drawFPL(c *gfx.Canvas, w *window, r image.Rectangle, wide bool) {
 				col = efis.Magenta
 			}
 			if w.ent != nil && cursor {
-				w.ent.draw(c, x+14, y, w.ent.find(u.DB, u.state.Pos), fBody)
+				w.ent.draw(c, x+14, y, w.ent.find(u.DB, u.Nav.LookupRef()), fBody)
 			} else {
 				field(c, x+14, y, row.w.Ident, col, fBody, cursor)
 			}
@@ -1033,7 +1033,7 @@ func (u *Unit) drawProcLoad(c *gfx.Canvas, w *window, r image.Rectangle) {
 	}
 	label("AIRPORT")
 	if w.ent != nil {
-		w.ent.draw(c, x+8, y, w.ent.find(u.DB, u.state.Pos), fBody)
+		w.ent.draw(c, x+8, y, w.ent.find(u.DB, u.Nav.LookupRef()), fBody)
 	} else {
 		id := "_____"
 		if p.apt != nil {

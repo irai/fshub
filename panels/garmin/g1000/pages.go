@@ -376,7 +376,7 @@ func (u *Unit) drawWptInfo(c *gfx.Canvas, w *window, r image.Rectangle, p pageID
 	x, y := info.Min.X+10, info.Min.Y+26
 	shown := u.wptShown(w, p)
 	if w.ent != nil {
-		shown = w.ent.find(u.DB, u.state.Pos)
+		shown = w.ent.find(u.DB, u.Nav.LookupRef())
 		w.ent.draw(c, x, y, shown, fMid)
 	} else {
 		id := "_____"

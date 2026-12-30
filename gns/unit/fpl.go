@@ -581,7 +581,7 @@ func (u *Unit) drawWaypointPopup(c *gfx.Canvas, r image.Rectangle, title string,
 	w := ed.match
 	if w == nil || w.Ident != ed.text {
 		w = nil
-		if found := u.DB.Find(ed.text, u.state.Pos); len(found) > 0 {
+		if found := u.DB.Find(ed.text, u.Nav.LookupRef()); len(found) > 0 {
 			w = found[0]
 		}
 	}

@@ -313,10 +313,14 @@ func (s *Screen) scrollBy(x, d int) {
 }
 
 // KeyPress implements display.KeyPresser: Escape or Enter closes a host's
-// panels, Escape the settings, and the arrow and page keys scroll.
+// panels, Escape the settings, and the arrow and page keys scroll. An open
+// entry of the settings takes what is typed.
 func (s *Screen) KeyPress(name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.set.open && s.set.entry != "" && s.typeEntry(name) {
+		return true
+	}
 	switch name {
 	case "Escape", "Enter":
 		if s.set.open && name == "Escape" {

@@ -98,10 +98,10 @@ func (p *keypadPage) match(u *Unit) *navdb.Waypoint {
 	if s == "" {
 		return p.initial
 	}
-	if ws := u.DB.Find(s, u.state.Pos); len(ws) > 0 {
+	if ws := u.DB.Find(s, u.Nav.LookupRef()); len(ws) > 0 {
 		return u.DB.CompleteKnown(ws[0], u.Procs)
 	}
-	return u.DB.CompleteKnown(u.DB.SpellNFind(s), u.Procs)
+	return u.DB.CompleteKnown(u.DB.SpellNearest(s, u.Nav.LookupRef()), u.Procs)
 }
 
 // mayFetch reports whether Enter can look the entry up in the simulator's
@@ -147,7 +147,7 @@ func (p *keypadPage) accept(u *Unit) {
 	if w == nil {
 		// an airport the database lacks but the simulator knows (YBTH on
 		// the demo data): fetched only on Enter, never while typing
-		if ws := u.DB.FindOrFetch(string(p.text), u.state.Pos, u.Procs); len(ws) > 0 {
+		if ws := u.DB.FindOrFetch(string(p.text), u.Nav.LookupRef(), u.Procs); len(ws) > 0 {
 			w = ws[0]
 		}
 	}

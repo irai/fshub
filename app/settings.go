@@ -312,6 +312,8 @@ func (a *App) memoryFigures() []cockpit.Section {
 func (s systemActions) Settings(p sysui.Page) ([]sysui.Section, bool) {
 	a := s.a
 	switch p.Kind {
+	case sysui.PageHome:
+		return a.homePage()
 	case sysui.PageWiring:
 		return a.wiring(), true
 	case sysui.PageData:
@@ -358,6 +360,8 @@ func hostSections(hs cockpit.HostSettings) []sysui.Section {
 func (s systemActions) Set(p sysui.Page, id, value string) (string, error) {
 	a := s.a
 	switch {
+	case p.Kind == sysui.PageHome && id == setHome:
+		return a.setHomeAirport(value)
 	case p.Kind == sysui.PageWiring:
 		return "", a.setWiring(id, value)
 	case p.Kind == sysui.PageServices:

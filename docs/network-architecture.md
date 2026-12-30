@@ -940,10 +940,10 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
       check the status of that data yet.
     - **Settings** (built 2026-12-16, `app/settings.go`, drawn by
       `app/sysui/settings.go`) replaced the browser's Flight, Setup and
-      Status pages. It has a page for how the panels work together
-      (Panel setup), one for the data the panels use (Data), one for the
+      Status pages. It has a page for where the user flies
+      from (Home), one for how the panels work together (Panel setup), one for the data the panels use (Data), one for the
       services (Services), a status page with the hosts and everything on
-      the bus, and a page for each host. The first three edit the cockpit
+      the bus, and a page for each host. All but the last two edit the cockpit
       profile, through this instance's cockpit panel.
       - A host's cockpit panel publishes its settings as the object
         `settings` (capability `host.settings`) and takes `HOST_SETTING`
@@ -1166,7 +1166,9 @@ configuration pages. fshub gets the same thing as a **cockpit profile**.
     which COM and NAV radio each navigator owns;
   - crossfill groups, each with a mode (below);
   - the nav source for each HSI;
-  - the services that are on (EFB output, FIX Gateway).
+  - the services that are on (EFB output, FIX Gateway);
+  - the home airport (Home page of the settings; YSBK until set), which every navigator looks from
+    when an ident has duplicates and there is no position (`app/home.go`).
 - With no profile, fshub generates one that matches today's behaviour:
   every navigator in one group, `#1` as nav source. It stays zero-config.
 - It is edited from a panel's setup page or the instructor panel, through

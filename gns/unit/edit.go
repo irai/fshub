@@ -104,7 +104,7 @@ func (e *identEdit) complete(u *Unit, prefix string) {
 	e.match = nil
 	if prefix != "" && !strings.ContainsRune(prefix, gapChar) {
 		// a partial airport starts its fetch now, so its name can show
-		e.match = u.DB.CompleteKnown(u.DB.SpellNFind(prefix, e.kinds...), u.Procs)
+		e.match = u.DB.CompleteKnown(u.DB.SpellNearest(prefix, u.Nav.LookupRef(), e.kinds...), u.Procs)
 	}
 	if e.match != nil {
 		e.text = e.match.Ident
@@ -168,7 +168,7 @@ func (e *identEdit) resolve(u *Unit) *navdb.Waypoint {
 		e.match = u.DB.Complete(e.match, procs)
 		return e.match
 	}
-	for _, w := range u.DB.FindOrFetch(e.text, u.state.Pos, procs) {
+	for _, w := range u.DB.FindOrFetch(e.text, u.Nav.LookupRef(), procs) {
 		if len(e.kinds) == 0 || kindIn(w.Kind, e.kinds) {
 			return w
 		}

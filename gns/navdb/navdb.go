@@ -158,6 +158,16 @@ type DB struct {
 
 	finder Finder             // where idents it lacks are looked up (remote.go)
 	asked  map[string]*lookup // by ident
+
+	home geo.LatLon // the home airport (SetHome), zero for none
+}
+
+// SetHome sets where Find looks from when the caller has no position: the
+// home airport of the cockpit, or the zero value for none.
+func (db *DB) SetHome(p geo.LatLon) {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	db.home = p
 }
 
 type cell struct{ lat, lon int }
@@ -254,12 +264,25 @@ func (db *DB) index() {
 }
 
 // Find returns all waypoints with exactly this ident. When there are several
-// (duplicate idents) they are ordered nearest first relative to ref.
+// (duplicate idents) they are ordered nearest first relative to ref. The zero
+// ref means the position is not known, and distances from it say nothing: then
+// they are ordered from the home airport (SetHome). With none set, the
+// waypoints of the user's own VFR file come first, as they are where the user
+// flies.
 func (db *DB) Find(ident string, ref geo.LatLon) []*Waypoint {
 	db.mu.Lock()
 	list := db.byIdent[strings.ToUpper(strings.TrimSpace(ident))]
 	out := append([]*Waypoint(nil), list...)
+	if ref == (geo.LatLon{}) {
+		ref = db.home
+	}
 	db.mu.Unlock()
+	if ref == (geo.LatLon{}) {
+		sort.SliceStable(out, func(i, j int) bool {
+			return out[i].Source == SourceVFR && out[j].Source != SourceVFR
+		})
+		return out
+	}
 	sort.SliceStable(out, func(i, j int) bool {
 		return geo.Distance(ref, out[i].Pos) < geo.Distance(ref, out[j].Pos)
 	})
@@ -288,6 +311,21 @@ func (db *DB) SpellNFind(prefix string, kinds ...Kind) *Waypoint {
 	w := db.spellNFind(prefix, kinds)
 	if len(prefix) >= 2 && (w == nil || !strings.EqualFold(w.Ident, prefix)) {
 		db.ask(prefix)
+	}
+	return w
+}
+
+// SpellNearest is SpellNFind, and of several waypoints with the ident it
+// completes to, the one nearest to ref (Find).
+func (db *DB) SpellNearest(prefix string, ref geo.LatLon, kinds ...Kind) *Waypoint {
+	w := db.SpellNFind(prefix, kinds...)
+	if w == nil {
+		return nil
+	}
+	for _, x := range db.Find(w.Ident, ref) {
+		if kindOK(x.Kind, kinds) {
+			return x
+		}
 	}
 	return w
 }

@@ -14,7 +14,9 @@
 //     (panels/avsys);
 //   - which services (EFB output, FIX Gateway) are on. They run on the
 //     gateway, whichever host that is;
-//   - which data (airports, terrain...), and which of its sources, are off.
+//   - which data (airports, terrain...), and which of its sources, are off;
+//   - the home airport, which the navigators look from while they have no
+//     position.
 //
 // It is one object, replicated to every instance by the cockpit panel each
 // instance runs (Panel). An empty profile means the defaults, which are
@@ -25,6 +27,7 @@ package cockpit
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"slices"
 	"sort"
 
@@ -121,6 +124,16 @@ type DataSwitch struct {
 	On bool   `json:"on"`
 }
 
+// Home is the home airport. It has the position, so a host that does not
+// have the airport in its data uses it too. An empty Ident means the user
+// has cleared it.
+type Home struct {
+	Ident string  `json:"ident,omitempty"`
+	Name  string  `json:"name,omitempty"`
+	Lat   float64 `json:"lat,omitempty"`
+	Lon   float64 `json:"lon,omitempty"`
+}
+
 // Profile is the cockpit profile. The zero value is the default cockpit.
 type Profile struct {
 	Rev        Rev          `json:"rev"`
@@ -131,6 +144,22 @@ type Profile struct {
 	Systems    []System     `json:"systems,omitempty"`
 	Services   []Service    `json:"services,omitempty"`
 	Data       []DataSwitch `json:"data,omitempty"`
+	Home       *Home        `json:"home,omitempty"` // nil: never set (DefaultHome)
+}
+
+// DefaultHome is the home airport until the user sets or clears it.
+var DefaultHome = Home{Ident: "YSBK", Name: "Bankstown", Lat: -33.9244, Lon: 150.9883}
+
+// HomeAirport returns the home airport, DefaultHome when it was never set,
+// and false when the user has cleared it.
+func (p Profile) HomeAirport() (Home, bool) {
+	if p.Home == nil {
+		return DefaultHome, true
+	}
+	if p.Home.Ident == "" {
+		return Home{}, false
+	}
+	return *p.Home, true
 }
 
 // DataSwitch returns whether the switch of a kind of data or of a source is
@@ -267,7 +296,7 @@ func (p Profile) NavIndex(panel string) int {
 
 // Edit is one change to the profile, sent as COCKPIT_EDIT.
 type Edit struct {
-	Op      string   `json:"op"` // "navsource", "sensor", "group", "radio", "system", "service", "data"
+	Op      string   `json:"op"` // "navsource", "sensor", "group", "radio", "system", "service", "data", "home"
 	HSI     int      `json:"hsi,omitempty"`
 	Panel   string   `json:"panel,omitempty"`
 	VLOC    bool     `json:"vloc,omitempty"`
@@ -287,6 +316,8 @@ type Edit struct {
 	// data: the kind of data or the source, and its switch (On)
 	Data string `json:"data,omitempty"`
 	On   bool   `json:"on,omitempty"`
+	// home: the home airport, with an empty Ident to clear it
+	Home *Home `json:"home,omitempty"`
 }
 
 // Encode writes an edit.
@@ -389,6 +420,12 @@ func (p *Profile) Apply(e Edit) error {
 			return ErrEdit
 		}
 		p.Data = replace(p.Data, func(d DataSwitch) bool { return d.ID == e.Data }, DataSwitch{ID: e.Data, On: e.On})
+	case "home":
+		if e.Home == nil || !(math.Abs(e.Home.Lat) <= 90) || !(math.Abs(e.Home.Lon) <= 180) {
+			return ErrEdit
+		}
+		h := *e.Home
+		p.Home = &h
 	default:
 		return ErrEdit
 	}

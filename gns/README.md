@@ -451,6 +451,20 @@ simulator. fshub reads them from a CSV file the user supplies:
 - the file is never sent to another host. Import it on each host that needs
   the waypoints, and never put it in the repository.
 
+### Duplicate idents
+
+Many waypoints of the world share an ident: `PSP` is Palm Springs and, among
+the Australian VFR waypoints, Prospect Reservoir. Every navigator takes the
+nearest, measured from the first of these it has:
+
+1. the aircraft's position, or the last one since fshub started;
+2. the last waypoint of the flight plan;
+3. the home airport (Settings, Home), one for the whole cockpit. It is
+   Bankstown (YSBK) until it is changed or cleared.
+
+With none of them, a waypoint of the user's VFR file comes first
+(`nav.Engine.LookupRef`, `navdb.DB.Find`).
+
 ### Procedures from X-Plane
 
 X-Plane gives fshub no procedures over UDP, so the `fshub` app reads them

@@ -231,7 +231,7 @@ func (u *Unit) OfferEFBRoute(r bridge.Route, query bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.efbOn = true
-	imp, msgs := efbroute.Received(r, query, u.Nav.Plan(), u.DB, u.Procs, u.state.Pos)
+	imp, msgs := efbroute.Received(r, query, u.Nav.Plan(), u.DB, u.Procs, u.Nav.LookupRef())
 	for _, m := range msgs {
 		u.addAlert(m)
 	}

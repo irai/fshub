@@ -373,6 +373,7 @@ func (a *App) watchGateway(ctx context.Context) {
 		}
 		changed := a.syncServices()
 		a.syncData()
+		a.syncHome()
 		if gw := a.IsGateway(); gw != was || changed {
 			was = gw
 			a.syncPanels()
