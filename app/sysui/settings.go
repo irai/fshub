@@ -91,6 +91,7 @@ type settings struct {
 	nav     int // the page list's offset
 	navM    int
 	confirm string // the action being asked about
+	picking string // the KindPick whose options show
 	pending map[string]pendSet
 	credits map[string]bool // the bands that show all their credits
 }
@@ -364,11 +365,27 @@ func (s *Screen) settingHeight(it cockpit.Setting, w int) int {
 	if it.Note != "" {
 		hgt = max(hgt, 32+len(wrap(it.Note, gfx.UISmall, noteWidth(it, w)))*noteLineH+6)
 	}
-	if it.Kind == cockpit.KindChoice {
+	if s.showsOptions(it) {
 		_, rows := chips(it.Options, w-28)
 		hgt += rows*(setChipH+6) + 4
 	}
 	return hgt
+}
+
+// showsOptions reports whether a setting's options are drawn under it.
+func (s *Screen) showsOptions(it cockpit.Setting) bool {
+	return it.Kind == cockpit.KindChoice || it.Kind == cockpit.KindPick && s.set.picking == it.ID
+}
+
+// optionTitle is the title of the option with a value, or the value for one
+// that is not in the list.
+func optionTitle(opts []cockpit.Option, value string) string {
+	for _, o := range opts {
+		if o.Value == value {
+			return o.Title
+		}
+	}
+	return value
 }
 
 // chips places a choice's options in lines of at most w pixels.
@@ -389,7 +406,7 @@ func chips(opts []cockpit.Option, w int) (at []image.Rectangle, rows int) {
 
 // drawSetting draws one setting in r.
 func (s *Screen) drawSetting(c *gfx.Canvas, r image.Rectangle, it cockpit.Setting) {
-	id := "set:" + it.ID
+	id, value := "set:"+it.ID, it.Value
 	x0, x1 := r.Min.X+14, r.Max.X-14
 	line := image.Rect(x0, r.Min.Y, x1, r.Min.Y+setRowH)
 	if it.Kind == cockpit.KindSwitch && s.press == id {
@@ -401,6 +418,25 @@ func (s *Screen) drawSetting(c *gfx.Canvas, r image.Rectangle, it cockpit.Settin
 		on := s.shownAs(it.ID, onOff(it.On)) == "1"
 		right = drawToggle(c, x1, line, on, false) - 12
 		s.add(c, id, r, func() { s.change(it.ID, onOff(!on)) })
+	case cockpit.KindPick:
+		open := s.set.picking == it.ID
+		// an arrow, down when there is something to open; the fonts have none
+		cy, dy := line.Min.Y+line.Dy()/2, 2
+		if open {
+			dy = -2
+		}
+		for d := range 2 {
+			c.Line(x1-12, cy-dy+d, x1-7, cy+dy+d, colMuted)
+			c.Line(x1-7, cy+dy+d, x1-2, cy-dy+d, colMuted)
+		}
+		right = x1 - 22
+		it.Value = optionTitle(it.Options, s.shownAs(it.ID, it.Value))
+		s.add(c, id, line, func() {
+			s.set.picking = it.ID
+			if open {
+				s.set.picking = ""
+			}
+		})
 	case cockpit.KindAction:
 		by := r.Min.Y + (r.Dy()-30)/2
 		if it.Confirm != "" && s.set.confirm == it.ID {
@@ -443,10 +479,10 @@ func (s *Screen) drawSetting(c *gfx.Canvas, r image.Rectangle, it cockpit.Settin
 		c.Text(x0, y, l, colMuted, gfx.UISmall)
 		y += noteLineH
 	}
-	if it.Kind != cockpit.KindChoice {
+	if !s.showsOptions(it) {
 		return
 	}
-	cur := s.shownAs(it.ID, it.Value)
+	cur := s.shownAs(it.ID, value)
 	at, rows := chips(it.Options, r.Dx()-28)
 	top := r.Max.Y - rows*(setChipH+6) - 4
 	for i, o := range it.Options {
@@ -465,6 +501,7 @@ func (s *Screen) drawSetting(c *gfx.Canvas, r image.Rectangle, it cockpit.Settin
 		}
 		mid(c, cr.Min.X+12, cr, clip(o.Title, gfx.UISmall, cr.Dx()-20), fg, gfx.UISmall)
 		s.add(c, oid, cr, func() {
+			s.set.picking = ""
 			if o.Value != cur {
 				s.change(it.ID, o.Value)
 			}

@@ -34,6 +34,7 @@ const (
 	KindSwitch = "switch" // On; set with "1" or "0"
 	KindChoice = "choice" // Value is one of Options; set with another's Value
 	KindAction = "action" // a button, Button; set with ""
+	KindPick   = "pick"   // a KindChoice whose options show only while it is open
 )
 
 // HostSettings is the object "settings". Fields are only added.
@@ -68,6 +69,8 @@ type Section struct {
 	Title string    `json:"title"`
 	Note  string    `json:"note,omitempty"`
 	Items []Setting `json:"items,omitempty"`
+	// Lists are options that several items share, by name (Setting.List).
+	Lists map[string][]Option `json:"lists,omitempty"`
 	// Checks is a table of tick boxes, for several on/off settings of each
 	// of a list of things.
 	Checks *Checks `json:"checks,omitempty"`
@@ -104,6 +107,7 @@ type Setting struct {
 	Bad   bool   `json:"bad,omitempty"` // Value says something is wrong
 
 	Options []Option `json:"options,omitempty"`
+	List    string   `json:"list,omitempty"` // the Section.Lists that holds the options, in place of Options
 	Button  string   `json:"button,omitempty"`
 	// Confirm is asked before the action is done; "" asks nothing.
 	Confirm string `json:"confirm,omitempty"`

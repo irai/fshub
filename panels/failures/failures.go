@@ -229,7 +229,7 @@ func UnitOf(p bus.PanelInfo, st cockpit.HostState, prof cockpit.Profile, items [
 	}
 	info, have := panels.Lookup(p.Desc.Type)
 	switch {
-	case p.Desc.Kind == bus.KindHardwareNative || p.Desc.Kind == bus.KindHardwareCSV || p.Desc.Type == "adapter.realsimgear":
+	case p.Desc.Kind == bus.KindHardwareNative || p.Desc.Kind == bus.KindHardwareCSV || p.Desc.Type == "adapter.realsimgear" || p.Desc.Type == "adapter.usbcontrol":
 		u.Hardware = true
 		if have {
 			u.Name = info.ShortTitle()

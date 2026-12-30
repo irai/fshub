@@ -84,6 +84,7 @@ type App struct {
 	screens  sync.Map          // panel key -> *webscreen.Encoder for the browser page and mirrors
 	webViews sync.Map          // panel key -> *webView, what its browser page shows (facepage.go)
 	rsg      rsgHost           // RealSimGear units on USB (realsimgear.go)
+	usb      usbHost           // control devices on USB (usbcontrol.go)
 	terr     terrainOnce       // terrain folder or download cache (terrain.go)
 	simNav   navCacheOnce      // the simulator's navigation database on disk (demo.go)
 	demoOn   atomic.Bool       // the demo aircraft is turned on, in this run only (demo.go)
@@ -194,6 +195,7 @@ func (a *App) Run(ctx context.Context) error {
 	a.startMobiFlight(ctx)
 	if !a.Opts.NoHardware {
 		go a.startRealSimGear(ctx)
+		go a.startUSB(ctx)
 		go func() {
 			// USB serial and TCP :8080 CSV panels, on every instance
 			if err := csvpanel.Host(ctx, a.Instance, log); err != nil {

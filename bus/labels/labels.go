@@ -388,7 +388,8 @@ var PanelTypes = []PanelType{
 	// one set up as the HSI. Both share the G5 unit numbering: G5#1, G5#2
 	{0x010C, "garmin.g5", "G5"},
 	{0x010D, "garmin.g5hsi", "G5"},
-	{0x010E, "garmin.gma340", "GMA"}, // audio panel
+	{0x010E, "garmin.gma340", "GMA"},      // audio panel
+	{0x0406, "adapter.usbcontrol", "USB"}, // a throttle quadrant, switch box or other USB game controller
 }
 
 // TypeByName returns the panel type with the given name.

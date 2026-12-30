@@ -103,6 +103,7 @@ type 0x010B garmin.gi275pfd GI
 type 0x010C garmin.g5 G5
 type 0x010D garmin.g5hsi G5
 type 0x010E garmin.gma340 GMA
+type 0x0406 adapter.usbcontrol USB
 simvar 1 HEADING_BUG
 simvar 2 PRESSURE_ALTITUDE
 simvar 3 BARO_SETTING_MB

@@ -32,6 +32,7 @@ import (
 const (
 	setMirrorID    = "mirror"
 	setRSG         = "realsimgear:"
+	setUSB         = "usb:" // a device's id, "|" and what of it (usbcontrol.go)
 	setBezel       = "bezel:"
 	setOnTop       = "ontop:"
 	setTerrain     = "terrain:" // and a setting of SetTerrain
@@ -43,7 +44,7 @@ const (
 // how it is doing.
 func (a *App) HostSettings() cockpit.HostSettings {
 	var s cockpit.HostSettings
-	for _, part := range []func() []cockpit.Section{a.screenSettings, a.realSimGearSettings, a.panelSettings,
+	for _, part := range []func() []cockpit.Section{a.screenSettings, a.realSimGearSettings, a.usbSettings, a.panelSettings,
 		a.terrainSettings, a.aircraftSettings, a.bridgeSettings, a.figures.get(a), a.stopSettings} {
 		s.Sections = append(s.Sections, part()...)
 	}
@@ -66,6 +67,8 @@ func (a *App) SetSetting(id, value string) (string, error) {
 	case strings.HasPrefix(id, setRSG):
 		a.SetRealSimGear(about(setRSG), on)
 		return "", nil
+	case strings.HasPrefix(id, setUSB):
+		return "", a.setUSB(about(setUSB), value)
 	case strings.HasPrefix(id, setBezel):
 		info, err := lookupType(about(setBezel))
 		if err != nil {
@@ -337,6 +340,15 @@ func (s systemActions) Settings(p sysui.Page) ([]sysui.Section, bool) {
 func hostSections(hs cockpit.HostSettings) []sysui.Section {
 	out := make([]sysui.Section, len(hs.Sections))
 	for i, s := range hs.Sections {
+		if s.Lists != nil {
+			items := slices.Clone(s.Items) // the host's own are left as they are
+			for j := range items {
+				if items[j].List != "" {
+					items[j].Options = s.Lists[items[j].List]
+				}
+			}
+			s.Items = items
+		}
 		out[i].Section = s
 	}
 	return out
