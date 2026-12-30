@@ -211,7 +211,11 @@ type Follower[T State[T]] struct {
 func (f *Follower[T]) Seen() bool { return f.have }
 
 // Next reports a change to act on: the system's primary sent a version
-// newer than the last one acted on. old is the state of that last version.
+// newer than the last one acted on. old is the primary's state just before
+// it: between changes the primary follows the simulator's read-back, and a
+// change is a change to that. Compared with the state last acted on, AP
+// pressed after the autopilot was switched off at the unit would be no
+// change, and lost.
 // For the first version seen, old is own, the consumer's own state: a
 // gateway that has just started compares with the simulator itself, so a
 // change made while there was no gateway still arrives and one already
@@ -232,6 +236,9 @@ func (f *Follower[T]) Next(port bus.Port, fn string, n int, now time.Time, decod
 		return own, st, !v.IsZero()
 	}
 	if !v.Newer(f.ver) {
+		if v == f.ver {
+			f.last = st
+		}
 		return old, cur, false
 	}
 	old = f.last
