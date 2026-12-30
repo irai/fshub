@@ -63,19 +63,15 @@ const (
 	setSensor = "sensor"
 )
 
-// wiring is the cockpit profile as settings.
-func (a *App) wiring() []sysui.Section {
-	cp, ok := a.cockpitPanel()
-	if !ok {
-		return nil
-	}
-	port := cp.Port()
-	if port == nil {
-		return nil
-	}
+// activeUnits is the unit each system follows.
+func (a *App) activeUnits(port bus.Port) avsys.Active {
 	a.avsysWatch.Do(func() { avsys.Watch(port) }) // fetch the gateway's avsys object
-	prof, dir, active := cp.Profile(), port.Directory(), avsys.ActiveUnits(port)
+	return avsys.ActiveUnits(port)
+}
 
+// navigationSettings are how the navigators work together, on the Home page.
+func (a *App) navigationSettings(port bus.Port, prof cockpit.Profile) sysui.Section {
+	dir, active := port.Directory(), a.activeUnits(port)
 	nav := cockpit.Section{Title: "Navigation", Items: []cockpit.Setting{{ID: setPlan, Kind: cockpit.KindChoice, Title: "Flight plan",
 		Value: string(prof.Group(navbus.Family).Mode), Options: []cockpit.Option{
 			{Value: string(cockpit.Shared), Title: "Shared by all navigators"}, {Value: string(cockpit.Independent), Title: "Each navigator its own"}}}}}
@@ -91,14 +87,25 @@ func (a *App) wiring() []sysui.Section {
 		}
 		nav.Items = append(nav.Items, it)
 	}
-	out := []sysui.Section{{Section: nav}}
-	grids := append(a.systemGrids(dir, prof, active), a.sensorGrids(dir, prof)...)
-	if len(grids) > 0 {
-		out = append(out, sysui.Section{Section: cockpit.Section{Title: "Systems",
-			Note: "Each table below is one job, with a row for each panel that does it and a column for each system. Click a circle to move a panel to that system. " +
-				"Panels on one system show the same state, and the aircraft follows the primary, the first one in."}})
+	return sysui.Section{Section: nav}
+}
+
+// systemsPage is the Systems page: which panel does what, and which sensor
+// each panel reads.
+func (a *App) systemsPage() ([]sysui.Section, bool) {
+	cp, ok := a.cockpitPanel()
+	if !ok || cp.Port() == nil {
+		return nil, false
 	}
-	return append(out, grids...)
+	port, prof := cp.Port(), cp.Profile()
+	dir := port.Directory()
+	grids := append(a.systemGrids(dir, prof, a.activeUnits(port)), a.sensorGrids(dir, prof)...)
+	if len(grids) == 0 {
+		return []sysui.Section{{Section: cockpit.Section{Title: "Systems", Note: "The jobs that panels do, such as COM 1 and GPS 1, show here when a panel is on."}}}, true
+	}
+	return append([]sysui.Section{{Section: cockpit.Section{Title: "Systems",
+		Note: "Each table below is one job, with a row for each panel that does it and a column for each system. Click a circle to move a panel to that system. " +
+			"Panels on one system show the same state, and the aircraft follows the primary, the first one in."}}}, grids...), true
 }
 
 // setWiring makes one change to the cockpit profile.

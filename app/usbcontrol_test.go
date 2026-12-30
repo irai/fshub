@@ -127,7 +127,7 @@ func TestUSBControl(t *testing.T) {
 	}
 	hdg, _ := usbcontrol.Devices[0].Control("hdg")
 	f.press(t, hdg.Press)
-	waitFor(t, "the control used", func() bool { s, _ := section(a, "Honeycomb Bravo"); return s.Items[1].Value == hdg.Title })
+	waitFor(t, "the control used", func() bool { s, _ := section(a, "Honeycomb Bravo"); return s.Items[2].Value == hdg.Title })
 
 	// all left to the simulator: it is no unit of the autopilot now, and
 	// joins again

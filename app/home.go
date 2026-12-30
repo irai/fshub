@@ -12,7 +12,8 @@ import (
 	"github.com/irai/fshub/panels/cockpit"
 )
 
-// The home airport, on the Home page of the settings. Several waypoints of the world
+// The Home page of the settings: the home airport, and how the navigators
+// work together (cockpit.go). Several waypoints of the world
 // have the same ident, and a navigator takes the nearest one. With no
 // position (no simulator yet, or no flight loaded) it looks from the home
 // airport. It is one for the cockpit, so it is in the cockpit profile.
@@ -34,7 +35,7 @@ func (a *App) homePage() ([]sysui.Section, bool) {
 	if h, ok := cp.Profile().HomeAirport(); ok {
 		it.Value, it.On = strings.TrimSpace(h.Ident+" "+h.Name), true
 	}
-	return []sysui.Section{{Section: cockpit.Section{Title: "Home", Items: []cockpit.Setting{it}}}}, true
+	return []sysui.Section{{Section: cockpit.Section{Title: "Home", Items: []cockpit.Setting{it}}}, a.navigationSettings(cp.Port(), cp.Profile())}, true
 }
 
 // setHomeAirport sets the home airport of the cockpit by its ident, "" for

@@ -130,7 +130,7 @@ in `app/realsimgear.go`.
 - **Detection.** Every 5 s the app lists USB serial ports and picks those
   with vendor id `32B6`. It does not open a port to see it, so a unit is
   listed even when it is turned off or another program has it.
-- **Settings.** A RealSimGear section appears on the host's settings page only
+- **Settings.** A RealSimGear section appears under Controls on the host's settings page only
   when a unit is plugged in. Each unit has a switch. Units are on by
   default, so no setting is needed. The choice is saved per unit, by USB
   serial number, as `realsimgear.<serial>` in the instance's settings.

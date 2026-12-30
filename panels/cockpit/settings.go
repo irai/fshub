@@ -36,6 +36,13 @@ const (
 	KindAction = "action" // a button, Button; set with ""
 	KindPick   = "pick"   // a KindChoice whose options show only while it is open
 	KindEntry  = "entry"  // Value is typed: letters and digits. Set with them, "" to clear; On says there is one to clear
+	KindFold   = "fold"   // the rest of the section's items, and Note, show only while it is open
+)
+
+// Pages a Section can be on, other than its host's own.
+const (
+	PageSimulator = "simulator"
+	PageStatus    = "status"
 )
 
 // HostSettings is the object "settings". Fields are only added.
@@ -70,6 +77,11 @@ type Section struct {
 	Title string    `json:"title"`
 	Note  string    `json:"note,omitempty"`
 	Items []Setting `json:"items,omitempty"`
+	// Page is the page the section is on. "", or one the reader does not
+	// know, is the host's own page. An older reader shows all of them there.
+	Page string `json:"page,omitempty"`
+	// Group is the part of its page the section is in, a heading above it.
+	Group string `json:"group,omitempty"`
 	// Lists are options that several items share, by name (Setting.List).
 	Lists map[string][]Option `json:"lists,omitempty"`
 	// Checks is a table of tick boxes, for several on/off settings of each

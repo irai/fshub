@@ -18,7 +18,8 @@ time. fshub can't take it from the simulator, so:
 
 ## In the settings
 
-A device plugged in has its own section on its host's page:
+A device plugged in has its own section on its host's page, under Controls.
+The switch is always there. Click **Buttons and switches** to open the rest:
 
 - **Use this device in fshub** turns the whole device on or off. Off, fshub
   closes it, turns its lights off and does nothing with its controls. The

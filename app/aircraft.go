@@ -53,7 +53,7 @@ func (a *App) aircraftSettings() []cockpit.Section {
 	if !ok {
 		return nil
 	}
-	sec := cockpit.Section{Title: "Aircraft profile",
+	sec := cockpit.Section{Title: "Aircraft profile", Page: cockpit.PageSimulator,
 		Note: "Panels switch lights, pumps and other systems by neutral name, and the aircraft profile says how this aircraft does it."}
 	if t := aircraftTitle(s); t != "" {
 		sec.Items = append(sec.Items, cockpit.Setting{Title: "Aircraft", Value: t})

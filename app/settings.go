@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -20,32 +21,33 @@ import (
 
 // The settings, on the system screen (app/sysui). They are in these parts:
 //
-//   - how the panels work together, which is one profile for the whole
-//     cockpit (cockpit.go), and in it the data the panels use (data.go) and
-//     the services (services.go);
+//   - the cockpit's, which are one profile for every host: home (home.go),
+//     the systems (cockpit.go), the data the panels use (data.go) and the
+//     services (services.go);
 //   - each host's own, which its cockpit panel publishes, so any host shows
-//     and changes them (cockpit.HostSettings, this file);
-//   - the status: what is on the bus.
+//     and changes them (cockpit.HostSettings, this file). A section says
+//     which page it is on: the host's own, the simulator's or the status;
+//   - the status: what is on the bus, and how each host is doing.
 
 // Ids of a host's settings. Those with a colon are followed by what they
 // are about: "bezel:garmin.gtn625".
 const (
-	setMirrorID    = "mirror"
-	setRSG         = "realsimgear:"
-	setUSB         = "usb:" // a device's id, "|" and what of it (usbcontrol.go)
-	setBezel       = "bezel:"
-	setOnTop       = "ontop:"
-	setTerrain     = "terrain:" // and a setting of SetTerrain
-	setInputEvents = "inputevents"
-	setStop        = "stop"
+	setMirrorID     = "mirror"
+	setRSG          = "realsimgear:"
+	setUSB          = "usb:" // a device's id, "|" and what of it (usbcontrol.go)
+	setBezel        = "bezel:"
+	setOnTop        = "ontop:"
+	setTerrainClear = "terrain:clear"
+	setInputEvents  = "inputevents"
+	setStop         = "stop"
 )
 
 // HostSettings implements cockpit.Host: what can be set on this host, and
 // how it is doing.
 func (a *App) HostSettings() cockpit.HostSettings {
 	var s cockpit.HostSettings
-	for _, part := range []func() []cockpit.Section{a.screenSettings, a.realSimGearSettings, a.usbSettings, a.panelSettings,
-		a.terrainSettings, a.aircraftSettings, a.bridgeSettings, a.figures.get(a), a.stopSettings} {
+	for _, part := range []func() []cockpit.Section{a.screenSettings, a.panelSettings, a.realSimGearSettings, a.usbSettings,
+		a.stopSettings, a.aircraftSettings, a.bridgeSettings, a.figures.get(a)} {
 		s.Sections = append(s.Sections, part()...)
 	}
 	s.Data = a.dataReports()
@@ -83,8 +85,8 @@ func (a *App) SetSetting(id, value string) (string, error) {
 		}
 		a.SetOnTop(info.Type, on)
 		return "", nil
-	case strings.HasPrefix(id, setTerrain):
-		return "", a.SetTerrain(about(setTerrain), value)
+	case id == setTerrainClear:
+		return "", a.clearTerrain()
 	case id == setNavFetch:
 		return "", a.startNavFetch()
 	case id == setInputEvents:
@@ -111,6 +113,12 @@ func (a *App) host() string {
 	return "this host"
 }
 
+// The parts of a host's own page.
+const (
+	groupDisplay  = "Display"
+	groupControls = "Controls"
+)
+
 // screenSettings lets this host's screen mirror a panel on another host. It
 // is there only on a host with a screen of its own.
 func (a *App) screenSettings() []cockpit.Section {
@@ -119,7 +127,7 @@ func (a *App) screenSettings() []cockpit.Section {
 	}
 	cur, _ := a.Opts.Store.Get(keyMirror)
 	it := cockpit.Setting{ID: setMirrorID, Kind: cockpit.KindChoice, Title: "Show", Value: cur,
-		Options: []cockpit.Option{{Value: "", Title: "This host's own panels"}}}
+		Options: []cockpit.Option{{Value: "", Title: "This computer's own panels"}}}
 	found := cur == ""
 	for _, p := range a.Instance.Directory().List() {
 		if p.Local || p.Desc == nil {
@@ -133,8 +141,8 @@ func (a *App) screenSettings() []cockpit.Section {
 	if !found { // its host is off now
 		it.Options = append(it.Options, cockpit.Option{Value: cur, Title: cur + " (not on the bus)"})
 	}
-	return []cockpit.Section{{Title: "This host's screen",
-		Note: "The screen can be a second display of a panel that runs on another host.", Items: []cockpit.Setting{it}}}
+	return []cockpit.Section{{Title: "This computer's screen", Group: groupDisplay,
+		Note: "The screen can be a second display of a panel that runs on another computer.", Items: []cockpit.Setting{it}}}
 }
 
 // realSimGearSettings lists the RealSimGear units plugged into this host,
@@ -144,7 +152,7 @@ func (a *App) realSimGearSettings() []cockpit.Section {
 	if len(units) == 0 {
 		return nil
 	}
-	s := cockpit.Section{Title: "RealSimGear",
+	s := cockpit.Section{Title: "RealSimGear", Group: groupControls,
 		Note: "A unit that is on works the matching navigator. Turn it off to leave its port to RealSimGear's own software."}
 	for _, u := range units {
 		note := u.Port
@@ -168,7 +176,7 @@ func (a *App) realSimGearSettings() []cockpit.Section {
 // on or not: with its bezel, and, on a host with desktop windows, always on
 // top.
 func (a *App) panelSettings() []cockpit.Section {
-	s := cockpit.Section{Title: "Panels",
+	s := cockpit.Section{Title: "Panels", Group: groupDisplay,
 		Note: "The bezel is the frame with the keys and knobs. Untick it for a display behind a hardware bezel."}
 	c := &cockpit.Checks{Cols: []string{"Bezel"}}
 	windows := a.windowsOK()
@@ -202,7 +210,7 @@ func (a *App) bridgeSettings() []cockpit.Section {
 	if len(notes) == 0 {
 		return nil
 	}
-	return []cockpit.Section{{Title: "MSFS bridge", Note: strings.Join(notes, "\n")}}
+	return []cockpit.Section{{Title: "MSFS bridge", Page: cockpit.PageSimulator, Note: strings.Join(notes, "\n")}}
 }
 
 func (a *App) stopSettings() []cockpit.Section {
@@ -256,7 +264,7 @@ func (a *App) simLinkFigures() []cockpit.Section {
 	if !ok {
 		return nil
 	}
-	s := cockpit.Section{Title: "Simulator link", Note: "fshub's load on " + sp.Sim.Name() + ".", Items: []cockpit.Setting{
+	s := cockpit.Section{Title: "Simulator link", Page: cockpit.PageStatus, Note: "fshub's load on " + sp.Sim.Name() + ".", Items: []cockpit.Setting{
 		text("Received", "%.0f messages/s, %.1f KB/s", lr.RxHz, lr.RxKBps),
 		text("Sent", "%.0f messages/s, %.1f KB/s", lr.TxHz, lr.TxKBps),
 	}}
@@ -278,7 +286,7 @@ func (a *App) simLinkFigures() []cockpit.Section {
 func (a *App) memoryFigures() []cockpit.Section {
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
-	s := cockpit.Section{Title: "Memory", Items: []cockpit.Setting{
+	s := cockpit.Section{Title: "Memory", Page: cockpit.PageStatus, Items: []cockpit.Setting{
 		text("In use", "%.0f MB, %.0f MB from the system", float64(ms.HeapInuse)/(1<<20), float64(ms.Sys)/(1<<20)),
 		text("Goroutines", "%d", runtime.NumGoroutine()),
 	}}
@@ -314,17 +322,19 @@ func (s systemActions) Settings(p sysui.Page) ([]sysui.Section, bool) {
 	switch p.Kind {
 	case sysui.PageHome:
 		return a.homePage()
-	case sysui.PageWiring:
-		return a.wiring(), true
+	case sysui.PageSystems:
+		return a.systemsPage()
+	case sysui.PageSimulator:
+		return a.simulatorPage()
 	case sysui.PageData:
 		return a.dataPage()
 	case sysui.PageServices:
 		return a.servicePage()
 	case sysui.PageStatus:
-		return a.busStatus(), true
+		return append(a.busStatus(), a.hostsSections(cockpit.PageStatus)...), true
 	}
 	if p.Host == a.Instance.ID() {
-		return hostSections(a.HostSettings()), true
+		return ownSections(a.HostSettings()), true
 	}
 	port, err := a.cockpitPort()
 	if err != nil {
@@ -333,15 +343,20 @@ func (s systemActions) Settings(p sysui.Page) ([]sysui.Section, bool) {
 	for _, c := range port.Directory().ByRole(cockpit.Role) {
 		if c.Instance == p.Host {
 			hs, ok := cockpit.SettingsOf(port, c)
-			return hostSections(hs), ok
+			return ownSections(hs), ok
 		}
 	}
 	return nil, false
 }
 
-func hostSections(hs cockpit.HostSettings) []sysui.Section {
-	out := make([]sysui.Section, len(hs.Sections))
-	for i, s := range hs.Sections {
+// ownSections are the sections of a host's own page. One for a page this
+// fshub does not know is there too.
+func ownSections(hs cockpit.HostSettings) []sysui.Section {
+	var out []sysui.Section
+	for _, s := range hs.Sections {
+		if s.Page == cockpit.PageSimulator || s.Page == cockpit.PageStatus {
+			continue
+		}
 		if s.Lists != nil {
 			items := slices.Clone(s.Items) // the host's own are left as they are
 			for j := range items {
@@ -351,9 +366,89 @@ func hostSections(hs cockpit.HostSettings) []sysui.Section {
 			}
 			s.Items = items
 		}
-		out[i].Section = s
+		out = append(out, sysui.Section{Section: s})
 	}
 	return out
+}
+
+// hostSettings are the settings of one host.
+type hostSettings struct {
+	id   uint64
+	host string
+	cockpit.HostSettings
+}
+
+// everyHost is the settings of every host, this one first.
+func (a *App) everyHost(port bus.Port) []hostSettings {
+	out := []hostSettings{{a.Instance.ID(), a.host(), a.HostSettings()}}
+	for _, c := range port.Directory().ByRole(cockpit.Role) {
+		if c.Instance != a.Instance.ID() {
+			hs, _ := cockpit.SettingsOf(port, c)
+			out = append(out, hostSettings{c.Instance, c.Host, hs})
+		}
+	}
+	return out
+}
+
+// hostsSections are the sections every host has for a page. The heading
+// names the host when there are several, and an item's id starts with its
+// host's (setHostsPage).
+func (a *App) hostsSections(page string) []sysui.Section {
+	port, err := a.cockpitPort()
+	if err != nil {
+		return nil
+	}
+	var out []sysui.Section
+	hosts := a.everyHost(port)
+	for _, h := range hosts {
+		for _, s := range h.Sections {
+			if s.Page != page {
+				continue
+			}
+			if len(hosts) > 1 {
+				s.Title += " on " + h.host
+			}
+			s.Items = slices.Clone(s.Items)
+			for i := range s.Items {
+				if id := &s.Items[i].ID; *id != "" {
+					*id = strconv.FormatUint(h.id, 16) + "|" + *id
+				}
+			}
+			out = append(out, sysui.Section{Section: s})
+		}
+	}
+	return out
+}
+
+// setHostsPage changes a setting of hostsSections.
+func (a *App) setHostsPage(id, value string) (string, error) {
+	h, id, _ := strings.Cut(id, "|")
+	host, err := strconv.ParseUint(h, 16, 64)
+	if err != nil {
+		return "", errors.New("fshub: nothing to set here")
+	}
+	return a.setOnHost(host, id, value)
+}
+
+// simulatorPage is the Simulator page: the connection, and what the hosts
+// have to say about the simulator and its aircraft.
+func (a *App) simulatorPage() ([]sysui.Section, bool) {
+	if _, err := a.cockpitPort(); err != nil {
+		return nil, false
+	}
+	it := cockpit.Setting{Title: "Connection", Value: "No simulator", Note: "fshub connects by itself when a simulator runs with an aircraft loaded."}
+	if sys := a.system(); sys.Link != sysui.LinkNone {
+		it.Note = ""
+		if it.Value = sys.Sim; it.Value == "" {
+			it.Value = "Connected"
+		}
+		it.Value += " on " + sys.Gateway
+		if sys.Link == sysui.LinkLost {
+			it.Value, it.Bad = it.Value+": lost, trying again", true
+		}
+	}
+	out := []sysui.Section{{Section: cockpit.Section{Title: "Simulator", Items: []cockpit.Setting{it}}}}
+	return append(out, a.hostsSections(cockpit.PageSimulator)...), true
 }
 
 // Set implements sysui.Actions.
@@ -362,7 +457,7 @@ func (s systemActions) Set(p sysui.Page, id, value string) (string, error) {
 	switch {
 	case p.Kind == sysui.PageHome && id == setHome:
 		return a.setHomeAirport(value)
-	case p.Kind == sysui.PageWiring:
+	case p.Kind == sysui.PageHome || p.Kind == sysui.PageSystems:
 		return "", a.setWiring(id, value)
 	case p.Kind == sysui.PageServices:
 		return "", a.setServicePage(id, value)
@@ -370,11 +465,19 @@ func (s systemActions) Set(p sysui.Page, id, value string) (string, error) {
 		return a.pressNavFetch()
 	case p.Kind == sysui.PageData && id == setVFRImport:
 		return a.pressVFRImport()
+	case p.Kind == sysui.PageData && strings.HasPrefix(id, setTerrain):
+		return a.setTerrainPage(id, value)
 	case p.Kind == sysui.PageData:
 		return "", a.setDataSwitch(strings.TrimPrefix(id, setData), value == "1")
 	case p.Kind != sysui.PageHost:
-		return "", errors.New("fshub: nothing to set here")
-	case p.Host == a.Instance.ID():
+		return a.setHostsPage(id, value)
+	}
+	return a.setOnHost(p.Host, id, value)
+}
+
+// setOnHost changes a setting of a host, and returns what the host says.
+func (a *App) setOnHost(host uint64, id, value string) (string, error) {
+	if host == a.Instance.ID() {
 		return a.SetSetting(id, value)
 	}
 	port, err := a.cockpitPort()
@@ -382,7 +485,7 @@ func (s systemActions) Set(p sysui.Page, id, value string) (string, error) {
 		return "", err
 	}
 	for _, c := range port.Directory().ByRole(cockpit.Role) {
-		if c.Instance == p.Host {
+		if c.Instance == host {
 			ctx, cancel := a.cmdCtx()
 			defer cancel()
 			said, err := cockpit.SendSetting(ctx, port, c.Addr, cockpit.SettingEdit{ID: id, Value: value})
@@ -392,19 +495,19 @@ func (s systemActions) Set(p sysui.Page, id, value string) (string, error) {
 			return said, nil
 		}
 	}
-	return "", errors.New("that host has left the network")
+	return "", errors.New("that computer has left the network")
 }
 
 // busStatus lists the hosts and everything on the bus, for finding faults.
 func (a *App) busStatus() []sysui.Section {
 	in := a.Instance
-	hosts := sysui.Section{Section: cockpit.Section{Title: "Hosts"}, Table: &sysui.Table{Head: []string{"Host", "App", "Protocol", "Role"}}}
+	hosts := sysui.Section{Section: cockpit.Section{Title: "Computers"}, Table: &sysui.Table{Head: []string{"Computer", "App", "Protocol", "Role"}}}
 	for _, p := range append([]bus.PeerInfo{in.Self()}, in.Peers()...) {
 		hosts.Table.Rows = append(hosts.Table.Rows, []string{p.Host, p.App, fmt.Sprintf("%d.%d", p.ProtoMajor, p.ProtoMinor), p.Role.String()})
 	}
 	list := sysui.Section{Section: cockpit.Section{Title: "On the bus",
-		Note: "Every panel on every host: software panels, hardware on USB, services and the simulator connection."},
-		Table: &sysui.Table{Head: []string{"Panel", "Type", "Host", "Roles"}}}
+		Note: "Every panel on every computer: software panels, hardware on USB, services and the simulator connection."},
+		Table: &sysui.Table{Head: []string{"Panel", "Type", "Computer", "Roles"}}}
 	for _, p := range in.Directory().List() {
 		typ, roles := "?", ""
 		if p.Desc != nil {

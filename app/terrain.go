@@ -1,26 +1,29 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
-	"time"
 
+	"github.com/irai/fshub/app/sysui"
+	"github.com/irai/fshub/bus"
 	"github.com/irai/fshub/gns/terrain"
+	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/cockpit"
 )
 
 // Terrain for this instance's navigators, and its settings. With no -terrain folder, tiles are downloaded around the aircraft
-// and kept in a cache on this host (gns/terrain, cache.go). The settings
-// are saved in the store, so no flag is needed.
+// and kept in a cache on this host (gns/terrain, cache.go). The settings are
+// the same on every host, so they are in the cockpit profile, and on the Data
+// page.
 
-// Store keys for the terrain settings.
+// Store keys of a host's own copy of the terrain settings.
 const (
 	keyTerrainDownload = "terrain.download" // "1" (the default) or "0"
-	keyTerrainSource   = "terrain.source"   // a terrain.Source ID
 	keyTerrainCacheMB  = "terrain.cachemb"  // cache size limit in MB
 )
 
@@ -52,10 +55,10 @@ func (a *App) Terrain() (*terrain.DB, error) {
 				return
 			}
 		}
+		want := a.terrainChoice()
 		t.db, t.err = terrain.OpenCache(base, terrain.CacheOptions{
-			Source:   a.terrainSource(),
-			Download: a.terrainDownload(),
-			MaxBytes: a.terrainCacheMB() << 20,
+			Download: want.Download,
+			MaxBytes: want.MaxMB << 20,
 		})
 	})
 	return t.db, t.err
@@ -66,11 +69,6 @@ func (a *App) terrainDownload() bool {
 	return !ok || v == "1"
 }
 
-func (a *App) terrainSource() string {
-	v, _ := a.Opts.Store.Get(keyTerrainSource)
-	return v // "" or unknown: the default source
-}
-
 func (a *App) terrainCacheMB() int64 {
 	v, _ := a.Opts.Store.Get(keyTerrainCacheMB)
 	if mb, err := strconv.ParseInt(v, 10, 64); err == nil && mb > 0 {
@@ -79,116 +77,157 @@ func (a *App) terrainCacheMB() int64 {
 	return defaultTerrainCacheMB
 }
 
-// SetTerrain changes one terrain setting and saves it: "download" (on),
-// "source" (value: a source ID), "cache" (value: the size limit in MB) or
-// "clear" (delete the cached tiles).
-func (a *App) SetTerrain(setting, value string) error {
+// terrainChoice is the cockpit's terrain settings. Until the profile has
+// them they are this host's own copy.
+func (a *App) terrainChoice() cockpit.Terrain {
+	if cp, ok := a.cockpitPanel(); ok {
+		if t := cp.Profile().Terrain; t != nil {
+			return *t
+		}
+	}
+	return cockpit.Terrain{Download: a.terrainDownload(), MaxMB: a.terrainCacheMB()}
+}
+
+// syncTerrain makes this host's terrain follow the cockpit profile. As with
+// the home airport (syncHome) each host keeps a copy. The gateway's goes into
+// a profile that has none: one from before the profile had terrain, or one
+// that an older fshub edited.
+func (a *App) syncTerrain() {
+	cp, ok := a.cockpitPanel()
+	if !ok {
+		return
+	}
+	a.svcMu.Lock()
+	if t := cp.Profile().Terrain; t != nil {
+		for k, v := range map[string]string{keyTerrainDownload: onOff(t.Download), keyTerrainCacheMB: strconv.FormatInt(t.MaxMB, 10)} {
+			if was, _ := a.Opts.Store.Get(k); was != v {
+				a.Opts.Store.Set(k, v)
+			}
+		}
+	} else if a.IsGateway() && profileSettled(cp) {
+		own := a.terrainChoice()
+		if err := cp.Edit(cockpit.Edit{Op: "terrain", Terrain: &own}); err != nil {
+			a.Opts.Logger.Error("fshub: terrain to the cockpit profile", "error", err)
+		}
+	}
+	a.svcMu.Unlock()
+
+	if !a.terr.done.Load() {
+		return // it opens with these settings
+	}
+	db, err := a.Terrain()
+	if err != nil {
+		return // terrainReport says so
+	}
+	s, want := db.Stats(), a.terrainChoice()
+	if s.Folder != "" {
+		return // the user's own tiles: nothing is downloaded
+	}
+	if s.Download != want.Download {
+		err = db.SetDownload(want.Download)
+	}
+	if s.MaxBytes != want.MaxMB<<20 {
+		err = errors.Join(err, db.SetMaxBytes(want.MaxMB<<20))
+	}
+	if err != nil {
+		a.Opts.Logger.Error("fshub: terrain settings", "error", err)
+	}
+}
+
+// clearTerrain deletes the terrain this host has downloaded. Tiles in a
+// -terrain folder are the user's own and stay.
+func (a *App) clearTerrain() error {
 	db, err := a.Terrain()
 	if err != nil {
 		return err
 	}
-	switch setting {
-	case "download":
-		on := value == "1"
-		if err := db.SetDownload(on); err != nil {
-			return err
-		}
-		a.Opts.Store.Set(keyTerrainDownload, value)
-	case "source":
-		if err := db.SetSource(value); err != nil {
-			return err
-		}
-		a.Opts.Store.Set(keyTerrainSource, value)
-	case "cache":
-		mb, err := strconv.ParseInt(value, 10, 64)
-		if err != nil || mb <= 0 {
-			return fmt.Errorf("fshub: terrain cache size %q", value)
-		}
-		if err := db.SetMaxBytes(mb << 20); err != nil {
-			return err
-		}
-		a.Opts.Store.Set(keyTerrainCacheMB, value)
-	case "clear":
-		return db.ClearCache()
-	default:
-		return fmt.Errorf("fshub: no terrain setting %q", setting)
+	if err := db.ClearCache(); err != nil && !errors.Is(err, terrain.ErrNotCache) {
+		return err
 	}
 	return nil
 }
 
-// terrainSettings is terrain in the settings: downloads on or off, the
-// source, the cache size limit, what is cached, and the credits. Looking at
-// the settings does not open the terrain, so a host with no panel that uses
-// it never reads the cache; it then shows what is saved.
-func (a *App) terrainSettings() []cockpit.Section {
-	sec := cockpit.Section{Title: "Terrain"}
-	if !a.terr.done.Load() {
-		if dir := a.Opts.Env.TerrainDir; dir != "" {
-			sec.Note = "Terrain comes from the folder " + dir + " (the -terrain option). Nothing is downloaded."
-			return []cockpit.Section{sec}
-		}
-		src := terrain.Sources()[0]
-		for _, s := range terrain.Sources() {
-			if s.ID == a.terrainSource() {
-				src = s
-			}
-		}
-		return a.terrainCacheSettings(terrain.Stats{Source: src, Download: a.terrainDownload(), MaxBytes: a.terrainCacheMB() << 20}, false)
-	}
-	db, err := a.Terrain()
-	if err != nil {
-		sec.Items = []cockpit.Setting{{Title: "No terrain", Value: err.Error(), Bad: true}}
-		return []cockpit.Section{sec}
-	}
-	s := db.Stats()
-	if s.Folder != "" {
-		sec.Note = fmt.Sprintf("Terrain comes from the folder %s (the -terrain option): %d tiles. Nothing is downloaded. Start fshub without -terrain to download terrain instead.", s.Folder, s.Tiles)
-		return []cockpit.Section{sec}
-	}
-	return a.terrainCacheSettings(s, true)
-}
+// Ids of the terrain settings on the Data page, with setTerrainClear.
+const (
+	setTerrain         = "terrain:"
+	setTerrainDownload = setTerrain + "download"
+	setTerrainMax      = setTerrain + "max"
+)
 
-// terrainCacheSettings is the settings of downloaded terrain. opened: s has
-// what is cached.
-func (a *App) terrainCacheSettings(s terrain.Stats, opened bool) []cockpit.Section {
-	sec := cockpit.Section{Title: "Terrain",
-		Note: "Terrain is downloaded around the aircraft as it flies and kept on this host. When the cache is full, the tiles used longest ago are removed."}
-	dl := cockpit.Setting{ID: setTerrain + "download", Kind: cockpit.KindSwitch, Title: "Download tiles", On: s.Download}
-	if !s.Download {
-		dl.Note = "Only tiles already cached are used."
-	}
-	source := cockpit.Setting{Title: "Source", Note: s.Source.About, Value: s.Source.Title}
-	if list := terrain.Sources(); len(list) > 1 {
-		source.ID, source.Kind, source.Value = setTerrain+"source", cockpit.KindChoice, s.Source.ID
-		for _, src := range list {
-			source.Options = append(source.Options, cockpit.Option{Value: src.ID, Title: src.Title})
+// terrainItems are the terrain settings of the Data page, one set for every
+// host. There are none while no downloaded terrain is used.
+func (a *App) terrainItems(b *sysui.Band, has map[string][]hostReport) []cockpit.Setting {
+	folder := panels.DataSource(panels.DataTerrain, panels.SourceFile)
+	used, others := false, false
+	for _, s := range b.Sources {
+		if id := strings.TrimPrefix(s.ID, setData); id != folder {
+			used = used || s.On
+			others = others || len(has[id]) > 0
 		}
 	}
-	cur := s.MaxBytes >> 20
-	size := cockpit.Setting{ID: setTerrain + "cache", Kind: cockpit.KindChoice, Title: "Cache size limit", Value: strconv.FormatInt(cur, 10)}
+	if !b.On || !used || len(has[folder]) > 0 && !others {
+		return nil
+	}
+	cur := a.terrainChoice()
+	size := cockpit.Setting{ID: setTerrainMax, Kind: cockpit.KindChoice, Title: "Storage limit on each computer", Value: strconv.FormatInt(cur.MaxMB, 10)}
 	sizes := terrainCacheMB
-	if !slices.Contains(sizes, cur) {
-		sizes = append(slices.Clone(sizes), cur)
+	if !slices.Contains(sizes, cur.MaxMB) {
+		sizes = append(slices.Clone(sizes), cur.MaxMB)
 		slices.Sort(sizes)
 	}
 	for _, mb := range sizes {
 		size.Options = append(size.Options, cockpit.Option{Value: strconv.FormatInt(mb, 10), Title: fmtBytes(mb << 20)})
 	}
-	sec.Items = []cockpit.Setting{dl, source, size}
-	if opened {
-		sec.Items = append(sec.Items, cockpit.Setting{ID: setTerrain + "clear", Kind: cockpit.KindAction, Title: fmt.Sprintf("Cached: %d tiles, %s", s.Tiles, fmtBytes(s.Bytes)),
-			Note: s.CacheDir, Button: "Clear", Confirm: "Delete every cached tile?"})
-		n := fmt.Sprintf("%d since fshub started", s.Downloaded)
-		if s.Pending > 0 {
-			n = fmt.Sprintf("%d waiting, ", s.Pending) + n
+	return []cockpit.Setting{
+		{ID: setTerrainDownload, Kind: cockpit.KindSwitch, Title: "Download new terrain", On: cur.Download,
+			Note: "As you fly. Off, panels use only the terrain already saved."},
+		size,
+		{ID: setTerrainClear, Kind: cockpit.KindAction, Title: "Saved terrain", Note: "It is downloaded again when it is needed.",
+			Button: "Clear", Confirm: "Delete the saved terrain on every computer?"},
+	}
+}
+
+// setTerrainPage changes a terrain setting for the whole cockpit.
+func (a *App) setTerrainPage(id, value string) (string, error) {
+	cp, ok := a.cockpitPanel()
+	if !ok || cp.Port() == nil {
+		return "", errors.New("fshub: not on the bus yet, try again")
+	}
+	t := a.terrainChoice()
+	switch id {
+	case setTerrainDownload:
+		t.Download = value == "1"
+	case setTerrainMax:
+		mb, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || mb <= 0 {
+			return "", fmt.Errorf("fshub: terrain storage limit %q", value)
 		}
-		sec.Items = append(sec.Items, cockpit.Setting{Title: "Downloads", Value: n})
-		if s.LastError != "" && time.Since(s.LastErrAt) < 10*time.Minute {
-			sec.Items = append(sec.Items, cockpit.Setting{Title: "Last error, " + s.LastErrAt.Format("15:04"), Value: s.LastError, Bad: true})
+		t.MaxMB = mb
+	case setTerrainClear:
+		return a.clearEveryTerrain(cp.Port())
+	default:
+		return "", errors.New("fshub: unknown setting " + id)
+	}
+	if err := cp.Edit(cockpit.Edit{Op: "terrain", Terrain: &t}); err != nil {
+		return "", err
+	}
+	a.syncTerrain()
+	return "", nil
+}
+
+// clearEveryTerrain clears the saved terrain of every host on the bus.
+func (a *App) clearEveryTerrain(port bus.Port) (string, error) {
+	var failed []string
+	for _, c := range port.Directory().ByRole(cockpit.Role) {
+		if _, err := a.setOnHost(c.Instance, setTerrainClear, ""); err != nil {
+			a.Opts.Logger.Error("fshub: clearing terrain", "host", c.Host, "error", err)
+			failed = append(failed, c.Host)
 		}
 	}
-	return []cockpit.Section{sec, {Title: "Terrain data credits",
-		Note: s.Source.Title + "\n" + strings.Join(s.Source.Credits, "\n") + "\nTerrain is for simulation only. It is not for navigation."}}
+	if len(failed) > 0 {
+		return "", errors.New("saved terrain was not cleared on " + strings.Join(failed, ", "))
+	}
+	return "Saved terrain cleared on every computer", nil
 }
 
 // fmtBytes shows a size in MB or GB.

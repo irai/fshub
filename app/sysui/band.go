@@ -5,6 +5,7 @@ import (
 	"image"
 
 	"github.com/irai/fshub/gns/gfx"
+	"github.com/irai/fshub/panels/cockpit"
 )
 
 // Band is a full-width part of the Data page: one kind of data, with a
@@ -17,9 +18,10 @@ type Band struct {
 	Bad         bool   // State says something is wrong
 	Off         string // what is lost while it is off
 	Sources     []BandSource
-	None        string   // said with no source to show
-	Users       []string // the panels that use it
-	Credits     []string // copyright and credits, a line each
+	None        string            // said with no source to show
+	Users       []string          // the panels that use it
+	Credits     []string          // copyright and credits, a line each
+	Items       []cockpit.Setting // settings of its own, after the sources
 }
 
 // BandSource is one source of a Band's data.
@@ -96,6 +98,11 @@ func (s *Screen) drawBand(c *gfx.Canvas, left, right, y int, b *Band) int {
 			y = row.Max.Y
 		}
 		y += 14
+	}
+
+	if on && len(b.Items) > 0 {
+		label("Settings", 9)
+		y = s.drawItems(c, bx, x1, y, b.Items) + 14
 	}
 
 	label("Used by", 5)

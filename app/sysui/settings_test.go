@@ -31,19 +31,27 @@ func (f *fake) Settings(p Page) ([]Section, bool) {
 		return out
 	}
 	switch p.Kind {
-	case PageWiring:
+	case PageSystems:
 		com := &Grid{Cols: []GridCol{{"1", "COM 1", "aircraft, frequency"}, {"2", "COM 2", "aircraft, frequency"}, {"3", "COM 3", "fshub only"}},
 			Rows: []GridRow{{ID: "system|com|GTN#1", Name: "GTN635#1", At: "1", Primary: true}, {ID: "system|com|GNC#1", Name: "GNC355#1", At: "2", Primary: true}}}
 		return []Section{
-			{Section: cockpit.Section{Title: "Navigation", Items: []cockpit.Setting{
-				{ID: "plan", Kind: cockpit.KindChoice, Title: "Flight plan", Value: "shared", Options: opt("Shared", "Independent")},
-				{ID: "hsi", Kind: cockpit.KindChoice, Title: "HSI 1 shows", Value: "gtn635#1", Options: opt("GTN635#1", "GNC355#1", "GNS530#1", "G1000PFD#1", "G1000MFD#1", "GTN625#2", "GTN625#3")}}}},
+			{Section: cockpit.Section{Title: "Systems", Note: "Each table below is one job, with a row for each panel that does it and a column for each system. Click a circle to move a panel to that system."}},
 			{Section: cockpit.Section{Title: "COM radios"}, Grid: com},
 		}, true
 	case PageHome:
 		return []Section{
 			{Section: cockpit.Section{Title: "Home", Items: []cockpit.Setting{{ID: "home", Kind: cockpit.KindEntry, Title: "Home airport", Value: "XMPL Example", On: true, Button: "Change",
 				Note: "Several places in the world can have the same waypoint name. While there is no position from the simulator, the navigators take the one nearest your home airport."}}}},
+			{Section: cockpit.Section{Title: "Navigation", Items: []cockpit.Setting{
+				{ID: "plan", Kind: cockpit.KindChoice, Title: "Flight plan", Value: "shared", Options: opt("Shared", "Independent")},
+				{ID: "hsi", Kind: cockpit.KindChoice, Title: "HSI 1 shows", Value: "gtn635#1", Options: opt("GTN635#1", "GNC355#1", "GNS530#1", "G1000PFD#1", "G1000MFD#1", "GTN625#2", "GTN625#3")}}}},
+		}, true
+	case PageSimulator:
+		return []Section{
+			{Section: cockpit.Section{Title: "Simulator", Items: []cockpit.Setting{{Title: "Connection", Value: "MSFS 2024 on SIM-PC"}}}},
+			{Section: cockpit.Section{Title: "Aircraft profile on SIM-PC", Note: "Panels switch lights, pumps and other systems by neutral name, and the aircraft profile says how this aircraft does it.", Items: []cockpit.Setting{
+				{Title: "Aircraft", Value: "Example 172"}, {Title: "Profile", Value: "Generic"},
+				{ID: "2|guide", Kind: cockpit.KindAction, Title: "Write your own profile", Note: "Saves a guide with this aircraft's input events next to the profile files.", Button: "Save the guide"}}}},
 		}, true
 	case PageData:
 		return []Section{
@@ -54,12 +62,16 @@ func (f *fake) Settings(p Page) ([]Section, bool) {
 				Users: []string{"G1000 MFD", "G1000 PFD", "GDU 1210", "GI 275 MFD", "GI 275 PFD", "GNC 355", "GNS 530", "GTN 625", "GTN 635", "Instructor"}, Credits: []string{"OurAirports: public domain."}}},
 			{Band: &Band{ID: "data:airspace", Title: "Airspace", Note: "Boundaries on maps, and airspace alerts", On: true, State: "Needs attention", Bad: true,
 				Sources: []BandSource{{ID: "data:airspace/file", Title: "Airspace file", Where: `D:\airspace.txt on SIM-PC`, State: "Can't read the file", Bad: true, On: true}}}},
-			{Band: &Band{ID: "data:terrain", Title: "Terrain", Note: "Terrain on maps", Off: "Maps draw no terrain.",
-				Sources: []BandSource{{ID: "data:terrain/aws", Title: "Terrain Tiles", On: true}}, Credits: []string{"a", "b", "c", "d", "e"}}},
+			{Band: &Band{ID: "data:terrain", Title: "Terrain", Note: "Terrain on maps", On: true, Off: "Maps draw no terrain.",
+				Sources: []BandSource{{ID: "data:terrain/aws", Title: "Terrain Tiles", On: true}}, Credits: []string{"a", "b", "c", "d", "e"},
+				Items: []cockpit.Setting{
+					{ID: "terrain:download", Kind: cockpit.KindSwitch, Title: "Download new terrain", Note: "As you fly. Off, panels use only the terrain already saved.", On: true},
+					{ID: "terrain:max", Kind: cockpit.KindChoice, Title: "Storage limit on each computer", Value: "1 gb", Options: opt("250 MB", "500 MB", "1 GB", "2 GB", "5 GB", "10 GB")},
+					{ID: "terrain:clear", Kind: cockpit.KindAction, Title: "Saved terrain", Note: "It is downloaded again when it is needed.", Button: "Clear", Confirm: "Delete the saved terrain on every computer?"}}}},
 			{Band: &Band{ID: "data:none", Title: "Nothing", On: true, None: "No host has a file."}},
 		}, true
 	case PageStatus:
-		return []Section{{Section: cockpit.Section{Title: "On the bus", Note: "Every panel on every host."},
+		return []Section{{Section: cockpit.Section{Title: "On the bus", Note: "Every panel on every computer."},
 			Table: &Table{Head: []string{"Panel", "Type", "Host", "Roles"}, Rows: [][]string{{"GTN625#1", "garmin.gtn625", "PANEL-PC", "gps, crossfill:garmin, navigator and a list of roles that runs on and on and on"}}}}}, true
 	}
 	panels := &cockpit.Checks{Cols: []string{"Bezel", "Always on top"}}
@@ -68,24 +80,31 @@ func (f *fake) Settings(p Page) ([]Section, bool) {
 	}
 	panels.Rows = append(panels.Rows, cockpit.CheckRow{Title: "GMA 340", Boxes: []cockpit.Check{{}, {ID: "ontop:gma340"}}}) // no bezel
 	return []Section{
-		{Section: cockpit.Section{Title: "RealSimGear", Items: []cockpit.Setting{
+		{Section: cockpit.Section{Title: "Panels", Group: "Display", Checks: panels}},
+		{Section: cockpit.Section{Title: "RealSimGear", Group: "Controls", Items: []cockpit.Setting{
 			{ID: "rsg", Kind: cockpit.KindSwitch, Title: "RealSimGear GNS530", Note: "COM4, serial number SN42", Value: "waiting: the port is in use by another program", Bad: true, On: true}}}},
-		{Section: cockpit.Section{Title: "Honeycomb Bravo", Note: "A control set to Not used is left to the simulator's own settings.", Items: []cockpit.Setting{
+		{Section: cockpit.Section{Title: "Honeycomb Bravo", Group: "Controls", Items: []cockpit.Setting{
+			{ID: "use", Kind: cockpit.KindSwitch, Title: "Use this device in fshub", On: true},
+			{ID: "controls", Kind: cockpit.KindFold, Title: "Buttons and switches", Value: "2", Note: "A control set to Not used is left to the simulator's own settings."},
 			{Title: "Last control used", Value: "HDG button"},
 			{ID: "usual", Kind: cockpit.KindAction, Title: "Give every control its usual action", Note: "What the device is labelled for.", Button: "Use all", Confirm: "Replace the actions below?"},
 			{ID: "do.hdg", Kind: cockpit.KindPick, Title: "HDG button", Value: "hdg mode", Options: opt("Not used", "Autopilot", "HDG mode", "NAV mode", "APR mode", "ALT mode", "COM 1 swap", "COM 2 swap", "NAV 1 swap", "Transponder ident")},
 			{ID: "do.nav", Kind: cockpit.KindPick, Title: "NAV button", Value: "not used", Options: opt("Not used", "NAV mode")}}}},
-		{Section: cockpit.Section{Title: "Terrain", Note: "Terrain is downloaded around the aircraft as it flies and kept on this host. When the cache is full, the tiles used longest ago are removed.",
-			Items: []cockpit.Setting{
-				{ID: "cache", Kind: cockpit.KindChoice, Title: "Cache size limit", Value: "1 gb", Options: opt("250 MB", "500 MB", "1 GB", "2 GB", "5 GB", "10 GB")},
-				{ID: "clear", Kind: cockpit.KindAction, Title: "Cached: 12 tiles, 24 MB", Note: `C:\Users\pilot\AppData\Local\fshub\terrain`, Button: "Clear", Confirm: "Delete every cached tile?"},
-				{Title: "Downloads", Value: "3 since fshub started"}}}},
-		{Section: cockpit.Section{Title: "Panels", Checks: panels}},
-		{Section: cockpit.Section{Title: "Aircraft profile", Items: []cockpit.Setting{{ID: "guide", Kind: cockpit.KindAction, Title: "Write your own profile", Button: "Save the guide"}}}},
+		{Section: cockpit.Section{Title: "Stop fshub", Items: []cockpit.Setting{{ID: "stop", Kind: cockpit.KindAction, Title: "Stop fshub on PANEL-PC", Note: "Its panels stop. To start it again, run fshub on that computer.", Button: "Stop fshub", Confirm: "Stop it now?"}}}},
 	}, true
 }
 
 func (s *Screen) redraw() { s.DrawFlex(1024, 768, 1) }
+
+// toEnd scrolls the page to its end (d -1) or its top (d 1).
+func (s *Screen) toEnd(d int) {
+	s.redraw()
+	for range 100 {
+		s.Wheel(500, 500, d, false)
+	}
+	s.redraw()
+	s.redraw() // the first may have found the page shorter
+}
 
 func (s *Screen) toastIs(t *testing.T, want string, ok bool) {
 	t.Helper()
@@ -116,8 +135,10 @@ func TestSettings(t *testing.T) {
 	}
 	f.wait(t, "set 0/0 plan independent")
 	s.redraw()
+	s.click(t, "page:systems")
+	s.redraw()
 	s.click(t, "grid:system|com|GTN#1=3")
-	f.wait(t, "set 0/0 system|com|GTN#1 3")
+	f.wait(t, fmt.Sprintf("set %d/0 system|com|GTN#1 3", PageSystems))
 
 	s.redraw()
 	s.click(t, "page:2")
@@ -126,32 +147,26 @@ func TestSettings(t *testing.T) {
 	f.wait(t, "set 1/2 rsg 0")
 
 	// an action that loses something asks first
-	s.redraw()
-	s.click(t, "set:clear")
+	s.toEnd(-1)
+	s.click(t, "set:stop")
 	s.redraw()
 	shot(t, "settings-confirm", s.img)
-	s.click(t, "set:clear:no")
+	s.click(t, "set:stop:no")
 	s.redraw()
-	if _, ok := s.rect("set:clear:yes"); ok {
+	if _, ok := s.rect("set:stop:yes"); ok {
 		t.Fatal("still asking after Cancel")
 	}
 	f.wait(t, "")
-	s.click(t, "set:clear")
-	s.redraw()
-	s.click(t, "set:clear:yes")
-	f.wait(t, "set 1/2 clear ")
-
 	// what the host says, and its refusals
 	f.mu.Lock()
-	f.said = "Saved here"
+	f.said = "Stopping"
 	f.mu.Unlock()
-	for i := 0; i < 50; i++ {
-		s.Wheel(500, 500, -1, false)
-	}
+	s.click(t, "set:stop")
 	s.redraw()
-	s.click(t, "set:guide")
-	s.toastIs(t, "Saved here", true)
-	f.wait(t, "set 1/2 guide ")
+	s.click(t, "set:stop:yes")
+	s.toastIs(t, "Stopping", true)
+	f.wait(t, "set 1/2 stop ")
+	s.toEnd(1)
 	f.mu.Lock()
 	f.fail = errors.New("fshub: no")
 	f.mu.Unlock()
@@ -191,11 +206,16 @@ func TestSettingsPick(t *testing.T) {
 	s, f := open(cockpitSys())
 	s.openSettings(Page{PageHost, 2})
 	s.redraw()
+	if _, ok := s.rect("set:do.hdg"); ok {
+		t.Fatal("the controls show before their list is opened")
+	}
+	s.click(t, "set:controls")
+	s.toEnd(-1)
 	if _, ok := s.rect("set:do.hdg=nav mode"); ok {
 		t.Fatal("the options show before it is opened")
 	}
 	s.click(t, "set:do.hdg")
-	s.redraw()
+	s.toEnd(-1)
 	shot(t, "settings-pick", s.img)
 	if _, ok := s.rect("set:do.nav=nav mode"); ok {
 		t.Fatal("another pick opened too")
@@ -205,6 +225,12 @@ func TestSettingsPick(t *testing.T) {
 	s.redraw()
 	if _, ok := s.rect("set:do.hdg=nav mode"); ok {
 		t.Fatal("still open after a choice")
+	}
+	s.toEnd(-1)
+	s.click(t, "set:controls")
+	s.redraw()
+	if _, ok := s.rect("set:do.hdg"); ok {
+		t.Fatal("the list did not close")
 	}
 }
 
@@ -232,7 +258,7 @@ func TestSettingsFromDialog(t *testing.T) {
 // runs off the side, and the end can be reached.
 func TestSettingsFit(t *testing.T) {
 	for _, size := range [][2]int{{800, 480}, {1024, 768}, {1920, 1080}} {
-		for name, p := range map[string]Page{"cockpit": {}, "home": {Kind: PageHome}, "data": {Kind: PageData}, "services": {Kind: PageServices}, "host": {PageHost, 2}, "status": {Kind: PageStatus}} {
+		for name, p := range map[string]Page{"home": {}, "systems": {Kind: PageSystems}, "simulator": {Kind: PageSimulator}, "data": {Kind: PageData}, "services": {Kind: PageServices}, "host": {PageHost, 2}, "status": {Kind: PageStatus}} {
 			s, _ := open(cockpitSys())
 			s.openSettings(p)
 			s.DrawFlex(size[0], size[1], 1)
@@ -247,7 +273,7 @@ func TestSettingsFit(t *testing.T) {
 			}
 			s.DrawFlex(size[0], size[1], 1)
 			if name == "host" {
-				if r, ok := s.rect("set:guide"); !ok || r.Dy() != 30 {
+				if r, ok := s.rect("set:stop"); !ok || r.Dy() != 30 {
 					t.Errorf("%v: the last setting can't be reached: %v %t", size, r, ok)
 				}
 			}
@@ -278,6 +304,13 @@ func TestSettingsData(t *testing.T) {
 	s.redraw()
 	s.click(t, "set:data:terrain/aws")
 	f.wait(t, fmt.Sprintf("set %d/0 data:terrain/aws 0", PageData))
+	s.toEnd(-1)
+	shot(t, "settings-terrain", s.img)
+	s.click(t, "set:terrain:download")
+	f.wait(t, fmt.Sprintf("set %d/0 terrain:download 0", PageData))
+	if s.shownAs("terrain:download", "1") != "0" {
+		t.Fatal("the switch waits for the cockpit")
+	}
 	was := s.set.scrollM
 	s.redraw()
 	s.click(t, "credits:data:terrain")

@@ -105,7 +105,7 @@ var dataKinds = []dataKind{
 func terrainSources() []dataSource {
 	var out []dataSource
 	for _, s := range terrain.Sources() {
-		out = append(out, dataSource{id: s.ID, title: s.Title, idle: "Not used yet", credit: strings.Join(s.Credits, "\n")})
+		out = append(out, dataSource{id: s.ID, title: s.Title, idle: "Not used yet", credit: strings.Join(s.Credits, "\n") + "\nTerrain is for simulation only. It is not for navigation."})
 	}
 	return append(out, dataSource{id: panels.SourceFile, title: "Terrain folder", credit: "Terrain folder: see the terms of the tiles you chose."})
 }
@@ -349,10 +349,6 @@ func (a *App) terrainReport() []cockpit.DataReport {
 		r.Where = s.Folder
 	case s.LastError != "" && time.Since(s.LastErrAt) < 10*time.Minute:
 		r.Err = s.LastError
-	case s.Pending > 0:
-		r.State = fmt.Sprintf("%d to download", s.Pending)
-	case !s.Download:
-		r.State = "Downloads off"
 	}
 	return []cockpit.DataReport{r}
 }
@@ -375,17 +371,12 @@ func (a *App) dataPage() ([]sysui.Section, bool) {
 	has := map[string][]hostReport{}
 	_, fetch := a.navFetcher(port)
 	given := a.navFetchState() == nil // a host has its files from -data
-	for _, r := range a.dataReports() {
-		has[r.ID] = append(has[r.ID], hostReport{r, a.host()})
-	}
-	for _, c := range port.Directory().ByRole(cockpit.Role) {
-		if c.Instance == a.Instance.ID() {
-			continue
-		}
-		hs, _ := cockpit.SettingsOf(port, c)
-		for _, r := range hs.Data {
-			given = given || hs.NavFetch == nil && r.ID == panels.DataSource(panels.DataAirports, panels.SourceOurAirports)
-			has[r.ID] = append(has[r.ID], hostReport{r, c.Host})
+	for _, h := range a.everyHost(port) {
+		for _, r := range h.Data {
+			if h.id != a.Instance.ID() {
+				given = given || h.NavFetch == nil && r.ID == panels.DataSource(panels.DataAirports, panels.SourceOurAirports)
+			}
+			has[r.ID] = append(has[r.ID], hostReport{r, h.host})
 		}
 	}
 	users := dataUsers(port.Directory())
@@ -404,6 +395,9 @@ func (a *App) dataPage() ([]sysui.Section, bool) {
 					b.State, b.Bad = "Needs attention", true
 				}
 			}
+		}
+		if k.id == panels.DataTerrain {
+			b.Items = a.terrainItems(b, has)
 		}
 		out = append(out, sysui.Section{Band: b})
 	}
@@ -448,7 +442,9 @@ func (k dataKind) band(prof cockpit.Profile, has map[string][]hostReport, users 
 		if len(rs) == 0 && s.idle == "" && bs.On {
 			continue
 		}
-		bs.Where = k.where(s, rs)
+		if k.id != panels.DataTerrain || s.id == panels.SourceFile {
+			bs.Where = k.where(s, rs) // downloaded terrain is on every host
+		}
 		if s.credit != "" && !slices.Contains(b.Credits, s.credit) {
 			b.Credits = append(b.Credits, strings.Split(s.credit, "\n")...)
 		}
@@ -456,6 +452,9 @@ func (k dataKind) band(prof cockpit.Profile, has map[string][]hostReport, users 
 			on++
 			if b.On {
 				bs.State, bs.Bad = k.state(s, rs, prof, first)
+				if bs.Bad && bs.Where == "" {
+					bs.Where = faults(rs)
+				}
 				bad = bad || bs.Bad
 				first = first && (len(rs) == 0 || bs.Bad)
 			}
@@ -506,6 +505,17 @@ func (k dataKind) where(s dataSource, rs []hostReport) string {
 	return t
 }
 
+// faults are what is wrong on each host.
+func faults(rs []hostReport) string {
+	var out []string
+	for _, r := range rs {
+		if r.Err != "" {
+			out = append(out, r.host+": "+r.Err)
+		}
+	}
+	return strings.Join(out, "; ")
+}
+
 // state says how a source that is on is doing, and whether that is a fault.
 func (k dataKind) state(s dataSource, rs []hostReport, prof cockpit.Profile, first bool) (string, bool) {
 	if len(rs) == 0 {
@@ -514,7 +524,7 @@ func (k dataKind) state(s dataSource, rs []hostReport, prof cockpit.Profile, fir
 	for _, r := range rs {
 		if r.Err != "" {
 			if k.id == panels.DataTerrain && s.id != panels.SourceFile {
-				return "Can't download", true
+				return "Can't download on " + r.host, true
 			}
 			return "Can't read the file", true
 		}

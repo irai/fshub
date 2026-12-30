@@ -2,12 +2,14 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"image"
 	"io"
 	"log/slog"
 	"net"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -265,6 +267,48 @@ func TestWholeCockpitFromAnyHost(t *testing.T) {
 	}
 	if simPC.DemoOn() {
 		t.Fatal("the demo still flies")
+	}
+}
+
+// What each host says of the simulator and of how it is doing is on the
+// Simulator and Status pages, and is not on its own page. A setting there
+// goes to its host.
+func TestHostsSectionsOnOtherPages(t *testing.T) {
+	simPC, tablet := twoHosts(t)
+	if err := simPC.SetDemo(true); err != nil {
+		t.Fatal(err)
+	}
+	act := systemActions{tablet}
+	titles := func(p sysui.Page) (out []string) {
+		secs, _ := act.Settings(p)
+		for _, s := range secs {
+			out = append(out, s.Title)
+		}
+		return out
+	}
+	waitFor(t, "the aircraft of sim-pc on the tablet's Simulator page", func() bool {
+		return slices.Contains(titles(sysui.Page{Kind: sysui.PageSimulator}), "Aircraft profile on sim-pc")
+	})
+	status := titles(sysui.Page{Kind: sysui.PageStatus})
+	for _, want := range []string{"Computers", "On the bus", "Memory on sim-pc", "Memory on tablet"} {
+		if !slices.Contains(status, want) {
+			t.Errorf("no %q in the status: %v", want, status)
+		}
+	}
+	for _, s := range titles(sysui.Page{Kind: sysui.PageHost, Host: simPC.Instance.ID()}) {
+		if strings.HasPrefix(s, "Aircraft") || strings.HasPrefix(s, "Memory") {
+			t.Errorf("%q is on the computer's page too", s)
+		}
+	}
+	id := fmt.Sprintf("%x|%s", simPC.Instance.ID(), setBezel+"garmin.gtn625")
+	if _, err := act.Set(sysui.Page{Kind: sysui.PageSimulator}, id, "0"); err != nil {
+		t.Fatal(err)
+	}
+	if simPC.Controls("garmin.gtn625") || !tablet.Controls("garmin.gtn625") {
+		t.Fatal("the setting went to the wrong host")
+	}
+	if _, err := act.Set(sysui.Page{Kind: sysui.PageStatus}, "nosuch", "0"); err == nil {
+		t.Fatal("a setting of no host taken")
 	}
 }
 

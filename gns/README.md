@@ -514,8 +514,9 @@ size limit (1 GB by default). Then the tiles used longest ago are removed, so
 places you fly often are not downloaded again. Tiles used in the last half
 hour are never removed. Downloads are stored at 3" (the highest of each 3x3
 block of the 1" source, so peaks are kept), gzipped, about 2 MB a tile. In
-`fshub`, the host's settings page (Terrain) turns downloads on or off, picks the
-source, sets the size limit, clears the cache and shows the data credits.
+`fshub`, Terrain in Settings, Data turns downloads on or off, sets the size
+limit, clears the saved tiles and shows the data credits. The settings are
+the same on every computer, and each keeps its own tiles.
 
 The one source today is the AWS Open Data Terrain Tiles (`skadi` layout,
 worldwide, land and sea floor, no account). Its data comes from USGS, NOAA

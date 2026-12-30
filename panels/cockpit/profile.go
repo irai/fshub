@@ -16,7 +16,8 @@
 //     gateway, whichever host that is;
 //   - which data (airports, terrain...), and which of its sources, are off;
 //   - the home airport, which the navigators look from while they have no
-//     position.
+//     position;
+//   - whether terrain is downloaded, and how much of it each host keeps.
 //
 // It is one object, replicated to every instance by the cockpit panel each
 // instance runs (Panel). An empty profile means the defaults, which are
@@ -134,6 +135,12 @@ type Home struct {
 	Lon   float64 `json:"lon,omitempty"`
 }
 
+// Terrain is how every host gets terrain. Each keeps its own tiles.
+type Terrain struct {
+	Download bool  `json:"download"` // fetch tiles a host does not have
+	MaxMB    int64 `json:"maxMB"`    // the most each host keeps, in MB
+}
+
 // Profile is the cockpit profile. The zero value is the default cockpit.
 type Profile struct {
 	Rev        Rev          `json:"rev"`
@@ -144,7 +151,8 @@ type Profile struct {
 	Systems    []System     `json:"systems,omitempty"`
 	Services   []Service    `json:"services,omitempty"`
 	Data       []DataSwitch `json:"data,omitempty"`
-	Home       *Home        `json:"home,omitempty"` // nil: never set (DefaultHome)
+	Home       *Home        `json:"home,omitempty"`    // nil: never set (DefaultHome)
+	Terrain    *Terrain     `json:"terrain,omitempty"` // nil: never set
 }
 
 // DefaultHome is the home airport until the user sets or clears it.
@@ -296,7 +304,7 @@ func (p Profile) NavIndex(panel string) int {
 
 // Edit is one change to the profile, sent as COCKPIT_EDIT.
 type Edit struct {
-	Op      string   `json:"op"` // "navsource", "sensor", "group", "radio", "system", "service", "data", "home"
+	Op      string   `json:"op"` // "navsource", "sensor", "group", "radio", "system", "service", "data", "home", "terrain"
 	HSI     int      `json:"hsi,omitempty"`
 	Panel   string   `json:"panel,omitempty"`
 	VLOC    bool     `json:"vloc,omitempty"`
@@ -318,6 +326,8 @@ type Edit struct {
 	On   bool   `json:"on,omitempty"`
 	// home: the home airport, with an empty Ident to clear it
 	Home *Home `json:"home,omitempty"`
+	// terrain: both settings
+	Terrain *Terrain `json:"terrain,omitempty"`
 }
 
 // Encode writes an edit.
@@ -426,6 +436,12 @@ func (p *Profile) Apply(e Edit) error {
 		}
 		h := *e.Home
 		p.Home = &h
+	case "terrain":
+		if e.Terrain == nil || e.Terrain.MaxMB <= 0 {
+			return ErrEdit
+		}
+		t := *e.Terrain
+		p.Terrain = &t
 	default:
 		return ErrEdit
 	}

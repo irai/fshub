@@ -17,7 +17,7 @@ import (
 	"github.com/irai/fshub/panels/navbus"
 )
 
-// The wiring settings show the profile and change it; the status names the
+// The Home and Systems pages show the profile and change it; the status names the
 // running GTN with its model.
 func TestWiring(t *testing.T) {
 	a := newTestApp(t, bus.NewMemStore(), false)
@@ -40,12 +40,12 @@ func TestWiring(t *testing.T) {
 	}
 	change := func(id, value string) {
 		t.Helper()
-		if _, err := act.Set(sysui.Page{Kind: sysui.PageWiring}, id, value); err != nil {
+		if _, err := act.Set(sysui.Page{Kind: sysui.PageSystems}, id, value); err != nil {
 			t.Fatalf("%s %s: %v", id, value, err)
 		}
 	}
 
-	nav := page(sysui.PageWiring)[0]
+	nav := page(sysui.PageHome)[1]
 	if it := nav.Items[0]; it.ID != setPlan || it.Value != "shared" {
 		t.Fatalf("flight plan %+v", it)
 	}
@@ -59,7 +59,7 @@ func TestWiring(t *testing.T) {
 	}
 
 	com := func() sysui.GridRow {
-		for _, s := range page(sysui.PageWiring) {
+		for _, s := range page(sysui.PageSystems) {
 			if s.Title == functionTitles[avsys.COM] {
 				if len(s.Grid.Cols) < 2 {
 					t.Fatalf("no system to move to: %+v", s.Grid.Cols)
@@ -79,7 +79,7 @@ func TestWiring(t *testing.T) {
 	}
 
 	for _, bad := range [][2]string{{setPlan, "sideways"}, {"system|xpdr|GTN#1", "2"}, {"system|com|GTN#1", "x"}, {"nosuch", "1"}} {
-		if _, err := act.Set(sysui.Page{Kind: sysui.PageWiring}, bad[0], bad[1]); err == nil {
+		if _, err := act.Set(sysui.Page{Kind: sysui.PageSystems}, bad[0], bad[1]); err == nil {
 			t.Errorf("%s %q taken", bad[0], bad[1])
 		}
 	}

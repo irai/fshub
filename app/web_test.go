@@ -203,7 +203,7 @@ func TestSettingsShowBridgeNotes(t *testing.T) {
 		t.Fatal("a bridge section with nothing to say")
 	}
 	a.bridgeNotes = []string{"Installed the fshub bridge 0.1.0 for MSFS 2024."}
-	if s, _ := section(a, "MSFS bridge"); s.Note != a.bridgeNotes[0] {
+	if s, _ := section(a, "MSFS bridge"); s.Note != a.bridgeNotes[0] || s.Page != cockpit.PageSimulator {
 		t.Fatalf("section %+v", s)
 	}
 }

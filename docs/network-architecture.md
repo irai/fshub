@@ -940,11 +940,26 @@ fshub bus dump             # tool: watch frames, the instance table and the elec
       check the status of that data yet.
     - **Settings** (built 2026-12-16, `app/settings.go`, drawn by
       `app/sysui/settings.go`) replaced the browser's Flight, Setup and
-      Status pages. It has a page for where the user flies
-      from (Home), one for how the panels work together (Panel setup), one for the data the panels use (Data), one for the
-      services (Services), a status page with the hosts and everything on
-      the bus, and a page for each host. All but the last two edit the cockpit
-      profile, through this instance's cockpit panel.
+      Status pages. Regrouped 2026-12-31: the
+      pages of the whole cockpit come first, then a page for each host, then
+      the status.
+      - **Home**: the home airport, and how the navigators work together.
+      - **Systems**: which panel is on which system, and which sensor each
+        panel reads.
+      - **Simulator**: the connection, the aircraft profile and the MSFS
+        bridge.
+      - **Data**: the data the panels use, with the terrain settings.
+      - **Services**.
+      - **A page for each host**: Display (screen, bezels, always on top),
+        Controls (RealSimGear, USB devices), and Stop fshub.
+      - **Status**: the hosts, everything on the bus, and each host's load
+        and memory.
+
+      Home, Systems, Data and Services edit the cockpit profile, through
+      this instance's cockpit panel. What the Simulator page and the status
+      say of a host comes from that host: a section of its `settings` object
+      names its page (`Page`), and an older fshub shows it on the host's own
+      page.
       - A host's cockpit panel publishes its settings as the object
         `settings` (capability `host.settings`) and takes `HOST_SETTING`
         with the setting's id and new value as JSON. The object says how
@@ -1168,7 +1183,12 @@ configuration pages. fshub gets the same thing as a **cockpit profile**.
   - the nav source for each HSI;
   - the services that are on (EFB output, FIX Gateway);
   - the home airport (Home page of the settings; YSBK until set), which every navigator looks from
-    when an ident has duplicates and there is no position (`app/home.go`).
+    when an ident has duplicates and there is no position (`app/home.go`);
+  - the terrain settings (Data page): whether tiles are downloaded, and how
+    much each host keeps (`app/terrain.go`). Each host has its own tiles.
+    With none in the profile the gateway puts its own there. **Clear** is not
+    in the profile: it is a `HOST_SETTING` to each host on the bus, so a host
+    that is off keeps its tiles.
 - With no profile, fshub generates one that matches today's behaviour:
   every navigator in one group, `#1` as nav source. It stays zero-config.
 - It is edited from a panel's setup page or the instructor panel, through
@@ -1455,7 +1475,7 @@ smoothly on a browser on another host.
 5. Navigators take their COM and NAV index from the profile
    (`navbus/com.go`).
 6. `navbus.Source` (R2) reads sensor bindings from the profile.
-7. The Panel setup page of the settings, on any instance, edits the profile
+7. The Home and Systems pages of the settings, on any instance, edits the profile
    through `COCKPIT_EDIT`. The instructor panel can too.
 8. Repeater mode: a second screen shows another host's panel. Add screen
    fetch for a remote panel (`Screen` over the instance's HTTP port) and
@@ -1473,7 +1493,7 @@ on one instance reaches the others and survives a restart; mixed minors
   panel's id). A cockpit panel adopts another copy only when its revision
   is newer, so re-announcing a copy never starts another round.
 - Edits are `COCKPIT_EDIT` commands (navsource, sensor, group, radio) to
-  any cockpit panel, or the Panel setup page of the settings on any
+  any cockpit panel, or the Home and Systems pages of the settings on any
   instance. `PANEL_SETUP` is unchanged.
 - Repeater mode is not a crossfill mode. A second display of one unit is a
   mirror instead: a host with a screen can show a panel that runs on
@@ -1921,7 +1941,7 @@ only: its units share their state and nothing reaches the simulator.
 
 **Membership.** Nothing is assigned automatically. Every unit is on
 system 1 of its function unless the cockpit profile moves it (a `systems`
-entry; a function's grid on the Panel setup page of the settings). The profile's older
+entry; a function's grid on the Systems page of the settings). The profile's older
 `radios` entries are read as the COM and NAV system of a panel that has no
 `systems` entry for them, so saved profiles keep their meaning. Setting a
 unit's COM or NAV system replaces that binding.
@@ -2121,7 +2141,7 @@ Where it differs from the proposal:
   The stepping fallback of `navbus/com.go` is used only with an older
   gateway.
 - **CSV panels and the X-Plane UDP facade** are units of every function,
-  because they can write any variable. The Panel setup page of the settings leaves
+  because they can write any variable. The Systems page of the settings leaves
   them out of its grids while they are on system 1, even as the primary:
   they have no display or state of their own, and listed they filled
   every grid.

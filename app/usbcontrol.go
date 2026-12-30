@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -303,14 +304,15 @@ func (a *App) usbSettings() []cockpit.Section {
 	for _, u := range h.units {
 		pre := setUSB + u.id + "|"
 		on := cockpit.Setting{ID: pre + "on", Kind: cockpit.KindSwitch, Title: "Use this device in fshub",
-			Note: "Off, fshub ignores it and turns its lights off. The actions below are kept.", On: a.usbOn(u.id), Value: u.state, Bad: u.state != ""}
+			Note: "Off, fshub ignores it and turns its lights off. The actions of its controls are kept.", On: a.usbOn(u.id), Value: u.state, Bad: u.state != ""}
 		used := cockpit.Setting{Title: "Last control used", Value: u.used}
 		if u.used == "" {
 			used.Value = "none yet"
 		}
-		s := cockpit.Section{Title: u.dev.Title, Lists: usbLists(),
-			Note:  "Each control does the action below in the simulator that is running. X-Plane and MSFS read this device too: if a control acts twice, clear it in the simulator, or set it to Not used here. fshub never changes the simulator's settings.",
-			Items: []cockpit.Setting{on, used}}
+		s := cockpit.Section{Title: u.dev.Title, Group: groupControls, Lists: usbLists(), Items: []cockpit.Setting{on,
+			{ID: pre + "controls", Kind: cockpit.KindFold, Title: "Buttons and switches", Value: strconv.Itoa(len(u.dev.Controls)),
+				Note: "Each control does the action below in the simulator that is running. X-Plane and MSFS read this device too: if a control acts twice, clear it in the simulator, or set it to Not used here. fshub never changes the simulator's settings."},
+			used}}
 		if u.dev.Lights != nil {
 			s.Items = append(s.Items, cockpit.Setting{ID: pre + "lights", Kind: cockpit.KindSwitch, Title: "Lights show the aircraft",
 				Note: "Turn it off if another program sets this device's lights.", On: a.usbLights(u.id)})

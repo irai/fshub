@@ -159,17 +159,23 @@ name, and **Stop fshub** at the end of its page.
 **Settings** has these pages. You can change any computer's settings from
 any other.
 
-- **Panel setup**: how the panels work together, such as which radio each
-  one tunes.
+- **Home**: your home airport, and whether the navigators share one flight
+  plan.
+- **Systems**: which panel does which job, such as COM 1 or GPS 1.
+- **Simulator**: the simulator fshub is connected to, and the aircraft
+  profile.
 - **Data**: the airports, navaids, fixes, procedures, airspace, terrain and
   traffic the panels use. For each it shows where the data comes from,
   which panels use it, and its copyright. You can turn off one kind of
   data, or one of its sources, for the whole cockpit. The panels keep
-  working without it.
+  working without it. The terrain settings here are for every computer:
+  downloads, how much to keep, and clearing what is saved.
 - **Services**: what sends the simulator's data to other programs, such as
   **EFB output** for ForeFlight or AvPlan. A service runs on the simulator
   PC while the simulator is connected.
-- **Status**, and a page for each computer running fshub.
+- **A page for each computer** running fshub: its display, the controls
+  plugged into it, and stopping fshub there.
+- **Status**: everything that is running, and how each computer is doing.
 
 The fshub window also simulates failures. Click a sensor, such as the
 pitot tube, to fail it, and click it again to restore it. Click a panel

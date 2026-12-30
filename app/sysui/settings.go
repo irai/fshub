@@ -10,9 +10,9 @@ import (
 	"github.com/irai/fshub/panels/cockpit"
 )
 
-// The settings fill the window: the pages on the left (home, how the panels work
-// together, the data, the services, the status, and each host) and the page open on the right. A
-// page is sections of settings, which say themselves how they are shown
+// The settings fill the window: the pages on the left (those of the whole
+// cockpit, one for each host, and the status) and the page open on the right.
+// A page is sections of settings, which say themselves how they are shown
 // (cockpit.Setting), so a host's page needs no code here for what it sets.
 
 // PageKind is a kind of settings page.
@@ -20,12 +20,13 @@ type PageKind int
 
 // The pages.
 const (
-	PageWiring   PageKind = iota // how the panels work together
-	PageHost                     // one host's settings
-	PageStatus                   // what is on the bus
-	PageData                     // the data the panels use, and its sources
-	PageServices                 // what fshub sends to other programs
-	PageHome                     // where the user flies from
+	PageHome      PageKind = iota // where the user flies from, and how the navigators work together
+	PageHost                      // one host's settings
+	PageSystems                   // which panel does what
+	PageSimulator                 // the simulator and its aircraft
+	PageData                      // the data the panels use, and its sources
+	PageServices                  // what fshub sends to other programs
+	PageStatus                    // what is on the bus, and how the hosts are doing
 )
 
 // Page is a settings page.
@@ -97,6 +98,7 @@ type settings struct {
 	typed   string // and what is typed in it
 	pending map[string]pendSet
 	credits map[string]bool // the bands that show all their credits
+	folds   map[string]bool // the KindFolds that are open
 }
 
 // pendSet is a setting changed here whose host has not said so yet.
@@ -107,7 +109,7 @@ type pendSet struct {
 
 // openSettings shows the settings at a page.
 func (s *Screen) openSettings(p Page) {
-	s.set = settings{open: true, page: p, pending: map[string]pendSet{}}
+	s.set = settings{open: true, page: p, pending: map[string]pendSet{}, folds: map[string]bool{}}
 	s.dialog = 0
 	s.drawn, s.dirty = time.Time{}, true // read the page now
 }
@@ -119,13 +121,16 @@ func (s *Screen) readSettings(now time.Time) {
 	}
 	s.set.secs, s.set.ok = s.act.Settings(s.set.page)
 	at := map[string]string{}
-	for _, sec := range s.set.secs {
-		for _, it := range sec.Items {
+	items := func(list []cockpit.Setting) {
+		for _, it := range list {
 			at[it.ID] = it.Value
 			if it.Kind == cockpit.KindSwitch {
 				at[it.ID] = onOff(it.On)
 			}
 		}
+	}
+	for _, sec := range s.set.secs {
+		items(sec.Items)
 		if sec.Checks != nil {
 			for _, r := range sec.Checks.Rows {
 				for _, b := range r.Boxes {
@@ -139,6 +144,7 @@ func (s *Screen) readSettings(now time.Time) {
 			}
 		}
 		if sec.Band != nil {
+			items(sec.Band.Items)
 			at[sec.Band.ID] = onOff(sec.Band.On)
 			for _, src := range sec.Band.Sources {
 				at[src.ID] = onOff(src.On)
@@ -230,13 +236,24 @@ func (s *Screen) drawSettings(c *gfx.Canvas) {
 	x1 := min(x0+setMaxW, w-24)
 	y := view.Min.Y + 20 - s.set.scroll
 	if !s.set.ok {
-		t := "This host has not sent its settings yet. If nothing comes, it runs an older fshub: update it to change its settings from here."
+		t := "This computer has not sent its settings yet. If nothing comes, it runs an older fshub: update it to change its settings from here."
 		if s.set.page.Kind != PageHost {
 			t = "fshub is starting."
 		}
 		y = para(vc, x0, y, x1, t)
 	}
-	for _, sec := range s.set.secs {
+	group := ""
+	for i, sec := range s.set.secs {
+		if sec.Group != group {
+			if group = sec.Group; i > 0 {
+				vc.Fill(image.Rect(x0, y, x1, y+1), colLine)
+				y += 18
+			}
+			if group != "" {
+				vc.Text(x0, y, group, colText, gfx.UITitle)
+				y += 36
+			}
+		}
 		if sec.Band != nil {
 			y = s.drawBand(vc, view.Min.X, view.Max.X, y, sec.Band)
 			continue
@@ -287,26 +304,34 @@ func (s *Screen) drawPages(c *gfx.Canvas) {
 		s.add(c, id, r, func() { s.openSettings(p) })
 		y += hgt + 2
 	}
+	head := func(t string) {
+		c.Text(b.Min.X+24, y, t, colMuted, gfx.UISmall)
+		y += 24
+	}
+	head("Cockpit")
 	item("page:home", "Home", "", Page{Kind: PageHome})
-	item("page:cockpit", "Panel setup", "", Page{})
+	item("page:systems", "Systems", "", Page{Kind: PageSystems})
+	item("page:simulator", "Simulator", "", Page{Kind: PageSimulator})
 	item("page:data", "Data", "", Page{Kind: PageData})
 	item("page:services", "Services", "", Page{Kind: PageServices})
-	item("page:status", "Status", "", Page{Kind: PageStatus})
 	y += 12
-	c.Text(b.Min.X+24, y, "Hosts", colMuted, gfx.UISmall)
-	y += 24
+	head("Computers")
 	for _, h := range s.sys.Hosts {
 		note := ""
 		switch {
 		case h.Gateway && h.This:
-			note = "Gateway, this host"
+			note = "Gateway, this computer"
 		case h.Gateway:
 			note = "Gateway"
 		case h.This:
-			note = "This host"
+			note = "This computer"
 		}
 		item(fmt.Sprintf("page:%x", h.ID), h.Name, note, Page{PageHost, h.ID})
 	}
+	y += 12
+	c.Fill(image.Rect(b.Min.X+24, y, b.Max.X-24, y+1), colLine)
+	y += 12
+	item("page:status", "Status", "", Page{Kind: PageStatus})
 	s.set.navM = max(0, y+s.set.nav+12-b.Max.Y)
 	if s.set.nav > s.set.navM {
 		s.set.nav, s.dirty = s.set.navM, true
@@ -322,22 +347,7 @@ func (s *Screen) drawSection(c *gfx.Canvas, x0, x1, y int, sec Section) int {
 		y = para(c, x0, y, x1, sec.Note)
 	}
 	y += 4
-	if len(sec.Items) > 0 {
-		// the card is drawn first, so its height is worked out first
-		hgt := 0
-		for _, it := range sec.Items {
-			hgt += s.settingHeight(it, x1-x0)
-		}
-		c.FillRound(image.Rect(x0, y, x1, y+hgt), 8, colCard)
-		for i, it := range sec.Items {
-			r := image.Rect(x0, y, x1, y+s.settingHeight(it, x1-x0))
-			if i > 0 {
-				c.Fill(image.Rect(x0+14, y, x1-14, y+1), colLine)
-			}
-			s.drawSetting(c, r, it)
-			y = r.Max.Y
-		}
-	}
+	y = s.drawItems(c, x0, x1, y, sec.Items)
 	if sec.Checks != nil {
 		y = s.drawChecks(c, x0, x1, y, sec.Checks)
 	}
@@ -348,6 +358,55 @@ func (s *Screen) drawSection(c *gfx.Canvas, x0, x1, y int, sec Section) int {
 		y = drawTable(c, x0, x1, y, sec.Table)
 	}
 	return y
+}
+
+// unfolded is the settings that show: a KindFold that is closed hides its
+// note and what follows it.
+func (s *Screen) unfolded(items []cockpit.Setting) []cockpit.Setting {
+	for i, it := range items {
+		if it.Kind == cockpit.KindFold && !s.set.folds[it.ID] {
+			it.Note = ""
+			return append(items[:i:i], it)
+		}
+	}
+	return items
+}
+
+// drawItems draws settings on a card from y and returns where it ends.
+func (s *Screen) drawItems(c *gfx.Canvas, x0, x1, y int, items []cockpit.Setting) int {
+	items = s.unfolded(items)
+	// the card is drawn first, so its height is worked out first
+	hgt := 0
+	for _, it := range items {
+		hgt += s.settingHeight(it, x1-x0)
+	}
+	if hgt == 0 {
+		return y
+	}
+	c.FillRound(image.Rect(x0, y, x1, y+hgt), 8, colCard)
+	for i, it := range items {
+		r := image.Rect(x0, y, x1, y+s.settingHeight(it, x1-x0))
+		if i > 0 {
+			c.Fill(image.Rect(x0+14, y, x1-14, y+1), colLine)
+		}
+		s.drawSetting(c, r, it)
+		y = r.Max.Y
+	}
+	return y
+}
+
+// drawArrow draws the arrow of something that opens, before x, and returns
+// where it starts. It is drawn: the fonts have none.
+func drawArrow(c *gfx.Canvas, x int, line image.Rectangle, open bool) int {
+	cy, dy := line.Min.Y+line.Dy()/2, 2
+	if open {
+		dy = -2
+	}
+	for d := range 2 {
+		c.Line(x-12, cy-dy+d, x-7, cy+dy+d, colMuted)
+		c.Line(x-7, cy+dy+d, x-2, cy-dy+d, colMuted)
+	}
+	return x - 22
 }
 
 // noteWidth is the room for a setting's note, beside its switch or button.
@@ -427,16 +486,7 @@ func (s *Screen) drawSetting(c *gfx.Canvas, r image.Rectangle, it cockpit.Settin
 		s.add(c, id, r, func() { s.change(it.ID, onOff(!on)) })
 	case cockpit.KindPick:
 		open := s.set.picking == it.ID
-		// an arrow, down when there is something to open; the fonts have none
-		cy, dy := line.Min.Y+line.Dy()/2, 2
-		if open {
-			dy = -2
-		}
-		for d := range 2 {
-			c.Line(x1-12, cy-dy+d, x1-7, cy+dy+d, colMuted)
-			c.Line(x1-7, cy+dy+d, x1-2, cy-dy+d, colMuted)
-		}
-		right = x1 - 22
+		right = drawArrow(c, x1, line, open)
 		it.Value = optionTitle(it.Options, s.shownAs(it.ID, it.Value))
 		s.add(c, id, line, func() {
 			s.set.picking = it.ID
@@ -444,6 +494,10 @@ func (s *Screen) drawSetting(c *gfx.Canvas, r image.Rectangle, it cockpit.Settin
 				s.set.picking = ""
 			}
 		})
+	case cockpit.KindFold:
+		open := s.set.folds[it.ID]
+		right = drawArrow(c, x1, line, open)
+		s.add(c, id, line, func() { s.set.folds[it.ID] = !open })
 	case cockpit.KindEntry:
 		if s.set.entry == it.ID {
 			s.drawEntry(c, image.Rect(x0, r.Max.Y-entryH, x1, r.Max.Y), it)
