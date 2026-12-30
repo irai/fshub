@@ -1254,7 +1254,7 @@ weather on a Pi 3 with 1 GB of memory.
   for hosts that do not have it.
 
 **Switches (built 2026-12-27).** The pilot can turn off a kind of data
-(airports, navaids, fixes, procedures, airspace, terrain, traffic) or one
+(airports, navaids, fixes, VFR waypoints, procedures, airspace, terrain, traffic) or one
 source of it, for the whole cockpit, on the Data page of the settings
 (`app/data.go`). The panels run on without it.
 
@@ -1272,6 +1272,10 @@ source of it, for the whole cockpit, on the Data page of the settings
   host, then OurAirports. A station that several have is one waypoint, so a
   change of a navaid source puts them together again from the sources that
   are on (`navdb.DB.AddNavaids`).
+- VFR waypoints (`vfr/file`) come from a CSV file the user puts in the
+  config folder of a host (`navdb.LoadVFRFile`, `app/panels.go`). The file
+  stays on that host. In the database they are intersections with a source of
+  their own, so their switch is apart from that of the fixes.
 - X-Plane's procedure files name fixes and navaids without a position. With
   either off, those procedures are not used: they would have legs missing.
 - Each host reports the sources it has in its `settings` object (`Data`),

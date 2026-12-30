@@ -427,6 +427,26 @@ gateway sends only the airspace around the aircraft, held in memory (below).
 Procedures are never cached on disk. A `-cifp` file, if given, is used for airports
 the simulator has no procedures for; `-simprocs=false` turns this off.
 
+### VFR waypoints
+
+The visual reporting and tracking points of a country's charts (such as the
+encoded VFR waypoints of the Australian ERSA) are mostly in neither
+simulator. fshub reads them from a CSV file the user supplies:
+
+- put it in fshub's config folder as `vfr-waypoints.csv` (on Windows
+  `%AppData%\fshub\vfr-waypoints.csv`). A new, changed or removed file is
+  picked up in a few seconds, with no restart;
+- the first line names the columns. `code`, `lat` and `lon` (decimal
+  degrees, south and west negative) are needed, `name` is shown beside the
+  code, and other columns are ignored. A line with no code or no valid
+  position is left out;
+- every panel that finds or draws fixes has them, as intersections. One
+  takes the place of a fix of the same ident within 1 NM (X-Plane and MSFS
+  list a few VFR waypoints), but not of a navaid;
+- they are a kind of data of their own in Settings, Data, with a switch;
+- the file is never sent to another host. Put a copy on each host that
+  needs them, and never in the repository.
+
 ### Procedures from X-Plane
 
 X-Plane gives fshub no procedures over UDP, so the `fshub` app reads them

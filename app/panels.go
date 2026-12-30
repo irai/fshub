@@ -71,6 +71,9 @@ func (a *App) envOptions() navbus.EnvOptions {
 		// airspace boundaries: neither simulator gives them
 		o.XPlaneAirspace = navdb.XPlaneAirspaceFile()
 	}
+	if f := a.vfrFile(); o.VFRFile == "" && isFile(f) {
+		o.VFRFile = f
+	}
 	return o
 }
 
@@ -87,6 +90,51 @@ func (a *App) navCache() string {
 	}
 	return filepath.Join(ConfigDir(), "navdata")
 }
+
+// vfrFile is where the user puts the file of VFR waypoints.
+func (a *App) vfrFile() string {
+	if a.Opts.VFRFile != "" {
+		return a.Opts.VFRFile
+	}
+	return filepath.Join(ConfigDir(), navdb.VFRFileName)
+}
+
+// watchVFRFile loads the VFR waypoints again when the user adds, changes or
+// removes the file, so nothing has to be restarted. The file stays on this
+// host: it is the user's, and its terms are not known.
+func (a *App) watchVFRFile(ctx context.Context) {
+	stamp := func() string {
+		fi, err := os.Stat(a.vfrFile())
+		if err != nil || fi.IsDir() {
+			return ""
+		}
+		return fi.ModTime().String() + " " + strconv.FormatInt(fi.Size(), 10)
+	}
+	last := stamp()
+	tk := time.NewTicker(vfrFileCheck)
+	defer tk.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tk.C:
+		}
+		now := stamp()
+		if now == last {
+			continue
+		}
+		last = now
+		a.envLoad.mu.Lock()
+		env := a.envLoad.env
+		a.envLoad.mu.Unlock()
+		if env != nil { // else it is read when a panel starts
+			env.SetVFRFile(a.envOptions().VFRFile, a.Opts.Logger)
+		}
+	}
+}
+
+// vfrFileCheck is how often watchVFRFile looks at the file.
+var vfrFileCheck = 5 * time.Second
 
 // navDataCheck is how often shareNavData looks at the gateway's copy.
 var navDataCheck = 15 * time.Second

@@ -19,7 +19,7 @@ const Type = "garmin.gtn635"
 
 func init() {
 	panels.Register(panels.Info{Type: Type, Title: "GTN 635 GPS/COM", Group: panels.GroupNavigators, Screen: true, User: true,
-		Data: []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes, panels.DataProcedures, panels.DataAirspace, panels.DataTerrain, panels.DataTraffic},
+		Data: []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes, panels.DataVFR, panels.DataProcedures, panels.DataAirspace, panels.DataTerrain, panels.DataTraffic},
 		New:  navpanel.Factory("gtn635", New)})
 	// the GTN 625's bezel with a working volume knob and the knob push held
 	// for the COM flip-flop

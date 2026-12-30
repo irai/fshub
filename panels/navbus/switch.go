@@ -109,6 +109,10 @@ func (e *Env) Apply(off panels.DataOff, log *slog.Logger) {
 				reload = true
 			}
 		}
+		// a VFR waypoint took the place of the same fix of another source
+		if vfr := panels.SourceFile; was.On(panels.DataVFR, vfr) != off.On(panels.DataVFR, vfr) {
+			reload = true
+		}
 		if reload {
 			e.DB.Replace(e.loadDB(log))
 		}
@@ -129,6 +133,16 @@ func (e *Env) SetDataDir(dir string, log *slog.Logger) {
 	e.changed()
 }
 
+// SetVFRFile reads the VFR waypoints again, from path ("" for none), while
+// the panels run: the file is new, has changed or is gone.
+func (e *Env) SetVFRFile(path string, log *slog.Logger) {
+	e.applyMu.Lock()
+	defer e.applyMu.Unlock()
+	e.opts.VFRFile = path
+	e.DB.Replace(e.loadDB(log))
+	e.changed()
+}
+
 // turnedOn reports whether one of the sources of a kind of data is on now
 // and was not.
 func turnedOn(was, now panels.DataOff, kind string, sources ...string) bool {
@@ -144,6 +158,9 @@ func turnedOn(was, now panels.DataOff, kind string, sources ...string) bool {
 func allowed(off panels.DataOff) func(navdb.Kind, navdb.Source) bool {
 	off = maps.Clone(off)
 	return func(k navdb.Kind, s navdb.Source) bool {
+		if s == navdb.SourceVFR { // they are intersections, with a switch of their own
+			return off.On(panels.DataVFR, panels.SourceFile)
+		}
 		kind := ""
 		switch k {
 		case navdb.Airport:
@@ -177,7 +194,8 @@ func (e *Env) loadDB(log *slog.Logger) *navdb.DB {
 	aptID, navID := panels.DataSource(panels.DataAirports, open), panels.DataSource(panels.DataNavaids, open)
 	fixID := panels.DataSource(panels.DataFixes, panels.SourceXPlane)
 	xpNavID := panels.DataSource(panels.DataNavaids, panels.SourceXPlane)
-	e.clear(aptID, navID, fixID, xpNavID)
+	vfrID := panels.DataSource(panels.DataVFR, panels.SourceFile)
+	e.clear(aptID, navID, fixID, xpNavID, vfrID)
 	var db *navdb.DB
 	switch {
 	case o.DataDir == "":
@@ -211,6 +229,13 @@ func (e *Env) loadDB(log *slog.Logger) *navdb.DB {
 			e.fault(log, "X-Plane navaids", err, xpNavID)
 		} else {
 			log.Info("fshub: X-Plane navaids loaded", "file", o.NavFile, "navaids", n, "took", time.Since(start).Round(time.Millisecond))
+		}
+	}
+	if o.VFRFile != "" && off.On(panels.DataVFR, panels.SourceFile) {
+		if n, skipped, err := navdb.LoadVFRFile(db, o.VFRFile); err != nil {
+			e.fault(log, "VFR waypoints", err, vfrID)
+		} else {
+			log.Info("fshub: VFR waypoints loaded", "file", o.VFRFile, "waypoints", n, "skipped", skipped)
 		}
 	}
 	return db

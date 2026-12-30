@@ -1,13 +1,17 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/irai/fshub/app/sysui"
 	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/gns/geo"
 	"github.com/irai/fshub/gns/navdb"
 	"github.com/irai/fshub/panels"
 	"github.com/irai/fshub/panels/cockpit"
@@ -108,6 +112,49 @@ func TestDataPageSays(t *testing.T) {
 	if !slices.Contains(b.Users, info.ShortTitle()) {
 		t.Fatalf("used by %v", b.Users)
 	}
+}
+
+// The user adds a file of VFR waypoints while fshub runs: the page says where
+// to put it, the waypoints are found with no restart, and they go with the file.
+func TestVFRFile(t *testing.T) {
+	was := vfrFileCheck
+	vfrFileCheck = 50 * time.Millisecond
+	simPC, tablet := twoHosts(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { simPC.watchVFRFile(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done; vfrFileCheck = was })
+	env := simPC.env()
+	found := func() bool { return len(env.DB.Find("XMPV", geo.LatLon{})) == 1 }
+	waitFor(t, "the band", func() bool {
+		b, _ := bandOf(simPC, panels.DataVFR, "")
+		return b.On && len(b.Sources) == 0 && strings.Contains(b.None, simPC.vfrFile())
+	})
+	time.Sleep(4 * vfrFileCheck) // it has looked: no file
+
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(simPC.vfrFile(), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("code,name,lat,lon\nXMPV,EXAMPLE TANK,-33.9,151.0\nXMPW,EXAMPLE MAST,-33.8,151.0\n")
+	waitFor(t, "the waypoint", found)
+	waitFor(t, "the source on the tablet", func() bool {
+		_, src := bandOf(tablet, panels.DataVFR, panels.SourceFile)
+		return src.State == "In use" && strings.HasPrefix(src.Where, "2 waypoints")
+	})
+	write("not the right columns\n")
+	waitFor(t, "the fault", func() bool {
+		b, src := bandOf(tablet, panels.DataVFR, panels.SourceFile)
+		return b.Bad && src.State == "Can't read the file" && !found()
+	})
+	write("code,name,lat,lon\nXMPV,EXAMPLE TANK,-33.9,151.0\n")
+	waitFor(t, "the waypoint again", found)
+	if err := os.Remove(simPC.vfrFile()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "no waypoint without the file", func() bool { return !found() })
 }
 
 // Every kind has its texts, and every source a credit.

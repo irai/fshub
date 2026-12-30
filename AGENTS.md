@@ -124,7 +124,8 @@ Never commit or redistribute:
 - `earth_fix.dat` / `earth_nav.dat` (licensed with X-Plane);
 - the simulator's navigation data. Outside the gateway's cache below, keep
   it in memory;
-- SRTM tiles, OpenAir files or OurAirports dumps (users supply these);
+- SRTM tiles, OpenAir files, OurAirports dumps or VFR waypoint files (users
+  supply these);
 - downloaded terrain tiles (fetched at run time into the user's cache
   folder; keep each source's credits in `gns/terrain/sources.go`);
 - trainer files.

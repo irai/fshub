@@ -1,7 +1,7 @@
 // Package navdb holds the navigator's waypoint database.
 //
 // Data comes only from open sources (OurAirports CSV, user-supplied X-Plane
-// fix files) or is added in code (user waypoints, test fixtures).
+// fix files and VFR waypoints) or is added in code (user waypoints, test fixtures).
 package navdb
 
 import (
@@ -100,6 +100,7 @@ const (
 	SourceXPlaneFix               // the user's X-Plane files (earth_fix.dat, earth_nav.dat), read at run time
 	SourceSimulator               // the simulator's navigation database, at run time
 	SourceDemo                    // fshub's built-in demo data
+	SourceVFR                     // the user's file of VFR waypoints (LoadVFRFile)
 )
 
 func (s Source) String() string {
@@ -112,6 +113,8 @@ func (s Source) String() string {
 		return "simulator"
 	case SourceDemo:
 		return "demo"
+	case SourceVFR:
+		return "VFR waypoint file"
 	}
 	return "unit"
 }

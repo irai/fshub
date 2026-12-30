@@ -95,6 +95,9 @@ type EnvOptions struct {
 	// simulator gives fshub airspace, so without a file on this host or the
 	// gateway the navigators draw none.
 	XPlaneAirspace string
+	// VFRFile is the user's file of VFR waypoints (navdb.LoadVFRFile), "" for
+	// none.
+	VFRFile string
 }
 
 // LoadEnv loads navigation data. With no data dir it uses the built-in

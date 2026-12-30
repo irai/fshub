@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -29,7 +30,7 @@ import (
 
 var quietLog = slog.New(slog.NewTextHandler(io.Discard, nil))
 
-var dataKinds = []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes, panels.DataProcedures,
+var dataKinds = []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes, panels.DataVFR, panels.DataProcedures,
 	panels.DataAirspace, panels.DataTerrain, panels.DataTraffic}
 
 // Every panel starts, runs, draws and takes keys with each kind of data off,
@@ -176,6 +177,36 @@ func TestDataSourceUncoversAnother(t *testing.T) {
 	}
 }
 
+// VFR waypoints have a switch of their own. The same fix of another source is
+// back when they go off, and the switch of the fixes leaves them.
+func TestVFRWaypointSwitch(t *testing.T) {
+	dir := t.TempDir()
+	fix, vfr := filepath.Join(dir, "earth_fix.dat"), filepath.Join(dir, "vfr.csv")
+	os.WriteFile(fix, []byte("I\n1101 Version\n\n-34.001 151.0 XMPV ENRT YM\n99\n"), 0o644)
+	os.WriteFile(vfr, []byte("code,name,lat,lon\nXMPV,EXAMPLE TANK,-34.0,151.0\n"), 0o644)
+	env := navbus.LoadEnv(navbus.EnvOptions{FixFile: fix, VFRFile: vfr}, quietLog)
+	for i, c := range []struct {
+		off  panels.DataOff
+		want []navdb.Source
+	}{
+		{nil, []navdb.Source{navdb.SourceVFR}},
+		{panels.DataOff{panels.DataVFR: true}, []navdb.Source{navdb.SourceXPlaneFix}},
+		{panels.DataOff{panels.DataFixes: true}, []navdb.Source{navdb.SourceVFR}},
+		{panels.DataOff{"vfr/file": true}, []navdb.Source{navdb.SourceXPlaneFix}},
+		{panels.DataOff{panels.DataFixes: true, panels.DataVFR: true}, nil},
+		{nil, []navdb.Source{navdb.SourceVFR}},
+	} {
+		env.Apply(c.off, quietLog)
+		var got []navdb.Source
+		for _, w := range env.DB.Find("XMPV", geo.LatLon{}) {
+			got = append(got, w.Source)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("case %d: from %v, want %v", i, got, c.want)
+		}
+	}
+}
+
 // A VOR that the simulator, X-Plane and the open data have is one VOR, of the
 // first of them that is on. Each source uncovers the next one when it goes
 // off, on a host whose panels run, and takes its place back.
@@ -242,8 +273,8 @@ func testNavaidSources(t *testing.T) {
 // A file that can't be read is a fault of its source, not of the panels.
 func TestDataFaults(t *testing.T) {
 	none := filepath.Join(t.TempDir(), "none")
-	env := navbus.LoadEnv(navbus.EnvOptions{DataDir: none, CIFP: none, NavFile: none, TerrainDir: none, Airspace: none}, quietLog)
-	for _, id := range []string{"airports/ourairports", "navaids/ourairports", "navaids/xplane", "procedures/cifp", "terrain/file", "airspace/file"} {
+	env := navbus.LoadEnv(navbus.EnvOptions{DataDir: none, CIFP: none, NavFile: none, TerrainDir: none, Airspace: none, VFRFile: none}, quietLog)
+	for _, id := range []string{"airports/ourairports", "navaids/ourairports", "navaids/xplane", "procedures/cifp", "terrain/file", "airspace/file", "vfr/file"} {
 		if env.Fault(id) == "" {
 			t.Errorf("%s: no fault", id)
 		}

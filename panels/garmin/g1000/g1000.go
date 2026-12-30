@@ -62,10 +62,10 @@ func (r Role) String() string {
 
 func init() {
 	panels.Register(panels.Info{Type: TypePFD, Title: "G1000 PFD", Group: panels.GroupDisplays, Screen: true, User: true,
-		Data: []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes, panels.DataProcedures, panels.DataAirspace, panels.DataTerrain, panels.DataTraffic},
+		Data: []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes, panels.DataVFR, panels.DataProcedures, panels.DataAirspace, panels.DataTerrain, panels.DataTraffic},
 		New:  navpanel.Factory("g1000pfd", func(env *navbus.Env, key string) *Panel { return New(env, key, PFD) })})
 	panels.Register(panels.Info{Type: TypeMFD, Title: "G1000 MFD", Group: panels.GroupDisplays, Screen: true, User: true,
-		Data: []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes, panels.DataProcedures, panels.DataAirspace, panels.DataTerrain, panels.DataTraffic},
+		Data: []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes, panels.DataVFR, panels.DataProcedures, panels.DataAirspace, panels.DataTerrain, panels.DataTraffic},
 		New:  navpanel.Factory("g1000mfd", func(env *navbus.Env, key string) *Panel { return New(env, key, MFD) })})
 }
 

@@ -62,6 +62,9 @@ type Options struct {
 	// NavDataURL is where they are downloaded from, "" for the OurAirports
 	// web site.
 	NavDataURL string
+	// VFRFile is the user's file of VFR waypoints, "" for vfr-waypoints.csv in
+	// ConfigDir. It need not be there.
+	VFRFile string
 	// ServoCache is the folder where the gateway's servos keep what they
 	// learn about each aircraft ("" = <user cache dir>/fshub/servo; "-" =
 	// none).
@@ -204,6 +207,7 @@ func (a *App) Run(ctx context.Context) error {
 		}()
 	}
 	go a.shareNavData(ctx)
+	go a.watchVFRFile(ctx)
 	// this instance's copy of the cockpit profile (panels/cockpit)
 	cp := cockpit.New(a.Opts.Store)
 	cp.SetHost(a) // any host switches this one's panels (hostctl.go)

@@ -17,6 +17,7 @@ const (
 	DataAirspace   = "airspace"
 	DataTerrain    = "terrain"
 	DataTraffic    = "traffic"
+	DataVFR        = "vfr" // VFR waypoints
 )
 
 // Sources of data. A source of a kind is named by DataSource. Downloaded
@@ -27,7 +28,7 @@ const (
 	SourceXPlane      = "xplane"      // files of the X-Plane installed on a host
 	SourceBuiltin     = "builtin"     // fshub's own few waypoints around Sydney
 	SourceCIFP        = "cifp"        // the FAA CIFP file (-cifp)
-	SourceFile        = "file"        // a file or folder given at the start (-airspace, -terrain)
+	SourceFile        = "file"        // a file or folder given at the start (-airspace, -terrain), or the VFR waypoint file
 )
 
 // DataSource names a source of a kind of data: "airports/ourairports".

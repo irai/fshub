@@ -19,6 +19,9 @@ msfs/bridge/wasm/build/
 
 dist/
 
+# The user's own VFR waypoints (gns/README.md, "VFR waypoints")
+vfr-waypoints.csv
+
 # Editor settings
 .vscode/
 

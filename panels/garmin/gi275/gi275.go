@@ -70,10 +70,10 @@ const (
 
 func init() {
 	panels.Register(panels.Info{Type: Type, Title: "GI 275 MFD", Group: panels.GroupDisplays, Screen: true, User: true,
-		Data: []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes, panels.DataProcedures, panels.DataAirspace, panels.DataTerrain, panels.DataTraffic},
+		Data: []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes, panels.DataVFR, panels.DataProcedures, panels.DataAirspace, panels.DataTerrain, panels.DataTraffic},
 		New:  factory(Type)})
 	panels.Register(panels.Info{Type: TypePFD, Title: "GI 275 PFD", Group: panels.GroupDisplays, Screen: true, User: true,
-		Data: []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes, panels.DataProcedures, panels.DataAirspace, panels.DataTerrain, panels.DataTraffic},
+		Data: []string{panels.DataAirports, panels.DataNavaids, panels.DataFixes, panels.DataVFR, panels.DataProcedures, panels.DataAirspace, panels.DataTerrain, panels.DataTraffic},
 		New:  factory(TypePFD)})
 }
 
