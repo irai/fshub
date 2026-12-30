@@ -127,13 +127,11 @@ type fplWire struct {
 	// PlanVersion goes with GuidanceOnly: the version of the plan the
 	// guidance was set on (zero: a start-up plan). A plan edit's own version
 	// is the object's. Older senders leave it out.
-	PlanVersion *planVersion `json:"planVersion,omitempty"`
-}
-
-// planVersion is a bus.Version in JSON.
-type planVersion struct {
-	Lamport  uint64 `json:"lamport"`
-	Instance uint64 `json:"instance"`
+	PlanVersion *avsys.WireVersion `json:"planVersion,omitempty"`
+	// Relay says that the navigator the plan was set on has gone, and this
+	// one hands it on (avsys.ObjectShare.HandOn): the version of the guidance.
+	// It goes with GuidanceOnly, so PlanVersion is that of the plan.
+	Relay *avsys.WireVersion `json:"relay,omitempty"`
 }
 
 // withGuidance returns sp with the guidance of g.
@@ -249,6 +247,22 @@ func (c *Crossfill) Tick() {
 	}
 	c.mu.Unlock()
 	c.send(sp, false)
+	c.handOn(port, sp)
+}
+
+// handOn sends the plan of a navigator that has gone, for one that joins.
+// The caller holds work.
+func (c *Crossfill) handOn(port bus.Port, sp nav.SharedPlan) {
+	if port == nil || !c.ver.Orphaned(port, ObjFPL) {
+		return
+	}
+	c.mu.Lock()
+	v := avsys.WireVersion(c.planVer)
+	c.mu.Unlock()
+	c.ver.HandOn(port, ObjFPL, FPLSchema2, func(relay *avsys.WireVersion) []byte {
+		b, _ := json.Marshal(fplWire{SharedPlan: sp, GuidanceOnly: true, PlanVersion: &v, Relay: relay})
+		return b
+	})
 }
 
 // send puts sp as a new version when it differs from the last one sent or
@@ -267,7 +281,7 @@ func (c *Crossfill) send(sp nav.SharedPlan, guidanceOnly bool) {
 		return
 	}
 	if w.GuidanceOnly {
-		v := planVersion(c.planVer)
+		v := avsys.WireVersion(c.planVer)
 		w.PlanVersion = &v
 	}
 	c.last = sp
@@ -289,6 +303,7 @@ func (c *Crossfill) Adopt() {
 	c.mu.Lock()
 	c.last, c.have = sp, true
 	c.mu.Unlock()
+	c.ver.From(0) // no partner's plan, so not one to hand on
 }
 
 // partner reports whether the panel at a shares its plan with this one.
@@ -381,6 +396,16 @@ func (c *Crossfill) remote(o bus.Object) {
 		return
 	}
 	w.SharedPlan = w.WithoutLegs()
+	if w.Relay != nil && w.PlanVersion != nil {
+		o.Version = bus.Version(*w.Relay)
+		if !sameSystem {
+			// crossfill shares the plan only: take it as when it was set
+			o.Version, w.GuidanceOnly = bus.Version(*w.PlanVersion), false
+			if o.Version == (bus.Version{}) {
+				return
+			}
+		}
+	}
 	var procs *navdb.ProcDB
 	if c.Procs != nil {
 		procs = c.Procs()
@@ -433,8 +458,9 @@ func (c *Crossfill) remote(o bus.Object) {
 // take loads r, what m made of o, and records the versions. The caller
 // holds work.
 func (c *Crossfill) take(o bus.Object, m merged, r nav.ResolvedPlan) {
+	c.ver.From(o.Owner)
 	if m.guidance {
-		c.ver.Adopt(o.Version)
+		c.ver.Adopt(o.Version, o.Owner)
 	}
 	c.U.LoadSharedPlan(r)
 	now := c.U.SharedPlan().WithoutLegs()

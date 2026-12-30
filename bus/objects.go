@@ -72,6 +72,54 @@ func (in *Instance) supersedesLocked(k objKey, v, cur Version) bool {
 	return true
 }
 
+// dropObjectsLocked forgets the objects of the panels an instance no longer
+// has: a panel that left, or one that started again under the same address
+// (pending), or every panel of a process that started again. A copy kept
+// here would reach the next panel that watches the name, as if its owner
+// were still there. back says that the instance was gone from this one's
+// view: its objects are fetched again, as panels that started to watch
+// meanwhile were not given them.
+func (in *Instance) dropObjectsLocked(p *peer, back bool) {
+	restarted := in.sessions[p.id] != p.hb.Session
+	in.sessions[p.id] = p.hb.Session
+	for k, obj := range in.objCache {
+		if obj.Version.Instance != p.id {
+			continue
+		}
+		if restarted || !p.has(k.owner) {
+			delete(in.objCache, k)
+			delete(in.objAgain, k)
+		} else if back {
+			in.objAgain[k] = true
+		}
+	}
+}
+
+// has reports whether a panel runs at an address of the instance.
+func (p *peer) has(a Addr) bool {
+	for _, hp := range p.hb.Panels {
+		if hp.Addr == a {
+			return !hp.Pending
+		}
+	}
+	return false
+}
+
+// ownerHereLocked reports whether the panel that put a cached object is
+// still on the bus.
+func (in *Instance) ownerHereLocked(obj Object) bool {
+	if obj.Version.Instance != in.ID() {
+		p := in.peers[obj.Version.Instance]
+		return p != nil && p.has(obj.Owner)
+	}
+	for _, lp := range in.local {
+		if lp.addr == obj.Owner {
+			return true
+		}
+	}
+	return false
+}
+
 func (o objects) Put(name string, schema uint16, data []byte) {
 	in, lp := o.p.in, o.p.lp
 	in.mu.Lock()
@@ -120,7 +168,7 @@ func (o objects) Watch(name string, maxSchema uint16, fn func(Object)) {
 	in.objWatch = append(in.objWatch, &objWatcher{lp: lp, name: name, maxSchema: maxSchema, fn: fn})
 	var have []Object
 	for k, obj := range in.objCache {
-		if k.name == name && k.owner != lp.addr && obj.Schema <= maxSchema {
+		if k.name == name && k.owner != lp.addr && obj.Schema <= maxSchema && in.ownerHereLocked(obj) {
 			have = append(have, obj)
 		}
 	}
@@ -184,7 +232,7 @@ func (in *Instance) handleAnnounce(f *codec.Frame) {
 		}
 	}
 	cur, have := in.objCache[k]
-	if !want || (have && !in.supersedesLocked(k, ver, cur.Version)) || in.objFetching[k] {
+	if !want || (have && !in.objAgain[k] && !in.supersedesLocked(k, ver, cur.Version)) || in.objFetching[k] {
 		in.mu.Unlock()
 		return
 	}
@@ -246,9 +294,10 @@ func (in *Instance) fetchObject(ctx context.Context, owner Addr, name string, ma
 	k := objKey{owner, name}
 	in.mu.Lock()
 	cur, have := in.objCache[k]
-	newer := !have || in.supersedesLocked(k, obj.Version, cur.Version)
+	newer := !have || in.objAgain[k] || in.supersedesLocked(k, obj.Version, cur.Version)
 	var fns []func(Object)
 	if newer {
+		delete(in.objAgain, k)
 		in.objCache[k] = obj
 		for _, w := range in.objWatch {
 			if w.name == name && obj.Schema <= w.maxSchema {

@@ -484,3 +484,71 @@ func TestReorderAndLossStillConverge(t *testing.T) {
 		return ok && labels.DecodeAirData(s.Rec).IAS == 50
 	})
 }
+
+// The objects of a panel go with it: one that starts to watch later, or the
+// next panel at its address, does not bring them back.
+func TestObjectsLeaveWithTheirOwner(t *testing.T) {
+	c := newCockpit(t, 2, nil)
+	owner, reader := newTestPanel("garmin.gtn625"), newTestPanel("garmin.gns530")
+	c.insts[0].AddPanel("a", owner)
+	c.insts[1].AddPanel("b", reader)
+	op, rp := owner.Port(t), reader.Port(t)
+	rp.Objects().Watch("fpl", 2, func(Object) {})
+	op.Objects().Put("fpl", 2, []byte("old"))
+	addr := op.Addr()
+	eventually(t, "the reader has it", func() bool { _, ok := rp.Objects().Get(addr, "fpl"); return ok })
+
+	// the same key, so the same address
+	again := newTestPanel("garmin.gtn625")
+	c.insts[0].AddPanel("a", again)
+	if a := again.Port(t).Addr(); a != addr {
+		t.Fatalf("the new panel is at %d, want %d", a, addr)
+	}
+	eventually(t, "the copies are gone", func() bool {
+		_, here := again.Port(t).Objects().Get(addr, "fpl")
+		_, there := rp.Objects().Get(addr, "fpl")
+		return !here && !there
+	})
+	got := make(chan Object, 1)
+	late := newTestPanel("garmin.gdu")
+	c.insts[1].AddPanel("c", late)
+	late.Port(t).Objects().Watch("fpl", 2, func(o Object) { got <- o })
+	select {
+	case o := <-got:
+		t.Fatalf("a watcher got %q of a panel that left", o.Data)
+	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+// A panel that starts to watch while the owner's host is away gets the
+// object when that host is back, though its version has not changed.
+func TestObjectsAfterAnAbsence(t *testing.T) {
+	c := newCockpit(t, 2, nil)
+	owner, reader := newTestPanel("garmin.gtn625"), newTestPanel("garmin.gns530")
+	c.insts[0].AddPanel("a", owner)
+	c.insts[1].AddPanel("b", reader)
+	op, rp := owner.Port(t), reader.Port(t)
+	rp.Objects().Watch("fpl", 2, func(Object) {})
+	op.Objects().Put("fpl", 2, []byte("plan"))
+	eventually(t, "the reader has it", func() bool { _, ok := rp.Objects().Get(op.Addr(), "fpl"); return ok })
+	c.net.Partition(func(a, b string) bool { return true })
+	eventually(t, "the owner is away", func() bool { return len(c.insts[1].Peers()) == 0 })
+	late := newTestPanel("garmin.gdu")
+	c.insts[1].AddPanel("c", late)
+	got := make(chan Object, 4)
+	late.Port(t).Objects().Watch("fpl", 2, func(o Object) { got <- o })
+	select {
+	case <-got:
+		t.Fatal("a watcher got the object of a panel that is away")
+	case <-time.After(100 * time.Millisecond):
+	}
+	c.net.Partition(nil)
+	select {
+	case o := <-got:
+		if string(o.Data) != "plan" {
+			t.Fatalf("got %q", o.Data)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("nothing after the owner came back")
+	}
+}

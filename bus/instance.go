@@ -57,6 +57,8 @@ type Instance struct {
 	objCache    map[objKey]Object
 	objWatch    []*objWatcher
 	objFetching map[objKey]bool
+	objAgain    map[objKey]bool   // fetch it at the next announce, whatever its version
+	sessions    map[uint64]uint64 // the last session heard of each instance
 	lamport     uint64
 	lamportTop  uint64 // versions below it are reserved in the store (nextLamportLocked)
 	reqID       uint32
@@ -201,6 +203,7 @@ func New(cfg Config) (*Instance, error) {
 		cfg: cfg, t: cfg.Timing, log: cfg.Logger, tr: cfg.Transport, session: randomID(),
 		peers: map[uint64]*peer{}, descCache: map[uint64]*Descriptor{}, descFetch: map[uint64]bool{},
 		latest: map[sigKey]Signal{}, objCache: map[objKey]Object{}, objFetching: map[objKey]bool{},
+		objAgain: map[objKey]bool{}, sessions: map[uint64]uint64{},
 		pending: map[uint32]chan Result{}, dedupe: map[dedupeKey][]byte{}, held: map[Addr]time.Time{},
 		dialBackLogged: map[string]bool{},
 		runCtxReady:    make(chan struct{}),
@@ -366,6 +369,9 @@ func (in *Instance) removeLocked(lp *localPanel) {
 			in.objWatch = append(in.objWatch[:i], in.objWatch[i+1:]...)
 			i--
 		}
+	}
+	for name := range lp.owned {
+		delete(in.objCache, objKey{lp.addr, name}) // its objects go with it
 	}
 	// send a heartbeat soon so peers drop it at once
 	in.lastHB = time.Time{}
@@ -911,6 +917,7 @@ func (in *Instance) handleHeartbeat(from string, f *codec.Frame) {
 	}
 	oldPanels := p.hb.Panels
 	p.hb, p.seen = hb, time.Now()
+	in.dropObjectsLocked(p, isNew)
 	if from != "" {
 		p.from = from
 		p.uni, p.req = in.tr.PeerAddr(from, hb.UDPPort, hb.TCPPort)

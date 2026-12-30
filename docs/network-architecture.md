@@ -2204,14 +2204,44 @@ new function must keep all of them; the code is in `panels/avsys`.
 18. *The primary has the last word* on what the system does. The others show
     that, not what they asked for.
 
-Where the code does not keep them yet:
+**How the shared code keeps rules 9 to 11 and 15** (2026-12-31; a panel adds
+nothing of its own):
 
-| Rule | Gap |
-|---|---|
-| 10 | Flight plan (`fpl`): a navigator that adopted a plan does not pass it on. When the navigator it was entered on has gone, one that joins starts with no plan (tested 2026-12-31). `gps.link` is built the same way. |
-| 11 | `fpl`, `gps.link` and the GFCs' `afcs.settings` are objects, which each host caches. A unit that joins can adopt an old copy when its owner's address is in use again. |
-| 15 | A GFC 600 on standby behind another GFC still disconnects on its own inputs, and its settings then switch the first one off. |
+- *Handing on.* A shared object (`fpl`, `gps.link`, `afcs.settings`) is owned
+  by the unit the state was set on. When that unit goes, every unit that took
+  the state from it puts it as its own object, with the version the state had
+  (`relay` in the object, `avsys.ObjectShare` `Orphaned` and `HandOn`). None has
+  to be chosen, as they all send the same version, and no unit that has the
+  state loads it again. Older hosts do not know `relay`: they load the same
+  state once more.
+- *Leaving.* The bus forgets the objects of a panel that left, of one that
+  started again at the same address, and of an fshub that started again. A
+  panel that starts to watch gets only the objects of panels on the bus. After
+  a host was away, its objects are fetched again.
+- *Standby.* `avsys.APShare.FlownBy` says whether another unit flies, and
+  keeps the last answer while the gateway is away. A standby runs no monitor
+  and changes no mode, so one that lost the network, and its sensors with it,
+  does not switch the autopilot off when it is back, and flies on if it then
+  has to take over.
 
+**A new autopilot type** gets all of this from the shared code. It must:
+
+1. have the AP role and publish `SERVO_CMD`, `AFCS_STATE` and `AP_SHARED`
+   (`avsys.APShare` `Describe` and `Tick`);
+2. implement `avsys.APUnit`: its settings out, the system's settings in, and
+   a count of the controls worked, which is how a pilot's action is told from
+   the unit's own changes;
+3. ask `APShare.FlownBy` each step, and as a standby change nothing by
+   itself;
+4. never look at another unit's type, or decide whether it is the primary;
+5. have a line in `apFlyHDG` (`panels/all/outlive_test.go`).
+   `TestEveryAutopilotShares` fails until it has, and then runs every pair of
+   types through the same steps: share, lose the network, take over, hand on,
+   and start off after all have gone.
+
+Not kept: when a network splits into two parts that each have a gateway, each
+part has its own primary. When they join, the newest input wins, also when it
+was a disconnect in the part without the aircraft.
 **The primary autopilot** (user decision, 2026-12-31). With a GFC 600 and a
 System 50 on AP 1, first in made the order in which the hosts start decide
 which one flies. Now the one switched on does:

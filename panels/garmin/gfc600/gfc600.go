@@ -136,11 +136,11 @@ func (p *Panel) Run(ctx context.Context, port bus.Port) error {
 func (p *Panel) step(port bus.Port, now time.Time) {
 	p.takeControls(port, now)
 	in := readInputs(port, now)
-	flownBy, standby := avsys.FlownBy(port)
-	in.Standby = standby && !sharesWhole(flownBy)
+	flownBy, standby := p.sys.FlownBy(port)
+	in.Standby = standby
 	out := p.A.Step(in)
 	p.sys.Tick(port, now, p.A)
-	p.share.tick()
+	p.share.tick(standby, sharesWhole(flownBy))
 	// whether this unit was AP n's primary when the gateway last said: a
 	// new gateway keeps that unit
 	out.Servo.Primary = p.latch.Update(port, avsys.AP)

@@ -150,16 +150,16 @@ func TestObjectShare(t *testing.T) {
 	var s ObjectShare
 	v1 := bus.Version{Lamport: 1, Instance: 7}
 	v2 := bus.Version{Lamport: 2, Instance: 7}
-	if !s.Newer(v1) || !s.Adopt(v1) {
+	if !s.Newer(v1) || !s.Adopt(v1, 3) {
 		t.Fatal("a first version was not adopted")
 	}
-	if s.Newer(v1) || s.Adopt(v1) {
+	if s.Newer(v1) || s.Adopt(v1, 3) {
 		t.Fatal("the same version was adopted twice")
 	}
-	if !s.Adopt(v2) {
+	if !s.Adopt(v2, 3) {
 		t.Fatal("a newer version was not adopted")
 	}
-	if s.Adopt(v1) {
+	if s.Adopt(v1, 3) {
 		t.Fatal("an older version was adopted after a newer one")
 	}
 }

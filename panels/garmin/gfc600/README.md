@@ -36,8 +36,8 @@ settings. A GFC on AP 2 is a separate autopilot.
 
 With another type of autopilot on the same AP system (a System 50) a GFC
 shares the modes both have: AP, FD, HDG, NAV, APR, ALT, VS and IAS with their
-references (`apshare.go`, label `AP_SHARED`). While the other one flies,
-the GFC is a standby: it shows that unit's modes, changes none by itself, and
+references (`apshare.go`, label `AP_SHARED`). While another unit flies, of
+either type, the GFC is a standby: it shows that unit's modes, changes none by itself, and
 its keys work that unit. A mode the flying unit does not have goes out again.
 
 The autopilot the pilot switches on, with AP off everywhere, becomes the

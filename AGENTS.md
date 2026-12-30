@@ -212,8 +212,8 @@ When several panels do the same job, the gateway decides whose input
 reaches the simulator, and the panels stay the same. This is built for
 every function (`panels/avsys`, `panels/sim/avsys.go`,
 `panels/sim/actuators.go`); the design is "Systems for every function" in
-`docs/network-architecture.md`. All the rules, and where the code does not
-keep them yet, are in "Shared avionics state: the invariants" there: read it
+`docs/network-architecture.md`. All the rules, and how the shared code
+keeps them, are in "Shared avionics state: the invariants" there: read it
 before you add a state that several panels show or change. These rules must
 hold:
 
@@ -252,6 +252,10 @@ hold:
   5. a unit that joins adopts; its start-up state is never adopted;
   6. the state outlives the unit it was set on, but never all of the units;
   7. a standby changes nothing except by a pilot's action on it.
+
+  A new autopilot type keeps them with the shared code only, and goes in
+  `apFlyHDG` (`panels/all/outlive_test.go`): "A new autopilot type" in
+  `docs/network-architecture.md`.
 - **It works with no setup.** A second panel of a kind must work the
   moment it starts, as a unit of system 1.
 - Test a change here on the in-process bus (`panels/all/systems_test.go`):

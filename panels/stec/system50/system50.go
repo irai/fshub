@@ -119,7 +119,7 @@ func (p *Panel) takeControls(port bus.Port, now time.Time) {
 func (p *Panel) step(port bus.Port, now time.Time) {
 	p.takeControls(port, now)
 	in := readInputs(port, now)
-	_, in.Standby = avsys.FlownBy(port)
+	_, in.Standby = p.share.FlownBy(port)
 	cmd, st := p.A.Step(in)
 	p.share.Tick(port, now, p.A)
 	cmd.Primary = p.latch.Update(port, avsys.AP)

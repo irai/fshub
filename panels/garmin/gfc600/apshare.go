@@ -29,7 +29,7 @@ func sharesWhole(p bus.PanelInfo) bool {
 	return false
 }
 
-// standby is Step's work while another type of autopilot flies: nothing
+// standby is Step's work while another autopilot flies, of any type: nothing
 // this unit senses changes a mode, and the servos' grace starts when it
 // takes over. The caller holds the lock.
 func (a *AFCS) standby(in Inputs) {

@@ -102,7 +102,7 @@ func TestGuidanceKeepsPlanEdit(t *testing.T) {
 	guidance := object(other, bus.Version{Lamport: 7, Instance: 3}, fplWire{SharedPlan: obs, GuidanceOnly: true})
 	// the same two inputs made on this system and the other one, the other
 	// way round: OBS on our partner, the plan edit on the other system
-	oldVer := &planVersion{Lamport: 5, Instance: 2}
+	oldVer := &avsys.WireVersion{Lamport: 5, Instance: 2}
 	ourOBS := object(partner, bus.Version{Lamport: 7, Instance: 3}, fplWire{SharedPlan: obs, GuidanceOnly: true, PlanVersion: oldVer})
 	lateOBS := object(partner, bus.Version{Lamport: 7, Instance: 1}, fplWire{SharedPlan: obs, GuidanceOnly: true, PlanVersion: oldVer})
 	otherEdit := object(other, bus.Version{Lamport: 7, Instance: 2}, fplWire{SharedPlan: sharedPlan("YSSY", "YSCB")})

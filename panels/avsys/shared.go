@@ -20,10 +20,14 @@ import (
 //     just changed, which it holds for a settle time.
 //  5. A unit that joins adopts the system's state; its start-up values have
 //     no version and are never adopted.
+//  6. A unit whose state came from one that has gone hands it on, with the
+//     version it had: the state outlives the unit it was set on. It ends with
+//     the last unit, as the bus forgets the objects of a panel that left.
+//  7. A standby changes the state only by a pilot's action on it.
 //
 // Shared holds these rules for a state small enough to travel in a label
-// (radios, transponder, autopilot controls). ObjectShare holds rules 1, 2
-// and 5 for a state that travels as a bus object (flight plans, the GFC's
+// (radios, transponder, autopilot controls). ObjectShare holds rules 1, 2,
+// 5 and 6 for a state that travels as a bus object (flight plans, the GFC's
 // settings).
 
 // Version orders the changes to a system's state: a counter, then the
@@ -144,6 +148,25 @@ type ObjectShare struct {
 	mu      sync.Mutex
 	mine    bus.Version // version of our last Put
 	applied bus.Version // newest version adopted from a partner
+	src     bus.Addr    // whose object the state shown came from, 0: this unit's own
+}
+
+// WireVersion is a bus.Version in the JSON of a shared object. An object
+// handed on (HandOn) has the version of its state in "relay": its own
+// version is newer, but its state is not. Older readers know nothing of it
+// and load the same state again.
+type WireVersion struct {
+	Lamport  uint64 `json:"lamport"`
+	Instance uint64 `json:"instance"`
+}
+
+// StateVersion returns the version of the state in o, whose "relay" is
+// relay (nil: put by the unit it was set on).
+func StateVersion(o bus.Object, relay *WireVersion) bus.Version {
+	if relay != nil {
+		return bus.Version(*relay)
+	}
+	return o.Version
 }
 
 // Put stores data as a new version of the object this unit owns: a pilot's
@@ -152,7 +175,7 @@ func (s *ObjectShare) Put(port bus.Port, name string, schema uint16, data []byte
 	port.Objects().Put(name, schema, data)
 	if o, ok := port.Objects().Own(name); ok {
 		s.mu.Lock()
-		s.mine = o.Version
+		s.mine, s.src = o.Version, 0
 		s.mu.Unlock()
 	}
 }
@@ -165,15 +188,57 @@ func (s *ObjectShare) Newer(v bus.Version) bool {
 	return v.Newer(s.mine) && v.Newer(s.applied)
 }
 
-// Adopt records v as adopted. It reports false when v is no longer newer
-// (another version arrived while the caller worked on this one), and the
-// caller then drops it.
-func (s *ObjectShare) Adopt(v bus.Version) bool {
+// Adopt records v, the version of the state in the object of the unit
+// owner, as adopted. It reports false when v is no longer newer (another
+// version arrived while the caller worked on this one), and the caller then
+// drops it.
+func (s *ObjectShare) Adopt(v bus.Version, owner bus.Addr) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !v.Newer(s.mine) || !v.Newer(s.applied) {
 		return false
 	}
-	s.applied = v
+	s.applied, s.src = v, owner
 	return true
+}
+
+// From records whose object the state shown came from, for a caller that
+// took it without its version. 0: it is this unit's own.
+func (s *ObjectShare) From(owner bus.Addr) {
+	s.mu.Lock()
+	s.src = owner
+	s.mu.Unlock()
+}
+
+// Orphaned reports that the state shown came from the object name of a unit
+// that has gone, so a unit that joins finds it nowhere else. The caller
+// then hands it on. Every unit that has it does so, and none needs to be
+// chosen: they all send the same version.
+func (s *ObjectShare) Orphaned(port bus.Port, name string) bool {
+	s.mu.Lock()
+	src := s.src
+	s.mu.Unlock()
+	if src == 0 || src == port.Addr() {
+		return false
+	}
+	if _, ok := port.Directory().Get(src); !ok {
+		return true
+	}
+	_, ok := port.Objects().Get(src, name)
+	return !ok // another panel has its address now
+}
+
+// HandOn puts the state shown as this unit's object without raising its
+// version (rules 1 and 6): encode returns the object with the version as its
+// "relay".
+func (s *ObjectShare) HandOn(port bus.Port, name string, schema uint16, encode func(relay *WireVersion) []byte) {
+	s.mu.Lock()
+	v := s.mine
+	if s.applied.Newer(v) {
+		v = s.applied
+	}
+	s.src = 0
+	s.mu.Unlock()
+	w := WireVersion(v)
+	port.Objects().Put(name, schema, encode(&w))
 }

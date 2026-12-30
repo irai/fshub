@@ -36,6 +36,12 @@ type Linker interface {
 	LoadLinkSettings(link.Settings)
 }
 
+// linkWire is ObjLink as sent.
+type linkWire struct {
+	link.Settings
+	Relay *avsys.WireVersion `json:"relay,omitempty"` // avsys.ObjectShare.HandOn
+}
+
 // LinkShare keeps a navigator's simulator output settings in step with the
 // other navigators on its GPS system.
 type LinkShare struct {
@@ -70,6 +76,12 @@ func (s *LinkShare) Tick() {
 	}
 	if port == nil || cur == s.last {
 		s.mu.Unlock()
+		if port != nil && s.ver.Orphaned(port, ObjLink) {
+			s.ver.HandOn(port, ObjLink, LinkSchema, func(relay *avsys.WireVersion) []byte {
+				b, _ := json.Marshal(linkWire{cur, relay})
+				return b
+			})
+		}
 		return
 	}
 	s.last = cur
@@ -95,18 +107,18 @@ func (s *LinkShare) remote(o bus.Object) {
 	s.mu.Lock()
 	port := s.port
 	s.mu.Unlock()
-	if port == nil || !s.ver.Newer(o.Version) || !s.sameSystem(port, o.Owner) {
+	if port == nil || !s.sameSystem(port, o.Owner) {
 		return
 	}
-	var set link.Settings
+	var set linkWire
 	if err := json.Unmarshal(o.Data, &set); err != nil {
 		slog.Error("navbus: shared sim output settings", "error", err)
 		return
 	}
-	if !set.Valid() || !s.ver.Adopt(o.Version) {
+	if !set.Valid() || !s.ver.Adopt(avsys.StateVersion(o, set.Relay), o.Owner) {
 		return
 	}
-	s.U.LoadLinkSettings(set)
+	s.U.LoadLinkSettings(set.Settings)
 	// what we now have is the other unit's: don't send it back
 	now := s.U.LinkSettings()
 	s.mu.Lock()

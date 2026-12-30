@@ -76,6 +76,9 @@ type APShare struct {
 	last    APSettings // the unit's settings at the last Tick
 	presses uint64
 	holdTo  time.Time
+
+	flownBy bus.PanelInfo // the unit that flies, when the gateway last said
+	standby bool          // and that it is another one
 }
 
 // Describe adds the label to the panel's descriptor.
@@ -203,11 +206,16 @@ func (a *APShare) send(port bus.Port) {
 
 // FlownBy returns the unit that flies the AP system this panel is on, when
 // that is another panel. The panel is then a standby: it shows what that
-// unit does, and nothing it senses itself may change a mode.
-func FlownBy(port bus.Port) (bus.PanelInfo, bool) {
-	a, ok := ActiveUnit(port, AP, NumberOf(cockpit.Current(port), port.Descriptor().Name(), AP))
-	if !ok || a == port.Addr() {
-		return bus.PanelInfo{}, false
+// unit does, and nothing it senses itself may change a mode. It stays one
+// while the gateway is away: a standby whose host loses the network loses
+// its sensors too, and must not switch off the autopilot that flies when it
+// is back. Call it from the panel's loop only.
+func (a *APShare) FlownBy(port bus.Port) (bus.PanelInfo, bool) {
+	if addr, ok := ActiveUnit(port, AP, NumberOf(cockpit.Current(port), port.Descriptor().Name(), AP)); ok {
+		a.standby = addr != port.Addr()
+		if p, ok := port.Directory().Get(addr); ok {
+			a.flownBy = p
+		}
 	}
-	return port.Directory().Get(a)
+	return a.flownBy, a.standby
 }

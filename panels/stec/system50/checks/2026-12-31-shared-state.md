@@ -28,6 +28,7 @@
 | The autopilot switched on flies, never by a key in flight; when it closes, the next flies on | user decision | `TestTheAutopilotSwitchedOnFlies`, `TestTheGFCSwitchedOnFlies` |
 | An engagement that turns up late (two parts of a network joining) takes nothing from the one that flies | design | `TestALateEngagementTakesNothing` |
 | A Bravo's AP key works the one switched on last, or the first in | user question | `TestBravoWorksTheLastAutopilotOn` |
+| Every pair of autopilot types: a standby that loses the network switches nothing off and can take over; one that joins has the state after its unit has gone; after all have gone they start off | invariants 10, 11, 15 | `TestEveryAutopilotShares` |
 | The units settle after each key | shared-state rules | `TestSharedAutopilotSettles` |
 
 ## Differs or not done

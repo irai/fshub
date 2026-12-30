@@ -71,8 +71,8 @@ type Inputs struct {
 	Lat, Lon             float64 // GPS position, to see a move (movedTo)
 	Nav                  NavInput
 	Servo                ServoInput
-	// Standby: a flight control system of another type flies the AP system.
-	// This one shows what that one does, and changes no mode by itself.
+	// Standby: another flight control system flies the AP system. This one
+	// shows what that one does, and changes no mode by itself.
 	Standby bool
 }
 
@@ -191,6 +191,8 @@ type AFCS struct {
 	alertLevel  uint8
 	alertUntil  time.Time // zero: until acknowledged
 	latFlash    time.Time
+	latFlashes  uint32 // counts the flashes, as vertFlashes, for the other GFCs (share.go)
+	vertFlashes uint32
 	vertFlash   time.Time
 	keyMsg      string
 	keyMsgUntil time.Time
@@ -514,6 +516,7 @@ func (a *AFCS) setLat(m string, now time.Time, flash bool) {
 	a.latFlash = time.Time{}
 	if flash {
 		a.latFlash = now.Add(a.cfg.FlashFor)
+		a.latFlashes++
 	}
 }
 
@@ -551,6 +554,7 @@ func (a *AFCS) setVert(m string, now time.Time, flash bool) {
 	a.vertFlash = time.Time{}
 	if flash {
 		a.vertFlash = now.Add(a.cfg.FlashFor)
+		a.vertFlashes++
 	}
 }
 

@@ -17,8 +17,9 @@ import (
 // object "afcs.settings" and puts it when they change, whether the pilot
 // changed them or a capture or reversion did. A GFC on the same AP system
 // loads a newer copy. Lamport versions settle changes made at once the same
-// way everywhere, as for flight plans (panels/navbus crossfill). No GFC
-// leads.
+// way everywhere, as for flight plans (panels/navbus crossfill). Any GFC
+// takes the pilot's keys; the changes the autopilot makes itself are those
+// of the one that flies.
 
 // Object name and schema of the shared settings.
 const (
@@ -43,16 +44,32 @@ type Settings struct {
 	AltsVS          float64
 	Alert           string
 	AlertLevel      uint8
+	// LatFlashes and VertFlashes count the mode changes that flash (a
+	// capture, a reversion), so they flash on a standby too.
+	LatFlashes, VertFlashes uint32
+}
+
+// settingsWire is ObjSettings as sent.
+type settingsWire struct {
+	Settings
+	Relay *avsys.WireVersion `json:"relay,omitempty"` // avsys.ObjectShare.HandOn
 }
 
 // Settings returns the current settings.
 func (a *AFCS) Settings() Settings {
+	s, _ := a.settings()
+	return s
+}
+
+// settings returns the current settings and the count of the controls
+// worked.
+func (a *AFCS) settings() (Settings, uint64) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return Settings{AP: a.ap, FD: a.fd, YD: a.yd, CWS: a.cws, Lat: a.lat, LatArm: a.latArm, NavSrc: a.navSrc, NavID: a.navID,
 		APR: a.apr, Vert: a.vert, VertArm: a.vertArm, AltsArm: a.altsArm, AltArm: a.altArm, RolRef: a.rolRef, PitRef: a.pitRef,
 		VSRef: a.vsRef, IASRef: a.iasRef, AltRef: a.altRef, AltsTarget: a.altsTarget, AltsVS: a.altsVS,
-		Alert: a.alert, AlertLevel: a.alertLevel}
+		Alert: a.alert, AlertLevel: a.alertLevel, LatFlashes: a.latFlashes, VertFlashes: a.vertFlashes}, a.presses
 }
 
 // LoadSettings takes another unit's settings.
@@ -68,6 +85,13 @@ func (a *AFCS) LoadSettings(s Settings) {
 			a.alertUntil = a.in.Now.Add(a.cfg.ManualAlertFor)
 		}
 	}
+	if s.Lat != a.lat || s.LatFlashes != a.latFlashes {
+		a.latFlash = a.flashFor(a.lat != "" && s.LatFlashes != a.latFlashes)
+	}
+	if s.Vert != a.vert || s.VertFlashes != a.vertFlashes {
+		a.vertFlash = a.flashFor(a.vert != "" && s.VertFlashes != a.vertFlashes)
+	}
+	a.latFlashes, a.vertFlashes = s.LatFlashes, s.VertFlashes
 	a.ap, a.fd, a.yd, a.cws = s.AP, s.FD, s.YD, s.CWS
 	a.lat, a.latArm, a.navSrc, a.navID, a.apr = s.Lat, s.LatArm, s.NavSrc, s.NavID, s.APR
 	a.vert, a.vertArm, a.altsArm, a.altArm = s.Vert, s.VertArm, s.AltsArm, s.AltArm
@@ -77,17 +101,27 @@ func (a *AFCS) LoadSettings(s Settings) {
 	a.pitBase = a.in.Pitch
 }
 
+// flashFor returns when a mode that starts to flash now stops.
+func (a *AFCS) flashFor(on bool) time.Time {
+	if !on {
+		return time.Time{}
+	}
+	return a.in.Now.Add(a.cfg.FlashFor)
+}
+
 // share keeps a GFC's settings in step with the other GFCs on its AP
 // system.
 type share struct {
 	a *AFCS
 
-	mu   sync.Mutex
-	port bus.Port
-	last Settings
-	have bool
-	from bus.Addr          // whose settings these are, 0 for this unit's own
-	ver  avsys.ObjectShare // the shared-state rules (panels/avsys)
+	// mu is held while settings are sent or loaded, so last always is what
+	// the unit gave or was given
+	mu      sync.Mutex
+	port    bus.Port
+	last    Settings // the system's settings
+	presses uint64   // the controls worked when last was taken
+	have    bool
+	ver     avsys.ObjectShare // the shared-state rules (panels/avsys)
 }
 
 func (s *share) start(port bus.Port) {
@@ -97,40 +131,44 @@ func (s *share) start(port bus.Port) {
 	port.Objects().Watch(ObjSettings, SettingsSchema, s.remote)
 }
 
-// tick puts the settings when they changed (call every step).
-func (s *share) tick() {
-	cur := s.a.Settings()
+// tick puts the settings when they changed (call every step). With standby
+// another unit flies: only a pilot's action on this one is a change, and
+// flownByGFC says that the other is a GFC, whose settings this one shows.
+func (s *share) tick(standby, flownByGFC bool) {
 	s.mu.Lock()
-	port := s.port
-	if !s.have {
+	defer s.mu.Unlock()
+	cur, presses := s.a.settings()
+	pressed := presses != s.presses
+	s.presses = presses
+	switch {
+	case !s.have:
 		// the starting settings are a baseline, not a change: a unit that
 		// joins takes the others' settings instead of switching them off
 		s.last, s.have = cur, true
-		s.mu.Unlock()
-		return
+	case s.port == nil:
+	case cur == s.last:
+		if s.ver.Orphaned(s.port, ObjSettings) {
+			s.ver.HandOn(s.port, ObjSettings, SettingsSchema, func(relay *avsys.WireVersion) []byte {
+				b, _ := json.Marshal(settingsWire{cur, relay})
+				return b
+			})
+		}
+	case standby && !pressed && flownByGFC:
+		// taken from another type of unit (apshare.go), which the GFC that
+		// flies may have taken otherwise: show what that one does
+		s.a.LoadSettings(s.last)
+	case standby && !pressed:
+		s.last = cur // from the unit that flies, which every GFC follows
+	default:
+		s.put(cur)
 	}
-	if port == nil || cur == s.last && !s.orphaned(port) {
-		s.mu.Unlock()
-		return
-	}
-	s.last, s.from = cur, 0
-	s.mu.Unlock()
-	b, _ := json.Marshal(cur)
-	s.ver.Put(port, ObjSettings, SettingsSchema, b)
 }
 
-// orphaned reports that the settings are those of a unit that has gone,
-// and this unit flies in its place. It then puts them as its own: a unit
-// that joins finds them nowhere else. The caller holds mu.
-func (s *share) orphaned(port bus.Port) bool {
-	if s.from == 0 {
-		return false
-	}
-	if _, ok := port.Directory().Get(s.from); ok {
-		return false
-	}
-	a, ok := avsys.ActiveUnit(port, avsys.AP, avsys.NumberOf(cockpit.Current(port), port.Descriptor().Name(), avsys.AP))
-	return ok && a == port.Addr()
+// put sends cur as a new version. The caller holds mu.
+func (s *share) put(cur Settings) {
+	s.last = cur
+	b, _ := json.Marshal(settingsWire{Settings: cur})
+	s.ver.Put(s.port, ObjSettings, SettingsSchema, b)
 }
 
 // sameSystem reports whether the panel at a is a flight control system on
@@ -148,23 +186,29 @@ func (s *share) sameSystem(port bus.Port, a bus.Addr) bool {
 
 func (s *share) remote(o bus.Object) {
 	s.mu.Lock()
-	port := s.port
-	s.mu.Unlock()
-	if port == nil || !s.ver.Newer(o.Version) || !s.sameSystem(port, o.Owner) {
+	defer s.mu.Unlock()
+	if s.port == nil || !s.sameSystem(s.port, o.Owner) {
 		return
 	}
-	var set Settings
+	var set settingsWire
 	if err := json.Unmarshal(o.Data, &set); err != nil {
 		slog.Error("gfc: shared settings", "error", err)
 		return
 	}
-	if !s.ver.Adopt(o.Version) {
+	v := avsys.StateVersion(o, set.Relay)
+	if !s.ver.Newer(v) {
 		return
 	}
-	s.a.LoadSettings(set)
+	// a key pressed here since the last tick is the later input
+	if cur, presses := s.a.settings(); s.have && presses != s.presses && cur != s.last {
+		s.presses = presses
+		s.put(cur)
+	}
+	if !s.ver.Adopt(v, o.Owner) {
+		return
+	}
+	s.a.LoadSettings(set.Settings)
 	// what we now have is the other unit's: don't send it back
-	now := s.a.Settings()
-	s.mu.Lock()
-	s.last, s.have, s.from = now, true, o.Owner
-	s.mu.Unlock()
+	s.last, s.presses = s.a.settings()
+	s.have = true
 }

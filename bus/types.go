@@ -433,10 +433,12 @@ type Objects interface {
 	Put(name string, schema uint16, data []byte)
 	// Own returns this panel's own copy.
 	Own(name string) (Object, bool)
-	// Get returns the newest known copy owned by owner.
+	// Get returns the newest known copy owned by owner. The copies of a
+	// panel that left the bus are forgotten.
 	Get(owner Addr, name string) (Object, bool)
-	// Watch calls fn with every newer version of name from other panels,
-	// fetched in a schema this panel understands (<= maxSchema).
+	// Watch calls fn with every newer version of name from other panels on
+	// the bus, fetched in a schema this panel understands (<= maxSchema). fn
+	// can get a version it has had: after the owner's host was away.
 	Watch(name string, maxSchema uint16, fn func(Object))
 	// SetDowngrader lets the owner serve older readers.
 	SetDowngrader(name string, fn Downgrader)

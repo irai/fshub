@@ -28,8 +28,13 @@ import (
 // demoRig is n instances with the demo aircraft on the first (the
 // gateway) and a cockpit panel on each.
 func demoRig(t *testing.T, n int) ([]*bus.Instance, []*cockpit.Panel, func() *demo.Sim) {
+	return demoRigOn(t, bus.NewMemNet(), n)
+}
+
+// demoRigOn is demoRig on a network the test can part. Instance i has the
+// address fmt.Sprint(i).
+func demoRigOn(t *testing.T, net *bus.MemNet, n int) ([]*bus.Instance, []*cockpit.Panel, func() *demo.Sim) {
 	var planeP atomic.Pointer[demo.Sim]
-	net := bus.NewMemNet()
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	var ins []*bus.Instance
 	var cps []*cockpit.Panel
