@@ -10,9 +10,10 @@ A RealSimGear bezel is a serial port, and only one program can have it. A
 game controller is not like that: every program can read it at the same
 time. fshub can't take it from the simulator, so:
 
-- every control starts as **Simulator**: fshub does nothing with it;
-- a control given an action in fshub does that **and** whatever the
-  simulator has assigned to it. Clear it in the simulator if both act;
+- every control starts with its usual action: what it is labelled for;
+- a control does that **and** whatever the simulator has assigned to it.
+  Clear it in the simulator if both act, or set it to **Simulator** in
+  fshub, which then does nothing with it;
 - fshub never reads or changes the simulator's own control settings.
 
 ## In the settings
@@ -51,8 +52,8 @@ detent.
   System 50 when it runs, else the aircraft's own autopilot. The way there is
   the same with X-Plane, MSFS and the demo aircraft: the device's panel sends
   to the bus, and the gateway to the simulator that is running.
-- The demo aircraft does not read the device, as a simulator does. A control
-  left to the simulator does nothing there: give it an action.
+- The demo aircraft does not read the device, as X-Plane and MSFS do. A
+  control set to Simulator does nothing there.
 - The choices are saved by model and USB serial number, as
   `usbcontrol.<model>.<serial>.do.<control>`.
 

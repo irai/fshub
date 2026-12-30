@@ -3,7 +3,7 @@
 // USB becomes an adapter panel whose controls do what the settings say.
 //
 // Such a device can't be taken from the simulator: every program can read
-// it. So a control does nothing here until it is given an action, and the
+// it. So a control can be left to the simulator in the settings, and the
 // simulator's own settings are never touched.
 //
 // Adding a device is adding a Device to Devices (see bravo.go): where its

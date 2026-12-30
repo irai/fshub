@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 
@@ -90,7 +91,7 @@ func (f *fakeHID) opened() int {
 	return f.opens
 }
 
-// A Bravo starts with every control left to the simulator. Actions are
+// A Bravo starts with every control doing its usual action. Actions are
 // kept, a change of the systems it is a unit of joins the bus again, and
 // unplugging it removes its section.
 func TestUSBControl(t *testing.T) {
@@ -116,8 +117,9 @@ func TestUSBControl(t *testing.T) {
 		if it.Kind != cockpit.KindPick {
 			continue
 		}
-		if it.Value != "" {
-			t.Errorf("%s starts with the action %q, want the simulator", it.Title, it.Value)
+		c, _ := usbcontrol.Devices[0].Control(strings.TrimPrefix(it.ID, pre+"do."))
+		if it.Value != c.Usual {
+			t.Errorf("%s starts with the action %q, want %q", it.Title, it.Value, c.Usual)
 		}
 		if len(sec.Lists[it.List]) < 3 {
 			t.Errorf("%s has no actions to pick", it.Title)
@@ -127,14 +129,21 @@ func TestUSBControl(t *testing.T) {
 	f.press(t, hdg.Press)
 	waitFor(t, "the control used", func() bool { s, _ := section(a, "Honeycomb Bravo"); return s.Items[1].Value == hdg.Title })
 
+	// all left to the simulator: it is no unit of the autopilot now, and
+	// joins again
+	set(t, a, pre+"none", "")
+	waitFor(t, "the device opened again", func() bool { return f.opened() == 2 && a.keyOfType(usbcontrol.Type) != "" })
+	if it, _ := setting(a, pre+"do.hdg"); it.Value != "" {
+		t.Fatalf("the HDG button does %q after Clear all", it.Value)
+	}
 	// an action of no system: it stays on the bus
 	set(t, a, pre+"do.sw1", "landing")
-	if f.opened() != 1 {
+	if f.opened() != 2 {
 		t.Fatal("opened again for a switch")
 	}
 	// the autopilot's: it joins again
 	set(t, a, pre+"do.hdg", "hdg")
-	waitFor(t, "the device opened again", func() bool { return f.opened() == 2 && a.keyOfType(usbcontrol.Type) != "" })
+	waitFor(t, "the device opened once more", func() bool { return f.opened() == 3 && a.keyOfType(usbcontrol.Type) != "" })
 	if it, _ := setting(a, pre+"do.hdg"); it.Value != "hdg" {
 		t.Fatalf("the HDG button does %q", it.Value)
 	}

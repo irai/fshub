@@ -114,13 +114,16 @@ func (c *Controls) Start(ctx context.Context, port bus.Port) {
 		c.audio.Start(port)
 	}
 	go func() {
+		var lastErr time.Time
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case m := <-q:
 				cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-				if _, err := port.Command(cctx, bus.ToRole("sim"), m.id, m.rec); err != nil {
+				// a knob the simulator has no use for would log every detent
+				if _, err := port.Command(cctx, bus.ToRole("sim"), m.id, m.rec); err != nil && time.Since(lastErr) > 10*time.Second {
+					lastErr = time.Now()
 					slog.Error(c.Name+": simulator command", "cmd", labels.CmdName(m.id), "error", err)
 				}
 				cancel()

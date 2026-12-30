@@ -14,9 +14,9 @@ import (
 )
 
 // usbHost finds the control devices of usbcontrol.Devices on USB and keeps
-// them on the bus. The simulator reads the same devices, so every control
-// starts as left to the simulator, and does something here only once it is
-// given an action in the settings.
+// them on the bus. Every control does what it is labelled for from the
+// start, in whichever simulator is running. The simulator reads the same
+// devices, so a control can be left to it in the settings.
 type usbHost struct {
 	mu    sync.Mutex
 	units map[string]*usbUnit // by path
@@ -41,12 +41,16 @@ type usbUnit struct {
 
 func usbKey(id, what string) string { return "usbcontrol." + id + "." + what }
 
-// usbMapping reads what a device's controls do from the settings.
+// usbMapping reads what a device's controls do from the settings: the usual
+// action until one is chosen, and none for "", left to the simulator.
 func (a *App) usbMapping(id string, d *usbcontrol.Device) usbcontrol.Mapping {
-	m := usbcontrol.Mapping{}
+	m := d.Usual()
 	for _, c := range d.Controls {
-		if v, ok := a.Opts.Store.Get(usbKey(id, "do."+c.ID)); ok && v != "" {
+		switch v, ok := a.Opts.Store.Get(usbKey(id, "do."+c.ID)); {
+		case ok && v != "":
 			m[c.ID] = v
+		case ok:
+			delete(m, c.ID)
 		}
 	}
 	return m
@@ -305,7 +309,7 @@ func (a *App) usbSettings() []cockpit.Section {
 			used.Value = "none yet"
 		}
 		s := cockpit.Section{Title: u.dev.Title, Lists: usbLists(),
-			Note:  "A control set to Simulator is left to the simulator's own settings. The simulator reads this device too, and fshub never changes its settings: a control given an action here does both, unless you clear it in the simulator.",
+			Note:  "Each control does the action below in the simulator that is running. X-Plane and MSFS read this device too: if a control acts twice, clear it in the simulator, or set it to Simulator here. fshub never changes the simulator's settings.",
 			Items: []cockpit.Setting{on, used}}
 		if u.dev.Lights != nil {
 			s.Items = append(s.Items, cockpit.Setting{ID: pre + "lights", Kind: cockpit.KindSwitch, Title: "Lights show the aircraft",
