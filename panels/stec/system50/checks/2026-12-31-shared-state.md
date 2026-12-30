@@ -25,6 +25,9 @@
 | One heading bug and selected altitude | user request | `TestAutopilotsShareTheReferences` |
 | A GFC 600 and a System 50 share the modes both have | user request | `TestGFCFollowsTheSTEC50`, `TestSTEC50FollowsTheGFC` |
 | A standby that loses its inputs does not disengage | network stall, 2026-12-16 | `TestStandbyDoesNotDisengage` |
+| The autopilot switched on flies, never by a key in flight; when it closes, the next flies on | user decision | `TestTheAutopilotSwitchedOnFlies`, `TestTheGFCSwitchedOnFlies` |
+| An engagement that turns up late (two parts of a network joining) takes nothing from the one that flies | design | `TestALateEngagementTakesNothing` |
+| A Bravo's AP key works the one switched on last, or the first in | user question | `TestBravoWorksTheLastAutopilotOn` |
 | The units settle after each key | shared-state rules | `TestSharedAutopilotSettles` |
 
 ## Differs or not done

@@ -42,8 +42,10 @@ profile moves it. Several units on one AP system are one autopilot
   mode, ALT and the altitude held, the GNSS switch and the turn knob. A key
   on any of them works them all. One that is switched on later takes the
   state the others have.
-- The servos take the first unit on AP 1 that sends. When it is switched
-  off, the next one flies on in the same modes.
+- The autopilot you switch on is the one that flies. To change to a GFC 600
+  in flight, switch the autopilot off and press AP on the GFC. Until one is
+  switched on, it is the first unit in. When the panel that flies is closed,
+  the next one flies on in the same modes.
 - The heading bug is the aircraft's, so every unit flies the same one.
 - A GFC 600 shows and works the modes both have: AP, HDG, NAV, APR and ALT.
   What the flying unit does not have goes back: VS pressed on a GFC does
@@ -77,7 +79,7 @@ of centre to turn it a click; dragging sideways on it turns it too.
 
 ### From a control head
 
-While this panel flies AP 1, the autopilot buttons of other panels (a
+While this panel is AP 1's active unit (switched on last, or first in), the autopilot buttons of other panels (a
 Honeycomb Bravo, a hardware autopilot panel) work it:
 
 | Button | What it does |

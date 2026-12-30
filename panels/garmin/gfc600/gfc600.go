@@ -175,11 +175,17 @@ var headKeys = []struct {
 func (p *Panel) takeControls(port bus.Port, now time.Time) {
 	n := avsys.NumberOf(cockpit.Current(port), port.Descriptor().Name(), avsys.AP)
 	if a, ok := avsys.ActiveUnit(port, avsys.AP, n); !ok || a != port.Addr() {
+		if ok {
+			// another unit takes the heads' keys: what they ask meanwhile
+			// is not for this one, also when it becomes the active unit
+			p.heads = avsys.Follower[avsys.APCtl]{}
+		}
 		return
 	}
+	first := !p.heads.Seen()
 	mine := avsys.AFCSModes(p.State())
 	old, cur, ok := p.heads.Next(port, avsys.APC, n, now, avsys.DecodeAPCtl, avsys.APCtl{Modes: mine})
-	if !ok {
+	if !ok || first { // the first state seen is where the heads are, not a key pressed
 		return
 	}
 	for _, k := range headKeys {

@@ -146,7 +146,9 @@ const (
 // engaged APMode* bits. A reference is 0 when its mode is not engaged;
 // AltitudeFt is the altitude held, not the selected one. Turn is the turn
 // knob's position in clicks. The heading bug and the selected altitude are
-// the aircraft's (AP_STATE).
+// the aircraft's (AP_STATE). Engaged is the version in which the autopilot
+// was last switched on, and so the unit it was switched on at (Origin): the
+// gateway makes that unit the primary.
 type APSharedRec struct {
 	Modes      uint16
 	Extra      uint8
@@ -156,6 +158,7 @@ type APSharedRec struct {
 	IASKt      uint16
 	Ver        SysVersion
 	Flags      uint8
+	Engaged    SysVersion
 }
 
 func (v APSharedRec) Append(b []byte) []byte {
@@ -167,6 +170,8 @@ func (v APSharedRec) Append(b []byte) []byte {
 	w.I32(v.VSFPM)
 	w.U16(v.IASKt)
 	v.Ver.append(&w, v.Flags)
+	w.U32(v.Engaged.N)
+	w.U8(v.Engaged.Origin)
 	return w.B
 }
 
@@ -176,5 +181,6 @@ func DecodeAPShared(b []byte) (v APSharedRec) {
 	v.AltitudeFt, v.VSFPM = r.I32(), r.I32()
 	v.IASKt = r.U16()
 	v.Ver, v.Flags = readSysVersion(&r)
+	v.Engaged.N, v.Engaged.Origin = r.U32(), r.U8()
 	return v
 }

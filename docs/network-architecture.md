@@ -2140,6 +2140,94 @@ Not done, or not checked:
 - The baro setting and the OBS belong to no system. (The audio panel became
   one with protocol 1.11.)
 
+#### Shared avionics state: the invariants (2026-12-31)
+
+The panels work the aircraft's avionics together, from any host. These
+rules hold for every state that more than one panel can show or change. A
+new function must keep all of them; the code is in `panels/avsys`.
+
+**Who owns the state**
+
+1. *One owner for each value.* It is the aircraft when the simulator has the
+   value (radios, transponder, heading bug, selected altitude), else the
+   system's units together (autopilot modes, the flight plan). Never both.
+   Sensor data has one source, and no panel changes it.
+2. *A value is in one place on the bus.* An autopilot's shared settings leave
+   out the heading bug, as `AP_STATE` has it.
+3. *The gateway holds no state of its own.* A new gateway rebuilds everything
+   from the simulator and the units.
+
+**How a change travels**
+
+4. *Any unit can change the system*, whether or not it is the primary, and
+   the change shows on every unit.
+5. *Only a new input raises the version*: a pilot's action on any unit, or a
+   mode change the primary's computer makes itself (a capture, a disconnect).
+   Receiving, following and joining never do.
+6. *The newest version wins, the same on every unit*: the counter, then the
+   address or instance of the sender. Equal or older versions do nothing.
+7. *An input the pilot just made is never overwritten by an older one* that
+   arrives late.
+8. *The units come to rest.* After one input, the versions and the writes to
+   the simulator stop.
+
+**Joining and leaving**
+
+9. *A unit that joins takes the system's state.* Its start-up state has no
+   version and is never adopted.
+10. *The state outlives the unit it was set on*: any unit left can give it to
+    one that joins.
+11. *The state does not outlive the units.* A copy left in a cache is never
+    adopted, so an autopilot can't engage from an old one.
+
+**Who reaches the aircraft**
+
+12. *One writer.* Only the sim panel writes to the simulator, and for each
+    system it takes one unit, the primary.
+13. *Only the gateway chooses the primary*, and publishes the choice (`avsys`).
+    Units always send, and never work it out for themselves. The first unit in
+    is the primary. For the autopilot, the unit the pilot switches on is.
+14. *The primary changes only when it stops sending or leaves*, or, for the
+    autopilot, when the pilot switches another on while none flies. Never in
+    flight by a key. When the primary leaves, the next has the same state, so the
+    aircraft flies on.
+15. *A standby can't disturb the aircraft except by a pilot's action on it.*
+    What it senses itself, or a stall of its host, changes nothing.
+16. *One autopilot flies.* Either the servos (the primary flight control
+    system) or the simulator's own autopilot. When the servos engage they
+    switch the simulator's off; when the pilot switches the simulator's on, the
+    servos let go.
+
+**Units of different types**
+
+17. *A unit takes what it has of the state*, and leaves the rest as it was.
+18. *The primary has the last word* on what the system does. The others show
+    that, not what they asked for.
+
+Where the code does not keep them yet:
+
+| Rule | Gap |
+|---|---|
+| 10 | Flight plan (`fpl`): a navigator that adopted a plan does not pass it on. When the navigator it was entered on has gone, one that joins starts with no plan (tested 2026-12-31). `gps.link` is built the same way. |
+| 11 | `fpl`, `gps.link` and the GFCs' `afcs.settings` are objects, which each host caches. A unit that joins can adopt an old copy when its owner's address is in use again. |
+| 15 | A GFC 600 on standby behind another GFC still disconnects on its own inputs, and its settings then switch the first one off. |
+
+**The primary autopilot** (user decision, 2026-12-31). With a GFC 600 and a
+System 50 on AP 1, first in made the order in which the hosts start decide
+which one flies. Now the one switched on does:
+
+- `AP_SHARED` carries `Engaged`: the version that switched the autopilot on,
+  and so the unit. The gateway's arbiter (`panels/sim/avsys.go`) makes that unit
+  the primary when the version is new and the present primary flies nothing.
+  The old primary waits up to 1 s for that before it answers for itself.
+- Switched on means on when it was off, or AP pressed on one unit while
+  another is on in STB. A mode key in STB engages the unit that is on.
+- A control head (a Honeycomb Bravo) is no autopilot. Its AP key works the
+  primary: the autopilot switched on last, or the first one in.
+- When the primary leaves, the next in line takes over in the same modes. The
+  old one, back, does not get its place back until it is switched on.
+- A gateway from before 1.13 keeps first in.
+
 #### Protocol minor 1.6 (GPS integrity)
 
 Added so a navigator can downgrade an approach it can no longer assure
@@ -2293,7 +2381,8 @@ first was on); corpus `bus/testdata/1.13/`:
 
 - `AP_SHARED` (0x04E0), from every flight control system: the engaged modes
   (`APMode*` bits), standby, REV and GPSS, the turn knob, the altitude, vertical
-  speed and airspeed held, and the version.
+  speed and airspeed held, the version, and the version that switched the autopilot on
+  (`Engaged`), which chooses the primary.
 - A flight control system from before it sends none and takes none: update
   every host that runs one.
 

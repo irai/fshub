@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/irai/fshub/bus"
+	"github.com/irai/fshub/bus/labels"
 	"github.com/irai/fshub/fs"
 	"github.com/irai/fshub/panels/avsys"
 	"github.com/irai/fshub/panels/cockpit"
@@ -14,6 +15,7 @@ import (
 // Avsys lists the aircraft's systems (GPS 1, AP 1) as capabilities and
 // decides which unit drives each one (panels/avsys): the first unit on the
 // system to send its commands, until it stops; then the next one sending.
+// For an autopilot it is the unit the pilot switches on (arbiter.engaged).
 // It publishes the answer as the object "avsys". The order is kept in
 // memory only: a new gateway after a failover rebuilds it from the units
 // still sending.
@@ -92,6 +94,8 @@ func (Avsys) Run(ctx context.Context, p *Panel, port bus.Port) {
 	for _, s := range systems {
 		port.Subscribe(avsys.Command(s.Fn))
 	}
+	port.Subscribe(labels.APShared)
+	servo := port.Subscribe(labels.ServoCmd)
 	r := newArbiter(time.Now())
 	port.Objects().Put(avsys.ObjName, avsys.Schema, avsys.Active{}.Encode())
 	tk := time.NewTicker(200 * time.Millisecond)
@@ -100,6 +104,8 @@ func (Avsys) Run(ctx context.Context, p *Panel, port bus.Port) {
 		select {
 		case <-ctx.Done():
 			return
+		case sig := <-servo:
+			r.watch(sig, time.Now())
 		case now := <-tk.C:
 			if r.step(port, systems, now) {
 				port.Objects().Put(avsys.ObjName, avsys.Schema, r.active.Encode())
@@ -114,10 +120,45 @@ type arbiter struct {
 	since  map[string]map[bus.Addr]time.Time
 	active avsys.Active
 	start  time.Time // when this gateway's arbiter started
+
+	engagement map[string]avsys.Version // the last one seen, for each AP system
+	flying     map[bus.Addr]time.Time   // since when a unit has driven the roll or pitch axis
+}
+
+// watch takes each SERVO_CMD as it comes, not one per step: an autopilot
+// switched off and on again between two steps must count as having been off.
+func (r *arbiter) watch(sig bus.Signal, now time.Time) {
+	if labels.DecodeServoCmd(sig.Rec).Engage&(labels.AxisRoll|labels.AxisPitch) == 0 {
+		delete(r.flying, sig.Src)
+	} else if _, ok := r.flying[sig.Src]; !ok {
+		r.flying[sig.Src] = now
+	}
+}
+
+// apSettle is how long the primary may have been flying when another unit
+// is made the primary: it takes an engagement made on another unit too, and
+// flies it until the gateway has looked.
+const apSettle = time.Second
+
+// engaged returns the unit to make the primary of AP system n: the one the
+// pilot has just switched the autopilot on at, or cur. The autopilot must
+// have been off: an engagement that turns up while cur flies (two parts of
+// a network joining) never takes the aircraft from it.
+func (r *arbiter) engaged(port bus.Port, n int, key string, cur bus.Addr, sending map[bus.Addr]bool, now time.Time) bus.Addr {
+	since, flies := r.flying[cur]
+	last := r.engagement[key]
+	e := avsys.Engagement(port, n, now)
+	r.engagement[key] = e
+	// a gateway that has just started does not know what is new
+	if !e.Newer(last) || now.Sub(r.start) < electGrace || !sending[e.Origin] || flies && now.Sub(since) >= apSettle {
+		return cur
+	}
+	return e.Origin
 }
 
 func newArbiter(now time.Time) *arbiter {
-	return &arbiter{since: map[string]map[bus.Addr]time.Time{}, active: avsys.Active{}, start: now}
+	return &arbiter{since: map[string]map[bus.Addr]time.Time{}, active: avsys.Active{}, start: now,
+		engagement: map[string]avsys.Version{}, flying: map[bus.Addr]time.Time{}}
 }
 
 // step works out the active units. It reports whether they changed.
@@ -150,6 +191,9 @@ func (r *arbiter) step(port bus.Port, systems []avsys.Aircraft, now time.Time) b
 			}
 		}
 		if cur, ok := r.active[key]; ok && sending[cur] {
+			if s.Fn == avsys.AP {
+				cur = r.engaged(port, s.N, key, cur, sending, now)
+			}
 			next[key] = cur
 			continue
 		}

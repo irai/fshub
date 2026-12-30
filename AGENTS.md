@@ -212,7 +212,10 @@ When several panels do the same job, the gateway decides whose input
 reaches the simulator, and the panels stay the same. This is built for
 every function (`panels/avsys`, `panels/sim/avsys.go`,
 `panels/sim/actuators.go`); the design is "Systems for every function" in
-`docs/network-architecture.md`. These rules must hold:
+`docs/network-architecture.md`. All the rules, and where the code does not
+keep them yet, are in "Shared avionics state: the invariants" there: read it
+before you add a state that several panels show or change. These rules must
+hold:
 
 - Each function has numbered **systems**: GPS 1, AP 1 and its controls,
   COM 1, COM 2, NAV 1, NAV 2, XPDR 1, AUDIO 1. A panel with several functions is a
@@ -222,7 +225,9 @@ every function (`panels/avsys`, `panels/sim/avsys.go`,
   cockpit profile moves it. No panel hard-codes a radio or system index:
   ask `avsys.NumberOf` or `Controls.System`.
 - **The primary is the first unit in**, and it stays the primary while it
-  keeps sending. Don't add another election rule or a take-over command.
+  keeps sending. One exception: the autopilot the pilot switches on, while
+  none flies, becomes the primary of AP 1 (`AP_SHARED` `Engaged`, decided by
+  the gateway). Don't add another election rule or a take-over command.
 - **Units always send and never check whether they are the primary.** The
   sim panel's actuator for a system takes the primary's input and ignores
   the rest.
@@ -235,15 +240,18 @@ every function (`panels/avsys`, `panels/sim/avsys.go`,
 - **Units of one system show the same state.** Don't write these rules
   again; use `avsys.Shared` (a state in a label) or `avsys.ObjectShare`
   (a state in an object). Flight control systems use `avsys.APShare`,
-  whatever their type, where the primary's own mode changes count too:
-  1. only a pilot action raises the version;
+  whatever their type:
+  1. only a pilot action raises the version, or a mode change the primary
+     autopilot makes itself;
   2. a unit adopts only a strictly newer version, and adopting never
      raises it;
   3. an actuator writes on a new version only, the fields it changed,
      and of those only what the simulator does not already have;
   4. a unit follows the simulator's read-back, except fields it just
      changed, held for the settle time;
-  5. a unit that joins adopts; its start-up state is never adopted.
+  5. a unit that joins adopts; its start-up state is never adopted;
+  6. the state outlives the unit it was set on, but never all of the units;
+  7. a standby changes nothing except by a pilot's action on it.
 - **It works with no setup.** A second panel of a kind must work the
   moment it starts, as a unit of system 1.
 - Test a change here on the in-process bus (`panels/all/systems_test.go`):

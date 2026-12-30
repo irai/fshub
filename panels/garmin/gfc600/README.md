@@ -40,6 +40,10 @@ references (`apshare.go`, label `AP_SHARED`). While the other one flies,
 the GFC is a standby: it shows that unit's modes, changes none by itself, and
 its keys work that unit. A mode the flying unit does not have goes out again.
 
+The autopilot the pilot switches on, with AP off everywhere, becomes the
+active unit, in place of the first in. So AP pressed on a GFC, after AP off on
+a System 50, gives the flight to the GFC. No key does that while one flies.
+
 The servos must hold roll and pitch within 1.5 s of the engagement, else
 the AP disconnects abnormally (PG 2.1). After that a servo fault
 disconnects at once. Servos that let go with no fault get another 1.5 s:
